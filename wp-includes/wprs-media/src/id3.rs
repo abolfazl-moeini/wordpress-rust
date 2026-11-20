@@ -258,6 +258,26 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             at += 10 + length;
             continue;
         }
+        if matches!(id, b"RBUF" | b"POSS" | b"ENCR" | b"GRID") || (id == b"SEEK" && version == 4) {
+            // Recommended buffer size, position synchronisation, encryption
+            // and group registrations and the seek frame keep their values in
+            // the frame array and add no comment. Frames shorter than their
+            // fixed fields (or with no owner terminator and symbol byte) refuse.
+            let well_formed = match id {
+                b"RBUF" => frame.len() >= 8,
+                b"POSS" => frame.len() >= 2,
+                b"SEEK" => frame.len() >= 4,
+                _ => frame
+                    .iter()
+                    .position(|b| *b == 0)
+                    .is_some_and(|nul| nul + 1 < frame.len()),
+            };
+            if !well_formed {
+                return unsupported("malformed ID3v2 RBUF, POSS, ENCR, GRID or SEEK frames");
+            }
+            at += 10 + length;
+            continue;
+        }
         let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
             if id[0] == b'T'
                 && id != b"TXXX"
@@ -1995,6 +2015,24 @@ mod tests {
         assert!(audio_tags(&tag(3, &[(b"POPM", b"noterm".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"POPM", b"x\0".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"PCNT", Vec::new())])).is_err());
+        // RBUF, POSS, ENCR, GRID and (2.4) SEEK add nothing; short ones refuse.
+        assert_eq!(
+            t(&[
+                (b"RBUF", b"\0\x10\0\x01\0\0\0\x09"),
+                (b"POSS", b"\x02\0\0\x01\0"),
+                (b"ENCR", b"own\0\x05xyz"),
+                (b"GRID", b"own\0\x80grp"),
+                (b"TIT2", b"\0U")
+            ]),
+            vec![s("title", "U")]
+        );
+        assert!(audio_tags(&tag(3, &[(b"RBUF", b"\0\x01".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"POSS", b"\x02".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"GRID", b"owner".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"ENCR", b"owner\0".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"SEEK", b"\0\0\0\x01".to_vec())])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0".to_vec())])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0\x10\0".to_vec())])).is_ok());
         // Markup and a missing description terminator refuse.
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());

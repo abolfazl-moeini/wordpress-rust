@@ -1069,6 +1069,23 @@ def programs(data):
                                                 ('UFID', b'owner\x00id')], version=4)
                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                             get('/wp/v2/media/{last}&context=edit')]),
+        # RBUF, POSS, ENCR, GRID and SEEK keep their values in the frame array: no comment.
+        ('async-mp3-id3v2-registration-frames', [async_upload(data, 'regframes.mp3', id3v2_raw_tag([
+                                                     ('TIT2', b'\x00Registered'),
+                                                     ('RBUF', b'\x00\x10\x00\x01\x00\x00\x00\x09'),
+                                                     ('POSS', b'\x02\x00\x00\x01\x00'),
+                                                     ('ENCR', b'owner\x00\x05xyz'),
+                                                     ('GRID', b'owner\x00\x80grp'),
+                                                     ('TALB', b'\x00Album')])
+                                                     + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                                 ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-seek-frames', [raw('seekframes24.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x03Seekable'),
+                                                ('SEEK', b'\x00\x00\x10\x00'),
+                                                ('RBUF', b'\x00\x00\x01\x01\x00\x00\x00\x00'),
+                                                ('GRID', b'o\x00\x01')], version=4)
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
