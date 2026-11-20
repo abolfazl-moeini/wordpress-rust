@@ -370,7 +370,8 @@ fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if data.starts_with(b"%PDF-") {
         return Ok("application/pdf");
     }
-    if wprs_media::id3::is_mpeg1_layer3(data) {
+    // "MPEG ADTS, layer III" and "Audio file with ID3 version 2".
+    if wprs_media::id3::is_mpeg1_layer3(data) || data.starts_with(b"ID3") {
         return Ok("audio/mpeg");
     }
     if wprs_media::id3::is_isom_mp4(data) {

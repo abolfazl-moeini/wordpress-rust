@@ -91,15 +91,123 @@ fn playtime_string(seconds: f64) -> String {
 
 /// wp_read_audio_metadata( $file ) without the `wp_read_audio_metadata`
 /// filter (callers refuse when it is hooked), in getID3's key order.
+/// The text frames this port reads from an ID3v2 tag, with getID3's
+/// comment names.
+const TEXT_FRAMES: &[(&[u8; 4], &str)] = &[
+    (b"TIT2", "title"),
+    (b"TPE1", "artist"),
+    (b"TALB", "album"),
+    (b"TYER", "year"),
+    (b"TRCK", "track_number"),
+    (b"TCON", "genre"),
+];
+
+/// getID3's module.tag.id3v2 for an ID3v2.3/2.4 tag without flags or an
+/// extended header and with only the text frames above in ISO-8859-1 (or
+/// UTF-8 in 2.4): the tag length and $info['id3v2']['comments'] in frame
+/// order, a TRCK "n/total" split into track_number and a trailing
+/// totaltracks. Anything else refuses.
+/// ID3v2 comments: (getID3 name, first value).
+pub type Tags = Vec<(&'static str, String)>;
+
+fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
+    if !data.starts_with(b"ID3") {
+        return Ok((0, Vec::new()));
+    }
+    let header = data.get(..10).unwrap_or_default();
+    if header.len() < 10 || !matches!(header[3], 3 | 4) || header[4] != 0 || header[5] != 0 {
+        return unsupported("ID3v2 tags other than flagless 2.3 and 2.4");
+    }
+    if header[6..10].iter().any(|b| b & 0x80 != 0) {
+        return unsupported("invalid ID3v2 sizes");
+    }
+    let size = header[6..10]
+        .iter()
+        .fold(0usize, |acc, b| (acc << 7) | usize::from(*b));
+    let Some(body) = data.get(10..10 + size) else {
+        return unsupported("truncated ID3v2 tags");
+    };
+    let version = header[3];
+    let mut comments: Tags = Vec::new();
+    let mut total = None;
+    let mut at = 0;
+    while at + 10 <= body.len() {
+        let id = &body[at..at + 4];
+        if id == [0, 0, 0, 0] {
+            // Padding.
+            if body[at..].iter().any(|b| *b != 0) {
+                return unsupported("data after ID3v2 padding");
+            }
+            break;
+        }
+        let raw = [body[at + 4], body[at + 5], body[at + 6], body[at + 7]];
+        let length = if version == 4 {
+            if raw.iter().any(|b| b & 0x80 != 0) {
+                return unsupported("invalid ID3v2.4 frame sizes");
+            }
+            raw.iter()
+                .fold(0usize, |acc, b| (acc << 7) | usize::from(*b))
+        } else {
+            u32::from_be_bytes(raw) as usize
+        };
+        if body[at + 8] != 0 || body[at + 9] != 0 {
+            return unsupported("ID3v2 frame flags");
+        }
+        let Some(frame) = body.get(at + 10..at + 10 + length) else {
+            return unsupported("truncated ID3v2 frames");
+        };
+        let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
+            return unsupported("ID3v2 frames other than the common text frames");
+        };
+        let Some((&encoding, text)) = frame.split_first() else {
+            return unsupported("empty ID3v2 text frames");
+        };
+        let text = text.strip_suffix(&[0]).unwrap_or(text);
+        let text = match encoding {
+            0 => text.iter().map(|b| char::from(*b)).collect::<String>(),
+            3 if version == 4 => match std::str::from_utf8(text) {
+                Ok(t) => t.to_string(),
+                Err(_) => return unsupported("invalid UTF-8 ID3v2 text"),
+            },
+            _ => return unsupported("ID3v2 text in UTF-16"),
+        };
+        if text.contains('\0') || text.contains(['(', '<', '&', '>']) {
+            return unsupported("ID3v2 text with lists, genre references or markup");
+        }
+        if *name == "track_number"
+            && let Some((track, of)) = text.split_once('/')
+        {
+            comments.push((name, track.to_string()));
+            total = Some(of.to_string());
+        } else {
+            comments.push((name, text));
+        }
+        at += 10 + length;
+    }
+    if let Some(total) = total {
+        comments.push(("totaltracks", total));
+    }
+    Ok((10 + size, comments))
+}
+
+/// The ID3v2 comments of an MP3 the reader accepts, for
+/// media_handle_upload()'s title and description.
+pub fn audio_tags(data: &[u8]) -> Result<Tags, MediaError> {
+    Ok(id3v2(data)?.1)
+}
+
 pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
-    if data.len() < 170 {
+    let (offset, comments) = id3v2(data)?;
+    let full = data;
+    let data = &data[offset..];
+    if full.len() < 170 {
         // getID3's trailing-tag probes seek to 170 bytes before the end; on
         // a shorter file that throws, analyze() records only the error, and
         // only the file size survives.
         if data.is_empty() {
             return unsupported("empty files");
         }
-        return Ok(vec![("filesize", AudioValue::Int(data.len() as i64))]);
+        return Ok(vec![("filesize", AudioValue::Int(full.len() as i64))]);
     }
     let header = data.get(..4).unwrap_or_default();
     let first = frame(header)?;
@@ -130,7 +238,7 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     // ( avdataend - avdataoffset ) * 8 / bitrate.
     let playtime = (data.len() as f64) * 8.0 / bitrate as f64;
     let compression_ratio = bitrate as f64 / (first.channels * first.sample_rate * 16) as f64;
-    Ok(vec![
+    let mut out = vec![
         ("dataformat", AudioValue::Text("mp3".into())),
         ("channels", AudioValue::Int(first.channels)),
         ("sample_rate", AudioValue::Int(first.sample_rate)),
@@ -144,14 +252,21 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         ),
         ("compression_ratio", AudioValue::Float(compression_ratio)),
         ("fileformat", AudioValue::Text("mp3".into())),
-        ("filesize", AudioValue::Int(data.len() as i64)),
+        ("filesize", AudioValue::Int(full.len() as i64)),
         ("mime_type", AudioValue::Text("audio/mpeg".into())),
         ("length", AudioValue::Int(playtime.round() as i64)),
         (
             "length_formatted",
             AudioValue::Text(playtime_string(playtime)),
         ),
-    ])
+    ];
+    // wp_add_id3_tag_data(): the id3v2 comments (first value of each).
+    for (name, value) in comments {
+        if !value.is_empty() && value != "0" {
+            out.push((name, AudioValue::Text(value)));
+        }
+    }
+    Ok(out)
 }
 
 /// An MP4 atom: its type and payload.

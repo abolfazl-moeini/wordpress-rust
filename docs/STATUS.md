@@ -54,11 +54,11 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: REST/admin uploads (EXIF/IPTC, non-ASCII names, untagged CBR MP3 and
-  H.264 MP4), update, delete, post-process, sideload; upload.php; attachment
-  post.php incl. audio/video; media modal Ajax; [gallery]/[audio]/[video]/
-  [playlist] with mediaelement (`media:upload`, 194 programs). Refused: EXIF
-  rotation, image editing, tagged/VBR media, YouTube/Vimeo, upload errors.
+- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, untagged CBR MP3 and
+  H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 225
+  programs). Refused: local-URL oEmbeds, tagged/VBR media, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
@@ -119,6 +119,13 @@ capabilities) and M5 (REST reads).
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
+- Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
+  dev corpus 671/698; the rest is theme-independent); core legacy widgets,
+  sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
+  (lists, media library, settings, dashboard, themes.php, block editor
+  and block widgets editor with the core widgets' admin scripts; themes,
+  global-styles and pattern-category REST). nav-menus.php, customize.php,
+  the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
 
@@ -147,8 +154,8 @@ capabilities) and M5 (REST reads).
   sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
   `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
   Their baselines are proposals until the owner accepts them.
-- Latest unit run (2026-11-17): 3,785 of 7,678 HTTP cases pass, all 11
-  fixture transfers pass, zero regressions. Last scale run (2026-11-16): all
+- Latest unit run (2026-11-20, classic branch): 7,062 of 8,376 HTTP cases
+  pass (theme-2021 671 of 698), all fixture transfers pass. Last scale run (2026-11-16): all
   1,608 HTTP cases fail with 501; transfer passes.
 
 ## In progress

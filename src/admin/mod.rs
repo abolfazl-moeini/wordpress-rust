@@ -49,6 +49,7 @@ mod update_core;
 mod upload;
 mod user_edit;
 mod users;
+mod widgets_screen;
 
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -69,6 +70,17 @@ pub(crate) fn text(value: &[u8]) -> Value {
 }
 
 pub(crate) fn require_unhooked(ctx: &mut Ctx, hook: &str) -> Result<()> {
+    // default-filters.php's list_cats wptexturize is applied by the screens
+    // that print category names; only other callbacks refuse.
+    if hook == "list_cats"
+        && ctx.hooks().callback_count(hook) == 1
+        && ctx
+            .hooks()
+            .has(hook, Some("wptexturize"), Some(10))
+            .to_bool()
+    {
+        return Ok(());
+    }
     if ctx.hooks().has(hook, None, None).to_bool() {
         return unsupported(&format!("{hook} callbacks"));
     }
@@ -184,6 +196,10 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };
+    // wp-settings.php: an active classic theme's functions.php,
+    // after_setup_theme, init and wp_loaded run before admin.php.
+    wprs_theme::classic::load_theme(ctx).map_err(|e| e.to_string())?;
+    wprs_theme::classic::init(ctx).map_err(|e| e.to_string())?;
     if ctx.method != "GET"
         && !(ctx.method == "POST"
             && matches!(

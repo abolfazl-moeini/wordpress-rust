@@ -71,6 +71,19 @@ def local(step):
     return {**step, 'headers': {**step['headers'], 'Host': 'localhost'}}
 
 
+def id3v2_tag(frames, version=3):
+    """An ID3v2.3/2.4 tag of text frames: (frame id, text, encoding 0 or 3)."""
+    def size(n, synchsafe):
+        if synchsafe:
+            return bytes([(n >> 21) & 0x7f, (n >> 14) & 0x7f, (n >> 7) & 0x7f, n & 0x7f])
+        return struct.pack('>I', n)
+    body = b''
+    for fid, text, enc in frames:
+        data = bytes([enc]) + text.encode('latin-1' if enc == 0 else 'utf-8')
+        body += fid.encode() + size(len(data), version == 4) + b'\x00\x00' + data
+    return b'ID3' + bytes([version, 0, 0]) + size(len(body), True) + body
+
+
 def upload_url(name):
     """The uploads URL a file uploaded now gets (year/month folders)."""
     return time.strftime('http://127.0.0.1:8081/wp-content/uploads/%Y/%m/') + name
@@ -875,6 +888,8 @@ def programs(data):
                                get('/oembed/1.0/embed', user=None),
                                get('/oembed/1.0/embed&url=' + quote('http://127.0.0.1:8081/?p=999999', safe=''), user=None),
                                get('/oembed/1.0/embed&url=' + quote('https://example.org/?p=5', safe=''), user=None)]),
+        ('rest-oembed-embed-xml', [get('/oembed/1.0/embed&format=xml&url=' + quote(f'http://127.0.0.1:8081/?p={ids["published"]}', safe=''), user=None),
+                                   get('/oembed/1.0/embed&format=xml&url=' + quote('http://127.0.0.1:8081/?p=999999', safe=''), user=None)]),
         # The post embed template (?embed=true): wp_rand() ids and the embed
         # code's secret are masked (harness/NORMALISE.md).
         ('front-embed-post', [page(f'/?p={ids["published"]}&embed=true')]),
@@ -886,6 +901,30 @@ def programs(data):
                                          'title': 'Quiet page', 'status': 'publish', 'comment_status': 'closed',
                                          'content': 'A short page.'}),
                                      page('/?page_id={last}&embed=true')]),
+        # The [embed] shortcode (WP_Embed::run_shortcode): a provider URL
+        # fails offline and becomes a link (linkifunknown), file URLs go to
+        # the audio/video handlers (with the video's dimensions), src, an
+        # escaped [[embed]] and an empty one.
+        ('front-media-embed-shortcode', [json_step('POST', '/wp/v2/posts', {
+                                             'title': 'Embed shortcodes', 'status': 'publish',
+                                             'content': '[embed]https://www.youtube.com/watch?v=abc&amp;t=1[/embed]\n\n[embed width="320" height="180"]http://example.org/v.mp4[/embed]\n\n[embed]http://example.org/a.mp3[/embed]\n\n[embed src="https://example.org/page" /]\n\n[[embed]https://example.org/x[/embed]]\n\n[embed][/embed]'}),
+                                         page('/?p={last}')]),
+        # ID3v2-tagged MP3s: the tags in the metadata (wp_add_id3_tag_data),
+        # the uploader's title and description from them, the modal's
+        # artist/album; a 2.4 UTF-8 tag with a plain track number.
+        ('raw-mp3-id3v2', [raw('tagged.mp3', id3v2_tag([('TIT2', 'Morning Song', 0), ('TPE1', 'The Band', 0),
+                                                         ('TALB', 'First Light', 0), ('TYER', '2024', 0),
+                                                         ('TRCK', '3/10', 0), ('TCON', 'Pop', 0)])
+                                       + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                           get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-id3v2', [async_upload(data, 'tagged.mp3', id3v2_tag([('TIT2', 'Morning Song', 0), ('TPE1', 'The Band', 0),
+                                                                          ('TALB', 'First Light', 0), ('TYER', '2024', 0),
+                                                                          ('TRCK', '3/10', 0), ('TCON', 'Pop', 0)])
+                                          + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                             ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('async-mp3-id3v24', [async_upload(data, 'café.mp3', id3v2_tag([('TIT2', 'Café Song', 3), ('TPE1', 'Zoë', 3),
+                                                                         ('TRCK', '7', 3)], version=4)
+                                           + mp3_frames(b'\x90\x00', 38), 'audio/mpeg')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

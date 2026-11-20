@@ -281,7 +281,6 @@ pub(crate) fn prepare(
         "list_cats",
         "wp_dropdown_users_args",
         "wp_dropdown_users",
-        "post_class",
         "post_class_taxonomies",
         "screen_settings",
         "screen_options_show_screen",
@@ -292,6 +291,10 @@ pub(crate) fn prepare(
         "manage_post_posts_custom_column",
     ] {
         require_unhooked(ctx, hook)?;
+    }
+    // A classic theme's post_class filters are applied to the rows.
+    if wprs_theme::classic::loaded(ctx).is_none() {
+        require_unhooked(ctx, "post_class")?;
     }
     let post_type = admin.typenow.clone();
     let caps = type_caps(&post_type);
@@ -1661,8 +1664,10 @@ fn row(
     } else if !password.is_empty() {
         classes.push("post-password-protected".into());
     }
-    // has_post_thumbnail(): block themes support post-thumbnails.
-    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
+    // current_theme_supports( 'post-thumbnails' ) && has_post_thumbnail().
+    let thumbnails_supported =
+        wprs_theme::theme_info::current_theme_supports(ctx, "post-thumbnails")
+            .map_err(|e| e.to_string())?;
     let thumbnail = wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1", ctx.table_prefix()))
         .map_err(|e| e.to_string())?
         .first()
@@ -1670,7 +1675,7 @@ fn row(
     require_unhooked(ctx, "post_thumbnail_id")?;
     require_unhooked(ctx, "has_post_thumbnail")?;
     let has_thumbnail = thumbnail != 0;
-    if has_thumbnail && !password_required {
+    if thumbnails_supported && has_thumbnail && !password_required {
         classes.push("has-post-thumbnail".into());
     }
     let is_sticky = table.sticky.contains(&id);
@@ -1699,6 +1704,41 @@ fn row(
             )?;
             classes.push(format!("{prefix}-{class}"));
         }
+    }
+    // apply_filters( 'post_class', $classes, $css_class, $post_id ), then
+    // array_unique() (the filter, for a classic theme that adds one).
+    if wprs_theme::classic::loaded(ctx).is_some()
+        && ctx.hooks.has("post_class", None, None).to_bool()
+    {
+        let css_count = if lock_holder.is_some() { 4 } else { 3 };
+        let to_list = |items: &[String]| {
+            let mut array = wprs_php::PhpArray::new();
+            for (i, c) in items.iter().enumerate() {
+                array.insert(
+                    wprs_php::Key::Int(i as i64),
+                    Value::String(c.as_bytes().to_vec()),
+                );
+            }
+            Value::Array(array)
+        };
+        let css = to_list(&classes[..css_count]);
+        let filtered =
+            wprs_hooks::apply_filters(ctx, "post_class", to_list(&classes), &[css, Value::Int(id)]);
+        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+        let Value::Array(filtered) = filtered else {
+            return unsupported("non-array post_class results");
+        };
+        let mut unique: Vec<String> = Vec::new();
+        for (_, class) in filtered.iter() {
+            let Value::String(class) = class else {
+                return unsupported("non-string post classes");
+            };
+            let class = String::from_utf8_lossy(class).into_owned();
+            if !unique.contains(&class) {
+                unique.push(class);
+            }
+        }
+        classes = unique;
     }
     let can_edit = can(ctx, "edit_post", &[Value::Int(id)])?;
     let title = draft_or_post_title(ctx, post)?;
@@ -2364,11 +2404,29 @@ pub(crate) fn page_options_with_status(
     Ok(out)
 }
 
+/// Whether the compiled-in classic theme declares Template Name headers
+/// (WP_Theme::get_post_templates() scans its PHP files for them); the
+/// ported classic themes declare none and do not support block templates.
+pub(crate) fn classic_has_page_templates(ctx: &mut Ctx) -> Result<bool> {
+    match wprs_theme::classic::active(ctx).map_err(|e| e.to_string())? {
+        Some(classic) if classic.stylesheet.stylesheet() == "twentytwentyone" => Ok(false),
+        Some(_) => unsupported("page templates of other classic themes"),
+        None => Ok(false),
+    }
+}
+
 /// page_template_dropdown(): the active block theme's page custom templates
 /// from theme.json, sorted by name.
 fn page_templates(ctx: &mut Ctx) -> Result<String> {
     require_unhooked(ctx, "theme_page_templates")?;
     require_unhooked(ctx, "theme_templates")?;
+    // A compiled-in classic theme: WP_Theme::get_post_templates() scans its
+    // PHP files for Template Name headers; the ported classic themes declare
+    // none (and do not support block templates).
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        classic_has_page_templates(ctx)?;
+        return Ok(String::new());
+    }
     let p = ctx.table_prefix();
     let stylesheet = lossy(&option_bytes(ctx, "stylesheet")?);
     // get_block_templates() reads stored templates of the active theme only
@@ -2601,16 +2659,32 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
             return unsupported("page quick edit without publish_pages");
         }
         let inline_nonce = nonce(ctx, "inlineeditnonce")?;
+        // 0 < count( get_page_templates( null, 'page' ) ): the Template fields.
+        let templates = page_templates(ctx)?;
+        let classic_without_templates =
+            templates.is_empty() && wprs_theme::classic::loaded(ctx).is_some();
         let mut out = include_str!("templates/inline_edit_page.html")
             .replace("{touch_time}", &touch)
             .replace("{quick_author}", &quick_author)
             .replace("{bulk_author}", &bulk_author)
-            .replace("{templates}", &page_templates(ctx)?)
+            .replace("{templates}", &templates)
             .replace("{colspan}", &columns(table).len().to_string())
             .replace("{nonce}", &inline_nonce);
         for (id, bulk) in [("post_parent", false), ("bulk_edit_post_parent", true)] {
             let dropdown = parent_dropdown(ctx, id, bulk)?;
             out = out.replace(&format!("{{parent:{id}}}"), &dropdown);
+        }
+        if classic_without_templates {
+            let label = "\t\t\t\t\t<label>\n\t\t\t\t\t\t<span class=\"title\">Template</span>";
+            while let Some(start) = out.find(label) {
+                let Some(end) = out[start..]
+                    .find("</label>\n")
+                    .map(|e| start + e + "</label>\n".len())
+                else {
+                    return unsupported("the inline editor template field");
+                };
+                out.replace_range(start..end, "");
+            }
         }
         return Ok(out);
     }
@@ -2632,6 +2706,59 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         ],
     )?;
     let _ = admin;
+    classic_post_formats(ctx, out)
+}
+
+/// A classic theme's post formats in the inline editor: get_theme_support(
+/// 'post-formats' )[0] in the theme's order (the template lists the bundled
+/// block theme's).
+fn classic_post_formats(ctx: &mut Ctx, out: String) -> Result<String> {
+    if wprs_theme::classic::loaded(ctx).is_none() {
+        return Ok(out);
+    }
+    let start_marker = "<option value=\"0\">Standard</option>";
+    let Some(start) = out.find(start_marker) else {
+        return Ok(out);
+    };
+    let start = start + start_marker.len();
+    let Some(end) = out[start..].find("</select>").map(|e| start + e) else {
+        return unsupported("the inline editor post format list");
+    };
+    let support = wprs_theme::classic::supports::get_theme_support(ctx, "post-formats", &[]);
+    let mut formats = Vec::new();
+    if let Value::Array(support) = support
+        && let Some(Value::Array(list)) = support.get(&wprs_php::Key::Int(0))
+    {
+        for (_, format) in list.iter() {
+            let Value::String(format) = format else {
+                return unsupported("non-string post format support");
+            };
+            let label = match format.as_slice() {
+                b"aside" => "Aside",
+                b"chat" => "Chat",
+                b"gallery" => "Gallery",
+                b"link" => "Link",
+                b"image" => "Image",
+                b"quote" => "Quote",
+                b"status" => "Status",
+                b"video" => "Video",
+                b"audio" => "Audio",
+                _ => return unsupported("unknown post formats"),
+            };
+            formats.push(format!(
+                "\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<option value=\"{}\">{label}</option>",
+                String::from_utf8_lossy(format)
+            ));
+        }
+    }
+    let mut out = out;
+    out.replace_range(
+        start..end,
+        &format!(
+            "{}\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t",
+            formats.concat()
+        ),
+    );
     Ok(out)
 }
 

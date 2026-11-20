@@ -186,16 +186,16 @@ fn unit(size: &[u8]) -> Vec<u8> {
     }
 }
 
-struct Cloud {
-    smallest: f64,
-    largest: f64,
-    unit: Vec<u8>,
-    number: i64,
-    show_count: bool,
+pub(crate) struct Cloud {
+    pub(crate) smallest: f64,
+    pub(crate) largest: f64,
+    pub(crate) unit: Vec<u8>,
+    pub(crate) number: i64,
+    pub(crate) show_count: bool,
 }
 
 /// wp_tag_cloud( $args ) with `echo => false` and the flat format.
-fn wp_tag_cloud<C: ThemeContext>(
+pub(crate) fn wp_tag_cloud<C: ThemeContext>(
     ctx: &mut C,
     taxonomy: &str,
     cloud: &Cloud,
