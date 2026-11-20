@@ -158,6 +158,9 @@ def target_config():
     # The reference wp-config defines DISABLE_WP_CRON; without it the target's
     # in-process scheduler would run due fixture events between comparisons.
     lines.append('DISABLE_WP_CRON = true')
+    # ADR 0015: outbound HTTP to other hosts fails as WP_HTTP_BLOCK_EXTERNAL
+    # makes it, matching the reference's offline configuration.
+    lines.append('WP_HTTP_BLOCK_EXTERNAL = true')
     content = '\n'.join(lines) + '\n'
     if not path.exists() or path.read_text() != content:
         native.private_file(path, content)

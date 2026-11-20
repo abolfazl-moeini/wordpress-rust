@@ -1,0 +1,200 @@
+//! theme.php's get_theme_mods() and get_theme_mod(), and the custom logo and
+//! background reads built on them.
+use crate::{ThemeContext, ThemeError};
+use wprs_hooks::apply_filters;
+use wprs_php::{Key, PhpArray, Value};
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn unsupported<T>(part: impl Into<String>) -> Result<T, ThemeError> {
+    Err(ThemeError::Unsupported(part.into()))
+}
+
+/// get_theme_mods(). The deprecated `mods_{$theme_name}` fallback is read
+/// only when the current option is missing; the admin-only migration of that
+/// option is not part of front-end requests.
+pub fn get_theme_mods<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeError> {
+    let slug = match wprs_options::get(ctx, "stylesheet", None)? {
+        Value::String(s) => s,
+        _ => return unsupported("non-string stylesheet option"),
+    };
+    let name = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
+    let mods = wprs_options::get(ctx, &name, None)?;
+    let mods = if mods == Value::Bool(false) {
+        let theme_name = match wprs_options::get(ctx, "current_theme", None)? {
+            Value::String(s) => s,
+            Value::Bool(false) => {
+                return unsupported("theme mods without the current_theme option");
+            }
+            _ => return unsupported("non-string current_theme option"),
+        };
+        let name = format!("mods_{}", String::from_utf8_lossy(&theme_name));
+        wprs_options::get(ctx, &name, None)?
+    } else {
+        mods
+    };
+    Ok(match mods {
+        Value::Array(mods) => mods,
+        _ => PhpArray::new(),
+    })
+}
+
+/// get_theme_mod( $name, $default_value ).
+pub fn get_theme_mod<C: ThemeContext>(
+    ctx: &mut C,
+    name: &str,
+    default: Value,
+) -> Result<Value, ThemeError> {
+    let mods = get_theme_mods(ctx)?;
+    let value = match mods.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+        Some(value) if *value != Value::Null => value.clone(),
+        _ => {
+            if let Value::String(s) = &default
+                && s.contains(&b'%')
+            {
+                return unsupported("theme mod defaults with sprintf() patterns");
+            }
+            default
+        }
+    };
+    let filtered = apply_filters(ctx, &format!("theme_mod_{name}"), value, &[]);
+    super::take_hook_error(ctx)?;
+    Ok(filtered)
+}
+
+/// has_custom_logo(): the custom_logo theme mod names an image attachment.
+pub fn has_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?;
+    if !id.to_bool() {
+        return Ok(false);
+    }
+    crate::attachment::wp_attachment_is_image(ctx, id.to_int())
+}
+
+/// get_custom_logo() for the current site.
+pub fn get_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut html = Vec::new();
+    if has_custom_logo(ctx)? {
+        let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?.to_int();
+        let mut attrs = PhpArray::new();
+        attrs.insert(key("class"), Value::String(b"custom-logo".to_vec()));
+        attrs.insert(key("loading"), Value::Bool(false));
+        let unlink = super::supports::get_theme_support(
+            ctx,
+            "custom-logo",
+            &[Value::String(b"unlink-homepage-logo".to_vec())],
+        )
+        .to_bool();
+        let front = super::conditional::is_front_page(ctx)?;
+        let paged = super::conditional::is_paged(ctx)?;
+        if unlink && front && !paged {
+            attrs.insert(key("alt"), Value::String(Vec::new()));
+        } else {
+            let alt = crate::attachment::post_meta(ctx, id, "_wp_attachment_image_alt")?
+                .unwrap_or_default();
+            if alt.is_empty() || alt == b"0" {
+                let name = super::general::get_bloginfo(ctx, "name")?;
+                attrs.insert(key("alt"), Value::String(name));
+            }
+        }
+        let attrs = apply_filters(
+            ctx,
+            "get_custom_logo_image_attributes",
+            Value::Array(attrs),
+            &[Value::Int(id), Value::Int(0)],
+        );
+        super::take_hook_error(ctx)?;
+        let Value::Array(attrs) = attrs else {
+            return unsupported("non-array get_custom_logo_image_attributes results");
+        };
+        let attrs: Vec<(Vec<u8>, Value)> = attrs
+            .iter()
+            .map(|(k, v)| {
+                let name = match k {
+                    Key::String(s) => s.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                (name, v.clone())
+            })
+            .collect();
+        let image =
+            crate::attachment::wp_get_attachment_image_with(ctx, id, b"full", &attrs, false)?;
+        if !image.is_empty() {
+            if unlink && front && !paged {
+                html = [
+                    b"<span class=\"custom-logo-link\">".as_slice(),
+                    &image,
+                    b"</span>",
+                ]
+                .concat();
+            } else {
+                let home = super::conditional::is_home(ctx)?;
+                let aria_current = if !paged
+                    && (front
+                        || home && {
+                            let posts_page =
+                                wprs_options::get(ctx, "page_for_posts", None)?.to_int();
+                            let main = super::conditional::main_query(ctx)?;
+                            let (_, queried) =
+                                wprs_query::wp_query::get_queried_object(ctx, &main)?;
+                            posts_page != queried
+                        }) {
+                    b" aria-current=\"page\"".as_slice()
+                } else {
+                    b""
+                };
+                let url = super::general::home_url(ctx, "/")?;
+                let url = super::general::esc_url(ctx, &url)?;
+                html = [
+                    b"<a href=\"".as_slice(),
+                    &url,
+                    b"\" class=\"custom-logo-link\" rel=\"home\"",
+                    aria_current,
+                    b">",
+                    &image,
+                    b"</a>",
+                ]
+                .concat();
+            }
+        }
+    }
+    let html = apply_filters(
+        ctx,
+        "get_custom_logo",
+        Value::String(html),
+        &[Value::Int(0)],
+    );
+    super::take_hook_error(ctx)?;
+    match html {
+        Value::String(html) => Ok(html),
+        _ => unsupported("non-string get_custom_logo results"),
+    }
+}
+
+/// the_custom_logo().
+pub fn the_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let html = get_custom_logo(ctx)?;
+    super::echo(ctx, html);
+    Ok(())
+}
+
+/// get_background_color() and get_background_image() differ from the
+/// registered defaults: the body_class() `custom-background` condition.
+pub fn has_custom_background<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    let default_color = super::supports::get_theme_support(
+        ctx,
+        "custom-background",
+        &[Value::String(b"default-color".to_vec())],
+    );
+    let color = get_theme_mod(ctx, "background_color", default_color.clone())?;
+    let default_image = super::supports::get_theme_support(
+        ctx,
+        "custom-background",
+        &[Value::String(b"default-image".to_vec())],
+    );
+    let image = get_theme_mod(ctx, "background_image", default_image)?;
+    // `!==` between the two values.
+    Ok(color != default_color || image.to_bool())
+}

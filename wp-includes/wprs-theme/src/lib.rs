@@ -3,6 +3,8 @@
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
 mod accordion;
+extern crate self as wprs_theme;
+
 pub mod admin_bar;
 mod archives;
 mod assets;
@@ -16,6 +18,7 @@ mod calendar;
 mod canonical;
 pub mod canvas;
 mod categories;
+pub mod classic;
 pub mod comment_feed;
 pub mod comments;
 pub mod date;
@@ -38,14 +41,15 @@ mod overlay_close;
 pub mod page;
 pub mod patterns;
 pub mod playlist_shortcode;
-mod post_navigation;
+pub(crate) mod post_navigation;
 mod post_time_to_read;
-mod query_loop;
+pub(crate) mod query_loop;
 mod redirect;
 mod reusable_block;
 pub mod script_modules;
 mod search;
 pub mod style_engine;
+mod styles;
 pub mod stylesheet;
 pub mod supports;
 mod tabs;
@@ -65,7 +69,9 @@ mod widgets;
 use std::fmt;
 use wprs_feeds::{FeedContext, Response};
 use wprs_php::Value;
+pub use wprs_query::Row;
 use wprs_query::wp_query::WpQuery;
+pub use wprs_theme_macros::html;
 
 #[derive(Debug)]
 pub enum ThemeError {
@@ -110,6 +116,11 @@ pub struct ThemeState {
     pub template_id: String,
     pub admin_bar: bool,
     pub mobile: bool,
+    /// vars.php's `$is_IE` ($is_winIE || $is_macIE) from the User-Agent.
+    pub is_ie: bool,
+    /// The User-Agent names Chrome Frame, whose `$is_IE` goes through a
+    /// filter (not ported).
+    pub chrome_frame: bool,
     /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
     pub apple_os: bool,
     pub rendering_content: Vec<i64>,
@@ -149,9 +160,17 @@ pub struct ThemeState {
     pub seen_block_refs: Vec<i64>,
     /// WP_Duotone's static filter and CSS state.
     pub duotone: duotone::DuotoneState,
+    /// Classic-style theme state (output buffers, included templates, supports).
+    pub classic: classic::ClassicState,
     /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
     /// so wp_footer prints wp_underscore_playlist_templates.
     pub playlist_templates: bool,
+    /// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets()
+    /// ran for this request.
+    pub widgets_retrieved: bool,
+    /// WP_Privacy_Policy_Content::$policy_content beyond core's own section:
+    /// (plugin_name, policy_text) added by wp_add_privacy_policy_content().
+    pub privacy_policy_content: Vec<(Vec<u8>, Vec<u8>)>,
 }
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext
@@ -178,6 +197,18 @@ pub trait ThemeContext:
         Err(ThemeError::Unsupported(
             "authenticated nonce context".into(),
         ))
+    }
+    /// The compiled classic-style themes (SPEC §8.3, ADR 0014).
+    fn classic_themes(&self) -> &'static [&'static dyn classic::Theme<Self>]
+    where
+        Self: Sized + 'static,
+    {
+        &[]
+    }
+    /// ABSPATH, with a trailing slash: the root of the notional paths that
+    /// template hooks see. Template files are compiled in, never read.
+    fn abspath(&self) -> Vec<u8> {
+        b"/".to_vec()
     }
     /// pluggable.php::wp_hash( $data ) with the default auth scheme.
     fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
@@ -275,7 +306,13 @@ pub fn template_redirect<C: ThemeContext>(
 }
 
 /// template-loader.php for the theme document, after template_redirect.
-pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, ThemeError> {
+pub fn serve<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    main: &WpQuery,
+) -> Result<Response, ThemeError> {
+    if let Some(active) = classic::load_theme(ctx)? {
+        return classic::serve(ctx, main, active);
+    }
     ctx.theme_state().main = Some(main.clone());
     ctx.feed_state().post = main.posts.first().cloned();
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(main.clone()));
@@ -288,8 +325,16 @@ pub fn serve<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Response, T
         wprs_feeds::content::setup_postdata(ctx, main, post);
     }
     ctx.theme_state().admin_bar = admin_bar::showing(ctx)?;
-    let body = page::render(ctx, main)?;
-    let headers = document_headers(ctx, main)?;
+    let body = if main.flags.is_embed {
+        page::render_embed(ctx, main)?
+    } else {
+        page::render(ctx, main)?
+    };
+    let mut headers = document_headers(ctx, main)?;
+    if main.flags.is_embed {
+        // header-embed.php.
+        headers.push(("X-WP-embed".into(), "true".into()));
+    }
     let status = if ctx.theme_state().sent_404 { 404 } else { 200 };
     Ok(Response {
         status,
@@ -478,7 +523,7 @@ fn trackback_response<C: ThemeContext>(
 
 /// WP::send_headers and the priority-11 template_redirect Link headers for a
 /// theme document.
-fn document_headers<C: ThemeContext>(
+pub(crate) fn document_headers<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
 ) -> Result<Vec<(String, String)>, ThemeError> {

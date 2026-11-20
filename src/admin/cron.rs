@@ -14,7 +14,7 @@ fn key(name: &[u8]) -> Key {
 }
 
 /// _get_cron_array().
-fn cron_array(ctx: &mut Ctx) -> Result<PhpArray> {
+pub(crate) fn cron_array(ctx: &mut Ctx) -> Result<PhpArray> {
     let Value::Array(mut cron) = wprs_options::get(ctx, "cron", None).map_err(|e| e.to_string())?
     else {
         return Ok(PhpArray::new());

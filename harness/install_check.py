@@ -406,7 +406,8 @@ def setup_config_cases(native, root, local, binary, config_path, wanted, results
         results['installer:setup-config:install'] = errors
 
 def cases(native, root, local, binary, config_path, selected):
-    ids = ([f'installer:screen:{name}' for name, *_ in SCREENS] + ['installer:screen:already-installed']
+    ids = ([f'installer:screen:{name}' for name, *_ in SCREENS] + ['installer:screen:already-installed',
+                                                                   'installer:first-requests']
            + [f'installer:web-install:{name}' for name, _ in INSTALLS] + ['installer:screen:empty-prefix']
            + [f'installer:setup-config:{name}' for name, *_ in SETUP_SCREENS]
            + [f'installer:setup-config:{name}' for name in ('error-prefix-empty', 'error-prefix-invalid', 'error-connect',
@@ -421,7 +422,9 @@ def cases(native, root, local, binary, config_path, selected):
     for round_index, (install_name, form) in enumerate(INSTALLS):
         install_id = f'installer:web-install:{install_name}'
         screens_here = round_index == 0
-        if install_id not in wanted and not (screens_here and any(c.startswith('installer:screen:') and c != 'installer:screen:empty-prefix' for c in wanted)):
+        if install_id not in wanted and not (screens_here and any(
+                (c.startswith('installer:screen:') and c != 'installer:screen:empty-prefix')
+                or c == 'installer:first-requests' for c in wanted)):
             continue
         with Probe(native, root, local, binary, config_path, 'wp_') as probe:
             if screens_here:
@@ -445,11 +448,22 @@ def cases(native, root, local, binary, config_path, selected):
             if not state['passed']:
                 errors.append({'field': 'state', **state})
             results[install_id] = errors
-            if screens_here and 'installer:screen:already-installed' in wanted:
+            first = {'installer:screen:already-installed', 'installer:first-requests'} & set(wanted)
+            if screens_here and first:
                 errors = []
                 reference, wprs = probe.both('GET', '/wp-admin/install.php')
                 compare(reference, wprs, errors)
                 results['installer:screen:already-installed'] = errors
+            if screens_here and 'installer:first-requests' in wanted:
+                # That was each side's first request on the installed site:
+                # wp_widgets_init() saved every missing core widget option.
+                errors = []
+                state = json.loads(native.wp('eval-file', str(root / 'harness/php/install-check.php'), 'compare',
+                                             probe.reference_db, probe.target_db, 'wp_', str(started),
+                                             plain['reference'], plain['wprs'], 'after-requests'))
+                if not state['passed']:
+                    errors.append({'field': 'state', **state})
+                results['installer:first-requests'] = errors
     if 'installer:screen:empty-prefix' in wanted:
         # install.php refuses an empty table prefix (wprs install accepts one).
         errors = []

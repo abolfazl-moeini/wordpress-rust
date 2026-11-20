@@ -1073,8 +1073,24 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
                 );
             }
             if ty == "image" {
-                if get(meta, "original_image").is_some_and(|v| v.to_bool()) {
-                    return unsupported("originalImageURL for scaled or rotated images");
+                if let Some(original) = get(meta, "original_image").filter(|v| v.to_bool()) {
+                    // wp_get_original_image_url() / _path(): path_join( dirname(), name ).
+                    for hook in ["wp_get_original_image_url", "wp_get_original_image_path"] {
+                        require_unhooked(ctx, hook)?;
+                    }
+                    let name = match &original {
+                        Value::String(s) if !s.contains(&b'/') => text_of(s)?,
+                        _ => {
+                            return unsupported(
+                                "original images outside the attachment's directory",
+                            );
+                        }
+                    };
+                    out.insert(
+                        "originalImageURL".into(),
+                        Json::String(format!("{base_url}{name}")),
+                    );
+                    out.insert("originalImageName".into(), Json::String(name));
                 }
                 let mut full = Map::new();
                 full.insert("url".into(), Json::String(url.clone()));

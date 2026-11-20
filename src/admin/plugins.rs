@@ -463,24 +463,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             .map_err(|e| e.to_string())?;
     }
     admin.enqueue_script("updates")?;
-    // WP_Plugin_Dependencies::initialize(): no plugin declares dependencies;
-    // the (empty) API data is stored on plugins.php.
-    require_unhooked(ctx, "wp_plugin_dependencies_slug")?;
-    let stored = wprs_options::site_transients::get(ctx, "wp_plugin_dependencies_plugin_data")
-        .map_err(|e| e.to_string())?;
-    match stored {
-        Value::Array(a) if !a.is_empty() => {
-            return unsupported("stored plugin dependency data");
-        }
-        _ => {}
-    }
-    wprs_options::site_transients::set(
-        ctx,
-        "wp_plugin_dependencies_plugin_data",
-        Value::Array(PhpArray::new()),
-        &Value::Int(0),
-    )
-    .map_err(|e| e.to_string())?;
+    dependencies_initialize(ctx)?;
     let state = State { status, page, s };
     if let Some(action) = &action
         && let Some(response) = action_request(ctx, &mut admin, &request, action, &plugin, &state)?
@@ -748,4 +731,26 @@ fn display(
         "<h2 class='screen-reader-text'>Plugins list</h2><table class=\"wp-list-table widefat plugins\">\n\t\t\t<thead>\n\t<tr>\n\t\t{head}\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-list\"\n\t\t\t\t>\n\t\t<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{colspan}\">{no_items}</td></tr>\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t{foot}\t</tr>\n\t</tfoot>\n\n</table>\n"
     ));
     Ok(out)
+}
+
+/// WP_Plugin_Dependencies::initialize(): no plugin declares dependencies;
+/// the (empty) API data is stored on plugins.php and plugin-install.php.
+pub(crate) fn dependencies_initialize(ctx: &mut Ctx) -> Result<()> {
+    require_unhooked(ctx, "wp_plugin_dependencies_slug")?;
+    let stored = wprs_options::site_transients::get(ctx, "wp_plugin_dependencies_plugin_data")
+        .map_err(|e| e.to_string())?;
+    match stored {
+        Value::Array(a) if !a.is_empty() => {
+            return unsupported("stored plugin dependency data");
+        }
+        _ => {}
+    }
+    wprs_options::site_transients::set(
+        ctx,
+        "wp_plugin_dependencies_plugin_data",
+        Value::Array(PhpArray::new()),
+        &Value::Int(0),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }

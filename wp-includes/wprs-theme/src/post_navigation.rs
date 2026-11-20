@@ -78,7 +78,7 @@ fn adjacent_post<C: ThemeContext>(ctx: &mut C, previous: bool) -> Result<Option<
 }
 
 /// get_adjacent_post_link( $format, $link, false, '', $previous ).
-fn adjacent_post_link<C: ThemeContext>(
+pub(crate) fn adjacent_post_link<C: ThemeContext>(
     ctx: &mut C,
     format: &[u8],
     link: &[u8],

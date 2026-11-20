@@ -109,6 +109,11 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// wp_theme_has_theme_json() for the active theme. The bundled block
+    /// themes have one; a classic theme without theme.json does not.
+    fn theme_has_theme_json(&mut self) -> bool {
+        true
+    }
     /// wp_render_background_support once the block has a serialized
     /// background image or gradient. None keeps the branch explicit.
     fn render_background_support(
@@ -675,6 +680,146 @@ fn add<C: RenderContext + 'static>(
     );
 }
 
+/// block-supports/layout.php::wp_restore_image_outer_container.
+fn restore_image_outer_container<C: RenderContext>(
+    ctx: &mut C,
+    a: &[Value],
+) -> Result<Value, RenderError> {
+    let content = content_of(a);
+    if ctx.theme_has_theme_json() {
+        return Ok(Value::String(content));
+    }
+    let mut figure = TagProcessor::new(content.clone());
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"FIGURE".to_vec()),
+        match_offset: 1,
+        ..Default::default()
+    };
+    let aligned = |figure: &mut TagProcessor| {
+        [b"alignleft".as_slice(), b"aligncenter", b"alignright"]
+            .iter()
+            .any(|class| figure.has_class(class) == Some(true))
+    };
+    if !figure.next_tag(Some(&query))
+        || figure.has_class(b"wp-block-image") != Some(true)
+        || !aligned(&mut figure)
+    {
+        return Ok(Value::String(content));
+    }
+    let class = match attr(block_of(a), &["className"]) {
+        Some(Value::String(extra)) => [b"wp-block-image ".as_slice(), extra].concat(),
+        _ => b"wp-block-image".to_vec(),
+    };
+    let mut wrapper = TagProcessor::new(b"<div>".to_vec());
+    wrapper.next_token();
+    wrapper.set_attribute(
+        b"class",
+        wprs_html::tag_processor::AttributeValue::Text(class.clone()),
+    );
+    figure.remove_class(b"wp-block-image");
+    // $wrapper_processor->class_list(): the classes just set.
+    for class_name in class
+        .split(|c| b" \t\x0c\r\n".contains(c))
+        .filter(|c| !c.is_empty())
+    {
+        if class_name.contains(&b'&') {
+            return unsupported("image className with character references");
+        }
+        figure.remove_class(class_name);
+    }
+    Ok(Value::String(
+        [
+            wrapper.get_updated_html(),
+            figure.get_updated_html(),
+            b"</div>".to_vec(),
+        ]
+        .concat(),
+    ))
+}
+
+/// block-supports/layout.php::wp_restore_group_inner_container.
+fn restore_group_inner_container<C: RenderContext>(
+    ctx: &mut C,
+    a: &[Value],
+) -> Result<Value, RenderError> {
+    let content = content_of(a);
+    let block = block_of(a);
+    let tag_name = match attr(block, &["tagName"]) {
+        Some(Value::String(tag)) => tag.clone(),
+        Some(Value::Null) | None => b"div".to_vec(),
+        Some(_) => return unsupported("non-string group tagName"),
+    };
+    let tag = wprs_php::pcre::preg_quote(&tag_name, Some(b'/'));
+    let with_inner_container = [
+        b"/(^\\s*<".as_slice(),
+        &tag,
+        b"\\b[^>]*wp-block-group(\\s|\")[^>]*>)(\\s*<div\\b[^>]*wp-block-group__inner-container(\\s|\")[^>]*>)((.|\\S|\\s)*)/U",
+    ]
+    .concat();
+    let layout = attr(block, &["layout", "type"]);
+    if ctx.theme_has_theme_json()
+        || wprs_php::pcre::preg_match(&with_inner_container, &content)
+            .map_err(|e| RenderError::Unsupported(format!("{e:?}")))?
+            .is_some()
+        || matches!(layout, Some(Value::String(t)) if t == b"flex" || t == b"grid")
+    {
+        return Ok(Value::String(content));
+    }
+    let mut layout_classes = Vec::new();
+    let mut processor = TagProcessor::new(content.clone());
+    let query = wprs_html::tag_processor::Query {
+        class_name: Some(b"wp-block-group".to_vec()),
+        match_offset: 1,
+        ..Default::default()
+    };
+    if processor.next_tag(Some(&query)) {
+        for class_name in processor.class_list() {
+            if class_name.windows(10).any(|w| w == b"is-layout-") {
+                processor.remove_class(&class_name);
+                layout_classes.push(class_name);
+            }
+        }
+    }
+    let without_layout_classes = processor.get_updated_html();
+    let replace = [
+        b"/(^\\s*<".as_slice(),
+        &tag,
+        b"\\b[^>]*wp-block-group[^>]*>)(.*)(<\\/",
+        &tag,
+        b">\\s*$)/ms",
+    ]
+    .concat();
+    let (mut updated, _) = wprs_php::pcre::preg_replace_callback(
+        &replace,
+        &without_layout_classes,
+        None,
+        |subject, groups, out| {
+            let group = |i: usize| groups[i].map_or(&[][..], |(s, e)| &subject[s..e]);
+            out.extend_from_slice(group(1));
+            out.extend_from_slice(b"<div class=\"wp-block-group__inner-container\">");
+            out.extend_from_slice(group(2));
+            out.extend_from_slice(b"</div>");
+            out.extend_from_slice(group(3));
+        },
+    )
+    .map_err(|e| RenderError::Unsupported(format!("{e:?}")))?;
+    if !layout_classes.is_empty() {
+        let mut processor = TagProcessor::new(updated);
+        let query = wprs_html::tag_processor::Query {
+            class_name: Some(b"wp-block-group__inner-container".to_vec()),
+            match_offset: 1,
+            ..Default::default()
+        };
+        if processor.next_tag(Some(&query)) {
+            for class_name in &layout_classes {
+                processor.add_class(class_name);
+            }
+        }
+        updated = processor.get_updated_html();
+    }
+    Ok(Value::String(updated))
+}
+
 fn content_of(args: &[Value]) -> Vec<u8> {
     args.first().map(bytes).unwrap_or_default()
 }
@@ -707,6 +852,22 @@ fn class_with_prefix(block: &Value, prefix: &[u8]) -> Option<Vec<u8>> {
 /// default-filters.php / block-supports registrations on the render hooks,
 /// in the pinned order (priority, then registration).
 pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>) {
+    add(
+        registry,
+        "render_block_core/group",
+        "wp_restore_group_inner_container",
+        10,
+        2,
+        restore_group_inner_container,
+    );
+    add(
+        registry,
+        "render_block_core/image",
+        "wp_restore_image_outer_container",
+        10,
+        2,
+        restore_image_outer_container,
+    );
     add(
         registry,
         "render_block",

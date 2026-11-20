@@ -945,8 +945,30 @@ fn submitbox_metadata(ctx: &mut Ctx, _admin: &mut Admin, post: &Row) -> Result<S
     if !dims.is_empty() {
         out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-dimensions\">\n\t\t\tDimensions: <strong>{dims}</strong>\n\t\t</div>\n\t\t"));
     }
-    if get("original_image").is_some_and(|v| !bytes(v).is_empty()) {
-        return unsupported("the original image link of scaled uploads");
+    if let Some(original) = get("original_image")
+        .map(bytes)
+        .filter(|v| !v.is_empty() && v != b"0")
+    {
+        // wp_get_original_image_url() / wp_basename( wp_get_original_image_path() ):
+        // path_join( dirname( file or URL ), original_image ).
+        for hook in ["wp_get_original_image_url", "wp_get_original_image_path"] {
+            require_unhooked(ctx, hook)?;
+        }
+        if original.contains(&b'/') {
+            return unsupported("original images outside the attachment's directory");
+        }
+        let Some(url) =
+            wprs_theme::attachment::wp_get_attachment_url(ctx, id).map_err(|e| e.to_string())?
+        else {
+            return unsupported("original images of attachments without a URL");
+        };
+        let dir = match url.iter().rposition(|b| *b == b'/') {
+            Some(at) => &url[..at],
+            None => &url[..0],
+        };
+        let href = esc_url(ctx, &[dir, b"/", &original].concat())?;
+        let name = esc_html(ctx, &original)?;
+        out.push_str(&format!("\t\t<div class=\"misc-pub-section misc-pub-original-image word-wrap-break-word\">\n\t\t\tOriginal image:\t\t\t<a href=\"{href}\">\n\t\t\t\t<strong>{name}</strong>\n\t\t\t</a>\n\t\t</div>\n\t\t"));
     }
     Ok(out)
 }

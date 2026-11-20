@@ -489,6 +489,19 @@ fn option<C: QueryContext>(ctx: &mut C, name: &str) -> Result<String, ThemeError
     }
 }
 
+/// get_stylesheet() with the bundled block theme behind it, or None for the
+/// classic theme this request loaded (no block template files and no
+/// theme.json of its own).
+pub fn current<C: crate::ThemeContext>(
+    ctx: &mut C,
+) -> Result<(&'static str, Option<&'static Bundled>), ThemeError> {
+    if let Some((stylesheet, _)) = crate::classic::loaded(ctx) {
+        return Ok((stylesheet, None));
+    }
+    let theme = active(ctx)?;
+    Ok((theme.stylesheet, Some(theme)))
+}
+
 /// The active bundled theme (get_stylesheet() === get_template()).
 pub fn active<C: QueryContext>(ctx: &mut C) -> Result<&'static Bundled, ThemeError> {
     let stylesheet = option(ctx, "stylesheet")?;

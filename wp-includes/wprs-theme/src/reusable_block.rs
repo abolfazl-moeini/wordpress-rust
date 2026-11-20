@@ -53,7 +53,7 @@ fn render_pattern<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     let raw = content::field(post, "post_content");
     let raw = wprs_feeds::content::run_shortcode(ctx, raw)?;
-    let raw = wprs_feeds::content::autoembed(&raw)?;
+    let raw = wprs_feeds::content::autoembed(ctx, &raw)?;
     let raw = wprs_feeds::content::apply_block_hooks_from_post(ctx, raw, post)?;
     // The parsed content becomes the block instance's inner blocks, rendered
     // with `dynamic => false` so the pattern's context reaches them.

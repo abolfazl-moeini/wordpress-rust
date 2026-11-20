@@ -2,6 +2,7 @@
 //! get_the_block_template_html, with the wp_head and wp_footer output the
 //! bundled theme produces (styles queue, feeds, REST discovery, script
 //! modules, fonts and the emoji loader).
+use crate::styles::{Style, Styles, block_style, print_styles};
 use crate::{ThemeContext, ThemeError};
 use serde_json::Value as Json;
 use wprs_feeds::content;
@@ -20,7 +21,7 @@ fn require_unhooked<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<(), Them
     Ok(())
 }
 
-fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
     Ok(match wprs_options::get(ctx, name, None)? {
         Value::String(s) => s,
         Value::Int(i) => i.to_string().into_bytes(),
@@ -60,11 +61,11 @@ pub(crate) fn bloginfo_display<C: ThemeContext>(
     ))
 }
 
-fn home<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn home<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
     Ok(content::home_url(ctx, path.as_bytes())?)
 }
 
-fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "site_url")?;
     let mut url = option(ctx, "siteurl")?;
     if !url.starts_with(b"http://") {
@@ -78,7 +79,7 @@ fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeEr
 }
 
 /// get_rest_url() on plain permalinks.
-fn rest_url<C: ThemeContext>(ctx: &mut C, route: &str) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn rest_url<C: ThemeContext>(ctx: &mut C, route: &str) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "rest_url")?;
     if !option(ctx, "permalink_structure")?.is_empty() {
         return Ok(wprs_feeds::permalinks::rest_url(ctx, route)?);
@@ -149,7 +150,10 @@ fn user_display_name<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, T
         .unwrap_or_default())
 }
 
-fn user_nicename<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Vec<u8>>, ThemeError> {
+pub(crate) fn user_nicename<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
     let p = ctx.table_prefix();
     Ok(ctx
         .query_column(&format!(
@@ -230,7 +234,7 @@ pub(crate) fn is_front_page<C: ThemeContext>(
 }
 
 /// wp_get_document_title.
-fn document_title<C: ThemeContext>(
+pub(crate) fn document_title<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
@@ -339,7 +343,7 @@ fn document_title<C: ThemeContext>(
 }
 
 /// wp_robots with the default core filters.
-fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_robots")?;
     let public = wprs_options::get(ctx, "blog_public", None)?.to_bool();
     let mut directives: Vec<String> = Vec::new();
@@ -395,11 +399,18 @@ fn feed_link_tag<C: ThemeContext>(
 }
 
 /// feed_links and feed_links_extra on plain permalinks.
-fn feeds<C: ThemeContext>(
+pub(crate) fn feeds<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
+    let mut out = feed_links(ctx)?;
+    out.extend(feed_links_extra(ctx, main, queried)?);
+    Ok(out)
+}
+
+/// feed_links(): the posts and comments feeds.
+pub(crate) fn feed_links<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     for hook in [
         "feed_links_args",
         "feed_links_show_posts_feed",
@@ -424,6 +435,20 @@ fn feeds<C: ThemeContext>(
         &[name.as_slice(), b" &raquo; Comments Feed"].concat(),
         &comments,
     )?);
+    Ok(out)
+}
+
+/// feed_links_extra(): the feed of the current view.
+pub(crate) fn feed_links_extra<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    for hook in ["feed_links_extra_args", "default_feed", "feed_content_type"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let name = option(ctx, "blogname")?;
+    let mut out = Vec::new();
     let f = main.flags;
     let extra: Option<(Vec<u8>, Vec<u8>)> = if f.is_singular {
         let Some(QueriedObject::Post(post)) = queried else {
@@ -530,203 +555,9 @@ fn feeds<C: ThemeContext>(
     Ok(out)
 }
 
-/// One registered stylesheet in the WP_Styles queue.
-struct Style {
-    handle: String,
-    /// The registered src (false/empty for inline-only handles).
-    src: Option<Vec<u8>>,
-    /// The embedded file wp_maybe_inline_styles may inline (the `path` data).
-    file: Option<&'static str>,
-    ver: String,
-    deps: Vec<String>,
-    after: Vec<String>,
-    inlined_src: Option<Vec<u8>>,
-}
-
-#[derive(Default)]
-struct Styles {
-    registered: Vec<Style>,
-    queue: Vec<String>,
-    done: Vec<String>,
-}
-
-impl Styles {
-    fn get(&mut self, handle: &str) -> Option<&mut Style> {
-        self.registered.iter_mut().find(|s| s.handle == handle)
-    }
-    fn register(&mut self, style: Style) {
-        if self.registered.iter().all(|s| s.handle != style.handle) {
-            self.registered.push(style);
-        }
-    }
-    fn enqueue(&mut self, handle: &str) {
-        if !self.queue.iter().any(|h| h == handle) {
-            self.queue.push(handle.to_owned());
-        }
-    }
-    fn inline_only(handle: &str) -> Style {
-        Style {
-            handle: handle.into(),
-            src: None,
-            file: None,
-            ver: String::new(),
-            deps: Vec::new(),
-            after: Vec::new(),
-            inlined_src: None,
-        }
-    }
-    /// wp_maybe_inline_styles.
-    fn maybe_inline(&mut self, limit: usize) {
-        let mut candidates: Vec<(usize, String)> = self
-            .queue
-            .iter()
-            .filter_map(|handle| {
-                let style = self.registered.iter().find(|s| &s.handle == handle)?;
-                match (&style.src, style.file) {
-                    (Some(src), Some(file)) if !src.is_empty() => {
-                        Some((file.len(), handle.clone()))
-                    }
-                    _ => None,
-                }
-            })
-            .collect();
-        candidates.sort_by_key(|(size, _)| *size);
-        let mut total = 0;
-        for (size, handle) in candidates {
-            if total + size > limit {
-                break;
-            }
-            let style = self.get(&handle).unwrap();
-            let css = style.file.unwrap().to_owned();
-            style.inlined_src = style.src.take();
-            style.after.insert(0, css);
-            total += size;
-        }
-    }
-}
-
-fn block_style(handle: &str, site: &[u8]) -> Option<Style> {
-    let name = handle.strip_prefix("wp-block-")?;
-    let Some((_, css)) = crate::assets::BLOCK_STYLES.iter().find(|(n, _)| *n == name) else {
-        // register_block_style_handle registers a core block without a
-        // style file with src false: enqueued, but it prints nothing.
-        wprs_blocks::registry::get_registered(format!("core/{name}").as_bytes())?;
-        return Some(Styles::inline_only(handle));
-    };
-    Some(Style {
-        handle: handle.into(),
-        src: Some(
-            [
-                site,
-                format!("/wp-includes/blocks/{name}/style.min.css").as_bytes(),
-            ]
-            .concat(),
-        ),
-        file: Some(css),
-        ver: "7.1.4".into(),
-        deps: Vec::new(),
-        after: Vec::new(),
-        inlined_src: None,
-    })
-}
-
-/// WP_Styles::do_item output for one handle (no concatenation).
-fn style_tag<C: ThemeContext>(ctx: &mut C, style: &Style) -> Result<Vec<u8>, ThemeError> {
-    let mut out = Vec::new();
-    if let Some(src) = &style.src {
-        require_unhooked(ctx, "style_loader_src")?;
-        require_unhooked(ctx, "style_loader_tag")?;
-        let href = [src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
-        let href = esc_url(ctx, &href)?;
-        let id = esc_attr(ctx, style.handle.as_bytes())?;
-        out.extend(
-            [
-                b"<link rel='stylesheet' id='".as_slice(),
-                &id,
-                b"-css' href='",
-                &href,
-                b"' media='all' />\n",
-            ]
-            .concat(),
-        );
-    }
-    if !style.after.is_empty() {
-        let source = match &style.inlined_src {
-            Some(src) if style.after.len() == 1 && !src.is_empty() => src.clone(),
-            _ => format!("{}-inline-css", style.handle).into_bytes(),
-        };
-        let body = [
-            style.after.join("\n").as_bytes(),
-            b"\n/*# sourceURL=",
-            &source,
-            b" */",
-        ]
-        .concat();
-        let mut processor =
-            wprs_html::tag_processor::TagProcessor::new(b"<style></style>".to_vec());
-        processor.next_tag(None);
-        processor.set_attribute(
-            b"id",
-            wprs_html::tag_processor::AttributeValue::Text(
-                format!("{}-inline-css", style.handle).into_bytes(),
-            ),
-        );
-        let tag = [
-            b"<style id=\"".as_slice(),
-            &esc_attr(ctx, format!("{}-inline-css", style.handle).as_bytes())?,
-            b"\">\n",
-            &body,
-            b"\n</style>\n",
-        ]
-        .concat();
-        if body.windows(8).any(|w| w.eq_ignore_ascii_case(b"</style>")) {
-            return unsupported("inline styles containing a style end tag");
-        }
-        let _ = processor;
-        out.extend(tag);
-    }
-    Ok(out)
-}
-
-/// WP_Dependencies::do_items for the queue (dependencies first, once each).
-fn print_styles<C: ThemeContext>(
-    ctx: &mut C,
-    styles: &mut Styles,
-    handles: &[String],
-) -> Result<Vec<u8>, ThemeError> {
-    fn visit(styles: &Styles, handle: &str, order: &mut Vec<String>) -> Result<(), ThemeError> {
-        if order.iter().any(|h| h == handle) || styles.done.iter().any(|h| h == handle) {
-            return Ok(());
-        }
-        let Some(style) = styles.registered.iter().find(|s| s.handle == handle) else {
-            return unsupported(&format!("unregistered style handle {handle}"));
-        };
-        for dep in &style.deps {
-            visit(styles, dep, order)?;
-        }
-        order.push(handle.to_owned());
-        Ok(())
-    }
-    let mut order = Vec::new();
-    for handle in handles {
-        visit(styles, handle, &mut order)?;
-    }
-    let mut out = Vec::new();
-    for handle in order {
-        let style = styles
-            .registered
-            .iter()
-            .find(|s| s.handle == handle)
-            .unwrap();
-        out.extend(style_tag(ctx, style)?);
-        styles.done.push(handle);
-    }
-    Ok(out)
-}
-
 /// The script modules the rendered blocks enqueued: the wp_head import map
 /// and preloads, and the wp_footer module tags and script module data.
-fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
     if ctx.theme_state().navigation_module {
         crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
     }
@@ -929,7 +760,10 @@ pub fn emoji_detection_script<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, T
 
 /// wp_print_font_faces for the theme.json font families
 /// (WP_Font_Face_Resolver::get_fonts_from_theme_json and WP_Font_Face).
-fn font_faces<C: ThemeContext>(ctx: &mut C, merged: &Json) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn font_faces<C: ThemeContext>(
+    ctx: &mut C,
+    merged: &Json,
+) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "wp_theme_json_get_font_families")?;
     let mut families = Vec::new();
     for origin in ["default", "theme", "custom"] {
@@ -954,7 +788,13 @@ pub fn admin_font_faces<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeEr
     // style variation (no blockTypes) in ksort()ed path order contributes its
     // settings.typography.fontFamilies.theme list.
     let mut families = Vec::new();
-    for (_, source) in crate::bundled::active(ctx)?.style_variations {
+    // A classic theme (no theme.json) has no style variations.
+    let variations: &[(&str, &str)] = if crate::classic::loaded(ctx).is_some() {
+        &[]
+    } else {
+        crate::bundled::active(ctx)?.style_variations
+    };
+    for (_, source) in variations.iter().copied() {
         let variation: Json = serde_json::from_str(source)
             .map_err(|_| ThemeError::Unsupported("invalid style variation JSON".into()))?;
         if variation.get("blockTypes").is_some() {
@@ -1210,6 +1050,26 @@ fn print_font_faces<C: ThemeContext>(
     .into_bytes())
 }
 
+/// sanitize_html_class() without a fallback: %-encoded octets are removed,
+/// then everything but A-Z, a-z, 0-9, _ and - (sanitize_html_class
+/// callbacks are refused by the caller).
+fn sanitize_html_class_plain(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'%'
+            && value.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && value.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            i += 3;
+            continue;
+        }
+        out.push(value[i]);
+        i += 1;
+    }
+    sanitize_class(&out)
+}
+
 fn sanitize_class(value: &[u8]) -> Vec<u8> {
     value
         .iter()
@@ -1219,12 +1079,25 @@ fn sanitize_class(value: &[u8]) -> Vec<u8> {
 }
 
 /// get_body_class() for the bundled block theme.
-fn body_class<C: ThemeContext>(
+pub(crate) fn body_class<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "body_class")?;
+    Ok(body_classes(ctx, main, queried)?.join(&b' '))
+}
+
+/// get_body_class() without extra classes. The bundled block theme supports
+/// responsive-embeds and neither a custom background nor a custom logo; a
+/// classic theme reads its own supports and theme mods, and its
+/// `body_class` filter callbacks run.
+pub(crate) fn body_classes<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<Vec<u8>>, ThemeError> {
+    let classic = crate::classic::loaded(ctx);
     require_unhooked(ctx, "sanitize_html_class")?;
     let f = main.flags;
     let mut classes: Vec<Vec<u8>> = Vec::new();
@@ -1273,28 +1146,41 @@ fn body_class<C: ThemeContext>(
             .into_iter()
             .next()
             .unwrap_or_default();
+        // is_page_template(): get_page_template_slug() is non-empty.
         if !template.is_empty() && template != b"default" {
-            // is_page_template(): the template slug's classes.
+            require_unhooked(ctx, "sanitize_html_class")?;
             classes.push([post_type.as_slice(), b"-template"].concat());
             for part in template.split(|c| *c == b'/') {
                 // basename( $part, '.php' ).
-                let base = match part.strip_suffix(b".php") {
-                    Some(stem) if !stem.is_empty() => stem,
-                    _ => part,
-                };
+                let base = part
+                    .strip_suffix(b".php")
+                    .filter(|b| !b.is_empty())
+                    .unwrap_or(part);
                 let base: Vec<u8> = base
                     .iter()
                     .map(|c| if matches!(c, b'.' | b'/') { b'-' } else { *c })
                     .collect();
-                let class = crate::query_loop::sanitize_html_class(ctx, &base, b"")?;
-                classes.push([post_type.as_slice(), b"-template-", &class].concat());
+                classes.push(
+                    [
+                        post_type.as_slice(),
+                        b"-template-",
+                        &sanitize_html_class_plain(&base),
+                    ]
+                    .concat(),
+                );
             }
-            let slug: Vec<u8> = template
+            let whole: Vec<u8> = template
                 .iter()
                 .map(|c| if *c == b'.' { b'-' } else { *c })
                 .collect();
-            let class = crate::query_loop::sanitize_html_class(ctx, &slug, b"")?;
-            classes.push([post_type.as_slice(), b"-template-", &class].concat());
+            classes.push(
+                [
+                    post_type.as_slice(),
+                    b"-template-",
+                    &sanitize_html_class_plain(&whole),
+                ]
+                .concat(),
+            );
         } else {
             classes.push([post_type.as_slice(), b"-template-default"].concat());
         }
@@ -1399,7 +1285,22 @@ fn body_class<C: ThemeContext>(
             classes.push(b"no-customize-support".to_vec());
         }
     }
-    classes.push(b"wp-embed-responsive".to_vec());
+    if classic.is_some() {
+        use crate::classic::supports::current_theme_supports;
+        if current_theme_supports(ctx, "custom-background", &[])?
+            && crate::classic::mods::has_custom_background(ctx)?
+        {
+            classes.push(b"custom-background".to_vec());
+        }
+        if crate::classic::mods::has_custom_logo(ctx)? {
+            classes.push(b"wp-custom-logo".to_vec());
+        }
+        if current_theme_supports(ctx, "responsive-embeds", &[])? {
+            classes.push(b"wp-embed-responsive".to_vec());
+        }
+    } else {
+        classes.push(b"wp-embed-responsive".to_vec());
+    }
     let mut page = paged(main, "page");
     if page < 2 {
         page = paged(main, "paged");
@@ -1429,14 +1330,51 @@ fn body_class<C: ThemeContext>(
     }
     let template = option(ctx, "template")?;
     classes.push([b"wp-theme-".as_slice(), &sanitize_class(&template)].concat());
-    let mut unique: Vec<Vec<u8>> = Vec::new();
+    if let Some((stylesheet, template)) = classic
+        && stylesheet != template
+    {
+        classes.push(
+            [
+                b"wp-child-theme-".as_slice(),
+                &sanitize_class(stylesheet.as_bytes()),
+            ]
+            .concat(),
+        );
+    }
+    let mut escaped = Vec::new();
     for class in classes {
-        let class = esc_attr(ctx, &class)?;
+        escaped.push(esc_attr(ctx, &class)?);
+    }
+    if classic.is_some() {
+        let mut list = wprs_php::PhpArray::new();
+        for (i, class) in escaped.into_iter().enumerate() {
+            list.insert(Key::Int(i as i64), Value::String(class));
+        }
+        let filtered = apply_filters(
+            ctx,
+            "body_class",
+            Value::Array(list),
+            &[Value::Array(wprs_php::PhpArray::new())],
+        );
+        crate::classic::take_hook_error(ctx)?;
+        let Value::Array(filtered) = filtered else {
+            return unsupported("non-array body_class filter results");
+        };
+        escaped = Vec::new();
+        for (_, class) in filtered.iter() {
+            match class {
+                Value::String(s) => escaped.push(s.clone()),
+                _ => return unsupported("non-string body classes"),
+            }
+        }
+    }
+    let mut unique: Vec<Vec<u8>> = Vec::new();
+    for class in escaped {
         if !unique.contains(&class) {
             unique.push(class);
         }
     }
-    Ok(unique.join(&b' '))
+    Ok(unique)
 }
 
 /// rest_get_queried_resource_route.
@@ -1535,6 +1473,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                     deps,
                     after: Vec::new(),
                     inlined_src: None,
+                    media: None,
                 });
             }
             styles.enqueue(&handle);
@@ -1572,6 +1511,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                     deps: Vec::new(),
                     after: Vec::new(),
                     inlined_src: None,
+                    media: None,
                 });
                 styles.enqueue(sheet.handle);
             }
@@ -1604,6 +1544,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
                 deps,
                 after,
                 inlined_src: None,
+                media: None,
             });
         }
         styles.queue.insert(0, "admin-bar".into());
@@ -1656,6 +1597,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         deps: Vec::new(),
         after: Vec::new(),
         inlined_src: None,
+        media: None,
     });
     styles.enqueue("wp-block-library");
     // wp_enqueue_global_styles and wp_add_global_styles_for_blocks.
@@ -1720,6 +1662,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         deps: Vec::new(),
         after: Vec::new(),
         inlined_src: None,
+        media: None,
     });
     styles.enqueue("wp-block-template-skip-link");
     // The theme's own stylesheet (twentytwentyfive_enqueue_styles).
@@ -1733,6 +1676,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             deps: Vec::new(),
             after: Vec::new(),
             inlined_src: None,
+            media: None,
         });
         styles.enqueue(style.handle);
     }
@@ -1740,140 +1684,17 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // Priority 2-3: feed links.
     head.extend(feeds(ctx, main, &queried)?);
     // Priority 4: oEmbed discovery for singular posts.
-    if main.flags.is_singular
-        && let Some(QueriedObject::Post(post)) = &queried
-    {
-        require_unhooked(ctx, "oembed_discovery_links")?;
-        require_unhooked(ctx, "is_post_embeddable")?;
-        let permalink = content::get_permalink(ctx, post)?;
-        let encoded = wprs_formatting::query_arg::urlencode(&permalink);
-        let endpoint = rest_url(ctx, "/oembed/1.0/embed")?;
-        for (title, kind, format) in [
-            ("oEmbed (JSON)", "application/json+oembed", ""),
-            ("oEmbed (XML)", "text/xml+oembed", "&format=xml"),
-        ] {
-            let url = wprs_formatting::query_arg::add_query_arg(
-                ctx,
-                &[(b"url".to_vec(), Value::String(encoded.clone()))],
-                &endpoint,
-            )
-            .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
-            let url = [url.as_slice(), format.as_bytes()].concat();
-            let href = esc_url(ctx, &url)?;
-            head.extend(
-                [
-                    format!("<link rel=\"alternate\" title=\"{title}\" type=\"{kind}\" href=\"")
-                        .as_bytes(),
-                    &href,
-                    b"\" />\n",
-                ]
-                .concat(),
-            );
-        }
-    }
+    head.extend(oembed_discovery_links(ctx, main, &queried)?);
     // Priority 8: wp_print_styles.
     let queue = styles.queue.clone();
     head.extend(print_styles(ctx, &mut styles, &queue)?);
     // Priority 9: wp_print_head_scripts.
     head.extend(crate::comments::head_scripts(ctx)?);
     // Priority 10.
-    let api = rest_url(ctx, "/")?;
-    let api = esc_url(ctx, &api)?;
-    head.extend(
-        [
-            b"<link rel=\"https://api.w.org/\" href=\"".as_slice(),
-            &api,
-            b"\" />",
-        ]
-        .concat(),
-    );
-    require_unhooked(ctx, "rest_queried_resource_route")?;
-    let route = resource_route(main, &queried)?;
-    if !route.is_empty() {
-        let href = rest_url(ctx, &route)?;
-        let href = esc_url(ctx, &href)?;
-        head.extend(
-            [
-                b"<link rel=\"alternate\" title=\"JSON\" type=\"application/json\" href=\""
-                    .as_slice(),
-                &href,
-                b"\" />",
-            ]
-            .concat(),
-        );
-    }
-    let rsd = site_url(ctx, "xmlrpc.php?rsd")?;
-    let rsd = esc_url(ctx, &rsd)?;
-    head.extend(
-        [
-            b"<link rel=\"EditURI\" type=\"application/rsd+xml\" title=\"RSD\" href=\"".as_slice(),
-            &rsd,
-            b"\" />\n",
-        ]
-        .concat(),
-    );
-    require_unhooked(ctx, "get_the_generator_xhtml")?;
-    head.extend(b"<meta name=\"generator\" content=\"WordPress 7.1.4\" />\n");
-    if main.flags.is_singular
-        && let Some(QueriedObject::Post(post)) = &queried
-    {
-        require_unhooked(ctx, "get_canonical_url")?;
-        require_unhooked(ctx, "pre_get_shortlink")?;
-        require_unhooked(ctx, "get_shortlink")?;
-        // rel_canonical: wp_get_canonical_url( get_queried_object_id() ).
-        if content::field(post, "post_status") == b"publish" {
-            let mut canonical = content::get_permalink(ctx, post)?;
-            // The canonical is for the current page: add its pagination.
-            let page = paged(main, "page");
-            if page >= 2 {
-                if option(ctx, "permalink_structure")?.is_empty() {
-                    canonical = wprs_formatting::query_arg::add_query_arg(
-                        ctx,
-                        &[(b"page".to_vec(), Value::Int(page))],
-                        &canonical,
-                    )
-                    .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
-                } else {
-                    let tail = wprs_feeds::permalinks::user_trailingslashit(
-                        ctx,
-                        page.to_string().into_bytes(),
-                        "single_paged",
-                    )?;
-                    canonical = wprs_feeds::permalinks::trailingslashit(canonical);
-                    canonical.extend(tail);
-                }
-            }
-            // Comment pages link to get_comments_pagenum_link.
-            let cpage = main
-                .vars
-                .get(&Key::from_bytes(b"cpage".to_vec()))
-                .cloned()
-                .unwrap_or(Value::Int(0));
-            if cpage.to_bool() {
-                canonical =
-                    crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
-            }
-            let canonical = esc_url(ctx, &canonical)?;
-            head.extend(
-                [
-                    b"<link rel=\"canonical\" href=\"".as_slice(),
-                    &canonical,
-                    b"\" />\n",
-                ]
-                .concat(),
-            );
-        }
-        let shortlink = shortlink(ctx, post)?;
-        let shortlink = esc_url(ctx, &shortlink)?;
-        head.extend(
-            [
-                b"<link rel='shortlink' href='".as_slice(),
-                &shortlink,
-                b"' />\n",
-            ]
-            .concat(),
-        );
-    }
+    head.extend(rest_output_link(ctx, main, &queried)?);
+    head.extend(rsd_link(ctx)?);
+    head.extend(generator(ctx)?);
+    head.extend(canonical_and_shortlink(ctx, main, &queried)?);
     let (module_head, module_foot) = modules(ctx)?;
     head.extend(module_head);
     // Priority 50: fonts.
@@ -1934,6 +1755,176 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         b"</body>\n</html>\n",
     ]
     .concat())
+}
+
+/// wp_oembed_add_discovery_links().
+pub(crate) fn oembed_discovery_links<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
+    if main.flags.is_singular
+        && let Some(QueriedObject::Post(post)) = queried
+    {
+        require_unhooked(ctx, "oembed_discovery_links")?;
+        require_unhooked(ctx, "is_post_embeddable")?;
+        let permalink = content::get_permalink(ctx, post)?;
+        let encoded = wprs_formatting::query_arg::urlencode(&permalink);
+        let endpoint = rest_url(ctx, "/oembed/1.0/embed")?;
+        for (title, kind, format) in [
+            ("oEmbed (JSON)", "application/json+oembed", ""),
+            ("oEmbed (XML)", "text/xml+oembed", "&format=xml"),
+        ] {
+            let url = wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[(b"url".to_vec(), Value::String(encoded.clone()))],
+                &endpoint,
+            )
+            .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+            let url = [url.as_slice(), format.as_bytes()].concat();
+            let href = esc_url(ctx, &url)?;
+            head.extend(
+                [
+                    format!("<link rel=\"alternate\" title=\"{title}\" type=\"{kind}\" href=\"")
+                        .as_bytes(),
+                    &href,
+                    b"\" />\n",
+                ]
+                .concat(),
+            );
+        }
+    }
+    Ok(head)
+}
+
+/// rest_output_link_wp_head().
+pub(crate) fn rest_output_link<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
+    let api = rest_url(ctx, "/")?;
+    let api = esc_url(ctx, &api)?;
+    head.extend(
+        [
+            b"<link rel=\"https://api.w.org/\" href=\"".as_slice(),
+            &api,
+            b"\" />",
+        ]
+        .concat(),
+    );
+    require_unhooked(ctx, "rest_queried_resource_route")?;
+    let route = resource_route(main, queried)?;
+    if !route.is_empty() {
+        let href = rest_url(ctx, &route)?;
+        let href = esc_url(ctx, &href)?;
+        head.extend(
+            [
+                b"<link rel=\"alternate\" title=\"JSON\" type=\"application/json\" href=\""
+                    .as_slice(),
+                &href,
+                b"\" />",
+            ]
+            .concat(),
+        );
+    }
+    Ok(head)
+}
+
+/// rsd_link().
+pub(crate) fn rsd_link<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
+    let rsd = site_url(ctx, "xmlrpc.php?rsd")?;
+    let rsd = esc_url(ctx, &rsd)?;
+    head.extend(
+        [
+            b"<link rel=\"EditURI\" type=\"application/rsd+xml\" title=\"RSD\" href=\"".as_slice(),
+            &rsd,
+            b"\" />\n",
+        ]
+        .concat(),
+    );
+    Ok(head)
+}
+
+/// wp_generator().
+pub(crate) fn generator<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
+    require_unhooked(ctx, "get_the_generator_xhtml")?;
+    head.extend(b"<meta name=\"generator\" content=\"WordPress 7.1.4\" />\n");
+    Ok(head)
+}
+
+/// rel_canonical() and wp_shortlink_wp_head().
+pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut head = Vec::new();
+    if main.flags.is_singular
+        && let Some(QueriedObject::Post(post)) = queried
+    {
+        require_unhooked(ctx, "get_canonical_url")?;
+        require_unhooked(ctx, "pre_get_shortlink")?;
+        require_unhooked(ctx, "get_shortlink")?;
+        // rel_canonical: wp_get_canonical_url( get_queried_object_id() ).
+        if content::field(post, "post_status") == b"publish" {
+            let mut canonical = content::get_permalink(ctx, post)?;
+            // The canonical is for the current page: add its pagination.
+            let page = paged(main, "page");
+            if page >= 2 {
+                if option(ctx, "permalink_structure")?.is_empty() {
+                    canonical = wprs_formatting::query_arg::add_query_arg(
+                        ctx,
+                        &[(b"page".to_vec(), Value::Int(page))],
+                        &canonical,
+                    )
+                    .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+                } else {
+                    let tail = wprs_feeds::permalinks::user_trailingslashit(
+                        ctx,
+                        page.to_string().into_bytes(),
+                        "single_paged",
+                    )?;
+                    canonical = wprs_feeds::permalinks::trailingslashit(canonical);
+                    canonical.extend(tail);
+                }
+            }
+            // Comment pages link to get_comments_pagenum_link.
+            let cpage = main
+                .vars
+                .get(&Key::from_bytes(b"cpage".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Int(0));
+            if cpage.to_bool() {
+                canonical =
+                    crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
+            }
+            let canonical = esc_url(ctx, &canonical)?;
+            head.extend(
+                [
+                    b"<link rel=\"canonical\" href=\"".as_slice(),
+                    &canonical,
+                    b"\" />\n",
+                ]
+                .concat(),
+            );
+        }
+        let shortlink = shortlink(ctx, post)?;
+        let shortlink = esc_url(ctx, &shortlink)?;
+        head.extend(
+            [
+                b"<link rel='shortlink' href='".as_slice(),
+                &shortlink,
+                b"' />\n",
+            ]
+            .concat(),
+        );
+    }
+    Ok(head)
 }
 
 /// rest_output_link_header and wp_shortlink_header.
@@ -2030,7 +2021,7 @@ pub(crate) fn json_string(value: &[u8]) -> Result<String, ThemeError> {
 }
 
 /// wp_print_speculation_rules with the default configuration.
-fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     // wp_get_speculation_rules_configuration: logged-out pretty permalinks only.
     let permalinks = option(ctx, "permalink_structure")?;
     for hook in [
@@ -2182,7 +2173,7 @@ pub fn site_icon_url<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>,
 }
 
 /// wp_site_icon(): the icon link and meta tags.
-fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     // has_site_icon(): (bool) get_site_icon_url( 512 ).
     let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
     if id == 0 {
@@ -2211,4 +2202,375 @@ fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
         out.push(b'\n');
     }
     Ok(out)
+}
+
+/// wp-includes/js/wp-embed-template.min.js and wp-embed.min.js, and
+/// css/wp-embed-template.min.css (the pinned copies).
+const EMBED_TEMPLATE_JS: &str = include_str!("../../js/wp-embed-template.min.js");
+const EMBED_JS: &str = include_str!("../../js/wp-embed.min.js");
+const EMBED_TEMPLATE_CSS: &str = include_str!("../../css/wp-embed-template.min.css");
+
+/// wp-includes/theme-compat/embed.php for one post or page:
+/// get_embed_template() finds no embed template in the bundled block
+/// themes, so header-embed, embed-content and footer-embed run with the
+/// default embed_head, embed_content_meta and embed_footer callbacks.
+pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
+    for hook in [
+        "embed_head",
+        "embed_footer",
+        "embed_content",
+        "embed_content_meta",
+        "enqueue_embed_scripts",
+        "embed_thumbnail_id",
+        "the_excerpt_embed",
+        "excerpt_more",
+        "embed_site_title_html",
+        "post_embed_url",
+        "embed_html",
+        "embed_template",
+        "embed_template_hierarchy",
+        "the_permalink",
+        "get_comments_link",
+        "language_attributes",
+        "wp_print_styles",
+        "wp_print_footer_scripts",
+        "print_footer_scripts",
+        "wp_head",
+        "wp_footer",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if !(main.flags.is_singular && main.post_count == 1) {
+        return unsupported("the embed 404 template");
+    }
+    let Some(post) = main.posts.first().cloned() else {
+        return unsupported("the embed 404 template");
+    };
+    let post_type = content::field(&post, "post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page") {
+        return unsupported("embeds of other post types");
+    }
+    if !content::field(&post, "post_password").is_empty() {
+        return unsupported("embeds of protected posts");
+    }
+    let id = post_id(&post);
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("embeds with a featured image");
+    }
+    let (queried, _) = get_queried_object(ctx, main)?;
+    let site = site_url(ctx, "")?;
+
+    // header-embed.php.
+    let title = document_title(ctx, main, &queried)?;
+    let mut head = Vec::new();
+    // embed_head 10: wp_robots, rel_canonical.
+    head.extend(robots(ctx, main)?);
+    if content::field(&post, "post_status") == b"publish" {
+        let cpage = main
+            .vars
+            .get(&Key::from_bytes(b"cpage".to_vec()))
+            .is_some_and(|v| v.to_bool());
+        if paged(main, "page") >= 2 || cpage {
+            return unsupported("embeds of paged posts");
+        }
+        let canonical = content::get_permalink(ctx, &post)?;
+        let canonical = esc_url(ctx, &canonical)?;
+        head.extend(
+            [
+                b"<link rel=\"canonical\" href=\"".as_slice(),
+                &canonical,
+                b"\" />\n",
+            ]
+            .concat(),
+        );
+    }
+    // embed_head 20: wp_print_styles (wp_enqueue_emoji_styles from
+    // enqueue_embed_scripts, then wp_enqueue_embed_styles at 9).
+    let mut styles = Styles::default();
+    let mut emoji = Styles::inline_only("wp-emoji-styles");
+    emoji.after.push("\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}".into());
+    styles.register(emoji);
+    styles.enqueue("wp-emoji-styles");
+    let mut template_css = Styles::inline_only("wp-embed-template");
+    template_css.after.push(EMBED_TEMPLATE_CSS.into());
+    styles.register(template_css);
+    styles.enqueue("wp-embed-template");
+    let queue = styles.queue.clone();
+    head.extend(print_styles(ctx, &mut styles, &queue)?);
+
+    // embed-content.php.
+    let body_class = body_class(ctx, main, &queried)?;
+    let post_class = crate::query_loop::get_post_class(ctx, &post, main, Some(b"wp-embed"))?;
+    let permalink = content::get_permalink(ctx, &post)?;
+    let link = esc_url(ctx, &permalink)?;
+    let post_title = content::get_the_title(ctx, &post)?;
+    // the_excerpt_embed(): get_the_excerpt() with wp_embed_excerpt_more,
+    // then wptexturize, convert_chars, wpautop, shortcode_unautop
+    // (wp_embed_excerpt_attachment only acts on attachment pages).
+    let more = [
+        b" &hellip; <a href=\"".as_slice(),
+        &link,
+        b"\" class=\"wp-embed-more\" target=\"_top\">Continue reading <span class=\"screen-reader-text\">",
+        &post_title,
+        b"</span></a>",
+    ]
+    .concat();
+    ctx.hooks().add(
+        "excerpt_more",
+        "wp_embed_excerpt_more",
+        20,
+        wprs_hooks::Callback {
+            accepted_args: 1,
+            function: std::sync::Arc::new(move |_: &mut C, _: &[Value]| {
+                Value::String(more.clone())
+            }),
+        },
+    );
+    let excerpt = content::get_the_excerpt(ctx, &post);
+    ctx.hooks()
+        .remove("excerpt_more", "wp_embed_excerpt_more", 20);
+    let excerpt = excerpt?;
+    let pcre = |e: wprs_php::pcre::PcreError| ThemeError::Unsupported(e.to_string());
+    let excerpt = wprs_formatting::texturize::wptexturize(ctx, &excerpt).map_err(pcre)?;
+    let excerpt = wprs_formatting::chars::convert_chars(&excerpt).map_err(pcre)?;
+    let excerpt = wprs_formatting::autop::wpautop(&excerpt, true).map_err(pcre)?;
+    let excerpt = wprs_formatting::autop::shortcode_unautop(ctx, &excerpt).map_err(pcre)?;
+    // the_embed_site_title().
+    let fallback = [
+        site.as_slice(),
+        b"/wp-includes/images/w-logo-gray-white-bg.svg",
+    ]
+    .concat();
+    let icon = site_icon_url(ctx, 32)?;
+    let icon_2x = site_icon_url(ctx, 64)?;
+    let (icon, icon_2x) = if icon.is_empty() {
+        (
+            fallback.clone(),
+            if icon_2x.is_empty() {
+                fallback
+            } else {
+                icon_2x
+            },
+        )
+    } else {
+        (
+            icon,
+            if icon_2x.is_empty() {
+                fallback
+            } else {
+                icon_2x
+            },
+        )
+    };
+    let srcset = if icon != icon_2x {
+        let url = esc_url(ctx, &icon_2x)?;
+        [b" srcset=\"".as_slice(), &url, b" 2x\""].concat()
+    } else {
+        Vec::new()
+    };
+    let home_url = home(ctx, "")?;
+    let home_link = esc_url(ctx, &home_url)?;
+    let blogname = option(ctx, "blogname")?;
+    let blogname = crate::comments::esc_html(ctx, &blogname)?;
+    let icon_src = esc_url(ctx, &icon)?;
+    let site_title = [
+        b"<div class=\"wp-embed-site-title\"><a href=\"".as_slice(),
+        &home_link,
+        b"\" target=\"_top\"><img src=\"",
+        &icon_src,
+        b"\"",
+        &srcset,
+        b" width=\"32\" height=\"32\" alt=\"\" class=\"wp-embed-site-icon\" /><span>",
+        &blogname,
+        b"</span></a></div>",
+    ]
+    .concat();
+    // embed_content_meta: print_embed_comments_button, print_embed_sharing_button.
+    let number = crate::comments::get_comments_number(ctx, Some(&post))?;
+    let open = crate::comments::comments_open(ctx, Some(&post))?;
+    let mut meta = Vec::new();
+    if number.to_bool() || open {
+        let mut comments_link = permalink.clone();
+        comments_link.extend(if number.to_bool() {
+            b"#comments".as_slice()
+        } else {
+            b"#respond"
+        });
+        let comments_link = esc_url(ctx, &comments_link)?;
+        let count = number.to_int();
+        let label = if count == 1 { "Comment" } else { "Comments" };
+        meta.extend(
+            [
+                b"\t<div class=\"wp-embed-comments\">\n\t\t<a href=\"".as_slice(),
+                &comments_link,
+                format!(
+                    "\" target=\"_top\">\n\t\t\t<span class=\"dashicons dashicons-admin-comments\"></span>\n\t\t\t{} <span class=\"screen-reader-text\">{label}</span>\t\t</a>\n\t</div>\n\t",
+                    crate::comments::number_format_i18n(count)
+                )
+                .as_bytes(),
+            ]
+            .concat(),
+        );
+    }
+    meta.extend(b"\t<div class=\"wp-embed-share\">\n\t\t<button type=\"button\" class=\"wp-embed-share-dialog-open\" aria-label=\"Open sharing dialog\">\n\t\t\t<span class=\"dashicons dashicons-share\"></span>\n\t\t</button>\n\t</div>\n\t");
+
+    // embed_footer: print_embed_sharing_dialog, print_embed_scripts, then
+    // wp_print_footer_scripts (late styles and the emoji detection script).
+    let suffix = format!("{id}-{}", random_u32());
+    let embed_html = post_embed_html(ctx, &permalink, &post_title, 600, 400)?;
+    let embed_html = String::from_utf8_lossy(&embed_html)
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#039;");
+    let dialog = format!(
+        "\t<div class=\"wp-embed-share-dialog hidden\" role=\"dialog\" aria-label=\"Sharing options\">\n\t\t<div class=\"wp-embed-share-dialog-content\">\n\t\t\t<div class=\"wp-embed-share-dialog-text\">\n\t\t\t\t<ul class=\"wp-embed-share-tabs\" role=\"tablist\">\n\t\t\t\t\t<li class=\"wp-embed-share-tab-button wp-embed-share-tab-button-wordpress\" role=\"presentation\">\n\t\t\t\t\t\t<button type=\"button\" role=\"tab\" aria-controls=\"wp-embed-share-tab-wordpress-{suffix}\" aria-selected=\"true\" tabindex=\"0\">WordPress Embed</button>\n\t\t\t\t\t</li>\n\t\t\t\t\t<li class=\"wp-embed-share-tab-button wp-embed-share-tab-button-html\" role=\"presentation\">\n\t\t\t\t\t\t<button type=\"button\" role=\"tab\" aria-controls=\"wp-embed-share-tab-html-{suffix}\" aria-selected=\"false\" tabindex=\"-1\">HTML Embed</button>\n\t\t\t\t\t</li>\n\t\t\t\t</ul>\n\t\t\t\t<div id=\"wp-embed-share-tab-wordpress-{suffix}\" class=\"wp-embed-share-tab\" role=\"tabpanel\" aria-hidden=\"false\">\n\t\t\t\t\t<input type=\"text\" value=\"{link}\" class=\"wp-embed-share-input\" aria-label=\"URL\" aria-describedby=\"wp-embed-share-description-wordpress-{suffix}\" tabindex=\"0\" readonly/>\n\n\t\t\t\t\t<p class=\"wp-embed-share-description\" id=\"wp-embed-share-description-wordpress-{suffix}\">\n\t\t\t\t\t\tCopy and paste this URL into your WordPress site to embed\t\t\t\t\t</p>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"wp-embed-share-tab-html-{suffix}\" class=\"wp-embed-share-tab\" role=\"tabpanel\" aria-hidden=\"true\">\n\t\t\t\t\t<textarea class=\"wp-embed-share-input\" aria-label=\"HTML\" aria-describedby=\"wp-embed-share-description-html-{suffix}\" tabindex=\"0\" readonly>{embed_html}</textarea>\n\n\t\t\t\t\t<p class=\"wp-embed-share-description\" id=\"wp-embed-share-description-html-{suffix}\">\n\t\t\t\t\t\tCopy and paste this code into your site to embed\t\t\t\t\t</p>\n\t\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t<button type=\"button\" class=\"wp-embed-share-dialog-close\" aria-label=\"Close sharing dialog\">\n\t\t\t\t<span class=\"dashicons dashicons-no\"></span>\n\t\t\t</button>\n\t\t</div>\n\t</div>\n\t",
+        link = String::from_utf8_lossy(&link),
+    );
+    let template_js = format!(
+        "{}\n//# sourceURL={}/wp-includes/js/wp-embed-template.min.js",
+        EMBED_TEMPLATE_JS.trim(),
+        String::from_utf8_lossy(&site)
+    );
+    let embed_scripts = wprs_scripts::wp_get_inline_script_tag(ctx, &template_js, Vec::new())
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    // Late styles: block styles the excerpt's rendering enqueued.
+    let mut late = Vec::new();
+    for handle in ctx.render_state().enqueued_styles.clone() {
+        let Some(style) = block_style(&handle, &site) else {
+            return unsupported(&format!("late style handle {handle} in embeds"));
+        };
+        late.extend(crate::styles::style_tag(ctx, &style)?);
+    }
+    let emoji_script = emoji_detection_script(ctx)?;
+
+    let charset_lang = b"en-US";
+    let locale = option(ctx, "WPLANG")?;
+    if !locale.is_empty() && locale != b"en_US" {
+        return unsupported("localized language attributes");
+    }
+    Ok([
+        b"<!DOCTYPE html>\n<html lang=\"".as_slice(),
+        charset_lang,
+        b"\" class=\"no-js\">\n<head>\n\t<title>",
+        &title,
+        b"</title>\n\t<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n\t",
+        &head,
+        b"</head>\n<body class=\"",
+        &body_class,
+        b"\">\n\t<div class=\"",
+        &post_class,
+        b"\">\n\t\t\n\t\t<p class=\"wp-embed-heading\">\n\t\t\t<a href=\"",
+        &link,
+        b"\" target=\"_top\">\n\t\t\t\t",
+        &post_title,
+        b"\t\t\t</a>\n\t\t</p>\n\n\t\t\n\t\t<div class=\"wp-embed-excerpt\">",
+        &excerpt,
+        b"</div>\n\n\t\t\n\t\t<div class=\"wp-embed-footer\">\n\t\t\t",
+        &site_title,
+        b"\n\t\t\t<div class=\"wp-embed-meta\">\n\t\t\t\t",
+        &meta,
+        b"\t\t\t</div>\n\t\t</div>\n\t</div>\n",
+        dialog.as_bytes(),
+        &embed_scripts,
+        &late,
+        &emoji_script,
+        b"</body>\n</html>\n",
+    ]
+    .concat())
+}
+
+/// get_post_embed_html( $width, $height, $post ) for the oEmbed endpoint.
+pub fn post_embed_html_for<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+    width: i64,
+    height: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let permalink = content::get_permalink(ctx, post)?;
+    let title = content::get_the_title(ctx, post)?;
+    post_embed_html(ctx, &permalink, &title, width, height)
+}
+
+/// get_post_embed_html( $width, $height, $post ) with plain permalinks.
+fn post_embed_html<C: ThemeContext>(
+    ctx: &mut C,
+    permalink: &[u8],
+    title: &[u8],
+    width: i64,
+    height: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    if !option(ctx, "permalink_structure")?.is_empty() {
+        return unsupported("embed URLs with pretty permalinks");
+    }
+    // get_post_embed_url(): add_query_arg( embed=true ) and sanitize_url().
+    let embed_url = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"embed".to_vec(), Value::String(b"true".to_vec()))],
+        permalink,
+    )
+    .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+    let secret = random_password(10);
+    let src = [embed_url.as_slice(), b"#?secret=", secret.as_bytes()].concat();
+    let blogname = option(ctx, "blogname")?;
+    let iframe_title = [b"&#8220;".as_slice(), title, b"&#8221; &#8212; ", &blogname].concat();
+    let href = esc_url(ctx, permalink)?;
+    let iframe_src = esc_url(ctx, &src)?;
+    let iframe_attr = esc_attr(ctx, &iframe_title)?;
+    let mut out = [
+        b"<blockquote class=\"wp-embedded-content\" data-secret=\"".as_slice(),
+        secret.as_bytes(),
+        b"\"><a href=\"",
+        &href,
+        b"\">",
+        title,
+        b"</a></blockquote><iframe sandbox=\"allow-scripts\" security=\"restricted\" src=\"",
+        &iframe_src,
+        format!("\" width=\"{}\" height=\"{}\" title=\"", width.abs(), height.abs()).as_bytes(),
+        &iframe_attr,
+        b"\" data-secret=\"",
+        secret.as_bytes(),
+        b"\" frameborder=\"0\" marginwidth=\"0\" marginheight=\"0\" scrolling=\"no\" class=\"wp-embedded-content\"></iframe>",
+    ]
+    .concat();
+    let site = site_url(ctx, "")?;
+    let js = format!(
+        "{}\n//# sourceURL={}/wp-includes/js/wp-embed.min.js",
+        EMBED_JS.trim(),
+        String::from_utf8_lossy(&site)
+    );
+    out.extend(
+        wprs_scripts::wp_get_inline_script_tag(ctx, &js, Vec::new())
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?,
+    );
+    Ok(out)
+}
+
+/// wp_rand(): a per-request random number (masked in parity runs).
+fn random_u32() -> u32 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    nanos ^ std::process::id().rotate_left(16)
+}
+
+/// wp_generate_password( $length, false ): letters and digits.
+fn random_password(length: usize) -> String {
+    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let mut seed = u64::from(random_u32()) | 1;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            CHARS[(seed % CHARS.len() as u64) as usize] as char
+        })
+        .collect()
 }

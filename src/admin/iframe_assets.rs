@@ -9,20 +9,111 @@ use wprs_php::{Key, PhpArray, Value};
 /// to wp-block-library (block assets are not loaded on demand in the
 /// admin). The style objects are shared with the page's registry, so the
 /// page's wp-block-library item receives them too.
+/// do_action( $hook ) for the loaded classic theme's callbacks (core's own
+/// callbacks are ported by the caller), with the wp_register_*() and
+/// wp_enqueue_*() calls they made applied to the given registries.
+pub(crate) fn theme_asset_action(
+    ctx: &mut Ctx,
+    hook: &str,
+    scripts: &mut wprs_scripts::Dependencies,
+    styles: &mut wprs_scripts::Dependencies,
+) -> Result<()> {
+    if wprs_theme::classic::loaded(ctx).is_none() {
+        return require_unhooked(ctx, hook);
+    }
+    wprs_hooks::do_action(ctx, hook, &[]);
+    wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+    let taken = wprs_theme::classic::head::take_assets(ctx);
+    for script in taken.scripts {
+        if script.strategy.is_some() {
+            return super::unsupported("theme scripts with a loading strategy in the admin");
+        }
+        let src = script.src.as_deref().map(lossy);
+        let deps: Vec<&str> = script.deps.iter().map(String::as_str).collect();
+        let ver = match script.ver {
+            None => wprs_scripts::Ver::Null,
+            Some(ver) => wprs_scripts::Ver::Text(ver),
+        };
+        scripts.add(wprs_scripts::Dependency::new(
+            &script.handle,
+            src.as_deref(),
+            &deps,
+            ver,
+            script.in_footer,
+        ));
+    }
+    for handle in taken.script_queue {
+        scripts.enqueue(&handle).map_err(|e| e.to_string())?;
+    }
+    for style in taken.styles {
+        let src = style.src.as_deref().map(lossy);
+        let deps: Vec<&str> = style.deps.iter().map(String::as_str).collect();
+        let mut dependency = wprs_scripts::Dependency::new(
+            &style.handle,
+            src.as_deref(),
+            &deps,
+            wprs_scripts::Ver::Text(style.ver),
+            false,
+        );
+        dependency.media = style.media;
+        styles.add(dependency);
+        for css in style.after {
+            styles.add_inline_style(&style.handle, &css);
+        }
+    }
+    for handle in taken.style_queue {
+        styles.enqueue(&handle).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The enqueue_block_assets callbacks in priority order:
+/// wp_enqueue_classic_theme_styles and wp_enqueue_registered_block_scripts_and_styles
+/// (10, core), the theme's (10, registered later), enqueue_block_styles_assets (30).
+pub(crate) fn enqueue_block_assets(
+    ctx: &mut Ctx,
+    scripts: &mut wprs_scripts::Dependencies,
+    styles: &mut wprs_scripts::Dependencies,
+) -> Result<()> {
+    // wp_enqueue_classic_theme_styles(): themes without theme.json.
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        styles.add(wprs_scripts::Dependency::new(
+            "classic-theme-styles",
+            Some("/wp-includes/css/classic-themes.min.css"),
+            &[],
+            wprs_scripts::Ver::Default,
+            false,
+        ));
+        styles
+            .enqueue("classic-theme-styles")
+            .map_err(|e| e.to_string())?;
+    }
+    // wp_enqueue_registered_block_scripts_and_styles enqueues each block
+    // type's style handles (wp-block-library for core blocks in the admin;
+    // the legacy comments block's own handles are unregistered there) and
+    // no script handles.
+    styles
+        .enqueue("wp-block-library")
+        .map_err(|e| e.to_string())?;
+    theme_asset_action(ctx, "enqueue_block_assets", scripts, styles)?;
+    enqueue_block_styles_assets(ctx, styles)
+}
+
 pub(crate) fn enqueue_block_styles_assets(
     ctx: &mut Ctx,
     styles: &mut wprs_scripts::Dependencies,
 ) -> Result<()> {
-    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
-    for (_, css) in theme.block_styles {
-        styles.add_inline_style("wp-block-library", css);
+    // The classic themes' register_block_style() calls carry no inline CSS.
+    if let (_, Some(theme)) = wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())? {
+        for (_, css) in theme.block_styles {
+            styles.add_inline_style("wp-block-library", css);
+        }
     }
     Ok(())
 }
 
 pub(crate) fn iframed_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<Value> {
     for hook in [
-        "enqueue_block_assets",
         "wp_print_styles",
         "wp_print_scripts",
         "wp_print_footer_scripts",
@@ -34,7 +125,13 @@ pub(crate) fn iframed_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<
     // New WP_Styles/WP_Scripts sharing the registered items.
     let mut styles = admin.styles.clone();
     styles.queue.clear();
-    styles.done = vec!["wp-reset-editor-styles".into()];
+    // wp_theme_has_theme_json(): classic themes keep the reset styles.
+    let classic = wprs_theme::classic::loaded(ctx).is_some();
+    styles.done = if classic {
+        Vec::new()
+    } else {
+        vec!["wp-reset-editor-styles".into()]
+    };
     let mut scripts = admin.scripts.clone();
     scripts.queue.clear();
     scripts.done.clear();
@@ -42,15 +139,17 @@ pub(crate) fn iframed_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<
     styles
         .enqueue("wp-edit-blocks")
         .map_err(|e| e.to_string())?;
-    // enqueue_block_assets with block editor scripts disabled:
-    // wp_enqueue_registered_block_scripts_and_styles enqueues each block
-    // type's style handles (wp-block-library for core blocks in the admin;
-    // the legacy comments block's own handles are unregistered there) and
-    // no script handles; enqueue_block_styles_assets adds inline styles.
-    styles
-        .enqueue("wp-block-library")
-        .map_err(|e| e.to_string())?;
-    enqueue_block_styles_assets(ctx, &mut styles)?;
+    if wprs_theme::theme_info::current_theme_supports(ctx, "wp-block-styles")
+        .map_err(|e| e.to_string())?
+    {
+        styles
+            .enqueue("wp-block-library-theme")
+            .map_err(|e| e.to_string())?;
+    }
+    // enqueue_block_assets with block editor scripts disabled.
+    enqueue_block_assets(ctx, &mut scripts, &mut styles)?;
+    // enqueue_block_styles_assets() adds to the style objects the page's
+    // registry shares.
     enqueue_block_styles_assets(ctx, &mut admin.styles)?;
     // Each block type's editor_style_handles: wp-edit-blocks in the admin.
     let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;

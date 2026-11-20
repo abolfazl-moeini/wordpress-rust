@@ -103,6 +103,20 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == crate::oembed::EMBED {
+        // url (required, format uri), format (json/xml), maxwidth (absint).
+        return Some(vec![
+            ("url", Arg::Str),
+            ("format", Enum(&["json", "xml"])),
+            (
+                "maxwidth",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ),
+        ]);
+    }
     if route == "/wp/v2/view-config" {
         // The context argument is not registered.
         return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
@@ -111,6 +125,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         || route == "/wp-block-editor/v1/navigation-fallback"
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"
+        || route.starts_with("/wp-site-health/v1/tests/")
     {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
@@ -125,6 +140,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     if route == crate::media_sideload::SIDELOAD_ROUTE
         || route == crate::media_sideload::FINALIZE_ROUTE
         || route == crate::media_sideload::POST_PROCESS_ROUTE
+        || route == crate::media_edit::EDIT_ROUTE
     {
         // id, image_size, convert_format and sub_sizes are validated by
         // media_sideload::validate_params; no query arguments are registered.
@@ -458,6 +474,18 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
+        "/wp/v2/widget-types" => {}
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/widgets" => args.push(("sidebar", Arg::Str)),
+        r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/sidebars" => {}
+        r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
         "/wp/v2/menu-locations" => {}
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
             args.insert(0, ("location", Unported));
@@ -725,6 +753,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/media/(?P<id>[\d]+)"
                                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
                                 | "/wp/v2/wp_pattern_category"
@@ -762,6 +791,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::templates::TEMPLATE_REVISION
                                 | crate::templates::PART_REVISIONS
                                 | crate::templates::PART_REVISION
+                                | "/wp/v2/sidebars"
+                                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
+                                | "/wp/v2/widgets"
+                                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                                | "/wp/v2/widget-types"
+                                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                                | "/wp/v2/menu-locations"
+                                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
                         ) =>
                 {
                     query.edit = true

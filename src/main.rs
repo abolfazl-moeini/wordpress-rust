@@ -212,6 +212,13 @@ struct Ctx {
     /// A configured constant that changes REST post writes (trash, revisions)
     /// in ways not ported yet.
     unported_write_constant: Option<&'static str>,
+    /// DISABLE_WP_CRON is configured.
+    disable_wp_cron: bool,
+    /// The configured WordPress constants (`[wordpress]`).
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
+    /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
+    /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
+    block_external_http: bool,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
     /// wp_set_comment_status( ..., 'approve' ) added
@@ -382,6 +389,11 @@ struct Boot {
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
     unported_write_constant: Option<&'static str>,
+    disable_wp_cron: bool,
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
+    /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
+    /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
+    block_external_http: bool,
     mail: Arc<wprs_mail::MailConfig>,
     /// Setup mode (an empty database): install.php runs the installation.
     setup: Option<install::Setup>,
@@ -496,6 +508,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("accept")
         .map(|value| value.as_bytes().to_vec());
+    let ie = is_ie(user_agent.as_deref());
     // vars.php::wp_is_mobile: client hint takes precedence over User-Agent.
     let mobile = request.headers().get("sec-ch-ua-mobile").map_or_else(
         || {
@@ -518,15 +531,16 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
-    let request_headers: Vec<(String, Vec<u8>)> = ["content-disposition", "content-md5"]
-        .iter()
-        .filter_map(|name| {
-            request
-                .headers()
-                .get(*name)
-                .map(|value| (name.to_string(), value.as_bytes().to_vec()))
-        })
-        .collect();
+    let request_headers: Vec<(String, Vec<u8>)> =
+        ["content-disposition", "content-md5", "authorization"]
+            .iter()
+            .filter_map(|name| {
+                request
+                    .headers()
+                    .get(*name)
+                    .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+            })
+            .collect();
     let content_type = request
         .headers()
         .get("content-type")
@@ -605,13 +619,26 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             accept,
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
+            disable_wp_cron: state.disable_wp_cron,
+            wp_constants: Arc::clone(&state.wp_constants),
+            block_external_http: state.block_external_http,
             show_post_preview: false,
             comment_status_notify: false,
             mail: Arc::clone(&state.mail),
         };
         ctx.theme.mobile = mobile;
+        match ie {
+            Some(ie) => ctx.theme.is_ie = ie,
+            None => ctx.theme.chrome_frame = true,
+        }
         if conditional {
             let _ = sender.send(not_implemented("dispatch_entry_point"));
+            return;
+        }
+        let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
+        if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {
+            tracing::warn!(%error, path, "WordPress behavior is not implemented");
+            let _ = sender.send(not_implemented("wp_widgets_init"));
             return;
         }
         let routed = if path == "/wp-admin/setup-config.php" {
@@ -732,6 +759,11 @@ fn start(
             .iter()
             .copied()
             .find(|name| config.constant(name).is_some()),
+        disable_wp_cron: disable_cron,
+        wp_constants: Arc::new(config.wordpress.clone()),
+        block_external_http: config
+            .constant("WP_HTTP_BLOCK_EXTERNAL")
+            .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
         hooks: Arc::new(hooks),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -754,6 +786,33 @@ async fn shutdown() {
     if let Err(error) = tokio::signal::ctrl_c().await {
         tracing::error!(%error, "Failed to listen for shutdown signal");
     }
+}
+
+/// vars.php's browser detection, reduced to `$is_IE`. Chrome Frame agents
+/// (whose result depends on a filter and adds a header) give None.
+fn is_ie(user_agent: Option<&[u8]>) -> Option<bool> {
+    let Some(ua) = user_agent else {
+        return Some(false);
+    };
+    let has = |s: &str| ua.windows(s.len()).any(|w| w == s.as_bytes());
+    let lower = ua.to_ascii_lowercase();
+    let has_i = |s: &str| lower.windows(s.len()).any(|w| w == s.as_bytes());
+    Some(
+        if has("Lynx") || has("Edg") || has("Opera") || has("OPR/") {
+            false
+        } else if has_i("chrome") {
+            if has_i("chromeframe") {
+                return None;
+            }
+            false
+        } else if has_i("safari") {
+            false
+        } else if (has("MSIE") || has("Trident")) && has("Win") {
+            true
+        } else {
+            has("MSIE") && has("Mac")
+        },
+    )
 }
 
 #[tokio::main]
@@ -988,6 +1047,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     accept: None,
                     unported_login_constant: None,
                     unported_write_constant: None,
+                    disable_wp_cron: false,
+                    wp_constants: Default::default(),
+                    block_external_http: false,
                     show_post_preview: false,
                     comment_status_notify: false,
                     mail: Default::default(),
@@ -1074,6 +1136,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                disable_wp_cron: false,
+                wp_constants: Default::default(),
+                block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
                 mail: Default::default(),
@@ -1153,6 +1218,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                disable_wp_cron: false,
+                wp_constants: Default::default(),
+                block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
                 mail: Default::default(),
@@ -1495,6 +1563,9 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         accept: None,
         unported_login_constant: None,
         unported_write_constant: None,
+        disable_wp_cron: false,
+        wp_constants: Default::default(),
+        block_external_http: false,
         show_post_preview: false,
         comment_status_notify: false,
         mail: Default::default(),
@@ -1865,6 +1936,11 @@ impl wprs_theme::ThemeContext for Ctx {
         )
         .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
+    fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
+        static THEMES: [&dyn wprs_theme::classic::Theme<Ctx>; 1] =
+            [&wprs_theme_twentytwentyone::THEME];
+        &THEMES
+    }
     fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
         wprs_auth::cookie::wp_hash(self, data, "auth")
             .map(String::into_bytes)
@@ -1923,6 +1999,9 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn theme_has_theme_json(&mut self) -> bool {
+        wprs_theme::classic::loaded(self).is_none()
+    }
     fn render_typography_support(
         &mut self,
         block: &wprs_php::Value,
@@ -2027,7 +2106,19 @@ impl wprs_feeds::FeedContext for Ctx {
     }
     /// The only bundled theme is the block theme Twenty Twenty-Five.
     fn is_block_theme(&self) -> bool {
-        true
+        self.theme.classic.theme.is_none()
+    }
+    fn theme_supports_html5(&mut self, kind: &str) -> Option<bool> {
+        if wprs_theme::classic::loaded(self).is_none() {
+            // _add_default_theme_supports() for block themes.
+            return Some(true);
+        }
+        wprs_theme::classic::supports::current_theme_supports(
+            self,
+            "html5",
+            &[wprs_php::Value::String(kind.as_bytes().to_vec())],
+        )
+        .ok()
     }
     fn version(&self) -> &'static str {
         "7.1.4"
@@ -2062,6 +2153,18 @@ impl wprs_feeds::FeedContext for Ctx {
                 other => wprs_feeds::FeedError::Unsupported(other.to_string()),
             }),
         )
+    }
+    fn block_external_http(&self) -> bool {
+        self.block_external_http
+    }
+    fn update_post_meta(
+        &mut self,
+        id: i64,
+        key: &str,
+        value: &[u8],
+    ) -> Result<(), wprs_feeds::FeedError> {
+        wprs_rest::media_writes::set_meta(self, id, key, &wprs_php::Value::String(value.to_vec()))
+            .map_err(|e| wprs_feeds::FeedError::Unsupported(e.to_string()))
     }
     fn attachment_url(&mut self, id: i64) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
         wprs_theme::attachment::wp_get_attachment_url(self, id).map_err(|e| match e {
@@ -2128,6 +2231,9 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant
+    }
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        admin::site_health_test(self, check)
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
@@ -2641,7 +2747,9 @@ fn dispatch(
             && route != b"0"
             && (path == "/" || path == "/index.php")
         {
+            wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
             wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+            wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
             let route = wprs_php::Value::String(route.clone());
             return wprs_rest::serve(ctx, &route, &get)
                 .map(Some)
@@ -2649,7 +2757,11 @@ fn dispatch(
         }
         return Ok(None);
     };
+    // wp-settings.php: the active classic theme's functions.php and
+    // after_setup_theme run before init.
+    wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
     wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
+    wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
     let post = wprs_php::PhpArray::new();
     let s_nonempty = get
         .get(&wprs_php::Key::from_bytes(b"s".to_vec()))
