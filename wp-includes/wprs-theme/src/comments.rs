@@ -210,8 +210,8 @@ pub(crate) fn get_params<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, Theme
         .iter()
         .position(|c| *c == b'#')
         .map_or(query, |at| &query[..at]);
-    wprs_php::functions::parse_str(query)
-        .ok_or_else(|| ThemeError::Unsupported("array query string keys".into()))
+    Ok(wprs_php::functions::parse_str(query)
+        .unwrap_or_else(|| wprs_php::functions::parse_str_arrays(query)))
 }
 
 /// The commenter cookies and moderation preview links the comment blocks

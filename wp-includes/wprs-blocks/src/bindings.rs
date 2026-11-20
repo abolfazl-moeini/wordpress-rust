@@ -3,10 +3,12 @@
 //!
 //! Every path on which a source returns null is ported: the block then
 //! renders as if it had no binding, as WP_Block::render does when the
-//! computed attributes are empty. core/pattern-overrides values are spliced
-//! into the markup by [`replace_html`] for the blocks whose render callbacks
-//! never read the bound attribute (paragraph, heading, list item, button).
-//! Other values stay an explicit [`RenderError::Unsupported`].
+//! computed attributes are empty. core/pattern-overrides and core/post-data
+//! values are spliced into the markup by [`replace_html`] for the blocks
+//! whose render callbacks never read the bound attribute (paragraph,
+//! heading, list item, button), and reach render_block_core_post_date as its
+//! `datetime` attribute. Other values stay an explicit
+//! [`RenderError::Unsupported`].
 use crate::registry::{self, BlockType};
 use crate::render::{RenderContext, RenderError};
 use wprs_hooks::apply_filters;
@@ -165,7 +167,10 @@ pub(crate) fn process<C: RenderContext>(
                 pattern_overrides(attrs, computed.metadata.as_ref(), context, attribute)
             }
             Source::PostMeta => post_meta(ctx, &args, context)?.then_some(Value::Null),
-            Source::PostData => post_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::PostData => match post_data(block_type, &args, attrs, context) {
+                Some((post_id, field)) => ctx.post_data_value(&post_id, &field)?,
+                None => None,
+            },
             Source::TermData => term_data(block_type, &args, attrs, context).then_some(Value::Null),
             Source::Theme => Some(Value::Null),
         };
@@ -174,24 +179,27 @@ pub(crate) fn process<C: RenderContext>(
         let Some(value) = value else {
             continue;
         };
-        if !matches!(source, Source::PatternOverrides) {
+        if !matches!(source, Source::PatternOverrides | Source::PostData) {
             return unsupported(format!(
                 "block bindings: {} values for {}",
                 String::from_utf8_lossy(name),
                 block_type.name
             ));
         }
-        // The render callbacks of these blocks read no bound attribute, so
-        // the value only reaches the markup through replace_html.
+        // The render callbacks of the static-markup blocks read no bound
+        // attribute, so the value only reaches the markup through
+        // replace_html; render_block_core_post_date reads `datetime`.
         if !matches!(
             (block_type.name, *attribute),
             (
                 "core/paragraph" | "core/heading" | "core/list-item",
                 "content"
             ) | ("core/button", "text" | "url" | "linkTarget" | "rel")
+                | ("core/post-date", "datetime")
         ) {
             return unsupported(format!(
-                "block bindings: pattern overrides {attribute} values for {}",
+                "block bindings: {} {attribute} values for {}",
+                String::from_utf8_lossy(name),
                 block_type.name
             ));
         }
@@ -302,16 +310,17 @@ fn is_navigation(block_type: &BlockType) -> bool {
     )
 }
 
-/// _block_bindings_post_data_get_value: whether it would read a post.
+/// _block_bindings_post_data_get_value up to get_post: the post ID and
+/// field it would read, or None when it returns null first.
 fn post_data(
     block_type: &BlockType,
     args: &PhpArray,
     attrs: &PhpArray,
     context: &PhpArray,
-) -> bool {
+) -> Option<(Value, Vec<u8>)> {
     let field = if empty(args.get(&key("field"))) {
         match args.get(&key("key")) {
-            v if empty(v) => return false,
+            v if empty(v) => return None,
             v => v,
         }
     } else {
@@ -323,10 +332,16 @@ fn post_data(
         context_value(context, "postId")
     };
     if empty(post_id) {
-        return false;
+        return None;
     }
-    // Other fields fall through to an implicit null.
-    matches!(field, Some(Value::String(f)) if matches!(f.as_slice(), b"date" | b"modified" | b"link"))
+    // Other fields fall through to an implicit null (after the post read,
+    // which has no side effect).
+    match field {
+        Some(Value::String(f)) if matches!(f.as_slice(), b"date" | b"modified" | b"link") => {
+            Some((post_id?.clone(), f.clone()))
+        }
+        _ => None,
+    }
 }
 
 /// _block_bindings_term_data_get_value: whether it would read a term.

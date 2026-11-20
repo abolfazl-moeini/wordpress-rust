@@ -115,6 +115,86 @@ fn validate_file(file: &[u8]) -> i32 {
     0
 }
 
+/// plugins.php `delete-selected` with `verify-delete`: update.php is required,
+/// then delete_plugins() runs and its result is stored in
+/// `plugins_delete_result_<user>`. Only plugins in folders that do not exist
+/// are reachable: the direct filesystem deletes nothing and reports success
+/// (the filesystem method is assumed to be `direct`, as in the reference
+/// instance). Returns `$plugins_to_delete`.
+fn delete_plugins(ctx: &mut Ctx, plugins: &[Vec<u8>]) -> Result<usize> {
+    for hook in [
+        "update-custom_delete-selected",
+        "admin_xml_ns",
+        "extra_plugin_headers",
+        "request_filesystem_credentials",
+        "filesystem_method",
+        "delete_plugin",
+        "deleted_plugin",
+        "pre_set_site_transient_update_plugins",
+        "expiration_of_site_transient_update_plugins",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let root = crate::login::INSTALL_ROOT
+        .get()
+        .cloned()
+        .unwrap_or_default();
+    let plugin_dir = root.join("wp-content/plugins");
+    // wp_get_installed_translations( 'plugins' ): language packs are not ported.
+    if std::fs::read_dir(root.join("wp-content/languages/plugins"))
+        .is_ok_and(|mut d| d.next().is_some())
+    {
+        return unsupported("deleting plugins with plugin language packs installed");
+    }
+    let uninstallable = page::option(ctx, "uninstall_plugins")?;
+    for plugin in plugins {
+        let plain = !plugin.is_empty()
+            && plugin
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'/'))
+            && !plugin.starts_with(b".")
+            && !plugin.starts_with(b"/")
+            && !plugin.ends_with(b"/")
+            && !plugin.windows(2).any(|w| w == b"//");
+        // A bare file name is deleted in the plugins folder itself.
+        if !plain || !plugin.contains(&b'/') {
+            return unsupported("deleting plugins named by a bare or unusual file name");
+        }
+        let name = lossy(plugin);
+        let folder = plugin_dir.join(std::path::Path::new(&name).parent().unwrap_or(&plugin_dir));
+        if folder.exists() {
+            return unsupported("deleting installed plugins");
+        }
+        // is_uninstallable_plugin(): get_option( 'uninstall_plugins' ).
+        match &uninstallable {
+            Value::Bool(false) | Value::Null => {}
+            Value::Array(a) if a.get(&Key::from_bytes(plugin.clone())).is_none() => {}
+            _ => return unsupported("uninstallable plugins"),
+        }
+    }
+    // Remove deleted plugins from the plugin updates list.
+    let current =
+        wprs_options::site_transients::get(ctx, "update_plugins").map_err(|e| e.to_string())?;
+    if current.to_bool() {
+        let Some((_, properties)) = super::themes::stored_object(&current) else {
+            return unsupported("a non-object update_plugins transient");
+        };
+        match properties.get(&Key::from_bytes(b"response".to_vec())) {
+            Some(Value::Array(a))
+                if plugins
+                    .iter()
+                    .all(|p| a.get(&Key::from_bytes(p.clone())).is_none()) => {}
+            None => {}
+            _ => return unsupported("deleting plugins with stored update offers"),
+        }
+        // set_site_transient() with an unchanged value updates nothing.
+    }
+    let key = format!("plugins_delete_result_{}", ctx.current_user);
+    wprs_options::update(ctx, &key, Value::Bool(true), &Value::Bool(false))
+        .map_err(|e| e.to_string())?;
+    Ok(plugins.len())
+}
+
 /// plugins.php `delete-selected` before `verify-delete`: update.php is
 /// required (wp-a11y), then the confirmation page. None of the plugins is
 /// installed, so the list of plugins to remove is empty (get_plugins() of a
@@ -428,7 +508,13 @@ fn action_request(
                 return redirect(ctx, admin, &back).map(Some);
             }
             if request.request_value("verify-delete").is_some() {
-                return unsupported("deleting plugins (the filesystem step)");
+                let count = delete_plugins(ctx, &plugins)?;
+                return redirect(
+                    ctx,
+                    admin,
+                    &format!("plugins.php?deleted={count}&{}", state.query()),
+                )
+                .map(Some);
             }
             delete_confirmation(ctx, admin, request, &plugins).map(Some)
         }
@@ -736,8 +822,8 @@ fn notices(
         let key = format!("plugins_delete_result_{}", ctx.current_user);
         let result = page::option(ctx, &key)?;
         wprs_options::delete(ctx, &key).map_err(|e| e.to_string())?;
-        if result != Value::Bool(false) {
-            return unsupported("stored plugin delete results");
+        if super::themes::stored_object(&result).is_some() {
+            return unsupported("stored plugin delete errors");
         }
         let one = get(request, "deleted").is_some_and(|d| d.to_int() == 1);
         return Ok(updated(if one {

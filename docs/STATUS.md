@@ -57,9 +57,9 @@ capabilities) and M5 (REST reads).
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
   text and COMM frames in any encoding, genre references, Xing/Info VBR headers
-  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
-  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 244
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 249
   programs). Refused: local-URL oEmbeds, cover art and other non-text ID3 frames (APIC, ...),
   VBRI headers and LAME tags before 3.90, ID3v1/APE tags, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
@@ -126,9 +126,10 @@ capabilities) and M5 (REST reads).
   complete (directory sizes included). plugin-editor.php shows its no-plugins
   notice; theme-editor.php views wprs's theme files (saving refuses).
   plugin-install.php, theme-install.php and update.php are ported offline
-  (the reactivation success frame is ported with iframe_header/footer; bulk
-  update frames, the failure frame and zip installs refuse). plugins.php
-  delete-selected shows its confirmation page (verify-delete refuses). link.php and logged-out
+  (the reactivation success and failure frames are ported with iframe_header/footer; the
+  failure frame of installed plugins, bulk update frames and zip installs refuse). plugins.php
+  delete-selected shows its confirmation page; verify-delete works for plugins in missing
+  folders (installed plugins and delete errors refuse). link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
