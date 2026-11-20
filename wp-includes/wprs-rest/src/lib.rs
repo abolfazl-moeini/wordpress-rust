@@ -46,6 +46,7 @@ pub mod routes;
 mod search;
 mod settings;
 mod sidebars;
+mod site_health;
 mod site_terms;
 mod templates;
 mod term_writes;
@@ -159,6 +160,10 @@ pub trait RestContext:
     /// write behaviour is not ported; writes refuse while one is set.
     fn unported_write_constant(&self) -> Option<&'static str> {
         None
+    }
+    /// WP_Site_Health::get_test_{check}() for the REST test routes.
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        Err(format!("the Site Health {check} test"))
     }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
@@ -333,6 +338,12 @@ fn logged_in_ported(route: &str) -> bool {
         || matches!(
             route,
             "/wp/v2/users/me"
+                | "/wp-site-health/v1/tests/background-updates"
+                | "/wp-site-health/v1/tests/loopback-requests"
+                | "/wp-site-health/v1/tests/https-status"
+                | "/wp-site-health/v1/tests/dotorg-communication"
+                | "/wp-site-health/v1/tests/authorization-header"
+                | "/wp-site-health/v1/tests/page-cache"
                 | "/wp/v2/settings"
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
@@ -528,6 +539,9 @@ fn permission<C: RestContext>(
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
         // WP_oEmbed_Controller: permission_callback __return_true.
         (oembed::EMBED, "GET") => Ok(Ok(())),
+        (route, "GET") if site_health::test_name(route).is_some() => {
+            site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
+        }
         ("/wp-block-editor/v1/navigation-fallback", "GET") => {
             navigation_fallback::permission(ctx, q)
         }
@@ -1492,6 +1506,9 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),
+                    route if site_health::test_name(route).is_some() => {
+                        site_health::test(ctx, site_health::test_name(route).unwrap_or_default())
+                    }
                     r"/wp/v2/navigation/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
                     }
@@ -1911,9 +1928,6 @@ pub fn serve<C: RestContext + 'static>(
     {
         return unsupported("post-password and commenter cookies on REST requests");
     }
-    if ctx.has_authorization() {
-        return unsupported("Authorization headers on REST requests");
-    }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
     let _ = jsonp_enabled;
     if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
@@ -1993,6 +2007,13 @@ pub fn serve<C: RestContext + 'static>(
     // (application passwords at 90, rest_cookie_check_errors at 100).
     require_unhooked(ctx, "rest_authentication_errors")?;
     let auth = authenticate(ctx)?;
+    // determine_current_user: wp_validate_logged_in_cookie runs before
+    // wp_validate_application_password (both priority 20, added in that
+    // order), so a cookie session makes an Authorization header irrelevant
+    // to authentication. Application passwords themselves are not ported.
+    if ctx.has_authorization() && auth.user_id == 0 {
+        return unsupported("Authorization headers on REST requests");
+    }
     let mut logged_in = auth.user_id != 0;
     let mut force_nocache = false;
     let mut auth_error = None;

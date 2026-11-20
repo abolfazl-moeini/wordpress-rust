@@ -196,12 +196,96 @@ the reference offline for this check by seeding `update_themes` and
 `update_plugins` with the installed versions (`admin-core-check.php
 seed-updates`).
 
+## Updates screen: no automatic updater and no version-control check
+
+Reference: wp-admin/update-core.php (core_auto_updates_settings) and
+WP_Automatic_Updater::is_vcs_checkout(). wprs has no core updater (SPEC
+§2.3, §6.21): it runs as a site with `AUTOMATIC_UPDATER_DISABLED` and
+`WP_AUTO_UPDATE_CORE` false, the configuration the reference install uses.
+update-core.php shows what WordPress shows offline: no offers, the stored
+`last_checked` time, "Check again" as the offline no-op (the time is stamped,
+the request fails). Theme, plugin and translation update frames answer 501.
+
+is_vcs_checkout() looks for `.git`, `.svn`, `.hg` or `.bzr` directories in
+ABSPATH and every parent directory. wprs ships no core files that an updater
+could overwrite, so it reports no version-control checkout. The harness
+installs the reference site inside the wprs repository checkout, where the
+check would always find the repository's `.git`; the oracle mu-plugin
+filters `automatic_updates_is_vcs_checkout` to false so the status line
+compares like for like.
+
+## Site Health reports wprs runtime facts
+
+Reference: wp-admin/includes/class-wp-site-health.php. Owner rule of
+2026-11-19: tests about the PHP runtime report wprs facts. wprs has no PHP
+version, extensions, opcode cache, sessions, php.ini limits or update
+machinery, so `php_version`, `php_extensions`, `php_default_timezone`,
+`php_sessions`, `ssl_support`, `file_uploads`, `opcode_cache`,
+`update_temp_backup_writable` and `available_updates_disk_space` say what
+wprs does instead, with WordPress's result shape and status. `autoloaded_options`
+counts the same rows; its size is the JSON storage size ("Autoload size
+measures JSON storage"). Of the REST tests, `dotorg_communication` (the
+reference's text names the IP its DNS resolves), `background_updates` (its
+checks read the checkout's directories and filesystem method) and
+`page_cache` (its text gives measured response times) depend on the machine;
+wprs reports its own facts with the reference's status (critical, critical,
+recommended). The harness compares these results by keys, `test`,
+`status` and `badge` only (NORMALISE.md, "Site Health runtime tests").
+Every other test is ported exactly. Tests and filters that would need
+plugins (`site_status_tests`, stored update offers, a suggested persistent
+object cache) answer 501.
+
+## Site Health Info reports wprs's install
+
+Reference: wp-admin/site-health-info.php and WP_Debug_Data. Owner rule of
+2026-11-19: the WordPress, theme, database and filesystem sections match
+exactly; the PHP and server sections are a deviation. wprs reports its own
+`wp-media` and `wp-server` sections (no PHP, no GD or Imagick, no php.ini),
+its database driver ("Database Extension", "Client version") and no PHP
+memory limits (`WP_MEMORY_LIMIT`, `WP_MAX_MEMORY_LIMIT`); these, the database
+account and name of each server's own connection, and the WordPress.org row
+(whose reference text names the address DNS gave) are compared as runtime
+facts (NORMALISE.md, "Site Health Info runtime fields"). Paths are wprs's
+install directory (`--root`), compared as `{ABSPATH}`. `DB_CHARSET` is the
+`[database] charset` wprs connects with, and `DB_COLLATE` is defined and
+empty because wprs names no collation. The harness defines `WP_HOME` and
+`WP_SITEURL` only in the reference's wp-config, so those rows are compared
+as runtime facts too. The suite creates wprs's empty `wp-content/uploads` and
+`wp-content/plugins` directories, which an install has and a source checkout
+lacks. The oracle mu-plugin drops the reference's must-use plugin section and
+directory row, which list the harness's own mu-plugins. The directory sizes
+(`/wp-site-health/v1/directory-sizes`) answer 501 for now.
+
+## REST requests with an Authorization header and a cookie session
+
+determine_current_user runs wp_validate_logged_in_cookie before
+wp_validate_application_password (both priority 20, added in that order), so
+when the logged-in cookie names a user the Authorization header plays no part
+in authentication (the Site Health JS sends `Basic user:pwd` to the
+authorization-header test). wprs serves such requests; one whose cookie does
+not determine a user would be an application-password login, which is not
+ported and answers 501.
+
+## Site Health loopback requests
+
+Reference: get_test_rest_availability() and the loopback tests, which
+request the site's own URL. wprs has no outbound HTTP client and answers its
+own loopback requests in-process, with the current user's session: the REST
+API is available when the user can read `wp/v2/types/post` in the edit
+context. The harness serves the reference on its own port but names it by
+the fixture's Host, so its loopbacks reached nothing; the oracle mu-plugin
+sends requests for the site's own `http://` URL to the port the reference
+listens on, with the Host header kept, as a deployed site's loopback reaches
+its own server.
+
 ## Compiled-in themes cannot be deleted from themes.php
 
 themes.php?action=delete reaches delete_theme() only after its nonce,
 capability and existence checks, which are ported. Themes are compiled into
 the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
-delete itself answers 501.
+delete itself answers 501. For the same reason theme-editor.php, which lists
+and rewrites a theme directory's PHP, CSS and template files, answers 501:
+a wprs theme's directory is a Rust crate, and editing it takes a rebuild.
 
 ## No PHP plugins are installed
 
@@ -219,8 +303,9 @@ answers 501: that plugin's code cannot run.
 Harness: `harness/admin_core_check.py` moves the reference's stock PHP
 plugins (Akismet, Hello Dolly) out of its site for that suite and restores
 them afterwards; the harness's own oracle mu-plugin hides must-use plugins
-from list screens (`show_advanced_plugins`), since it is test configuration
-and wprs has no must-use plugins.
+from list screens (`show_advanced_plugins`) and from the Site Health Info tab
+(`debug_information`), since it is test configuration and wprs has no
+must-use plugins.
 
 ## WXR exports refuse shared term IDs
 

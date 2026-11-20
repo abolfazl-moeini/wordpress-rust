@@ -73,6 +73,24 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "link-manager.php" | "link-add.php" | "link.php") {
         return super::misc::link_screen(ctx, pagenow);
     }
+    if pagenow == "plugin-editor.php" {
+        return super::misc::plugin_editor(ctx);
+    }
+    if pagenow == "theme-install.php" {
+        return super::theme_install::serve(ctx, query);
+    }
+    if pagenow == "plugin-install.php" {
+        return super::plugin_install::serve(ctx, query);
+    }
+    if pagenow == "site-health.php" {
+        return super::site_health::serve(ctx, query);
+    }
+    if pagenow == "update.php" {
+        return super::update::serve(ctx, query);
+    }
+    if pagenow == "update-core.php" {
+        return super::update_core::serve(ctx, query);
+    }
     if pagenow == "revision.php" {
         return super::revision::serve(ctx, query);
     }
@@ -409,49 +427,14 @@ fn maybe_update_checks(ctx: &mut Ctx) -> Result<()> {
     }
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let core = wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
-    let stored = super::themes::stored_object(&core);
-    let version = stored.as_ref().and_then(|(_, p)| {
+    let version = super::themes::stored_object(&core).and_then(|(_, p)| {
         p.get(&wprs_php::Key::from_bytes(b"version_checked".to_vec()))
             .cloned()
     });
     let current_version = matches!(&version, Some(Value::String(v)) if v == b"7.1.4");
     let fresh = last_checked(&core)?.is_some_and(|t| 12 * 3600 > now - t);
     if !(fresh && current_version) {
-        // wp_version_check(): a missing or outdated transient starts over.
-        let mut properties = match stored {
-            Some((class, properties)) if class == "stdClass" && current_version => properties,
-            Some((class, _)) if class != "stdClass" => {
-                return unsupported("update_core transients of other classes");
-            }
-            _ => {
-                let mut p = wprs_php::PhpArray::new();
-                p.insert(
-                    wprs_php::Key::from_bytes(b"updates".to_vec()),
-                    Value::Array(wprs_php::PhpArray::new()),
-                );
-                p.insert(
-                    wprs_php::Key::from_bytes(b"version_checked".to_vec()),
-                    Value::String(b"7.1.4".to_vec()),
-                );
-                p
-            }
-        };
-        let recent = match properties.get(&wprs_php::Key::from_bytes(b"last_checked".to_vec())) {
-            Some(Value::Int(t)) => 60 > now - t,
-            _ => false,
-        };
-        if !recent {
-            properties.insert(
-                wprs_php::Key::from_bytes(b"last_checked".to_vec()),
-                Value::Int(now),
-            );
-            let value = Value::Object {
-                class: "stdClass".into(),
-                properties,
-            };
-            wprs_options::site_transients::set(ctx, "update_core", value, &Value::Int(0))
-                .map_err(|e| e.to_string())?;
-        }
+        wp_version_check(ctx, false)?;
     }
     let plugins =
         wprs_options::site_transients::get(ctx, "update_plugins").map_err(|e| e.to_string())?;
@@ -474,6 +457,65 @@ fn maybe_update_checks(ctx: &mut Ctx) -> Result<()> {
             })
             .collect();
         super::themes::offline_update_check(ctx, "update_themes", 12 * 3600, &checked)?;
+    }
+    Ok(())
+}
+
+/// wp_version_check( array(), $force_check ) with the request to
+/// wordpress.org failing (SPEC §6.21): an outdated or missing transient
+/// starts over; outside the minute between checks (or when forced)
+/// last_checked is stamped and saved, and the check stops there.
+pub(crate) fn wp_version_check(ctx: &mut Ctx, force: bool) -> Result<()> {
+    for hook in [
+        "pre_site_transient_update_core",
+        "site_transient_update_core",
+        "pre_set_site_transient_update_core",
+        "core_version_check_locale",
+        "pre_http_request",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let core = wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
+    let stored = super::themes::stored_object(&core);
+    let version = stored.as_ref().and_then(|(_, p)| {
+        p.get(&wprs_php::Key::from_bytes(b"version_checked".to_vec()))
+            .cloned()
+    });
+    let current_version = matches!(&version, Some(Value::String(v)) if v == b"7.1.4");
+    let mut properties = match stored {
+        Some((class, properties)) if class == "stdClass" && current_version => properties,
+        Some((class, _)) if class != "stdClass" => {
+            return unsupported("update_core transients of other classes");
+        }
+        _ => {
+            let mut p = wprs_php::PhpArray::new();
+            p.insert(
+                wprs_php::Key::from_bytes(b"updates".to_vec()),
+                Value::Array(wprs_php::PhpArray::new()),
+            );
+            p.insert(
+                wprs_php::Key::from_bytes(b"version_checked".to_vec()),
+                Value::String(b"7.1.4".to_vec()),
+            );
+            p
+        }
+    };
+    let recent = match properties.get(&wprs_php::Key::from_bytes(b"last_checked".to_vec())) {
+        Some(Value::Int(t)) => 60 > now - t,
+        _ => false,
+    };
+    if force || !recent {
+        properties.insert(
+            wprs_php::Key::from_bytes(b"last_checked".to_vec()),
+            Value::Int(now),
+        );
+        let value = Value::Object {
+            class: "stdClass".into(),
+            properties,
+        };
+        wprs_options::site_transients::set(ctx, "update_core", value, &Value::Int(0))
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

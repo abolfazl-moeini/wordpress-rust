@@ -112,6 +112,19 @@ if ($mode === 'revisions') {
     echo "revisions\n";
     return;
 }
+// update-core: an update_core transient as a successful offline check leaves
+// it, with a fixed last_checked time ahead of now (2100-01-01 UTC) so neither
+// _maybe_update_core() nor update-core.php's own check stamps it again and the
+// "Last checked" line is the same on both servers.
+if ($mode === 'update-core') {
+    $core = new stdClass();
+    $core->updates = [];
+    $core->version_checked = wp_get_wp_version();
+    $core->last_checked = 4102444800;
+    set_site_transient('update_core', $core);
+    echo "update-core\n";
+    return;
+}
 if ($mode !== 'seed-updates') {
     throw new RuntimeException('Unknown mode ' . $mode);
 }

@@ -34,7 +34,7 @@ impl Installed {
     }
 }
 
-fn file_header(theme: &Installed, header: &str) -> String {
+pub(crate) fn file_header(theme: &Installed, header: &str) -> String {
     style_header(theme.style_css, header)
 }
 

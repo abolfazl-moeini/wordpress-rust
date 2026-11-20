@@ -212,6 +212,10 @@ struct Ctx {
     /// A configured constant that changes REST post writes (trash, revisions)
     /// in ways not ported yet.
     unported_write_constant: Option<&'static str>,
+    /// DISABLE_WP_CRON is configured.
+    disable_wp_cron: bool,
+    /// The configured WordPress constants (`[wordpress]`).
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
     /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
     /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
     block_external_http: bool,
@@ -385,6 +389,8 @@ struct Boot {
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
     unported_write_constant: Option<&'static str>,
+    disable_wp_cron: bool,
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
     /// WP_HTTP_BLOCK_EXTERNAL: outbound HTTP to other hosts fails as
     /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
     block_external_http: bool,
@@ -525,15 +531,16 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     // Conditional GETs (304 handling) are not ported yet.
     let conditional = request.headers().contains_key("if-none-match")
         || request.headers().contains_key("if-modified-since");
-    let request_headers: Vec<(String, Vec<u8>)> = ["content-disposition", "content-md5"]
-        .iter()
-        .filter_map(|name| {
-            request
-                .headers()
-                .get(*name)
-                .map(|value| (name.to_string(), value.as_bytes().to_vec()))
-        })
-        .collect();
+    let request_headers: Vec<(String, Vec<u8>)> =
+        ["content-disposition", "content-md5", "authorization"]
+            .iter()
+            .filter_map(|name| {
+                request
+                    .headers()
+                    .get(*name)
+                    .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+            })
+            .collect();
     let content_type = request
         .headers()
         .get("content-type")
@@ -612,6 +619,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             accept,
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
+            disable_wp_cron: state.disable_wp_cron,
+            wp_constants: Arc::clone(&state.wp_constants),
             block_external_http: state.block_external_http,
             show_post_preview: false,
             comment_status_notify: false,
@@ -750,6 +759,8 @@ fn start(
             .iter()
             .copied()
             .find(|name| config.constant(name).is_some()),
+        disable_wp_cron: disable_cron,
+        wp_constants: Arc::new(config.wordpress.clone()),
         block_external_http: config
             .constant("WP_HTTP_BLOCK_EXTERNAL")
             .is_some_and(config::Constant::to_bool),
@@ -1036,6 +1047,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     accept: None,
                     unported_login_constant: None,
                     unported_write_constant: None,
+                    disable_wp_cron: false,
+                    wp_constants: Default::default(),
                     block_external_http: false,
                     show_post_preview: false,
                     comment_status_notify: false,
@@ -1123,6 +1136,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                disable_wp_cron: false,
+                wp_constants: Default::default(),
                 block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
@@ -1203,6 +1218,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 accept: None,
                 unported_login_constant: None,
                 unported_write_constant: None,
+                disable_wp_cron: false,
+                wp_constants: Default::default(),
                 block_external_http: false,
                 show_post_preview: false,
                 comment_status_notify: false,
@@ -1546,6 +1563,8 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::er
         accept: None,
         unported_login_constant: None,
         unported_write_constant: None,
+        disable_wp_cron: false,
+        wp_constants: Default::default(),
         block_external_http: false,
         show_post_preview: false,
         comment_status_notify: false,
@@ -2200,6 +2219,9 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant
+    }
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        admin::site_health_test(self, check)
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
