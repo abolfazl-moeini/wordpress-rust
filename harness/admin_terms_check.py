@@ -14,6 +14,7 @@ import os
 import subprocess
 import threading
 import re
+import shutil
 import time
 from urllib.parse import urlencode
 
@@ -334,6 +335,10 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'terms-fixture-checkpoint.json'
     program_checkpoint = local / 'terms-program-checkpoint.json'
+    # Every program starts from the same post-setup state (each restores it),
+    # so it is saved once; each program restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'terms-setup-checkpoint.json'
     payload = local / 'terms-contract-private.json'
     admin_payload = local / 'terms-admin-private.json'
     state = local / 'terms-state-check.json'
@@ -341,18 +346,34 @@ def cases(native, root, local, binary, config, selected, fetch):
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
-    def oracle(mode):
-        native.wp('eval-file', str(php), mode, str(payload))
+    def chain(*steps):
+        # One WP-CLI process for several harness scripts (harness/php/chain.php):
+        # a WordPress boot less per step.
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Term screen fixture transfer differs (' + current[0] + ')')
         return result
 
-    for stale in (payload, admin_payload):
+    def prepare_program_checkpoint():
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+            shutil.copyfileobj(source, output)
+
+    def oracle(mode):
+        native.wp('eval-file', str(php), mode, str(payload))
+
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    for stale in (payload, admin_payload, setup_state):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     screen_rows = []
@@ -366,6 +387,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                   'unit_' if unit else 'wprs_')
         users = json.loads(admin_payload.read_text())['users']
         oracle('setup')
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         with (local / 'terms-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
                                        '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
@@ -383,9 +405,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                 raise RuntimeError('Term screen target did not become ready')
             if SCREEN_SUITE in suites:
                 current[0] = 'screens'
-                native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
-                oracle('unit-screens' if unit else 'screens')
-                snapshot('transfer')
+                prepare_program_checkpoint()
+                chain([php, 'unit-screens' if unit else 'screens', payload], [snapshot_php, 'transfer', state])
+                checked('transfer')
                 data = json.loads(payload.read_text())
                 for name, role, path, *settings in (UNIT_SCREENS if unit else SCREENS):
                     path = resolve(path, data, role)
@@ -405,13 +427,14 @@ def cases(native, root, local, binary, config, selected, fetch):
             for name, role, method, path, form, referer in (PROGRAMS if WRITE_SUITE in suites else []):
                 current[0] = name
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
+                    restored = False
                     try:
                         data['case'] = {'program': name}
                         payload.write_text(json.dumps(data))
-                        oracle('before')
+                        chain([php, 'before', payload], [snapshot_php, 'transfer', state])
                         data = json.loads(payload.read_text())
-                        snapshot('transfer')
+                        checked('transfer')
                         headers = {'Cookie': users[role]['cookie']}
                         body = None
                         if form is not None:
@@ -422,11 +445,14 @@ def cases(native, root, local, binary, config, selected, fetch):
                         errors, stable = send(fetch, base, resolve(path, data, role), headers, method, body,
                                               dump=local / f'term-write-{name}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
-                            after = snapshot('compare')
+                            chain([snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint])
+                            restored = True
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        if not restored:
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -448,6 +474,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     out = []
     if WRITE_SUITE in suites:
         out.append({'id': WRITE_SUITE, 'kind': 'admin', 'passed': all(row['passed'] for row in rows),

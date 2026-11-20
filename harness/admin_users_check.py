@@ -12,6 +12,7 @@ disposable fixture databases.
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from urllib.parse import urlencode
@@ -411,20 +412,41 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
     native.available(port)
     pristine = local / f'{name}-fixture-checkpoint.json'
     program_checkpoint = local / f'{name}-program-checkpoint.json'
+    # Every write program starts from the state the program loop starts in
+    # (each restores it), so it is saved once; each program restores a private
+    # copy because rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / f'{name}-setup-checkpoint.json'
     admin_payload = local / f'{name}-admin-private.json'
     state = local / f'{name}-state-check.json'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    def chain(*steps):
+        # One WP-CLI process for several harness scripts (harness/php/chain.php):
+        # a WordPress boot less per step.
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError(f'{name} screen fixture transfer differs (' + current[0] + ')')
         return result
 
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    def prepare_program_checkpoint():
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+            shutil.copyfileobj(source, output)
+
     admin_payload.unlink(missing_ok=True)
+    setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     screen_rows, rows = [], []
     server = None
@@ -484,8 +506,10 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                     snapshot('transfer')
                     screens(OPTION_SCREENS)
                 finally:
-                    native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
-                    snapshot('transfer')
+                    chain([checkpoint_php, 'restore', program_checkpoint], [snapshot_php, 'transfer', state])
+                    checked('transfer')
+            if WRITE_SUITE in suites:
+                native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
             # A program may carry a sixth element: a setup step run on the
             # reference (with the users payload) before the fixture transfer,
             # or a dict of options: 'setup' (that step), 'after' (follow-up
@@ -496,7 +520,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                 current[0] = case
                 options = extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
+                    restored = False
                     try:
                         if case in SETUP:
                             native.wp('eval', SETUP[case])
@@ -529,11 +554,14 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         if stable:
                             errors += problems
                             errors += program_mail(native, root, local, case)
-                            after = snapshot('compare')
+                            chain([snapshot_php, 'compare', state], [checkpoint_php, 'restore', program_checkpoint])
+                            restored = True
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        if not restored:
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -554,6 +582,7 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
         finally:
             admin_payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
             pristine.unlink(missing_ok=True)
     out = []
     if WRITE_SUITE in suites:
