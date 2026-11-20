@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-20 (REST user updates).
+Updated: 2026-11-20 (REST user email, password and slug updates).
 
 ## Scope and priority
 
@@ -44,8 +44,9 @@ capabilities) and M5 (REST reads).
   `_wp_note_status` metadata. REST user creation covers profiles, default and
   explicit roles, validation and edit-context responses. Preference writes on
   create are not ported. REST user updates (PUT/PATCH users/<id>) cover profile
-  fields, roles and the error paths; password, email, slug and meta changes
-  stay unsupported. wp-links-opml.php supports sites without links.
+  fields, roles, slug, email and password (with the change notices to the old
+  address) and the error paths; meta changes and a signed-in user's own
+  password change stay unsupported. wp-links-opml.php supports sites without links.
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.

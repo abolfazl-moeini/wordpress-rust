@@ -133,6 +133,7 @@ pub trait RestContext:
     + wprs_auth::capabilities::CapabilityContext
     + wprs_model::RowContext
     + wprs_model::user::UserContext
+    + wprs_mail::MailContext
     + wprs_options::OptionsWriteContext
 {
     /// wp_set_current_user.

@@ -2386,6 +2386,7 @@ dependencies = [
  "wprs-feeds",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-mail",
  "wprs-media",
  "wprs-model",
  "wprs-options",

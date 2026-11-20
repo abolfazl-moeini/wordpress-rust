@@ -1,12 +1,13 @@
 //! WP_REST_Users_Controller::update_item_permissions_check and update_item
-//! for `/wp/v2/users/<id>`. Password, email and slug changes and meta writes
-//! stay unsupported: they need the password and email change notices,
-//! nicename suffixes and registered-meta updates.
+//! for `/wp/v2/users/<id>`, with the password and email change notices of
+//! wp_update_user(). Meta writes and a password change of the signed-in user
+//! (which re-issues the auth cookies) stay unsupported.
 use crate::users_create::{error_response, format_error, role_values};
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, require_unhooked, text,
     unsupported,
 };
+use wprs_mail::notify::{Quotes, wp_specialchars_decode};
 use wprs_model::user::{UserUpdate, add_role, email_exists, update_user};
 use wprs_model::{Field, ModelError};
 use wprs_php::{Key, PhpArray, Value};
@@ -156,16 +157,26 @@ pub(crate) fn update<C: RestContext>(ctx: &mut C, matched: &Matched, args: &PhpA
         }
     }
 
-    // Changes that wp_update_user() answers with notices or suffixes.
-    if matches!(args.get(&key("password")), Some(value) if !matches!(value, Value::Null)) {
-        return unsupported("REST user password updates");
+    let password = match args.get(&key("password")) {
+        None | Some(Value::Null) => None,
+        Some(Value::String(value)) if value.is_empty() => None,
+        Some(Value::String(value)) => Some(wprs_formatting::comment::addslashes(value)),
+        Some(_) => return unsupported("non-string REST user password"),
+    };
+    let current = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    if password.is_some() && current == id {
+        return unsupported("REST password change of the signed-in user (auth cookies)");
     }
-    if field("email").is_some_and(|new_email| new_email != email.as_slice()) {
-        return unsupported("REST user email updates");
-    }
-    if field("slug").is_some_and(|slug| slug != nicename.as_slice()) {
-        return unsupported("REST user slug updates");
-    }
+    let email_changed = field("email").is_some_and(|new_email| new_email != email.as_slice());
+    let notices = prepare_notices(
+        ctx,
+        id,
+        &login,
+        &email,
+        password.is_some(),
+        email_changed,
+        field("locale"),
+    )?;
     if let Some(Value::Array(meta)) = args.get(&key("meta"))
         && !meta.is_empty()
     {
@@ -189,6 +200,9 @@ pub(crate) fn update<C: RestContext>(ctx: &mut C, matched: &Matched, args: &PhpA
         description: field("description"),
         url: field("url"),
         locale: field("locale"),
+        password: password.as_deref(),
+        nicename: field("slug"),
+        email: field("email"),
         clear_roles: roles.is_some(),
         ..UserUpdate::default()
     };
@@ -199,6 +213,7 @@ pub(crate) fn update<C: RestContext>(ctx: &mut C, matched: &Matched, args: &PhpA
         }
         Err(error) => return Err(format_error(error)),
     }
+    send_notices(ctx, notices, field("email"))?;
     for role in assigned_roles {
         add_role(ctx, id as u64, &role).map_err(format_error)?;
     }
@@ -211,4 +226,151 @@ pub(crate) fn update<C: RestContext>(ctx: &mut C, matched: &Matched, args: &PhpA
         .next()
         .ok_or(RestError::Database)?;
     Ok(Ok(crate::users::prepare_item_edit(ctx, &user)?))
+}
+
+/// What the notices of wp_update_user() need, read before the update.
+struct Notices {
+    password: bool,
+    email: bool,
+    login: Vec<u8>,
+    old_email: Vec<u8>,
+}
+
+fn needs_slashes(value: &[u8]) -> bool {
+    value
+        .iter()
+        .any(|byte| matches!(byte, b'\\' | b'\'' | b'"' | 0))
+}
+
+fn prepare_notices<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    login: &[u8],
+    old_email: &[u8],
+    password: bool,
+    email: bool,
+    new_locale: Option<&[u8]>,
+) -> Result<Option<Notices>, RestError> {
+    if password || email {
+        for hook in [
+            "wp_set_password",
+            "wp_update_user",
+            "send_password_change_email",
+            "send_email_change_email",
+            "password_change_email",
+            "email_change_email",
+        ] {
+            require_unhooked(ctx, hook)?;
+        }
+    }
+    if !password && !email {
+        return Ok(None);
+    }
+    // The notices are built from wp_slash()ed user data.
+    if needs_slashes(login) || needs_slashes(old_email) {
+        return unsupported("password and email notices for slash-sensitive user data");
+    }
+    // switch_to_user_locale(): the notices are in the user's locale.
+    let user_locale = match new_locale {
+        Some(locale) => locale.to_vec(),
+        None => meta_locale(ctx, id)?,
+    };
+    let site_locale = wprs_options::get(ctx, "WPLANG", None)?;
+    let site_translated = site_locale.to_bool() && site_locale != Value::String(b"en_US".to_vec());
+    if !matches!(user_locale.as_slice(), b"" | b"en_US") || site_translated {
+        return unsupported("translated password and email notices");
+    }
+    Ok(Some(Notices {
+        password,
+        email,
+        login: login.to_vec(),
+        old_email: old_email.to_vec(),
+    }))
+}
+
+fn meta_locale<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, RestError> {
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = 'locale' ORDER BY umeta_id LIMIT 1"
+    ))?;
+    Ok(rows
+        .first()
+        .and_then(|row| wprs_query::wp_query::post_field(row, "meta_value"))
+        .unwrap_or_default()
+        .to_vec())
+}
+
+fn mail_error(error: wprs_mail::MailError) -> RestError {
+    match error {
+        wprs_mail::MailError::Unsupported(what) => RestError::Unsupported(what.to_string()),
+        wprs_mail::MailError::Context(_) => RestError::Database,
+    }
+}
+
+fn replace_all(message: Vec<u8>, pairs: &[(&[u8], &[u8])]) -> Vec<u8> {
+    pairs.iter().fold(message, |message, (from, to)| {
+        wprs_media::filename::str_replace(&message, from, to)
+    })
+}
+
+/// The password change and email change notices of wp_update_user(), both
+/// addressed to the old email.
+fn send_notices<C: RestContext>(
+    ctx: &mut C,
+    notices: Option<Notices>,
+    new_email: Option<&[u8]>,
+) -> Result<(), RestError> {
+    let Some(notices) = notices else {
+        return Ok(());
+    };
+    let Value::String(blogname) = wprs_options::get(ctx, "blogname", None)? else {
+        return unsupported("non-string blogname");
+    };
+    let blog_name = wp_specialchars_decode(&blogname, Quotes::Both);
+    let Value::String(admin_email) = wprs_options::get(ctx, "admin_email", None)? else {
+        return unsupported("non-string admin_email");
+    };
+    let home = wprs_feeds::links::home_url(ctx, b"", Value::Null)?;
+    let send = |ctx: &mut C, subject: &[u8], message: Vec<u8>| {
+        let subject = [b"[".as_slice(), &blog_name, subject].concat();
+        wprs_mail::wp_mail(
+            ctx,
+            Value::String(notices.old_email.clone()),
+            Value::String(subject),
+            Value::String(message),
+            Value::String(Vec::new()),
+            Value::Array(PhpArray::new()),
+        )
+        .map(|_| ())
+        .map_err(mail_error)
+    };
+    if notices.password {
+        let message = replace_all(
+            b"Hi ###USERNAME###,\n\nThis notice confirms that your password was changed on ###SITENAME###.\n\nIf you did not change your password, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec(),
+            &[
+                (b"###USERNAME###", &notices.login),
+                (b"###ADMIN_EMAIL###", &admin_email),
+                (b"###EMAIL###", &notices.old_email),
+                (b"###SITENAME###", &blog_name),
+                (b"###SITEURL###", &home),
+            ],
+        );
+        send(ctx, b"] Password Changed", message)?;
+    }
+    if notices.email {
+        let new_email = new_email.unwrap_or_default();
+        let message = replace_all(
+            b"Hi ###USERNAME###,\n\nThis notice confirms that your email address on ###SITENAME### was changed to ###NEW_EMAIL###.\n\nIf you did not change your email, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec(),
+            &[
+                (b"###USERNAME###", &notices.login),
+                (b"###ADMIN_EMAIL###", &admin_email),
+                (b"###NEW_EMAIL###", new_email),
+                (b"###EMAIL###", &notices.old_email),
+                (b"###SITENAME###", &blog_name),
+                (b"###SITEURL###", &home),
+            ],
+        );
+        send(ctx, b"] Email Changed", message)?;
+    }
+    Ok(())
 }

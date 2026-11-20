@@ -756,11 +756,19 @@ pub fn update_activation_key<C: UserContext>(
     )
 }
 
-/// Profile fields a wp_update_user() call replaces. Login, nicename, email
-/// and password changes are not ported.
+/// Fields a wp_update_user() call replaces. Login changes are not ported.
+/// Values are what wp_update_user() receives from the REST controller, which
+/// passes `wp_slash()`ed data: the password is hashed with its slashes (the
+/// controller refuses backslashes), the notices are the caller's.
 #[derive(Default)]
 pub struct UserUpdate<'a> {
     pub activation_key: Option<&'a [u8]>,
+    /// A new plaintext password; `None` (or empty) keeps the stored hash.
+    pub password: Option<&'a [u8]>,
+    /// `user_nicename` (the REST slug); empty derives it from the login.
+    pub nicename: Option<&'a [u8]>,
+    /// `user_email`, before `pre_user_email`.
+    pub email: Option<&'a [u8]>,
     pub display_name: Option<&'a [u8]>,
     pub first_name: Option<&'a [u8]>,
     pub last_name: Option<&'a [u8]>,
@@ -787,6 +795,8 @@ pub fn update_user<C: UserContext>(
         update.description,
         update.url,
         update.locale,
+        update.nicename,
+        update.email,
     ]
     .into_iter()
     .flatten()
@@ -795,6 +805,14 @@ pub fn update_user<C: UserContext>(
         if value.contains(&b'\\') {
             return Err(ModelError::Unsupported(
                 "backslashes in wp_update_user fields",
+            ));
+        }
+    }
+    for value in [update.nicename, update.email].into_iter().flatten() {
+        // Quotes would reach the sanitizers and the mail text slashed.
+        if value.iter().any(|byte| matches!(byte, b'\'' | b'"' | 0)) {
+            return Err(ModelError::Unsupported(
+                "quotes in wp_update_user email and nicename",
             ));
         }
     }
@@ -821,28 +839,105 @@ pub fn update_user<C: UserContext>(
         ));
     }
     let nicename = user_column(ctx, user_id, "user_nicename")?;
-    let resanitized =
-        wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, &nicename, true)?;
-    let resanitized = wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
-        ctx,
-        &resanitized,
-        b"",
-    )?;
-    let resanitized = string(
-        apply_filters(ctx, "pre_user_nicename", text(&resanitized), &[]),
-        "non-string pre_user_nicename",
-    )?;
-    if resanitized != nicename || unique_nicename(ctx, nicename.clone(), &login)? != nicename {
-        return Err(ModelError::Unsupported(
-            "wp_update_user rewriting a stored nicename",
-        ));
-    }
+    let new_nicename = match update.nicename {
+        Some(value) => {
+            let base = match nonempty(Some(value)) {
+                Some(value) => wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(
+                    ctx, value, true,
+                )?,
+                None => {
+                    if !login.is_ascii() {
+                        return Err(ModelError::Unsupported("multibyte login lengths"));
+                    }
+                    login[..login.len().min(50)].to_vec()
+                }
+            };
+            let candidate = wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
+                ctx, &base, b"",
+            )?;
+            let candidate = string(
+                apply_filters(ctx, "pre_user_nicename", text(&candidate), &[]),
+                "non-string pre_user_nicename",
+            )?;
+            if empty(&candidate) {
+                return Err(ModelError::Invalid(
+                    "empty_user_nicename",
+                    "Cannot create a user with an empty nicename.",
+                ));
+            }
+            if !candidate.is_ascii() {
+                return Err(ModelError::Unsupported("multibyte nicename lengths"));
+            }
+            if candidate.len() > 50 {
+                return Err(ModelError::Invalid(
+                    "user_nicename_too_long",
+                    "Nicename may not be longer than 50 characters.",
+                ));
+            }
+            Some(unique_nicename(ctx, candidate, &login)?)
+        }
+        None => {
+            let resanitized = wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(
+                ctx, &nicename, true,
+            )?;
+            let resanitized = wprs_formatting::slug::sanitize_title::<_, std::convert::Infallible>(
+                ctx,
+                &resanitized,
+                b"",
+            )?;
+            let resanitized = string(
+                apply_filters(ctx, "pre_user_nicename", text(&resanitized), &[]),
+                "non-string pre_user_nicename",
+            )?;
+            if resanitized != nicename
+                || unique_nicename(ctx, nicename.clone(), &login)? != nicename
+            {
+                return Err(ModelError::Unsupported(
+                    "wp_update_user rewriting a stored nicename",
+                ));
+            }
+            None
+        }
+    };
     let email = user_column(ctx, user_id, "user_email")?;
-    if pre_user_email(ctx, &email)? != email {
-        return Err(ModelError::Unsupported(
-            "wp_update_user rewriting a stored email",
-        ));
-    }
+    let new_email = match update.email {
+        Some(raw) => {
+            if email
+                .iter()
+                .any(|byte| matches!(byte, b'\\' | b'\'' | b'"' | 0))
+            {
+                return Err(ModelError::Unsupported("quotes in a stored user email"));
+            }
+            let sanitized = pre_user_email(ctx, raw)?;
+            if !sanitized.eq_ignore_ascii_case(&email) && email_exists(ctx, &sanitized)?.is_some() {
+                return Err(ModelError::Invalid(
+                    "existing_user_email",
+                    "Sorry, that email address is already used!",
+                ));
+            }
+            Some(sanitized)
+        }
+        None => {
+            if pre_user_email(ctx, &email)? != email {
+                return Err(ModelError::Unsupported(
+                    "wp_update_user rewriting a stored email",
+                ));
+            }
+            None
+        }
+    };
+    let stored_pass = user_column(ctx, user_id, "user_pass")?;
+    let new_pass = match nonempty(update.password) {
+        Some(password) => {
+            if password == stored_pass.as_slice() {
+                return Err(ModelError::Unsupported(
+                    "a password equal to its stored hash",
+                ));
+            }
+            Some(wprs_auth::pluggable::hash_password(password).map_err(|_| ModelError::Password)?)
+        }
+        None => None,
+    };
     let url = user_column(ctx, user_id, "user_url")?;
     let new_url = pre_user_url(ctx, &update.url.map_or(url.clone(), <[u8]>::to_vec))?;
     if update.url.is_none() && new_url != url {
@@ -972,8 +1067,22 @@ pub fn update_user<C: UserContext>(
         ("user_url", Field::Text(new_url)),
         ("display_name", Field::Text(display_name)),
     ];
+    if let Some(value) = &new_nicename {
+        columns.push(("user_nicename", Field::text(value)));
+    }
+    if let Some(value) = &new_email {
+        columns.push(("user_email", Field::text(value)));
+    }
+    if let Some(value) = &new_pass {
+        columns.push(("user_pass", Field::text(value)));
+    }
     if let Some(key) = update.activation_key {
         columns.push(("user_activation_key", Field::text(key)));
+    }
+    // A new email or password voids a pending activation or reset key.
+    if new_pass.is_some() || new_email.as_ref().is_some_and(|value| *value != email) {
+        columns.retain(|(name, _)| *name != "user_activation_key");
+        columns.push(("user_activation_key", Field::text(b"")));
     }
     ctx.update_rows("users", &columns, &[("ID", Field::Int(user_id as i64))])?;
     for (name, value) in meta {
@@ -986,7 +1095,12 @@ pub fn update_user<C: UserContext>(
     if let Some(activation_key) = update.activation_key {
         userdata.insert(key("user_activation_key"), text(activation_key));
     }
+    if let Some(value) = &new_pass {
+        userdata.insert(key("user_pass"), text(value));
+    }
     for (name, value) in [
+        ("user_email", update.email),
+        ("user_nicename", update.nicename),
         ("display_name", update.display_name),
         ("first_name", update.first_name),
         ("last_name", update.last_name),

@@ -1,6 +1,7 @@
 """Compare successful REST creates, a fresh HTTP read and the database state."""
 from concurrent.futures import ThreadPoolExecutor
 import json
+import mail_capture
 import subprocess
 import time
 from urllib.parse import quote
@@ -21,7 +22,14 @@ UPDATES = {
                              ['author', 'editor']),
     'update-roles': ({'roles': ['author', 'contributor']}, ['author', 'contributor']),
     'update-empty-roles': ({'roles': []}, []),
+    'update-email': ({'email': 'rest_editor_new@example.test'}, ['author', 'editor']),
+    'update-slug': ({'slug': 'rest-editor-renamed'}, ['author', 'editor']),
+    'update-password': ({'password': 'New-only password 2027!'}, ['author', 'editor']),
+    'update-credentials': ({'password': "It's a new one 2027!", 'email': 'Rest_Editor_Both@example.test',
+                            'slug': 'rest-editor-both', 'name': 'Both Changed'}, ['author', 'editor']),
 }
+# Notices wp_update_user() sends for each update (password, email).
+UPDATE_MAIL = {'update-email': 1, 'update-password': 1, 'update-credentials': 2}
 PASSWORD = 'Test-only password 2026!'
 PROGRAMS = {
     'default-role': ({}, ['subscriber']),
@@ -75,7 +83,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             for case, fields, roles in programs:
                 if case in UPDATES:
                     results.append(update_case(native, fetch, wp_check, case, fields, roles, headers,
-                                               reference, target, checkpoint, state))
+                                               reference, target, checkpoint, state, payload))
                     continue
                 login = 'rest_new_' + case.replace('-', '_')
                 body = json.dumps({'username': login, 'email': f'{login}@example.test',
@@ -126,13 +134,15 @@ def cases(native, root, local, binary, config, selected, fetch):
     return results
 
 
-def update_case(native, fetch, wp_check, case, fields, roles, headers, reference, target, checkpoint, state):
+def update_case(native, fetch, wp_check, case, fields, roles, headers, reference, target, checkpoint, state, payload):
     """One update of the fixture editor on both servers, compared with a fresh read and the database."""
-    listing = normalized(fetch(reference, '/?rest_route=/wp/v2/users&roles=editor', headers))
+    listing = normalized(fetch(reference, '/?rest_route=/wp/v2/users&roles=editor&context=edit', headers))
     user_id = listing['body'][0]['id']
+    login = listing['body'][0]['username']
     path = f'/?rest_route=/wp/v2/users/{user_id}'
     body = json.dumps(fields).encode()
     wp_check('rest-write-state.php', 'save', checkpoint)
+    mail_capture.reset()
     try:
         with ThreadPoolExecutor(2) as pool:
             time.sleep(1.05 - time.time() % 1)
@@ -146,12 +156,29 @@ def update_case(native, fetch, wp_check, case, fields, roles, headers, reference
             read_ref, read_target = [normalized(fetch(base, path, headers, 'GET'))
                                      for base in (reference, target)]
             errors += differences(read_ref, read_target)
+            errors += mail_capture.compare()
+            if mail_capture.count() != UPDATE_MAIL.get(case, 0):
+                errors.append({'field': 'mail-count', 'expected': UPDATE_MAIL.get(case, 0),
+                               'reference': mail_capture.count()})
+            if 'password' in fields:
+                # WP_REST_Users_Controller passes wp_slash()ed data, and
+                # wp_update_user() hashes the slashed password (as wp-login.php
+                # compares the slashed $_POST value): quotes are hashed escaped.
+                slashed = fields['password'].replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"')
+                native.private_file(payload, json.dumps({'login': login, 'password': slashed}))
+                wp_check('login-mail-check.php', 'canonicalize', payload)
+                proof = json.loads(payload.read_text())['verified']
+                payload.unlink(missing_ok=True)
+                if not all(proof.values()):
+                    errors.append({'field': 'password-hash', 'verified': proof})
             wp_check('snapshot.php', 'compare', state)
             snapshot = json.loads(state.read_text())
             if not snapshot['passed']:
                 errors.append({'field': 'database-state', 'differences': snapshot['differences']})
         return {'id': f'{SUITE}:{case}', 'kind': 'state', 'passed': not errors, 'differences': errors}
     finally:
+        mail_capture.reset()
+        payload.unlink(missing_ok=True)
         wp_check('rest-write-state.php', 'restore', checkpoint)
         wp_check('snapshot.php', 'transfer', state)
         if not json.loads(state.read_text())['passed']:
