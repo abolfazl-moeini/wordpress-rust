@@ -216,6 +216,10 @@ def requests(data):
     get('administrator:screen-edit-private', 'administrator', f'/wp-admin/post.php?post={ids["private"]}&action=edit')
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
+    # The shareable revision URL: the server ignores `revision` (the block
+    # editor reads it in the browser), valid, invalid or missing.
+    get('administrator:screen-edit-revision', 'administrator', f'/wp-admin/post.php?post={published}&action=edit&revision={revision}')
+    get('administrator:screen-edit-revision-invalid', 'administrator', f'/wp-admin/post.php?post={published}&action=edit&revision=999999')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
     # core/page-list escapes page titles with wp_kses_post() (markup and
     # ampersands), rendered in a page's content.rendered.
