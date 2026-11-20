@@ -584,8 +584,9 @@ def flow(fetch, origins, data, user, steps):
         body = json.loads(json.dumps(body).replace('"{id}"', post_id).replace('{id}', post_id)) if body is not None else None
         actor = data['users']['anonymous'] if not path.startswith('/?rest_route=') else user
         # Writes stamp the current time: both start on a later fixed second
-        # (harness/fixed_clock.py).
-        fixed_clock.step()
+        # (harness/fixed_clock.py). A front-end or REST GET writes nothing
+        # dated and may share the previous step's second.
+        fixed_clock.step(distinct=method != 'GET' or path.startswith('/wp-admin/'))
         with ThreadPoolExecutor(2) as pool:
             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
             responses = {side: future.result() for side, future in futures.items()}

@@ -926,7 +926,15 @@ def cases(native, root, local, binary, config, selected, fetch):
                                           'wprs': root / 'wp-content/uploads/fonts'}
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
-                        if state:
+                        if state and state.startswith('theme-'):
+                            # switch_theme() leaves theme_switched set; a
+                            # separate boot's init (check_theme_switched)
+                            # settles it before the transfer, so this state
+                            # is not chained.
+                            native.wp('eval-file', state_php, 'state', state)
+                            if not snapshot('transfer')['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
+                        elif state:
                             if not then_transfer(state_php, 'state', state)['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
                         styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
@@ -956,7 +964,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 else data['users']['anonymous']
                             # Screens and writes stamp the current time: both
                             # sides read the same second (harness/fixed_clock.py).
-                            fixed_clock.step()
+                            # A front-end or REST GET writes nothing dated and
+                            # may share the previous step's second.
+                            fixed_clock.step(distinct=step_method != 'GET' or step_path.startswith('/wp-admin/'))
                             with ThreadPoolExecutor(2) as pool:
                                 if isinstance(step_body, Form):
                                     futures = {side: pool.submit(form_fetch, fetch, origins[side], step_path,
