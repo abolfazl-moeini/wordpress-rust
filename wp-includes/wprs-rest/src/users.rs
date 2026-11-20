@@ -962,3 +962,20 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
     }
     Ok(Ok(prepare_item_edit(ctx, &user)?))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/users", READABLE, |ctx, c| get_items(ctx, c.query)),
+        Handler::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/users/me", READABLE, |ctx, c| {
+            get_current_item(ctx, c.query)
+        }),
+        Handler::new("/wp/v2/users/me", EDITABLE, |ctx, c| {
+            update_current_item(ctx, c.args)
+        }),
+    ]
+}

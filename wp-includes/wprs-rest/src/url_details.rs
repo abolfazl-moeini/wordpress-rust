@@ -291,3 +291,11 @@ pub(crate) fn parse_url_details<C: RestContext>(ctx: &mut C, get: &PhpArray) -> 
         404,
     )
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new(ROUTE, READABLE, |ctx, c| {
+        parse_url_details(ctx, c.args)
+    })]
+}

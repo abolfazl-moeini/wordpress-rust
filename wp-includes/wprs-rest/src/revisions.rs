@@ -871,3 +871,61 @@ fn attach_revisioned_meta<C: RestContext>(
     }
     Ok(())
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, Handler, READABLE};
+    use crate::posts;
+    vec![
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| get_items(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| get_autosaves(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| create_autosave(ctx, &posts::POST, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_autosave(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| get_items(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| get_autosaves(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| create_autosave(ctx, &posts::PAGE, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_autosave(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+    ]
+}

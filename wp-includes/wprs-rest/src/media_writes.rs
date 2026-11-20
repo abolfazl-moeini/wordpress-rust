@@ -2257,6 +2257,37 @@ pub(crate) fn delete<C: RestContext + 'static>(
     ]))))
 }
 
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler};
+    vec![
+        Handler::new("/wp/v2/media", CREATABLE, |ctx, c| {
+            let (body, content_type) = ctx.request_body();
+            // php://input is empty for multipart/form-data requests.
+            let body = if c.multipart.is_some() {
+                Vec::new()
+            } else {
+                body.to_vec()
+            };
+            let content_type = content_type.map(<[u8]>::to_vec);
+            let raw = RawUpload {
+                body: &body,
+                content_type: content_type.as_deref(),
+                disposition: ctx.request_header("content-disposition"),
+                md5: ctx.request_header("content-md5"),
+            };
+            let file = c.multipart.and_then(|m| m.file.as_ref());
+            create(ctx, c.args, raw, file)
+        }),
+        Handler::new(r"/wp/v2/media/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/media/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

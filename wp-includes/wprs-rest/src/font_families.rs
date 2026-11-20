@@ -1866,3 +1866,33 @@ pub(crate) fn get_collection<C: RestContext>(_ctx: &mut C) -> Outcome {
         status: 404,
     }))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new(FAMILIES, READABLE, |ctx, c| get_families(ctx, c.query)),
+        Handler::new(FAMILY, READABLE, |ctx, c| {
+            get_family(ctx, c.matched, c.query)
+        }),
+        Handler::new(FACES, READABLE, |ctx, c| get_faces(ctx, c.matched, c.query)),
+        Handler::new(FACE, READABLE, |ctx, c| get_face(ctx, c.matched, c.query)),
+        Handler::new(COLLECTIONS, READABLE, |ctx, c| {
+            get_collections(ctx, c.query)
+        }),
+        Handler::new(COLLECTION, READABLE, |ctx, _| get_collection(ctx)),
+        Handler::new(FAMILIES, CREATABLE, |ctx, c| create_family(ctx, c.args)),
+        Handler::new(FAMILY, EDITABLE, |ctx, c| {
+            update_family(ctx, c.matched, c.args)
+        }),
+        Handler::new(FAMILY, DELETABLE, |ctx, c| {
+            delete_family(ctx, c.matched, c.args)
+        }),
+        Handler::new(FACES, CREATABLE, |ctx, c| {
+            create_face(ctx, c.matched, c.args, c.files)
+        }),
+        Handler::new(FACE, DELETABLE, |ctx, c| {
+            delete_face(ctx, c.matched, c.args)
+        }),
+    ]
+}

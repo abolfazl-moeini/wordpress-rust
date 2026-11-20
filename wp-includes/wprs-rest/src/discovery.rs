@@ -634,3 +634,30 @@ pub(crate) fn route_for_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec
     let id = wprs_query::wp_query::post_id(&post);
     Ok(format!("{}/{id}", String::from_utf8_lossy(&base)).into_bytes())
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/types", READABLE, |ctx, c| {
+            crate::discovery::get_types(ctx, c.query)
+        }),
+        Handler::new(r"/wp/v2/types/(?P<type>[\w-]+)", READABLE, |ctx, c| {
+            crate::discovery::get_type(ctx, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/taxonomies", READABLE, |ctx, c| {
+            crate::discovery::get_taxonomies(ctx, c.query)
+        }),
+        Handler::new(
+            r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)",
+            READABLE,
+            |ctx, c| crate::discovery::get_taxonomy(ctx, c.matched, c.query),
+        ),
+        Handler::new("/wp/v2/statuses", READABLE, |ctx, c| {
+            crate::discovery::get_statuses(ctx, c.query)
+        }),
+        Handler::new(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |ctx, c| {
+            crate::discovery::get_status(ctx, c.matched, c.query)
+        }),
+    ]
+}

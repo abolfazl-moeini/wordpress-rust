@@ -698,3 +698,16 @@ pub(crate) fn get_item<C: RestContext>(
     };
     Ok(Ok(prepare(ctx, &sidebar)?))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/sidebars", READABLE, |ctx, c| {
+            get_items(ctx, c.query)
+        }),
+        Handler::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+    ]
+}

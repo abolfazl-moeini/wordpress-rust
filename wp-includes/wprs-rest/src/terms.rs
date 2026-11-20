@@ -904,3 +904,31 @@ pub(crate) fn get_items<C: RestContext>(
     crate::pagination_links(ctx, &mut response, q, route.as_bytes(), page, max_pages)?;
     Ok(Ok(response))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/categories", READABLE, |ctx, c| {
+            get_items(ctx, &CATEGORY, c.query)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &CATEGORY, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/tags", READABLE, |ctx, c| {
+            get_items(ctx, &POST_TAG, c.query)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &POST_TAG, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/menus", READABLE, |ctx, c| {
+            get_items(ctx, &NAV_MENU, c.query)
+        }),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &NAV_MENU, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/wp_pattern_category", READABLE, |ctx, c| {
+            get_items(ctx, &WP_PATTERN_CATEGORY, c.query)
+        }),
+    ]
+}

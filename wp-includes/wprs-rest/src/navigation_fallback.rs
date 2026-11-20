@@ -117,3 +117,13 @@ pub(crate) fn get_item<C: RestContext + 'static>(ctx: &mut C) -> Outcome {
     response.links = links;
     Ok(Ok(response))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new(
+        "/wp-block-editor/v1/navigation-fallback",
+        READABLE,
+        |ctx, _| get_item(ctx),
+    )]
+}

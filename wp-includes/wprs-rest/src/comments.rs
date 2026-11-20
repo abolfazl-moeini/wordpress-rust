@@ -1192,3 +1192,19 @@ fn cannot_delete() -> RestErrorResponse {
         status: 500,
     }
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{DELETABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/comments", READABLE, |ctx, c| {
+            crate::comments::get_items(ctx, c.query)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            crate::comments::get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            crate::comments::delete_item(ctx, c.matched, c.args)
+        }),
+    ]
+}

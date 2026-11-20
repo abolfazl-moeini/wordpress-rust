@@ -207,3 +207,18 @@ pub(crate) fn get_item<C: RestContext>(
     let requested = crate::params::requested_fields(&q.raw)?;
     Ok(Ok(prepare(ctx, widget, requested.as_deref())?))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/widget-types", READABLE, |ctx, c| {
+            get_items(ctx, c.query)
+        }),
+        Handler::new(
+            r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#,
+            READABLE,
+            |ctx, c| get_item(ctx, c.matched, c.query),
+        ),
+    ]
+}

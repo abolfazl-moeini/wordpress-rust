@@ -328,3 +328,21 @@ fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
         _ => unsupported("translated registry labels"),
     }
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/menu-locations", READABLE, |ctx, c| {
+            menu_locations(ctx, c.query)
+        }),
+        Handler::new(
+            r"/wp/v2/menu-locations/(?P<location>[\w-]+)",
+            READABLE,
+            |ctx, c| menu_location(ctx, c.matched, c.query),
+        ),
+        Handler::new("/wp/v2/block-patterns/categories", READABLE, |ctx, _| {
+            pattern_categories(ctx)
+        }),
+    ]
+}

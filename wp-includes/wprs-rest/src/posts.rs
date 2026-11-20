@@ -1772,3 +1772,40 @@ fn date_query(q: &crate::params::Query) -> Value {
     }
     list(clauses)
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/posts", READABLE, |ctx, c| {
+            get_items(ctx, &POST, c.query)
+        }),
+        Handler::new(r"/wp/v2/posts/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &POST, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/pages", READABLE, |ctx, c| {
+            get_items(ctx, &PAGE, c.query)
+        }),
+        Handler::new(r"/wp/v2/pages/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &PAGE, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/media", READABLE, |ctx, c| {
+            get_items(ctx, &ATTACHMENT, c.query)
+        }),
+        Handler::new(r"/wp/v2/media/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &ATTACHMENT, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/blocks", READABLE, |ctx, c| {
+            get_items(ctx, &WP_BLOCK, c.query)
+        }),
+        Handler::new(r"/wp/v2/blocks/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &WP_BLOCK, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/navigation", READABLE, |ctx, c| {
+            get_items(ctx, &WP_NAVIGATION, c.query)
+        }),
+        Handler::new(r"/wp/v2/navigation/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &WP_NAVIGATION, c.matched, c.query)
+        }),
+    ]
+}

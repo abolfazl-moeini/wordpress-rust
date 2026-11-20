@@ -258,3 +258,11 @@ pub(crate) fn create_xml<C: RestContext>(ctx: &mut C, data: &Value) -> Result<Ve
     out.extend(b"</oembed>\n");
     Ok(out)
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new(EMBED, READABLE, |ctx, c| {
+        get_item(ctx, c.args)
+    })]
+}

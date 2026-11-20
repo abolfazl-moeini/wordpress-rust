@@ -485,3 +485,11 @@ fn finish<C: RestContext + 'static>(
     }
     Ok(Ok(response))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new("/wp/v2/search", READABLE, |ctx, c| {
+        get_items(ctx, c.query)
+    })]
+}

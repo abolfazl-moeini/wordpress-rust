@@ -1108,3 +1108,32 @@ pub(crate) fn delete<C: RestContext>(
     response.status = 200;
     Ok(Ok(response))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler};
+    use crate::terms;
+    vec![
+        Handler::new("/wp/v2/categories", CREATABLE, |ctx, c| {
+            create(ctx, &terms::CATEGORY, c.args)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &terms::CATEGORY, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &terms::CATEGORY, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/tags", CREATABLE, |ctx, c| {
+            create(ctx, &terms::POST_TAG, c.args)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &terms::POST_TAG, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &terms::POST_TAG, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, c| {
+            create(ctx, &terms::WP_PATTERN_CATEGORY, c.args)
+        }),
+    ]
+}

@@ -56,3 +56,16 @@ pub(crate) fn test<C: RestContext>(ctx: &mut C, check: &str) -> Outcome {
         .map_err(RestError::Unsupported)?;
     Ok(Ok(RestResponse::new(Value::from_json(result))))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    TESTS
+        .iter()
+        .map(|(route, _)| {
+            Handler::new(route, READABLE, |ctx, c| {
+                test(ctx, test_name(c.route).unwrap_or_default())
+            })
+        })
+        .collect()
+}

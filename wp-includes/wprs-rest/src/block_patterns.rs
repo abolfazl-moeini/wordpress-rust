@@ -154,3 +154,13 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
     }
     Ok(Ok(RestResponse::new(list(items))))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new(
+        "/wp/v2/block-patterns/patterns",
+        READABLE,
+        |ctx, _| crate::block_patterns::get_items(ctx),
+    )]
+}
