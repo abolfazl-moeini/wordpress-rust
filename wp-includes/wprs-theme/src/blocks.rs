@@ -1045,7 +1045,7 @@ pub fn render<C: ThemeContext>(
                             // The whole settings tree: `enabled` is a
                             // top-level setting key only in a theme that
                             // defines one.
-                            &settings
+                            settings
                         };
                         lightbox["enabled"] == serde_json::Value::Bool(true)
                     };
