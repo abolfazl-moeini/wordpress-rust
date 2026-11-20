@@ -1329,5 +1329,23 @@ foreach ([
         $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
     }
 }
+foreach ([
+    'rest-user-update-missing-user' => [99999, null, 0, ['name' => 'Nobody']],
+    'rest-user-update-anonymous' => [$editor_id, null, 0, ['name' => 'Anonymous']],
+    'rest-user-update-editor-other' => [1, $editor_cookie, $editor_id, ['name' => 'Editor on admin']],
+    'rest-user-update-editor-roles' => [$editor_id, $editor_cookie, $editor_id, ['roles' => ['administrator']]],
+    'rest-user-update-schema' => [$editor_id, $logged_in_cookie, 1, ['email' => 'invalid', 'password' => '', 'name' => ['x'], 'username' => '<bad>']],
+    'rest-user-update-email-taken' => [$editor_id, $logged_in_cookie, 1, ['email' => get_userdata(1)->user_email]],
+    'rest-user-update-username' => [$editor_id, $logged_in_cookie, 1, ['username' => 'renamed_editor']],
+    'rest-user-update-slug-taken' => [$editor_id, $logged_in_cookie, 1, ['slug' => get_userdata(1)->user_nicename]],
+    'rest-user-update-unknown-role' => [$editor_id, $logged_in_cookie, 1, ['roles' => ['author', 'nonexisting']]],
+    'rest-user-update-own-role' => [1, $logged_in_cookie, 1, ['roles' => ['subscriber']]],
+] as $case => [$target, $cookie, $user, $body]) {
+    $add($case, $base . '/?rest_route=/wp/v2/users/' . $target);
+    $corpus[array_key_last($corpus)] += ['method' => 'PUT', 'json' => (object)$body];
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

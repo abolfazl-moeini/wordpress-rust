@@ -455,7 +455,7 @@ fn strings_of(items: &[&str]) -> Value {
 }
 
 /// WP_REST_Users_Controller::get_user: Some(id) when the user exists.
-fn user_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+pub(crate) fn user_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
     if id <= 0 {
         return Ok(false);
     }

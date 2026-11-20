@@ -13,7 +13,7 @@ fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
 }
 
-fn error_response(
+pub(crate) fn error_response(
     status: u16,
     code: &str,
     message: &str,
@@ -53,7 +53,7 @@ fn sanitizer_error(name: &'static str, code: &'static str, message: &str) -> Inv
     }
 }
 
-fn role_values(value: &Value) -> Option<Vec<Value>> {
+pub(crate) fn role_values(value: &Value) -> Option<Vec<Value>> {
     let scalar = match value {
         Value::String(bytes) => bytes.clone(),
         Value::Int(number) => number.to_string().into_bytes(),
@@ -112,17 +112,18 @@ fn check_username<C: RestContext>(
     }))
 }
 
-fn format_error(error: impl std::fmt::Display) -> RestError {
+pub(crate) fn format_error(error: impl std::fmt::Display) -> RestError {
     RestError::Unsupported(error.to_string())
 }
 
 pub(crate) fn validate<C: RestContext>(
     ctx: &mut C,
     args: &PhpArray,
+    required: bool,
 ) -> Result<Result<PhpArray, RestResponse>, RestError> {
     let missing: Vec<_> = ["username", "email", "password"]
         .into_iter()
-        .filter(|name| matches!(args.get(&key(name)), None | Some(Value::Null)))
+        .filter(|name| required && matches!(args.get(&key(name)), None | Some(Value::Null)))
         .collect();
     if !missing.is_empty() {
         return Ok(Err(error_response(

@@ -746,6 +746,58 @@ pub fn update_activation_key<C: UserContext>(
     user_id: u64,
     activation_key: &[u8],
 ) -> Result<(), ModelError> {
+    update_user(
+        ctx,
+        user_id,
+        &UserUpdate {
+            activation_key: Some(activation_key),
+            ..UserUpdate::default()
+        },
+    )
+}
+
+/// Profile fields a wp_update_user() call replaces. Login, nicename, email
+/// and password changes are not ported.
+#[derive(Default)]
+pub struct UserUpdate<'a> {
+    pub activation_key: Option<&'a [u8]>,
+    pub display_name: Option<&'a [u8]>,
+    pub first_name: Option<&'a [u8]>,
+    pub last_name: Option<&'a [u8]>,
+    pub nickname: Option<&'a [u8]>,
+    pub description: Option<&'a [u8]>,
+    pub url: Option<&'a [u8]>,
+    pub locale: Option<&'a [u8]>,
+    /// `role => false`: WP_User::set_role( false ) drops every role.
+    pub clear_roles: bool,
+}
+
+/// user.php::wp_update_user for the fields of [`UserUpdate`]; everything else
+/// is re-saved as stored (see [`update_activation_key`]).
+pub fn update_user<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    update: &UserUpdate<'_>,
+) -> Result<(), ModelError> {
+    for value in [
+        update.display_name,
+        update.first_name,
+        update.last_name,
+        update.nickname,
+        update.description,
+        update.url,
+        update.locale,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        // wp_slash() makes the save filters see backslash-doubled text.
+        if value.contains(&b'\\') {
+            return Err(ModelError::Unsupported(
+                "backslashes in wp_update_user fields",
+            ));
+        }
+    }
     for hook in [
         "wp_pre_insert_user_data",
         "insert_user_meta",
@@ -792,16 +844,26 @@ pub fn update_activation_key<C: UserContext>(
         ));
     }
     let url = user_column(ctx, user_id, "user_url")?;
-    if pre_user_url(ctx, &url)? != url {
+    let new_url = pre_user_url(ctx, &update.url.map_or(url.clone(), <[u8]>::to_vec))?;
+    if update.url.is_none() && new_url != url {
         return Err(ModelError::Unsupported(
             "wp_update_user rewriting a stored URL",
+        ));
+    }
+    if String::from_utf8_lossy(&new_url).chars().count() > 100 {
+        return Err(ModelError::Invalid(
+            "user_url_too_long",
+            "User URL may not be longer than 100 characters.",
         ));
     }
     // user_registered is NOT NULL, so `empty()` never replaces it here.
 
     let meta_value = |ctx: &mut C, key: &str| user_meta_single(ctx, user_id, key);
     let mut meta: Vec<(&str, Vec<u8>)> = Vec::new();
-    let nickname = meta_value(ctx, "nickname")?;
+    let nickname = match update.nickname {
+        Some(value) => value.to_vec(),
+        None => meta_value(ctx, "nickname")?,
+    };
     let nickname = if empty(&nickname) {
         login.clone()
     } else {
@@ -811,32 +873,56 @@ pub fn update_activation_key<C: UserContext>(
         "nickname",
         pre_user_name(ctx, "pre_user_nickname", &nickname)?,
     ));
-    let first_name = meta_value(ctx, "first_name")?;
+    let first_name = match update.first_name {
+        Some(value) => value.to_vec(),
+        None => meta_value(ctx, "first_name")?,
+    };
+    let first_name = if empty(&first_name) {
+        Vec::new()
+    } else {
+        first_name
+    };
     let first_name = pre_user_name(ctx, "pre_user_first_name", &first_name)?;
-    let last_name = meta_value(ctx, "last_name")?;
+    let last_name = match update.last_name {
+        Some(value) => value.to_vec(),
+        None => meta_value(ctx, "last_name")?,
+    };
+    let last_name = if empty(&last_name) {
+        Vec::new()
+    } else {
+        last_name
+    };
     let last_name = pre_user_name(ctx, "pre_user_last_name", &last_name)?;
     meta.push(("first_name", first_name));
     meta.push(("last_name", last_name));
-    let display_name = user_column(ctx, user_id, "display_name")?;
+    let display_name = match update.display_name {
+        Some(value) => value.to_vec(),
+        None => user_column(ctx, user_id, "display_name")?,
+    };
     let display_name = if empty(&display_name) {
         login.clone()
     } else {
         display_name
     };
     let display_name = pre_user_name(ctx, "pre_user_display_name", &display_name)?;
-    let description = meta_value(ctx, "description")?;
-    if !description.is_empty() {
+    let stored_description = meta_value(ctx, "description")?;
+    let description = match update.description {
+        Some(value) if !empty(value) => value.to_vec(),
+        Some(_) => Vec::new(),
+        None => stored_description.clone(),
+    };
+    let description =
+        wprs_formatting::kses::kses_context(ctx, &description, &text(b"pre_user_description"))?;
+    let description = string(
+        apply_filters(ctx, "pre_user_description", text(&description), &[]),
+        "non-string pre_user_description",
+    )?;
+    if update.description.is_none() && description != stored_description {
         return Err(ModelError::Unsupported(
             "re-saving a user description (pre_user_description)",
         ));
     }
-    meta.push((
-        "description",
-        string(
-            apply_filters(ctx, "pre_user_description", text(b""), &[]),
-            "non-string pre_user_description",
-        )?,
-    ));
+    meta.push(("description", description));
     let defaulted = |value: Vec<u8>, default: &[u8]| {
         if empty(&value) {
             default.to_vec()
@@ -876,16 +962,20 @@ pub fn update_activation_key<C: UserContext>(
     ));
     let bar = meta_value(ctx, "show_admin_bar_front")?;
     meta.push(("show_admin_bar_front", defaulted(bar, b"true")));
-    meta.push(("locale", meta_value(ctx, "locale")?));
+    let locale = match update.locale {
+        Some(value) => value.to_vec(),
+        None => meta_value(ctx, "locale")?,
+    };
+    meta.push(("locale", locale));
 
-    ctx.update_rows(
-        "users",
-        &[
-            ("user_activation_key", Field::text(activation_key)),
-            ("display_name", Field::Text(display_name)),
-        ],
-        &[("ID", Field::Int(user_id as i64))],
-    )?;
+    let mut columns = vec![
+        ("user_url", Field::Text(new_url)),
+        ("display_name", Field::Text(display_name)),
+    ];
+    if let Some(key) = update.activation_key {
+        columns.push(("user_activation_key", Field::text(key)));
+    }
+    ctx.update_rows("users", &columns, &[("ID", Field::Int(user_id as i64))])?;
     for (name, value) in meta {
         meta::update(ctx, MetaType::User, user_id, name.as_bytes(), text(&value))?;
     }
@@ -893,7 +983,26 @@ pub fn update_activation_key<C: UserContext>(
     old.insert(key("ID"), Value::Int(user_id as i64));
     let mut userdata = PhpArray::new();
     userdata.insert(key("ID"), Value::Int(user_id as i64));
-    userdata.insert(key("user_activation_key"), text(activation_key));
+    if let Some(activation_key) = update.activation_key {
+        userdata.insert(key("user_activation_key"), text(activation_key));
+    }
+    for (name, value) in [
+        ("display_name", update.display_name),
+        ("first_name", update.first_name),
+        ("last_name", update.last_name),
+        ("nickname", update.nickname),
+        ("description", update.description),
+        ("user_url", update.url),
+        ("locale", update.locale),
+    ] {
+        if let Some(value) = value {
+            userdata.insert(key(name), text(value));
+        }
+    }
+    if update.clear_roles {
+        userdata.insert(key("role"), Value::Bool(false));
+        set_role(ctx, user_id, b"")?;
+    }
     do_action(
         ctx,
         "profile_update",

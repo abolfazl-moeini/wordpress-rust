@@ -10,6 +10,18 @@ import instance
 
 
 SUITE = 'rest:user-create'
+# PUT /wp/v2/users/<editor>: (body, roles after the update)
+UPDATES = {
+    'update-profile': ({
+        'name': 'Jo "Co" Editor', 'first_name': 'Jo & Co', 'last_name': "D'Arcy",
+        'nickname': '  <b>JD</b>  ', 'description': '<b>Bio</b><script>text</script>',
+        'url': 'https://example.test/?a=1&b=2', 'locale': 'en_US',
+    }, ['author', 'editor']),
+    'update-clear-profile': ({'name': '', 'first_name': '', 'nickname': '', 'description': '', 'url': ''},
+                             ['author', 'editor']),
+    'update-roles': ({'roles': ['author', 'contributor']}, ['author', 'contributor']),
+    'update-empty-roles': ({'roles': []}, []),
+}
 PASSWORD = 'Test-only password 2026!'
 PROGRAMS = {
     'default-role': ({}, ['subscriber']),
@@ -24,7 +36,7 @@ PROGRAMS = {
 
 
 def cases(native, root, local, binary, config, selected, fetch):
-    programs = [(name, *program) for name, program in PROGRAMS.items()
+    programs = [(name, *program) for name, program in {**PROGRAMS, **UPDATES}.items()
                 if selected in (None, SUITE, f'{SUITE}:{name}')]
     if not programs:
         return []
@@ -61,6 +73,10 @@ def cases(native, root, local, binary, config, selected, fetch):
                 raise RuntimeError('REST user create target did not start; inspect rest-user-create-server.log')
 
             for case, fields, roles in programs:
+                if case in UPDATES:
+                    results.append(update_case(native, fetch, wp_check, case, fields, roles, headers,
+                                               reference, target, checkpoint, state))
+                    continue
                 login = 'rest_new_' + case.replace('-', '_')
                 body = json.dumps({'username': login, 'email': f'{login}@example.test',
                                    'password': PASSWORD, **fields}).encode()
@@ -108,3 +124,35 @@ def cases(native, root, local, binary, config, selected, fetch):
                 server.kill()
                 server.wait()
     return results
+
+
+def update_case(native, fetch, wp_check, case, fields, roles, headers, reference, target, checkpoint, state):
+    """One update of the fixture editor on both servers, compared with a fresh read and the database."""
+    listing = normalized(fetch(reference, '/?rest_route=/wp/v2/users&roles=editor', headers))
+    user_id = listing['body'][0]['id']
+    path = f'/?rest_route=/wp/v2/users/{user_id}'
+    body = json.dumps(fields).encode()
+    wp_check('rest-write-state.php', 'save', checkpoint)
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            time.sleep(1.05 - time.time() % 1)
+            replies = [pool.submit(fetch, base, path, headers, 'PUT', body) for base in (reference, target)]
+            expected, actual = [normalized(reply.result()) for reply in replies]
+        errors = differences(expected, actual)
+        for side, response in [('reference', expected), ('wprs', actual)]:
+            if response['status'] != 200 or response['body'].get('roles') != roles:
+                errors.append({'field': 'update', 'side': side, 'status': response['status'], 'roles': response['body'].get('roles')})
+        if expected['status'] == actual['status'] == 200:
+            read_ref, read_target = [normalized(fetch(base, path, headers, 'GET'))
+                                     for base in (reference, target)]
+            errors += differences(read_ref, read_target)
+            wp_check('snapshot.php', 'compare', state)
+            snapshot = json.loads(state.read_text())
+            if not snapshot['passed']:
+                errors.append({'field': 'database-state', 'differences': snapshot['differences']})
+        return {'id': f'{SUITE}:{case}', 'kind': 'state', 'passed': not errors, 'differences': errors}
+    finally:
+        wp_check('rest-write-state.php', 'restore', checkpoint)
+        wp_check('snapshot.php', 'transfer', state)
+        if not json.loads(state.read_text())['passed']:
+            raise RuntimeError('REST user update fixture restore differs')

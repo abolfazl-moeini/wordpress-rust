@@ -72,6 +72,7 @@ pub use user_requests::{
 };
 mod users;
 mod users_create;
+mod users_update;
 mod view_config;
 
 use indexmap::IndexMap;
@@ -781,9 +782,12 @@ fn permission<C: RestContext>(
             let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
             users::write_permission(ctx, id, method == "DELETE")
         }
-        (r"/wp/v2/users/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+        (r"/wp/v2/users/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+            users_update::permission(ctx, matched, args)
+        }
+        (r"/wp/v2/users/(?P<id>[\d]+)", "DELETE") => {
             let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
-            users::write_permission(ctx, id, method == "DELETE")
+            users::write_permission(ctx, id, true)
         }
         ("/wp/v2/users", "POST") => {
             if can(ctx, b"create_users", &[])? {
@@ -1298,7 +1302,9 @@ fn dispatch<C: RestContext + 'static>(
     }
     let route_pattern = routes::ROUTES[matched.index].0;
     let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
-    let validation_route = if creating_user {
+    let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
+        && route_pattern == r"/wp/v2/users/(?P<id>[\d]+)";
+    let validation_route = if creating_user || updating_user {
         validation_args.remove(&Key::from_bytes(b"context".to_vec()));
         "/wp/v2/users/me"
     } else {
@@ -1311,8 +1317,8 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     };
-    let user_create_args = if creating_user {
-        match users_create::validate(ctx, get)? {
+    let user_create_args = if creating_user || updating_user {
+        match users_create::validate(ctx, get, creating_user)? {
             Ok(args) => Some(args),
             Err(mut response) => {
                 response.matched_route = Some(matched.index);
@@ -1611,6 +1617,15 @@ fn dispatch<C: RestContext + 'static>(
                             .as_ref()
                             .expect("validated user creation arguments"),
                     ),
+                    (r"/wp/v2/users/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        users_update::update(
+                            ctx,
+                            &matched,
+                            user_create_args
+                                .as_ref()
+                                .expect("validated user update arguments"),
+                        )
+                    }
                     ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
                         users::update_current_item(ctx, get)
                     }
@@ -1959,7 +1974,15 @@ fn send_allow_header<C: RestContext + 'static>(
                 text(if comment_view { b"view" } else { b"edit" }),
             );
         }
-        let q = match params::validate(ctx, route_pattern, &allow_get)? {
+        // User updates validate their editable arguments like users/me.
+        let validate_route = if route_pattern == r"/wp/v2/users/(?P<id>[\d]+)"
+            && matches!(method, "POST" | "PUT" | "PATCH")
+        {
+            "/wp/v2/users/me"
+        } else {
+            route_pattern
+        };
+        let q = match params::validate(ctx, validate_route, &allow_get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(&allow_get),
