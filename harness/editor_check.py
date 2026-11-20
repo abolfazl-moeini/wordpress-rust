@@ -701,6 +701,28 @@ def requests(data):
                 {'requests': [{'method': 'PUT', 'path': f'/wp/v2/menu-items/{n}', 'body': {'menu_order': o}}
                               for n, o in ((990311, 1), (990312, 2))],
                  'validation': 'require-all-validate'}, None, None, delete_setup))
+    # Menu item title attributes and descriptions (wp_setup_nav_menu_item:
+    # nav_menu_attr_title and nav_menu_description run wptexturize and
+    # strip_tags; the description is wp_trim_words( ..., 200 ) first).
+    long_words = ' '.join(f'w{n}' for n in range(205))
+    texts = ("global $wpdb; $wpdb->update($wpdb->posts, ['post_excerpt' => 'Say \"hi\" -- <b>now</b>...', "
+             "'post_content' => \"It's <em>here</em>\\n\\tand   there\"], ['ID' => 990311]); "
+             f"$wpdb->update($wpdb->posts, ['post_content' => '{long_words}'], ['ID' => 990312]); "
+             "clean_post_cache(990311); clean_post_cache(990312);")
+    texts_setup = delete_setup + [['eval', texts]]
+    get_items = '/?rest_route=/wp/v2/menu-items'
+    for name, query in [('texts', '&menus=990301&context=edit'), ('texts-view', '/990311')]:
+        path = get_items + query if query.startswith('&') else f'{get_items}{query}'
+        out.append((f'administrator:menu-items-get-{name}', 'administrator', 'GET', path, None,
+                    None, None, texts_setup))
+    out.append(('administrator:menu-item-create-texts', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items&menus=990301',
+                {**link, 'attr_title': 'Go "there" -- now', 'description': "It's <b>bold</b> & new"},
+                None, None, [['eval', menu]]))
+    for name, id, body in [('-texts', 990312, {'attr_title': "Rock 'n' roll", 'description': 'A -- B'}),
+                           ('-texts-kept', 990311, {'title': 'Kept texts'})]:
+        out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
+                    None, None, texts_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs

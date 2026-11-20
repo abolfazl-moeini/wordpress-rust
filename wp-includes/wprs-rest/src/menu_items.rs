@@ -809,12 +809,7 @@ fn setup_nav_menu_item<C: RestContext>(
     post: &Row,
     id: i64,
 ) -> Result<MenuItem, RestError> {
-    for hook in [
-        "pre_wp_setup_nav_menu_item",
-        "wp_setup_nav_menu_item",
-        "nav_menu_attr_title",
-        "nav_menu_description",
-    ] {
+    for hook in ["pre_wp_setup_nav_menu_item", "wp_setup_nav_menu_item"] {
         require_unhooked(ctx, hook)?;
     }
     let item_type = meta_value(ctx, id, "_menu_item_type")?;
@@ -931,14 +926,21 @@ fn setup_nav_menu_item<C: RestContext>(
             b"Custom Link".to_vec(),
         ),
     };
-    let attr_title = crate::post_writes::field(post, "post_excerpt");
-    let content = crate::post_writes::field(post, "post_content");
-    // nav_menu_attr_title and nav_menu_description run wptexturize and
-    // strip_tags, and the description goes through wp_trim_words first;
-    // wp_trim_words empties whitespace-only content (the post_type ' ').
-    if !attr_title.is_empty() || !content.trim_ascii().is_empty() {
-        return unsupported("menu item attr_title and description display filters");
-    }
+    // apply_filters( 'nav_menu_attr_title', $menu_item->post_excerpt ) and
+    // apply_filters( 'nav_menu_description', wp_trim_words( $menu_item->post_content, 200 ) ).
+    let attr_title = display_filter(
+        ctx,
+        "nav_menu_attr_title",
+        crate::post_writes::field(post, "post_excerpt"),
+    )?;
+    let trimmed = wprs_formatting::chars::wp_trim_words(
+        ctx,
+        &crate::post_writes::field(post, "post_content"),
+        200,
+        None,
+    )
+    .map_err(|e| RestError::Unsupported(format!("wp_trim_words: {e:?}")))?;
+    let description = display_filter(ctx, "nav_menu_description", trimmed)?;
     // (array) get_post_meta( $id, '_menu_item_classes', true ): a missing or
     // empty value is array( '' ).
     let classes = match wprs_php::decode_stored(&meta_value(ctx, id, "_menu_item_classes")?) {
@@ -957,10 +959,22 @@ fn setup_nav_menu_item<C: RestContext>(
         target: meta_value(ctx, id, "_menu_item_target")?,
         item_type,
         attr_title,
-        description: Vec::new(),
+        description,
         classes,
         xfn: meta_value(ctx, id, "_menu_item_xfn")?,
     })
+}
+
+/// apply_filters( $hook, $value ) for a string display filter.
+fn display_filter<C: RestContext>(
+    ctx: &mut C,
+    hook: &str,
+    value: Vec<u8>,
+) -> Result<Vec<u8>, RestError> {
+    match wprs_hooks::apply_filters(ctx, hook, Value::String(value), &[]) {
+        Value::String(s) => Ok(s),
+        _ => unsupported(format!("non-string {hook} results")),
+    }
 }
 
 /// get_the_terms( $item, 'nav_menu' ): the first menu's ID, None for none.
