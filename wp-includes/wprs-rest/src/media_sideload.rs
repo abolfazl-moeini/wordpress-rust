@@ -929,6 +929,19 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, Validator};
+    [SIDELOAD_ROUTE, FINALIZE_ROUTE, POST_PROCESS_ROUTE]
+        .into_iter()
+        .map(|route| {
+            Validator::new(route, CREATABLE, |ctx, v| {
+                validate_params(ctx, v.route, v.args)
+            })
+        })
+        .collect()
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{CREATABLE, Permission};

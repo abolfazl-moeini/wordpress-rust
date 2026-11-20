@@ -18,10 +18,18 @@
 //! registered by [`Handler::new`]. A handler ported for logged-out requests
 //! only is registered by [`Handler::logged_out`], so a logged-in request to
 //! its route still raises Unsupported.
+//!
+//! The argument checks WP_REST_Request::has_valid_params makes after the
+//! generic collection parameters (required arguments, validate_callbacks)
+//! are listed in each module's `validators()`. They run before the
+//! permission callback, and also for a batch request's validation pass.
 
 use crate::media_writes::{Multipart, UploadedFile};
-use crate::{Matched, Outcome, RestContext, RestError, RestErrorResponse, params};
-use wprs_php::PhpArray;
+use crate::{
+    Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, list, params,
+    text,
+};
+use wprs_php::{PhpArray, Value};
 
 /// WP_REST_Server::READABLE.
 pub(crate) const READABLE: &[&str] = &["GET"];
@@ -125,6 +133,69 @@ impl<C> Permission<C> {
             callback,
         }
     }
+}
+
+/// What an argument check receives: the request before the permission
+/// check.
+pub(crate) struct Validate<'a> {
+    /// The matched route pattern, as registered.
+    pub route: &'static str,
+    pub method: &'a str,
+    /// The validated and sanitized query parameters.
+    pub query: &'a params::Query,
+    /// The raw request arguments (query string and body parameters).
+    pub args: &'a PhpArray,
+    /// Every uploaded file field ( $_FILES ).
+    pub files: &'a [(Vec<u8>, UploadedFile)],
+}
+
+/// The error response of a failed check, or `None` when the arguments pass.
+pub(crate) type ValidateCallback<C> =
+    fn(&mut C, &Validate<'_>) -> Result<Option<RestResponse>, RestError>;
+
+/// One endpoint's argument check.
+pub(crate) struct Validator<C> {
+    pub route: &'static str,
+    pub methods: &'static [&'static str],
+    pub callback: ValidateCallback<C>,
+}
+
+impl<C> Validator<C> {
+    pub(crate) fn new(
+        route: &'static str,
+        methods: &'static [&'static str],
+        callback: ValidateCallback<C>,
+    ) -> Self {
+        Validator {
+            route,
+            methods,
+            callback,
+        }
+    }
+}
+
+/// WP_REST_Request::has_valid_params: the rest_missing_callback_param error
+/// for required arguments the request lacks.
+pub(crate) fn missing_params_response(names: &[&str]) -> RestResponse {
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_missing_callback_param")),
+        (
+            "message",
+            text(format!("Missing parameter(s): {}", names.join(", ")).as_bytes()),
+        ),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                (
+                    "params",
+                    list(names.iter().map(|m| text(m.as_bytes())).collect()),
+                ),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    response
 }
 
 /// Every module's handlers. Order does not matter: a route and method pair
@@ -241,4 +312,38 @@ pub(crate) fn find_permission<C: RestContext>(
         "two REST permission callbacks for {method} {route}"
     );
     first.map(|p| p.callback)
+}
+
+/// Every module's argument checks. Order does not matter: a route and method
+/// pair has at most one.
+fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
+    [
+        crate::font_families::validators(),
+        crate::media_sideload::validators(),
+        crate::oembed::validators(),
+        crate::posts::validators(),
+        crate::templates::validators(),
+        crate::term_writes::validators(),
+        crate::url_details::validators(),
+        crate::view_config::validators(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// The argument check for `method` on `route`, if any.
+pub(crate) fn find_validator<C: RestContext>(
+    route: &str,
+    method: &str,
+) -> Option<ValidateCallback<C>> {
+    let mut found = all_validators::<C>()
+        .into_iter()
+        .filter(|v| v.route == route && v.methods.contains(&method));
+    let first = found.next();
+    debug_assert!(
+        found.next().is_none(),
+        "two REST argument checks for {method} {route}"
+    );
+    first.map(|v| v.callback)
 }

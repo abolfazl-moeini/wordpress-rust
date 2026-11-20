@@ -1897,6 +1897,22 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Validator};
+    fn check<C: RestContext>(
+        ctx: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        validate_params(ctx, v.route, v.method, v.args, v.files)
+    }
+    vec![
+        Validator::new(FAMILIES, CREATABLE, check),
+        Validator::new(FAMILY, EDITABLE, check),
+        Validator::new(FACES, CREATABLE, check),
+    ]
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};

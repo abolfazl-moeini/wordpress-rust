@@ -10,6 +10,19 @@ use crate::{
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 
+/// The comment write arguments validated by their handlers, not as the
+/// collection's GET filters of the same names (dispatch leaves them out of
+/// the generic parameter validation of a write).
+pub(crate) const HANDLER_VALIDATED_ARGS: [&str; 7] = [
+    "author_email",
+    "author_name",
+    "author_url",
+    "author_ip",
+    "author_user_agent",
+    "post",
+    "type",
+];
+
 fn field(row: &Row, name: &str) -> Vec<u8> {
     row.iter()
         .find(|(column, _)| column == name)

@@ -913,21 +913,11 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         ] {
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
         }
-        // The comment write arguments are validated by their handlers, not
-        // as the collection's GET filters of the same names.
         if routes::ROUTES[matched.index]
             .0
             .starts_with("/wp/v2/comments")
         {
-            for name in [
-                "author_email",
-                "author_name",
-                "author_url",
-                "author_ip",
-                "author_user_agent",
-                "post",
-                "type",
-            ] {
+            for name in comment_writes::HANDLER_VALIDATED_ARGS {
                 validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
             }
         }
@@ -940,143 +930,20 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         }
     };
     let route_pattern = routes::ROUTES[matched.index].0;
-    if method == "GET"
-        && matches!(
-            route_pattern,
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media" | "/wp/v2/navigation"
-        )
-    {
-        let ty = match route_pattern {
-            "/wp/v2/posts" => &posts::POST,
-            "/wp/v2/pages" => &posts::PAGE,
-            "/wp/v2/navigation" => &posts::WP_NAVIGATION,
-            _ => &posts::ATTACHMENT,
-        };
-        if let Err(error) = posts::sanitize_statuses(ctx, ty, &query)? {
-            let mut response = RestResponse::new(assoc(vec![
-                ("code", text(b"rest_invalid_param")),
-                ("message", text(b"Invalid parameter(s): status")),
-                (
-                    "data",
-                    assoc(vec![
-                        ("status", Value::Int(400)),
-                        (
-                            "params",
-                            assoc(vec![("status", text(error.message.as_bytes()))]),
-                        ),
-                        (
-                            "details",
-                            assoc(vec![("status", error.into_response().data)]),
-                        ),
-                    ]),
-                ),
-            ]));
-            response.status = 400;
-            response.matched_route = Some(matched.index);
-            return Ok(Some(response));
-        }
-    }
-    if method == "GET"
-        && route_pattern == url_details::ROUTE
-        && let Some(mut response) = url_details::validate_params(ctx, get)?
-    {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if method == "GET"
-        && route_pattern == oembed::EMBED
-        && get.get(&Key::from_bytes(b"url".to_vec())).is_none()
-    {
-        let mut response = RestResponse::new(assoc(vec![
-            ("code", text(b"rest_missing_callback_param")),
-            ("message", text(b"Missing parameter(s): url")),
-            (
-                "data",
-                assoc(vec![
-                    ("status", Value::Int(400)),
-                    ("params", list(vec![text(b"url")])),
-                ]),
-            ),
-        ]));
-        response.status = 400;
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if method == "GET" && route_pattern == "/wp/v2/view-config" {
-        // WP_REST_Request::has_valid_params: required arguments come first.
-        let missing: Vec<&str> = ["kind", "name"]
-            .into_iter()
-            .filter(|name| {
-                get.get(&Key::from_bytes(name.as_bytes().to_vec()))
-                    .is_none()
-            })
-            .collect();
-        if !missing.is_empty() {
-            let mut response = RestResponse::new(assoc(vec![
-                ("code", text(b"rest_missing_callback_param")),
-                (
-                    "message",
-                    text(format!("Missing parameter(s): {}", missing.join(", ")).as_bytes()),
-                ),
-                (
-                    "data",
-                    assoc(vec![
-                        ("status", Value::Int(400)),
-                        (
-                            "params",
-                            list(missing.iter().map(|m| text(m.as_bytes())).collect()),
-                        ),
-                    ]),
-                ),
-            ]));
-            response.status = 400;
-            response.matched_route = Some(matched.index);
-            return Ok(Some(response));
-        }
-    }
-    if method == "POST"
-        && matches!(route_pattern, "/wp/v2/categories" | "/wp/v2/tags")
-        && get.get(&Key::from_bytes(b"name".to_vec())).is_none()
-    {
-        // WP_REST_Request::has_valid_params: required arguments come first.
-        let mut response = RestResponse::new(assoc(vec![
-            ("code", text(b"rest_missing_callback_param")),
-            ("message", text(b"Missing parameter(s): name")),
-            (
-                "data",
-                assoc(vec![
-                    ("status", Value::Int(400)),
-                    ("params", list(vec![text(b"name")])),
-                ]),
-            ),
-        ]));
-        response.status = 400;
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if method == "POST"
-        && matches!(
-            route_pattern,
-            media_sideload::SIDELOAD_ROUTE
-                | media_sideload::FINALIZE_ROUTE
-                | media_sideload::POST_PROCESS_ROUTE
-        )
-        && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
-    {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
     let files: &[(Vec<u8>, media_writes::UploadedFile)] =
         multipart.map_or(&[], |m| m.files.as_slice());
-    if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if let Some(mut response) =
-        font_families::validate_params(ctx, route_pattern, method, get, files)?
-    {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
+    if let Some(check) = handlers::find_validator::<C>(route_pattern, method) {
+        let request = handlers::Validate {
+            route: route_pattern,
+            method,
+            query: &query,
+            args: get,
+            files,
+        };
+        if let Some(mut response) = check(ctx, &request)? {
+            response.matched_route = Some(matched.index);
+            return Ok(Some(response));
+        }
     }
     if validate_only {
         return Ok(None);

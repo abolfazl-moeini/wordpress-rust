@@ -1645,6 +1645,22 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, READABLE, Validator};
+    fn check<C>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        validate_params(v.route, v.method, v.args)
+    }
+    vec![
+        Validator::new("/wp/v2/templates", CREATABLE, check),
+        Validator::new("/wp/v2/template-parts", CREATABLE, check),
+        Validator::new("/wp/v2/templates/lookup", READABLE, check),
+    ]
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};

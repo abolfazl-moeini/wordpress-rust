@@ -1810,6 +1810,51 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
+/// The argument check of each endpoint: the `status` collection parameter's
+/// sanitize_callback, which may refuse statuses the user cannot read.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator};
+    fn check<C: RestContext>(
+        ctx: &mut C,
+        ty: &PostType,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        let Err(error) = sanitize_statuses(ctx, ty, v.query)? else {
+            return Ok(None);
+        };
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_invalid_param")),
+            ("message", text(b"Invalid parameter(s): status")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    (
+                        "params",
+                        assoc(vec![("status", text(error.message.as_bytes()))]),
+                    ),
+                    (
+                        "details",
+                        assoc(vec![("status", error.into_response().data)]),
+                    ),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        Ok(Some(response))
+    }
+    vec![
+        Validator::new("/wp/v2/posts", READABLE, |ctx, v| check(ctx, &POST, v)),
+        Validator::new("/wp/v2/pages", READABLE, |ctx, v| check(ctx, &PAGE, v)),
+        Validator::new("/wp/v2/media", READABLE, |ctx, v| {
+            check(ctx, &ATTACHMENT, v)
+        }),
+        Validator::new("/wp/v2/navigation", READABLE, |ctx, v| {
+            check(ctx, &WP_NAVIGATION, v)
+        }),
+    ]
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{Permission, READABLE};

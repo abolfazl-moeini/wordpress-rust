@@ -1161,6 +1161,24 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
+/// The argument check of each endpoint: `name` is required on create.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, Validator, missing_params_response};
+    fn check<C>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(v.args
+            .get(&Key::from_bytes(b"name".to_vec()))
+            .is_none()
+            .then(|| missing_params_response(&["name"])))
+    }
+    vec![
+        Validator::new("/wp/v2/categories", CREATABLE, check),
+        Validator::new("/wp/v2/tags", CREATABLE, check),
+    ]
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission};

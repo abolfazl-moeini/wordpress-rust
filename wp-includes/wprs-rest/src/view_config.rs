@@ -154,6 +154,22 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     })]
 }
 
+/// The argument check of each endpoint: `kind` and `name` are required.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator, missing_params_response};
+    vec![Validator::new("/wp/v2/view-config", READABLE, |_, v| {
+        let missing: Vec<&str> = ["kind", "name"]
+            .into_iter()
+            .filter(|name| {
+                v.args
+                    .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                    .is_none()
+            })
+            .collect();
+        Ok((!missing.is_empty()).then(|| missing_params_response(&missing)))
+    })]
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{Permission, READABLE};

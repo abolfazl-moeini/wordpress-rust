@@ -267,6 +267,17 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     })]
 }
 
+/// The argument check of each endpoint: `url` is required.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator, missing_params_response};
+    vec![Validator::new(EMBED, READABLE, |_, v| {
+        Ok(v.args
+            .get(&Key::from_bytes(b"url".to_vec()))
+            .is_none()
+            .then(|| missing_params_response(&["url"])))
+    })]
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{Permission, READABLE};
