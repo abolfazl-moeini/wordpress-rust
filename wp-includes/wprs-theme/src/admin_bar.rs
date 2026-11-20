@@ -19,6 +19,39 @@ pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<String,
         _ => String::new(),
     })
 }
+/// wp_admin_bar_site_menu(): get_bloginfo( 'name' ) (home URL without the
+/// scheme and `www.` when empty), then wp_html_excerpt( $blogname, 40, '&hellip;' ).
+fn site_title<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
+    let mut name = option(ctx, "blogname")?;
+    if name.is_empty() || name == "0" {
+        let home = String::from_utf8_lossy(&content::home_url(ctx, b"")?).into_owned();
+        let rest = home
+            .strip_prefix("https://")
+            .or_else(|| home.strip_prefix("http://"))
+            .unwrap_or(&home);
+        name = rest.strip_prefix("www.").unwrap_or(rest).to_string();
+    }
+    let text =
+        wprs_formatting::text::strip_all_tags::<String>(&Value::String(name.into_bytes()), true)
+            .map_err(|e| ThemeError::Unsupported(format!("toolbar site title: {e:?}")))?;
+    let text = String::from_utf8_lossy(&text).into_owned();
+    let mut excerpt: String = text.chars().take(40).collect();
+    // preg_replace( '/&[^;\s]{0,6}$/', '', $excerpt ): leftmost match wins.
+    let cut = excerpt.match_indices('&').map(|(at, _)| at).find(|at| {
+        let tail = &excerpt[at + 1..];
+        tail.chars().count() <= 6 && !tail.contains([';', ' ', '\t', '\n', '\r', '\x0b', '\x0c'])
+    });
+    if let Some(at) = cut {
+        excerpt.truncate(at);
+    }
+    if excerpt != text {
+        excerpt = format!(
+            "{}&hellip;",
+            excerpt.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+        );
+    }
+    Ok(excerpt)
+}
 fn attr<C: ThemeContext>(ctx: &mut C, s: &str) -> Result<String, ThemeError> {
     Ok(String::from_utf8_lossy(&content::esc_attr(ctx, s.as_bytes())?).into_owned())
 }
@@ -120,7 +153,8 @@ impl Item {
 }
 fn group<C: ThemeContext>(ctx: &mut C, g: &Group, label: &str) -> Result<String, ThemeError> {
     let mut out = "<ul role='menu'".to_owned();
-    if !label.is_empty() {
+    // empty( $node->meta['menu_title'] ): "0" counts as empty.
+    if !label.is_empty() && label != "0" {
         out.push_str(&format!(" aria-label='{}'", attr(ctx, label)?));
     }
     out.push_str(&format!(
@@ -242,10 +276,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
 
     let mut top = Vec::new();
     top.push(wp_logo(&admin));
-    let blog = option(ctx, "blogname")?;
-    if blog.chars().count() > 40 || blog.is_empty() {
-        return unsupported("toolbar site title excerpt/fallback");
-    }
+    let blog = site_title(ctx)?;
     let mut site_items = vec![Item::new("dashboard", "Dashboard", &admin)];
     if ctx.theme_can("activate_plugins", &[])? {
         site_items.push(Item::new(
@@ -579,10 +610,7 @@ pub fn render_admin<C: ThemeContext>(
         "#",
     ));
     top.push(wp_logo(&admin));
-    let blog = option(ctx, "blogname")?;
-    if blog.chars().count() > 40 || blog.is_empty() {
-        return unsupported("toolbar site title excerpt/fallback");
-    }
+    let blog = site_title(ctx)?;
     if !matches!(option(ctx, "site_icon")?.as_str(), "" | "0") {
         return unsupported("toolbar site icons");
     }

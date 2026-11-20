@@ -1604,7 +1604,14 @@ pub fn render<C: ThemeContext>(
                 Value::String(s) => s,
                 _ => return unsupported("non-string bloginfo name"),
             };
-            if title.iter().all(|b| b" \t\n\r\0\x0b".contains(b)) {
+            // ! trim( $site_title ): "0" is falsy too.
+            let blank = |b: &u8| b" \t\n\r\0\x0b".contains(b);
+            let from = title.iter().position(|b| !blank(b)).unwrap_or(title.len());
+            let to = title
+                .iter()
+                .rposition(|b| !blank(b))
+                .map_or(from, |at| at + 1);
+            if from == to || &title[from..to] == b"0" {
                 return Ok(Some(Vec::new()));
             }
             title = escape_html(ctx, &title)?;
