@@ -125,6 +125,10 @@ capabilities) and M5 (REST reads).
   list item and button (`site-editor:administrator:pattern-overrides`);
   post-meta/post-data/term-data values and image overrides still refuse.
   Next: re-measure M6 (docs/M6-E2E.md) with TT4 active.
+- Block editor, 2026-11-21 (final): M6 setup now activates TT1 on wprs
+  (`[themes] installed`); navigation.spec.js 23/25. Left: classic-theme REST
+  routes (block-types/patterns) and the TT1 front-end wp_styles_for_blocks
+  transient differ from PHP.
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
@@ -153,7 +157,9 @@ capabilities) and M5 (REST reads).
   (lists, media library, settings, dashboard, themes.php, block editor
   and block widgets editor with the core widgets' admin scripts; themes,
   global-styles and pattern-category REST), nav-menus.php's Edit Menus view
-  and Manage Locations tab with its save. Done; leftovers: nav-menus.php's
+  and Manage Locations tab with its save; switching block theme <-> TT1 from
+  themes.php (sidebars, menu locations, wp_classic_sidebars), listed when
+  `wprs.toml` `[themes] installed` names it. Done; leftovers: nav-menus.php's
   other write actions (add/update/delete menu, menu items), customize.php,
   and the block-types and block-patterns REST routes refuse for classic themes.
 

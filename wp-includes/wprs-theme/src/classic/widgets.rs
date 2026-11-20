@@ -72,13 +72,17 @@ pub fn register_sidebar<C: ThemeContext>(
         ("after_sidebar", text("")),
         ("show_in_rest", Value::Bool(false)),
     ];
-    // wp_parse_args( $args, $defaults ): the arguments, then the defaults
-    // they lack.
-    let mut sidebar = args;
+    // wp_parse_args( $args, $defaults ): array_merge( $defaults, $args ),
+    // so the defaults' order, then any other arguments.
+    let mut sidebar = PhpArray::new();
     for (name, value) in defaults {
-        if sidebar.get(&key(name)).is_none() {
-            sidebar.insert(key(name), value);
+        sidebar.insert(key(name), value);
+    }
+    for (k, value) in args.iter() {
+        if matches!(k, Key::Int(_)) {
+            return unsupported("register_sidebar() with numeric argument keys");
         }
+        sidebar.insert(k.clone(), value.clone());
     }
     let id = bytes(sidebar.get(&key("id")));
     let sidebars = &mut state(ctx).sidebars;

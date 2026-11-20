@@ -254,13 +254,14 @@ pub fn init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     if loaded(ctx).is_none() {
         return Ok(());
     }
-    // check_theme_switched() runs after_switch_theme once after a switch.
-    if !option(ctx, "theme_switched")?.is_empty() {
-        return unsupported("the first request after a theme switch");
-    }
     widgets::wp_widgets_init(ctx)?;
     do_action(ctx, "init", &[]);
     take_hook_error(ctx)?;
+    // check_theme_switched() on init at priority 99, after the theme's own
+    // init callbacks (none of the compiled themes' run later).
+    if !option(ctx, "theme_switched")?.is_empty() {
+        ctx.check_theme_switched()?;
+    }
     // wp-settings.php: wp_loaded once WordPress, the theme and init ran.
     do_action(ctx, "wp_loaded", &[]);
     take_hook_error(ctx)

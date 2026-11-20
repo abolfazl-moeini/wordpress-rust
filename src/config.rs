@@ -15,6 +15,21 @@ pub struct Config {
     /// wp_mail delivery (`[mail]`); the default writes to a local log file.
     #[serde(default)]
     pub mail: wprs_mail::MailConfig,
+    /// `[themes]`: which compiled-in classic themes this site has installed.
+    #[serde(default)]
+    pub themes: ThemesConfig,
+}
+
+/// A WordPress site lists a theme in wp-admin when its directory is in
+/// wp-content/themes (search_theme_directories()). Every wprs build ships its
+/// compiled classic themes, so the site names the ones it installed:
+/// `installed = ["twentytwentyone"]`. The bundled block themes are always
+/// installed, as in a fresh WordPress, and the active theme always is.
+#[derive(Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ThemesConfig {
+    #[serde(default)]
+    pub installed: Vec<String>,
 }
 
 #[derive(Deserialize)]

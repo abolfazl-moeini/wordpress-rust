@@ -33,6 +33,7 @@ mod media;
 mod media_edit;
 mod media_sideload;
 pub mod media_writes;
+mod menu_items;
 pub mod navigation_fallback;
 mod oembed;
 mod options;
@@ -48,6 +49,7 @@ pub mod routes;
 mod search;
 mod settings;
 mod sidebars;
+pub use sidebars::{registered_sidebars, retrieve_widgets};
 mod site_health;
 mod site_terms;
 mod templates;
@@ -433,6 +435,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
                 | "/batch/v1"
                 | "/wp/v2/menus"
+                | menu_items::COLLECTION
+                | menu_items::ITEM
                 | font_families::FAMILIES
                 | font_families::FAMILY
                 | font_families::FACES
@@ -731,6 +735,12 @@ fn permission<C: RestContext>(
             }
         }
         ("/wp/v2/menus", "POST") => term_writes::create_permission(ctx, &terms::NAV_MENU),
+        (menu_items::COLLECTION, "GET") => menu_items::get_items_permission(ctx, q),
+        (menu_items::ITEM, "GET") => menu_items::get_item_permission(ctx, matched, q),
+        (menu_items::ITEM, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            posts::write_permission(ctx, &posts::NAV_MENU_ITEM, matched, method == "DELETE")
+        }
+        (menu_items::COLLECTION, "POST") => menu_items::create_permission(ctx, args),
         (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             term_writes::write_permission(ctx, &terms::NAV_MENU, matched, method == "DELETE")
         }
@@ -1175,17 +1185,18 @@ fn request_arguments<C: RestContext>(
         }
         return Ok((arguments, Some(parsed)));
     }
+    // WP_REST_Request::get_parameter_order puts the JSON body first for
+    // every method, GET included, whenever the content type is JSON (the
+    // e2e request utils send `GET /wp/v2/navigation` with a JSON body).
+    // A form-encoded GET body only fills the POST parameters, which GET
+    // never reads; it stays unsupported here.
     if !body.is_empty() {
-        if method == "GET"
-            || !content_type.is_some_and(|value| {
-                value
-                    .split(|byte| *byte == b';')
-                    .next()
-                    .is_some_and(|value| {
-                        value.trim_ascii().eq_ignore_ascii_case(b"application/json")
-                    })
-            })
-        {
+        if !content_type.is_some_and(|value| {
+            value
+                .split(|byte| *byte == b';')
+                .next()
+                .is_some_and(|value| value.trim_ascii().eq_ignore_ascii_case(b"application/json"))
+        }) {
             return unsupported("REST bodies outside JSON write requests");
         }
         let body: serde_json::Value = serde_json::from_slice(body)
@@ -1214,8 +1225,19 @@ fn dispatch<C: RestContext + 'static>(
     get: &PhpArray,
 ) -> Result<RestResponse, RestError> {
     let (arguments, multipart) = request_arguments(ctx, route, method, get)?;
-    dispatch_request(ctx, route, method, &arguments, multipart.as_ref(), false)?
-        .ok_or_else(|| RestError::Unsupported("REST dispatch without a response".into()))
+    // A GET with a JSON body: get_query_params() (pagination links) still
+    // holds the URL parameters alone.
+    let query_params = (method == "GET" && arguments != *get).then_some(get);
+    dispatch_with_query(
+        ctx,
+        route,
+        method,
+        &arguments,
+        query_params,
+        multipart.as_ref(),
+        false,
+    )?
+    .ok_or_else(|| RestError::Unsupported("REST dispatch without a response".into()))
 }
 
 /// WP_REST_Server::dispatch for a request whose parameters are already
@@ -1227,6 +1249,29 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
     route: &[u8],
     method: &str,
     arguments: &PhpArray,
+    multipart: Option<&media_writes::Multipart>,
+    validate_only: bool,
+) -> Result<Option<RestResponse>, RestError> {
+    dispatch_with_query(
+        ctx,
+        route,
+        method,
+        arguments,
+        None,
+        multipart,
+        validate_only,
+    )
+}
+
+/// dispatch_request where `query_params` (the URL parameters, when they
+/// differ from the merged `arguments`) feed the sanitized `$request`
+/// query parameters that collection links read.
+fn dispatch_with_query<C: RestContext + 'static>(
+    ctx: &mut C,
+    route: &[u8],
+    method: &str,
+    arguments: &PhpArray,
+    query_params: Option<&PhpArray>,
     multipart: Option<&media_writes::Multipart>,
     validate_only: bool,
 ) -> Result<Option<RestResponse>, RestError> {
@@ -1291,6 +1336,11 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         ] {
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
         }
+        // The menu item write argument `menus` is validated by create_item,
+        // not as the collection's GET taxonomy filter.
+        if routes::ROUTES[matched.index].0 == menu_items::COLLECTION {
+            validation_args.remove(&Key::from_bytes(b"menus".to_vec()));
+        }
         // The comment write arguments are validated by their handlers, not
         // as the collection's GET filters of the same names.
         if routes::ROUTES[matched.index]
@@ -1310,21 +1360,35 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
             }
         }
     }
-    let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
+    let mut query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)?
+    {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
             return Ok(Some(response));
         }
     };
+    // sanitize_params sanitizes each parameter type on its own; links read
+    // the GET type only.
+    if let Some(url) = query_params {
+        match params::validate(ctx, routes::ROUTES[matched.index].0, url)? {
+            Ok(url_query) => query.raw = url_query.raw,
+            Err(_) => return unsupported("invalid URL parameters under a GET JSON body"),
+        }
+    }
     let route_pattern = routes::ROUTES[matched.index].0;
     if method == "GET"
         && matches!(
             route_pattern,
-            "/wp/v2/posts" | "/wp/v2/pages" | "/wp/v2/media" | "/wp/v2/navigation"
+            "/wp/v2/posts"
+                | "/wp/v2/pages"
+                | "/wp/v2/media"
+                | "/wp/v2/navigation"
+                | menu_items::COLLECTION
         )
     {
         let ty = match route_pattern {
+            menu_items::COLLECTION => &posts::NAV_MENU_ITEM,
             "/wp/v2/posts" => &posts::POST,
             "/wp/v2/pages" => &posts::PAGE,
             "/wp/v2/navigation" => &posts::WP_NAVIGATION,
@@ -1413,7 +1477,10 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         }
     }
     if method == "POST"
-        && matches!(route_pattern, "/wp/v2/categories" | "/wp/v2/tags")
+        && matches!(
+            route_pattern,
+            "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/menus"
+        )
         && get.get(&Key::from_bytes(b"name".to_vec())).is_none()
     {
         // WP_REST_Request::has_valid_params: required arguments come first.
@@ -1429,6 +1496,16 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
             ),
         ]));
         response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(Some(response));
+    }
+    if matches!(method, "POST" | "PUT" | "PATCH")
+        && matches!(
+            route_pattern,
+            "/wp/v2/menus" | r"/wp/v2/menus/(?P<id>[\d]+)"
+        )
+        && let Some(mut response) = term_writes::validate_menu_params(ctx, get)?
+    {
         response.matched_route = Some(matched.index);
         return Ok(Some(response));
     }
@@ -1615,6 +1692,15 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
                     (r"/wp/v2/menus/(?P<id>[\d]+)", "DELETE") => {
                         term_writes::delete_menu(ctx, &matched, get)
                     }
+                    ("/wp/v2/menus", "POST") => term_writes::create_menu(ctx, get),
+                    (menu_items::COLLECTION, "POST") => menu_items::create_item(ctx, get),
+                    (menu_items::ITEM, "DELETE") => menu_items::delete_item(ctx, &matched, get),
+                    (menu_items::ITEM, "POST" | "PUT" | "PATCH") => {
+                        menu_items::update_item(ctx, &matched, get)
+                    }
+                    (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        term_writes::update_menu(ctx, &matched, get)
+                    }
                     (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "DELETE") => {
                         widgets::delete_item(ctx, &matched, get)
                     }
@@ -1647,6 +1733,10 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
                     "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
                     "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
+                    menu_items::COLLECTION => posts::get_items(ctx, &posts::NAV_MENU_ITEM, &query),
+                    menu_items::ITEM => {
+                        posts::get_item(ctx, &posts::NAV_MENU_ITEM, &matched, &query)
+                    }
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),

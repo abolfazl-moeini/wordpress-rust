@@ -618,6 +618,20 @@ fn render_rest<C: RenderContext>(
         ctx.render_state().context = saved;
     }
     let mut content = children?;
+    // WP_Block::render: $this->attributes = array_merge( $this->attributes,
+    // $computed_attributes ), which only the render callback reads.
+    let mut callback_block = None;
+    if let Some(computed) = computed.as_ref().filter(|c| !c.values.is_empty())
+        && let Value::Array(attrs) = &block.attrs
+    {
+        let mut merged = attrs.clone();
+        for (attribute, value) in &computed.values {
+            merged.insert(key(attribute), value.clone());
+        }
+        let mut bound = block.clone();
+        bound.attrs = Value::Array(merged);
+        callback_block = Some(bound);
+    }
     if let Some(t) = block_type
         && let Some(computed) = computed.as_ref().filter(|c| !c.is_empty())
         && !content.is_empty()
@@ -633,33 +647,16 @@ fn render_rest<C: RenderContext>(
             content = updated;
         }
     }
-    let computed_values = computed.map(|c| c.values);
     if dynamic
         && let Some(t) = block_type
         && t.dynamic
     {
-        // WP_Block::render merges the computed attributes into
-        // $this->attributes, which the render callback receives.
-        let merged;
-        let block = match computed_values.as_deref() {
-            Some(values) if !values.is_empty() => {
-                let mut attrs = match &block.attrs {
-                    Value::Array(attrs) => attrs.clone(),
-                    _ => PhpArray::new(),
-                };
-                for (attribute, value) in values {
-                    attrs.insert(key(attribute), value.clone());
-                }
-                let mut copy = block.clone();
-                copy.attrs = Value::Array(attrs);
-                merged = copy;
-                &merged
-            }
-            _ => block,
-        };
-        content = ctx.render_dynamic_block(block, &content)?.ok_or_else(|| {
-            RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
-        })?;
+        let callback_block = callback_block.as_ref().unwrap_or(block);
+        content = ctx
+            .render_dynamic_block(callback_block, &content)?
+            .ok_or_else(|| {
+                RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
+            })?;
     }
     if let Some(t) = block_type {
         for handle in &t.style_handles {

@@ -1006,8 +1006,23 @@ fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
         post = crate::comments::get_post(ctx, post_id.to_int())?;
     }
     if post.is_none() && post_id != Value::Int(-1) {
-        // The WP_Query lookup is followed by set_theme_mod(), a write.
-        return unsupported("custom CSS post lookups that update the custom_css_post_id theme mod");
+        // The WP_Query (any registered status, name = sanitize_title(),
+        // newest first), cached in the custom_css_post_id theme mod.
+        if !stylesheet
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+        {
+            return unsupported("custom CSS lookups for stylesheets sanitize_title() changes");
+        }
+        let p = ctx.table_prefix();
+        let rows = ctx.query_rows(&format!(
+            "SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{stylesheet}' ORDER BY post_date DESC LIMIT 1"
+        ))?;
+        let found = rows.first().map(wprs_query::wp_query::post_id);
+        super::mods::set_theme_mod(ctx, "custom_css_post_id", Value::Int(found.unwrap_or(-1)))?;
+        if let Some(id) = found {
+            post = crate::comments::get_post(ctx, id)?;
+        }
     }
     let css = post
         .map(|post| wprs_feeds::content::field(&post, "post_content"))

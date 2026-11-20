@@ -74,6 +74,26 @@ pub fn get_theme_mod<C: ThemeContext>(
     Ok(filtered)
 }
 
+/// set_theme_mod( $name, $value ).
+pub fn set_theme_mod<C: ThemeContext>(
+    ctx: &mut C,
+    name: &str,
+    value: Value,
+) -> Result<(), ThemeError> {
+    let mut mods = get_theme_mods(ctx)?;
+    let old = mods.get(&key(name)).cloned().unwrap_or(Value::Bool(false));
+    let value = apply_filters(ctx, &format!("pre_set_theme_mod_{name}"), value, &[old]);
+    super::take_hook_error(ctx)?;
+    mods.insert(key(name), value);
+    let slug = match wprs_options::get(ctx, "stylesheet", None)? {
+        Value::String(s) => s,
+        _ => return unsupported("non-string stylesheet option"),
+    };
+    let option = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
+    wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
+    Ok(())
+}
+
 /// has_custom_logo(): the custom_logo theme mod names an image attachment.
 pub fn has_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
     let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?;
