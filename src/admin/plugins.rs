@@ -220,9 +220,6 @@ fn delete_confirmation(
             return unsupported("deleting plugins named by a bare file name");
         }
     }
-    if ctx.http_referer.is_some() || request.request("_wp_http_referer").is_some() {
-        return unsupported("the plugin delete confirmation with a referer");
-    }
     admin.enqueue_script("wp-a11y")?;
     admin.enqueue_script("jquery")?;
     admin.parent_file = "plugins.php".into();
@@ -251,7 +248,12 @@ fn delete_confirmation(
         "_wpnonce",
     )?);
     out.push_str("\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"Yes, delete these files\"  />\t\t\t\t</form>\n");
-    out.push_str("\t\t\t\t<form method=\"post\" action=\"\" style=\"display:inline;\">\n\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"No, return me to the plugin list\"  />\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t\t\t");
+    // $referer = wp_get_referer(); action="<?php echo $referer ? esc_url( $referer ) : ''; ?>".
+    let return_to = match super::terms::wp_get_referer(ctx, request)? {
+        Some(referer) => esc_url(ctx, &referer)?,
+        None => String::new(),
+    };
+    out.push_str(&format!("\t\t\t\t<form method=\"post\" action=\"{return_to}\" style=\"display:inline;\">\n\t\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button\" value=\"No, return me to the plugin list\"  />\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t\t\t"));
     body.extend(out.into_bytes());
     body.extend(page::footer(ctx, admin)?);
     let headers = page::response_headers(ctx, admin)?;
