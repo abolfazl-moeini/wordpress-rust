@@ -4,7 +4,8 @@
 //! The bundled block theme registers no classic menu locations, and the
 //! pattern categories are the core registrations of
 //! block-patterns.php::_register_core_block_patterns_and_categories plus
-//! Twenty Twenty-Five's functions.php ones, in registration order (en_US).
+//! the active bundled block theme's functions.php ones, in registration order
+//! (en_US).
 //! Another active theme or locale refuses.
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, list,
@@ -94,6 +95,11 @@ const CATEGORIES: &[(&str, &str, &str)] = &[
         "Navigation",
         "A variety of designs displaying site navigation.",
     ),
+];
+
+/// The bundled block themes' functions.php pattern categories (init);
+/// Twenty Twenty-Three has no functions.php.
+const TWENTY_TWENTY_FIVE_CATEGORIES: &[(&str, &str, &str)] = &[
     (
         "twentytwentyfive_page",
         "Pages",
@@ -105,17 +111,24 @@ const CATEGORIES: &[(&str, &str, &str)] = &[
         "A collection of post format patterns.",
     ),
 ];
+const TWENTY_TWENTY_FOUR_CATEGORIES: &[(&str, &str, &str)] = &[(
+    "twentytwentyfour_page",
+    "Pages",
+    "A collection of full page layouts.",
+)];
 
-fn require_bundled_theme<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    match wprs_options::get(ctx, "stylesheet", None)? {
-        Value::String(s) if s == b"twentytwentyfive" => {}
-        _ => return unsupported("registries of themes other than Twenty Twenty-Five"),
-    }
-    match wprs_options::get(ctx, "WPLANG", None)? {
-        Value::Bool(false) => Ok(()),
-        Value::String(locale) if locale.is_empty() || locale == b"en_US" => Ok(()),
-        _ => unsupported("translated registry labels"),
-    }
+/// The active bundled block theme's own pattern categories.
+fn require_bundled_theme<C: RestContext>(
+    ctx: &mut C,
+) -> Result<&'static [(&'static str, &'static str, &'static str)], RestError> {
+    let categories = match wprs_options::get(ctx, "stylesheet", None)? {
+        Value::String(s) if s == b"twentytwentyfive" => TWENTY_TWENTY_FIVE_CATEGORIES,
+        Value::String(s) if s == b"twentytwentyfour" => TWENTY_TWENTY_FOUR_CATEGORIES,
+        Value::String(s) if s == b"twentytwentythree" => &[],
+        _ => return unsupported("registries of themes other than the bundled block themes"),
+    };
+    require_english(ctx)?;
+    Ok(categories)
 }
 
 /// WP_REST_Menu_Locations_Controller::check_has_read_only_access.
@@ -290,7 +303,6 @@ pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
         require_unhooked(ctx, "rest_prepare_block_pattern_category")?;
         let mut items: Vec<Value> = CATEGORIES
             .iter()
-            .filter(|(name, ..)| !name.starts_with("twentytwentyfive"))
             .map(|(name, label, description)| {
                 assoc(vec![
                     ("name", text(name.as_bytes())),
@@ -307,9 +319,10 @@ pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
         }
         return Ok(Ok(RestResponse::new(list(items))));
     }
-    require_bundled_theme(ctx)?;
+    let theme = require_bundled_theme(ctx)?;
     let items = CATEGORIES
         .iter()
+        .chain(theme)
         .map(|(name, label, description)| {
             assoc(vec![
                 ("name", text(name.as_bytes())),

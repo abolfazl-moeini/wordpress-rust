@@ -693,6 +693,17 @@ def site_editor_requests():
     out.append(('administrator:other-theme-template:template', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/templates/twentytwentyfour//home&context=edit', None, 'other-theme-template'))
     out.append(('anonymous:head-users', 'anonymous', 'HEAD', '/?rest_route=/wp/v2/users', None, 'site-editor'))
+    # The editors under the other bundled block themes.
+    for theme in ['twentytwentyfour', 'twentytwentythree']:
+        state = f'theme-{theme}'
+        for name, path in [('site-editor', '/wp-admin/site-editor.php'),
+                           ('site-editor-styles', '/wp-admin/site-editor.php?p=%2Fstyles'),
+                           ('site-editor-template-home',
+                            f'/wp-admin/site-editor.php?p=%2Fwp_template%2F{theme}%2F%2Fhome&canvas=edit'),
+                           ('post-new', '/wp-admin/post-new.php'),
+                           ('page-new', '/wp-admin/post-new.php?post_type=page'),
+                           ('post-edit', '/wp-admin/post.php?post=1&action=edit')]:
+            out.append((f'administrator:{state}:{name}', 'administrator', 'GET', path, None, state))
     for name, steps in FONT_SAVES + FONT_UPLOADS:
         out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))
     for role in ['editor', 'author', 'anonymous']:
