@@ -347,7 +347,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             ))?
             .first()
             .map_or(0, |s| Value::String(s.clone()).to_int());
-        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{count}</span><span class=\"screen-reader-text comments-in-moderation-text\">{count} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
+        let shown = crate::comments::number_format_i18n(count);
+        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text comments-in-moderation-text\">{shown} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
     }
     let mut new_items = Vec::new();
     for (cap, id, title, path) in [
@@ -618,10 +619,8 @@ pub fn render_admin<C: ThemeContext>(
             ))?
             .first()
             .map_or(0, |s| Value::String(s.clone()).to_int());
-        if count >= 1000 {
-            return unsupported("thousands separators in toolbar comment counts");
-        }
-        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{count}</span><span class=\"screen-reader-text comments-in-moderation-text\">{count} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
+        let shown = crate::comments::number_format_i18n(count);
+        top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text comments-in-moderation-text\">{shown} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
     }
     let mut new_items = Vec::new();
     for (cap, id, title, path) in [
