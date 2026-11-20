@@ -706,6 +706,22 @@ INLINE_PLACEHOLDERS = {
 }
 
 
+def resolve_placeholders(native, step_path, step_body):
+    """Resolve every placeholder a step uses on the reference in one WP-CLI
+    eval. Steps run in order and may create what a later step names, so the
+    lookup happens per step, just before it is sent."""
+    text_body = json.dumps(step_body) if step_body is not None and not isinstance(step_body, Form) else ''
+    wanted = [name for name in PLACEHOLDERS if name in step_path or f'"{name}"' in text_body]
+    wanted += [name for name in INLINE_PLACEHOLDERS if name in text_body]
+    if not wanted:
+        return {}
+    php = '$wprs_values = array();'
+    for name in wanted:
+        code = PLACEHOLDERS.get(name) or INLINE_PLACEHOLDERS[name]
+        php += f' ob_start(); {code} $wprs_values[{json.dumps(name)}] = ob_get_clean();'
+    return json.loads(native.wp('eval', php + ' echo json_encode( $wprs_values );'))
+
+
 def ajax_fetch(fetch, base, path, user, body):
     """A browser's form POST to admin-ajax.php with the wp-admin cookies."""
     headers = {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}
@@ -906,6 +922,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Site editor target did not become ready')
             origins = {'reference': instance.reference_base(), 'wprs': base}
+            reference_fonts_dir = None
             for name, role, method, path, body, state in requests(data):
                 case_id = PREFIX + name
                 # A selection ending in `*` runs every case with that prefix.
@@ -929,7 +946,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                     try:
                         if state == 'fonts':
                             # Uploaded font files: both sides start without any.
-                            fonts_dirs = {'reference': Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];')),
+                            # The reference's font directory follows its
+                            # upload settings, which no case changes: read it
+                            # once per suite.
+                            if reference_fonts_dir is None:
+                                reference_fonts_dir = Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];'))
+                            fonts_dirs = {'reference': reference_fonts_dir,
                                           'wprs': root / 'wp-content/uploads/fonts'}
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
@@ -954,17 +976,18 @@ def cases(native, root, local, binary, config, selected, fetch):
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
-                            for placeholder, php in PLACEHOLDERS.items():
+                            values = resolve_placeholders(native, step_path, step_body)
+                            for placeholder in PLACEHOLDERS:
                                 if placeholder in step_path:
-                                    step_path = step_path.replace(placeholder, native.wp('eval', php))
+                                    step_path = step_path.replace(placeholder, values[placeholder])
                             if step_body is not None and not isinstance(step_body, Form):
                                 text_body = json.dumps(step_body).replace('"{gs}"', styles or '0')
-                                for placeholder, php in PLACEHOLDERS.items():
+                                for placeholder in PLACEHOLDERS:
                                     if f'"{placeholder}"' in text_body:
-                                        text_body = text_body.replace(f'"{placeholder}"', str(int(native.wp('eval', php))))
-                                for placeholder, php in INLINE_PLACEHOLDERS.items():
+                                        text_body = text_body.replace(f'"{placeholder}"', str(int(values[placeholder])))
+                                for placeholder in INLINE_PLACEHOLDERS:
                                     if placeholder in text_body:
-                                        text_body = text_body.replace(placeholder, str(int(native.wp('eval', php))))
+                                        text_body = text_body.replace(placeholder, str(int(values[placeholder])))
                                 step_body = json.loads(text_body)
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
