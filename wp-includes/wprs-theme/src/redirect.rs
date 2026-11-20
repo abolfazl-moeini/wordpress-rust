@@ -915,8 +915,11 @@ fn canonical_url<C: ThemeContext>(
                 redirect_url = Some(pl::get_permalink(ctx, &post)?);
                 redirect_obj = Some(post);
             } else if !in_term {
-                // get_permalink( 0 ) / get_post( 0 ) fall back to the global post.
-                return unsupported("canonical %category% checks without a queried post");
+                // get_permalink( 0 ) / get_post( 0 ) fall back to the global
+                // post, which register_globals() left null when the query
+                // found no post: both return false.
+                redirect_url = None;
+                redirect_obj = None;
             }
         }
         if f.is_singular && truthy(var(main, "page")) {
