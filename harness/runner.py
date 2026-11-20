@@ -183,6 +183,13 @@ def prepare_instance():
     that adds fixture rows sees them, and no run depends on what an earlier
     run left behind."""
     execute([ROOT / 'harness/native', 'start'])
+    # A run killed during a REST write case leaves that write in the reference
+    # database and its pristine checkpoint on disk (saved exclusively, so every
+    # later write case would fail). Restore it before loading fixtures.
+    stale = LOCAL / 'rest-write-checkpoint.json'
+    if stale.exists():
+        native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(stale))
+        stale.unlink(missing_ok=True)
     print(native.wp('eval-file', str(ROOT / 'harness/php/fixtures.php'), str(LOCAL / 'corpus.json')))
     target_config()
 
