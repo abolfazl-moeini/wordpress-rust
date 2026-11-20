@@ -90,7 +90,8 @@ Focused live-clock contracts:
   databases hold exactly one `_edit_lock` row for a post, for the same user,
   with times at most two seconds apart, the target row is set to the
   reference value before the comparison. Lock presence, the user and every
-  other row stay exact (owner-delegated 2026-11-20).
+  other row stay exact (owner-delegated 2026-11-20). The `site-editor:*` suite
+  applies the same rule to its post editor screens.
 
 - HTTP cases (`http:*`) request the two servers one after the other. A
   cookie-clearing Set-Cookie (Max-Age=0, Expires = `time() - YEAR_IN_SECONDS`,
@@ -152,6 +153,17 @@ Upload error notice ids (integrator decision 2026-11-20, owner delegated):
   those ids with PHP's uniqid(), a microsecond wall-clock value that differs
   on every request; the prefixes, the rest of the notice and the script must
   match exactly.
+
+Image lightbox ids (owner delegated 2026-11-20):
+
+- In `editor:*` flow steps whose body renders an image lightbox
+  (`wp-lightbox-container`), each 13-hex-digit id found after `data-wp-key="`
+  or in the `imageId` context is replaced, on both sides, by
+  `<uniqid-N>` numbered by first appearance, everywhere it occurs (the
+  context, the key and the `core/image` state metadata).
+  block_core_image_render_lightbox names images with PHP's uniqid(), a
+  microsecond wall-clock value; the number of ids, their order, the markup,
+  the state and the footer overlay must match exactly.
 
 Captured mail (owner-approved 2026-11-18):
 
@@ -230,3 +242,10 @@ Personal data export archives (owner delegated to the integrator, approved
   after checking that the target wrote both of its rows. These two programs
   may end in a later second than they started (`same_second: False`): the
   size walk is long, and the cache's timeout is its only time-stamped state.
+
+- `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
+  `<dateCreated>`. When each canonical XML body carries exactly one, both parse
+  and they lie within five seconds, the wprs value is aligned to the reference
+  before comparison. Only that one element of that one entry point moves;
+  headers, the rest of the body and every other case stay exact
+  (owner-delegated 2026-11-19).

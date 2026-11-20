@@ -1,9 +1,11 @@
 //! wp-admin/includes/media.php::wp_read_audio_metadata over getID3 1.9
-//! (wp-includes/ID3) for the one shape this port reads: an untagged
-//! constant-bitrate MPEG-1 Layer III stream whose frames all carry the same
-//! header, have no padding or CRC, and tile the whole file. Anything else
-//! (ID3/APE/Lyrics tags, Xing/Info/VBRI/LAME headers, free format, other
-//! layers or versions, variable frames) refuses.
+//! (wp-includes/ID3) for the one shape this port reads: a constant-bitrate
+//! MPEG-1 Layer III stream whose frames all carry the same header, have no
+//! padding or CRC, and tile the rest of the file, after an optional ID3v2
+//! tag of common text frames (id3v2()). Anything else (other ID3v2 frames,
+//! ID3v1/APE/Lyrics tags, Xing/Info/VBRI/LAME headers, free format, other
+//! layers or versions, variable frames) refuses; so does the minimal MP4
+//! shape read_video_metadata() reads.
 use crate::MediaError;
 
 /// One value of the audio metadata array.
@@ -103,10 +105,11 @@ const TEXT_FRAMES: &[(&[u8; 4], &str)] = &[
 ];
 
 /// getID3's module.tag.id3v2 for an ID3v2.3/2.4 tag without flags or an
-/// extended header and with only the text frames above in ISO-8859-1 (or
-/// UTF-8 in 2.4): the tag length and $info['id3v2']['comments'] in frame
-/// order, a TRCK "n/total" split into track_number and a trailing
-/// totaltracks. Anything else refuses.
+/// extended header and with only the text frames above (any of the four
+/// text encodings, see text_values()): the tag length and the first value
+/// of each $info['id3v2']['comments'] list in frame order, TCON through
+/// ParseID3v2GenreString, a TRCK "n/total" split into track_number and a
+/// trailing totaltracks. Anything else refuses.
 /// ID3v2 comments: (getID3 name, first value).
 pub type Tags = Vec<(&'static str, String)>;
 
@@ -130,6 +133,7 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
     let version = header[3];
     let mut comments: Tags = Vec::new();
     let mut total = None;
+    let mut genres: Vec<String> = Vec::new();
     let mut at = 0;
     while at + 10 <= body.len() {
         let id = &body[at..at + 4];
@@ -162,32 +166,171 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
         let Some((&encoding, text)) = frame.split_first() else {
             return unsupported("empty ID3v2 text frames");
         };
-        let text = text.strip_suffix(&[0]).unwrap_or(text);
-        let text = match encoding {
-            0 => text.iter().map(|b| char::from(*b)).collect::<String>(),
-            3 if version == 4 => match std::str::from_utf8(text) {
-                Ok(t) => t.to_string(),
-                Err(_) => return unsupported("invalid UTF-8 ID3v2 text"),
-            },
-            _ => return unsupported("ID3v2 text in UTF-16"),
-        };
-        if text.contains('\0') || text.contains(['(', '<', '&', '>']) {
-            return unsupported("ID3v2 text with lists, genre references or markup");
-        }
-        if *name == "track_number"
-            && let Some((track, of)) = text.split_once('/')
-        {
-            comments.push((name, track.to_string()));
-            total = Some(of.to_string());
-        } else {
-            comments.push((name, text));
+        for value in text_values(encoding, text)? {
+            // wp_kses_post() leaves other text as it is.
+            if value.contains(['<', '&', '>']) || (*name == "genre" && value.contains('(')) {
+                return unsupported("ID3v2 text with genre references or markup");
+            }
+            if *name == "genre" {
+                genres.extend(parse_genre(version, &value)?);
+            }
+            if *name == "track_number"
+                && let Some((track, of)) = value.split_once('/')
+            {
+                // explode('/') into list(track_number, totaltracks).
+                let of = of.split('/').next().unwrap_or_default().to_string();
+                if !comments.iter().any(|(n, _)| *n == "track_number") {
+                    comments.push((name, track.to_string()));
+                }
+                total.get_or_insert(of);
+            } else if !comments.iter().any(|(n, _)| n == name) {
+                // $comments[$name][] = $value; reset() reads the first.
+                comments.push((name, value));
+            }
         }
         at += 10 + length;
+    }
+    // $comments['genre'] = array_unique( $genres ): its key keeps the place of
+    // the first TCON value; an empty list is skipped by wp_add_id3_tag_data().
+    if let Some(at) = comments.iter().position(|(n, _)| *n == "genre") {
+        match genres.into_iter().next() {
+            Some(first) => comments[at].1 = first,
+            None => {
+                comments.remove(at);
+            }
+        }
     }
     if let Some(total) = total {
         comments.push(("totaltracks", total));
     }
     Ok((10 + size, comments))
+}
+
+/// getid3_id3v2::ParseID3v2GenreString for one TCON value without
+/// parentheses: ID3v2.3's "/" and ";" separators (keeping the slashed
+/// genre names it lists), trimmed, falsy elements dropped. Numeric genre
+/// references refuse.
+fn parse_genre(version: u8, value: &str) -> Result<Vec<String>, MediaError> {
+    let mut genre = value.to_string();
+    if version == 3 {
+        if genre.contains('/') {
+            genre = genre.replace('/', "\0");
+            for slashed in ["Pop/Funk", "Cut-up/DJ", "RnB/Swing", "Funk / Soul"] {
+                genre = replace_ascii_ci(&genre, &slashed.replace('/', "\0"), slashed);
+            }
+        }
+        genre = genre.replace(';', "\0");
+    }
+    let mut out = Vec::new();
+    for element in genre.split('\0') {
+        let element = element.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
+        if element.is_empty() || element == "0" {
+            continue;
+        }
+        if element.len() <= 3 && element.bytes().all(|b| b.is_ascii_digit()) {
+            return unsupported("numeric ID3v2 genre references");
+        }
+        out.push(element.to_string());
+    }
+    Ok(out)
+}
+
+/// str_ireplace( $search, $replace, $subject ) for an ASCII search string.
+fn replace_ascii_ci(subject: &str, search: &str, replace: &str) -> String {
+    let lower = subject.to_ascii_lowercase();
+    let needle = search.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(found) = lower[at..].find(&needle) {
+        out.push_str(&subject[at..at + found]);
+        out.push_str(replace);
+        at += found + needle.len();
+    }
+    out.push_str(&subject[at..]);
+    out
+}
+
+/// getID3 module.tag.id3v2 for a T??? frame body after its encoding byte:
+/// RemoveStringTerminator, the split into null-separated values, each
+/// converted with getid3_lib::iconv_fallback (the mbstring branch) to
+/// UTF-8, and the `!empty( $string )` filter. Encodings above 3 and any
+/// conversion mbstring would substitute characters for refuse.
+fn text_values(encoding: u8, text: &[u8]) -> Result<Vec<String>, MediaError> {
+    let wide = matches!(encoding, 1 | 2);
+    let terminator: &[u8] = if wide { &[0, 0] } else { &[0] };
+    if encoding > 3 {
+        return unsupported("ID3v2 text encodings other than 0 to 3");
+    }
+    let text = text.strip_suffix(terminator).unwrap_or(text);
+    // if ( ! empty( $parsedFrame['data'] ) )
+    if text.is_empty() || text == b"0" {
+        return Ok(Vec::new());
+    }
+    let size = if wide { 2 } else { 1 };
+    let mut elements = Vec::new();
+    let mut start = 0;
+    let mut i = 0;
+    while i < text.len() {
+        if text.len() - i >= size && text[i..i + size].iter().all(|b| *b == 0) {
+            elements.push(&text[start..i]);
+            start = i + size;
+        }
+        i += size;
+    }
+    elements.push(&text[start.min(text.len())..]);
+    let mut values = Vec::new();
+    for element in elements {
+        let value = match encoding {
+            0 => element.iter().map(|b| char::from(*b)).collect::<String>(),
+            // iconv_fallback() returns UTF-8 input as it is.
+            3 => match std::str::from_utf8(element) {
+                Ok(t) => t.to_string(),
+                Err(_) => return unsupported("invalid UTF-8 ID3v2 text"),
+            },
+            _ => utf16(encoding, element)?,
+        };
+        if !value.is_empty() && value != "0" {
+            values.push(value);
+        }
+    }
+    Ok(values)
+}
+
+/// mb_convert_encoding( $element, 'UTF-8', 'UTF-16' | 'UTF-16BE' ) as
+/// iconv_fallback() calls it: UTF-16 without a byte order mark gets
+/// "\xFF\xFE" prepended (so it reads little-endian) and a bare mark is ''.
+fn utf16(encoding: u8, element: &[u8]) -> Result<String, MediaError> {
+    let (little, body) = if encoding == 1 {
+        match element {
+            [0xff, 0xfe, rest @ ..] => (true, rest),
+            [0xfe, 0xff, rest @ ..] => (false, rest),
+            _ => (true, element),
+        }
+    } else {
+        (false, element)
+    };
+    if body.len() % 2 != 0 {
+        return unsupported("ID3v2 UTF-16 text of odd length");
+    }
+    let units = body.as_chunks::<2>().0.iter().map(|c| {
+        if little {
+            u16::from_le_bytes(*c)
+        } else {
+            u16::from_be_bytes(*c)
+        }
+    });
+    let mut out = String::new();
+    for unit in char::decode_utf16(units) {
+        match unit {
+            Ok('\u{feff}') | Err(_) => {
+                return unsupported(
+                    "ID3v2 UTF-16 text with byte order marks or unpaired surrogates",
+                );
+            }
+            Ok(c) => out.push(c),
+        }
+    }
+    Ok(out)
 }
 
 /// The ID3v2 comments of an MP3 the reader accepts, for
@@ -478,5 +621,63 @@ mod tests {
         assert!(read_audio_metadata(&data[..data.len() - 1]).is_err());
         let short = read_audio_metadata(&data[..144]).unwrap();
         assert_eq!(short, vec![("filesize", AudioValue::Int(144))]);
+    }
+
+    fn tag(version: u8, frames: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
+        let mut body = Vec::new();
+        for (id, data) in frames {
+            body.extend_from_slice(*id);
+            body.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            body.extend_from_slice(&[0, 0]);
+            body.extend_from_slice(data);
+        }
+        let n = body.len();
+        let size = [
+            (n >> 21) as u8 & 0x7f,
+            (n >> 14) as u8 & 0x7f,
+            (n >> 7) as u8 & 0x7f,
+            n as u8 & 0x7f,
+        ];
+        [b"ID3".as_slice(), &[version, 0, 0], &size, &body].concat()
+    }
+
+    #[test]
+    fn utf16_values_and_genres() {
+        let le = |s: &str| {
+            let mut v = vec![1, 0xff, 0xfe];
+            v.extend(s.encode_utf16().flat_map(u16::to_le_bytes));
+            v.extend([0, 0]);
+            v
+        };
+        let mut be = vec![2];
+        be.extend("Caf\u{e9}".encode_utf16().flat_map(u16::to_be_bytes));
+        let data = tag(
+            3,
+            &[
+                (b"TIT2", le("Song (Remix)")),
+                (b"TPE1", be),
+                (b"TCON", [&[0u8][..], b"Rock/pop/funk; Jazz"].concat()),
+                (b"TRCK", [&[0u8][..], b"0\x003/12"].concat()),
+                (b"TALB", vec![0, b'0']),
+            ],
+        );
+        let tags = audio_tags(&data).unwrap();
+        assert_eq!(
+            tags,
+            vec![
+                ("title", "Song (Remix)".to_string()),
+                ("artist", "Caf\u{e9}".to_string()),
+                ("genre", "Rock".to_string()),
+                ("track_number", "3".to_string()),
+                ("totaltracks", "12".to_string()),
+            ]
+        );
+        assert_eq!(
+            parse_genre(3, "rock/pop/funk").unwrap(),
+            ["rock", "Pop/Funk"]
+        );
+        assert_eq!(parse_genre(4, "A/B").unwrap(), ["A/B"]);
+        assert!(parse_genre(3, "17").is_err());
+        assert!(audio_tags(&tag(3, &[(b"TIT2", vec![1, 0xff, 0xfe, 0x00, 0xd8])])).is_err());
     }
 }

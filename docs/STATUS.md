@@ -30,13 +30,14 @@ capabilities) and M5 (REST reads).
 - Foundations: PHP value semantics, stored-value JSON codec, database
   session, hooks, object cache, options, transients, sanitizers, escaping,
   KSES, UTF-8, URL parsing, HTML decoder and tag processor, block parser.
-- Main queries include date archives, hierarchical page paths and author slugs.
+- Main queries: dates, page paths, authors, attachments, full tax and meta
+  queries, title/comment_count/password vars; WP_User_Query (REST users).
 - Auth: salts, password hashes, nonces, auth cookies, capabilities
   (`map_meta_cap`, `has_cap`, `user_can`).
 - REST: posts, pages, users, terms, comments, types, taxonomies and statuses
   reads; logged-in collections and `context=edit`; draft create/update with
-  revisions, trash and force-delete (writes verified with database-state
-  comparison).
+  revisions, trash and force-delete; comment create/update/trash/delete
+  (not notes); wp-links-opml.php (writes verified with database state).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.
@@ -54,11 +55,12 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, untagged CBR MP3 and
-  H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
+  text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
-  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 225
-  programs). Refused: local-URL oEmbeds, tagged/VBR media, YouTube/Vimeo.
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
+  programs). Refused: local-URL oEmbeds, cover art and other ID3 frames,
+  VBR media, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.

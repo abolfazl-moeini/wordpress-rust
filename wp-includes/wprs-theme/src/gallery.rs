@@ -2,7 +2,7 @@
 //! image blocks: the unique gallery class and the
 //! `--wp--style--unstable-gallery-gap` block-supports rule.
 //!
-//! Dynamic galleries (`dynamicContent`), `randomOrder` (shuffle()),
+//! Dynamic galleries (`dynamicContent`),
 //! viewport (`@mobile`/`@tablet`) gaps and lightbox state refuse.
 use crate::blocks::attribute;
 use crate::widgets::unsupported;
@@ -140,10 +140,43 @@ pub fn render<C: ThemeContext>(
         &format!(".wp-block-gallery.{class}"),
         &[(b"--wp--style--unstable-gallery-gap".to_vec(), gap)],
     )?;
-    let updated = tags.get_updated_html();
+    let mut updated = tags.get_updated_html();
     if attribute(block, &["randomOrder"]).is_some_and(|v| !matches!(v, Value::Null) && v.to_bool())
     {
-        return unsupported("gallery randomOrder (shuffle)");
+        // The image figures (not the gallery's own figure), shuffle()d and
+        // put back in match order: '/<figure[^>]*\bwp-block-image\b[^>]*>.*?<\/figure>/s'.
+        static FIGURE: std::sync::OnceLock<regex::bytes::Regex> = std::sync::OnceLock::new();
+        let figure = FIGURE.get_or_init(|| {
+            regex::bytes::Regex::new(r"(?s-u)<figure[^>]*\bwp-block-image\b[^>]*>.*?</figure>")
+                .expect("gallery figure pattern")
+        });
+        let mut images: Vec<Vec<u8>> = figure
+            .find_iter(&updated)
+            .map(|m| m.as_bytes().to_vec())
+            .collect();
+        // shuffle(): uniform Fisher-Yates from the system CSPRNG.
+        for i in (1..images.len()).rev() {
+            let mut bytes = [0u8; 8];
+            getrandom::fill(&mut bytes).map_err(|_| {
+                ThemeError::Unsupported("no random source for gallery shuffle".into())
+            })?;
+            let bound = (i + 1) as u64;
+            let zone = u64::MAX - u64::MAX % bound;
+            let mut value = u64::from_le_bytes(bytes);
+            while value >= zone {
+                getrandom::fill(&mut bytes).map_err(|_| {
+                    ThemeError::Unsupported("no random source for gallery shuffle".into())
+                })?;
+                value = u64::from_le_bytes(bytes);
+            }
+            images.swap(i, (value % bound) as usize);
+        }
+        let mut next = images.into_iter();
+        updated = figure
+            .replace_all(&updated, |_: &regex::bytes::Captures| {
+                next.next().unwrap_or_default()
+            })
+            .into_owned();
     }
     Ok(updated)
 }

@@ -250,6 +250,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
         Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
+        Some(b"core/accordion") => crate::accordion::render(ctx, block, inner)?,
+        Some(b"core/accordion-item") => crate::accordion::item(ctx, block, inner)?,
         Some(b"core/video") => crate::video::render(ctx, block, inner)?,
         Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
         Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
@@ -466,11 +468,13 @@ pub fn render<C: ThemeContext>(
                 .inner_blocks
                 .iter()
                 .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
-            if string(block, "submenuVisibility").is_some_and(|s| s != b"hover")
-                || boolean(block, "openSubmenusOnClick", false)
-            {
-                return unsupported("non-hover navigation submenu visibility");
-            }
+            let visibility = crate::navigation_items::submenu_visibility(
+                attribute(block, &["openSubmenusOnClick"]),
+                Some(
+                    attribute(block, &["submenuVisibility"])
+                        .unwrap_or(&Value::String(b"hover".to_vec())),
+                ),
+            );
             for child in &block.inner_blocks {
                 if !matches!(
                     child.name.as_deref(),
@@ -479,7 +483,9 @@ pub fn render<C: ThemeContext>(
                     return unsupported("non-list navigation children");
                 }
             }
-            let interactive = has_submenus && boolean(block, "showSubmenuIcon", true);
+            // is_interactive(): submenus that open on click or show an icon.
+            let interactive =
+                has_submenus && (visibility == b"click" || boolean(block, "showSubmenuIcon", true));
             // The PHP callback renders the child blocks, not the saved
             // whitespace between them. Retain the context the child objects
             // receive from the navigation's providesContext metadata.
@@ -521,8 +527,8 @@ pub fn render<C: ThemeContext>(
                 );
             }
             if interactive {
-                html = crate::navigation::add_directives_to_submenu(html);
-                ctx.theme_state().navigation_module = true;
+                html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
+                crate::enqueue_view_module(ctx, "@wordpress/block-library/navigation/view");
             }
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;
@@ -699,15 +705,36 @@ pub fn render<C: ThemeContext>(
                     return unsupported("empty image figcaption removal");
                 }
             }
-            // block_core_image_get_lightbox_settings: core enables no lightbox.
-            if attribute(block, &["lightbox"]).is_some() {
-                return unsupported("image lightbox attributes");
-            }
-            let data = crate::global_styles::data(ctx)?;
-            if !data["settings"]["lightbox"].is_null()
-                || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"].is_null()
-            {
-                return unsupported("theme image lightbox settings");
+            // block_core_image_get_lightbox_settings: the block's `lightbox`
+            // attribute, else the theme's settings. The lightbox renders
+            // only when enabled === true and the image is not linked.
+            let linked = match attribute(block, &["linkDestination"]) {
+                None | Some(Value::Null) => false,
+                Some(Value::String(d)) => d != b"none",
+                Some(_) => true,
+            };
+            match attribute(block, &["lightbox"]) {
+                Some(Value::Array(settings)) => {
+                    let enabled = settings.get(&wprs_php::Key::from_bytes(b"enabled".to_vec()));
+                    // add_filter / remove_filter( 'render_block_core/image',
+                    // 'block_core_image_render_lightbox', 15 ).
+                    let lightbox = matches!(enabled, Some(Value::Bool(true))) && !linked;
+                    if lightbox {
+                        crate::enqueue_view_module(ctx, "@wordpress/block-library/image/view");
+                    }
+                    ctx.theme_state().lightbox_filter = lightbox;
+                }
+                Some(Value::Null) | None => {
+                    let data = crate::global_styles::data(ctx)?;
+                    if !data["settings"]["lightbox"].is_null()
+                        || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"]
+                            .is_null()
+                    {
+                        return unsupported("theme image lightbox settings");
+                    }
+                    ctx.theme_state().lightbox_filter = false;
+                }
+                Some(_) => return unsupported("non-array image lightbox attributes"),
             }
             processor.get_updated_html()
         }
@@ -1459,11 +1486,19 @@ pub fn render<C: ThemeContext>(
             if boolean(block, "isLink", true) {
                 let home = content::home_url(ctx, b"")?;
                 let home = content::esc_url(ctx, &home)?;
-                let current = ctx
-                    .theme_state()
-                    .main
-                    .as_ref()
-                    .is_some_and(|main| main.flags.is_home && !main.flags.is_paged);
+                // ! is_paged() && ( is_front_page() || is_home() &&
+                // (int) get_option( 'page_for_posts' ) !== get_queried_object_id() ).
+                let current = match ctx.theme_state().main.clone() {
+                    Some(main) if !main.flags.is_paged => {
+                        let (queried, queried_id) =
+                            wprs_query::wp_query::get_queried_object(ctx, &main)?;
+                        crate::page::is_front_page(ctx, &main, &queried)?
+                            || (main.flags.is_home
+                                && wprs_options::get(ctx, "page_for_posts", None)?.to_int()
+                                    != queried_id)
+                    }
+                    _ => false,
+                };
                 let aria = if current {
                     b" aria-current=\"page\"".as_slice()
                 } else {

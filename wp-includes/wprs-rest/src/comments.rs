@@ -48,7 +48,7 @@ fn require_comment_filters_unhooked<C: RestContext>(ctx: &mut C) -> Result<(), R
     Ok(())
 }
 
-fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
+pub(crate) fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
     if id <= 0 {
         return Ok(None);
     }
@@ -62,40 +62,74 @@ fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, Rest
         .next())
 }
 
-/// WP_REST_Comments_Controller::check_read_post_permission without a
-/// password parameter. `edit_access` is can_access_password_content for a
-/// single requested post: the edit context with edit_post.
-fn check_read_post_permission<C: RestContext>(ctx: &mut C, post: &Row) -> Result<bool, RestError> {
-    check_read_post_permission_for(ctx, post, false)
-}
-fn check_read_post_permission_for<C: RestContext>(
+/// WP_REST_Posts_Controller::can_access_password_content, consulted only
+/// when the request names one post or a single comment (`requested`).
+fn password_access<C: RestContext>(
     ctx: &mut C,
     post: &Row,
-    edit_access: bool,
+    q: &crate::params::Query,
+    requested: bool,
+) -> Result<bool, RestError> {
+    let password = field(post, "post_password");
+    if !requested || password.is_empty() {
+        return Ok(false);
+    }
+    let id = int(&field(post, "ID"));
+    if q.edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])? {
+        return Ok(true);
+    }
+    Ok(crate::posts::request_password(q)?.is_some_and(|p| p == password))
+}
+
+/// WP_REST_Comments_Controller::check_read_post_permission; `access` is
+/// password_access (the post_password_required __return_false filter).
+pub(crate) fn check_read_post_permission_for<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    access: bool,
 ) -> Result<bool, RestError> {
     if !matches!(field(post, "post_type").as_slice(), b"post" | b"page") {
         return unsupported("comment reads on other post types");
     }
     let id = int(&field(post, "ID"));
-    let password_filter = edit_access && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
-    if !password_filter && content::post_password_required(ctx, post) {
+    if !access && content::post_password_required(ctx, post) {
         return crate::can(ctx, b"edit_post", &[Value::Int(id)]);
     }
     check_post_read(ctx, post)
 }
 
-/// WP_REST_Comments_Controller::check_read_permission for a logged-out user.
-fn check_read_permission<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<bool, RestError> {
+/// WP_REST_Comments_Controller::check_read_permission.
+fn check_read_permission<C: RestContext>(
+    ctx: &mut C,
+    comment: &Row,
+    q: &crate::params::Query,
+    requested: bool,
+) -> Result<bool, RestError> {
     let post_id = int(&field(comment, "comment_post_ID"));
     if field(comment, "comment_type") != b"note"
         && post_id != 0
         && let Some(post) = get_post(ctx, post_id)?
-        && check_read_post_permission(ctx, &post)?
+        && {
+            let access = password_access(ctx, &post, q, requested)?;
+            check_read_post_permission_for(ctx, &post, access)?
+        }
         && int(&field(comment, "comment_approved")) == 1
     {
         return Ok(true);
     }
-    Ok(false)
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if user == 0 {
+        return Ok(false);
+    }
+    if post_id == 0 && !crate::can(ctx, b"moderate_comments", &[])? {
+        return Ok(false);
+    }
+    let author = int(&field(comment, "user_id"));
+    if author != 0 && author as u64 == user {
+        return Ok(true);
+    }
+    let id = int(&field(comment, "comment_ID"));
+    crate::can(ctx, b"edit_comment", &[Value::Int(id)])
 }
 
 fn invalid_id() -> RestErrorResponse {
@@ -129,26 +163,47 @@ fn controller_comment<C: RestContext>(
 pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let comment = match controller_comment(ctx, matched)? {
         Ok(comment) => comment,
         Err(error) => return Ok(Err(error)),
     };
-    if !check_read_permission(ctx, &comment)? {
+    // Note comments re-map the edit context to edit_comment.
+    if q.edit {
+        let id = int(&field(&comment, "comment_ID"));
+        let allowed = if field(&comment, "comment_type") == b"note" {
+            crate::can(ctx, b"edit_comment", &[Value::Int(id)])?
+        } else {
+            crate::can(ctx, b"moderate_comments", &[])?
+        };
+        if !allowed {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_forbidden_context",
+                message: "Sorry, you are not allowed to edit comments.",
+                status: crate::auth_required_code(ctx),
+            }));
+        }
+    }
+    // A single comment: ! empty( $request['id'] ).
+    if !check_read_permission(ctx, &comment, q, true)? {
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read",
             message: "Sorry, you are not allowed to read this comment.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     let post_id = int(&field(&comment, "comment_post_ID"));
     if let Some(post) = get_post(ctx, post_id)?
-        && !check_read_post_permission(ctx, &post)?
+        && {
+            let access = password_access(ctx, &post, q, true)?;
+            !check_read_post_permission_for(ctx, &post, access)?
+        }
     {
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read_post",
             message: "Sorry, you are not allowed to read the post for this comment.",
-            status: crate::UNAUTHORIZED,
+            status: crate::auth_required_code(ctx),
         }));
     }
     Ok(Ok(()))
@@ -211,10 +266,15 @@ fn apply_page_filter<C: RestContext>(ctx: &mut C, page: i64, id: i64) -> Result<
 /// comment loop.
 fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, RestError> {
     let post_id = int(&field(comment, "comment_post_ID"));
-    let Some(post) = get_post(ctx, post_id)? else {
-        return unsupported("comment links without a post");
+    // get_permalink( $comment->comment_post_ID ) is false for a missing post
+    // (post 0 would fall back to the global post).
+    let (mut link, missing) = match get_post(ctx, post_id)? {
+        Some(post) => (content::get_permalink(ctx, &post)?, false),
+        None if post_id == 0 && ctx.feed_state().post.is_some() => {
+            return unsupported("comment links for post 0 with a global post");
+        }
+        None => (Vec::new(), true),
     };
-    let mut link = content::get_permalink(ctx, &post)?;
     let page_comments = wprs_options::get(ctx, "page_comments", None)?.to_bool();
     let per_page = if page_comments {
         option_int(ctx, "comments_per_page")?
@@ -234,6 +294,10 @@ fn comment_link<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, R
             }
             link.extend_from_slice(format!("/comment-page-{cpage}").as_bytes());
         } else {
+            // add_query_arg( 'cpage', $cpage, false ) works on REQUEST_URI.
+            if missing {
+                link = wprs_feeds::FeedContext::request_uri(ctx);
+            }
             link = add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?;
         }
     }
@@ -300,6 +364,16 @@ fn status(approved: &[u8]) -> Vec<u8> {
 
 /// WP_REST_Comments_Controller::prepare_item_for_response in view context.
 fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestResponse, RestError> {
+    prepare_item_in(ctx, comment, false)
+}
+
+/// prepare_item_for_response in the view or edit context (the edit context
+/// adds the author email, IP and user agent and the raw content).
+pub(crate) fn prepare_item_in<C: RestContext>(
+    ctx: &mut C,
+    comment: &Row,
+    edit: bool,
+) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, "rest_prepare_comment")?;
     let id = int(&field(comment, "comment_ID"));
     let object = row_object(comment, "WP_Comment");
@@ -321,13 +395,33 @@ fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestRespon
             Some(_) => return unsupported("invalid _wp_note_status values"),
         }
     };
-    let data = assoc(vec![
+    let mut fields = vec![
         ("id", Value::Int(id)),
         ("post", Value::Int(int(&field(comment, "comment_post_ID")))),
         ("parent", Value::Int(int(&field(comment, "comment_parent")))),
         ("author", Value::Int(int(&field(comment, "user_id")))),
         ("author_name", text(&field(comment, "comment_author"))),
-        ("author_url", text(&field(comment, "comment_author_url"))),
+    ];
+    if edit {
+        fields.push((
+            "author_email",
+            text(&field(comment, "comment_author_email")),
+        ));
+    }
+    fields.push(("author_url", text(&field(comment, "comment_author_url"))));
+    if edit {
+        fields.push(("author_ip", text(&field(comment, "comment_author_IP"))));
+        fields.push(("author_user_agent", text(&field(comment, "comment_agent"))));
+    }
+    let content = if edit {
+        assoc(vec![
+            ("rendered", text(&rendered)),
+            ("raw", text(&field(comment, "comment_content"))),
+        ])
+    } else {
+        assoc(vec![("rendered", text(&rendered))])
+    };
+    fields.extend([
         (
             "date",
             crate::posts::rfc3339(&field(comment, "comment_date"))?,
@@ -336,13 +430,14 @@ fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestRespon
             "date_gmt",
             crate::posts::rfc3339(&field(comment, "comment_date_gmt"))?,
         ),
-        ("content", assoc(vec![("rendered", text(&rendered))])),
+        ("content", content),
         ("link", text(&link)),
         ("status", text(&status(&field(comment, "comment_approved")))),
         ("type", text(&kind)),
         ("author_avatar_urls", avatars),
         ("meta", assoc(vec![("_wp_note_status", note_status)])),
     ]);
+    let data = assoc(fields);
     let mut response = RestResponse::new(data);
     response.links = prepare_links(ctx, comment)?;
     Ok(response)
@@ -437,10 +532,11 @@ pub(crate) fn get_items_permission<C: RestContext>(
             // Notes on an attachment: check_read_post_permission through the
             // attachments controller, then the post type lacks notes support.
             let attachment_note = is_note && field(post, "post_type") == b"attachment";
+            let access = password_access(ctx, post, q, single)?;
             let readable = if attachment_note {
-                check_attachment_read_permission(ctx, post, single && q.edit)?
+                check_attachment_read_permission(ctx, post, access)?
             } else {
-                check_read_post_permission_for(ctx, post, single && q.edit)?
+                check_read_post_permission_for(ctx, post, access)?
             };
             if !readable {
                 return Ok(Err(RestErrorResponse {
@@ -512,6 +608,12 @@ fn forbidden_params(q: &crate::params::Query) -> Vec<&'static str> {
         let set = match param {
             "status" => q.string(param).unwrap_or(b"approve") != b"approve",
             "type" => q.string(param).unwrap_or(b"comment") != b"comment",
+            // The raw value when validation failed (rest_send_allow_header
+            // re-runs this check on such requests).
+            "author_email" => q
+                .raw
+                .get(&wprs_php::Key::from_bytes(b"author_email".to_vec()))
+                .is_some_and(Value::to_bool),
             _ => q.ints(param).is_some_and(|ids| !ids.is_empty()),
         };
         if set {
@@ -527,11 +629,10 @@ fn forbidden_params(q: &crate::params::Query) -> Vec<&'static str> {
 fn check_attachment_read_permission<C: RestContext>(
     ctx: &mut C,
     post: &Row,
-    edit_access: bool,
+    access: bool,
 ) -> Result<bool, RestError> {
     let id = int(&field(post, "ID"));
-    let password_filter = edit_access && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
-    if !password_filter && content::post_password_required(ctx, post) {
+    if !access && content::post_password_required(ctx, post) {
         return crate::can(ctx, b"edit_post", &[Value::Int(id)]);
     }
     crate::posts::check_read_permission(ctx, post)
@@ -546,11 +647,58 @@ pub(crate) fn get_item<C: RestContext>(
         Ok(comment) => comment,
         Err(error) => return Ok(Err(error)),
     };
-    let mut response = prepare_item(ctx, &comment)?;
+    let mut response = prepare_item_in(ctx, &comment, q.edit)?;
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }
     Ok(Ok(response))
+}
+
+/// WP_REST_Comments_Controller::update_item_permissions_check and
+/// delete_item_permissions_check: get_comment, then check_edit_permission.
+pub(crate) fn write_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+    delete: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let comment = match controller_comment(ctx, matched)? {
+        Ok(comment) => comment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    let id = int(&field(&comment, "comment_ID"));
+    let allowed = if user == 0 {
+        false
+    } else if field(&comment, "comment_type").eq_ignore_ascii_case(b"note") {
+        crate::can(ctx, b"edit_comment", &[Value::Int(id)])?
+    } else {
+        crate::can(ctx, b"moderate_comments", &[])?
+            || crate::can(ctx, b"edit_comment", &[Value::Int(id)])?
+    };
+    if !allowed {
+        return Ok(Err(RestErrorResponse {
+            code: if delete {
+                "rest_cannot_delete"
+            } else {
+                "rest_cannot_edit"
+            },
+            message: if delete {
+                "Sorry, you are not allowed to delete this comment."
+            } else {
+                "Sorry, you are not allowed to edit this comment."
+            },
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if !delete
+        && q.raw
+            .get(&wprs_php::Key::from_bytes(b"post".to_vec()))
+            .is_some()
+    {
+        return unsupported("comment update permissions with a target post");
+    }
+    Ok(Ok(()))
 }
 
 /// WP_REST_Comments_Controller::get_items with default parameters.
@@ -564,8 +712,11 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
     ctx: &mut C,
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
-    if ctx.request_method() != "GET" || q.string("type") != Some(b"note".as_slice()) {
-        return unsupported("logged-in comment create permissions other than notes");
+    if ctx.request_method() != "GET" {
+        return unsupported("logged-in comment create permissions outside GET requests");
+    }
+    if q.string("type") != Some(b"note".as_slice()) {
+        return create_permission_for_get_comment(ctx, q);
     }
     let has = |name: &str| {
         q.raw
@@ -616,7 +767,8 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
             }));
         }
         let single = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
-        if !check_read_post_permission_for(ctx, &post, single && q.edit)? {
+        let access = password_access(ctx, &post, q, single)?;
+        if !check_read_post_permission_for(ctx, &post, access)? {
             return Ok(Err(RestErrorResponse {
                 code: "rest_cannot_read_post",
                 message: "Sorry, you are not allowed to read the post for this comment.",
@@ -637,6 +789,59 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
             message: "Sorry, you are not allowed to create this comment without a post.",
             status: 403,
         }));
+    }
+    Ok(Ok(()))
+}
+
+/// create_item_permissions_check for a logged-in user on a GET request that
+/// is not for notes. Only allowed or denied matters (the Allow header).
+fn create_permission_for_get_comment<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let denied = || {
+        Ok(Err(RestErrorResponse {
+            code: "rest_forbidden",
+            message: "Sorry, you are not allowed to do that.",
+            status: 403,
+        }))
+    };
+    let has = |name: &str| {
+        q.raw
+            .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some()
+    };
+    let moderator = crate::can(ctx, b"moderate_comments", &[])?;
+    // get_current_user_id() !== the `author` ID list.
+    if has("author") && !moderator {
+        return denied();
+    }
+    if has("author_ip") && !moderator {
+        return unsupported("comment author_ip permission checks");
+    }
+    // `status` defaults to 'approve', so it is always set.
+    if !moderator {
+        return denied();
+    }
+    // (int) $request['post'] of the sanitized ID list: 1 when it is set.
+    if !q.post.as_ref().is_some_and(|ids| !ids.is_empty()) {
+        return denied();
+    }
+    let Some(post) = get_post(ctx, 1)? else {
+        return denied();
+    };
+    if matches!(field(&post, "post_status").as_slice(), b"draft" | b"trash") {
+        return denied();
+    }
+    let single = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
+    let access = password_access(ctx, &post, q, single)?;
+    if !check_read_post_permission_for(ctx, &post, access)? {
+        return denied();
+    }
+    let open = field(&post, "comment_status") == b"open";
+    let open = apply_filters(ctx, "comments_open", Value::Bool(open), &[Value::Int(1)]).to_bool();
+    if !open {
+        return denied();
     }
     Ok(Ok(()))
 }
@@ -757,8 +962,24 @@ fn comment_orderby(prefix: &str, orderby: &[u8], order: &str, include: &[i64]) -
 pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_comment_query")?;
     require_comment_filters_unhooked(ctx)?;
+    if q.string("author_email").is_some_and(|e| !e.is_empty()) {
+        return unsupported("author_email comment queries");
+    }
+    // Logged-in listings with the default status and type run the same
+    // WP_Comment_Query; other shapes are only ported for a post's notes.
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
-        return post_notes(ctx, q);
+        let raw = |name: &str| {
+            q.raw
+                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some()
+        };
+        let default_shape = q.string("type").is_none_or(|t| t == b"comment")
+            && !q.edit
+            && !raw("author")
+            && !raw("author_exclude");
+        if !default_shape {
+            return post_notes(ctx, q);
+        }
     }
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
@@ -773,7 +994,24 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             .join(",")
     };
     let include: Vec<i64> = q.ints("include").unwrap_or_default().to_vec();
-    let mut where_ = String::from("WHERE ( comment_approved = '1' )");
+    // WP_Comment_Query's comment_approved clause: wp_parse_list( status ),
+    // empty meaning all, `any` dropping the clause.
+    let status = q.string("status").unwrap_or(b"approve");
+    let mut where_ = if status == b"any" {
+        String::from("WHERE 1=1")
+    } else {
+        let clause = match status {
+            b"hold" => "comment_approved = '0'".to_string(),
+            b"approve" => "comment_approved = '1'".to_string(),
+            b"all" | b"" => "( comment_approved = '0' OR comment_approved = '1' )".to_string(),
+            other => format!(
+                "comment_approved = '{}'",
+                String::from_utf8(wprs_db::esc_sql(other))
+                    .map_err(|_| RestError::Unsupported("non-UTF-8 comment status".into()))?
+            ),
+        };
+        format!("WHERE ( {clause} )")
+    };
     if !include.is_empty() {
         where_ += &format!(" AND comment_ID IN ( {} )", ids_sql(&include));
     }
@@ -875,7 +1113,9 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             let Some(comment) = rows.iter().find(|r| int(&field(r, "comment_ID")) == *id) else {
                 continue;
             };
-            if !check_read_permission(ctx, comment)? {
+            // Only check password if a specific post was queried for.
+            let requested = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
+            if !check_read_permission(ctx, comment, q, requested)? {
                 continue;
             }
             let mut response = prepare_item(ctx, comment)?;
@@ -891,4 +1131,64 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     response.header("X-WP-TotalPages", max_pages.to_string(), true);
     crate::pagination_links(ctx, &mut response, q, b"wp/v2/comments", q.page, max_pages)?;
     Ok(Ok(response))
+}
+
+/// WP_REST_Comments_Controller::delete_item (permission already checked):
+/// `force` deletes with the edit-context `previous` data, otherwise
+/// wp_trash_comment and the trashed comment in the edit context.
+pub(crate) fn delete_item<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &wprs_php::PhpArray,
+) -> Outcome {
+    let comment = match controller_comment(ctx, matched)? {
+        Ok(comment) => comment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let force = match args.get(&wprs_php::Key::from_bytes(b"force".to_vec())) {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(Value::String(value)) if value == b"true" || value == b"1" => true,
+        Some(Value::String(value)) if value == b"false" || value == b"0" => false,
+        _ => return unsupported("REST force argument outside booleans"),
+    };
+    for hook in ["rest_comment_trashable", "rest_delete_comment"] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx.unported_write_constant().is_some() {
+        return unsupported("comment deletes with a configured trash constant");
+    }
+    let id = int(&field(&comment, "comment_ID"));
+    if force {
+        let previous = prepare_item_in(ctx, &comment, true)?;
+        if !crate::comment_deletes::delete_comment(ctx, id, true)? {
+            return Ok(Err(cannot_delete()));
+        }
+        return Ok(Ok(RestResponse::new(crate::assoc(vec![
+            ("deleted", Value::Bool(true)),
+            ("previous", previous.data),
+        ]))));
+    }
+    if field(&comment, "comment_approved") == b"trash" {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_already_trashed",
+            message: "The comment has already been trashed.",
+            status: 410,
+        }));
+    }
+    if !crate::comment_deletes::trash_comment(ctx, id)? {
+        return Ok(Err(cannot_delete()));
+    }
+    let Some(comment) = get_comment(ctx, id)? else {
+        return unsupported("a trashed comment that disappeared");
+    };
+    Ok(Ok(prepare_item_in(ctx, &comment, true)?))
+}
+
+fn cannot_delete() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_cannot_delete",
+        message: "The comment cannot be deleted.",
+        status: 500,
+    }
 }

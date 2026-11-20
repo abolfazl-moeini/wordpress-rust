@@ -71,7 +71,7 @@ Most common first. "wprs-only" excludes tests that also fail on PHP.
 | 6 | 20 | core/accordion-item's render callback (Interactivity API derived state). | Block rendering / Interactivity |
 | 7 | 20 | core/navigation submenu entity visibility. | Block rendering |
 | 8 | 18 | Block bindings in the site editor (`site-editor.php`). | Site Editor: reported |
-| 9 | 18 (16) | `admin-ajax.php?action=wp-compression-test` (the cause only when nothing else failed; it runs on every admin page). | wp-admin |
+| 9 | 18 (16) | `admin-ajax.php?action=wp-compression-test` attributed by the first report; it only logs a console error (see the second run). | — |
 | 10 | 17 (15) | `/wp-block-editor/v1/url-details` (link previews). | Block editor REST |
 | 11 | 11 | oEmbed auto-embeds in rendered content. | Embeds |
 | 12 | 10 | core/image lightbox attributes. | Block rendering |
@@ -83,6 +83,41 @@ Most common first. "wprs-only" excludes tests that also fail on PHP.
 | 18 | 5 | options-permalink.php (the navigation specs switch permalinks there). | wp-admin settings |
 | 19 | 3 each | `/wp/v2/themes` without `status=active`; non-JSON REST bodies; `POST /wp/v2/blocks` with hooked blocks. | REST |
 | — | ≤ 2 each | `POST /wp/v2/users`, autosaves with revisioned meta, `post-new.php?post_title=`, General/Writing/All Settings forms, attachment arguments, `POST /wp/v2/menus`, fileinfo, `OPTIONS /batch/v1`, `/wp/v2/widgets`, block-directory search. | Various |
+
+### Second run: the reset theme mapped to Twenty Twenty-Five
+
+The suite resets to Twenty Twenty-One, which wprs does not ship, so after a
+spec switched themes every later editor spec ran under that theme (cause 1
+above). A second wprs run, on wprs `e32cb01` plus the page-list, submenu,
+lightbox, gallery and timezone changes of `e8b4183`, mapped
+`activateTheme( 'twentytwentyone' )` to Twenty Twenty-Five
+(`M6_THEME_ALIAS=twentytwentyone=twentytwentyfive harness/m6/m6_run.sh wprs`)
+to show the editor failures behind it:
+
+| Site | Tests | Passed | Failed | Skipped or did not run |
+| ---- | ----: | -----: | -----: | ---------------------: |
+| wprs, reset theme mapped | 1841 | 627 | 553 | 661 |
+
+| Failures (wprs-only) | Root cause | Area |
+| -: | --- | --- |
+| 116 (99) | Specs needing a PHP test plugin. | Not comparable |
+| 49 (48) | core/navigation responsive submenu visibility (the navigation-submenu-visibility specs). | Block rendering |
+| 47 (1) | `/wp/v2/users` for `list_users` (also fails on PHP). | Query/REST: reported |
+| 42 | REST comment creation other than block notes (the Block Notes specs' replies). | REST comments |
+| 39 (36) | Specs needing a test theme. | Not comparable |
+| 37 (34) | No server error: the editor behaves differently (client-side asserts and timeouts). | Investigate per spec |
+| 22 (21) | Excerpt wrapper block rendering (revisions specs). | Block rendering |
+| 20 | core/accordion (Interactivity API derived state). | Block rendering / Interactivity |
+| 20 | Block bindings in the site editor. | Site Editor: reported |
+| 18 (16) | `/wp-block-editor/v1/url-details`: wprs has no outbound HTTP client yet. | Block editor REST |
+| 15 | `OPTIONS /batch/v1`. | REST |
+| 14 | Fit-text typography (Interactivity API). | Block rendering / Interactivity |
+| 12 (11) | Deleting site-setting pages (fixed in `e8b4183`, after this run's build). | REST deletes |
+| 9 each | Settings screens with query arguments (fail on PHP too); image lightbox enabled; revisions `page` parameter. | Various |
+
+The compression test (`admin-ajax.php?action=wp-compression-test`) only logs
+a console error, which the e2e fixture does not fail on, so the report never
+counts it as a cause (run 1's row 9 was this misattribution).
 
 ### Fixed while measuring
 
@@ -99,9 +134,7 @@ and are on main with differential cases:
 
 ### Next
 
-In order: (1) theme registries for the other bundled themes, reported to
-the Site Editor owners; (5–7, 12, 14, 17) the block render gaps, which share
-the Interactivity API and theme rendering; (9) the compression test;
-(10) url-details; (16) the timezone setting. A second run with the suite's
-reset theme mapped to Twenty Twenty-Five would show the editor failures that
-cause 1 now hides.
+In order: theme registries for the other bundled themes (Site Editor
+owners); navigation submenu visibility; REST comment creation; excerpt
+wrapper rendering; the Interactivity API (accordion, fit-text, lightbox);
+`OPTIONS /batch/v1`; an outbound HTTP client for url-details and oEmbed.
