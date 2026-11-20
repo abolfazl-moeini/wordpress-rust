@@ -4,7 +4,8 @@
 //! padding or CRC, and tile the rest of the file, after an optional ID3v2
 //! tag of common text frames (id3v2()), or one led by a Xing/Info header
 //! (with or without a LAME tag, lame_tag()) whose frames may differ in
-//! bitrate. Anything else (other ID3v2 frames, ID3v1/APE/Lyrics tags, VBRI
+//! bitrate. A trailing plain-ASCII ID3v1 tag is read after CBR streams
+//! (id3v1()). Anything else (other ID3v2 frames, APE/Lyrics tags, VBRI
 //! headers, LAME tags older than 3.90, free format, other layers or versions,
 //! variable frames) refuses; so does the minimal MP4 shape
 //! read_video_metadata() reads.
@@ -1220,10 +1221,14 @@ fn utf16(encoding: u8, element: &[u8]) -> Result<String, MediaError> {
     Ok(out)
 }
 
-/// The ID3v2 comments of an MP3 the reader accepts, for
-/// media_handle_upload()'s title and description.
+/// The ID3v2 comments of an MP3 the reader accepts (the ID3v1 ones when the
+/// ID3v2 tag gave none), for media_handle_upload()'s title and description.
 pub fn audio_tags(data: &[u8]) -> Result<Tags, MediaError> {
-    Ok(id3v2(data)?.1)
+    let (offset, comments) = id3v2(data)?;
+    if comments.is_empty() {
+        return Ok(id3v1(data, offset)?.unwrap_or(comments));
+    }
+    Ok(comments)
 }
 
 /// The LAME tag after a Xing/Info header (getID3's `mpeg.audio.LAME`), with
@@ -1246,6 +1251,59 @@ struct Lame {
     stereo_mode: u8,
     ath_type: u8,
     abrbitrate_minbitrate: u8,
+}
+
+/// getid3_id3v1::Analyze() for the last 128 bytes of the file: `None` when
+/// they carry no "TAG", else the comments in getID3's key order (title,
+/// artist, album, year, comment, track_number, genre; empty fields stay
+/// empty, an "Unknown" genre is dropped). Fields are cut at the first NUL
+/// and trimmed. Anything the port cannot reproduce refuses: bytes outside
+/// printable ASCII (getID3's ISO-8859-1/Windows-1251 handling), markup or
+/// backslashes (wp_kses_post), a genre number with no name (it would add a
+/// genreid comment) and a second ID3v1 tag before this one (iTunes).
+fn id3v1(full: &[u8], v2_end: usize) -> Result<Option<Tags>, MediaError> {
+    if full.len() < 128 + v2_end || &full[full.len() - 128..full.len() - 125] != b"TAG" {
+        return Ok(None);
+    }
+    if full.len() >= 256 + v2_end && &full[full.len() - 256..full.len() - 253] == b"TAG" {
+        return unsupported("duplicate ID3v1 tags");
+    }
+    let tag = &full[full.len() - 128..];
+    let cut = |bytes: &[u8]| -> Result<String, MediaError> {
+        let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
+        let text = &bytes[..end];
+        if text.iter().any(|b| !(0x20..0x7f).contains(b))
+            || text.iter().any(|b| matches!(b, b'<' | b'>' | b'&' | b'\\'))
+        {
+            return unsupported("ID3v1 fields beyond plain ASCII");
+        }
+        let text = std::str::from_utf8(text).unwrap_or_default();
+        Ok(text.trim_matches(' ').to_string())
+    };
+    let mut out: Tags = vec![
+        ("title", cut(&tag[3..33])?),
+        ("artist", cut(&tag[33..63])?),
+        ("album", cut(&tag[63..93])?),
+        ("year", cut(&tag[93..97])?),
+    ];
+    // ID3v1.1: a NUL then a non-NUL byte at the end of the comment is the
+    // track number.
+    let version_1_1 = tag[125] == 0 && tag[126] != 0;
+    let comment = if version_1_1 {
+        &tag[97..125]
+    } else {
+        &tag[97..127]
+    };
+    out.push(("comment", cut(comment)?));
+    if version_1_1 {
+        out.push(("track_number", tag[126].to_string()));
+    }
+    match GENRES.get(usize::from(tag[127])).copied().flatten() {
+        Some("Unknown") => {}
+        Some(name) => out.push(("genre", name.replace('&', "&amp;"))),
+        None => return unsupported("ID3v1 genre numbers without a genre"),
+    }
+    Ok(Some(out))
 }
 
 /// LAMEvbrMethodLookup(): the method's name, or None for ids getID3 maps to "".
@@ -1671,6 +1729,19 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
         }
         return Ok(vec![("filesize", AudioValue::Int(full.len() as i64))]);
     }
+    // A trailing ID3v1 tag ends the audio data; its fields are the comments
+    // when the ID3v2 tag gave none (wp_add_id3_tag_data() stops at the first
+    // of id3v2 and id3v1 with comments).
+    let v1 = id3v1(full, offset)?;
+    let data = if v1.is_some() {
+        &data[..data.len() - 128]
+    } else {
+        data
+    };
+    let comments = match v1 {
+        Some(tags) if comments.is_empty() => tags,
+        _ => comments,
+    };
     let header = data.get(..4).unwrap_or_default();
     let first = frame(header)?;
     // The Xing/Info or VBRI header follows the side information.
@@ -1701,6 +1772,9 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     }
     if at != data.len() {
         return unsupported("streams whose frames do not tile the file");
+    }
+    if xing && data.len() != full.len() - offset {
+        return unsupported("Xing headers with an ID3v1 tag");
     }
     let lame = if xing {
         lame_tag(data, full, 4 + side_info, &first)?
@@ -2049,6 +2123,72 @@ mod tests {
         assert!(read_audio_metadata(&data[..data.len() - 1]).is_err());
         let short = read_audio_metadata(&data[..144]).unwrap();
         assert_eq!(short, vec![("filesize", AudioValue::Int(144))]);
+    }
+
+    /// A 128-byte ID3v1 tag.
+    fn v1_tag(fields: [&[u8]; 5], genre: u8, track: Option<u8>) -> Vec<u8> {
+        let pad = |b: &[u8], n: usize| {
+            let mut v = b.to_vec();
+            v.resize(n, 0);
+            v
+        };
+        let mut tag = b"TAG".to_vec();
+        for (field, n) in fields[..4].iter().zip([30, 30, 30, 4]) {
+            tag.extend(pad(field, n));
+        }
+        match track {
+            Some(t) => {
+                tag.extend(pad(fields[4], 28));
+                tag.extend([0, t]);
+            }
+            None => tag.extend(pad(fields[4], 30)),
+        }
+        tag.push(genre);
+        tag
+    }
+
+    #[test]
+    fn id3v1_tags() {
+        let frames = [&[0xff, 0xfb, 0x90, 0x00][..], &[0; 413]]
+            .concat()
+            .repeat(38);
+        let with = |tag: Vec<u8>| read_audio_metadata(&[frames.clone(), tag].concat());
+        let text = |s: &str| AudioValue::Text(s.into());
+        // Probed against getID3 1.9: audio fields cover the stream only.
+        let meta = with(v1_tag(
+            [b"Title", b"Artist", b"Album", b"2020", b"A comment"],
+            17,
+            None,
+        ))
+        .unwrap();
+        assert_eq!(meta[3], ("bitrate", AudioValue::Int(128_000)));
+        assert_eq!(meta[10], ("filesize", AudioValue::Int(15974)));
+        assert_eq!(meta[13], ("length_formatted", text("0:01")));
+        assert_eq!(
+            meta[14..],
+            [
+                ("title", text("Title")),
+                ("artist", text("Artist")),
+                ("album", text("Album")),
+                ("year", text("2020")),
+                ("comment", text("A comment")),
+                ("genre", text("Rock")),
+            ]
+        );
+        // ID3v1.1 adds the track number; genre 14 is "R&B".
+        let meta = with(v1_tag([b"T", b"", b"", b"1999", b"cm"], 14, Some(7))).unwrap();
+        assert_eq!(meta[19], ("track_number", text("7")));
+        assert_eq!(meta[20], ("genre", text("R&amp;B")));
+        // Empty fields stay empty and the "Unknown" genre adds nothing.
+        let meta = with(v1_tag([b"", b"", b"", b"", b""], 255, None)).unwrap();
+        assert_eq!(meta.len(), 19);
+        assert_eq!(meta[14], ("title", text("")));
+        // Unnamed genres, non-ASCII or markup fields and duplicate tags refuse.
+        assert!(with(v1_tag([b"x", b"", b"", b"", b""], 200, None)).is_err());
+        assert!(with(v1_tag([b"caf\xe9", b"", b"", b"", b""], 0, None)).is_err());
+        assert!(with(v1_tag([b"<b>", b"", b"", b"", b""], 0, None)).is_err());
+        let one = v1_tag([b"x", b"", b"", b"", b""], 0, None);
+        assert!(with([one.clone(), one].concat()).is_err());
     }
 
     /// An MPEG-1 stereo stream led by a header frame carrying `tag`.

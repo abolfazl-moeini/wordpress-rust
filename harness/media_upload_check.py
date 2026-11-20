@@ -138,6 +138,13 @@ def id3v2_raw_tag(frames, version=3):
     return b'ID3' + bytes([version, 0, 0]) + size(len(body), True) + body
 
 
+def id3v1_tag(title=b'', artist=b'', album=b'', year=b'', comment=b'', genre=0, track=None):
+    """A 128-byte ID3v1 (or, with a track, ID3v1.1) tag."""
+    comment = comment.ljust(28, b'\0') + bytes([0, track]) if track is not None else comment.ljust(30, b'\0')
+    return (b'TAG' + title.ljust(30, b'\0') + artist.ljust(30, b'\0') + album.ljust(30, b'\0')
+            + year.ljust(4, b'\0') + comment + bytes([genre]))
+
+
 def page(path, user=None):
     return {'method': 'GET', 'path': path, 'headers': {}, 'body': None, 'user': user}
 
@@ -1188,6 +1195,22 @@ def programs(data):
                                                   version=4)
                                                    + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                                get('/wp/v2/media/{last}&context=edit')]),
+        # ID3v1 tags after a constant-bitrate stream: ID3v1.0 and 1.1 fields,
+        # the ID3v2 comments taking precedence, an empty tag, and the
+        # "Unknown" genre.
+        ('raw-mp3-id3v1', [raw('v1.mp3', mp3_frames(b'\x90\x00', 38)
+                               + id3v1_tag(b'Old Title ', b'The Artist', b'The Album', b'2020', b'A comment', 17),
+                               'audio/mpeg'),
+                           get('/wp/v2/media/{last}&context=edit')]),
+        ('async-mp3-id3v11', [async_upload(data, 'v11.mp3', mp3_frames(b'\x90\x00', 38)
+                                           + id3v1_tag(b'Track', b'', b'', b'1999', b'cm', 14, track=7),
+                                           'audio/mpeg'),
+                              ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v1-empty', [raw('v1empty.mp3', mp3_frames(b'\x90\x00', 38) + id3v1_tag(genre=255), 'audio/mpeg'),
+                                 get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-id3v2-over-id3v1', [raw('both.mp3', id3v2_tag([('TIT2', 'From v2', 0)]) + mp3_frames(b'\x90\x00', 38)
+                                          + id3v1_tag(b'From v1', b'Artist', genre=0), 'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
