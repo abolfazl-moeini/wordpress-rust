@@ -227,7 +227,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                     path = '/wp-admin/edit-comments.php' + ('?' + query if query else '')
                     errors, stable = [], False
                     for _attempt in range(3):
-                        errors, stable = send(fetch, base, path, {'Cookie': users[role]['cookie']},
+                        # A screen GET writes nothing dated: it may share the
+                        # previous step's second (NORMALISE.md "Fixed clock").
+                        errors, stable = send(fetch, base, path, {'Cookie': users[role]['cookie']}, distinct=False,
                                               dump=local / f'edit-comments-{name}' if os.environ.get('WPRS_DUMP') else None)
                         if stable:
                             break
@@ -339,11 +341,11 @@ def cases(native, root, local, binary, config, selected, fetch):
     return out
 
 
-def send(fetch, base, path, headers, dump=None):
+def send(fetch, base, path, headers, dump=None, distinct=True):
     """GET the same path from both servers at once; returns (errors, stable)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    fixed_clock.step()
+    fixed_clock.step(distinct)
     started = int(time.time())
 
     def run(side):
