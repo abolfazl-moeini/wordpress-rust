@@ -60,7 +60,7 @@ pub(super) fn theme_mod(ctx: &mut Ctx, name: &str) -> Result<Value> {
 }
 
 /// set_theme_mod( $name, $value ).
-pub(super) fn set_theme_mod(ctx: &mut Ctx, name: &str, value: Value) -> Result<()> {
+pub(crate) fn set_theme_mod(ctx: &mut Ctx, name: &str, value: Value) -> Result<()> {
     require_unhooked(ctx, &format!("pre_set_theme_mod_{name}"))?;
     let mut mods = theme_mods(ctx)?;
     mods.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
