@@ -477,6 +477,23 @@ def requests(data):
     out.append(('administrator:batch-default-validation', 'administrator', 'POST', batch,
                 {'requests': [deletes[1], {'method': 'PUT', 'path': '/wp/v2/blocks/990201?_fields=id,title',
                                            'body': {'status': 'draft'}}]}, None, None, batch_setup))
+    # deleteAllMenus: WP_REST_Menus_Controller::delete_item through a batch
+    # (wp_delete_nav_menu: its items, the term, the locations holding it).
+    menu = ("global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990301, 'name' => 'Batch menu', "
+            "'slug' => 'batch-menu']); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990301, "
+            "'term_id' => 990301, 'taxonomy' => 'nav_menu', 'description' => '', 'parent' => 0, 'count' => 0]); "
+            "wp_update_nav_menu_item(990301, 0, ['menu-item-title' => 'One', 'menu-item-url' => 'https://example.org/', "
+            "'menu-item-status' => 'publish']); wp_update_nav_menu_item(990301, 0, ['menu-item-title' => 'Two', "
+            "'menu-item-url' => 'https://example.org/two', 'menu-item-status' => 'draft']); "
+            "set_theme_mod('nav_menu_locations', ['primary' => 990301, 'footer' => 7]);")
+    menu_delete = {'method': 'DELETE', 'path': '/wp/v2/menus/990301?force=true'}
+    for role in ['administrator', 'editor']:
+        out.append((f'{role}:batch-delete-menus', role, 'POST', batch,
+                    {'requests': [menu_delete], 'validation': 'require-all-validate'}, None, None, [['eval', menu]]))
+    out.append(('administrator:menu-delete', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/menus/990301&force=true', None, None, None, [['eval', menu]]))
+    out.append(('administrator:menu-delete-unforced', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/menus/990301', None, None, None, [['eval', menu]]))
     # Pattern category items (WP_REST_Terms_Controller).
     category = '/?rest_route=/wp/v2/wp_pattern_category/990101'
     for role in ['administrator', 'subscriber']:
