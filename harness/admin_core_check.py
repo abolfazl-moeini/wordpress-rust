@@ -264,6 +264,18 @@ UPDATE_CORE_PROGRAMS = [
      core_form(('upgrade', 'Update now'), nonce='0123456789'), checked_core),
     ('update-core-upgrade-editor', 'editor', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
      core_form(('upgrade', 'Update now')), checked_core),
+    ('update-core-plugins-frame', 'administrator', 'POST', UPDATE_CORE + '?action=do-plugin-upgrade',
+     core_form(('checked[]', 'one/one.php'), ('checked[]', 'two.php'), ('upgrade', 'Update Plugins')), checked_core),
+    ('update-core-plugins-frame-get', 'administrator', 'GET',
+     UPDATE_CORE + '?action=do-plugin-upgrade&plugins=a%2Fa.php%2Cb%20c%2Fb.php&_wpnonce={nonce:upgradecore}',
+     None, checked_core),
+    ('update-core-themes-frame', 'administrator', 'POST', UPDATE_CORE + '?action=do-theme-upgrade',
+     core_form(('checked[]', 'twentytwentyfive'), ('checked[]', 'nope'), ('upgrade', 'Update Themes')),
+     checked_core),
+    ('update-core-plugins-frame-bad-nonce', 'administrator', 'POST', UPDATE_CORE + '?action=do-plugin-upgrade',
+     core_form(('checked[]', 'one/one.php'), nonce='0123456789'), checked_core),
+    ('update-core-plugins-frame-editor', 'editor', 'POST', UPDATE_CORE + '?action=do-plugin-upgrade',
+     core_form(('checked[]', 'one/one.php')), checked_core),
 ]
 
 
