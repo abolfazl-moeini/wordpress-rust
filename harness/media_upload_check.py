@@ -32,6 +32,7 @@ import threading
 import time
 from pathlib import Path
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 
@@ -1017,7 +1018,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             shutil.copy2(path, target)
         with (local / 'media-upload-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(target_root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                       env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Media target exited; inspect media-upload-server.log')
@@ -1308,8 +1310,8 @@ def run_program(steps, data, fetch, base, native=None):
             headers['Cookie'] = data['users'][user]['cookie']
             if 'path' not in step:
                 headers['X-WP-Nonce'] = data['users'][user]['nonce']
-        # Start both requests on the same second boundary (as editor_check).
-        time.sleep(1.05 - time.time() % 1)
+        # Both requests read the same second (harness/fixed_clock.py).
+        fixed_clock.step()
         started = time.time()
         responses = {}
 
@@ -1329,7 +1331,7 @@ def run_program(steps, data, fetch, base, native=None):
             thread.join()
         # Writes and REST responses depend on time(); a front-end page
         # read (`path` steps) does not and may take longer than a second.
-        straddled = int(time.time()) != int(started)
+        straddled = not fixed_clock.active() and int(time.time()) != int(started)
         upload = is_upload(step) and native is not None
         if ('path' not in step or step.get('timed')) and straddled and not upload:
             errors.append({'step': index, 'field': 'elapsed', 'seconds': elapsed})

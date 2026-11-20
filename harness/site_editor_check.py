@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 from editor_check import align_edit_locks, align_post_lock, fetch_as
@@ -741,7 +742,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             raise RuntimeError('Site editor fixture transfer differs')
         with (local / 'site-editor-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                       env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Site editor target exited; inspect site-editor-server.log')
@@ -804,9 +806,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
                                 else data['users']['anonymous']
-                            # Screens and writes stamp the current time: start both
-                            # sides together after a second boundary.
-                            time.sleep(1.05 - time.time() % 1)
+                            # Screens and writes stamp the current time: both
+                            # sides read the same second (harness/fixed_clock.py).
+                            fixed_clock.step()
                             with ThreadPoolExecutor(2) as pool:
                                 if isinstance(step_body, Form):
                                     futures = {side: pool.submit(form_fetch, fetch, origins[side], step_path,
