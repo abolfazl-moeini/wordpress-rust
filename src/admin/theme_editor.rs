@@ -406,11 +406,28 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         _ => String::new(),
     };
     if !dismissed.split(',').any(|p| p == "theme_editor_notice") {
-        if ctx.http_referer.is_some() {
-            return unsupported("the theme editor warning with a referer");
+        // "Go back" returns to the referer, unless that is the editor or the
+        // login screen: parse_url( $referer, PHP_URL_PATH ) then basename().
+        let mut return_url = lossy(&crate::login::admin_url(ctx, "/", "admin")?);
+        if let Some(referer) = super::terms::wp_get_referer(ctx, &request)? {
+            let path = referer
+                .iter()
+                .position(|b| *b == b'?' || *b == b'#')
+                .map_or(&referer[..], |end| &referer[..end]);
+            let path = match path.windows(3).position(|w| w == b"://") {
+                Some(at) => path[at + 3..]
+                    .iter()
+                    .position(|b| *b == b'/')
+                    .map_or(&b""[..], |slash| &path[at + 3 + slash..]),
+                None => path,
+            };
+            let basename = path.rsplit(|b| *b == b'/').next().unwrap_or(b"");
+            if basename != b"theme-editor.php" && basename != b"wp-login.php" {
+                return_url = lossy(&referer);
+            }
         }
-        let admin_url = lossy(&crate::login::admin_url(ctx, "", "admin")?);
-        out.push_str(&WARNING.replace("{{admin}}", &admin_url));
+        let return_url = esc_url(ctx, return_url.as_bytes())?;
+        out.push_str(&WARNING.replace("{{admin}}", &return_url));
     }
     body.extend(out.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
