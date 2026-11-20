@@ -88,6 +88,27 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Value>, RenderError> {
         unsupported("block bindings: core/post-data values")
     }
+    /// _block_bindings_post_meta_get_value after its key, post ID,
+    /// protected and registered-key checks: get_post_meta( $post_id, $key,
+    /// true ), or None when the post is not readable or password protected.
+    fn post_meta_value(
+        &mut self,
+        _post_id: &Value,
+        _meta_key: &[u8],
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported("block bindings: core/post-meta values")
+    }
+    /// _block_bindings_term_data_get_value after its field and identifier
+    /// checks: the escaped field of get_term( $term_id, $taxonomy ), or None
+    /// when the term is missing or not readable.
+    fn term_data_value(
+        &mut self,
+        _term_id: &Value,
+        _taxonomy: &Value,
+        _field: &[u8],
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported("block bindings: core/term-data values")
+    }
     /// wp_kses_post( $data ).
     fn kses_post(&mut self, _data: &[u8]) -> Result<Vec<u8>, RenderError> {
         unsupported("wp_kses_post")
