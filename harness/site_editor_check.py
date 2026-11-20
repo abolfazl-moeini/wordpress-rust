@@ -511,6 +511,36 @@ PATTERN_SAVES = [
     ('GET', '/?rest_route=/wp/v2/blocks&context=edit&per_page=100', None),
 ]
 
+# Block bindings whose sources return null: the blocks render as written
+# (WP_Block::process_block_bindings computes no attributes). The page's
+# rendered content is read through REST, the site editor's preload and the
+# front end.
+BOUND_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"movie_field"}}}}} -->\n'
+    '<p>Unregistered meta</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"_edit_last"}}}}} -->\n'
+    '<p>Protected meta</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:heading {"metadata":{"name":"Hero","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<h2 class="wp-block-heading">No overrides</h2>\n<!-- /wp:heading -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"plugin/missing"}}}} -->\n'
+    '<p>Unregistered source</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-data","args":{"field":"title"}}}}} -->\n'
+    '<p>Unknown post field</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item {"metadata":{"bindings":{"content":{"source":"core/term-data","args":{"field":"name"}}}}} -->\n'
+    '<li>No term context</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n'
+    '<!-- wp:group {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"footnotes"}}}},"layout":{"type":"constrained"}} -->\n'
+    '<div class="wp-block-group"><!-- wp:paragraph {"metadata":{"bindings":{"url":{"source":"core/post-meta","args":{"key":"footnotes"}}}}} -->\n'
+    '<p>Unsupported attributes</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:group -->'
+)
+BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Bound page', 'slug': 'wprs-bound-page', 'status': 'publish', 'content': BOUND_CONTENT}),
+    ('GET', '/?rest_route=/wp/v2/pages/{bound}&context=edit', None),
+    ('GET', '/wp-admin/site-editor.php?p=%2Fpage%2F{bound}&canvas=edit', None),
+    ('GET', '/wp-admin/site-editor.php?postType=page&postId={bound}', None),
+    ('GET', '/?page_id={bound}', None),
+]
+
 # The editors after a preferences save: the screens inline the stored
 # preferences (wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES).
 PREFERENCE_SCREENS = [
@@ -585,6 +615,7 @@ PLACEHOLDERS = {
     '{patcat}': 'echo (int) ( get_term_by( "slug", "promos", "wp_pattern_category" )->term_id ?? 0 );',
     '{pattern}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Promo banner", "numberposts" => 1, "fields" => "ids" ) )[0] ?? get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Renamed promo", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
     '{font3}': 'echo (int) get_page_by_path( "wprs-mono", OBJECT, "wp_font_family" )->ID;',
+    '{bound}': 'echo (int) ( get_page_by_path( "wprs-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -682,6 +713,7 @@ def site_editor_requests():
         out.append((f'{role}:preferences', role, 'STEPS', '', PREFERENCE_SAVES, 'site-editor'))
         out.append((f'{role}:patterns', role, 'STEPS', '', PATTERN_SAVES, 'site-editor'))
     out.append(('administrator:preferences-screens', 'administrator', 'STEPS', '', PREFERENCE_SCREENS, 'site-editor'))
+    out.append(('administrator:block-bindings', 'administrator', 'STEPS', '', BINDINGS, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),

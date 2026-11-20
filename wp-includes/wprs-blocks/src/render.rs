@@ -1,8 +1,8 @@
 //! blocks.php::render_block/do_blocks and class-wp-block.php::WP_Block::render
 //! for static blocks, with the core default render-hook callbacks.
 //!
-//! Dynamic render callbacks, block bindings, the Interactivity API directive
-//! processor, and block-support branches that generate styles (layout,
+//! Dynamic render callbacks, block bindings values (see `bindings`), the
+//! Interactivity API directive processor, and block-support branches that generate styles (layout,
 //! typography, position, dimensions, duotone, background, states, presets,
 //! viewport visibility, style variations) are not ported. Reaching one is an
 //! explicit [`RenderError::Unsupported`], never silently skipped output.
@@ -65,6 +65,11 @@ pub trait RenderContext: HookContext {
         _content: &[u8],
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
+    }
+    /// Whether the active theme's functions.php registers this block
+    /// bindings source (core's four are registered by core).
+    fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
+        unsupported("block bindings sources of the active theme")
     }
     /// `global $post` (ID, post_type) for the top-level block context.
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
@@ -409,8 +414,36 @@ fn render_inner<C: RenderContext>(
             || registry::array_get(&t.supports, &["interactivity", "interactive"])
                 .is_some_and(|v| !empty(Some(v)));
     }
-    if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
-        return unsupported("block bindings");
+    if let Some(Value::Array(attrs)) = match &value {
+        Value::Array(fields) => fields.get(&key("attrs")),
+        _ => None,
+    } && attr(&value, &["metadata", "bindings"]).is_some()
+    {
+        // WP_Block::$available_context: ancestors' provided context over
+        // the global post's postId/postType.
+        let mut context = ctx.render_state().context.clone();
+        if let Some((id, post_type)) = ctx.current_post() {
+            if context.get(&key("postId")).is_none() {
+                context.insert(key("postId"), Value::Int(id));
+            }
+            if context.get(&key("postType")).is_none() {
+                context.insert(key("postType"), Value::String(post_type));
+            }
+        }
+        let computed = crate::bindings::process(ctx, block_type, attrs, &context)?;
+        // The expanded metadata only reaches $this->attributes, which a
+        // static block's markup never reads, nor do the render callbacks of
+        // core/paragraph, core/heading and core/button.
+        if computed.metadata.is_some()
+            && dynamic
+            && block_type.is_some_and(|t| {
+                t.dynamic && !matches!(t.name, "core/paragraph" | "core/heading" | "core/button")
+            })
+        {
+            return unsupported(
+                "block bindings: expanded pattern overrides metadata for dynamic blocks",
+            );
+        }
     }
     let root = interactive && !ctx.render_state().interactive_root;
     if root {
