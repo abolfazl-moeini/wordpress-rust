@@ -555,16 +555,10 @@ pub(crate) fn feed_links_extra<C: ThemeContext>(
     Ok(out)
 }
 
-/// The script modules the rendered blocks enqueued: the wp_head import map
-/// and preloads, and the wp_footer module tags and script module data.
-pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
-    if ctx.theme_state().script_modules.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
-    }
-    let head = crate::script_modules::head(ctx)?;
-    let mut foot = crate::script_modules::footer(ctx)?;
-    // print_script_module_data: script_module_data_{$id} for every queued
-    // or imported module; only the interactivity data is ported.
+/// print_script_module_data: script_module_data_{$id} for every queued or
+/// imported module; only the interactivity data is ported.
+pub(crate) fn script_module_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let mut foot = Vec::new();
     let queue = ctx.theme_state().script_modules.clone();
     let mut ids = queue.clone();
     for id in crate::script_modules::import_ids(&queue) {
@@ -595,6 +589,18 @@ pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>)
             foot.extend(b"\n</script>\n");
         }
     }
+    Ok(foot)
+}
+
+/// The script modules the rendered blocks enqueued: the wp_head import map
+/// and preloads, and the wp_footer module tags and script module data.
+pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+    if ctx.theme_state().script_modules.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let head = crate::script_modules::head(ctx)?;
+    let mut foot = crate::script_modules::footer(ctx)?;
+    foot.extend(script_module_data(ctx)?);
     if ctx.theme_state().lightbox_overlay {
         foot.extend(crate::lightbox::overlay(ctx)?);
     }

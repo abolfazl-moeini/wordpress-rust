@@ -144,6 +144,13 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
     register_default_styles(ctx);
     add(
         ctx,
+        "after_setup_theme",
+        "WP_Script_Modules::add_hooks",
+        10,
+        script_modules_add_hooks,
+    );
+    add(
+        ctx,
         "wp_loaded",
         "_custom_header_background_just_in_time",
         10,
@@ -197,6 +204,13 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
         "wp_print_speculation_rules",
         10,
         speculation_rules,
+    );
+    add(
+        ctx,
+        "wp_footer",
+        "WP_Duotone::output_footer_assets",
+        10,
+        duotone_footer_assets,
     );
     add(
         ctx,
@@ -1346,6 +1360,72 @@ fn sync_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 // ---------------------------------------------------------------------------
 // wp_footer.
 
+/// WP_Script_Modules::add_hooks() for a classic theme: modules are enqueued
+/// while the template renders, so the import map, the modules and their
+/// preloads print at wp_footer (priority 10), followed by the module data.
+fn script_modules_add_hooks<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
+    add(
+        ctx,
+        "wp_footer",
+        "WP_Script_Modules::print_enqueued_script_modules",
+        10,
+        script_modules_footer,
+    );
+    Ok(())
+}
+
+fn script_modules_footer<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let modules = crate::script_modules::classic_footer(ctx)?;
+    echo(ctx, modules);
+    let data = page::script_module_data(ctx)?;
+    echo(ctx, data);
+    Ok(())
+}
+
+/// WP_Duotone::output_footer_assets() for a classic theme: the SVG filter
+/// definitions, and the block CSS as the `core-block-supports-duotone`
+/// style (a block theme adds that CSS in the head instead).
+fn duotone_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let css = crate::duotone::block_css_stylesheet(ctx)?;
+    let svg = crate::duotone::output_footer_assets(ctx)?;
+    echo(ctx, svg);
+    if !css.is_empty() {
+        let handle = "core-block-supports-duotone";
+        wp_register_style(ctx, handle, None, &[], None, "all");
+        wp_add_inline_style(ctx, handle, &css);
+        enqueue_style(ctx, handle)?;
+    }
+    Ok(())
+}
+
+/// wp_enqueue_block_style_variation_styles() (wp_enqueue_scripts, first
+/// callback) enqueues a handle that block rendering registers later, so the queue
+/// holds it ahead of everything enqueued since. The footer prints it once
+/// registered, unless a dependency is missing (WP_Dependencies skips it).
+fn enqueue_variation_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let handle = "block-style-variation-styles";
+    let css = ctx.theme_state().variation_styles.clone();
+    if css.is_empty() || assets(ctx).styles.get(handle).is_some() {
+        return Ok(());
+    }
+    let deps = ["wp-block-library", "global-styles"];
+    if deps.iter().any(|d| assets(ctx).styles.get(d).is_none()) {
+        return Ok(());
+    }
+    wp_register_style(ctx, handle, None, &deps, None, "all");
+    for data in &css {
+        wp_add_inline_style(ctx, handle, data);
+    }
+    let styles = &mut assets(ctx).styles;
+    let first_late = styles
+        .queue
+        .iter()
+        .position(|h| !styles.done.contains(h))
+        .unwrap_or(styles.queue.len());
+    styles.queue.insert(first_late, handle.to_owned());
+    Ok(())
+}
+
 fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let rules = page::speculation_rules(ctx)?;
     echo(ctx, rules);
@@ -1380,6 +1460,11 @@ fn print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> 
     let toolbar = crate::admin_bar::scripts(ctx)?;
     echo(ctx, toolbar);
     print_scripts(ctx, true)?;
+    // WP_Scripts prints a handle once: drop what the theme's queue printed.
+    let done = assets(ctx).scripts_done.clone();
+    ctx.theme_state()
+        .enqueued_scripts
+        .retain(|handle| !done.contains(handle));
     let core = crate::comments::footer_scripts(ctx)?;
     echo(ctx, core);
     Ok(())
@@ -1444,15 +1529,17 @@ fn print_into<C: ThemeContext>(ctx: &mut C, handles: &[String]) -> Result<Vec<u8
 
 /// The capture closure of wp_hoist_late_printed_styles().
 fn capture_late_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    enqueue_variation_styles(ctx)?;
     sync_block_styles(ctx)?;
     let queue = assets(ctx).styles.queue.clone();
     // Core block style handles in block registration order.
     let mut core_handles = Vec::new();
     for block in wprs_blocks::registry::registration_order() {
-        if let Some(name) = block.name.strip_prefix("core/") {
-            let handle = format!("wp-block-{name}");
-            if queue.contains(&handle) {
-                core_handles.push(handle);
+        if block.name.starts_with("core/") {
+            for handle in &block.style_handles {
+                if queue.contains(handle) {
+                    core_handles.push(handle.clone());
+                }
             }
         }
     }

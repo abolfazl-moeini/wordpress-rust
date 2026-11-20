@@ -149,12 +149,8 @@ fn in_head(id: &str, queue: &[String]) -> bool {
             .any(|dep| queue.contains(dep) && get(dep).is_some_and(|module| module.in_footer))
 }
 
-/// wp_head prints the import map, head modules and static dependency preloads.
-pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    let queue = ctx.theme_state().script_modules.clone();
-    if queue.is_empty() {
-        return Ok(Vec::new());
-    }
+/// The callbacks the printing does not port.
+fn require_no_callbacks<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     for hook in [
         "script_module_loader_src",
         "wp_script_attributes",
@@ -164,9 +160,13 @@ pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
             return unsupported(&format!("{hook} callbacks for script modules"));
         }
     }
+    Ok(())
+}
+
+/// print_import_map: the queue's dependencies (static and dynamic).
+fn print_import_map<C: ThemeContext>(ctx: &mut C, queue: &[String]) -> Result<Vec<u8>, ThemeError> {
     let mut out = Vec::new();
-    // print_import_map: the queue's dependencies (static and dynamic).
-    let imports = dependencies(&queue, false);
+    let imports = dependencies(queue, false);
     if imports.iter().any(|id| id == "@wordpress/a11y")
         || queue.iter().any(|id| id == "@wordpress/a11y")
     {
@@ -188,14 +188,13 @@ pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
         out.extend(json);
         out.extend(b"\n</script>\n");
     }
-    // print_head_enqueued_script_modules.
-    for id in sorted(&queue, false) {
-        if queue.contains(&id) && in_head(&id, &queue) {
-            out.extend(module_tag(ctx, &queue, &id)?);
-        }
-    }
-    // print_script_module_preloads.
-    for id in sorted(&queue, true) {
+    Ok(out)
+}
+
+/// print_script_module_preloads.
+fn print_preloads<C: ThemeContext>(ctx: &mut C, queue: &[String]) -> Result<Vec<u8>, ThemeError> {
+    let mut out = Vec::new();
+    for id in sorted(queue, true) {
         if queue.contains(&id) {
             continue;
         }
@@ -223,6 +222,42 @@ pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
         }
         out.extend(b">\n");
     }
+    Ok(out)
+}
+
+/// wp_head prints the import map, head modules and static dependency preloads.
+pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let queue = ctx.theme_state().script_modules.clone();
+    if queue.is_empty() {
+        return Ok(Vec::new());
+    }
+    require_no_callbacks(ctx)?;
+    let mut out = print_import_map(ctx, &queue)?;
+    // print_head_enqueued_script_modules.
+    for id in sorted(&queue, false) {
+        if queue.contains(&id) && in_head(&id, &queue) {
+            out.extend(module_tag(ctx, &queue, &id)?);
+        }
+    }
+    out.extend(print_preloads(ctx, &queue)?);
+    Ok(out)
+}
+
+/// A classic theme's wp_footer: the import map, every enqueued module
+/// (none printed in the head) and the static dependency preloads.
+pub fn classic_footer<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let queue = ctx.theme_state().script_modules.clone();
+    if queue.is_empty() {
+        return Ok(Vec::new());
+    }
+    require_no_callbacks(ctx)?;
+    let mut out = print_import_map(ctx, &queue)?;
+    for id in sorted(&queue, false) {
+        if queue.contains(&id) {
+            out.extend(module_tag(ctx, &queue, &id)?);
+        }
+    }
+    out.extend(print_preloads(ctx, &queue)?);
     Ok(out)
 }
 

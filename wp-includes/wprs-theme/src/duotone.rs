@@ -255,3 +255,25 @@ pub fn output_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, The
     }
     Ok(out)
 }
+
+/// wp_style_engine_get_stylesheet_from_css_rules() over
+/// self::$block_css_declarations, for a classic theme's footer style. The
+/// store is left for output_block_styles, which block themes run.
+pub fn block_css_stylesheet<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
+    let rules = ctx.theme_state().duotone.block_css.clone();
+    let mut css = String::new();
+    for (selector, value) in rules {
+        let filtered = crate::style_engine::filter_declaration(ctx, b"filter", &value)?;
+        if filtered.is_empty() {
+            continue;
+        }
+        if filtered != [b"filter:".as_slice(), &value].concat() {
+            return unsupported("duotone declaration changed by safecss");
+        }
+        css.push_str(&format!(
+            "{selector}{{filter:{};}}",
+            String::from_utf8_lossy(&value)
+        ));
+    }
+    Ok(css)
+}
