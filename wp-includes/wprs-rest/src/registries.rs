@@ -133,22 +133,131 @@ pub(crate) fn menu_locations_permission<C: RestContext>(
     }))
 }
 
-/// WP_REST_Menu_Locations_Controller::get_items: get_registered_nav_menus()
-/// is empty for the bundled block theme.
-pub(crate) fn menu_locations<C: RestContext>(ctx: &mut C) -> Outcome {
+/// get_registered_nav_menus(): the classic theme's locations; the bundled
+/// block theme registers none.
+fn registered_nav_menus<C: RestContext>(ctx: &mut C) -> Result<Vec<(String, String)>, RestError> {
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        match wprs_options::get(ctx, "WPLANG", None)? {
+            Value::Bool(false) => {}
+            Value::String(locale) if locale.is_empty() || locale == b"en_US" => {}
+            _ => return unsupported("translated menu location descriptions"),
+        }
+        return Ok(ctx.theme_state().classic.nav_menus.clone());
+    }
     require_bundled_theme(ctx)?;
-    Ok(Ok(RestResponse::new(Value::Array(PhpArray::new()))))
+    Ok(Vec::new())
 }
 
-/// WP_REST_Menu_Locations_Controller::get_item: no location is registered.
-pub(crate) fn menu_location<C: RestContext>(ctx: &mut C, matched: &Matched) -> Outcome {
-    require_bundled_theme(ctx)?;
-    let _ = matched.param("location");
-    Ok(Err(RestErrorResponse {
-        code: "rest_menu_location_invalid",
-        message: "Invalid menu location.",
-        status: 404,
-    }))
+/// WP_REST_Menu_Locations_Controller::prepare_item_for_response().
+fn prepare_location<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+    description: &str,
+    requested: Option<&[Vec<u8>]>,
+) -> Result<RestResponse, RestError> {
+    require_unhooked(ctx, "rest_prepare_menu_location")?;
+    let locations = wprs_theme::classic::menus::get_nav_menu_locations(ctx)?;
+    let menu = locations
+        .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+        .map_or(0, Value::to_int);
+    let included = |field: &[u8]| requested.is_none_or(|f| crate::index::field_included(field, f));
+    let mut fields = Vec::new();
+    if included(b"name") {
+        fields.push(("name", text(name.as_bytes())));
+    }
+    if included(b"description") {
+        fields.push(("description", text(description.as_bytes())));
+    }
+    if included(b"menu") {
+        fields.push(("menu", Value::Int(menu)));
+    }
+    let mut response = RestResponse::new(assoc(fields));
+    if requested.is_none_or(|f| {
+        f.is_empty()
+            || crate::index::field_included(b"_links", f)
+            || crate::index::field_included(b"_embedded", f)
+    }) {
+        let mut links = crate::Links::new();
+        let href = crate::url::rest_url(ctx, format!("/wp/v2/menu-locations/{name}").as_bytes())?;
+        crate::add_link(&mut links, "self", href, Vec::new());
+        let href = crate::url::rest_url(ctx, b"/wp/v2/menu-locations")?;
+        crate::add_link(&mut links, "collection", href, Vec::new());
+        if menu != 0 {
+            // rest_get_route_for_term( $menu ).
+            require_unhooked(ctx, "rest_route_for_term")?;
+            let p = ctx.table_prefix();
+            let taxonomy = ctx.query_column(&format!(
+                "SELECT tt.taxonomy FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {menu} LIMIT 1"
+            ))?;
+            match taxonomy.first().map(Vec::as_slice) {
+                None => {}
+                Some(b"nav_menu") => {
+                    let href =
+                        crate::url::rest_url(ctx, format!("/wp/v2/menus/{menu}").as_bytes())?;
+                    crate::add_link(
+                        &mut links,
+                        "https://api.w.org/menu",
+                        href,
+                        vec![("embeddable".into(), Value::Bool(true))],
+                    );
+                }
+                Some(_) => return unsupported("menu locations assigned to other terms"),
+            }
+        }
+        response.links = links;
+    }
+    Ok(response)
+}
+
+fn require_plain_locations(q: &crate::params::Query) -> Result<(), RestError> {
+    if q.raw
+        .get(&wprs_php::Key::from_bytes(b"_embed".to_vec()))
+        .is_some()
+    {
+        return unsupported("embedded menu location menus");
+    }
+    Ok(())
+}
+
+/// WP_REST_Menu_Locations_Controller::get_items: the locations keyed by name.
+pub(crate) fn menu_locations<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+    require_plain_locations(q)?;
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let mut data = PhpArray::new();
+    for (name, description) in registered_nav_menus(ctx)? {
+        let response = prepare_location(ctx, &name, &description, requested.as_deref())?;
+        let item = crate::for_collection(ctx, response)?;
+        data.insert(wprs_php::Key::from_bytes(name.into_bytes()), item);
+    }
+    Ok(Ok(RestResponse::new(Value::Array(data))))
+}
+
+/// WP_REST_Menu_Locations_Controller::get_item.
+pub(crate) fn menu_location<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_plain_locations(q)?;
+    let location =
+        String::from_utf8_lossy(matched.param("location").unwrap_or_default()).into_owned();
+    let Some((name, description)) = registered_nav_menus(ctx)?
+        .into_iter()
+        .find(|(name, _)| *name == location)
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_menu_location_invalid",
+            message: "Invalid menu location.",
+            status: 404,
+        }));
+    };
+    let requested = crate::params::requested_fields(&q.raw)?;
+    Ok(Ok(prepare_location(
+        ctx,
+        &name,
+        &description,
+        requested.as_deref(),
+    )?))
 }
 
 /// WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check:
@@ -174,6 +283,30 @@ pub(crate) fn pattern_categories_permission<C: RestContext>(
 
 /// WP_REST_Block_Pattern_Categories_Controller::get_items.
 pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        // The core categories, then the classic theme's init registrations
+        // (label only).
+        require_english(ctx)?;
+        require_unhooked(ctx, "rest_prepare_block_pattern_category")?;
+        let mut items: Vec<Value> = CATEGORIES
+            .iter()
+            .filter(|(name, ..)| !name.starts_with("twentytwentyfive"))
+            .map(|(name, label, description)| {
+                assoc(vec![
+                    ("name", text(name.as_bytes())),
+                    ("label", text(label.as_bytes())),
+                    ("description", text(description.as_bytes())),
+                ])
+            })
+            .collect();
+        for (name, label) in ctx.theme_state().classic.pattern_categories.clone() {
+            items.push(assoc(vec![
+                ("name", text(name.as_bytes())),
+                ("label", text(label.as_bytes())),
+            ]));
+        }
+        return Ok(Ok(RestResponse::new(list(items))));
+    }
     require_bundled_theme(ctx)?;
     let items = CATEGORIES
         .iter()
@@ -186,4 +319,12 @@ pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
         })
         .collect();
     Ok(Ok(RestResponse::new(list(items))))
+}
+
+fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::Bool(false) => Ok(()),
+        Value::String(locale) if locale.is_empty() || locale == b"en_US" => Ok(()),
+        _ => unsupported("translated registry labels"),
+    }
 }

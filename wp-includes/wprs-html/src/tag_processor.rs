@@ -459,6 +459,12 @@ impl TagProcessor {
         self.bookmarks.retain(|(n, _)| n != name);
         before != self.bookmarks.len()
     }
+    /// The byte span (start, length) of the current token: the bookmark span
+    /// the anonymous WP_HTML_Tag_Processor subclass in
+    /// wp_hoist_late_printed_styles() reads through `get_span()`.
+    pub fn current_token_span(&self) -> Option<(usize, usize)> {
+        Some((self.token_starts_at?, self.token_length?))
+    }
     pub fn has_bookmark(&self, name: &[u8]) -> bool {
         self.bookmarks.iter().any(|(n, _)| n == name)
     }

@@ -184,3 +184,28 @@ Personal data export archives (owner delegated to the integrator, approved
   each side's value is proven equal to its archive name, and the target's
   name is replaced by the reference's in its export email and in the Ajax
   response's `url`. Nothing else is normalised.
+- Site Health runtime tests (docs/DEVIATIONS.md, "Site Health reports wprs
+  runtime facts"): in a `var SiteHealth = {...};` script's
+  `site_status.direct` list and in a JSON response that is a single Site
+  Health test result (or `{"success":true,"data":<result>}`), the results
+  whose `test` is one of `php_version`,
+  `php_extensions`, `php_default_timezone`, `php_sessions`, `ssl_support`,
+  `file_uploads`, `opcode_cache`, `available_updates_disk_space`,
+  `update_temp_backup_writable`, `autoloaded_options`, `dotorg_communication`,
+  `background_updates` or `page_cache` keep their keys, key
+  order, `test`, `status` and `badge` exact; their `label`, `description` and
+  `actions` text is replaced by `{runtime}`. Scripts with no such result are
+  compared byte for byte as before. Every other test result is exact.
+- Site Health Info runtime fields (docs/DEVIATIONS.md, "Site Health reports
+  wprs runtime facts"): on a page with the Info tab's accordion and clipboard
+  button, the table bodies of the `wp-media` and `wp-server` sections and
+  those sections' bodies in the `data-clipboard-text` attribute are replaced
+  by `{runtime}`, as are the values of the rows "Communication with
+  WordPress.org" (wp-core: its text names the address DNS gave), "Database
+  Extension", "Client version", "Database username", "Database host",
+  "Database name" (wp-database) and "WP_HOME", "WP_SITEURL",
+  "WP_MEMORY_LIMIT", "WP_MAX_MEMORY_LIMIT" (wp-constants: the harness defines
+  the URL constants only in the reference's wp-config), and the clipboard
+  lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
+  `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
+  counts and every other value are exact.

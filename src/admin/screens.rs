@@ -73,6 +73,24 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if matches!(pagenow, "link-manager.php" | "link-add.php" | "link.php") {
         return super::misc::link_screen(ctx, pagenow);
     }
+    if pagenow == "plugin-editor.php" {
+        return super::misc::plugin_editor(ctx);
+    }
+    if pagenow == "theme-install.php" {
+        return super::theme_install::serve(ctx, query);
+    }
+    if pagenow == "plugin-install.php" {
+        return super::plugin_install::serve(ctx, query);
+    }
+    if pagenow == "site-health.php" {
+        return super::site_health::serve(ctx, query);
+    }
+    if pagenow == "update.php" {
+        return super::update::serve(ctx, query);
+    }
+    if pagenow == "update-core.php" {
+        return super::update_core::serve(ctx, query);
+    }
     if pagenow == "revision.php" {
         return super::revision::serve(ctx, query);
     }
@@ -274,7 +292,6 @@ pub(crate) fn bootstrap(
     typenow: &str,
 ) -> Result<std::result::Result<Admin, Response>> {
     for hook in [
-        "admin_init",
         "current_screen",
         "set_current_screen",
         "admin_bar_init",
@@ -344,6 +361,15 @@ pub(crate) fn bootstrap(
 
 /// The core admin_init callbacks, in their priority/registration order.
 pub(crate) fn admin_init(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    // The theme's admin_init callbacks (registered by functions.php, before
+    // admin-filters.php added core's, so they run first at their priority);
+    // core's own callbacks follow, ported below.
+    if wprs_theme::classic::loaded(ctx).is_some() {
+        wprs_hooks::do_action(ctx, "admin_init", &[]);
+        wprs_theme::classic::take_hook_error(ctx).map_err(|e| e.to_string())?;
+    } else {
+        require_unhooked(ctx, "admin_init")?;
+    }
     admin_init_events(ctx)?;
     admin_init_rest(ctx, admin)
 }
@@ -401,49 +427,14 @@ fn maybe_update_checks(ctx: &mut Ctx) -> Result<()> {
     }
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let core = wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
-    let stored = super::themes::stored_object(&core);
-    let version = stored.as_ref().and_then(|(_, p)| {
+    let version = super::themes::stored_object(&core).and_then(|(_, p)| {
         p.get(&wprs_php::Key::from_bytes(b"version_checked".to_vec()))
             .cloned()
     });
     let current_version = matches!(&version, Some(Value::String(v)) if v == b"7.1.4");
     let fresh = last_checked(&core)?.is_some_and(|t| 12 * 3600 > now - t);
     if !(fresh && current_version) {
-        // wp_version_check(): a missing or outdated transient starts over.
-        let mut properties = match stored {
-            Some((class, properties)) if class == "stdClass" && current_version => properties,
-            Some((class, _)) if class != "stdClass" => {
-                return unsupported("update_core transients of other classes");
-            }
-            _ => {
-                let mut p = wprs_php::PhpArray::new();
-                p.insert(
-                    wprs_php::Key::from_bytes(b"updates".to_vec()),
-                    Value::Array(wprs_php::PhpArray::new()),
-                );
-                p.insert(
-                    wprs_php::Key::from_bytes(b"version_checked".to_vec()),
-                    Value::String(b"7.1.4".to_vec()),
-                );
-                p
-            }
-        };
-        let recent = match properties.get(&wprs_php::Key::from_bytes(b"last_checked".to_vec())) {
-            Some(Value::Int(t)) => 60 > now - t,
-            _ => false,
-        };
-        if !recent {
-            properties.insert(
-                wprs_php::Key::from_bytes(b"last_checked".to_vec()),
-                Value::Int(now),
-            );
-            let value = Value::Object {
-                class: "stdClass".into(),
-                properties,
-            };
-            wprs_options::site_transients::set(ctx, "update_core", value, &Value::Int(0))
-                .map_err(|e| e.to_string())?;
-        }
+        wp_version_check(ctx, false)?;
     }
     let plugins =
         wprs_options::site_transients::get(ctx, "update_plugins").map_err(|e| e.to_string())?;
@@ -461,11 +452,70 @@ fn maybe_update_checks(ctx: &mut Ctx) -> Result<()> {
             .map(|t| {
                 (
                     t.stylesheet.to_string(),
-                    wprs_theme::theme_info::file_header(t, "Version"),
+                    wprs_theme::theme_info::style_header(t.style_css(), "Version"),
                 )
             })
             .collect();
         super::themes::offline_update_check(ctx, "update_themes", 12 * 3600, &checked)?;
+    }
+    Ok(())
+}
+
+/// wp_version_check( array(), $force_check ) with the request to
+/// wordpress.org failing (SPEC §6.21): an outdated or missing transient
+/// starts over; outside the minute between checks (or when forced)
+/// last_checked is stamped and saved, and the check stops there.
+pub(crate) fn wp_version_check(ctx: &mut Ctx, force: bool) -> Result<()> {
+    for hook in [
+        "pre_site_transient_update_core",
+        "site_transient_update_core",
+        "pre_set_site_transient_update_core",
+        "core_version_check_locale",
+        "pre_http_request",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let core = wprs_options::site_transients::get(ctx, "update_core").map_err(|e| e.to_string())?;
+    let stored = super::themes::stored_object(&core);
+    let version = stored.as_ref().and_then(|(_, p)| {
+        p.get(&wprs_php::Key::from_bytes(b"version_checked".to_vec()))
+            .cloned()
+    });
+    let current_version = matches!(&version, Some(Value::String(v)) if v == b"7.1.4");
+    let mut properties = match stored {
+        Some((class, properties)) if class == "stdClass" && current_version => properties,
+        Some((class, _)) if class != "stdClass" => {
+            return unsupported("update_core transients of other classes");
+        }
+        _ => {
+            let mut p = wprs_php::PhpArray::new();
+            p.insert(
+                wprs_php::Key::from_bytes(b"updates".to_vec()),
+                Value::Array(wprs_php::PhpArray::new()),
+            );
+            p.insert(
+                wprs_php::Key::from_bytes(b"version_checked".to_vec()),
+                Value::String(b"7.1.4".to_vec()),
+            );
+            p
+        }
+    };
+    let recent = match properties.get(&wprs_php::Key::from_bytes(b"last_checked".to_vec())) {
+        Some(Value::Int(t)) => 60 > now - t,
+        _ => false,
+    };
+    if force || !recent {
+        properties.insert(
+            wprs_php::Key::from_bytes(b"last_checked".to_vec()),
+            Value::Int(now),
+        );
+        let value = Value::Object {
+            class: "stdClass".into(),
+            properties,
+        };
+        wprs_options::site_transients::set(ctx, "update_core", value, &Value::Int(0))
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -532,17 +582,33 @@ fn privacy_text_change_check(ctx: &mut Ctx) -> Result<()> {
         return unsupported("privacy policy content for site URLs the display filters change");
     }
     let text = wprs_admin::upgrade::privacy_policy_text(&home);
-    // Removed entries do not count; core's must be the only remaining one.
-    let current: Vec<&Value> = old
-        .iter()
-        .filter(|e| match e {
-            Value::Array(e) => e
-                .get(&wprs_php::Key::from_bytes(b"removed".to_vec()))
-                .is_none_or(|r| !r.to_bool()),
-            _ => false,
-        })
-        .collect();
-    if current.len() != 1 || !super::privacy::is_core_entry(current[0], &text) {
+    // $new: core's section (added at priority 1), then the theme's.
+    let mut new: Vec<(Vec<u8>, Vec<u8>)> = vec![(b"WordPress".to_vec(), text)];
+    new.extend(ctx.theme.privacy_policy_content.clone());
+    // $old without removed entries, reduced to plugin_name and policy_text.
+    let key = |k: &str| wprs_php::Key::from_bytes(k.as_bytes().to_vec());
+    let mut current = Vec::new();
+    for entry in &old {
+        let Value::Array(entry) = entry else {
+            continue;
+        };
+        if entry.get(&key("removed")).is_some_and(Value::to_bool) {
+            continue;
+        }
+        match (
+            entry.get(&key("plugin_name")),
+            entry.get(&key("policy_text")),
+        ) {
+            (Some(Value::String(name)), Some(Value::String(text))) => {
+                current.push((name.clone(), text.clone()));
+            }
+            _ => return unsupported("non-string suggested privacy policy entries"),
+        }
+    }
+    // sort( $old ); sort( $new ); $new != $old.
+    current.sort();
+    new.sort();
+    if current != new {
         return unsupported("the changed privacy policy text notice");
     }
     let cached = option(ctx, "_wp_suggested_policy_text_has_changed")?;
@@ -978,9 +1044,20 @@ fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Re
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
-    let supports = |feature: &str| wprs_theme::theme_info::theme_support(theme, feature).is_some();
-    let (menus, widgets) = (supports("menus"), supports("widgets"));
+    let (menus, widgets) = match wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())? {
+        (_, Some(theme)) => {
+            let supports =
+                |feature: &str| wprs_theme::theme_info::theme_support(theme, feature).is_some();
+            (supports("menus"), supports("widgets"))
+        }
+        (_, None) => {
+            let mut supports = |feature: &str| -> Result<bool> {
+                wprs_theme::classic::supports::current_theme_supports(ctx, feature, &[])
+                    .map_err(|e| e.to_string())
+            };
+            (supports("menus")?, supports("widgets")?)
+        }
+    };
     let permission = "<h1>You need a higher level of permission.</h1><p>Sorry, you are not allowed to edit theme options on this site.</p>";
     if pagenow == "nav-menus.php" {
         if !menus && !widgets {
@@ -1010,7 +1087,7 @@ fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Re
         );
     }
     let _ = &mut admin;
-    unsupported("the Widgets screen")
+    super::widgets_screen::serve(ctx, admin)
 }
 
 /// options-privacy.php: its action, then the settings tab.

@@ -39,10 +39,15 @@ fn cleanup_header_comment(value: &str) -> String {
 /// matching `^(?:[ \t]*<\?php)?[ \t\/*#@]*Name:(.*)$` (case-insensitive)
 /// within the first 8 KiB, with CR normalized to LF.
 pub fn file_header(theme: &Bundled, header: &str) -> String {
+    style_header(theme.style_css, header)
+}
+
+/// file_header() over any theme's style.css source.
+pub fn style_header(style_css: &str, header: &str) -> String {
     let Some((_, name)) = FILE_HEADERS.iter().find(|(key, _)| *key == header) else {
         return String::new();
     };
-    let source = &theme.style_css.as_bytes()[..theme.style_css.len().min(8192)];
+    let source = &style_css.as_bytes()[..style_css.len().min(8192)];
     let source = String::from_utf8_lossy(source).replace('\r', "\n");
     let needle = format!("{}:", name.to_ascii_lowercase());
     for line in source.split('\n') {
@@ -146,3 +151,24 @@ pub const TAG_NAMES: &[(&str, &str)] = &[
     ("right-sidebar", "Right Sidebar"),
     ("wide-blocks", "Wide Blocks"),
 ];
+
+/// current_theme_supports( $feature ) without arguments, for the active
+/// theme: a loaded classic theme's registered supports, else the bundled
+/// block theme's.
+pub fn current_theme_supports<C: crate::ThemeContext>(
+    ctx: &mut C,
+    feature: &str,
+) -> Result<bool, crate::ThemeError> {
+    if crate::classic::loaded(ctx).is_some() {
+        return crate::classic::supports::current_theme_supports(ctx, feature, &[]);
+    }
+    let theme = crate::bundled::active(ctx)?;
+    if theme_support(theme, feature).is_none() {
+        return Ok(false);
+    }
+    let hook = format!("current_theme_supports-{feature}");
+    if ctx.hooks().has(&hook, None, None).to_bool() {
+        return Err(crate::ThemeError::Unsupported(format!("{hook} filters")));
+    }
+    Ok(true)
+}

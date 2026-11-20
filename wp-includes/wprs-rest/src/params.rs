@@ -132,6 +132,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         || route == "/wp-block-editor/v1/navigation-fallback"
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"
+        || route.starts_with("/wp-site-health/v1/tests/")
     {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
@@ -480,6 +481,18 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
+        "/wp/v2/widget-types" => {}
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/widgets" => args.push(("sidebar", Arg::Str)),
+        r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/sidebars" => {}
+        r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
         "/wp/v2/menu-locations" => {}
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
             args.insert(0, ("location", Unported));
@@ -785,6 +798,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::templates::TEMPLATE_REVISION
                                 | crate::templates::PART_REVISIONS
                                 | crate::templates::PART_REVISION
+                                | "/wp/v2/sidebars"
+                                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
+                                | "/wp/v2/widgets"
+                                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                                | "/wp/v2/widget-types"
+                                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                                | "/wp/v2/menu-locations"
+                                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
                         ) =>
                 {
                     query.edit = true

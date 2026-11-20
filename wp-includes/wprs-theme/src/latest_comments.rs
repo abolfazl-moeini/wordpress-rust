@@ -17,7 +17,10 @@ use wprs_query::Row;
 
 /// get_comments( array( 'number' => $n, 'status' => 'approve',
 /// 'post_status' => 'publish' ) ).
-fn latest_comments<C: ThemeContext>(ctx: &mut C, number: i64) -> Result<Vec<Row>, ThemeError> {
+pub(crate) fn latest_comments<C: ThemeContext>(
+    ctx: &mut C,
+    number: i64,
+) -> Result<Vec<Row>, ThemeError> {
     let prefix = ctx.table_prefix();
     let limits = if number > 0 {
         format!("LIMIT 0,{number}")

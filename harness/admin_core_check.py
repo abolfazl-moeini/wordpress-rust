@@ -78,6 +78,16 @@ SCREENS = [
     ('revision-not-revision', 'administrator', '/wp-admin/revision.php?revision=1'),
     ('revision-missing', 'editor', '/wp-admin/revision.php?action=restore&revision=99999'),
     ('revision-none', 'author', '/wp-admin/revision.php'),    ('export-blocks', 'administrator', '/wp-admin/export.php?download=true&content=wp_block'),
+    ('include-admin-header', 'administrator', '/wp-admin/admin-header.php'),
+    ('include-menu', 'administrator', '/wp-admin/menu.php'),
+    ('include-custom-header', 'administrator', '/wp-admin/custom-header.php'),
+    ('include-site-health-info', 'administrator', '/wp-admin/site-health-info.php'),
+    ('include-edit-form-advanced', 'administrator', '/wp-admin/edit-form-advanced.php'),
+    ('include-widgets-form', 'administrator', '/wp-admin/widgets-form.php'),
+    ('include-admin-footer-anonymous', 'subscriber', '/wp-admin/admin-footer.php'),
+    ('plugin-editor', 'administrator', '/wp-admin/plugin-editor.php'),
+    ('plugin-editor-editor', 'editor', '/wp-admin/plugin-editor.php'),
+    ('include-link-parse-opml', 'administrator', '/wp-admin/link-parse-opml.php'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
@@ -208,6 +218,149 @@ REVISION_PROGRAMS = [
 ]
 
 
+def checked_core(native, users=None):
+    """update_core with a fixed last_checked time (admin-core-check.php)."""
+    native.wp('eval-file', str(instance.ROOT / 'harness/php/admin-core-check.php'), 'update-core')
+
+
+UPDATE_CORE = '/wp-admin/update-core.php'
+MAJOR = UPDATE_CORE + '?action=core-major-auto-updates-settings'
+
+
+def core_form(*fields, nonce='{nonce:upgradecore}'):
+    return [('_wpnonce', nonce), ('_wp_http_referer', '/wp-admin/update-core.php'), *fields]
+
+
+UPDATE_CORE_PROGRAMS = [
+    ('update-core', 'administrator', 'GET', UPDATE_CORE, None),
+    ('update-core-checked', 'administrator', 'GET', UPDATE_CORE, None, checked_core),
+    ('update-core-force', 'administrator', 'GET', UPDATE_CORE + '?force-check=1', None),
+    ('update-core-stale', 'administrator', 'GET', UPDATE_CORE, None,
+     lambda native, users=None: native.wp('eval', STALE_UPDATES)),
+    ('update-core-editor', 'editor', 'GET', UPDATE_CORE, None, checked_core),
+    ('update-core-saved-enabled', 'administrator', 'GET', UPDATE_CORE + '?core-major-auto-updates-saved=enabled',
+     None, checked_core),
+    ('update-core-saved-disabled', 'administrator', 'GET',
+     UPDATE_CORE + '?core-major-auto-updates-saved=disabled', None, checked_core),
+    ('update-core-theme-error', 'administrator', 'GET', UPDATE_CORE + '?action=do-theme-upgrade', None,
+     checked_core),
+    ('update-core-plugin-error', 'administrator', 'GET', UPDATE_CORE + '?action=do-plugin-upgrade', None,
+     checked_core),
+    ('update-core-custom-action', 'administrator', 'GET', UPDATE_CORE + '?action=nothing-here', None,
+     checked_core),
+    ('update-core-major-enable', 'administrator', 'GET', MAJOR + '&value=enable&_wpnonce={nonce:coremajor}', None),
+    ('update-core-major-disable', 'administrator', 'GET', MAJOR + '&value=disable&_wpnonce={nonce:coremajor}',
+     None),
+    ('update-core-major-other', 'administrator', 'GET', MAJOR + '&value=other&_wpnonce={nonce:coremajor}', None),
+    ('update-core-major-bad-nonce', 'administrator', 'GET', MAJOR + '&value=disable&_wpnonce=0123456789', None),
+    ('update-core-major-no-value', 'administrator', 'GET', MAJOR, None),
+    ('update-core-upgrade', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('version', '7.1.4'), ('locale', 'en_US'), ('upgrade', 'Update now')), checked_core),
+    ('update-core-reinstall', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-reinstall',
+     core_form(('version', '7.1.4'), ('locale', 'en_US'), ('upgrade', 'Re-install now')), checked_core),
+    ('update-core-dismiss', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('version', '7.1.4'), ('locale', 'en_US'), ('dismiss', 'Hide this update')), checked_core),
+    ('update-core-upgrade-bad-nonce', 'administrator', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('upgrade', 'Update now'), nonce='0123456789'), checked_core),
+    ('update-core-upgrade-editor', 'editor', 'POST', UPDATE_CORE + '?action=do-core-upgrade',
+     core_form(('upgrade', 'Update now')), checked_core),
+]
+
+
+SITE_HEALTH = '/wp-admin/site-health.php'
+SITE_HEALTH_PROGRAMS = [
+    ('site-health', 'administrator', 'GET', SITE_HEALTH, None),
+    ('site-health-info', 'administrator', 'GET', SITE_HEALTH + '?tab=debug', None),
+    ('site-health-info-switched', 'administrator', 'GET', SITE_HEALTH + '?tab=debug', None, switched),
+    ('site-health-info-options', 'administrator', 'GET', SITE_HEALTH + '?tab=debug', None,
+     lambda native, users=None: (native.wp('option', 'update', 'users_can_register', '1'),
+                                 native.wp('option', 'update', 'blog_public', '0'),
+                                 native.wp('option', 'update', 'default_comment_status', 'closed'))),
+    ('site-health-editor', 'editor', 'GET', SITE_HEALTH, None),
+    ('site-health-counts', 'administrator', 'GET', SITE_HEALTH, None,
+     health('{"good":"15","recommended":"3","critical":"1"}')),
+    ('site-health-other-tab', 'administrator', 'GET', SITE_HEALTH + '?tab=elsewhere', None),
+    ('site-health-version-check', 'administrator', 'GET', SITE_HEALTH + '?health-check-test-wp_version_check=1',
+     None),
+    ('site-health-https-updated', 'administrator', 'GET', SITE_HEALTH + '?https_updated=1', None),
+    ('site-health-https-failed', 'administrator', 'GET', SITE_HEALTH + '?https_updated=0', None),
+    ('site-health-closed-registration', 'administrator', 'GET', SITE_HEALTH, None,
+     lambda native, users=None: (native.wp('option', 'update', 'users_can_register', '1'),
+                                 native.wp('option', 'update', 'default_role', 'editor'),
+                                 native.wp('option', 'update', 'blog_public', '0'))),
+    ('site-health-switched-theme', 'administrator', 'GET', SITE_HEALTH, None, switched),
+    *[('site-health-rest-' + test + ('' if role == 'administrator' else '-' + role), role, 'GET', '/index.php?rest_route=/wp-site-health/v1/tests/' + test, None,
+       {'headers': {'X-WP-Nonce': '{nonce:restnonce}', **extra}})
+      for test, role, extra in [
+          ('loopback-requests', 'administrator', {}),
+          ('https-status', 'administrator', {}),
+          ('dotorg-communication', 'administrator', {}),
+          ('background-updates', 'administrator', {}),
+          ('page-cache', 'administrator', {}),
+          ('authorization-header', 'administrator', {'Authorization': 'Basic dXNlcjpwd2Q='}),
+          ('authorization-header', 'editor', {'Authorization': 'Basic dXNlcjpwd2Q='}),
+      ]],
+    ('site-health-rest-authorization-missing', 'administrator', 'GET',
+     '/index.php?rest_route=/wp-site-health/v1/tests/authorization-header', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}}),
+    ('site-health-rest-authorization-invalid', 'administrator', 'GET',
+     '/index.php?rest_route=/wp-site-health/v1/tests/authorization-header', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}', 'Authorization': 'Basic dXNlcjpvdGhlcg=='}}),
+    *[('site-health-ajax-' + test + ('' if role == 'administrator' else '-' + role), role, 'POST', '/wp-admin/admin-ajax.php',
+       [('action', 'health-check-' + test), ('_ajax_nonce', nonce)])
+      for test, role, nonce in [
+          ('dotorg-communication', 'administrator', '{nonce:healthstatusadministrator}'),
+          ('background-updates', 'administrator', '{nonce:healthstatusadministrator}'),
+          ('loopback-requests', 'administrator', '{nonce:healthstatusadministrator}'),
+          ('loopback-requests', 'editor', '{nonce:healthstatuseditor}'),
+          ('dotorg-communication', 'author', '0123456789'),
+      ]],
+    ('site-health-rest-no-nonce', 'administrator', 'GET', '/index.php?rest_route=/wp-site-health/v1/tests/https-status',
+     None),
+]
+
+
+PLUGIN_INSTALL = '/wp-admin/plugin-install.php'
+PLUGIN_INSTALL_PROGRAMS = [
+    ('plugin-install', 'administrator', 'GET', PLUGIN_INSTALL, None),
+    ('plugin-install-upload', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=upload', None),
+    ('plugin-install-search', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=search&type=term&s=forms', None),
+    ('plugin-install-popular', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=popular', None),
+    ('plugin-install-recommended', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=recommended', None),
+    ('plugin-install-favorites', 'administrator', 'GET', PLUGIN_INSTALL + '?tab=favorites', None),
+    ('plugin-install-information', 'administrator', 'GET',
+     PLUGIN_INSTALL + '?tab=plugin-information&plugin=akismet', None),
+    ('plugin-install-editor', 'editor', 'GET', PLUGIN_INSTALL, None),
+]
+
+
+THEME_INSTALL = '/wp-admin/theme-install.php'
+THEME_INSTALL_PROGRAMS = [
+    ('theme-install', 'administrator', 'GET', THEME_INSTALL, None),
+    ('theme-install-browse', 'administrator', 'GET', THEME_INSTALL + '?browse=popular', None),
+    ('theme-install-search', 'administrator', 'GET', THEME_INSTALL + '?search=dark', None),
+    ('theme-install-upload', 'administrator', 'GET', THEME_INSTALL + '?upload', None),
+    ('theme-install-editor', 'editor', 'GET', THEME_INSTALL, None),
+]
+
+
+UPDATE = '/wp-admin/update.php'
+UPDATE_PROGRAMS = [
+    ('update-no-action', 'administrator', 'GET', UPDATE, None),
+    ('update-custom-action', 'administrator', 'GET', UPDATE + '?action=nothing-here', None),
+    ('update-install-plugin', 'administrator', 'GET',
+     UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce={nonce:installimporter}', None),
+    ('update-install-plugin-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce=0123456789', None),
+    ('update-install-plugin-editor', 'editor', 'GET',
+     UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce=0123456789', None),
+    ('update-install-theme', 'administrator', 'GET',
+     UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce={nonce:installtheme}', None),
+    ('update-install-theme-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce=0123456789', None),
+]
+
+
 # An activation, then the next load's check_theme_switched() on both servers.
 SWITCH = {'after': [('administrator', '/wp-admin/themes.php?activated=true')],
           'before_compare': mirror_pattern_caches}
@@ -235,7 +388,10 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('activatenope', 'activate-plugin_nope.php'), ('activateindex', 'activate-plugin_index.php'),
                ('deactivatenope', 'deactivate-plugin_nope.php'), ('bulkplugins', 'bulk-plugins'),
                ('restore9003', 'restore-post_9003'), ('restore9004', 'restore-post_9004'),
-               ('restore36', 'restore-post_36')]
+               ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
+               ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest'),
+               ('installimporter', 'install-plugin_wordpress-importer'),
+               ('installtheme', 'install-theme_twentytwentytwo')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -259,6 +415,8 @@ def core_nonces(fetch, users, nonces):
             nonces[name + role] = found.group(1) if found else '0123456789'
         health = re.search(r'"site_status_result":"([0-9a-f]+)"', page)
         nonces['health' + role] = health.group(1) if health else '0123456789'
+        status = re.search(r'"nonce":\{"site_status":"([0-9a-f]+)"', page)
+        nonces['healthstatus' + role] = status.group(1) if status else '0123456789'
         events = re.search(r'communityEventsData = \{"nonce":"([0-9a-f]+)"', page)
         nonces['events' + role] = events.group(1) if events else '0123456789'
         found = re.search(r'name="post_ID" value="(\d+)".*?name="_wpnonce" value="([0-9a-f]+)"', page, re.S)
@@ -444,6 +602,11 @@ PROGRAMS = [
     # Saved layouts read back by the dashboard.
     ('dashboard-layout', 'administrator', 'GET', '/wp-admin/', None, layouts),
     *REVISION_PROGRAMS,
+    *UPDATE_CORE_PROGRAMS,
+    *SITE_HEALTH_PROGRAMS,
+    *PLUGIN_INSTALL_PROGRAMS,
+    *THEME_INSTALL_PROGRAMS,
+    *UPDATE_PROGRAMS,
 ]
 
 
@@ -481,6 +644,11 @@ def cases(native, root, local, binary, config, selected, fetch):
 
     if selected is not None and selected not in (SCREEN_SUITE, WRITE_SUITE):
         return []
+    # wprs serves from the checkout, which has no uploads or plugins
+    # directory until something creates one; an install has both (Site
+    # Health's Info tab reports whether they are writable).
+    for name in ('uploads', 'plugins'):
+        (instance.ROOT / 'wp-content' / name).mkdir(parents=True, exist_ok=True)
     with no_php_plugins(local):
         return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='core', screen_suite=SCREEN_SUITE,

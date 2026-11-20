@@ -561,20 +561,21 @@ fn post_class<C: RestContext>(
     } else if !field(post, "post_password").is_empty() {
         classes.push(b"post-password-protected".to_vec());
     }
-    // current_theme_supports( 'post-thumbnails' ) (block themes add it in
-    // _add_default_theme_supports) && has_post_thumbnail() && !
-    // is_attachment() (never in REST) && ! $post_password_required.
-    let thumbnail = thumbnail_id(ctx, post, data)?;
-    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
-    let has_thumbnail = apply_filters(
-        ctx,
-        "has_post_thumbnail",
-        Value::Bool(thumbnail != 0),
-        &[Value::Int(id), Value::Int(thumbnail)],
-    )
-    .to_bool();
-    if has_thumbnail && !password_required {
-        classes.push(b"has-post-thumbnail".to_vec());
+    // current_theme_supports( 'post-thumbnails' ) && has_post_thumbnail(
+    // $post->ID ) && ! is_attachment() (never in REST) && !
+    // $post_password_required.
+    if wprs_theme::theme_info::current_theme_supports(ctx, "post-thumbnails")? {
+        let thumbnail = thumbnail_id(ctx, post, data)?;
+        let has_thumbnail = apply_filters(
+            ctx,
+            "has_post_thumbnail",
+            Value::Bool(thumbnail != 0),
+            &[Value::Int(id), Value::Int(thumbnail)],
+        )
+        .to_bool();
+        if has_thumbnail && !password_required {
+            classes.push(b"has-post-thumbnail".to_vec());
+        }
     }
     // is_sticky adds a class on the home page (never a REST request) or,
     // as status-sticky, in the admin.

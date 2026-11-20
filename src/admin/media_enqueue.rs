@@ -190,6 +190,11 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
     // rest_url( 'oembed/1.0/proxy' ): /wp-json/ under pretty permalinks.
     let oembed =
         wprs_feeds::permalinks::rest_url(ctx, "oembed/1.0/proxy").map_err(|e| e.to_string())?;
+    // The $content_width global a classic theme sets.
+    let content_width = match wprs_feeds::FeedContext::feed_state(ctx).content_width {
+        Some(width) => Value::Int(width),
+        None => Value::Null,
+    };
     let settings = assoc(vec![
         ("tabs", Value::Array(PhpArray::new())),
         ("tabUrl", Value::String(tab_url)),
@@ -225,7 +230,7 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
             ),
         ),
         ("embedMimes", assoc(ext_mimes)),
-        ("contentWidth", Value::Null),
+        ("contentWidth", content_width),
         ("months", list(months)),
         ("mediaTrash", Value::Int(0)),
         ("infiniteScrolling", Value::Int(i64::from(infinite))),
