@@ -199,7 +199,8 @@ pub(crate) fn process<C: RenderContext>(
         }
         // The render callbacks of the static-markup blocks read no bound
         // attribute, so the value only reaches the markup through
-        // replace_html; render_block_core_post_date reads `datetime`.
+        // replace_html; render_block_core_post_date reads `datetime` and the
+        // navigation link and submenu callbacks read `url`.
         if !matches!(
             (block_type.name, *attribute),
             (
@@ -207,9 +208,19 @@ pub(crate) fn process<C: RenderContext>(
                 "content"
             ) | ("core/button", "text" | "url" | "linkTarget" | "rel")
                 | ("core/post-date", "datetime")
+                | ("core/navigation-link" | "core/navigation-submenu", "url")
         ) {
             return unsupported(format!(
                 "block bindings: {} {attribute} values for {}",
+                String::from_utf8_lossy(name),
+                block_type.name
+            ));
+        }
+        // The navigation render callbacks print `url` through esc_url, which
+        // casts a non-string value; only strings are ported.
+        if is_navigation(block_type) && !matches!(value, Value::String(_)) {
+            return unsupported(format!(
+                "block bindings: non-string {} url values for {}",
                 String::from_utf8_lossy(name),
                 block_type.name
             ));

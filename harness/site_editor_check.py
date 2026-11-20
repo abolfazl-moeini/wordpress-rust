@@ -632,6 +632,30 @@ TERM_BINDINGS = [
     ('GET', '/?page_id={termbound}', None),
 ]
 
+# Navigation link and submenu `url` bindings: the post-data and term-data
+# sources read the entity from the block's own `id`/`type` attributes (`tag`
+# maps to post_tag), and the computed `url` reaches the render callback's
+# href through esc_url. Sample Page (2) and Uncategorized (1) exist on every
+# instance; the bogus field and the missing id leave the saved url.
+NAV_BOUND_CONTENT = (
+    '<!-- wp:navigation {"overlayMenu":"never"} -->\n'
+    '<!-- wp:navigation-link {"label":"Bound page","type":"page","id":2,"url":"https://example.com/stale","kind":"post-type","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"Bound category","type":"category","id":1,"url":"https://example.com/old-cat","kind":"taxonomy","metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"Bogus field","type":"page","id":2,"url":"https://example.com/kept","kind":"post-type","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"title"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"No id","url":"https://example.com/no-id","kind":"custom","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-submenu {"label":"Bound submenu","type":"category","id":1,"url":"https://example.com/sub","kind":"taxonomy","metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}}}}} -->'
+    '<!-- wp:navigation-link {"label":"Child","url":"https://example.org/","kind":"custom"} /-->'
+    '<!-- /wp:navigation-submenu -->\n'
+    '<!-- /wp:navigation -->'
+)
+
+NAV_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Nav bound page', 'slug': 'wprs-nav-bound-page', 'status': 'publish',
+      'content': NAV_BOUND_CONTENT}),
+    ('GET', '/?page_id={navbound}', None),
+]
+
 # Pattern overrides: a synced pattern whose named blocks bind every
 # supported attribute (`__default`), placed on a page by a core/block whose
 # `content` overrides some of them. WP_Block::replace_html splices the values
@@ -760,6 +784,7 @@ PLACEHOLDERS = {
     '{databound}': 'echo (int) ( get_page_by_path( "wprs-data-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{metabound}': 'echo (int) ( get_page_by_path( "wprs-meta-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{navbound}': 'echo (int) ( get_page_by_path( "wprs-nav-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -868,6 +893,7 @@ def site_editor_requests():
     out.append(('administrator:post-data-bindings', 'administrator', 'STEPS', '', DATA_BINDINGS, 'site-editor'))
     out.append(('administrator:post-meta-bindings', 'administrator', 'STEPS', '', META_BINDINGS, 'site-editor'))
     out.append(('administrator:term-data-bindings', 'administrator', 'STEPS', '', TERM_BINDINGS, 'site-editor'))
+    out.append(('administrator:navigation-bindings', 'administrator', 'STEPS', '', NAV_BINDINGS, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
