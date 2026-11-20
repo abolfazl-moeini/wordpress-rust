@@ -664,11 +664,23 @@ fn create_post_autosave<C: RestContext>(
     user: i64,
 ) -> Result<i64, RestError> {
     use crate::post_writes::{model_error, row_fields, set, site_time};
-    match crate::post_writes::param(args, "meta") {
-        None => {}
-        Some(Value::Array(meta)) if meta.is_empty() => {}
-        Some(_) => return unsupported("autosaves with revisioned meta"),
-    }
+    // (array) $request->get_param( 'meta' ): post_save::prepare already
+    // limited it to registered string values.
+    let meta = match crate::post_writes::param(args, "meta") {
+        None => wprs_php::PhpArray::new(),
+        Some(Value::Array(meta)) => meta.clone(),
+        Some(_) => return unsupported("autosaves with non-array meta"),
+    };
+    let revisioned: &[&str] = if meta.is_empty() {
+        &[]
+    } else {
+        require_unhooked(ctx, "wp_post_revision_meta_keys")?;
+        crate::post_updates::revisioned_meta_keys(&String::from_utf8_lossy(&field(
+            post,
+            "post_type",
+        )))
+    };
+    let meta_value = |key: &str| meta.get(&wprs_php::Key::from_bytes(key.as_bytes().to_vec()));
     for hook in [
         "_wp_post_revision_fields",
         "wp_creating_autosave",
@@ -694,11 +706,33 @@ fn create_post_autosave<C: RestContext>(
     let fields = ["post_title", "post_content", "post_excerpt"];
     // Only the fields the request sets are in $new_autosave.
     let present = |name: &str| prepared.iter().any(|(k, _)| *k == name);
-    let different = fields.iter().filter(|name| present(name)).any(|name| {
+    let mut different = fields.iter().filter(|name| present(name)).any(|name| {
         crate::post_updates::normalize_whitespace(&value(name))
             != crate::post_updates::normalize_whitespace(&field(post, name))
     });
     let prefix = ctx.table_prefix();
+    // Check if meta values have changed: get_metadata_raw( single ) is the
+    // first row unserialized, or null without one; a missing key is ''.
+    if !different {
+        for key in revisioned {
+            let old = ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .map(|raw| wprs_php::decode_stored(&raw));
+            let new = match meta_value(key) {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Null) | None => Vec::new(),
+                Some(_) => return unsupported("autosaves with non-string revisioned meta"),
+            };
+            if !matches!(old, Some(Value::String(ref s)) if *s == new) {
+                different = true;
+                break;
+            }
+        }
+    }
     let old = ctx.query_column(&format!(
         "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name = '{id}-autosave-v1' AND post_author = {user} ORDER BY post_date DESC LIMIT 1"
     ))?;
@@ -767,6 +801,7 @@ fn create_post_autosave<C: RestContext>(
         }
         ctx.update_rows("posts", &changes, &[("ID", wprs_db::Field::Int(old))])
             .map_err(model_error)?;
+        attach_revisioned_meta(ctx, old, revisioned, &meta)?;
         return Ok(old);
     }
     let mut revision: Row = Vec::new();
@@ -813,5 +848,26 @@ fn create_post_autosave<C: RestContext>(
         &[("ID", wprs_db::Field::Int(revision_id))],
     )
     .map_err(model_error)?;
+    attach_revisioned_meta(ctx, revision_id, revisioned, &meta)?;
     Ok(revision_id)
+}
+
+/// Attached any passed meta values that have revisions enabled:
+/// update_metadata( 'post', $revision_id, $key, wp_slash( $value ) ).
+fn attach_revisioned_meta<C: RestContext>(
+    ctx: &mut C,
+    revision_id: i64,
+    revisioned: &[&str],
+    meta: &wprs_php::PhpArray,
+) -> Result<(), RestError> {
+    for key in revisioned {
+        match meta.get(&wprs_php::Key::from_bytes(key.as_bytes().to_vec())) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(value)) => {
+                crate::post_save::update_metadata(ctx, revision_id, key, value)?
+            }
+            Some(_) => return unsupported("autosaves with non-string revisioned meta"),
+        }
+    }
+    Ok(())
 }

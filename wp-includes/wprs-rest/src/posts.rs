@@ -151,6 +151,10 @@ pub(crate) const WP_TEMPLATE_PART: PostType = site_type(
 );
 /// register_post_type( 'wp_navigation' ): title, editor and revisions.
 pub(crate) const WP_NAVIGATION: PostType = site_type("wp_navigation", "navigation", &[], false);
+/// register_post_type( 'wp_font_family' ): title only (no revisions).
+pub(crate) const WP_FONT_FAMILY: PostType =
+    site_type("wp_font_family", "font-families", &[], false);
+pub(crate) const WP_FONT_FACE: PostType = site_type("wp_font_face", "font-faces", &[], false);
 pub(crate) const ATTACHMENT: PostType = PostType {
     name: "attachment",
     rest_base: "media",
@@ -579,20 +583,21 @@ fn post_class<C: RestContext>(
     } else if !field(post, "post_password").is_empty() {
         classes.push(b"post-password-protected".to_vec());
     }
-    // current_theme_supports( 'post-thumbnails' ) (block themes add it in
-    // _add_default_theme_supports), has_post_thumbnail, ! is_attachment()
-    // (the main query of a REST request is not an attachment).
-    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
-    let thumbnail = thumbnail_id(ctx, post, data)?;
-    let has_thumbnail = apply_filters(
-        ctx,
-        "has_post_thumbnail",
-        Value::Bool(thumbnail != 0),
-        &[Value::Int(id), Value::Int(thumbnail)],
-    )
-    .to_bool();
-    if has_thumbnail && !password_required {
-        classes.push(b"has-post-thumbnail".to_vec());
+    // current_theme_supports( 'post-thumbnails' ) && has_post_thumbnail(
+    // $post->ID ) && ! is_attachment() (never in REST) && !
+    // $post_password_required.
+    if wprs_theme::theme_info::current_theme_supports(ctx, "post-thumbnails")? {
+        let thumbnail = thumbnail_id(ctx, post, data)?;
+        let has_thumbnail = apply_filters(
+            ctx,
+            "has_post_thumbnail",
+            Value::Bool(thumbnail != 0),
+            &[Value::Int(id), Value::Int(thumbnail)],
+        )
+        .to_bool();
+        if has_thumbnail && !password_required {
+            classes.push(b"has-post-thumbnail".to_vec());
+        }
     }
     // is_sticky adds a class on the home page (never a REST request) or,
     // as status-sticky, in the admin.
@@ -783,6 +788,21 @@ fn prepare_item<C: RestContext + 'static>(
         Vec::new()
     } else {
         excerpt
+    };
+    // insert_hooked_blocks_into_rest_response() for the content-like post
+    // types: with content.raw in the response (the edit context) and a
+    // non-empty rendered content, the_content runs again on the raw content
+    // after the rest of the response, and its output replaces the first
+    // render (counters such as gallery instances advance twice).
+    let rendered_content = if edit
+        && matches!(ty.name, "post" | "page" | "wp_block" | "wp_navigation")
+        && !ty.synced_pattern
+        && !field(post, "post_content").is_empty()
+        && !rendered_content.is_empty()
+    {
+        content::the_content(ctx, &field(post, "post_content"))?
+    } else {
+        rendered_content
     };
     if password_filter {
         ctx.hooks().remove(
@@ -1184,23 +1204,27 @@ fn prepare_links<C: RestContext>(
             vec![("embeddable".into(), Value::Bool(true))],
         );
     }
-    // get_post_status( $featured_media ) is false for a missing post.
-    let visible = featured != 0
-        && match get_post(ctx, featured)? {
-            Some(media) if wprs_query::wp_query::get_post_status(ctx, &media)? == b"publish" => {
-                true
-            }
-            _ => crate::can(ctx, b"read_post", &[Value::Int(featured)])?,
+    if featured != 0 {
+        // 'publish' === get_post_status( $featured_media ) or read_post.
+        let attachment = get_post(ctx, featured)?;
+        let public = match &attachment {
+            Some(row) => wprs_feeds::permalinks::get_post_status(ctx, row)? == b"publish",
+            None => false,
         };
-    if visible {
-        let route = crate::discovery::route_for_post(ctx, featured)?;
-        let href = rest_url(ctx, &route)?;
-        add_link(
-            &mut links,
-            "https://api.w.org/featuredmedia",
-            href,
-            vec![("embeddable".into(), Value::Bool(true))],
-        );
+        if public || crate::can(ctx, b"read_post", &[Value::Int(featured)])? {
+            require_unhooked(ctx, "rest_route_for_post")?;
+            match attachment.as_ref().map(|row| field(row, "post_type")) {
+                Some(t) if t == b"attachment" => {}
+                _ => return unsupported("featured media that is not an attachment"),
+            }
+            let href = rest_url(ctx, format!("/wp/v2/media/{featured}").as_bytes())?;
+            add_link(
+                &mut links,
+                "https://api.w.org/featuredmedia",
+                href,
+                vec![("embeddable".into(), Value::Bool(true))],
+            );
+        }
     }
     if ty.media {
         crate::media::attached_to_link(ctx, post, &mut links)?;
@@ -1316,6 +1340,20 @@ pub(crate) fn written_response<C: RestContext + 'static>(
     let data = post_data(ctx, id, terms)?;
     let mut query = crate::params::Query::defaults(&PhpArray::new());
     query.edit = true;
+    prepare_for(ctx, ty, &post, &data, &query)
+}
+
+/// prepare_item_for_response() in the default view context, as handlers
+/// that do not set a context (edit_media_item) respond.
+pub(crate) fn view_response<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    id: i64,
+) -> Result<RestResponse, RestError> {
+    let post = get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let terms = object_terms(ctx, ty, &[id])?;
+    let data = post_data(ctx, id, terms)?;
+    let query = crate::params::Query::defaults(&PhpArray::new());
     prepare_for(ctx, ty, &post, &data, &query)
 }
 
@@ -1604,6 +1642,52 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         args.push(("tax_query", Value::Array(array)));
     }
     args.push(("post_type", text(ty.name.as_bytes())));
+    if ty.media {
+        // WP_REST_Attachments_Controller::prepare_items_query(): media_type and
+        // mime_type limit post_mime_type to get_media_types() entries.
+        let allowed =
+            wprs_media::mime::allowed_mime_types(crate::can(ctx, b"unfiltered_html", &[])?);
+        let mut media_types: Vec<(String, Vec<String>)> = Vec::new();
+        for (_, mime) in &allowed {
+            let top = mime.split('/').next().unwrap_or_default().to_string();
+            match media_types.iter_mut().find(|(t, _)| *t == top) {
+                Some((_, list)) => list.push((*mime).to_string()),
+                None => media_types.push((top, vec![(*mime).to_string()])),
+            }
+        }
+        let mut all: Vec<String> = Vec::new();
+        for ty_name in q.list("media_type").unwrap_or_default() {
+            if let Some((_, list)) = media_types
+                .iter()
+                .find(|(t, _)| t.as_bytes() == ty_name.as_slice())
+            {
+                all.extend(list.iter().cloned());
+            }
+        }
+        for mime in q.list("mime_type").unwrap_or_default() {
+            let mime = String::from_utf8_lossy(mime).into_owned();
+            let top = mime.split('/').next().unwrap_or_default();
+            if media_types
+                .iter()
+                .any(|(t, list)| t == top && list.contains(&mime))
+            {
+                all.push(mime);
+            }
+        }
+        // array_values( array_unique( $all_mime_types ) ).
+        let mut unique: Vec<String> = Vec::new();
+        for mime in all {
+            if !unique.contains(&mime) {
+                unique.push(mime);
+            }
+        }
+        if !unique.is_empty() {
+            args.push((
+                "post_mime_type",
+                list(unique.iter().map(|m| text(m.as_bytes())).collect()),
+            ));
+        }
+    }
     if !args.iter().any(|(n, _)| *n == "ignore_sticky_posts") {
         args.push(("ignore_sticky_posts", Value::Bool(true)));
     }
@@ -1616,6 +1700,9 @@ pub(crate) fn get_items<C: RestContext + 'static>(
         vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }
     let mut query = WpQuery::default();
+    // isset( $query_args['s'] ) for attachments: wp_allow_query_attachment_by_filename.
+    query.allow_query_attachment_by_filename =
+        ty.media && vars.get(&Key::from_bytes(b"s".to_vec())).is_some();
     query.query(ctx, vars.clone())?;
     let ids: Vec<i64> = query.posts.iter().map(post_id).collect();
     let all_terms = object_terms(ctx, ty, &ids)?;

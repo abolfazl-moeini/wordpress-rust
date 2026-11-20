@@ -12,10 +12,14 @@ pub struct Config {
     pub database: DatabaseConfig,
     #[serde(default)]
     pub wordpress: BTreeMap<String, Constant>,
+    /// wp_mail delivery (`[mail]`); the default writes to a local log file.
+    #[serde(default)]
+    pub mail: wprs_mail::MailConfig,
 }
 
 #[derive(Deserialize)]
 #[serde(untagged)]
+#[derive(Clone)]
 pub enum Constant {
     Bool(bool),
     Integer(i64),
@@ -39,6 +43,7 @@ pub enum ConfigError {
     MissingSecret,
     DeferredMultisite,
     Database(wprs_db::DbError),
+    Mail(String),
 }
 impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -50,6 +55,7 @@ impl fmt::Display for ConfigError {
             Self::MissingSecret => formatter.write_str("Configure all eight nonempty AUTH/SECURE_AUTH/LOGGED_IN/NONCE keys and salts under [wordpress]"),
             Self::DeferredMultisite => formatter.write_str("Multisite is deferred; configure a single-site installation before running wprs (SPEC section 2.4)"),
             Self::Database(error) => fmt::Display::fmt(error, formatter),
+            Self::Mail(error) => formatter.write_str(error),
         }
     }
 }
@@ -57,7 +63,13 @@ impl Error for ConfigError {}
 
 impl Config {
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        Self::parse(&fs::read_to_string(path).map_err(|_| ConfigError::Read)?)
+        let mut config = Self::parse(&fs::read_to_string(path).map_err(|_| ConfigError::Read)?)?;
+        // A relative mail log path is relative to the configuration file.
+        let dir = path.parent().unwrap_or_else(|| Path::new("."));
+        config.mail = std::mem::take(&mut config.mail)
+            .validate(dir)
+            .map_err(ConfigError::Mail)?;
+        Ok(config)
     }
 
     pub fn parse(source: &str) -> Result<Self, ConfigError> {
@@ -117,6 +129,10 @@ impl Config {
         if multisite || network_install {
             return Err(ConfigError::DeferredMultisite);
         }
+        let mut config = config;
+        config.mail = std::mem::take(&mut config.mail)
+            .validate(Path::new(""))
+            .map_err(ConfigError::Mail)?;
         Ok(config)
     }
 

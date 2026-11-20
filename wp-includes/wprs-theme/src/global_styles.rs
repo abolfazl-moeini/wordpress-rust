@@ -7,12 +7,20 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(data) = &ctx.theme_state().global_data {
         return Ok(data.clone());
     }
-    let theme = crate::bundled::active(ctx).map_err(|_| {
-        ThemeError::Unsupported("global styles for unbundled or child theme".into())
-    })?;
+    let classic = crate::classic::loaded(ctx);
+    let stylesheet = match classic {
+        Some((stylesheet, _)) => stylesheet,
+        None => {
+            crate::bundled::active(ctx)
+                .map_err(|_| {
+                    ThemeError::Unsupported("global styles for unbundled or child theme".into())
+                })?
+                .stylesheet
+        }
+    };
     let mut user_data = Value::Null;
     let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{}') ORDER BY p.post_date DESC LIMIT 1", theme.stylesheet))?;
+    let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ORDER BY p.post_date DESC LIMIT 1"))?;
     if let Some(content) = rows.first() {
         let user: Value = serde_json::from_slice(content)
             .map_err(|_| ThemeError::Unsupported("invalid user global styles JSON".into()))?;
@@ -25,7 +33,13 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(object) = user_data.as_object_mut() {
         object.shift_remove("isGlobalStylesUserThemeJSON");
     }
-    let data = crate::theme_json::resolve_merged(theme, user_data)?;
+    let data = match classic {
+        Some(_) => {
+            let supports = crate::classic::supports::theme_json_data(ctx)?;
+            crate::theme_json::resolve_classic(supports, user_data)?
+        }
+        None => crate::theme_json::resolve_merged(crate::bundled::active(ctx)?, user_data)?,
+    };
     ctx.theme_state().global_data = Some(data.clone());
     Ok(data)
 }
@@ -61,9 +75,11 @@ pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(merged) = &ctx.theme_state().merged_data {
         return Ok(merged.clone());
     }
-    crate::bundled::active(ctx).map_err(|_| {
-        ThemeError::Unsupported("global styles for unbundled or child theme".into())
-    })?;
+    if crate::classic::loaded(ctx).is_none() {
+        crate::bundled::active(ctx).map_err(|_| {
+            ThemeError::Unsupported("global styles for unbundled or child theme".into())
+        })?;
+    }
     for hook in [
         "wp_theme_json_data_default",
         "wp_theme_json_data_blocks",

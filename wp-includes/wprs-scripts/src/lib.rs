@@ -479,10 +479,13 @@ impl Dependencies {
         Ok(())
     }
 
-    /// WP_Scripts::reset / WP_Styles::reset.
+    /// WP_Scripts::reset / WP_Styles::reset. WP_Styles::reset() keeps
+    /// print_code: a later concatenated print repeats the inline styles.
     fn reset(&mut self) {
         self.do_concat = false;
-        self.print_code.clear();
+        if matches!(self.kind, Kind::Scripts) {
+            self.print_code.clear();
+        }
         self.concat.clear();
         self.print_html.clear();
     }
@@ -980,7 +983,7 @@ pub fn html_entity_decode(value: &str) -> Result<String, ScriptError> {
 }
 
 /// json_encode string with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES.
-fn json_string(value: &str) -> String {
+pub fn json_string(value: &str) -> String {
     let mut out = String::from("\"");
     for c in value.chars() {
         match c {
@@ -1265,6 +1268,27 @@ pub fn print_footer_scripts<C: ScriptsContext>(
     }
     scripts.reset();
     Ok(())
+}
+
+/// wp_print_scripts( $handles ) / wp_print_styles( $handles ) with explicit
+/// handles, outside the admin and login screens: the $concatenate_scripts
+/// global is unset, so every group prints without concatenation.
+pub fn print_handles<C: ScriptsContext>(
+    ctx: &mut C,
+    items: &mut Dependencies,
+    handles: &[&str],
+    out: &mut Vec<u8>,
+) -> Result<(), ScriptError> {
+    for handle in handles {
+        items.enqueue(handle)?;
+    }
+    let settings = ConcatSettings {
+        concatenate_scripts: false,
+        compress_scripts: false,
+        compress_css: false,
+    };
+    items.do_concat = false;
+    items.do_items(ctx, None, &settings, out)
 }
 
 /// wp_print_footer_scripts: the wp_print_footer_scripts action, whose only

@@ -2,8 +2,8 @@
 //! fresh English single site. Deviations (docs/DEVIATIONS.md, ADR 0013):
 //! update-check cron events are not scheduled (SPEC §6.21); the pretty
 //! permalink loopback probe and rewrite flush are not run, which leaves the
-//! source's fallback plain-permalink state; the new-site email is not sent
-//! (no mail subsystem) and a generated password is returned to the caller.
+//! source's fallback plain-permalink state. The new-site email is sent
+//! through wp_mail, and a generated password is also returned to the caller.
 use crate::install::{self, Defaults, InstallContext};
 use wprs_hooks::{apply_filters, do_action};
 use wprs_model::{
@@ -13,8 +13,14 @@ use wprs_model::{
 };
 use wprs_php::{Key, PhpArray, Value};
 
-pub trait SiteInstallContext: InstallContext + UserContext + RowContext {}
-impl<C: InstallContext + UserContext + RowContext> SiteInstallContext for C {}
+pub trait SiteInstallContext:
+    InstallContext + UserContext + RowContext + wprs_mail::MailContext
+{
+}
+impl<C: InstallContext + UserContext + RowContext + wprs_mail::MailContext> SiteInstallContext
+    for C
+{
+}
 
 pub struct Install<'a> {
     pub title: &'a [u8],
@@ -29,6 +35,9 @@ pub struct Install<'a> {
     pub is_ssl: bool,
     /// force_ssl_admin() (FORCE_SSL_ADMIN).
     pub force_ssl_admin: bool,
+    /// $language: install.php passes the loaded locale (`en_US` without a
+    /// language pack); the CLI passes none.
+    pub language: &'a [u8],
 }
 
 pub struct Installed {
@@ -78,6 +87,14 @@ pub fn wp_install<C: SiteInstallContext>(
         &Value::Null,
     )?;
     wprs_options::update(ctx, "fresh_site", Value::Int(1), &Value::Bool(false))?;
+    // update_option( 'WPLANG', $language ): sanitize_option() keeps the
+    // stored value unless the locale is an installed language pack, which
+    // en_US never is, so that update changes nothing.
+    if !input.language.is_empty() && input.language != b"en_US" {
+        return Err(ModelError::Unsupported(
+            "installing in a non-English locale",
+        ));
+    }
     let guessurl = input.url.trim_end_matches('/').to_string();
     wprs_options::update(ctx, "siteurl", text(guessurl.as_bytes()), &Value::Null)?;
     if !input.public {
@@ -88,7 +105,8 @@ pub fn wp_install<C: SiteInstallContext>(
     let password = wprs_auth::pluggable::php_trim(input.password).to_vec();
     let (user_id, user_created, generated) = match existing {
         Some(user_id) => (user_id, false, None),
-        None if password.is_empty() => {
+        // empty( $user_password ): "0" is empty too.
+        None if password.is_empty() || password == b"0" => {
             let generated =
                 wprs_auth::pluggable::generate_password(12).map_err(|_| ModelError::Password)?;
             let user_id =
@@ -114,6 +132,14 @@ pub fn wp_install<C: SiteInstallContext>(
     }
 
     install_defaults(ctx, user_id, input)?;
+
+    // wp_new_blog_notification( $blog_title, $guessurl, $user_id, $email_password
+    // ? $user_password : __( 'The password you chose during installation.' ) ).
+    let password_text = match &generated {
+        Some(generated) => generated.as_bytes().to_vec(),
+        None => b"The password you chose during installation.".to_vec(),
+    };
+    wp_new_blog_notification(ctx, input, guessurl.as_bytes(), user_id, &password_text)?;
 
     ctx.cache().flush();
     let mut properties = PhpArray::new();
@@ -205,6 +231,94 @@ fn admin_url<C: SiteInstallContext>(
         ),
         "non-string admin_url result",
     )
+}
+
+/// general-template.php::wp_login_url() with no redirect:
+/// site_url( 'wp-login.php', 'login' ) and the login_url filter.
+fn wp_login_url<C: SiteInstallContext>(
+    ctx: &mut C,
+    input: &Install<'_>,
+) -> Result<Vec<u8>, ModelError> {
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let scheme = if input.is_ssl || input.force_ssl_admin {
+        "https"
+    } else {
+        "http"
+    };
+    let mut url = set_url_scheme(ctx, &siteurl, scheme, text(b"login"))?;
+    url.extend_from_slice(b"/wp-login.php");
+    let url = string(
+        apply_filters(
+            ctx,
+            "site_url",
+            Value::String(url),
+            &[text(b"wp-login.php"), text(b"login"), Value::Null],
+        ),
+        "non-string site_url result",
+    )?;
+    string(
+        apply_filters(
+            ctx,
+            "login_url",
+            Value::String(url),
+            &[text(b""), Value::Bool(false)],
+        ),
+        "non-string login_url result",
+    )
+}
+
+/// upgrade.php::wp_new_blog_notification( $blog_title, $blog_url, $user_id,
+/// $password ).
+fn wp_new_blog_notification<C: SiteInstallContext>(
+    ctx: &mut C,
+    input: &Install<'_>,
+    blog_url: &[u8],
+    user_id: u64,
+    password: &[u8],
+) -> Result<(), ModelError> {
+    if wprs_hooks::HookContext::hooks(ctx)
+        .has("wp_installed_email", None, None)
+        .to_bool()
+    {
+        return Err(ModelError::Unsupported("callbacks on wp_installed_email"));
+    }
+    let rows = ctx.select_column(
+        "users",
+        "user_email",
+        &[("ID", Field::Int(user_id as i64))],
+        "ID",
+    )?;
+    let email = rows.into_iter().next().unwrap_or_default();
+    let names = ctx.select_column(
+        "users",
+        "user_login",
+        &[("ID", Field::Int(user_id as i64))],
+        "ID",
+    )?;
+    let name = names.into_iter().next().unwrap_or_default();
+    let login_url = wp_login_url(ctx, input)?;
+    let message = [
+        b"Your new WordPress site has been successfully set up at:\n\n".as_slice(),
+        blog_url,
+        b"\n\nYou can log in to the administrator account with the following information:\n\nUsername: ",
+        &name,
+        b"\nPassword: ",
+        password,
+        b"\nLog in here: ",
+        &login_url,
+        b"\n\nWe hope you enjoy your new site. Thanks!\n\n--The WordPress Team\nhttps://wordpress.org/\n",
+    ]
+    .concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(email),
+        Value::String(b"New WordPress Site".to_vec()),
+        Value::String(message),
+        Value::String(Vec::new()),
+        Value::Array(PhpArray::new()),
+    )
+    .map_err(|_| ModelError::Unsupported("the new-site email (wp_mail refused)"))?;
+    Ok(())
 }
 
 /// link-template.php::home_url() with the default scheme.

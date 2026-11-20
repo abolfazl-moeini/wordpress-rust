@@ -1,6 +1,7 @@
 //! wp-admin entry: admin.php's bootstrap checks, auth_redirect() and the
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
+mod about;
 mod ajax;
 mod anonymous;
 mod block_editor_settings;
@@ -14,29 +15,49 @@ mod edit;
 mod edit_form_attachment;
 mod edit_form_blocks;
 mod editor;
+mod export;
 mod iframe_assets;
+mod importers;
 mod list_table;
 mod media;
 mod media_ajax;
 mod media_enqueue;
 mod media_list;
 mod menu;
+mod misc;
 mod options;
 mod page;
+mod plugin_install;
+mod plugins;
 mod privacy;
+mod privacy_export;
+mod privacy_requests;
 mod profile;
+mod revision;
+mod screen_ajax;
 mod screens;
 mod settings;
 mod site_editor;
+mod site_health;
 mod terms;
+mod text_diff;
+mod theme_install;
+pub(crate) mod theme_switch;
+mod themes;
+mod update;
+mod update_core;
 mod upload;
 mod user_edit;
 mod users;
+mod widgets_screen;
 
 use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_hooks::HookContext;
 use wprs_php::Value;
+
+pub use site_health::async_test as site_health_test;
+pub use theme_switch::check_theme_switched;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 
@@ -49,6 +70,17 @@ pub(crate) fn text(value: &[u8]) -> Value {
 }
 
 pub(crate) fn require_unhooked(ctx: &mut Ctx, hook: &str) -> Result<()> {
+    // default-filters.php's list_cats wptexturize is applied by the screens
+    // that print category names; only other callbacks refuse.
+    if hook == "list_cats"
+        && ctx.hooks().callback_count(hook) == 1
+        && ctx
+            .hooks()
+            .has(hook, Some("wptexturize"), Some(10))
+            .to_bool()
+    {
+        return Ok(());
+    }
     if ctx.hooks().has(hook, None, None).to_bool() {
         return unsupported(&format!("{hook} callbacks"));
     }
@@ -71,8 +103,11 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/options-writing.php" => "options-writing.php",
         "/wp-admin/options-permalink.php" => "options-permalink.php",
         "/wp-admin/options-privacy.php" => "options-privacy.php",
+        "/wp-admin/export-personal-data.php" => "export-personal-data.php",
+        "/wp-admin/erase-personal-data.php" => "erase-personal-data.php",
         "/wp-admin/tools.php" => "tools.php",
         "/wp-admin/media-new.php" => "media-new.php",
+        "/wp-admin/media.php" => "media.php",
         "/wp-admin/upload.php" => "upload.php",
         "/wp-admin/async-upload.php" => "async-upload.php",
         "/wp-admin/site-editor.php" => "site-editor.php",
@@ -83,6 +118,26 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/nav-menus.php" => "nav-menus.php",
         "/wp-admin/widgets.php" => "widgets.php",
         "/wp-admin/users.php" => "users.php",
+        "/wp-admin/themes.php" => "themes.php",
+        "/wp-admin/theme-install.php" => "theme-install.php",
+        "/wp-admin/plugins.php" => "plugins.php",
+        "/wp-admin/plugin-install.php" => "plugin-install.php",
+        "/wp-admin/plugin-editor.php" => "plugin-editor.php",
+        "/wp-admin/export.php" => "export.php",
+        "/wp-admin/import.php" => "import.php",
+        "/wp-admin/press-this.php" => "press-this.php",
+        "/wp-admin/link-manager.php" => "link-manager.php",
+        "/wp-admin/link-add.php" => "link-add.php",
+        "/wp-admin/link.php" => "link.php",
+        "/wp-admin/revision.php" => "revision.php",
+        "/wp-admin/update-core.php" => "update-core.php",
+        "/wp-admin/update.php" => "update.php",
+        "/wp-admin/site-health.php" => "site-health.php",
+        "/wp-admin/about.php" => "about.php",
+        "/wp-admin/credits.php" => "credits.php",
+        "/wp-admin/freedoms.php" => "freedoms.php",
+        "/wp-admin/privacy.php" => "privacy.php",
+        "/wp-admin/contribute.php" => "contribute.php",
         "/wp-admin/user-edit.php" => "user-edit.php",
         "/wp-admin/user-new.php" => "user-new.php",
         _ => return None,
@@ -94,10 +149,57 @@ pub fn ajax_logged_out_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     ajax::serve(ctx, query)
 }
 
+/// wp-admin files that exit at once unless included (no ABSPATH).
+const GUARDED_INCLUDES: [&str; 17] = [
+    "/wp-admin/admin-footer.php",
+    "/wp-admin/admin-functions.php",
+    "/wp-admin/admin-header.php",
+    "/wp-admin/custom-background.php",
+    "/wp-admin/custom-header.php",
+    "/wp-admin/edit-form-advanced.php",
+    "/wp-admin/edit-form-blocks.php",
+    "/wp-admin/edit-form-comment.php",
+    "/wp-admin/edit-link-form.php",
+    "/wp-admin/edit-tag-form.php",
+    "/wp-admin/link-parse-opml.php",
+    "/wp-admin/menu-header.php",
+    "/wp-admin/menu.php",
+    "/wp-admin/options-head.php",
+    "/wp-admin/site-health-info.php",
+    "/wp-admin/widgets-form-blocks.php",
+    "/wp-admin/widgets-form.php",
+];
+
 pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
+    // Include files that start with `if ( ! defined( 'ABSPATH' ) ) exit;`:
+    // requested directly, nothing has defined ABSPATH, so PHP answers an
+    // empty page with its default content type.
+    if GUARDED_INCLUDES.contains(&path) {
+        return Ok(Some(Response {
+            status: 200,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: Vec::new(),
+        }));
+    }
+    // moderation.php loads wp-load.php only: no admin bootstrap.
+    if path == "/wp-admin/moderation.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
+        return misc::moderation(ctx).map(Some);
+    }
+    // upgrade.php: wp-load.php only.
+    if path == "/wp-admin/upgrade.php" && ctx.method == "GET" {
+        return misc::upgrade(ctx, query).map(Some);
+    }
+    // admin-post.php: wp-load.php and admin_init, no auth_redirect().
+    if path == "/wp-admin/admin-post.php" && matches!(ctx.method.as_str(), "GET" | "POST") {
+        return misc::admin_post(ctx, query).map(Some);
+    }
     let Some(pagenow) = pagenow(path) else {
         return Ok(None);
     };
+    // wp-settings.php: an active classic theme's functions.php,
+    // after_setup_theme, init and wp_loaded run before admin.php.
+    wprs_theme::classic::load_theme(ctx).map_err(|e| e.to_string())?;
+    wprs_theme::classic::init(ctx).map_err(|e| e.to_string())?;
     if ctx.method != "GET"
         && !(ctx.method == "POST"
             && matches!(
@@ -111,6 +213,10 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "user-new.php"
                     | "profile.php"
                     | "options-privacy.php"
+                    | "export-personal-data.php"
+                    | "erase-personal-data.php"
+                    | "plugins.php"
+                    | "update-core.php"
             ))
     {
         return Ok(None);
@@ -206,6 +312,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     ctx.current_user = user_id;
     // The media actions (query-attachments, save-attachment); every other
     // action goes to the term actions.
+    if let Some(response) = screen_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
     if let Some(response) = media_ajax::serve(ctx, query)? {
         return Ok(response);
     }

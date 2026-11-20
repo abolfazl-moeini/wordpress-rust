@@ -187,11 +187,14 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
     };
     let proxy = login::admin_url(ctx, "", "admin")?;
     let _ = proxy;
-    let site = lossy(&option_bytes(ctx, "siteurl")?);
-    let oembed = format!("{site}/index.php?rest_route=/oembed/1.0/proxy");
-    if !option_bytes(ctx, "permalink_structure")?.is_empty() {
-        return unsupported("media settings with pretty permalinks");
-    }
+    // rest_url( 'oembed/1.0/proxy' ): /wp-json/ under pretty permalinks.
+    let oembed =
+        wprs_feeds::permalinks::rest_url(ctx, "oembed/1.0/proxy").map_err(|e| e.to_string())?;
+    // The $content_width global a classic theme sets.
+    let content_width = match wprs_feeds::FeedContext::feed_state(ctx).content_width {
+        Some(width) => Value::Int(width),
+        None => Value::Null,
+    };
     let settings = assoc(vec![
         ("tabs", Value::Array(PhpArray::new())),
         ("tabUrl", Value::String(tab_url)),
@@ -215,7 +218,7 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
             "attachmentCounts",
             assoc(vec![("audio", Value::Int(1)), ("video", Value::Int(1))]),
         ),
-        ("oEmbedProxyUrl", text(oembed.as_bytes())),
+        ("oEmbedProxyUrl", Value::String(oembed)),
         (
             "embedExts",
             list(
@@ -227,7 +230,7 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
             ),
         ),
         ("embedMimes", assoc(ext_mimes)),
-        ("contentWidth", Value::Null),
+        ("contentWidth", content_width),
         ("months", list(months)),
         ("mediaTrash", Value::Int(0)),
         ("infiniteScrolling", Value::Int(i64::from(infinite))),
@@ -355,7 +358,8 @@ fn plupload_default_settings(
 }
 
 /// wp_print_media_templates() for a desktop browser.
-pub(crate) fn print_media_templates(ctx: &mut Ctx) -> Result<String> {
+/// `deprecated`: $_GET['error'] is 'deprecated' (the media.php redirect).
+pub(crate) fn print_media_templates(ctx: &mut Ctx, deprecated: bool) -> Result<String> {
     require_unhooked(ctx, "image_size_names_choose")?;
     for hook in [
         "pre-upload-ui",
@@ -376,9 +380,16 @@ pub(crate) fn print_media_templates(ctx: &mut Ctx) -> Result<String> {
     } else {
         "View media file"
     };
-    let html = MEDIA_TEMPLATES
+    let mut html = MEDIA_TEMPLATES
         .replace("{site}", &site)
         .replace("{view_media_text}", view);
+    if deprecated {
+        let anchor = "<div class=\"attachment-media-view {{ data.orientation }}\">\n\t\t\t\t\t\t<h2 class=\"screen-reader-text\">Attachment Preview</h2>";
+        if !html.contains(anchor) {
+            return Err("media templates without the two-column details".into());
+        }
+        html = html.replacen(anchor, "<div class=\"attachment-media-view {{ data.orientation }}\">\n\t\t\t<div id=\"message\" class=\"notice error\"><p>The Edit Media screen is deprecated as of WordPress 6.3. Please use the Media Library instead.</p></div>\t\t\t<h2 class=\"screen-reader-text\">Attachment Preview</h2>", 1);
+    }
     if !super::cross_origin::enabled(ctx) {
         return Ok(html);
     }

@@ -145,13 +145,22 @@ def target_config():
     # cookies and other salted output are comparable byte for byte.
     lines = ['[database]', 'host = "127.0.0.1"', f'port = {instance.MYSQL_PORT}', f'name = "{TARGET_DB}"',
              'user = "wprs_test"', 'password = ' + json.dumps(credentials['wprs_password']),
-             'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1', '[wordpress]']
+             'charset = "utf8mb4"', 'prefix = "wp_"', 'pool_max = 1']
+    # wp_mail never sends from the harness: messages are appended to this
+    # instance's mail log, compared with the reference capture
+    # (harness/php/mu-plugins/wprs-mail-capture.php). [wordpress] stays last:
+    # checks append constants to this file.
+    lines += ['[mail]', 'transport = "log"', 'log_path = ' + json.dumps(str(LOCAL / 'mail-target.jsonl')),
+              '[wordpress]']
     for name in ['AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY',
                  'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT']:
         lines.append(name + ' = ' + json.dumps(credentials['salts'][name]))
     # The reference wp-config defines DISABLE_WP_CRON; without it the target's
     # in-process scheduler would run due fixture events between comparisons.
     lines.append('DISABLE_WP_CRON = true')
+    # ADR 0015: outbound HTTP to other hosts fails as WP_HTTP_BLOCK_EXTERNAL
+    # makes it, matching the reference's offline configuration.
+    lines.append('WP_HTTP_BLOCK_EXTERNAL = true')
     content = '\n'.join(lines) + '\n'
     if not path.exists() or path.read_text() != content:
         native.private_file(path, content)
@@ -405,6 +414,36 @@ def case_path(case):
 from live_clock import align_live_clock
 
 
+def align_cookie_clear_expiry(reference, actual):
+    """Live-clock contract (NORMALISE.md): the two servers are requested one
+    after the other, so a cookie-clearing Set-Cookie (Max-Age=0, Expires =
+    time() - YEAR_IN_SECONDS) can stamp one second apart. Pairwise, when both
+    headers clear the same cookie and both Expires values parse within two
+    seconds, the wprs Expires is replaced with the reference one. Everything
+    else, including every non-clearing cookie, stays exact."""
+    from email.utils import parsedate_to_datetime
+    expected = reference['headers'].get('set-cookie', [])
+    got = actual['headers'].get('set-cookie', [])
+    if not got or len(expected) != len(got):
+        return actual
+    aligned = []
+    for want, have in zip(expected, got):
+        if ('Max-Age=0' in want and 'Max-Age=0' in have and '; expires=' in want and '; expires=' in have
+                and want.split('=', 1)[0] == have.split('=', 1)[0]):
+            want_exp = want.split('; expires=', 1)[1].split(';', 1)[0]
+            have_exp = have.split('; expires=', 1)[1].split(';', 1)[0]
+            try:
+                close = abs((parsedate_to_datetime(want_exp) - parsedate_to_datetime(have_exp)).total_seconds()) <= 2
+            except (TypeError, ValueError):
+                close = False
+            if close:
+                have = have.replace('; expires=' + have_exp, '; expires=' + want_exp, 1)
+        aligned.append(have)
+    if aligned == got:
+        return actual
+    return {**actual, 'headers': {**actual['headers'], 'set-cookie': aligned}}
+
+
 def http_case(case):
     overrides = case.get('option_overrides', {})
     headers = case_headers(case)
@@ -439,7 +478,7 @@ def http_case(case):
                 native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(checkpoint))
                 native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
     actual = align_live_clock(case['path'], reference, actual)
-    diffs = differences(reference, actual)
+    diffs = differences(reference, align_cookie_clear_expiry(reference, actual))
     if state is not None and not state['passed']:
         diffs.append({'field': 'database-state', 'differences': state['differences']})
     return {'id': case['id'], 'kind': 'http', 'passed': not diffs, 'path': case['path'],
@@ -1088,14 +1127,18 @@ def parity():
 # Self-contained state suites: each sets up, transfers and restores its own
 # fixture state, so they need no earlier suite. In report order.
 STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
-                'preview_check', 'editor_check', 'site_editor_check', 'media_upload_check', 'cron_check',
-                'admin_comment_check', 'admin_terms_check', 'admin_users_check', 'admin_settings_check']
+                'login_mail_check', 'register_check', 'preview_check', 'editor_check', 'site_editor_check',
+                'media_upload_check', 'cron_check', 'admin_comment_check', 'admin_terms_check', 'admin_users_check',
+                'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
+                'admin_core_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s3) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
-SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_settings_check'],
-              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check', 'admin_users_check'],
-              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check']]
+SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_settings_check', 'confirm_action_check'],
+              ['admin_screens_check', 'cron_check', 'site_editor_check', 'login_post_check', 'admin_users_check',
+               'login_mail_check', 'privacy_requests_check'],
+              ['comment_post_check', 'admin_terms_check', 'admin_comment_check', 'login_reset_check', 'register_check',
+               'admin_core_check']]
 
 
 def state_suite(module, selected):
@@ -1232,6 +1275,9 @@ def run(command, selected=None):
         from schema_check import cases as schema_cases
         with stage('cases: schema_cases'):
             report['cases'].extend(schema_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        from install_check import cases as install_cases
+        with stage('cases: install_cases'):
+            report['cases'].extend(install_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         with stage('cases: option_live_cases'):
             report['cases'].extend(option_live_cases(selected))
         with stage('cases: transient_live_cases'):

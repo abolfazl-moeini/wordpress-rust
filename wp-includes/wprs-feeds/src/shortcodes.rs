@@ -1,6 +1,6 @@
 //! wp-includes/shortcodes.php and the supported media.php callbacks.
 //! Registered callbacks without a faithful port fail explicitly.
-use super::{bytes, esc_attr, field, text};
+use super::{bytes, esc_attr, esc_url, field, text};
 use crate::{FeedContext, FeedError, unsupported};
 use std::collections::HashMap;
 use wprs_hooks::apply_filters;
@@ -9,6 +9,12 @@ use wprs_php::{Key, PhpArray, Value, pcre};
 #[derive(Debug, Default)]
 pub struct State {
     pub prefixed_ids: HashMap<Vec<u8>, i64>,
+    /// gallery_shortcode()'s `static $instance`.
+    pub gallery_instance: i64,
+    /// wp_audio_shortcode()'s `static $instance`.
+    pub audio_instance: i64,
+    /// wp_video_shortcode()'s `static $instance`.
+    pub video_instance: i64,
 }
 fn key(s: &str) -> Key {
     Key::from_bytes(s.as_bytes().to_vec())
@@ -202,12 +208,23 @@ fn matches<C: FeedContext>(
             b"caption" | b"wp_caption" => {
                 img_caption_shortcode(ctx, atts, content.unwrap_or(b""), state)?
             }
-            b"gallery" => {
-                return unsupported(
-                    "gallery shortcode: attachment-image/link helpers are theme-owned",
-                );
-            }
-            b"audio" => audio_shortcode(ctx, &atts, content)?,
+            b"gallery" => match gallery(ctx, &atts, state) {
+                Some(rendered) => rendered?,
+                None => {
+                    return unsupported(
+                        "gallery shortcode: attachment-image/link helpers are theme-owned",
+                    );
+                }
+            },
+            b"playlist" => match ctx.playlist_shortcode(&atts) {
+                Some(rendered) => rendered?,
+                None => return unsupported("[playlist] shortcode callback"),
+            },
+            // WP_Embed registers [embed] as __return_false outside
+            // run_shortcode(): the tag renders nothing.
+            b"embed" => Vec::new(),
+            b"audio" => audio_shortcode(ctx, &atts, content, state)?,
+            b"video" => video_shortcode(ctx, &atts, content, state)?,
             _ => {
                 return unsupported(format!(
                     "[{}] shortcode callback",
@@ -267,6 +284,26 @@ pub fn do_shortcodes_in_html_tags<C: FeedContext>(
 pub fn unescape_invalid_shortcodes(input: &[u8]) -> Vec<u8> {
     super::replace(&super::replace(input, b"&#91;", b"["), b"&#93;", b"]")
 }
+/// gallery_shortcode() through the host, with its `static $instance`
+/// kept in the request's shortcode state.
+fn gallery<C: FeedContext>(
+    ctx: &mut C,
+    atts: &PhpArray,
+    state: &mut Option<&mut State>,
+) -> Option<Result<Vec<u8>, FeedError>> {
+    let instance = match state {
+        Some(state) => {
+            state.gallery_instance += 1;
+            state.gallery_instance
+        }
+        None => {
+            ctx.feed_state().shortcodes.gallery_instance += 1;
+            ctx.feed_state().shortcodes.gallery_instance
+        }
+    };
+    ctx.gallery_shortcode(atts, instance)
+}
+
 pub fn do_shortcode<C: FeedContext>(
     ctx: &mut C,
     input: &[u8],
@@ -428,8 +465,10 @@ fn img_caption_shortcode<C: FeedContext>(
     {
         return unsupported("current_theme_supports-html5 callbacks");
     }
-    if !ctx.is_block_theme() {
-        return unsupported("classic theme caption HTML5 support");
+    match ctx.theme_supports_html5("caption") {
+        Some(true) => {}
+        Some(false) => return unsupported("captions without HTML5 caption support"),
+        None => return unsupported("the theme's HTML5 caption support"),
     }
     let classes = trim(
         &[
@@ -469,36 +508,447 @@ fn img_caption_shortcode<C: FeedContext>(
     ]
     .concat())
 }
-fn audio_shortcode<C: FeedContext>(
+/// wp_video_shortcode( $attr, $content ) for sources of a video type
+/// outside wp-admin. YouTube and Vimeo sources and the post's attached
+/// video refuse.
+fn video_shortcode<C: FeedContext>(
     ctx: &mut C,
-    atts: &PhpArray,
-    _content: Option<&[u8]>,
+    attr: &PhpArray,
+    content: Option<&[u8]>,
+    state: &mut Option<&mut State>,
 ) -> Result<Vec<u8>, FeedError> {
-    // The fixture's positional URL is ignored by shortcode_atts(), so PHP
-    // searches attached audio instead. No attached media means null output.
-    if atts
-        .iter()
-        .any(|(k, v)| matches!(k, Key::String(_)) && v.to_bool())
-    {
-        return unsupported("audio shortcode named attributes/mediaelement rendering");
+    let post_id = current_post_id(ctx);
+    let instance = match state {
+        Some(state) => {
+            state.video_instance += 1;
+            state.video_instance
+        }
+        None => {
+            ctx.feed_state().shortcodes.video_instance += 1;
+            ctx.feed_state().shortcodes.video_instance
+        }
+    };
+    refuse_hooks(
+        ctx,
+        &[
+            "wp_video_shortcode_override",
+            "wp_video_extensions",
+            "mime_types",
+            "wp_video_shortcode_library",
+            "wp_video_shortcode_class",
+            "wp_mediaelement_fallback",
+            "wp_video_shortcode",
+        ],
+    )?;
+    let types = ["mp4", "m4v", "webm", "ogv", "flv"];
+    let mut defaults = PhpArray::new();
+    for (name, value) in [
+        ("src", text(b"")),
+        ("poster", text(b"")),
+        ("loop", text(b"")),
+        ("autoplay", text(b"")),
+        ("muted", text(b"false")),
+        ("preload", text(b"metadata")),
+        ("width", Value::Int(640)),
+        ("height", Value::Int(360)),
+        ("class", text(b"wp-video-shortcode")),
+    ] {
+        defaults.insert(key(name), value);
     }
-    for hook in ["wp_audio_shortcode_override", "shortcode_atts_audio"] {
+    for ext in types {
+        defaults.insert(key(ext), text(b""));
+    }
+    let mut atts = shortcode_atts(ctx, defaults, attr, "video")?;
+    if ctx.is_admin() {
+        // Shrink the video so it isn't huge in the admin.
+        let numeric = |v: Option<&Value>| match v {
+            Some(Value::Int(n)) => Some(*n as f64),
+            Some(Value::String(s)) => std::str::from_utf8(s)
+                .ok()
+                .and_then(|t| t.trim().parse::<f64>().ok()),
+            _ => None,
+        };
+        let (Some(width), Some(height)) = (
+            numeric(atts.get(&key("width"))),
+            numeric(atts.get(&key("height"))),
+        ) else {
+            return unsupported("non-numeric video sizes in wp-admin");
+        };
+        if width > 640.0 {
+            let shrunk = (height * 640.0 / width).round();
+            atts.insert(key("height"), Value::Float(shrunk));
+            atts.insert(key("width"), Value::Int(640));
+        }
+    }
+    // global $content_width: no bundled block theme sets it.
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
+    let mut sources: Vec<&str> = types.to_vec();
+    let src = get("src");
+    let primary = if src.to_bool() {
+        let src = bytes(&src);
+        let lower = src.to_ascii_lowercase();
+        if lower.starts_with(b"http://") || lower.starts_with(b"https://") {
+            let rest = &lower[lower.iter().position(|b| *b == b':').unwrap_or(0) + 3..];
+            if rest.starts_with(b"www.youtube.com/watch")
+                || rest.starts_with(b"youtube.com/watch")
+                || rest.starts_with(b"youtu.be/")
+                || rest.windows(9).any(|w| w == b"vimeo.com")
+            {
+                return unsupported("video shortcode YouTube and Vimeo sources");
+            }
+        }
+        if !media_type_matches(&src, &types) {
+            return embedded_link(ctx, b"wp-embedded-video", &src);
+        }
+        true
+    } else {
+        typed_source(&get, &types)
+    };
+    if src.to_bool() {
+        sources.insert(0, "src");
+    } else if !primary {
+        let Some(url) = attached_media(ctx, post_id, "video")? else {
+            return Ok(Vec::new());
+        };
+        atts.insert(key("src"), Value::String(url));
+        sources.insert(0, "src");
+    }
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
+    ctx.enqueue_mediaelement(true)?;
+    let mut attrs: Vec<Vec<u8>> = Vec::new();
+    let class = bytes(&get("class"));
+    if !php_empty(&class) {
+        attrs.push(attribute(ctx, "class", &class)?);
+    }
+    let id = format!("video-{post_id}-{instance}");
+    attrs.push(attribute(ctx, "id", id.as_bytes())?);
+    let width = get("width").to_int().abs();
+    let height = get("height").to_int().abs();
+    for (name, value) in [("width", width), ("height", height)] {
+        if value != 0 {
+            attrs.push(attribute(ctx, name, value.to_string().as_bytes())?);
+        }
+    }
+    let poster = esc_url(ctx, &bytes(&get("poster")))?;
+    if !php_empty(&poster) {
+        attrs.push(attribute(ctx, "poster", &poster)?);
+    }
+    boolean_attributes(ctx, &get, &mut attrs)?;
+    let mut html = [
+        b"<video ".as_slice(),
+        &attrs.join(&b' '),
+        b" controls=\"controls\">",
+    ]
+    .concat();
+    let fileurl = source_tags(ctx, &get, &sources, instance, &mut html)?;
+    if let Some(content) = content.filter(|c| !php_empty(c)) {
+        let content = if content.contains(&b'\n') {
+            super::replace(
+                &super::replace(&super::replace(content, b"\r\n", b""), b"\n", b""),
+                b"\t",
+                b"",
+            )
+        } else {
+            content.to_vec()
+        };
+        html.extend(php_trim(&content));
+    }
+    html.extend(fallback_link(ctx, &fileurl)?);
+    html.extend(b"</video>");
+    let width_rule = if get("width").to_bool() {
+        format!("width: {}px;", get("width").to_int())
+    } else {
+        String::new()
+    };
+    Ok([
+        format!("<div style=\"{width_rule}\" class=\"wp-video\">").as_bytes(),
+        &html,
+        b"</div>",
+    ]
+    .concat())
+}
+
+fn current_post_id<C: FeedContext>(ctx: &mut C) -> i64 {
+    ctx.feed_state()
+        .post
+        .as_ref()
+        .map_or(0, |p| Value::String(field(p, "ID")).to_int())
+}
+
+fn refuse_hooks<C: FeedContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), FeedError> {
+    for hook in hooks {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return unsupported(format!("{hook} callbacks"));
         }
     }
-    let id = ctx
-        .feed_state()
-        .post
-        .as_ref()
-        .map_or(0, |p| Value::String(field(p, "ID")).to_int());
-    let prefix = ctx.table_prefix();
-    let rows=ctx.query_rows(&format!("SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE 'audio/%' LIMIT 1"))?;
-    if rows.is_empty() {
-        Ok(Vec::new())
-    } else {
-        unsupported("audio shortcode attached-media/mediaelement rendering")
+    Ok(())
+}
+
+/// PHP empty() of a string.
+fn php_empty(value: &[u8]) -> bool {
+    value.is_empty() || value == b"0"
+}
+
+fn php_trim(value: &[u8]) -> &[u8] {
+    let ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = value.iter().position(|b| !ws(b)).unwrap_or(value.len());
+    let end = value.iter().rposition(|b| !ws(b)).map_or(start, |e| e + 1);
+    &value[start..end]
+}
+
+/// wp_check_filetype( $url, wp_get_mime_types() ).
+fn filetype(value: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+    wprs_media::mime::check_filetype(value, wprs_media::mime::MIME_TYPES)
+}
+
+/// in_array( strtolower( $type['ext'] ), $default_types, true ).
+fn media_type_matches(src: &[u8], types: &[&str]) -> bool {
+    filetype(src).is_some_and(|(e, _)| {
+        let e = e.to_ascii_lowercase();
+        types.iter().any(|t| t.as_bytes() == e)
+    })
+}
+
+/// A per-type attribute whose file has that type makes it primary.
+fn typed_source(get: &dyn Fn(&str) -> Value, types: &[&str]) -> bool {
+    let mut primary = false;
+    for ext in types {
+        let value = get(ext);
+        if value.to_bool()
+            && filetype(&bytes(&value))
+                .is_some_and(|(e, _)| e.to_ascii_lowercase() == ext.as_bytes())
+        {
+            primary = true;
+        }
     }
+    primary
+}
+
+/// The `<a class="wp-embedded-…">` link for a source of another type.
+fn embedded_link<C: FeedContext>(
+    ctx: &mut C,
+    class: &[u8],
+    src: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let href = esc_url(ctx, src)?;
+    let label = match wprs_formatting::escaping::esc_html(ctx, src) {
+        Ok(v) => bytes(&v),
+        Err(e) => return unsupported(e.to_string()),
+    };
+    Ok([
+        b"<a class=\"".as_slice(),
+        class,
+        b"\" href=\"",
+        &href,
+        b"\">",
+        &label,
+        b"</a>",
+    ]
+    .concat())
+}
+
+/// get_attached_media( $type, $post_id ) and wp_get_attachment_url() of
+/// the first: None is null output. Several candidates (ordered only by
+/// menu_order) refuse.
+fn attached_media<C: FeedContext>(
+    ctx: &mut C,
+    post_id: i64,
+    kind: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    if post_id == 0 {
+        return Ok(None);
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!("SELECT ID FROM {prefix}posts WHERE post_parent = {post_id} AND post_type = 'attachment' AND post_status NOT IN ('trash', 'auto-draft') AND post_mime_type LIKE '{kind}/%' ORDER BY menu_order ASC"))?;
+    match rows.as_slice() {
+        [] => Ok(None),
+        [row] => {
+            let id = Value::String(field(row, "ID")).to_int();
+            Ok(ctx.attachment_url(id)?.filter(|url| !php_empty(url)))
+        }
+        _ => unsupported(format!("{kind} shortcode with several attached files")),
+    }
+}
+
+/// `name="esc_attr( value )"`.
+fn attribute<C: FeedContext>(ctx: &mut C, name: &str, value: &[u8]) -> Result<Vec<u8>, FeedError> {
+    Ok([name.as_bytes(), b"=\"", &esc_attr(ctx, value)?, b"\""].concat())
+}
+
+/// loop, autoplay and muted (wp_validate_boolean) and an allowed preload.
+fn boolean_attributes<C: FeedContext>(
+    ctx: &mut C,
+    get: &dyn Fn(&str) -> Value,
+    attrs: &mut Vec<Vec<u8>>,
+) -> Result<(), FeedError> {
+    let validate = |value: &Value| match value {
+        Value::String(s) if s.eq_ignore_ascii_case(b"false") => false,
+        other => other.to_bool(),
+    };
+    for name in ["loop", "autoplay", "muted"] {
+        if validate(&get(name)) {
+            attrs.push(name.as_bytes().to_vec());
+        }
+    }
+    let preload = get("preload");
+    if preload.to_bool() {
+        let preload = bytes(&preload);
+        if matches!(preload.as_slice(), b"none" | b"metadata" | b"auto") {
+            attrs.push(attribute(ctx, "preload", &preload)?);
+        }
+    }
+    Ok(())
+}
+
+/// The `<source>` tags; returns the first source as the fallback URL.
+fn source_tags<C: FeedContext>(
+    ctx: &mut C,
+    get: &dyn Fn(&str) -> Value,
+    sources: &[&str],
+    instance: i64,
+    html: &mut Vec<u8>,
+) -> Result<Vec<u8>, FeedError> {
+    let mut fileurl = Vec::new();
+    for fallback in sources {
+        let value = get(fallback);
+        if !value.to_bool() {
+            continue;
+        }
+        let value = bytes(&value);
+        if php_empty(&fileurl) {
+            fileurl = value.clone();
+        }
+        let mime = filetype(&value).map_or("", |(_, t)| t);
+        let url = match wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"_".to_vec(), Value::Int(instance))],
+            &value,
+        ) {
+            Ok(url) => url,
+            Err(e) => return unsupported(e.to_string()),
+        };
+        let url = esc_url(ctx, &url)?;
+        html.extend(b"<source type=\"");
+        html.extend(mime.as_bytes());
+        html.extend(b"\" src=\"");
+        html.extend(&url);
+        html.extend(b"\" />");
+    }
+    Ok(fileurl)
+}
+
+/// wp_mediaelement_fallback( $url ).
+fn fallback_link<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let url = esc_url(ctx, url)?;
+    Ok([b"<a href=\"".as_slice(), &url, b"\">", &url, b"</a>"].concat())
+}
+
+/// wp_video_shortcode( $attr ) outside do_shortcode (prepend_attachment).
+pub fn wp_video_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    attr: &PhpArray,
+) -> Result<Vec<u8>, FeedError> {
+    video_shortcode(ctx, attr, None, &mut None)
+}
+
+/// wp_audio_shortcode( $attr ) outside do_shortcode (prepend_attachment).
+pub fn wp_audio_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    attr: &PhpArray,
+) -> Result<Vec<u8>, FeedError> {
+    audio_shortcode(ctx, attr, None, &mut None)
+}
+
+/// wp_audio_shortcode( $attr, $content ). A source of an audio type, or the
+/// post's one attached audio file, renders the mediaelement markup and
+/// enqueues its assets through the host.
+fn audio_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    attr: &PhpArray,
+    _content: Option<&[u8]>,
+    state: &mut Option<&mut State>,
+) -> Result<Vec<u8>, FeedError> {
+    let post_id = current_post_id(ctx);
+    let instance = match state {
+        Some(state) => {
+            state.audio_instance += 1;
+            state.audio_instance
+        }
+        None => {
+            ctx.feed_state().shortcodes.audio_instance += 1;
+            ctx.feed_state().shortcodes.audio_instance
+        }
+    };
+    refuse_hooks(
+        ctx,
+        &[
+            "wp_audio_shortcode_override",
+            "wp_audio_extensions",
+            "mime_types",
+            "wp_audio_shortcode_library",
+            "wp_audio_shortcode_class",
+            "wp_mediaelement_fallback",
+            "wp_audio_shortcode",
+        ],
+    )?;
+    let types = ["mp3", "ogg", "flac", "m4a", "wav"];
+    let mut defaults = PhpArray::new();
+    for (name, value) in [
+        ("src", ""),
+        ("loop", ""),
+        ("autoplay", ""),
+        ("muted", "false"),
+        ("preload", "none"),
+        ("class", "wp-audio-shortcode"),
+        ("style", "width: 100%;"),
+    ] {
+        defaults.insert(key(name), text(value.as_bytes()));
+    }
+    for ext in types {
+        defaults.insert(key(ext), text(b""));
+    }
+    let atts = shortcode_atts(ctx, defaults, attr, "audio")?;
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
+    let mut sources: Vec<&str> = types.to_vec();
+    let src = get("src");
+    let primary = if src.to_bool() {
+        let src = bytes(&src);
+        if !media_type_matches(&src, &types) {
+            return embedded_link(ctx, b"wp-embedded-audio", &src);
+        }
+        true
+    } else {
+        typed_source(&get, &types)
+    };
+    let mut atts = atts;
+    if src.to_bool() {
+        sources.insert(0, "src");
+    } else if !primary {
+        let Some(url) = attached_media(ctx, post_id, "audio")? else {
+            return Ok(Vec::new());
+        };
+        atts.insert(key("src"), Value::String(url));
+        sources.insert(0, "src");
+    }
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
+    // 'mediaelement' === $library && did_action( 'init' ).
+    ctx.enqueue_mediaelement(false)?;
+    let mut attrs: Vec<Vec<u8>> = Vec::new();
+    attrs.push(attribute(ctx, "class", &bytes(&get("class")))?);
+    let id = format!("audio-{post_id}-{instance}");
+    attrs.push(attribute(ctx, "id", id.as_bytes())?);
+    boolean_attributes(ctx, &get, &mut attrs)?;
+    attrs.push(attribute(ctx, "style", &bytes(&get("style")))?);
+    let mut html = [
+        b"<audio ".as_slice(),
+        &attrs.join(&b' '),
+        b" controls=\"controls\">",
+    ]
+    .concat();
+    let fileurl = source_tags(ctx, &get, &sources, instance, &mut html)?;
+    html.extend(fallback_link(ctx, &fileurl)?);
+    html.extend(b"</audio>");
+    Ok(html)
 }
 
 fn unique_id(state: &mut Option<&mut State>, prefix: &[u8]) -> Result<Vec<u8>, FeedError> {

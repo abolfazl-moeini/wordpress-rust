@@ -338,7 +338,8 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
     let slug = match q.string("slug") {
         Some(slug) => String::from_utf8(slug.to_vec())
             .map_err(|_| RestError::Unsupported("non-UTF-8 template slug".into()))?,
-        None => return unsupported("template lookups without a slug"),
+        // has_valid_params rejected a missing slug.
+        None => return unsupported("template lookups without a string slug"),
     };
     // get_template_hierarchy( $request['slug'], $request['is_custom'], $request['template_prefix'] ).
     let is_custom = q.bool("is_custom").unwrap_or(false);
@@ -571,10 +572,21 @@ fn author_text<C: RestContext>(
 ) -> Result<Vec<u8>, RestError> {
     match original_source(template) {
         "theme" => {
-            let theme = crate::global_styles::active_theme(ctx)?;
-            if theme.stylesheet != template.theme {
-                return unsupported("author text of another theme's templates");
-            }
+            // wp_get_theme( $template->theme )->get( 'Name' ): the active
+            // theme or another bundled one (their headers are compiled in).
+            let active = crate::global_styles::active_theme(ctx)?;
+            let theme = if active.stylesheet == template.theme {
+                active
+            } else {
+                match wprs_theme::bundled::by_stylesheet(&template.theme) {
+                    Some(theme) => theme,
+                    None => {
+                        return unsupported(
+                            "author text of a template of a theme wprs does not bundle",
+                        );
+                    }
+                }
+            };
             let name = wprs_theme::theme_info::file_header(theme, "Name");
             Ok(if name.is_empty() {
                 template.theme.clone().into_bytes()
@@ -809,11 +821,28 @@ fn prepare_for_database<C: RestContext>(
     ty: &TemplateType,
     template: Option<&wprs_theme::block_templates::BlockTemplate>,
     args: &PhpArray,
-) -> Result<Changes, RestError> {
-    for name in ["is_wp_suggestion", "author", "status", "type", "plugin"] {
-        if arg(args, name).is_some_and(Value::to_bool) {
-            return unsupported(format!("template writes with the {name} argument"));
-        }
+) -> Result<Result<Changes, RestErrorResponse>, RestError> {
+    // The schema validates `status` (one of the non-internal statuses) and
+    // `type` (a string); prepare_item_for_database ignores both, and the
+    // read-only `plugin` is not an argument.
+    match arg(args, "status") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(status))
+            if [
+                b"publish".as_slice(),
+                b"future",
+                b"draft",
+                b"pending",
+                b"private",
+            ]
+            .contains(&status.as_slice()) => {}
+        Some(_) => return unsupported("template status arguments the schema rejects"),
+    }
+    if !matches!(
+        arg(args, "type"),
+        None | Some(Value::Null | Value::String(_))
+    ) {
+        return unsupported("non-string template type arguments");
     }
     let mut changes = Changes {
         prepared: Vec::new(),
@@ -893,6 +922,22 @@ fn prepare_for_database<C: RestContext>(
             }
         }
     }
+    if ty.name == "wp_template"
+        && let Some(suggestion) =
+            arg(args, "is_wp_suggestion").filter(|v| !matches!(v, Value::Null))
+    {
+        // meta_input = wp_parse_args( array( 'is_wp_suggestion' => ... ),
+        // $changes->meta_input = array() ): the origin meta is dropped.
+        // The argument is not in the schema, so it arrives unsanitized.
+        let stored = match suggestion {
+            Value::Bool(true) => b"1".to_vec(),
+            Value::Bool(false) => Vec::new(),
+            Value::Int(i) => i.to_string().into_bytes(),
+            Value::String(s) => s.clone(),
+            _ => return unsupported("is_wp_suggestion values outside scalars"),
+        };
+        changes.meta = vec![("is_wp_suggestion", stored)];
+    }
     if ty.name == "wp_template_part" {
         let area = match arg(args, "area") {
             Some(Value::String(area)) => Some(wprs_theme::block_templates::filter_area(
@@ -915,10 +960,42 @@ fn prepare_for_database<C: RestContext>(
             changes.terms.push(("wp_template_part_area", area));
         }
     }
+    // `author`: the schema's integer, sanitized by rest_parse_request_arg.
+    let author = match arg(args, "author") {
+        None | Some(Value::Null) => 0,
+        Some(Value::Int(author)) => *author,
+        Some(Value::String(s))
+            if !s.is_empty() && s.len() < 10 && s.iter().all(u8::is_ascii_digit) =>
+        {
+            Value::String(s.clone()).to_int()
+        }
+        Some(_) => return unsupported("template author arguments outside integers"),
+    };
+    if author != 0 {
+        if author != wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64 {
+            let prefix = ctx.table_prefix();
+            if author < 0
+                || ctx
+                    .query_column(&format!(
+                        "SELECT ID FROM {prefix}users WHERE ID = {author} LIMIT 1"
+                    ))?
+                    .is_empty()
+            {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_invalid_author",
+                    message: "Invalid author ID.",
+                    status: 400,
+                }));
+            }
+        }
+        changes
+            .prepared
+            .push(("post_author", author.to_string().into_bytes()));
+    }
     // rest_pre_insert_{$post_type}: inject_ignored_hooked_blocks_metadata_attributes
     // returns the changes unchanged when no blocks are hooked.
     require_unhooked(ctx, &format!("rest_pre_insert_{}", ty.name))?;
-    Ok(changes)
+    Ok(Ok(changes))
 }
 
 /// The template's post, inserted or updated, with its terms and meta.
@@ -1047,7 +1124,10 @@ pub(crate) fn update_item<C: RestContext + 'static>(
         };
         return prepare_template(ctx, ty, template, "edit").map(Ok);
     }
-    let changes = prepare_for_database(ctx, ty, Some(&template), args)?;
+    let changes = match prepare_for_database(ctx, ty, Some(&template), args)? {
+        Ok(changes) => changes,
+        Err(error) => return Ok(Err(error)),
+    };
     let result = if template.source == "custom" {
         let Some(before) = before else {
             return unsupported("custom templates without a post");
@@ -1079,18 +1159,21 @@ pub(crate) fn create_item<C: RestContext + 'static>(
     if arg(args, "id").is_some() {
         return unsupported("template creation with an id argument");
     }
+    // $prepared_post->post_name = $request['slug']; wp_insert_post then
+    // sanitize_title()s it.
     let slug = match arg(args, "slug") {
-        Some(Value::String(slug))
-            if !slug.is_empty()
-                && slug.iter().all(|c| {
-                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_')
-                }) =>
-        {
-            slug.clone()
+        Some(Value::String(slug)) if !slug.is_empty() && slug.is_ascii() => {
+            crate::post_writes::title_slug(ctx, slug, b"")?
         }
-        _ => return unsupported("template creation without a plain slug"),
+        _ => return unsupported("template creation without an ASCII slug"),
     };
-    let mut changes = prepare_for_database(ctx, ty, None, args)?;
+    if slug.is_empty() {
+        return unsupported("template slugs sanitize_title() empties");
+    }
+    let mut changes = match prepare_for_database(ctx, ty, None, args)? {
+        Ok(changes) => changes,
+        Err(error) => return Ok(Err(error)),
+    };
     changes.prepared.push(("post_name", slug));
     let post_id = match save(ctx, ty, None, &changes)? {
         Ok(id) => id,
@@ -1166,10 +1249,43 @@ pub(crate) fn delete_item<C: RestContext + 'static>(
         Some(Value::String(s)) if s == b"false" || s == b"0" => false,
         Some(_) => return unsupported("template force arguments outside booleans"),
     };
-    if !force {
-        return unsupported("trashing templates");
-    }
     let wp_id = template.wp_id.unwrap_or(0);
+    if !force {
+        // Otherwise, only trash if we haven't already.
+        if template.status == "trash" {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_template_already_trashed",
+                message: "The template has already been deleted.",
+                status: 410,
+            }));
+        }
+        // wp_trash_post( $id ), then $template->status = 'trash' and the
+        // template (as loaded before trashing) is prepared with its links.
+        let post_type = if ty.name == WP_TEMPLATE.name {
+            &crate::posts::WP_TEMPLATE
+        } else {
+            &crate::posts::WP_TEMPLATE_PART
+        };
+        let mut post = crate::posts::get_post(ctx, wp_id)?.ok_or(RestError::Database)?;
+        let status = crate::post_writes::field(&post, "post_status");
+        if status != b"publish" {
+            return unsupported("trashing template posts outside publish");
+        }
+        crate::post_deletes::delete_checks(ctx, post_type, wp_id, &status)?;
+        let p = ctx.table_prefix();
+        if !ctx
+            .query_column(&format!(
+                "SELECT comment_ID FROM {p}comments WHERE comment_post_ID = {wp_id} LIMIT 1"
+            ))?
+            .is_empty()
+        {
+            return unsupported("trashing templates with comments");
+        }
+        crate::post_deletes::trash(ctx, post_type, wp_id, &mut post, status)?;
+        let mut template = template;
+        template.status = "trash".into();
+        return prepare_template(ctx, ty, template, "edit").map(Ok);
+    }
     // $previous->get_data(): the data without links.
     let previous = prepare_template(ctx, ty, template, "edit")?.data;
     delete_template_post(ctx, ty, wp_id)?;
@@ -1372,4 +1488,101 @@ pub(crate) fn revision_delete_permission<C: RestContext>(
         }));
     }
     Ok(Ok(()))
+}
+
+fn param_error_response(
+    code: &str,
+    message: String,
+    params: Value,
+    details: Option<Value>,
+) -> RestResponse {
+    let mut data = vec![("status", Value::Int(400)), ("params", params)];
+    if let Some(details) = details {
+        data.push(("details", details));
+    }
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(code.as_bytes())),
+        ("message", text(message.as_bytes())),
+        ("data", assoc(data)),
+    ]));
+    response.status = 400;
+    response
+}
+
+/// has_valid_params for the template routes: the required `slug` of the
+/// lookup and of template creation, and the creation schema's minLength
+/// and (unanchored) pattern `[a-zA-Z0-9_\%-]+`. They run before the
+/// permission callbacks.
+pub(crate) fn validate_params(
+    route: &str,
+    method: &str,
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    let create = method == "POST" && matches!(route, "/wp/v2/templates" | "/wp/v2/template-parts");
+    let lookup = method == "GET" && route == "/wp/v2/templates/lookup";
+    if !create && !lookup {
+        return Ok(None);
+    }
+    let slug = match arg(args, "slug") {
+        None | Some(Value::Null) => {
+            return Ok(Some(param_error_response(
+                "rest_missing_callback_param",
+                "Missing parameter(s): slug".into(),
+                crate::list(vec![text(b"slug")]),
+                None,
+            )));
+        }
+        Some(Value::String(slug)) => slug.clone(),
+        Some(_) => return unsupported("template slugs outside strings"),
+    };
+    if lookup {
+        return Ok(None);
+    }
+    for name in [
+        "title",
+        "content",
+        "description",
+        "status",
+        "theme",
+        "area",
+        "author",
+    ] {
+        if matches!(
+            arg(args, name),
+            Some(Value::Array(_) | Value::Bool(_) | Value::Float(_))
+        ) && !matches!(name, "title" | "content")
+        {
+            return unsupported("template creation arguments the schema may reject");
+        }
+    }
+    let message = if slug.is_empty() {
+        Some(("rest_too_short", "slug must be at least 1 character long."))
+    } else if !slug
+        .iter()
+        .any(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'%' | b'-'))
+    {
+        Some((
+            "rest_invalid_pattern",
+            "slug does not match pattern [a-zA-Z0-9_\\%-]+.",
+        ))
+    } else {
+        None
+    };
+    let Some((code, message)) = message else {
+        return Ok(None);
+    };
+    let details = assoc(vec![(
+        "slug",
+        assoc(vec![
+            ("code", text(code.as_bytes())),
+            ("message", text(message.as_bytes())),
+            ("data", Value::Null),
+        ]),
+    )]);
+    Ok(Some(param_error_response(
+        "rest_invalid_param",
+        "Invalid parameter(s): slug".into(),
+        assoc(vec![("slug", text(message.as_bytes()))]),
+        Some(details),
+    )))
 }

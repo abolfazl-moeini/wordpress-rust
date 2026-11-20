@@ -250,6 +250,8 @@ pub fn render<C: ThemeContext>(
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
         Some(b"core/gallery") => crate::gallery::render(ctx, block, inner)?,
+        Some(b"core/accordion") => crate::accordion::render(ctx, block, inner)?,
+        Some(b"core/accordion-item") => crate::accordion::item(ctx, block, inner)?,
         Some(b"core/video") => crate::video::render(ctx, block, inner)?,
         Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
         Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
@@ -293,7 +295,13 @@ pub fn render<C: ThemeContext>(
         Some(b"core/comments-pagination-numbers") => crate::comments::numbers(ctx, block)?,
         Some(b"core/post-comments-form") => crate::comments::form(ctx, block)?,
         Some(b"core/site-logo") => {
-            let stylesheet = crate::bundled::active(ctx)?.stylesheet;
+            // get_theme_mod() reads the mods of get_stylesheet(), bundled
+            // or classic.
+            let stylesheet = match wprs_options::get(ctx, "stylesheet", None)? {
+                Value::String(stylesheet) => stylesheet,
+                _ => return unsupported("non-string stylesheet option"),
+            };
+            let stylesheet = String::from_utf8_lossy(&stylesheet).into_owned();
             let mods = wprs_options::get(ctx, &format!("theme_mods_{stylesheet}"), None)?;
             let logo = if let Value::Array(mods) = mods {
                 registry::array_get(&mods, &["custom_logo"])
@@ -460,11 +468,13 @@ pub fn render<C: ThemeContext>(
                 .inner_blocks
                 .iter()
                 .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
-            if string(block, "submenuVisibility").is_some_and(|s| s != b"hover")
-                || boolean(block, "openSubmenusOnClick", false)
-            {
-                return unsupported("non-hover navigation submenu visibility");
-            }
+            let visibility = crate::navigation_items::submenu_visibility(
+                attribute(block, &["openSubmenusOnClick"]),
+                Some(
+                    attribute(block, &["submenuVisibility"])
+                        .unwrap_or(&Value::String(b"hover".to_vec())),
+                ),
+            );
             for child in &block.inner_blocks {
                 if !matches!(
                     child.name.as_deref(),
@@ -473,7 +483,9 @@ pub fn render<C: ThemeContext>(
                     return unsupported("non-list navigation children");
                 }
             }
-            let interactive = has_submenus && boolean(block, "showSubmenuIcon", true);
+            // is_interactive(): submenus that open on click or show an icon.
+            let interactive =
+                has_submenus && (visibility == b"click" || boolean(block, "showSubmenuIcon", true));
             // The PHP callback renders the child blocks, not the saved
             // whitespace between them. Retain the context the child objects
             // receive from the navigation's providesContext metadata.
@@ -515,8 +527,8 @@ pub fn render<C: ThemeContext>(
                 );
             }
             if interactive {
-                html = crate::navigation::add_directives_to_submenu(html);
-                ctx.theme_state().navigation_module = true;
+                html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
+                crate::enqueue_view_module(ctx, "@wordpress/block-library/navigation/view");
             }
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;
@@ -693,15 +705,36 @@ pub fn render<C: ThemeContext>(
                     return unsupported("empty image figcaption removal");
                 }
             }
-            // block_core_image_get_lightbox_settings: core enables no lightbox.
-            if attribute(block, &["lightbox"]).is_some() {
-                return unsupported("image lightbox attributes");
-            }
-            let data = crate::global_styles::data(ctx)?;
-            if !data["settings"]["lightbox"].is_null()
-                || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"].is_null()
-            {
-                return unsupported("theme image lightbox settings");
+            // block_core_image_get_lightbox_settings: the block's `lightbox`
+            // attribute, else the theme's settings. The lightbox renders
+            // only when enabled === true and the image is not linked.
+            let linked = match attribute(block, &["linkDestination"]) {
+                None | Some(Value::Null) => false,
+                Some(Value::String(d)) => d != b"none",
+                Some(_) => true,
+            };
+            match attribute(block, &["lightbox"]) {
+                Some(Value::Array(settings)) => {
+                    let enabled = settings.get(&wprs_php::Key::from_bytes(b"enabled".to_vec()));
+                    // add_filter / remove_filter( 'render_block_core/image',
+                    // 'block_core_image_render_lightbox', 15 ).
+                    let lightbox = matches!(enabled, Some(Value::Bool(true))) && !linked;
+                    if lightbox {
+                        crate::enqueue_view_module(ctx, "@wordpress/block-library/image/view");
+                    }
+                    ctx.theme_state().lightbox_filter = lightbox;
+                }
+                Some(Value::Null) | None => {
+                    let data = crate::global_styles::data(ctx)?;
+                    if !data["settings"]["lightbox"].is_null()
+                        || !data["settings"]["blocks"]["core/image"]["lightbox"]["enabled"]
+                            .is_null()
+                    {
+                        return unsupported("theme image lightbox settings");
+                    }
+                    ctx.theme_state().lightbox_filter = false;
+                }
+                Some(_) => return unsupported("non-array image lightbox attributes"),
             }
             processor.get_updated_html()
         }
@@ -997,11 +1030,18 @@ pub fn render<C: ThemeContext>(
                 let form = [
                     b"<form name=\"loginform\" id=\"loginform\" action=\"".as_slice(),
                     &content::esc_url(ctx, &action)?,
-                    b"\" method=\"post\"><p class=\"login-username\">\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\" autocomplete=\"username\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-password\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\" autocomplete=\"current-password\" spellcheck=\"false\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-remember\"><label><input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" /> Remember Me</label></p><p class=\"login-submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary wp-block-button__link wp-element-button\" value=\"Log In\" />\n\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"",
+                    b"\" method=\"post\"><p class=\"login-username\">\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\" autocomplete=\"username\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-password\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\" autocomplete=\"current-password\" spellcheck=\"false\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-remember\"><label><input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" /> Remember Me</label></p><p class=\"login-submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary%BLOCK_BUTTON%\" value=\"Log In\" />\n\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"",
                     &content::esc_url(ctx, &current)?,
                     b"\" />\n\t\t\t</p></form>",
                 ]
                 .concat();
+                // wp_is_block_theme(): the submit input gets the button classes.
+                let button: &[u8] = if crate::classic::loaded(ctx).is_none() {
+                    b" wp-block-button__link wp-element-button"
+                } else {
+                    b""
+                };
+                let form = content::replace(&form, b"%BLOCK_BUTTON%", button);
                 wrap(
                     "div",
                     &wrapper(ctx, block, b"logged-out has-login-form")?,
@@ -1285,10 +1325,55 @@ pub fn render<C: ThemeContext>(
             }
             if attribute(block, &["style", "border"]).is_some()
                 || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-                || attribute(block, &["dimRatio"]).is_some_and(Value::to_bool)
             {
-                return unsupported("featured image border, shadow or overlay");
+                return unsupported("featured image border or shadow");
             }
+            // get_block_core_post_featured_image_overlay_element_markup()
+            // without border attributes or custom overlay styles.
+            let overlay = match attribute(block, &["dimRatio"]) {
+                Some(dim) if dim.to_bool() => {
+                    let set = |name: &str| attribute(block, &[name]).filter(|v| v.to_bool());
+                    if set("customGradient").is_some() || set("customOverlayColor").is_some() {
+                        return unsupported("featured image custom overlay styles");
+                    }
+                    let text = |v: &Value| match v {
+                        Value::String(s) => Ok(s.clone()),
+                        Value::Int(n) => Ok(n.to_string().into_bytes()),
+                        _ => Err(ThemeError::Unsupported(
+                            "structured featured image overlay attributes".into(),
+                        )),
+                    };
+                    let mut classes = vec![
+                        b"wp-block-post-featured-image__overlay".to_vec(),
+                        b"has-background-dim".to_vec(),
+                        [b"has-background-dim-".as_slice(), &text(dim)?].concat(),
+                    ];
+                    if let Some(color) = set("overlayColor") {
+                        classes.push(
+                            [b"has-".as_slice(), &text(color)?, b"-background-color"].concat(),
+                        );
+                    }
+                    if let Some(gradient) = set("gradient") {
+                        classes.push(b"has-background-gradient".to_vec());
+                        classes.push(
+                            [
+                                b"has-".as_slice(),
+                                &text(gradient)?,
+                                b"-gradient-background",
+                            ]
+                            .concat(),
+                        );
+                    }
+                    let class = escaped(ctx, &classes.join(&b' '))?;
+                    [
+                        b"<span class=\"".as_slice(),
+                        &class,
+                        b"\" style=\"\" aria-hidden=\"true\"></span>",
+                    ]
+                    .concat()
+                }
+                _ => Vec::new(),
+            };
             let size = string(block, "sizeSlug").unwrap_or_else(|| b"post-thumbnail".to_vec());
             let is_link = boolean(block, "isLink", false);
             let mut attr: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
@@ -1371,11 +1456,12 @@ pub fn render<C: ThemeContext>(
                     &rel,
                     b">",
                     &image,
+                    &overlay,
                     b"</a>",
                 ]
                 .concat()
             } else {
-                image
+                [image, overlay].concat()
             };
             wrap("figure", &wrapper(ctx, block, b"")?, &image)
         }

@@ -21,6 +21,11 @@ Structural normalization required by SPEC.md §11.2:
   in §11.2, including all `X-WP-*` headers and every Set-Cookie header. Values,
   cookie names, values, attributes and header multiplicity remain observable.
   `Server`, `X-Powered-By`, `Date`, and transport framing are outside that set.
+- Install paths: each server's own installation directory (the reference
+  site's ABSPATH and wprs's `--root`) is replaced by `{ABSPATH}` in response
+  bodies before parsing. Screens print it (plugins.php's Troubleshooting
+  help, Site Health); the two installs necessarily live in different
+  directories. Paths below the root, and every other string, stay exact.
 - The same Host header is sent to both targets. Fixture site URLs are preserved
   in both databases; no base URL replacement is performed on response content.
 - Fixture snapshots decode option/meta PHP serialization on the reference and
@@ -77,13 +82,31 @@ Focused live-clock contracts:
   carries exactly one lock for the same user and the times differ by at most two
   seconds, the Rust stamp is aligned to the reference before comparison. The
   user, the lock's presence and every other byte remain exact
+  (owner-delegated 2026-11-19). The `site-editor:*` suite applies the same
+  rule to the same stamp (for example its `post-new` screens).
+
+- `editor:*` cases that write compare the database afterwards; the screens
+  and flows also store that lock as the post's `_edit_lock` meta. When both
+  databases hold exactly one `_edit_lock` row for a post, for the same user,
+  with times at most two seconds apart, the target row is set to the
+  reference value before the comparison. Lock presence, the user and every
+  other row stay exact (owner-delegated 2026-11-20). The `site-editor:*` suite
+  applies the same rule to its post editor screens.
+
+- HTTP cases (`http:*`) request the two servers one after the other. A
+  cookie-clearing Set-Cookie (Max-Age=0, Expires = `time() - YEAR_IN_SECONDS`,
+  as on logout) can stamp one second apart. Pairwise, when both headers clear
+  the same cookie and both Expires values parse within two seconds, the Rust
+  Expires is aligned to the reference. Header count, order, names, values,
+  every other attribute and every non-clearing cookie remain exact
   (owner-delegated 2026-11-19).
 
 Generated image sub-sizes (owner-approved 2026-11-18):
 
 - `media:upload` compares every new file under `wp-content/uploads` by name.
   Uploaded originals and all other files must match byte for byte. A file whose
-  name ends in `-WxH.<ext>` or `-scaled.<ext>` is a generated sub-size, encoded
+  name ends in `-WxH.<ext>`, `-scaled.<ext>`, `-rotated.<ext>` or
+  `-edited.<ext>` / `-edited-N.<ext>` is a generated image, encoded
   by Imagick on the reference and by the `image` crate in wprs (SPEC.md §2.3,
   `docs/DEVIATIONS.md`): for it, the MIME type and the width and height read
   from the image header must match instead of the bytes.
@@ -94,6 +117,109 @@ Generated image sub-sizes (owner-approved 2026-11-18):
   still be present on both sides; every other member (file names, dimensions,
   MIME types, `original_image`, `image_meta`, the original's `filesize`) and
   key order stay exact. Evidence: `harness/media_sizes_report.py`.
+- Integrator decision 2026-11-20 (owner delegated harness decisions): when the
+  attachment's file is such a generated copy (`original_image` set in
+  `media_details`), the REST attachment's own top-level `filesize`, and in
+  wp_prepare_attachment_for_js() output with `originalImageURL` the
+  `filesizeInBytes` and `filesizeHumanReadable` members, are that copy's size
+  and are masked the same way, as is the attachment edit screen's File size
+  row (`misc-pub-filesize`) when it shows the Original image row. `-rotated`
+  copies come from
+  wp_maybe_exif_rotate() through the same encoder.
+- Integrator decision 2026-11-20: an attachment made by the REST image editor
+  (`POST /wp/v2/media/{id}/edit`, a `-edited` file, `parent_image` in its
+  metadata) is encoder output too: its top-level `filesize` in
+  `_wp_attachment_metadata` and REST `media_details`, its REST `filesize`, and
+  the media modal's `filesizeInBytes`/`filesizeHumanReadable` for a `-edited`
+  file name are masked the same way.
+
+Post embed template randoms (integrator decision 2026-11-20, owner delegated):
+
+- In HTML, JSON and XML responses that contain `wp-embed` (the embed page and
+  the oEmbed endpoint's `html`), the number after the post ID in
+  the sharing dialog ids (`wp-embed-share-tab-…-{ID}-{wp_rand()}`,
+  `wp-embed-share-description-…`) and the 10-character
+  `wp_generate_password( 10, false )` secret after `data-secret=` and
+  `secret=` (raw, JSON-escaped or entity-escaped in the embed code textarea)
+  are replaced
+  with markers on both sides. Both are random per request in
+  print_embed_sharing_dialog() and get_post_embed_html(); everything else in
+  the embed page must match.
+
+Upload error notice ids (integrator decision 2026-11-20, owner delegated):
+
+- `media:upload` replaces the 13 hex digits after `dismiss-` and
+  `error-description-` with a marker on both sides. async-upload.php builds
+  those ids with PHP's uniqid(), a microsecond wall-clock value that differs
+  on every request; the prefixes, the rest of the notice and the script must
+  match exactly.
+
+Image lightbox ids (owner delegated 2026-11-20):
+
+- In `editor:*` flow steps whose body renders an image lightbox
+  (`wp-lightbox-container`), each 13-hex-digit id found after `data-wp-key="`
+  or in the `imageId` context is replaced, on both sides, by
+  `<uniqid-N>` numbered by first appearance, everywhere it occurs (the
+  context, the key and the `core/image` state metadata).
+  block_core_image_render_lightbox names images with PHP's uniqid(), a
+  microsecond wall-clock value; the number of ids, their order, the markup,
+  the state and the footer overlay must match exactly.
+
+Captured mail (owner-approved 2026-11-18):
+
+- Suites that trigger `wp_mail` compare every captured message: the reference
+  capture (`harness/php/mu-plugins/wprs-mail-capture.php`, PHPMailer's SMTP
+  form) against the target's `log` transport. The envelope sender, the
+  recipient list and order, the message count, every header (name, value,
+  order, multiplicity) and the body bytes are exact.
+- Three header values are random or wall-clock by construction and are
+  replaced by a marker on both sides after a shape check: `Date` (an RFC 2822
+  date within five seconds of the other side), `Message-ID` (`<id@host>`,
+  where id is PHPMailer's generateId(): base64 of a random SHA-256 with `=`,
+  `+` and `/` removed, so up to 43 alphanumerics) and MIME boundary
+  strings (`b1=_<id>`, `b2=_<id>`, `b3=_<id>`) wherever they occur. Nothing
+  else in a message is normalised.
+
+Personal data export archives (owner delegated to the integrator, approved
+2026-11-19):
+
+- `admin:privacy-requests` compares the zip that
+  wp_privacy_generate_personal_data_export_file() writes. Its file name is
+  `wp-personal-data-file-<wp_generate_password( 32, false, false )>.zip`, random
+  by construction: each side must hold exactly one archive whose name matches
+  `wp-personal-data-file-[A-Za-z0-9]{32}\.zip` (and nothing else but
+  `index.php`), and only that shape is proven. The archive bytes (entry
+  timestamps, compression) are not compared; the entry names and order and
+  the unzipped bytes of every entry (`export.json`, `index.html`) are exact.
+- The target's `_export_file_name` meta is aligned to the reference's after
+  each side's value is proven equal to its archive name, and the target's
+  name is replaced by the reference's in its export email and in the Ajax
+  response's `url`. Nothing else is normalised.
+- Site Health runtime tests (docs/DEVIATIONS.md, "Site Health reports wprs
+  runtime facts"): in a `var SiteHealth = {...};` script's
+  `site_status.direct` list and in a JSON response that is a single Site
+  Health test result (or `{"success":true,"data":<result>}`), the results
+  whose `test` is one of `php_version`,
+  `php_extensions`, `php_default_timezone`, `php_sessions`, `ssl_support`,
+  `file_uploads`, `opcode_cache`, `available_updates_disk_space`,
+  `update_temp_backup_writable`, `autoloaded_options`, `dotorg_communication`,
+  `background_updates` or `page_cache` keep their keys, key
+  order, `test`, `status` and `badge` exact; their `label`, `description` and
+  `actions` text is replaced by `{runtime}`. Scripts with no such result are
+  compared byte for byte as before. Every other test result is exact.
+- Site Health Info runtime fields (docs/DEVIATIONS.md, "Site Health reports
+  wprs runtime facts"): on a page with the Info tab's accordion and clipboard
+  button, the table bodies of the `wp-media` and `wp-server` sections and
+  those sections' bodies in the `data-clipboard-text` attribute are replaced
+  by `{runtime}`, as are the values of the rows "Communication with
+  WordPress.org" (wp-core: its text names the address DNS gave), "Database
+  Extension", "Client version", "Database username", "Database host",
+  "Database name" (wp-database) and "WP_HOME", "WP_SITEURL",
+  "WP_MEMORY_LIMIT", "WP_MAX_MEMORY_LIMIT" (wp-constants: the harness defines
+  the URL constants only in the reference's wp-config), and the clipboard
+  lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
+  `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
+  counts and every other value are exact.
 
 - `wp-links-opml.php` prints `gmdate( 'D, d M Y H:i:s' )` as its
   `<dateCreated>`. When each canonical XML body carries exactly one, both parse

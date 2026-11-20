@@ -513,6 +513,16 @@ fn array_string(args: &PhpArray, name: &str) -> Result<Vec<u8>, FeedError> {
 /// post-template.php::wp_link_pages(array('echo' => 0)) for the global
 /// `$post` (`post`).
 pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    wp_link_pages_with(ctx, post, &[])
+}
+
+/// wp_link_pages( $args ) with `echo` off; `overrides` are the caller's
+/// arguments, merged over the defaults by wp_parse_args().
+pub fn wp_link_pages_with<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    overrides: &[(&str, Value)],
+) -> Result<Vec<u8>, FeedError> {
     let mut args = PhpArray::new();
     args.insert(Key::String(b"echo".to_vec()), Value::Int(0));
     // wp_parse_args($args, $defaults): array_merge keeps the defaults' order.
@@ -531,6 +541,9 @@ pub fn wp_link_pages<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         ("echo", Value::Int(0)),
     ] {
         parsed.insert(Key::String(name.as_bytes().to_vec()), value);
+    }
+    for (name, value) in overrides {
+        parsed.insert(Key::String(name.as_bytes().to_vec()), value.clone());
     }
     let parsed = apply_filters(ctx, "wp_link_pages_args", Value::Array(parsed), &[]);
     take_error(ctx)?;
@@ -1012,21 +1025,312 @@ fn run_shortcode_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, F
 }
 /// WP_Embed::run_shortcode: only [embed] is registered while it runs.
 pub fn run_shortcode<C: FeedContext>(ctx: &mut C, content: Vec<u8>) -> Result<Vec<u8>, FeedError> {
-    if registered_shortcodes_in(ctx, &content, Some(b"embed"))? {
-        return unsupported("[embed] shortcode");
+    if !registered_shortcodes_in(ctx, &content, Some(b"embed"))? {
+        return Ok(content);
     }
-    Ok(content)
+    // do_shortcode( $content, true ): shortcodes inside HTML tags stay.
+    if pcre::preg_match(b"#<[^>]*\\[embed#i", &content)?.is_some() {
+        return unsupported("[embed] inside HTML tags");
+    }
+    for hook in ["pre_do_shortcode_tag", "do_shortcode_tag"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    let pattern = shortcodes::get_shortcode_regex(&[b"embed".to_vec()]);
+    let mut matches: Vec<Vec<Option<Vec<u8>>>> = Vec::new();
+    pcre::preg_replace_callback(&pattern, &content, None, |subject, g, _| {
+        matches.push(
+            (0..7)
+                .map(|i| {
+                    g.get(i)
+                        .copied()
+                        .flatten()
+                        .map(|(a, b)| subject[a..b].to_vec())
+                })
+                .collect(),
+        );
+    })?;
+    let mut rendered = Vec::new();
+    for m in &matches {
+        let part = |i: usize| m[i].clone().unwrap_or_default();
+        // An escaped [[embed]] stays, without its outer brackets.
+        if part(1) == b"[" && part(6) == b"]" {
+            let whole = part(0);
+            rendered.push(whole[1..whole.len() - 1].to_vec());
+            continue;
+        }
+        let attr = shortcodes::shortcode_parse_atts(&part(3))?;
+        let output = embed_shortcode(ctx, &attr, m[5].as_deref().unwrap_or_default())?;
+        rendered.push([part(1), output, part(6)].concat());
+    }
+    let mut next = rendered.into_iter();
+    let (content, _) = pcre::preg_replace_callback(&pattern, &content, None, |_, _, out| {
+        out.extend(next.next().unwrap_or_default());
+    })?;
+    Ok(shortcodes::unescape_invalid_shortcodes(&content))
 }
-fn autoembed_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError> {
-    Ok(text(&autoembed(&arg(a))?))
+
+/// WP_Embed::shortcode( $attr, $url ) for [embed] (linkifunknown on).
+fn embed_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    rawattr: &PhpArray,
+    url: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let mut url = url.to_vec();
+    if url.is_empty()
+        && let Some(src) = rawattr.get(&key("src")).filter(|v| v.to_bool())
+    {
+        url = bytes(src);
+    }
+    if url.is_empty() {
+        return Ok(Vec::new());
+    }
+    // wp_parse_args( $attr, wp_embed_defaults( $url ) ).
+    let (default_width, default_height) = embed_defaults(ctx)?;
+    let mut attr = PhpArray::new();
+    attr.insert(key("width"), Value::Int(default_width));
+    attr.insert(key("height"), Value::Int(default_height));
+    for (k, v) in rawattr.iter() {
+        attr.insert(k.clone(), v.clone());
+    }
+    let dimension = |name: &str| {
+        rawattr
+            .get(&key(name))
+            .filter(|v| v.to_bool())
+            .map(Value::to_int)
+    };
+    let video_dimensions = match (dimension("width"), dimension("height")) {
+        (Some(w), Some(h)) => format!("width=\"{w}\" height=\"{h}\" "),
+        _ => String::new(),
+    };
+    let serialized = wprs_php::storage::php_serialize(&Value::Array(attr))
+        .map_err(|e| FeedError::Unsupported(e.to_string()))?;
+    embed_url_with(ctx, &url, &video_dimensions, &serialized, true)
 }
-/// WP_Embed::autoembed for content without URLs to embed.
-pub fn autoembed(content: &[u8]) -> Result<Vec<u8>, FeedError> {
-    let content = autop::replace_in_html_tags(content, b"\n", b"<!-- wp-line-break -->")?;
+fn autoembed_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    Ok(text(&autoembed(ctx, &arg(a))?))
+}
+/// WP_Embed::autoembed: URLs on their own line or in their own paragraph go
+/// through WP_Embed::shortcode() (autoembed_callback, linkifunknown off).
+pub fn autoembed<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let mut content = autop::replace_in_html_tags(content, b"\n", b"<!-- wp-line-break -->")?;
     if pcre::preg_match(b"#(^|\\s|>)https?://#i", &content)?.is_some() {
-        return unsupported("oEmbed auto-embeds");
+        for pattern in [
+            b"|^(\\s*)(https?://[^\\s<>\"]+)(\\s*)$|im".as_slice(),
+            b"|(<p(?: [^>]*)?>\\s*)(https?://[^\\s<>\"]+)(\\s*<\\/p>)|i".as_slice(),
+        ] {
+            let mut urls = Vec::new();
+            pcre::preg_replace_callback(pattern, &content, None, |subject, g, _| {
+                let part = |i: usize| {
+                    g.get(i)
+                        .copied()
+                        .flatten()
+                        .map_or(&b""[..], |(a, b)| &subject[a..b])
+                };
+                urls.push(part(2).to_vec());
+            })?;
+            let mut embedded = Vec::new();
+            for url in urls {
+                embedded.push(embed_url(ctx, &url)?);
+            }
+            let mut next = embedded.into_iter();
+            content = pcre::preg_replace_callback(pattern, &content, None, |subject, g, out| {
+                let part = |i: usize| {
+                    g.get(i)
+                        .copied()
+                        .flatten()
+                        .map_or(&b""[..], |(a, b)| &subject[a..b])
+                };
+                out.extend_from_slice(part(1));
+                out.extend(next.next().unwrap_or_default());
+                out.extend_from_slice(part(3));
+            })?
+            .0;
+        }
     }
     Ok(replace(&content, b"<!-- wp-line-break -->", b"\n"))
+}
+
+/// wp_embed_defaults( $url ): `$content_width` or 500 wide, one and a half
+/// times as tall up to 1000.
+fn embed_defaults<C: FeedContext>(ctx: &mut C) -> Result<(i64, i64), FeedError> {
+    if ctx.hooks().has("embed_defaults", None, None).to_bool() {
+        return unsupported("embed_defaults filters");
+    }
+    let width = match ctx.feed_state().content_width {
+        Some(width) if width != 0 => width,
+        _ => 500,
+    };
+    let height = ((width as f64 * 1.5).ceil() as i64).min(1000);
+    Ok((width, height))
+}
+
+/// WP_Embed::shortcode( array(), $url ) for an auto-embedded URL: the
+/// internal handlers (wp_embed_handler_audio/video, which return a shortcode
+/// for do_shortcode() to render); YouTube embed URLs and oEmbed providers
+/// refuse.
+fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
+    let (width, height) = embed_defaults(ctx)?;
+    let serialized = format!("a:2:{{s:5:\"width\";i:{width};s:6:\"height\";i:{height};}}");
+    embed_url_with(ctx, url, "", serialized.as_bytes(), false)
+}
+
+/// WP_Embed::shortcode() from the handlers on: `video_dimensions` is the
+/// wp_embed_handler_video dimensions, `serialized` the serialized $attr of
+/// the cache key, `linkify` $this->linkifunknown.
+fn embed_url_with<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+    video_dimensions: &str,
+    serialized: &[u8],
+    linkify: bool,
+) -> Result<Vec<u8>, FeedError> {
+    for hook in [
+        "embed_handler_html",
+        "wp_embed_handler_audio",
+        "wp_embed_handler_video",
+        "wp_audio_embed_handler",
+        "wp_video_embed_handler",
+        "wp_audio_extensions",
+        "wp_video_extensions",
+        "embed_defaults",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    let url = replace(url, b"&amp;", b"&");
+    // Handlers by priority: youtube_embed_url (10), then audio and video
+    // (9999).
+    if pcre::preg_match(
+        b"#https?://(www\\.)?youtube\\.com/(?:v|embed)/([^/]+)#i",
+        &url,
+    )?
+    .is_some()
+    {
+        return unsupported("YouTube embed URLs");
+    }
+    if pcre::preg_match(b"#^https?://.+?\\.(mp3|ogg|flac|m4a|wav)$#i", &url)?.is_some() {
+        let src = esc_url(ctx, &url)?;
+        return Ok([b"[audio src=\"".as_slice(), &src, b"\" /]"].concat());
+    }
+    if pcre::preg_match(b"#^https?://.+?\\.(mp4|m4v|webm|ogv|flv)$#i", &url)?.is_some() {
+        let src = esc_url(ctx, &url)?;
+        return Ok([
+            b"[video ".as_slice(),
+            video_dimensions.as_bytes(),
+            b" src=\"",
+            &src,
+            b"\" /]",
+        ]
+        .concat());
+    }
+    oembed_offline(ctx, &url, serialized, linkify)
+}
+
+/// The rest of WP_Embed::shortcode() for a URL no internal handler takes,
+/// with outbound HTTP blocked (WP_HTTP_BLOCK_EXTERNAL): the cache is read
+/// (usecache), wp_oembed_get() fails because both the provider request and
+/// discovery are blocked, `{{unknown}}` is cached for the post, and
+/// maybe_make_link() returns the URL (linkifunknown is off in autoembed).
+fn oembed_offline<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+    serialized: &[u8],
+    linkify: bool,
+) -> Result<Vec<u8>, FeedError> {
+    if !ctx.block_external_http() {
+        return unsupported(
+            "oEmbed provider requests (no HTTP client; WP_HTTP_BLOCK_EXTERNAL off)",
+        );
+    }
+    for hook in [
+        "oembed_ttl",
+        "embed_oembed_discover",
+        "pre_oembed_result",
+        "embed_oembed_html",
+        "embed_maybe_make_link",
+        "oembed_providers",
+        "oembed_fetch_url",
+        "oembed_remote_get_args",
+        "oembed_result",
+        "pre_http_request",
+        "http_request_host_is_external",
+        "update_post_metadata",
+        "added_post_meta",
+        "updated_post_meta",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
+        }
+    }
+    // Local URLs are not blocked, and wp_filter_pre_oembed_result() embeds
+    // this site's own posts.
+    let host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", url)?
+        .and_then(|g| {
+            g.get(1)
+                .copied()
+                .flatten()
+                .map(|(a, b)| url[a..b].to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    let home = option_bytes(ctx, "home")?;
+    let home_host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", &home)?
+        .and_then(|g| {
+            g.get(1)
+                .copied()
+                .flatten()
+                .map(|(a, b)| home[a..b].to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    if host.is_empty() || host == home_host || host == b"localhost" || host == b"127.0.0.1" {
+        return unsupported("oEmbed for local URLs");
+    }
+    let post_id = ctx
+        .feed_state()
+        .post
+        .as_ref()
+        .map_or(0, |p| Value::String(field(p, "ID")).to_int());
+    if post_id == 0 {
+        return unsupported("oEmbed caches outside a post (oembed_cache posts)");
+    }
+    // md5( $url . serialize( wp_parse_args( $attr, wp_embed_defaults( $url ) ) ) ).
+    let suffix = wprs_php::functions::md5_hex(&[url, serialized].concat());
+    let cachekey = format!("_oembed_{suffix}");
+    let prefix = ctx.table_prefix();
+    let cache = ctx
+        .query_rows(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '{cachekey}' ORDER BY meta_id LIMIT 1"
+        ))?
+        .first()
+        .map(|row| field(row, "meta_value"))
+        .unwrap_or_default();
+    // maybe_make_link(): a link for [embed], the bare URL for autoembed.
+    let make_link = |ctx: &mut C| -> Result<Vec<u8>, FeedError> {
+        if !linkify {
+            return Ok(url.to_vec());
+        }
+        let href = esc_url(ctx, url)?;
+        let label = match wprs_formatting::escaping::esc_html(ctx, url) {
+            Ok(v) => bytes(&v),
+            Err(e) => return unsupported(e.to_string()),
+        };
+        Ok([b"<a href=\"".as_slice(), &href, b"\">", &label, b"</a>"].concat())
+    };
+    if cache == b"{{unknown}}" {
+        return make_link(ctx);
+    }
+    if !cache.is_empty() && cache != b"0" {
+        // A cached embed (filtered through embed_oembed_html, refused above).
+        return Ok(cache);
+    }
+    // wp_oembed_get() fails offline; nothing was cached, so cache the failure.
+    if cache.is_empty() || cache == b"0" {
+        ctx.update_post_meta(post_id, &cachekey, b"{{unknown}}")?;
+    }
+    make_link(ctx)
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);
@@ -1113,6 +1417,14 @@ fn balance_cb<C: FeedContext>(_: &mut C, a: &[Value]) -> Result<Value, FeedError
     Ok(text(&wprs_formatting::balance::force_balance_tags(&arg(
         a,
     ))?))
+}
+/// balanceTags( $text ): force_balance_tags() only when the use_balanceTags
+/// option is 1.
+fn balance_tags_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    if wprs_options::get(ctx, "use_balanceTags", None)?.to_int() == 1 {
+        return balance_cb(ctx, a);
+    }
+    Ok(text(&arg(a)))
 }
 fn smilies_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&smilies::convert_smilies(ctx, &arg(a))?))
@@ -1257,7 +1569,8 @@ fn excerpt_remove_blocks<C: FeedContext>(
                 .as_ref()
                 .is_some_and(|n| WRAPPERS.iter().any(|w| w.as_bytes() == n.as_slice()))
             {
-                return unsupported("excerpt wrapper block rendering");
+                output.extend(excerpt_render_inner_blocks(ctx, block, &allowed)?);
+                continue;
             }
             for inner in &block.inner_blocks {
                 let inner_ok = match &inner.name {
@@ -1270,6 +1583,34 @@ fn excerpt_remove_blocks<C: FeedContext>(
             }
         }
         output.extend(wprs_blocks::render::render_block(ctx, block)?);
+    }
+    Ok(output)
+}
+
+/// _excerpt_render_inner_blocks( $parsed_block, $allowed_blocks ).
+fn excerpt_render_inner_blocks<C: FeedContext>(
+    ctx: &mut C,
+    parsed: &Block,
+    allowed: &dyn Fn(&Option<Vec<u8>>) -> bool,
+) -> Result<Vec<u8>, FeedError> {
+    let mut output = Vec::new();
+    for inner in &parsed.inner_blocks {
+        if let Value::Array(attrs) = &inner.attrs
+            && matches!(
+                wprs_blocks::registry::array_get(attrs, &["metadata", "blockVisibility"]),
+                Some(Value::Bool(false))
+            )
+        {
+            continue;
+        }
+        if !allowed(&inner.name) {
+            continue;
+        }
+        if inner.inner_blocks.is_empty() {
+            output.extend(wprs_blocks::render::render_block(ctx, inner)?);
+        } else {
+            output.extend(excerpt_render_inner_blocks(ctx, inner, allowed)?);
+        }
     }
     Ok(output)
 }
@@ -1380,6 +1721,31 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         20,
         1,
         smilies_cb::<C>,
+    );
+    // default-filters.php: block widget content.
+    add(
+        registry,
+        "widget_block_content",
+        "do_blocks",
+        9,
+        1,
+        do_blocks_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_block_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_block_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
     );
     add(
         registry,
@@ -1629,6 +1995,110 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         convert_chars_cb::<C>,
     );
     add(registry, "bloginfo", "esc_html", 10, 1, esc_html_cb::<C>);
+    add(
+        registry,
+        "widget_title",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_title",
+        "convert_chars",
+        10,
+        1,
+        convert_chars_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_title",
+        "esc_html",
+        10,
+        1,
+        esc_html_cb::<C>,
+    );
+    add(
+        registry,
+        "list_cats",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text",
+        "balanceTags",
+        10,
+        1,
+        balance_tags_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "capital_P_dangit",
+        11,
+        1,
+        capital_p_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wptexturize",
+        10,
+        1,
+        wptexturize_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "convert_smilies",
+        20,
+        1,
+        smilies_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wpautop",
+        10,
+        1,
+        wpautop_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "shortcode_unautop",
+        10,
+        1,
+        shortcode_unautop_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wp_replace_insecure_home_url",
+        10,
+        1,
+        insecure_home_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "do_shortcode",
+        11,
+        1,
+        do_shortcode_cb::<C>,
+    );
+    add(
+        registry,
+        "widget_text_content",
+        "wp_filter_content_tags",
+        12,
+        1,
+        content_tags_cb::<C>,
+    );
     add(registry, "bloginfo_rss", "ent2ncr", 8, 1, ent2ncr_cb::<C>);
     add(
         registry,

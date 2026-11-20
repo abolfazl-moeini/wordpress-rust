@@ -17,6 +17,7 @@ import time
 from urllib.parse import urlencode
 
 import instance
+import mail_capture
 from admin_terms_check import send
 
 SCREEN_SUITE = 'admin:users'
@@ -133,6 +134,25 @@ def profile(extra=(), nonce='{nonce:profile}'):
     return [(k, overrides.pop(k, v)) for k, v in fields] + list(overrides.items())
 
 
+# A pending profile email change (send_confirmation_on_profile_email's
+# _new_email meta) for the confirmation-link program, set in the reference
+# before the program's fixture transfer.
+PENDING_HASH = '0123456789abcdef0123456789abcdef'
+# A password set on user 6 (wprs_subscriber) from user-edit.php.
+NEW_PASSWORD = 'Correct-Horse-7-Battery'
+NEW_AUTHOR_EMAIL = 'wprs-author-new@example.test'
+PENDING = "update_user_meta(4, '_new_email', array('hash' => '%s', 'newemail' => '%s'));" % (
+    PENDING_HASH, NEW_AUTHOR_EMAIL)
+SETUP = {'profile-email-confirm': PENDING, 'profile-pending-email': PENDING}
+
+def new_user(login, email, extra=()):
+    """The user-new.php Add User form, as a browser posts it."""
+    return [('action', 'createuser'), ('_wpnonce_create-user', '{nonce:create}'),
+            ('_wp_http_referer', '/wp-admin/user-new.php'), ('user_login', login), ('email', email),
+            ('first_name', ''), ('last_name', ''), ('url', ''), ('pass1', NEW_PASSWORD), ('pass2', NEW_PASSWORD),
+            ('pw_weak', 'on'), ('role', 'editor'), *extra, ('createuser', 'Add User')]
+
+
 # (program, role, method, path, form)
 PROGRAMS = [
     ('promote-editor', 'administrator', 'GET', promote([6, 9], 'editor'), None),
@@ -162,6 +182,10 @@ PROGRAMS = [
      dodelete([9], [(9, 'delete')], nonce='0123456789')),
     ('resetpassword-self', 'administrator', 'GET', '/wp-admin/users.php?action=resetpassword&users=1&_wpnonce={nonce:bulk}', None),
     ('resetpassword-none', 'administrator', 'GET', '/wp-admin/users.php?action=resetpassword&_wpnonce={nonce:bulk}', None),
+    ('resetpassword-one', 'administrator', 'GET',
+     '/wp-admin/users.php?action=resetpassword&users=6&_wpnonce={nonce:bulk}', None),
+    ('resetpassword-many', 'administrator', 'GET',
+     '/wp-admin/users.php?action=resetpassword&users[]=6&users[]=1&users[]=9&_wpnonce={nonce:bulk}', None),
     ('doremove', 'administrator', 'POST', '/wp-admin/users.php',
      [('_wpnonce', '{nonce:remove}'), ('users[]', '9'), ('action', 'doremove')]),
     ('edit-user', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6)),
@@ -190,13 +214,145 @@ PROGRAMS = [
      '/wp-admin/user-edit.php?wp_http_referer=%2Fwp-admin%2Fusers.php%3Fs%3Dwprs%26orderby%3Demail', edit(6)),
     ('edit-user-bad-nonce', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(6, nonce='0123456789')),
     ('edit-user-missing', 'administrator', 'POST', '/wp-admin/user-edit.php', edit(9999)),
+    ('edit-user-email', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     edit(6, [('email', 'wprs-changed-six@example.test')])),
+    ('edit-user-password', 'administrator', 'POST', '/wp-admin/user-edit.php',
+     edit(6, [('pass1', NEW_PASSWORD), ('pass2', NEW_PASSWORD)])),
     ('profile-author', 'author', 'POST', '/wp-admin/profile.php', profile()),
     ('profile-author-bad-nonce', 'author', 'POST', '/wp-admin/profile.php', profile(nonce='0123456789')),
+    ('profile-email-change', 'author', 'POST', '/wp-admin/profile.php',
+     profile([('email', 'wprs-author-new@example.test')])),
+    ('profile-email-confirm', 'author', 'GET', '/wp-admin/profile.php?newuseremail=' + PENDING_HASH, None),
+    ('profile-pending-email', 'author', 'GET', '/wp-admin/profile.php', None),
+    ('new-user-notify-both', 'administrator', 'POST', '/wp-admin/user-new.php',
+     new_user('wprs_newbie', 'newbie@example.test', [('send_user_notification', '1')])),
+    ('new-user-admin-only', 'administrator', 'POST', '/wp-admin/user-new.php',
+     new_user('wprs_newbie2', 'newbie2@example.test')),
     ('new-user-bad-nonce', 'administrator', 'POST', '/wp-admin/user-new.php',
      [('action', 'createuser'), ('_wpnonce_create-user', '0123456789'), ('user_login', 'x'), ('email', 'x@example.test')]),
     ('new-user-editor', 'editor', 'POST', '/wp-admin/user-new.php',
      [('action', 'createuser'), ('_wpnonce_create-user', '0123456789')]),
 ]
+
+
+# Captured mail per write program (users.php's resetpassword sends one
+# retrieve_password() email per user but the current one); others send none.
+MAIL = {'resetpassword-one': 1, 'resetpassword-many': 2, 'edit-user-email': 1, 'profile-email-change': 1,
+        'profile-email-confirm': 1, 'edit-user-password': 1, 'new-user-notify-both': 2, 'new-user-admin-only': 1}
+# Programs that store a fresh salted hash of NEW_PASSWORD for this login.
+PASSWORD_LOGINS = {'edit-user-password': 'wprs_subscriber', 'new-user-notify-both': 'wprs_newbie',
+                   'new-user-admin-only': 'wprs_newbie2'}
+DATA_PW = re.compile(r'data-pw="([^"]*)"')
+PASSWORD_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()')
+# Programs whose response is the profile form: its data-pw suggestion is
+# wp_generate_password( 24 ), validated and then masked (as login_mail_check).
+FORM_PROGRAMS = {'profile-pending-email'}
+
+
+def validated_fetch(fetch, problems):
+    """fetch() that checks and masks the profile form's data-pw value."""
+    import html
+
+    def wrapped(*args, **kwargs):
+        response = fetch(*args, **kwargs)
+        for value in DATA_PW.findall(response['body']):
+            text = html.unescape(value)
+            if len(text) != 24 or set(text) - PASSWORD_CHARS:
+                problems.append({'field': 'data-pw'})
+        return {**response, 'body': DATA_PW.sub('data-pw="validated-suggestion"', response['body'])}
+    return wrapped
+
+
+NEW_EMAIL_LINK = re.compile(rb'profile\.php\?newuseremail=([0-9a-f]{32})')
+RESET_LINK = re.compile(rb'[?&]login=([^&\s]+)&key=([A-Za-z0-9]{20})&action=rp')
+
+
+def program_mail(native, root, local, case):
+    """Compare a write program's captured mail. Each reset email carries a
+    random key: per login, both sides' keys are proven against their stored
+    user_activation_key and the target's aligned to the reference
+    (harness/php/login-mail-check.php prove), then the target's key is
+    replaced by the reference's in its message."""
+    from urllib.parse import unquote
+    errors = []
+    keys = {}
+    for side, path in (('reference', mail_capture.REFERENCE), ('wprs', mail_capture.TARGET)):
+        for entry in mail_capture.read(path):
+            found = RESET_LINK.search(entry['message'])
+            if found:
+                keys.setdefault(unquote(found.group(1).decode()), {})[side] = found.group(2).decode()
+    payload = local / 'users-mail-private.json'
+    for login, pair in keys.items():
+        if set(pair) != {'reference', 'wprs'}:
+            errors.append({'field': 'reset-key', 'login': login, 'found': sorted(pair)})
+            continue
+        payload.unlink(missing_ok=True)
+        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            json.dump({'login': login, 'keys': pair}, output)
+        try:
+            native.wp('eval-file', str(root / 'harness/php/login-mail-check.php'), 'prove', str(payload))
+            verified = json.loads(payload.read_text())['verified']
+        finally:
+            payload.unlink(missing_ok=True)
+        if not all(verified.values()):
+            errors.append({'field': 'reset-key', 'login': login, 'verified': verified})
+
+    # send_confirmation_on_profile_email's random hash, proven against each
+    # side's _new_email meta (harness/php/new-email-check.php).
+    hashes = {}
+    if case == 'profile-email-change':
+        for side, path in (('reference', mail_capture.REFERENCE), ('wprs', mail_capture.TARGET)):
+            found = [NEW_EMAIL_LINK.search(entry['message']) for entry in mail_capture.read(path)]
+            found = [match.group(1).decode() for match in found if match]
+            if len(found) == 1:
+                hashes[side] = found[0]
+        if set(hashes) != {'reference', 'wprs'}:
+            errors.append({'field': 'new-email-hash', 'found': sorted(hashes)})
+            hashes = {}
+        else:
+            payload.unlink(missing_ok=True)
+            fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'w') as output:
+                json.dump({'login': 'wprs_author', 'hashes': hashes, 'email': NEW_AUTHOR_EMAIL}, output)
+            try:
+                native.wp('eval-file', str(root / 'harness/php/new-email-check.php'), 'prove', str(payload))
+                verified = json.loads(payload.read_text())['verified']
+            finally:
+                payload.unlink(missing_ok=True)
+            if not all(verified.values()):
+                errors.append({'field': 'new-email-hash', 'verified': verified})
+
+    if case in PASSWORD_LOGINS:
+        # Each side stored a fresh salted hash of the same password: prove
+        # both verify and differ, then align the target's.
+        payload.unlink(missing_ok=True)
+        fd = os.open(payload, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            json.dump({'login': PASSWORD_LOGINS[case], 'password': NEW_PASSWORD}, output)
+        try:
+            native.wp('eval-file', str(root / 'harness/php/login-mail-check.php'), 'canonicalize', str(payload))
+            verified = json.loads(payload.read_text())['verified']
+        finally:
+            payload.unlink(missing_ok=True)
+        if not all(verified.values()):
+            errors.append({'field': 'password-hash', 'verified': verified})
+
+    def substitute(side, entry, _errors):
+        if side == 'wprs':
+            message = entry['message']
+            for pair in keys.values():
+                if set(pair) == {'reference', 'wprs'}:
+                    message = message.replace(pair['wprs'].encode(), pair['reference'].encode())
+            if hashes:
+                message = message.replace(hashes['wprs'].encode(), hashes['reference'].encode())
+            entry = {**entry, 'message': message}
+        return entry
+    errors += mail_capture.compare(substitute)
+    if mail_capture.count() != MAIL.get(case, 0):
+        errors.append({'field': 'mail-count', 'expected': MAIL.get(case, 0), 'reference': mail_capture.count()})
+    mail_capture.reset()
+    return errors
 
 
 def resolve(value, nonces):
@@ -222,6 +378,7 @@ def user_nonces(fetch, users, nonces):
         nonces['edit%d' % user] = scrape(fetch, '/wp-admin/user-edit.php?user_id=%d' % user, admin)
     nonces['edit9999'] = '0123456789'
     nonces['profile'] = scrape(fetch, '/wp-admin/profile.php', {'Cookie': users['author']['cookie']})
+    nonces['create'] = scrape(fetch, '/wp-admin/user-new.php', admin, '_wpnonce_create-user')
     # No reference screen prints a remove-users nonce on a single site; a
     # stale value exercises the nonce failure.
     nonces['remove'] = '0123456789'
@@ -327,20 +484,48 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                 finally:
                     native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     snapshot('transfer')
-            for case, role, method, path, form in (PROGRAMS if WRITE_SUITE in suites else []):
+            # A program may carry a sixth element: a setup step run on the
+            # reference (with the users payload) before the fixture transfer,
+            # or a dict of options: 'setup' (that step), 'after' (follow-up
+            # (role, path) GETs sent to both servers once the program's own
+            # request is answered; their differences are reported too) and
+            # 'before_compare' (a step run before the state comparison).
+            for case, role, method, path, form, *extra in (PROGRAMS if WRITE_SUITE in suites else []):
                 current[0] = case
+                options = extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
                 for _attempt in range(3):
                     native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
                     try:
+                        if case in SETUP:
+                            native.wp('eval', SETUP[case])
+                        if options.get('setup'):
+                            options['setup'](native, users)
                         snapshot('transfer')
                         headers = {'Cookie': users[role]['cookie']}
+                        for name, value in options.get('headers', {}).items():
+                            headers[name] = resolve(value, nonces)
                         body = None
                         if form is not None:
                             body = urlencode([(key, resolve(value, nonces)) for key, value in form]).encode()
                             headers['Content-Type'] = 'application/x-www-form-urlencoded'
-                        errors, stable = send(fetch, base, resolve(path, nonces), headers, method, body,
+                        mail_capture.reset()
+                        problems = []
+                        requester = validated_fetch(fetch, problems) if case in FORM_PROGRAMS else fetch
+                        errors, stable = send(requester, base, resolve(path, nonces), headers, method, body,
                                               dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None)
+                        for index, (next_role, next_path) in enumerate(options.get('after', [])):
+                            if not stable:
+                                break
+                            more, stable = send(fetch, base, resolve(next_path, nonces),
+                                                {'Cookie': users[next_role]['cookie']},
+                                                dump=local / f'{prefix}-write-{case}-after{index}'
+                                                if os.environ.get('WPRS_DUMP') else None)
+                            errors.extend({**error, 'request': next_path} for error in more)
+                        if stable and options.get('before_compare'):
+                            options['before_compare'](native)
                         if stable:
+                            errors += problems
+                            errors += program_mail(native, root, local, case)
                             after = snapshot('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})

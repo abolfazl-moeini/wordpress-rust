@@ -93,8 +93,10 @@ foreach ($tables as $table) {
                     // image sub-sizes are encoder output (SPEC §2.3), so their
                     // `filesize` in attachment metadata is masked, as is the
                     // top-level one of a `-scaled` copy (`original_image` set).
+                    // Integrator decision 2026-11-20: likewise the top-level one
+                    // of an edited image (`parent_image` set, a `-edited` file).
                     if (($row['meta_key'] ?? null) === '_wp_attachment_metadata' && is_array($decoded)) {
-                        if (isset($decoded['original_image']) && array_key_exists('filesize', $decoded)) { $decoded['filesize'] = '<filesize>'; }
+                        if ((isset($decoded['original_image']) || isset($decoded['parent_image'])) && array_key_exists('filesize', $decoded)) { $decoded['filesize'] = '<filesize>'; }
                         if (isset($decoded['sizes']) && is_array($decoded['sizes'])) {
                             foreach ($decoded['sizes'] as $size => $entry) {
                                 if (is_array($entry) && array_key_exists('filesize', $entry)) { $decoded['sizes'][$size]['filesize'] = '<filesize>'; }

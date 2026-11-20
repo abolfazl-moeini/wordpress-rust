@@ -71,6 +71,115 @@ fn number(n: i64) -> Result<String> {
     Ok(n.to_string())
 }
 
+/// menu.php's Appearance submenu for a classic theme, with
+/// wp_widgets_add_menu() (_admin_menu) and its ksort(): Design or Patterns,
+/// Customize, Widgets, Fonts, Menus and Background.
+fn classic_appearance(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    m: &mut Menu,
+    appearance: &str,
+) -> Result<()> {
+    use wprs_theme::classic::supports::current_theme_supports;
+    let supports = |ctx: &mut Ctx, feature: &str| -> Result<bool> {
+        current_theme_supports(ctx, feature, &[]).map_err(|e| e.to_string())
+    };
+    // $supports_stylebook: editor-styles support or theme.json (never for
+    // the classic themes loaded here).
+    if supports(ctx, "editor-styles")? {
+        m.set_sub(
+            "themes.php",
+            6,
+            item(&["Design", "edit_theme_options", "site-editor.php"]),
+        );
+    } else {
+        m.set_sub(
+            "themes.php",
+            6,
+            item(&[
+                "Patterns",
+                "edit_theme_options",
+                "site-editor.php?p=/pattern",
+            ]),
+        );
+    }
+    // add_query_arg( 'return', urlencode( remove_query_arg(
+    // wp_removable_query_args(), $_SERVER['REQUEST_URI'] ) ), 'customize.php' ).
+    require_unhooked(ctx, "removable_query_args")?;
+    let uri = ctx.request_uri.clone();
+    let removable: Vec<(Vec<u8>, Value)> = super::page::REMOVABLE_QUERY_ARGS
+        .iter()
+        .map(|k| (k.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
+    let current = if uri.contains(&b'?') {
+        wprs_formatting::query_arg::add_query_arg(ctx, &removable, &uri)
+            .map_err(|e| e.to_string())?
+    } else {
+        uri
+    };
+    let returned = wprs_formatting::query_arg::urlencode(&current);
+    let customize_url = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"return".to_vec(), Value::String(returned))],
+        b"customize.php",
+    )
+    .map_err(|e| e.to_string())?;
+    let customize = super::page::esc_url(ctx, &customize_url)?;
+    m.set_sub(
+        "themes.php",
+        7,
+        item(&[
+            "Customize",
+            "customize",
+            &customize,
+            "",
+            "hide-if-no-customize",
+        ]),
+    );
+    if supports(ctx, "widgets")? {
+        m.set_sub(
+            "themes.php",
+            8,
+            item(&["Widgets", "edit_theme_options", "widgets.php"]),
+        );
+    }
+    m.set_sub(
+        "themes.php",
+        9,
+        item(&["Fonts", "edit_theme_options", "font-library.php"]),
+    );
+    if supports(ctx, "menus")? || supports(ctx, "widgets")? {
+        m.set_sub(
+            "themes.php",
+            10,
+            item(&["Menus", "edit_theme_options", "nav-menus.php"]),
+        );
+    }
+    if supports(ctx, "custom-header")? {
+        return unsupported("the custom header menu item");
+    }
+    if supports(ctx, "custom-background")? && admin.can(ctx, "customize")? {
+        let mut control = wprs_php::PhpArray::new();
+        control.insert(
+            wprs_php::Key::from_bytes(b"control".to_vec()),
+            Value::String(b"background_image".to_vec()),
+        );
+        let url = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"autofocus".to_vec(), Value::Array(control))],
+            &customize_url,
+        )
+        .map_err(|e| e.to_string())?;
+        let url = super::page::esc_url(ctx, &url)?;
+        m.set_sub(
+            "themes.php",
+            20,
+            item(&["Background", appearance, &url, "", "hide-if-no-customize"]),
+        );
+    }
+    Ok(())
+}
+
 /// menu.php followed by includes/menu.php up to user_can_access_admin_page().
 /// Returns false when the current user may not access `$pagenow`.
 pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
@@ -80,10 +189,14 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
         "custom_menu_order",
         "menu_order",
         "add_menu_classes",
-        "customize_register",
         "admin_page_access_denied",
     ] {
         require_unhooked(ctx, hook)?;
+    }
+    let classic = wprs_theme::classic::loaded(ctx).is_some();
+    // A block theme shows Customize only when customize_register is hooked.
+    if !classic {
+        require_unhooked(ctx, "customize_register")?;
     }
     let mut m = Menu::default();
     m.set_menu(
@@ -306,17 +419,21 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
         5,
         item(&[&format!("Themes {theme_count}"), appearance, "themes.php"]),
     );
-    // wp_is_block_theme(): the bundled block theme.
-    m.set_sub(
-        "themes.php",
-        6,
-        item(&["Editor", "edit_theme_options", "site-editor.php"]),
-    );
-    m.set_sub(
-        "themes.php",
-        9,
-        item(&["Fonts", "edit_theme_options", "font-library.php"]),
-    );
+    if classic {
+        classic_appearance(ctx, admin, &mut m, appearance)?;
+    } else {
+        // wp_is_block_theme(): the bundled block theme.
+        m.set_sub(
+            "themes.php",
+            6,
+            item(&["Editor", "edit_theme_options", "site-editor.php"]),
+        );
+        m.set_sub(
+            "themes.php",
+            9,
+            item(&["Fonts", "edit_theme_options", "font-library.php"]),
+        );
+    }
     let plugin_count = if admin.can(ctx, "update_plugins")? {
         format!(
             "<span class=\"update-plugins count-{}\"><span class=\"plugin-count\">{}</span></span>",
@@ -348,6 +465,13 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
         10,
         item(&["Add Plugin", "install_plugins", "plugin-install.php"]),
     );
+    if classic {
+        m.set_sub(
+            "plugins.php",
+            15,
+            item(&["Plugin File Editor", "edit_plugins", "plugin-editor.php"]),
+        );
+    }
     if admin.can(ctx, "list_users")? {
         m.set_menu(
             70,
@@ -408,7 +532,21 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
             Value::Bool(false) => 0,
             Value::String(json) => match serde_json::from_slice::<serde_json::Value>(&json) {
                 Ok(serde_json::Value::Object(map)) if !map.is_empty() => {
-                    map.get("critical").and_then(|c| c.as_i64()).unwrap_or(0)
+                    // The posted counts are strings; sprintf( '%s' ) and
+                    // number_format_i18n() print them as numbers.
+                    match map.get("critical") {
+                        Some(serde_json::Value::Number(n)) if n.is_i64() => n.as_i64().unwrap_or(0),
+                        Some(serde_json::Value::String(c))
+                            if !c.is_empty()
+                                && c.len() < 18
+                                && c.bytes().all(|b| b.is_ascii_digit())
+                                && (c == "0" || !c.starts_with('0')) =>
+                        {
+                            c.parse().unwrap_or(0)
+                        }
+                        None => 0,
+                        Some(_) => return unsupported("site health counts other than integers"),
+                    }
                 }
                 _ => 0,
             },
@@ -553,26 +691,45 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
             }
         }
     }
-    // admin_menu: _add_themes_utility_last and
-    // _add_plugin_file_editor_to_tools (priority 101, block theme).
+    // admin_menu (10): Custom_Background::init()'s add_theme_page(), for a
+    // classic theme with custom-background support.
+    if classic
+        && wprs_theme::classic::supports::current_theme_supports(ctx, "custom-background", &[])
+            .map_err(|e| e.to_string())?
+    {
+        add_submenu_page(
+            ctx,
+            admin,
+            &mut m,
+            "themes.php",
+            "Background",
+            "edit_theme_options",
+            "themes.php?page=custom-background",
+        )?;
+    }
+    // admin_menu: _add_themes_utility_last (Appearance for a classic
+    // theme, Tools for a block theme) and _add_plugin_file_editor_to_tools
+    // (priority 101).
     add_submenu_page(
         ctx,
         admin,
         &mut m,
-        "tools.php",
+        if classic { "themes.php" } else { "tools.php" },
         "Theme File Editor",
         "edit_themes",
         "theme-editor.php",
     )?;
-    add_submenu_page(
-        ctx,
-        admin,
-        &mut m,
-        "tools.php",
-        "Plugin File Editor",
-        "edit_plugins",
-        "plugin-editor.php",
-    )?;
+    if !classic {
+        add_submenu_page(
+            ctx,
+            admin,
+            &mut m,
+            "tools.php",
+            "Plugin File Editor",
+            "edit_plugins",
+            "plugin-editor.php",
+        )?;
+    }
     // Remove menus the user cannot access, and single-item submenus that
     // repeat their parent.
     let mut kept = Vec::new();

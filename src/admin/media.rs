@@ -281,7 +281,10 @@ pub(crate) fn async_upload(
     };
     let id = match media_handle_upload(ctx, &file, post_id)? {
         Ok(id) => id,
-        Err(_) => return super::unsupported("async-upload.php upload error notices (uniqid)"),
+        Err(message) => {
+            let body = upload_error_notice(ctx, &file.name, &message)?;
+            return text_response(ctx, admin, None, body, 200);
+        }
     };
     if field("short").is_none_or(|s| s.is_empty() || s == b"0") {
         return super::unsupported("the long async-upload.php response (get_media_item)");
@@ -366,10 +369,82 @@ fn media_handle_upload(
     let (meta_title, meta_caption) =
         media_writes::upload_meta_defaults(&handled.file).map_err(rest_err)?;
     let title = meta_title.unwrap_or(title);
+    // Audio: wp_read_audio_metadata()'s ID3 title and the description
+    // built from its title, album, artist, year, track and genre.
+    let mut title = title;
+    let content = if handled.mime.starts_with("audio/") {
+        if handled.mime != "audio/mpeg" {
+            return super::unsupported("audio uploads other than MP3");
+        }
+        let data =
+            std::fs::read(&handled.file).map_err(|e| format!("reading the uploaded file: {e}"))?;
+        if let Err(e) = wprs_media::id3::read_audio_metadata(&data) {
+            return super::unsupported(&e.to_string());
+        }
+        let tags = wprs_media::id3::audio_tags(&data).map_err(|e| e.to_string())?;
+        let tag = |name: &str| {
+            tags.iter()
+                .find(|(n, v)| *n == name && !v.is_empty() && v != "0")
+                .map(|(_, v)| v.as_bytes().to_vec())
+        };
+        if let Some(tagged) = tag("title") {
+            title = tagged;
+        }
+        let mut content: Vec<u8> = Vec::new();
+        let (album, artist) = (tag("album"), tag("artist"));
+        if !title.is_empty() && title != b"0" {
+            let quoted = [b"\"".as_slice(), &title, b"\""].concat();
+            content.extend(match (&album, &artist) {
+                (Some(album), Some(artist)) => {
+                    [quoted.as_slice(), b" from ", album, b" by ", artist, b"."].concat()
+                }
+                (Some(album), None) => [quoted.as_slice(), b" from ", album, b"."].concat(),
+                (None, Some(artist)) => [quoted.as_slice(), b" by ", artist, b"."].concat(),
+                (None, None) => [quoted.as_slice(), b"."].concat(),
+            });
+        } else if let Some(album) = &album {
+            content.extend(match &artist {
+                Some(artist) => [album.as_slice(), b" by ", artist, b"."].concat(),
+                None => [album.as_slice(), b"."].concat(),
+            });
+        } else if let Some(artist) = &artist {
+            content.extend([artist.as_slice(), b"."].concat());
+        }
+        if let Some(year) = tag("year") {
+            // sprintf( 'Released: %d.' ).
+            let year = wprs_php::Value::String(year).to_int();
+            content.extend(format!(" Released: {year}.").as_bytes());
+        }
+        if let Some(track) = tag("track_number") {
+            // explode( '/', ... ): the reader has already split "n/total".
+            let numeric = |v: &[u8]| {
+                wprs_php::Value::String(v.to_vec())
+                    .numeric_value()
+                    .is_some()
+            };
+            if numeric(&track) {
+                if wprs_php::Value::String(track.clone())
+                    .to_int()
+                    .to_string()
+                    .into_bytes()
+                    != track
+                {
+                    return super::unsupported("track numbers number_format_i18n would change");
+                }
+                content.extend(format!(" Track {}.", String::from_utf8_lossy(&track)).as_bytes());
+            }
+        }
+        if let Some(genre) = tag("genre") {
+            content.extend([b" Genre: ".as_slice(), &genre, b"."].concat());
+        }
+        content
+    } else {
+        Vec::new()
+    };
     let fields = media_writes::AttachmentFields {
         title: Some(title),
         excerpt: Some(meta_caption.unwrap_or_default()),
-        content: Some(Vec::new()),
+        content: Some(content),
         parent: Some(post_id),
     };
     let id = media_writes::insert_attachment_post(
@@ -551,6 +626,50 @@ fn post_row(ctx: &mut Ctx, id: i64) -> Result<Option<wprs_query::Row>> {
         .map_err(|e| e.to_string())?
         .into_iter()
         .next())
+}
+
+/// PHP uniqid( $prefix ): the prefix and the wall clock as 8 hex digits of
+/// seconds and 5 of microseconds. PHP sleeps a microsecond per call so two
+/// calls differ; `after` carries the previous value for that.
+fn uniqid(prefix: &str, after: &mut u128) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_micros());
+    let micros = now.max(*after + 1);
+    *after = micros;
+    format!(
+        "{prefix}{:08x}{:05x}",
+        micros / 1_000_000,
+        micros % 1_000_000
+    )
+}
+
+/// async-upload.php's media_handle_upload() error: wp_admin_notice() with
+/// the dismiss button, then the wp.a11y speak and dismiss script.
+fn upload_error_notice(ctx: &mut Ctx, name: &[u8], message: &str) -> Result<Vec<u8>> {
+    for hook in [
+        "wp_admin_notice_args",
+        "wp_admin_notice_markup",
+        "wp_admin_notice",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut clock = 0;
+    let button = uniqid("dismiss-", &mut clock);
+    let description = uniqid("error-description-", &mut clock);
+    let file = page::esc_html(ctx, name)?;
+    let error = page::esc_html(ctx, message.as_bytes())?;
+    let notice = format!(
+        "<div id=\"{description}\" class=\"notice error-div error\"><button type=\"button\" id=\"{button}\" class=\"dismiss button-link\" aria-describedby=\"{description}\">Dismiss</button> <strong>&#8220;{file}&#8221; has failed to upload.</strong><br />{error}</div>"
+    );
+    let Ok(name) = std::str::from_utf8(name) else {
+        return super::unsupported("upload names outside UTF-8");
+    };
+    let speak = wprs_scripts::json_string(&format!("{name} has failed to upload."));
+    let script = format!(
+        "<script>_.delay(function() {{wp.a11y.speak({speak});}}, 1500);jQuery( 'button#{button}' ).on( 'click', function() {{jQuery(this).parents('div.media-item').slideUp(200, function(){{jQuery(this).remove();wp.a11y.speak( wp.i18n.__( 'Error dismissed.' ) );jQuery( '#plupload-browse-button' ).trigger( 'focus' );}})}});</script>\n"
+    );
+    Ok([notice.into_bytes(), script.into_bytes()].concat())
 }
 
 #[cfg(test)]

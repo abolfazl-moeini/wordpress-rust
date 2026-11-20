@@ -2361,7 +2361,7 @@ fn validated_url(value: &[u8]) -> Result<Vec<u8>> {
 
 /// An admin-ajax.php response: _ajax_wp_die_handler( $message ) with the
 /// headers admin-ajax.php and admin_init sent.
-fn ajax_response(
+pub(crate) fn ajax_response(
     ctx: &mut Ctx,
     status: u16,
     content_type: &str,
@@ -2397,7 +2397,7 @@ fn ajax_response(
     })
 }
 
-fn ajax_die(ctx: &mut Ctx, status: u16, message: &str) -> Result<Response> {
+pub(crate) fn ajax_die(ctx: &mut Ctx, status: u16, message: &str) -> Result<Response> {
     ajax_response(ctx, status, "text/html", message.as_bytes().to_vec())
 }
 
@@ -2534,7 +2534,12 @@ fn ajax_excerpt_mode(ctx: &mut Ctx) -> Result<bool> {
 }
 
 /// check_ajax_referer( $action, $query_arg ): the nonce field it reads.
-fn ajax_nonce_ok(ctx: &mut Ctx, request: &Request, action: &str, query_arg: &str) -> Result<bool> {
+pub(crate) fn ajax_nonce_ok(
+    ctx: &mut Ctx,
+    request: &Request,
+    action: &str,
+    query_arg: &str,
+) -> Result<bool> {
     require_unhooked(ctx, "check_ajax_referer")?;
     let field = if !query_arg.is_empty() && request.request(query_arg).is_some() {
         query_arg
@@ -2610,12 +2615,8 @@ pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Some(Value::String(_)) | None => return ajax_die(ctx, 400, "0"),
         Some(_) => return unsupported("admin-ajax.php with a non-scalar action"),
     };
-    for hook in ["admin_init", "send_headers", "wp_die_ajax_handler"] {
-        require_unhooked(ctx, hook)?;
-    }
-    super::screens::admin_init_events(ctx)?;
     let action = lossy(&action);
-    require_unhooked(ctx, &format!("wp_ajax_{action}"))?;
+    ajax_prelude(ctx, &action)?;
     let posted = |name: &str| match request
         .post
         .get(&wprs_php::Key::from_bytes(b"action".to_vec()))
@@ -2634,6 +2635,11 @@ pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         "add-tag" if posted("add-tag") => ajax_add_tag(ctx, &request),
         "delete-tag" if posted("delete-tag") => ajax_delete_tag(ctx, &request),
         "inline-save-tax" if posted("inline-save-tax") => ajax_inline_save_tax(ctx, &request),
+        // wp_ajax_rest_nonce(): exit( wp_create_nonce( 'wp_rest' ) ).
+        "rest-nonce" if get_action == "rest-nonce" => {
+            let nonce = page::nonce(ctx, "wp_rest")?;
+            ajax_response(ctx, 200, "text/html", nonce.into_bytes())
+        }
         _ if AJAX_GET.contains(&get_action.as_str()) && get_action == action => {
             unsupported(&format!("the {action} Ajax action"))
         }
@@ -2643,6 +2649,15 @@ pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         "check_plugin_dependencies" => unsupported("the check_plugin_dependencies Ajax action"),
         _ => ajax_die(ctx, 400, "0"),
     }
+}
+
+/// admin-ajax.php from admin_init up to the `wp_ajax_{$action}` dispatch.
+pub(crate) fn ajax_prelude(ctx: &mut Ctx, action: &str) -> Result<()> {
+    for hook in ["admin_init", "send_headers", "wp_die_ajax_handler"] {
+        require_unhooked(ctx, hook)?;
+    }
+    super::screens::admin_init_events(ctx)?;
+    require_unhooked(ctx, &format!("wp_ajax_{action}"))
 }
 
 /// wp_ajax_add_tag().

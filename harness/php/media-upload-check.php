@@ -29,7 +29,7 @@ if ($mode === 'setup') {
         $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
         $data['users'][$role] = ['id' => $user->ID, 'cookie' => LOGGED_IN_COOKIE . '=' . rawurlencode($cookie), 'nonce' => wp_create_nonce('wp_rest'),
             'auth' => AUTH_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($user->ID, 2000000000, 'auth', $token)),
-            'media_nonce' => wp_create_nonce('media-form')];
+            'media_nonce' => wp_create_nonce('media-form'), 'bulk_media_nonce' => wp_create_nonce('bulk-media')];
     }
     wp_set_current_user(0);
     unset($_COOKIE[LOGGED_IN_COOKIE]);
@@ -75,7 +75,7 @@ if ($mode === 'setup') {
     $data['ids']['sized_post'] = $shown;
     // Test images drawn with GD: no EXIF, IPTC or XMP segments.
     $images = [];
-    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000], ['jpeg', 150, 150], ['jpeg', 300, 225]] as [$type, $w, $h]) {
+    foreach ([['jpeg', 120, 90], ['png', 64, 48], ['gif', 40, 30], ['webp', 100, 100], ['png', 150, 150], ['png', 800, 600], ['jpeg', 1600, 1200], ['jpeg', 3000, 2000], ['jpeg', 150, 150], ['jpeg', 300, 225], ['jpeg', 2600, 80]] as [$type, $w, $h]) {
         $image = imagecreatetruecolor($w, $h);
         for ($x = 0; $x < $w; $x += 10) {
             imagefilledrectangle($image, $x, 0, min($x + 9, $w - 1), $h - 1, imagecolorallocate($image, ($x * 7) % 256, ($x * 3) % 256, 200));
@@ -85,6 +85,19 @@ if ($mode === 'setup') {
         $images["{$type}-{$w}x{$h}"] = base64_encode(ob_get_clean());
     }
     $data['images'] = $images;
+    // The ID the first attachment a program uploads receives (each program
+    // starts from the same checkpoint, which keeps AUTO_INCREMENT), and its
+    // post.php nonces per user, for programs that edit their own upload.
+    $wpdb->query('ANALYZE TABLE ' . $wpdb->posts);
+    $next = (int) $wpdb->get_var($wpdb->prepare('SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s', $wpdb->posts));
+    $data['ids']['next_upload'] = $next;
+    foreach ($logged_in as $role => [$user_id, $cookie]) {
+        wp_set_current_user($user_id);
+        $_COOKIE[LOGGED_IN_COOKIE] = $cookie;
+        $data['users'][$role]['next_update_nonce'] = wp_create_nonce('update-post_' . $next);
+    }
+    wp_set_current_user(0);
+    unset($_COOKIE[LOGGED_IN_COOKIE]);
     $write();
     echo "media fixtures prepared\n";
     return;

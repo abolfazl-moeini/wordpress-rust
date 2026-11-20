@@ -1,5 +1,6 @@
 //! class-wp-rest-posts-controller.php::delete_item, post.php::wp_trash_post
-//! and wp_delete_post for draft/pending/trash posts without comments/children.
+//! and wp_delete_post for draft, pending, private, published and trashed
+//! posts without children (trashing refuses posts with comments).
 use crate::post_writes::{field, model_error, param, row_fields, set, site_time};
 use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, posts,
@@ -8,7 +9,7 @@ use crate::{
 use wprs_db::Field;
 use wprs_php::{PhpArray, Value};
 
-fn force(args: &PhpArray) -> Result<bool, RestError> {
+pub(crate) fn force(args: &PhpArray) -> Result<bool, RestError> {
     match param(args, "force") {
         None | Some(Value::Bool(false)) | Some(Value::Int(0)) => Ok(false),
         Some(Value::Bool(true)) | Some(Value::Int(1)) => Ok(true),
@@ -60,10 +61,15 @@ pub(crate) fn delete<C: RestContext + 'static>(
             status: 410,
         }));
     }
-    if !matches!(status.as_slice(), b"draft" | b"pending" | b"trash") {
-        return unsupported("REST deletion outside draft/pending/trash posts");
+    // Published and private posts (and published patterns, deleted with
+    // force from the Patterns screens) are deleted or trashed too.
+    if !matches!(
+        status.as_slice(),
+        b"draft" | b"pending" | b"trash" | b"publish" | b"private"
+    ) {
+        return unsupported("REST deletion outside draft/pending/private/publish/trash posts");
     }
-    delete_checks(ctx, ty, id, &status)?;
+    delete_checks_with(ctx, ty, id, &status, true)?;
     let prefix = ctx.table_prefix();
     if !force
         && !ctx
@@ -76,19 +82,22 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
+        reset_settings_for_post(ctx, ty, id, true)?;
+        // delete_rows() recounts the terms the post leaves.
         delete_rows(ctx, id)?;
         return Ok(Ok(RestResponse::new(assoc(vec![
             ("deleted", Value::Bool(true)),
             ("previous", previous),
         ]))));
     }
+    reset_settings_for_post(ctx, ty, id, false)?;
     trash(ctx, ty, id, &mut post, status)?;
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
 
 /// wp_trash_post( $id ) once delete_checks passed, for a draft or pending
 /// post without comments.
-fn trash<C: RestContext>(
+pub(crate) fn trash<C: RestContext>(
     ctx: &mut C,
     ty: &posts::PostType,
     id: i64,
@@ -117,6 +126,7 @@ fn trash<C: RestContext>(
     let parent = Value::String(field(post, "post_parent")).to_int();
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"trash", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let was_publish = status == b"publish";
     add_meta(ctx, id, "_wp_trash_meta_status", status)?;
     add_meta(ctx, id, "_wp_trash_meta_time", now.to_string().into_bytes())?;
     if add_suffix {
@@ -141,6 +151,14 @@ fn trash<C: RestContext>(
     );
     ctx.update_rows("posts", &row_fields(post), &[("ID", Field::Int(id))])
         .map_err(model_error)?;
+    // _update_term_count_on_transition_post_status: leaving publish
+    // recounts the post's terms.
+    if was_publish {
+        for (taxonomy, _) in ty.taxonomies {
+            let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
+            crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+        }
+    }
     // wp_insert_post(): a post without categories gets the default one
     // (an auto-draft had none; the trashed post is no longer one).
     for hook in [
@@ -232,6 +250,18 @@ pub(crate) fn delete_checks<C: RestContext>(
     id: i64,
     status: &[u8],
 ) -> Result<(), RestError> {
+    delete_checks_with(ctx, ty, id, status, false)
+}
+
+/// [`delete_checks`]; with `resets`, the caller runs
+/// [`reset_settings_for_post`], so site-setting pages and sticky posts pass.
+fn delete_checks_with<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    id: i64,
+    status: &[u8],
+    resets: bool,
+) -> Result<(), RestError> {
     // _reset_front_page_settings_for_post (wp_trash_post, before_delete_post)
     // and _reset_privacy_policy_page_for_post (before_delete_post).
     for option in [
@@ -239,14 +269,18 @@ pub(crate) fn delete_checks<C: RestContext>(
         "page_for_posts",
         "wp_page_for_privacy_policy",
     ] {
-        if wprs_options::get(ctx, option, None)?.to_int() == id {
+        if !resets && wprs_options::get(ctx, option, None)?.to_int() == id {
             return unsupported("deleting site-setting pages");
         }
     }
-    if let Value::Array(sticky) = wprs_options::get(ctx, "sticky_posts", None)?
+    if !resets
+        && let Value::Array(sticky) = wprs_options::get(ctx, "sticky_posts", None)?
         && sticky.iter().any(|(_, value)| value.to_int() == id)
     {
         return unsupported("deleting sticky posts");
+    }
+    if resets {
+        crate::require_unhooked(ctx, "post_unstuck")?;
     }
     let prefix = ctx.table_prefix();
     // wp_delete_post force-deletes the post's comments.
@@ -349,6 +383,62 @@ pub(crate) fn delete_checks<C: RestContext>(
     Ok(())
 }
 
+/// The settings callbacks on wp_trash_post and before_delete_post:
+/// _reset_front_page_settings_for_post() (a page shown on the front or as
+/// the posts page, then unstick_post()), and, when deleting,
+/// _reset_privacy_policy_page_for_post().
+fn reset_settings_for_post<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    id: i64,
+    deleting: bool,
+) -> Result<(), RestError> {
+    let int = |ctx: &mut C, name: &str| -> Result<i64, RestError> {
+        Ok(wprs_options::get(ctx, name, None)?.to_int())
+    };
+    if ty.name == "page" {
+        if int(ctx, "page_on_front")? == id {
+            wprs_options::update(
+                ctx,
+                "show_on_front",
+                Value::String(b"posts".to_vec()),
+                &Value::Null,
+            )?;
+            wprs_options::update(ctx, "page_on_front", Value::Int(0), &Value::Null)?;
+        }
+        if int(ctx, "page_for_posts")? == id {
+            wprs_options::update(ctx, "page_for_posts", Value::Int(0), &Value::Null)?;
+        }
+    }
+    // unstick_post().
+    if let Value::Array(stickies) = wprs_options::get(ctx, "sticky_posts", None)? {
+        let mut ids: Vec<i64> = Vec::new();
+        for (_, value) in stickies.iter() {
+            let n = value.to_int();
+            if !ids.contains(&n) {
+                ids.push(n);
+            }
+        }
+        if let Some(at) = ids.iter().position(|n| *n == id) {
+            ids.remove(at);
+            let mut list = PhpArray::new();
+            for (i, n) in ids.into_iter().enumerate() {
+                list.insert(wprs_php::Key::Int(i as i64), Value::Int(n));
+            }
+            wprs_options::update(ctx, "sticky_posts", Value::Array(list), &Value::Null)?;
+        }
+    }
+    if deleting && ty.name == "page" && int(ctx, "wp_page_for_privacy_policy")? == id {
+        wprs_options::update(
+            ctx,
+            "wp_page_for_privacy_policy",
+            Value::Int(0),
+            &Value::Null,
+        )?;
+    }
+    Ok(())
+}
+
 /// wp_delete_post( $id, true ) once delete_checks passed: the revisions,
 /// then the post, each with its meta and term relationships.
 pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
@@ -360,6 +450,24 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
     ))?;
     for comment in comments {
         crate::comment_deletes::delete_comment(ctx, Value::String(comment).to_int(), false)?;
+    }
+    // wp_delete_object_term_relationships(): each taxonomy's terms lose the
+    // post and are recounted (a published post no longer counts).
+    let taxonomies = ctx.query_column(&format!(
+        "SELECT DISTINCT tt.taxonomy FROM {prefix}term_taxonomy AS tt INNER JOIN {prefix}term_relationships AS tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} ORDER BY tt.taxonomy"
+    ))?;
+    let mut recount = Vec::new();
+    for taxonomy in taxonomies {
+        let taxonomy = String::from_utf8(taxonomy)
+            .map_err(|_| RestError::Unsupported("non-UTF-8 taxonomy names".into()))?;
+        let tt_ids = crate::post_save::object_tt_ids(ctx, id, &taxonomy)?;
+        recount.push((taxonomy, tt_ids));
+    }
+    ctx.query_column(&format!(
+        "DELETE FROM {prefix}term_relationships WHERE object_id = {id}"
+    ))?;
+    for (taxonomy, tt_ids) in &recount {
+        crate::post_save::update_term_count(ctx, tt_ids, taxonomy)?;
     }
     let revisions = ctx.query_column(&format!(
         "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision'"

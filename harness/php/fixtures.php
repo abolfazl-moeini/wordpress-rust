@@ -339,10 +339,30 @@ foreach ([
     'rest-force-trashed' => ['/wp/v2/posts/' . $rest_trash_id, ['force' => true], $logged_in_cookie, 1],
     'rest-delete-subscriber' => ['/wp/v2/posts/' . $ids['draft'], [], $subscriber_cookie, $subscriber->ID],
     'rest-delete-missing' => ['/wp/v2/posts/999999999', [], $logged_in_cookie, 1],
+    // Published posts: deleted with their comments and term counts.
+    'rest-force-published' => ['/wp/v2/posts/' . $ids['third'], ['force' => true], $logged_in_cookie, 1],
+    'rest-trash-published' => ['/wp/v2/posts/' . $ids['third'], [], $logged_in_cookie, 1],
+    // A sticky post is unstuck; the privacy policy page resets its option.
+    'rest-force-sticky' => ['/wp/v2/posts/' . $ids['published'], ['force' => true], $logged_in_cookie, 1],
+    'rest-force-privacy-page' => ['/wp/v2/pages/' . (int) get_option('wp_page_for_privacy_policy'), ['force' => true], $logged_in_cookie, 1],
 ] as $case => [$route, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// /wp-block-editor/v1/url-details: has_valid_params (required, wp_http_validate_url),
+// then permissions; a blocked external fetch answers no_response.
+foreach ([
+    'rest-url-details-missing' => ['', $logged_in_cookie, 1],
+    'rest-url-details-private-ip' => ['&url=' . rawurlencode('http://192.168.1.10/page'), $logged_in_cookie, 1],
+    'rest-url-details-credentials' => ['&url=' . rawurlencode('https://user:pass@example.com/'), $logged_in_cookie, 1],
+    'rest-url-details-bad-port' => ['&url=' . rawurlencode('https://example.com:9999/'), $logged_in_cookie, 1],
+    'rest-url-details-blocked' => ['&url=' . rawurlencode('https://example.com/a-page/'), $logged_in_cookie, 1],
+    'rest-url-details-subscriber' => ['&url=' . rawurlencode('https://example.com/'), $subscriber_cookie, $subscriber->ID],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp-block-editor/v1/url-details' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-url-details-anonymous', $base . '/?rest_route=/wp-block-editor/v1/url-details&url=' . rawurlencode('https://example.com/'));
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
 $add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
@@ -394,6 +414,12 @@ $add('xmlrpc-get-query', $base . '/xmlrpc.php?foo=bar');
 $add('ajax-anonymous', $base . '/wp-admin/admin-ajax.php?action=wprs-missing');
 $add('ajax-no-action', $base . '/wp-admin/admin-ajax.php');
 $add('ajax-empty-action', $base . '/wp-admin/admin-ajax.php?action=');
+// wp_ajax_rest_nonce() for the fixed administrator session (auth cookie).
+$add('ajax-rest-nonce', $base . '/wp-admin/admin-ajax.php?action=rest-nonce');
+$corpus[array_key_last($corpus)]['headers'] = ['Cookie' => AUTH_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 2000000000, 'auth', $session_token))];
+// HEAD runs as GET without a body (template-loader.php exit_on_http_head).
+$add('head-home', $base . '/');
+$corpus[array_key_last($corpus)]['method'] = 'HEAD';
 // REST index, namespace indexes and the search route.
 foreach ([
     'rest-index' => '/',
@@ -747,6 +773,9 @@ foreach ([
     'rest-settings-update-formats' => ['POST', ['date_format' => 'Y-m-d', 'time_format' => 'H:i', 'default_ping_status' => 'closed', 'default_category' => $cat_term], $logged_in_cookie, 1],
     'rest-settings-update-same' => ['POST', ['posts_per_page' => 2], $logged_in_cookie, 1],
     'rest-settings-update-empty' => ['POST', [], $logged_in_cookie, 1],
+    'rest-settings-update-timezone' => ['POST', ['timezone' => 'Pacific/Honolulu'], $logged_in_cookie, 1],
+    'rest-settings-update-timezone-link' => ['POST', ['timezone' => 'US/Eastern'], $logged_in_cookie, 1],
+    'rest-settings-update-timezone-invalid' => ['POST', ['timezone' => 'Mars/Olympus_Mons'], $logged_in_cookie, 1],
     'rest-settings-update-editor' => ['POST', ['title' => 'Editor title'], $editor_cookie, $editor_id],
     'rest-settings-update-subscriber' => ['POST', ['title' => 'Subscriber title'], $subscriber_cookie, $subscriber->ID],
 ] as $case => [$method, $body, $cookie, $user]) {

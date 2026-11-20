@@ -26,12 +26,14 @@ mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
-pub use post_save::{gmt_from_date, wp_insert_draft_page};
+pub use post_save::{gmt_from_date, wp_insert_draft_page, wp_update_post_fields};
 pub mod json;
 mod media;
+mod media_edit;
 mod media_sideload;
 pub mod media_writes;
 pub mod navigation_fallback;
+mod oembed;
 mod options;
 mod params;
 mod post_deletes;
@@ -44,9 +46,13 @@ mod revisions;
 pub mod routes;
 mod search;
 mod settings;
+mod sidebars;
+mod site_health;
 mod site_terms;
 mod templates;
 mod term_writes;
+mod widget_types;
+mod widgets;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
 };
@@ -54,6 +60,15 @@ mod terms;
 mod themes;
 mod type_objects;
 pub mod url;
+mod url_details;
+mod user_requests;
+pub use user_requests::{
+    REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
+    mark_user_request_user_notified, user_request_admin_notified, user_request_user_notified,
+    wp_create_user_request, wp_delete_user_request, wp_generate_user_request_key,
+    wp_personal_data_cleanup_requests, wp_privacy_account_request_confirmed,
+    wp_privacy_completed_request,
+};
 mod users;
 mod view_config;
 
@@ -148,6 +163,10 @@ pub trait RestContext:
     fn unported_write_constant(&self) -> Option<&'static str> {
         None
     }
+    /// WP_Site_Health::get_test_{check}() for the REST test routes.
+    fn site_health_test(&mut self, check: &str) -> Result<serde_json::Value, String> {
+        Err(format!("the Site Health {check} test"))
+    }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
@@ -162,6 +181,28 @@ pub trait RestContext:
     /// controller's update_item: Ok(false) when no comment was found.
     fn update_rest_comment(&mut self, _update: &RestCommentUpdate) -> Result<bool, String> {
         Err("REST comment updates".into())
+    }
+    /// wp_set_comment_status()'s 'approve' case adds
+    /// wp_new_comment_notify_postauthor to the wp_set_comment_status action
+    /// for the rest of the request. Called before the write with the status
+    /// being set (`approving` for 'approve'/'1'): records the add_action and
+    /// refuses what the callback could not do. Default: mail is unavailable.
+    fn comment_status_notify_check(
+        &mut self,
+        _comment_id: i64,
+        _status: &[u8],
+        approving: bool,
+    ) -> Result<(), String> {
+        if approving {
+            Err("approving comments (post author notification mail)".into())
+        } else {
+            Ok(())
+        }
+    }
+    /// do_action( 'wp_set_comment_status', $comment_id, $status ) with the
+    /// callback above when it was added.
+    fn comment_status_set(&mut self, _comment_id: i64) -> Result<(), String> {
+        Ok(())
     }
 }
 
@@ -352,6 +393,13 @@ fn logged_in_ported(route: &str) -> bool {
         || matches!(
             route,
             "/wp/v2/users/me"
+                | url_details::ROUTE
+                | "/wp-site-health/v1/tests/background-updates"
+                | "/wp-site-health/v1/tests/loopback-requests"
+                | "/wp-site-health/v1/tests/https-status"
+                | "/wp-site-health/v1/tests/dotorg-communication"
+                | "/wp-site-health/v1/tests/authorization-header"
+                | "/wp-site-health/v1/tests/page-cache"
                 | "/wp/v2/settings"
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
@@ -361,9 +409,12 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/media/(?P<id>[\d]+)"
                 | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
                 | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
+                | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
+                | r"/wp/v2/media/(?P<id>[\d]+)/edit"
                 | "/wp/v2/posts"
                 | "/wp/v2/pages"
                 | "/wp/v2/blocks"
+                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                 | r"/wp/v2/users/(?P<id>[\d]+)"
                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                 | r"/wp/v2/pages/(?P<id>[\d]+)"
@@ -375,6 +426,8 @@ fn logged_in_ported(route: &str) -> bool {
                 | font_families::FAMILY
                 | font_families::FACES
                 | font_families::FACE
+                | font_families::COLLECTIONS
+                | font_families::COLLECTION
                 | r"/wp/v2/menus/(?P<id>[\d]+)"
                 | "/wp/v2/comments"
                 | r"/wp/v2/categories/(?P<id>[\d]+)"
@@ -388,6 +441,13 @@ fn logged_in_ported(route: &str) -> bool {
                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
                 | "/wp-block-editor/v1/navigation-fallback"
                 | "/wp/v2/view-config"
+                | "/wp/v2/widget-types"
+                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                | "/wp/v2/widgets"
+                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                | "/wp/v2/sidebars"
+                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
+                | oembed::EMBED
                 | "/wp/v2/users"
                 | templates::TEMPLATES_ITEM
                 | templates::PARTS_ITEM
@@ -533,6 +593,12 @@ fn permission<C: RestContext>(
         ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
         ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
+        // WP_oEmbed_Controller: permission_callback __return_true.
+        (oembed::EMBED, "GET") => Ok(Ok(())),
+        (url_details::ROUTE, "GET") => url_details::permission(ctx),
+        (route, "GET") if site_health::test_name(route).is_some() => {
+            site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
+        }
         ("/wp-block-editor/v1/navigation-fallback", "GET") => {
             navigation_fallback::permission(ctx, q)
         }
@@ -609,6 +675,9 @@ fn permission<C: RestContext>(
         (font_families::FACES, "GET") => font_families::get_items_permission(ctx, true),
         (font_families::FAMILY, "GET") => font_families::get_item_permission(ctx, matched, false),
         (font_families::FACE, "GET") => font_families::get_item_permission(ctx, matched, true),
+        (font_families::COLLECTIONS | font_families::COLLECTION, "GET") => {
+            font_families::collections_permission(ctx)
+        }
         (font_families::FAMILIES | font_families::FACES, "POST") => {
             font_families::create_permission(ctx)
         }
@@ -619,6 +688,25 @@ fn permission<C: RestContext>(
             font_families::write_permission(ctx, matched, true, true)
         }
         // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        // WP_REST_Widget_Types_Controller.
+        ("/wp/v2/widget-types", "GET") => widget_types::read_permission(ctx),
+        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#, "GET") => {
+            widget_types::get_item_permission(ctx, matched)
+        }
+        // WP_REST_Widgets_Controller.
+        ("/wp/v2/widgets", "GET") => widgets::get_items_permission(ctx, q),
+        ("/wp/v2/widgets", "POST") => widgets::manage_permission(ctx),
+        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "GET") => widgets::get_item_permission(ctx, matched),
+        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "POST" | "PUT" | "PATCH" | "DELETE") => {
+            widgets::manage_permission(ctx)
+        }
+        // WP_REST_Sidebars_Controller.
+        ("/wp/v2/sidebars", "GET") => sidebars::get_items_permission(ctx),
+        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "GET") => sidebars::get_item_permission(ctx, matched),
+        // update_item_permissions_check() (the Allow header's other methods).
+        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "POST" | "PUT" | "PATCH") => {
+            sidebars::manage_permission(ctx)
+        }
         ("/wp/v2/menus", "GET") => match terms::get_items_permission(ctx, &terms::NAV_MENU, q)? {
             Ok(()) => terms::check_menu_read_access(ctx),
             denied => Ok(denied),
@@ -702,6 +790,11 @@ fn permission<C: RestContext>(
         (media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE, "POST") => {
             media_sideload::permission(ctx, matched)
         }
+        // post_process_item_permissions_check(): update_item_permissions_check().
+        (media_sideload::POST_PROCESS_ROUTE, "POST") => {
+            posts::write_permission(ctx, &posts::ATTACHMENT, matched, false)
+        }
+        (media_edit::EDIT_ROUTE, "POST") => media_sideload::permission(ctx, matched),
         (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
         }
@@ -743,6 +836,8 @@ fn permission<C: RestContext>(
             comments::write_permission(ctx, matched, q, method == "DELETE")
         }
         ("/wp/v2/comments", "POST") => comment_writes::anonymous_create_permission(ctx),
+        // WP_REST_Server's batch route registers no permission_callback.
+        ("/batch/v1", "POST") => Ok(Ok(())),
         _ => unsupported(format!("REST route {method} {route}")),
     }
 }
@@ -989,6 +1084,24 @@ fn is_media_upload(route: &[u8], method: &str) -> bool {
         .is_some_and(|id| !id.is_empty() && id.iter().all(u8::is_ascii_digit))
 }
 
+/// Whether a request is a font library write (POST to the font families
+/// collection, a font family or its font faces). PHP parses multipart
+/// bodies into $_POST/$_FILES for POST requests only.
+fn is_font_write(route: &[u8], method: &str) -> bool {
+    if method != "POST" {
+        return false;
+    }
+    let lower = route.to_ascii_lowercase();
+    let Some(rest) = lower.strip_prefix(b"/wp/v2/font-families") else {
+        return false;
+    };
+    let Some(rest) = rest.strip_prefix(b"/").filter(|_| !rest.is_empty()) else {
+        return rest.is_empty();
+    };
+    let id = rest.strip_suffix(b"/font-faces").unwrap_or(rest);
+    !id.is_empty() && id.iter().all(u8::is_ascii_digit)
+}
+
 fn content_type_is(content_type: Option<&[u8]>, expected: &[u8]) -> bool {
     content_type.is_some_and(|value| {
         value
@@ -1035,6 +1148,19 @@ fn request_arguments<C: RestContext>(
             return unsupported("form-encoded REST upload bodies");
         }
         return Ok((arguments, None));
+    }
+    if is_font_write(route, method) && content_type_is(content_type, b"multipart/form-data") {
+        // The font library sends its settings (and font face files) as
+        // multipart/form-data.
+        let parsed =
+            media_writes::parse_multipart_files(body, content_type.unwrap_or_default(), b"")?;
+        for (name, value) in &parsed.fields {
+            if media_writes::split_indexed_field(name).1.is_some() {
+                return unsupported("indexed multipart fields on font routes");
+            }
+            arguments.insert(Key::from_bytes(name.clone()), Value::String(value.clone()));
+        }
+        return Ok((arguments, Some(parsed)));
     }
     if !body.is_empty() {
         if method == "GET"
@@ -1121,6 +1247,7 @@ fn dispatch<C: RestContext + 'static>(
             "sticky",
             "categories",
             "tags",
+            "wp_pattern_category",
             "meta",
             "featured_media",
             "format",
@@ -1196,6 +1323,32 @@ fn dispatch<C: RestContext + 'static>(
             return Ok(response);
         }
     }
+    if method == "GET"
+        && route_pattern == url_details::ROUTE
+        && let Some(mut response) = url_details::validate_params(ctx, get)?
+    {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    if method == "GET"
+        && route_pattern == oembed::EMBED
+        && get.get(&Key::from_bytes(b"url".to_vec())).is_none()
+    {
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_missing_callback_param")),
+            ("message", text(b"Missing parameter(s): url")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", list(vec![text(b"url")])),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
     if method == "GET" && route_pattern == "/wp/v2/view-config" {
         // WP_REST_Request::has_valid_params: required arguments come first.
         let missing: Vec<&str> = ["kind", "name"]
@@ -1251,9 +1404,23 @@ fn dispatch<C: RestContext + 'static>(
     if method == "POST"
         && matches!(
             route_pattern,
-            media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE
+            media_sideload::SIDELOAD_ROUTE
+                | media_sideload::FINALIZE_ROUTE
+                | media_sideload::POST_PROCESS_ROUTE
         )
         && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
+    {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    let files: &[(Vec<u8>, media_writes::UploadedFile)] =
+        multipart.as_ref().map_or(&[], |m| m.files.as_slice());
+    if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    if let Some(mut response) =
+        font_families::validate_params(ctx, route_pattern, method, get, files)?
     {
         response.matched_route = Some(matched.index);
         return Ok(response);
@@ -1310,11 +1477,25 @@ fn dispatch<C: RestContext + 'static>(
                     (media_sideload::FINALIZE_ROUTE, "POST") => {
                         media_sideload::finalize(ctx, &matched, get)
                     }
+                    (media_sideload::POST_PROCESS_ROUTE, "POST") => {
+                        media_sideload::post_process(ctx, &matched)
+                    }
+                    (media_edit::EDIT_ROUTE, "POST") => media_edit::edit(ctx, &matched, get),
                     (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         media_writes::update(ctx, &matched, get)
                     }
                     (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
                         media_writes::delete(ctx, &matched, get)
+                    }
+                    ("/wp/v2/blocks", "POST") => post_save::create(ctx, &posts::WP_BLOCK, get),
+                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        post_save::update(ctx, &posts::WP_BLOCK, &matched, get)
+                    }
+                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "DELETE") => {
+                        post_deletes::delete(ctx, &posts::WP_BLOCK, &matched, get)
+                    }
+                    ("/wp/v2/wp_pattern_category", "POST") => {
+                        term_writes::create(ctx, &terms::WP_PATTERN_CATEGORY, get)
                     }
                     ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
                     ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
@@ -1335,6 +1516,19 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (templates::PARTS_ITEM, "DELETE") => {
                         templates::delete_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
+                    }
+                    (font_families::FAMILIES, "POST") => font_families::create_family(ctx, get),
+                    (font_families::FAMILY, "POST" | "PUT" | "PATCH") => {
+                        font_families::update_family(ctx, &matched, get)
+                    }
+                    (font_families::FAMILY, "DELETE") => {
+                        font_families::delete_family(ctx, &matched, get)
+                    }
+                    (font_families::FACES, "POST") => {
+                        font_families::create_face(ctx, &matched, get, files)
+                    }
+                    (font_families::FACE, "DELETE") => {
+                        font_families::delete_face(ctx, &matched, get)
                     }
                     (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
                         global_styles::update_item(ctx, &matched, get)
@@ -1365,6 +1559,9 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         post_save::update(ctx, &posts::PAGE, &matched, get)
+                    }
+                    ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
+                        users::update_current_item(ctx, get)
                     }
                     ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
                         settings::update_item(ctx, get)
@@ -1406,6 +1603,11 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
+                    oembed::EMBED => oembed::get_item(ctx, get),
+                    url_details::ROUTE => url_details::parse_url_details(ctx, get),
+                    route if site_health::test_name(route).is_some() => {
+                        site_health::test(ctx, site_health::test_name(route).unwrap_or_default())
+                    }
                     r"/wp/v2/navigation/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
                     }
@@ -1419,12 +1621,15 @@ fn dispatch<C: RestContext + 'static>(
                     r"/wp/v2/pages/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::PAGE, &matched, &query)
                     }
+                    r"/wp/v2/blocks/(?P<id>[\d]+)" => {
+                        posts::get_item(ctx, &posts::WP_BLOCK, &matched, &query)
+                    }
                     "/wp/v2/users" => users::get_items(ctx, &query),
                     "/wp/v2/search" => search::get_items(ctx, &query),
                     "/wp/v2/settings" => settings::get_item(ctx),
-                    "/wp/v2/menu-locations" => registries::menu_locations(ctx),
+                    "/wp/v2/menu-locations" => registries::menu_locations(ctx, &query),
                     r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
-                        registries::menu_location(ctx, &matched)
+                        registries::menu_location(ctx, &matched, &query)
                     }
                     "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
                     "/wp/v2/block-patterns/patterns" => block_patterns::get_items(ctx),
@@ -1441,11 +1646,23 @@ fn dispatch<C: RestContext + 'static>(
                     }
                     r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
                     "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
+                    "/wp/v2/widget-types" => widget_types::get_items(ctx, &query),
+                    r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+                        widget_types::get_item(ctx, &matched, &query)
+                    }
+                    "/wp/v2/widgets" => widgets::get_items(ctx, &query),
+                    r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => widgets::get_item(ctx, &matched, &query),
+                    "/wp/v2/sidebars" => sidebars::get_items(ctx, &query),
+                    r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
+                        sidebars::get_item(ctx, &matched, &query)
+                    }
                     "/wp/v2/menus" => terms::get_items(ctx, &terms::NAV_MENU, &query),
                     font_families::FAMILIES => font_families::get_families(ctx, &query),
                     font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
                     font_families::FACES => font_families::get_faces(ctx, &matched, &query),
                     font_families::FACE => font_families::get_face(ctx, &matched, &query),
+                    font_families::COLLECTIONS => font_families::get_collections(ctx, &query),
+                    font_families::COLLECTION => font_families::get_collection(ctx),
                     r"/wp/v2/menus/(?P<id>[\d]+)" => {
                         terms::get_item(ctx, &terms::NAV_MENU, &matched, &query)
                     }
@@ -1824,9 +2041,6 @@ pub fn serve<C: RestContext + 'static>(
     {
         return unsupported("post-password and commenter cookies on REST requests");
     }
-    if ctx.has_authorization() {
-        return unsupported("Authorization headers on REST requests");
-    }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
     let _ = jsonp_enabled;
     if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
@@ -1849,10 +2063,14 @@ pub fn serve<C: RestContext + 'static>(
     };
     if !matches!(
         method.as_str(),
-        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
+        "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS"
     ) {
         return unsupported(format!("REST {method} requests"));
     }
+    // A HEAD request runs the route's GET handler (no core route registers
+    // HEAD) and is served without a body.
+    let head = method == "HEAD";
+    let method = if head { "GET".to_string() } else { method };
     let mut headers: Vec<(String, String)> = Vec::new();
     let charset = string_of(
         wprs_options::get(ctx, "blog_charset", None)?,
@@ -1902,6 +2120,13 @@ pub fn serve<C: RestContext + 'static>(
     // (application passwords at 90, rest_cookie_check_errors at 100).
     require_unhooked(ctx, "rest_authentication_errors")?;
     let auth = authenticate(ctx)?;
+    // determine_current_user: wp_validate_logged_in_cookie runs before
+    // wp_validate_application_password (both priority 20, added in that
+    // order), so a cookie session makes an Authorization header irrelevant
+    // to authentication. Application passwords themselves are not ported.
+    if ctx.has_authorization() && auth.user_id == 0 {
+        return unsupported("Authorization headers on REST requests");
+    }
     let mut logged_in = auth.user_id != 0;
     let mut force_nocache = false;
     let mut auth_error = None;
@@ -2015,7 +2240,37 @@ pub fn serve<C: RestContext + 'static>(
         None => {}
     }
     let status = result.status;
+    if head {
+        // serve_request returns before response_to_data and the echo.
+        return Ok(Response {
+            status,
+            headers,
+            body: Vec::new(),
+        });
+    }
     let data = response_to_data(ctx, get, result)?;
+    // _oembed_rest_pre_serve_request: the oEmbed route's XML format.
+    if route == oembed::EMBED.as_bytes()
+        && method == "GET"
+        && matches!(get.get(&Key::from_bytes(b"format".to_vec())), Some(Value::String(f)) if f == b"xml")
+    {
+        let body = oembed::create_xml(ctx, &data)?;
+        headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+        let charset = string_of(
+            wprs_options::get(ctx, "blog_charset", None)?,
+            "blog_charset",
+        )?;
+        send_header(
+            &mut headers,
+            "Content-Type",
+            format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
+        );
+        return Ok(Response {
+            status,
+            headers,
+            body,
+        });
+    }
     require_unhooked(ctx, "rest_pre_echo_response")?;
     let body = json::encode(&data)?;
     Ok(Response {

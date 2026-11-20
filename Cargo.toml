@@ -6,7 +6,7 @@ license.workspace = true
 description = "WordPress Rust"
 
 [workspace]
-members = [".", "wp-includes/wprs-theme", "wp-includes/wprs-feeds", "wp-includes/wprs-rest", "wp-includes/wprs-query", "wp-includes/wprs-model", "wp-includes/wprs-php", "wp-includes/wprs-db", "wp-includes/wprs-hooks", "wp-includes/wprs-cache", "wp-includes/wprs-options", "wp-includes/wprs-formatting", "wp-includes/wprs-html", "wp-includes/wprs-blocks", "wp-includes/wprs-auth", "wp-includes/wprs-scripts", "wp-admin/wprs-admin", "wp-includes/wprs-media"]
+members = [".", "wp-includes/wprs-theme", "wp-includes/wprs-theme-macros", "wp-content/themes/twentytwentyone", "wp-includes/wprs-feeds", "wp-includes/wprs-rest", "wp-includes/wprs-query", "wp-includes/wprs-model", "wp-includes/wprs-php", "wp-includes/wprs-db", "wp-includes/wprs-hooks", "wp-includes/wprs-cache", "wp-includes/wprs-options", "wp-includes/wprs-formatting", "wp-includes/wprs-html", "wp-includes/wprs-blocks", "wp-includes/wprs-auth", "wp-includes/wprs-scripts", "wp-admin/wprs-admin", "wp-includes/wprs-media", "wp-includes/wprs-mail"]
 resolver = "3"
 
 [workspace.package]
@@ -61,9 +61,15 @@ wprs-query = { path = "wp-includes/wprs-query" }
 wprs-feeds = { path = "wp-includes/wprs-feeds" }
 wprs-rest = { path = "wp-includes/wprs-rest" }
 wprs-media = { path = "wp-includes/wprs-media" }
+wprs-mail = { path = "wp-includes/wprs-mail" }
+# gethostbyaddr() for comment notification emails. Pinned: 4.0.1 (2026-08-27).
+dns-lookup = "=4.0.1"
+getrandom = "0.3"
+crc32fast = "=1.5.5"
 wprs-scripts = { path = "wp-includes/wprs-scripts" }
 
 wprs-theme = { path = "wp-includes/wprs-theme" }
+wprs-theme-twentytwentyone = { path = "wp-content/themes/twentytwentyone" }
 
 # Image decoding, resizing and encoding run on every image upload. Unoptimized
 # they take seconds per upload in development and test builds, which breaks

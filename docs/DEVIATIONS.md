@@ -34,6 +34,11 @@ attachment) in `_wp_attachment_metadata` and REST `media_details`
 stored metadata must still match. User-visible effect: generated files and the
 sizes shown for them differ in bytes. Evidence: `harness/media_sizes_report.py`;
 pinned by the `media:upload` image sub-size programs.
+Integrator decision 2026-11-20 (owner delegated): the same applies to the
+generated `-scaled` and EXIF `-rotated` copies an attachment's file can be,
+so the attachment's own REST `filesize` and the media modal's
+`filesizeInBytes`/`filesizeHumanReadable` are masked for them as well, and
+for the `-edited` attachments the REST image editor saves.
 
 ## Fixed 2 MiB upload limit
 
@@ -81,9 +86,9 @@ option insert, checks that data is empty despite advanced AUTO_INCREMENT state,
 and verifies that the installer lock was released. Successful data state still
 matches the pinned PHP initializer, apart from the mandated JSON storage codec.
 
-## Fresh install skips update checks, the permalink probe and the setup email
+## Fresh install skips update checks and the permalink probe
 
-`wprs install` follows wp-admin/includes/upgrade.php::wp_install with three
+`wprs install` follows wp-admin/includes/upgrade.php::wp_install with two
 recorded differences (ADR 0013):
 
 - The `wp_version_check`, `wp_update_plugins` and `wp_update_themes` events are
@@ -93,12 +98,27 @@ recorded differences (ADR 0013):
   external HTTP blocked, as the harness reference is configured, WordPress falls
   back to plain permalinks; that final state is what the Rust installer leaves.
   Server rewrite files (.htaccess/web.config) are never written.
-- The new-site notification email is not sent; there is no mail subsystem yet.
-  A generated administrator password is printed once by the command instead.
 
 `installer:fresh-site` runs the real `wp_install()` against side-by-side tables
-with those three behaviors disabled and compares every row of all 12 tables,
-apart from the JSON storage codec, bcrypt salts and wall-clock timestamps.
+with those two behaviors disabled and compares every row of all 12 tables,
+apart from the JSON storage codec, bcrypt salts and wall-clock timestamps. The
+new-site email (wp_new_blog_notification) is sent through wp_mail and
+compared as captured mail; a generated password is also printed once by the
+command.
+
+## setup-config.php writes wprs.toml, private and never replaced
+
+Reference: wp-admin/setup-config.php step 2. WordPress writes `wp-config.php`
+with fopen( 'w' ) (replacing a file that appeared meanwhile) and then
+`chmod( $path_to_wp_config, 0666 )`. wprs writes its configuration file
+instead (the `--config` path, `wprs.toml`, SPEC §4.5), creates it with
+O_EXCL so an existing file is never replaced, and gives it mode 0600, because
+it holds the database password and the eight keys and salts. The screens keep
+WordPress's wording, which names `wp-config.php`.
+
+Owner-approved 2026-11-20. `installer:setup-config:success` checks that the
+written wprs.toml is not readable or writable by group or others, alongside
+the posted settings and freshly generated keys on both sides.
 
 ## Remote block patterns are never loaded
 
@@ -121,3 +141,177 @@ must-use plugins by `harness/native` on setup and on every start), which adds
 sides compare like for like. `harness/php/editor-check.php` refuses to run if
 the filter would still load remote patterns; the `editor:*block-patterns*`
 cases compare the pattern registry PHP-vs-Rust.
+
+## The Google Fonts collection is not registered
+
+Reference: wp-includes/fonts.php::_wp_register_default_font_collections.
+WordPress registers a `google-fonts` font collection whose font families
+load from
+`https://s.w.org/images/fonts/wp-7.1/collections/google-fonts-with-preview.json`.
+wprs never calls wordpress.org (SPEC §6.21), so it registers no font
+collection.
+
+User-visible effect: the site editor's font library (Styles > Typography >
+Manage fonts) shows the Library and Upload tabs but no Google Fonts tab;
+/wp/v2/font-collections lists no collections and
+/wp/v2/font-collections/google-fonts is `rest_font_collection_not_found`
+(404). Fonts can still be uploaded and installed.
+
+Integrator-approved 2026-11-19 under the owner's delegation of harness
+decisions: `harness/php/mu-plugins/wprs-reference.php` unregisters the
+collection in the reference (`init`, priority 11), so both sides compare
+like for like. The `site-editor:*font-collections*` cases compare the
+endpoints PHP-vs-Rust.
+
+## Theme pattern file caches are not stored
+
+Reference: wp-includes/class-wp-theme.php::get_block_patterns,
+set_pattern_cache and delete_pattern_cache. WordPress caches each theme's
+pattern file headers in the site transient
+`wp_theme_files_patterns-<md5( theme root path . '/' . stylesheet )>`, re-created
+on the first load after the entry is missing. The key embeds the absolute
+path of the PHP install's theme directory; wprs compiles its themes' patterns
+in, reads no pattern files and has no such path, so it never writes this
+cache. switch_theme() still deletes both themes' cached entries (wprs finds
+them by their pattern slugs).
+
+User-visible effect: none in output; the options table lacks the re-created
+cache row after a theme switch.
+
+Approved under the integrator's delegated harness decisions (2026-11-19):
+`harness/admin_core_check.py`'s theme-switch programs copy the reference's
+re-created entry (converted to the JSON stored form, same option ID) into the
+target before the database comparison (`admin-core-check.php
+mirror-pattern-caches`). Every WP-CLI load of the reference re-creates the
+entry, so it cannot be removed from the reference side instead. No other row
+is touched.
+
+## Updates checks fail as if offline
+
+Reference: wp-includes/update.php::wp_update_themes (load-themes.php). wprs
+never contacts api.wordpress.org (SPEC §6.21). Where WordPress would send the
+update request it stores the new `last_checked` time first, as WordPress does,
+and then behaves as WordPress does when that request fails. The harness keeps
+the reference offline for this check by seeding `update_themes` and
+`update_plugins` with the installed versions (`admin-core-check.php
+seed-updates`).
+
+## Updates screen: no automatic updater and no version-control check
+
+Reference: wp-admin/update-core.php (core_auto_updates_settings) and
+WP_Automatic_Updater::is_vcs_checkout(). wprs has no core updater (SPEC
+§2.3, §6.21): it runs as a site with `AUTOMATIC_UPDATER_DISABLED` and
+`WP_AUTO_UPDATE_CORE` false, the configuration the reference install uses.
+update-core.php shows what WordPress shows offline: no offers, the stored
+`last_checked` time, "Check again" as the offline no-op (the time is stamped,
+the request fails). Theme, plugin and translation update frames answer 501.
+
+is_vcs_checkout() looks for `.git`, `.svn`, `.hg` or `.bzr` directories in
+ABSPATH and every parent directory. wprs ships no core files that an updater
+could overwrite, so it reports no version-control checkout. The harness
+installs the reference site inside the wprs repository checkout, where the
+check would always find the repository's `.git`; the oracle mu-plugin
+filters `automatic_updates_is_vcs_checkout` to false so the status line
+compares like for like.
+
+## Site Health reports wprs runtime facts
+
+Reference: wp-admin/includes/class-wp-site-health.php. Owner rule of
+2026-11-19: tests about the PHP runtime report wprs facts. wprs has no PHP
+version, extensions, opcode cache, sessions, php.ini limits or update
+machinery, so `php_version`, `php_extensions`, `php_default_timezone`,
+`php_sessions`, `ssl_support`, `file_uploads`, `opcode_cache`,
+`update_temp_backup_writable` and `available_updates_disk_space` say what
+wprs does instead, with WordPress's result shape and status. `autoloaded_options`
+counts the same rows; its size is the JSON storage size ("Autoload size
+measures JSON storage"). Of the REST tests, `dotorg_communication` (the
+reference's text names the IP its DNS resolves), `background_updates` (its
+checks read the checkout's directories and filesystem method) and
+`page_cache` (its text gives measured response times) depend on the machine;
+wprs reports its own facts with the reference's status (critical, critical,
+recommended). The harness compares these results by keys, `test`,
+`status` and `badge` only (NORMALISE.md, "Site Health runtime tests").
+Every other test is ported exactly. Tests and filters that would need
+plugins (`site_status_tests`, stored update offers, a suggested persistent
+object cache) answer 501.
+
+## Site Health Info reports wprs's install
+
+Reference: wp-admin/site-health-info.php and WP_Debug_Data. Owner rule of
+2026-11-19: the WordPress, theme, database and filesystem sections match
+exactly; the PHP and server sections are a deviation. wprs reports its own
+`wp-media` and `wp-server` sections (no PHP, no GD or Imagick, no php.ini),
+its database driver ("Database Extension", "Client version") and no PHP
+memory limits (`WP_MEMORY_LIMIT`, `WP_MAX_MEMORY_LIMIT`); these, the database
+account and name of each server's own connection, and the WordPress.org row
+(whose reference text names the address DNS gave) are compared as runtime
+facts (NORMALISE.md, "Site Health Info runtime fields"). Paths are wprs's
+install directory (`--root`), compared as `{ABSPATH}`. `DB_CHARSET` is the
+`[database] charset` wprs connects with, and `DB_COLLATE` is defined and
+empty because wprs names no collation. The harness defines `WP_HOME` and
+`WP_SITEURL` only in the reference's wp-config, so those rows are compared
+as runtime facts too. The suite creates wprs's empty `wp-content/uploads` and
+`wp-content/plugins` directories, which an install has and a source checkout
+lacks. The oracle mu-plugin drops the reference's must-use plugin section and
+directory row, which list the harness's own mu-plugins. The directory sizes
+(`/wp-site-health/v1/directory-sizes`) answer 501 for now.
+
+## REST requests with an Authorization header and a cookie session
+
+determine_current_user runs wp_validate_logged_in_cookie before
+wp_validate_application_password (both priority 20, added in that order), so
+when the logged-in cookie names a user the Authorization header plays no part
+in authentication (the Site Health JS sends `Basic user:pwd` to the
+authorization-header test). wprs serves such requests; one whose cookie does
+not determine a user would be an application-password login, which is not
+ported and answers 501.
+
+## Site Health loopback requests
+
+Reference: get_test_rest_availability() and the loopback tests, which
+request the site's own URL. wprs has no outbound HTTP client and answers its
+own loopback requests in-process, with the current user's session: the REST
+API is available when the user can read `wp/v2/types/post` in the edit
+context. The harness serves the reference on its own port but names it by
+the fixture's Host, so its loopbacks reached nothing; the oracle mu-plugin
+sends requests for the site's own `http://` URL to the port the reference
+listens on, with the Host header kept, as a deployed site's loopback reaches
+its own server.
+
+## Compiled-in themes cannot be deleted from themes.php
+
+themes.php?action=delete reaches delete_theme() only after its nonce,
+capability and existence checks, which are ported. Themes are compiled into
+the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
+delete itself answers 501. For the same reason theme-editor.php, which lists
+and rewrites a theme directory's PHP, CSS and template files, answers 501:
+a wprs theme's directory is a Rust crate, and editing it takes a rebuild.
+
+## No PHP plugins are installed
+
+wprs never reads or runs PHP plugin files (SPEC §2.3), and no Rust plugin is
+compiled in yet, so plugins.php lists no plugins: its plugin directory holds
+only the stock `index.php`. Actions naming a plugin take WordPress's paths for
+a plugin that is not installed: activation fails validate_plugin() ("Plugin
+file does not exist." or, for the directory and index.php, "The plugin does
+not have a valid header."), deactivation finds nothing active but records the
+name in `recently_activated`, bulk actions on inactive or absent plugins
+redirect. Deleting plugins, plugin updates, the activation error scrape and
+resuming paused plugins answer 501. An `active_plugins` list naming a plugin
+answers 501: that plugin's code cannot run.
+
+Harness: `harness/admin_core_check.py` moves the reference's stock PHP
+plugins (Akismet, Hello Dolly) out of its site for that suite and restores
+them afterwards; the harness's own oracle mu-plugin hides must-use plugins
+from list screens (`show_advanced_plugins`) and from the Site Health Info tab
+(`debug_information`), since it is test configuration and wprs has no
+must-use plugins.
+
+## WXR exports refuse shared term IDs
+
+export.php's all-content export lists every term through get_terms(); for a
+term ID shared by two taxonomies (rows WordPress has not created since 4.3)
+the term object it prints depends on unordered query results. wprs answers
+501 for such an export. The harness compares the all-content export after
+splitting the fixture's shared rows off (`harness/admin_core_check.py`,
+`unshared_terms`).

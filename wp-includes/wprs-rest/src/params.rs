@@ -40,6 +40,9 @@ enum Arg {
     Slugs,
     /// An array-of-strings argument without a sanitize callback (wp_parse_list).
     Strings,
+    /// The attachments controller's `media_type`: an array whose items are
+    /// one of get_media_types()' keys.
+    MediaTypes,
     /// A taxonomy filter (`categories`, `tags_exclude`, ...): a term-ID
     /// list or the object form (`terms`, `include_children`, `operator`).
     Terms,
@@ -112,14 +115,36 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if route == crate::oembed::EMBED {
+        // url (required, format uri), format (json/xml), maxwidth (absint).
+        return Some(vec![
+            ("url", Arg::Str),
+            ("format", Enum(&["json", "xml"])),
+            (
+                "maxwidth",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ),
+        ]);
+    }
+    if route == "/wp-block-editor/v1/url-details" {
+        // url: required, wp_http_validate_url, sanitize_url (in the handler).
+        return Some(vec![("url", Arg::Str)]);
+    }
     if route == "/wp/v2/view-config" {
         // The context argument is not registered.
         return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
     }
     if route == "/wp/v2/settings"
+        // /batch/v1 registers POST arguments only; nothing validates the
+        // query of an OPTIONS request (rest_handle_options_request).
+        || route == "/batch/v1"
         || route == "/wp-block-editor/v1/navigation-fallback"
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"
+        || route.starts_with("/wp-site-health/v1/tests/")
     {
         // The settings GET endpoint registers no arguments (not even context).
         return Some(Vec::new());
@@ -133,6 +158,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     }
     if route == crate::media_sideload::SIDELOAD_ROUTE
         || route == crate::media_sideload::FINALIZE_ROUTE
+        || route == crate::media_sideload::POST_PROCESS_ROUTE
+        || route == crate::media_edit::EDIT_ROUTE
     {
         // id, image_size, convert_format and sub_sizes are validated by
         // media_sideload::validate_params; no query arguments are registered.
@@ -193,6 +220,13 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         // `id` is read and sanitized by the handler (_sanitize_template_id).
         return Some(vec![("id", Arg::Free), ("context", Context)]);
     }
+    if route == crate::font_families::COLLECTIONS {
+        // get_collection_params without search.
+        return Some(vec![("context", Context), PAGE, PER_PAGE]);
+    }
+    if route == crate::font_families::COLLECTION {
+        return Some(vec![("slug", Unported), ("context", Context)]);
+    }
     if route == "/wp/v2/themes" {
         // get_collection_params registers only `status` (no context).
         return Some(vec![("status", Arg::ThemeStatuses)]);
@@ -211,8 +245,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 max: None,
             };
             args.extend([PAGE, PER_PAGE]);
-            // Attachment searches also match file names (not ported).
-            args.extend(unported(&["search"]));
+            // Attachment searches also match file names
+            // (wp_allow_query_attachment_by_filename).
+            args.push(("search", Search));
             args.extend([("after", Arg::DateTime), ("modified_after", Arg::DateTime)]);
             args.extend([("author", IntArray), ("author_exclude", IntArray)]);
             args.extend([
@@ -228,7 +263,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             args.extend(unported(&["search_columns"]));
             args.push(("slug", Arg::Slugs));
             args.push(("status", Arg::MediaStatuses));
-            args.extend(unported(&["media_type", "mime_type"]));
+            args.extend([("media_type", Arg::MediaTypes), ("mime_type", Arg::Strings)]);
         }
         // The posts collection parameters without dates, search, search
         // columns and status; orderby id or include; faces also drop slug.
@@ -492,6 +527,18 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
+        }
+        "/wp/v2/widget-types" => {}
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/widgets" => args.push(("sidebar", Arg::Str)),
+        r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => {
+            args.insert(0, ("id", Unported));
+        }
+        "/wp/v2/sidebars" => {}
+        r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
+            args.insert(0, ("id", Unported));
         }
         "/wp/v2/menu-locations" => {}
         r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
@@ -851,6 +898,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/media/(?P<id>[\d]+)"
                                 | r"/wp/v2/posts/(?P<id>[\d]+)"
                                 | r"/wp/v2/pages/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<id>[\d]+)"
                                 | "/wp/v2/categories"
                                 | "/wp/v2/tags"
                                 | "/wp/v2/wp_pattern_category"
@@ -860,6 +908,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES
                                 | crate::font_families::FACE
+                                | crate::font_families::COLLECTIONS
+                                | crate::font_families::COLLECTION
                                 | "/wp/v2/comments"
                                 | r"/wp/v2/comments/(?P<id>[\d]+)"
                                 | "/wp/v2/users/me"
@@ -888,6 +938,14 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::templates::TEMPLATE_REVISION
                                 | crate::templates::PART_REVISIONS
                                 | crate::templates::PART_REVISION
+                                | "/wp/v2/sidebars"
+                                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
+                                | "/wp/v2/widgets"
+                                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
+                                | "/wp/v2/widget-types"
+                                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
+                                | "/wp/v2/menu-locations"
+                                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
                         ) =>
                 {
                     query.edit = true
@@ -1276,6 +1334,38 @@ pub(crate) fn validate<C: crate::RestContext>(
                 Value::String(s) => query.strings.push((name, s.clone())),
                 _ => return unsupported(format!("non-string {name} arguments")),
             },
+            Arg::MediaTypes => {
+                // get_media_types() keys, in the allowed MIME table's order.
+                const TYPES: [&str; 5] = ["image", "video", "text", "application", "audio"];
+                let items = parse_list_values(value)?;
+                let mut types = Vec::new();
+                for (at, item) in items.iter().enumerate() {
+                    match item {
+                        Value::String(s) if TYPES.iter().any(|t| t.as_bytes() == s.as_slice()) => {
+                            types.push(s.clone())
+                        }
+                        Value::String(_) | Value::Int(_) => {
+                            invalid.push(Invalid {
+                                name,
+                                code: "rest_not_in_enum",
+                                message: format!(
+                                    "media_type[{at}] is not one of image, video, text, application, and audio."
+                                ),
+                                data: Value::Null,
+                            });
+                            break;
+                        }
+                        _ => return unsupported("non-scalar media types"),
+                    }
+                }
+                if types.len() == items.len() {
+                    query.raw.insert(
+                        key(name),
+                        crate::list(types.iter().map(|s| text(s)).collect()),
+                    );
+                    query.lists.push((name, types));
+                }
+            }
             Arg::ThemeStatuses => {
                 let items = parse_list_values(value)?;
                 let mut statuses = Vec::new();

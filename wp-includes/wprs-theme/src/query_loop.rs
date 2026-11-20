@@ -341,18 +341,29 @@ fn post_class<C: ThemeContext>(
     post: &Row,
     main: &wprs_query::wp_query::WpQuery,
 ) -> Result<Vec<u8>, ThemeError> {
+    get_post_class(ctx, post, main, Some(b"wp-block-post"))
+}
+
+/// post-template.php::get_post_class( $css_class, $post ) on the front end,
+/// joined and escaped as post_class() prints it.
+pub(crate) fn get_post_class<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+    main: &wprs_query::wp_query::WpQuery,
+    css_class: Option<&[u8]>,
+) -> Result<Vec<u8>, ThemeError> {
     let id = post_id(post);
     let post_type = field(post, "post_type");
     if !matches!(post_type.as_slice(), b"post" | b"page") {
         return unsupported("post classes for other post types");
     }
-    let mut classes: Vec<Vec<u8>> = vec![
-        b"wp-block-post".to_vec(),
+    let mut classes: Vec<Vec<u8>> = css_class.map(<[u8]>::to_vec).into_iter().collect();
+    classes.extend([
         format!("post-{id}").into_bytes(),
         post_type.clone(),
         [b"type-".as_slice(), &post_type].concat(),
         [b"status-".as_slice(), &field(post, "post_status")].concat(),
-    ];
+    ]);
     let formats = if post_type == b"post" {
         terms(ctx, id, "post_format")?
     } else {
@@ -388,7 +399,12 @@ fn post_class<C: ThemeContext>(
     .to_int();
     // current_theme_supports('post-thumbnails'): block themes add it in
     // _add_default_theme_supports(); post and page are never attachments.
-    require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
+    let supports_thumbnails = if crate::classic::loaded(ctx).is_some() {
+        crate::classic::supports::current_theme_supports(ctx, "post-thumbnails", &[])?
+    } else {
+        require_unhooked(ctx, "current_theme_supports-post-thumbnails")?;
+        true
+    };
     let has_thumbnail = apply_filters(
         ctx,
         "has_post_thumbnail",
@@ -396,7 +412,7 @@ fn post_class<C: ThemeContext>(
         &[Value::Int(id), Value::Int(thumbnail)],
     )
     .to_bool();
-    if has_thumbnail && !password_required {
+    if supports_thumbnails && has_thumbnail && !password_required {
         classes.push(b"has-post-thumbnail".to_vec());
     }
     let sticky = match wprs_options::get(ctx, "sticky_posts", None)? {
@@ -445,7 +461,12 @@ fn post_class<C: ThemeContext>(
     for class in classes {
         escaped.push(Value::String(content::esc_attr(ctx, &class)?));
     }
-    let css_class = Value::Array(list(vec![Value::String(b"wp-block-post".to_vec())]));
+    let css_class = Value::Array(list(
+        css_class
+            .map(|c| Value::String(c.to_vec()))
+            .into_iter()
+            .collect(),
+    ));
     let filtered = apply_filters(
         ctx,
         "post_class",
@@ -788,7 +809,18 @@ fn escape_label(label: &[u8]) -> Result<Vec<u8>, ThemeError> {
 /// general-template.php::paginate_links with `prev_next` false, the default
 /// `end_size` and `type`, on plain permalinks. Returns None for fewer than
 /// two pages.
-fn paginate_links<C: ThemeContext>(
+/// paginate_links() arguments beyond the block defaults.
+#[derive(Default)]
+pub(crate) struct Paginate<'a> {
+    /// `prev_next` with its `prev_text` and `next_text`.
+    pub(crate) prev_next: Option<(&'a [u8], &'a [u8])>,
+    pub(crate) before_page_number: &'a [u8],
+    pub(crate) after_page_number: &'a [u8],
+    pub(crate) add_fragment: &'a [u8],
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paginate_links<C: ThemeContext>(
     ctx: &mut C,
     base: &[u8],
     format: &[u8],
@@ -796,6 +828,7 @@ fn paginate_links<C: ThemeContext>(
     current: i64,
     mid_size: Option<i64>,
     mut add_args: Vec<(Vec<u8>, Value)>,
+    extra: &Paginate,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     require_unhooked(ctx, "paginate_links")?;
     require_unhooked(ctx, "paginate_links_output")?;
@@ -847,31 +880,63 @@ fn paginate_links<C: ThemeContext>(
     };
     let mut links: Vec<Vec<u8>> = Vec::new();
     let mut dots = false;
+    let page_link = |ctx: &mut C, page: i64, first: bool| -> Result<Vec<u8>, ThemeError> {
+        let link = content::replace(base, b"%_%", if first { b"" } else { format });
+        let link = content::replace(&link, b"%#%", page.to_string().as_bytes());
+        let mut link = if add_args.is_empty() {
+            link
+        } else {
+            add_query_arg(ctx, &add_args, &link)?
+        };
+        link.extend_from_slice(extra.add_fragment);
+        Ok(content::esc_url(ctx, &link)?)
+    };
+    let number = |n: i64| -> Vec<u8> {
+        [
+            extra.before_page_number,
+            n.to_string().as_bytes(),
+            extra.after_page_number,
+        ]
+        .concat()
+    };
+    if let Some((prev_text, _)) = extra.prev_next
+        && current != 0
+        && 1 < current
+    {
+        let href = page_link(ctx, current - 1, current == 2)?;
+        links.push(
+            [
+                b"<a class=\"prev page-numbers\" href=\"".as_slice(),
+                &href,
+                b"\">",
+                prev_text,
+                b"</a>",
+            ]
+            .concat(),
+        );
+    }
     for n in 1..=total {
         if n == current {
             links.push(
-                format!("<span aria-current=\"page\" class=\"page-numbers current\">{n}</span>")
-                    .into_bytes(),
+                [
+                    b"<span aria-current=\"page\" class=\"page-numbers current\">".as_slice(),
+                    &number(n),
+                    b"</span>",
+                ]
+                .concat(),
             );
             dots = true;
         } else if n <= end
             || (current != 0 && n >= current - mid && n <= current + mid)
             || n > total - end
         {
-            let link = content::replace(base, b"%_%", if n == 1 { b"" } else { format });
-            let link = content::replace(&link, b"%#%", n.to_string().as_bytes());
-            let link = if add_args.is_empty() {
-                link
-            } else {
-                add_query_arg(ctx, &add_args, &link)?
-            };
-            let href = content::esc_url(ctx, &link)?;
+            let href = page_link(ctx, n, n == 1)?;
             links.push(
                 [
                     b"<a class=\"page-numbers\" href=\"".as_slice(),
                     &href,
                     b"\">",
-                    n.to_string().as_bytes(),
+                    &number(n),
                     b"</a>",
                 ]
                 .concat(),
@@ -882,7 +947,48 @@ fn paginate_links<C: ThemeContext>(
             dots = false;
         }
     }
+    if let Some((_, next_text)) = extra.prev_next
+        && current != 0
+        && current < total
+    {
+        let href = page_link(ctx, current + 1, false)?;
+        links.push(
+            [
+                b"<a class=\"next page-numbers\" href=\"".as_slice(),
+                &href,
+                b"\">",
+                next_text,
+                b"</a>",
+            ]
+            .concat(),
+        );
+    }
     Ok(Some(links.join(&b'\n')))
+}
+
+/// paginate_links()'s default `base` and `format` for the current request.
+pub(crate) fn default_base_format<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+    let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
+    let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
+    let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
+    let rw = wprs_feeds::permalinks::rewrite(ctx)?;
+    let mut format = Vec::new();
+    if rw.using_index_permalinks() && !first.windows(9).any(|w| w == b"index.php") {
+        format.extend(b"index.php/");
+    }
+    if rw.using_permalinks() {
+        let tail = wprs_feeds::permalinks::user_trailingslashit(
+            ctx,
+            format!("{}/%#%", rw.pagination_base).into_bytes(),
+            "paged",
+        )?;
+        format.extend(tail);
+    } else {
+        format.extend(b"?paged=%#%");
+    }
+    Ok((base, format))
 }
 
 /// render_block_core_query_pagination_numbers.
@@ -899,26 +1005,17 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
         };
         let paged = main.vars.get(&key("paged")).map_or(0, Value::to_int);
         let current = if paged != 0 { paged } else { 1 };
-        // paginate_links defaults.
-        let first = decode_esc_url(&pagenum_link(ctx, 1)?)?;
-        let base_url = first.split(|c| *c == b'?').next().unwrap_or_default();
-        let base = [trailingslashit(base_url).as_slice(), b"%_%"].concat();
-        let rw = wprs_feeds::permalinks::rewrite(ctx)?;
-        let mut format = Vec::new();
-        if rw.using_index_permalinks() && !first.windows(9).any(|w| w == b"index.php") {
-            format.extend(b"index.php/");
-        }
-        if rw.using_permalinks() {
-            let tail = wprs_feeds::permalinks::user_trailingslashit(
-                ctx,
-                format!("{}/%#%", rw.pagination_base).into_bytes(),
-                "paged",
-            )?;
-            format.extend(tail);
-        } else {
-            format.extend(b"?paged=%#%");
-        }
-        paginate_links(ctx, &base, &format, total, current, mid_size, Vec::new())?
+        let (base, format) = default_base_format(ctx)?;
+        paginate_links(
+            ctx,
+            &base,
+            &format,
+            total,
+            current,
+            mid_size,
+            Vec::new(),
+            &Paginate::default(),
+        )?
     } else {
         let query = custom_query(ctx, page)?;
         let total = if max_page == 0 || max_page > query.max_num_pages {
@@ -935,7 +1032,16 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
         if let Some(paged) = paged {
             add_args = vec![(b"paged".to_vec(), Value::Int(paged.to_int()))];
         }
-        paginate_links(ctx, b"%_%", &format, total, page.max(1), mid_size, add_args)?
+        paginate_links(
+            ctx,
+            b"%_%",
+            &format,
+            total,
+            page.max(1),
+            mid_size,
+            add_args,
+            &Paginate::default(),
+        )?
     };
     match content {
         Some(content) if !content.is_empty() && content != b"0" => {
@@ -1098,7 +1204,7 @@ fn single_term_title<C: ThemeContext>(
 }
 
 /// general-template.php::get_the_archive_title.
-fn archive_title<C: ThemeContext>(
+pub(crate) fn archive_title<C: ThemeContext>(
     ctx: &mut C,
     main: &wprs_query::wp_query::WpQuery,
     show_prefix: bool,
@@ -1293,27 +1399,7 @@ pub fn term_description<C: ThemeContext>(
     if context(ctx, "termId").is_some() && context(ctx, "taxonomy").is_some() {
         return unsupported("term-description with term context");
     }
-    let main = main_query(ctx)?;
-    if !(main.flags.is_category || main.flags.is_tag || main.flags.is_tax) {
-        return Ok(Vec::new());
-    }
-    let (object, _) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
-    let Some(wprs_query::wp_query::QueriedObject::Term(term)) = object else {
-        return Ok(Vec::new());
-    };
-    let taxonomy = String::from_utf8_lossy(&field(&term, "taxonomy")).into_owned();
-    // get_term_field( 'description', $term_id ): get_term()'s filters, then
-    // sanitize_term_field( 'description', ..., 'display' ).
-    for hook in [
-        "get_term".to_string(),
-        format!("get_{taxonomy}"),
-        "term_description".to_string(),
-        format!("{taxonomy}_description"),
-    ] {
-        require_unhooked(ctx, &hook)?;
-    }
-    let description = field(&term, "description");
-    let description = term_description_display(ctx, &description)?;
+    let description = queried_term_description(ctx)?;
     // empty( $term_description ).
     if description.is_empty() || description == b"0" {
         return Ok(Vec::new());
@@ -1334,6 +1420,33 @@ pub fn term_description<C: ThemeContext>(
         b"</div>",
     ]
     .concat())
+}
+
+/// term_description() for the queried term: empty outside term archives.
+pub(crate) fn queried_term_description<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<u8>, ThemeError> {
+    let main = main_query(ctx)?;
+    if !(main.flags.is_category || main.flags.is_tag || main.flags.is_tax) {
+        return Ok(Vec::new());
+    }
+    let (object, _) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+    let Some(wprs_query::wp_query::QueriedObject::Term(term)) = object else {
+        return Ok(Vec::new());
+    };
+    let taxonomy = String::from_utf8_lossy(&field(&term, "taxonomy")).into_owned();
+    // get_term_field( 'description', $term_id ): get_term()'s filters, then
+    // sanitize_term_field( 'description', ..., 'display' ).
+    for hook in [
+        "get_term".to_string(),
+        format!("get_{taxonomy}"),
+        "term_description".to_string(),
+        format!("{taxonomy}_description"),
+    ] {
+        require_unhooked(ctx, &hook)?;
+    }
+    let description = field(&term, "description");
+    term_description_display(ctx, &description)
 }
 
 /// The default-filters.php 'term_description' display callbacks, in

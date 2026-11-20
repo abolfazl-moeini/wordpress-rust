@@ -337,11 +337,11 @@ fn php_empty(value: &str) -> bool {
 
 /// _build_block_template_result_from_post for a stored (non-revision)
 /// template post. None for the WP_Error of a post without a theme term.
-pub fn from_post<C: QueryContext>(
+pub fn from_post<C: crate::ThemeContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Option<BlockTemplate>, ThemeError> {
-    let theme = crate::bundled::active(ctx)?;
+    let (stylesheet, theme) = crate::bundled::current(ctx)?;
     let id: i64 = field(post, "ID")
         .parse()
         .map_err(|_| ThemeError::Unsupported("non-numeric template ID".into()))?;
@@ -381,8 +381,11 @@ pub fn from_post<C: QueryContext>(
     };
     let origin = single_meta(ctx, source, "origin")?;
     let suggestion = single_meta(ctx, source, "is_wp_suggestion")?;
-    let has_theme_file =
-        theme.stylesheet == theme_term && template_file(theme, &kind, &slug)?.is_some();
+    let theme_file = match theme {
+        Some(theme) if stylesheet == theme_term => template_file(theme, &kind, &slug)?,
+        _ => None,
+    };
+    let has_theme_file = theme_file.is_some();
     let mut template = BlockTemplate {
         id: format!("{theme_term}//{slug}"),
         theme: theme_term,
@@ -405,7 +408,7 @@ pub fn from_post<C: QueryContext>(
     };
     if kind == "wp_template" {
         if has_theme_file {
-            template.post_types = template_file(theme, &kind, &slug)?.and_then(|f| f.post_types);
+            template.post_types = theme_file.and_then(|f| f.post_types);
         }
         if default_type(&slug).is_some() {
             template.is_custom = false;
@@ -436,7 +439,7 @@ pub fn from_post<C: QueryContext>(
     {
         return unsupported("template parts with ignored hooked blocks metadata");
     }
-    template.content = hooked_content(&template.content, theme.stylesheet)?;
+    template.content = hooked_content(&template.content, stylesheet)?;
     Ok(Some(template))
 }
 
@@ -451,7 +454,7 @@ fn theme_term_clause(p: &str, taxonomy: &str, name: &str) -> String {
 }
 
 /// get_block_templates( $query, $template_type ).
-pub fn get_block_templates<C: QueryContext>(
+pub fn get_block_templates<C: crate::ThemeContext>(
     ctx: &mut C,
     query: &TemplateQuery,
     kind: &str,
@@ -460,10 +463,10 @@ pub fn get_block_templates<C: QueryContext>(
         return unsupported("block templates of another post type");
     }
     require_unfiltered(ctx)?;
-    let theme = crate::bundled::active(ctx)?;
+    let (stylesheet, theme) = crate::bundled::current(ctx)?;
     let p = ctx.table_prefix();
     let mut clauses = vec![
-        theme_term_clause(&p, "wp_theme", theme.stylesheet),
+        theme_term_clause(&p, "wp_theme", stylesheet),
         format!("{p}posts.post_type = {}", literal(kind)),
     ];
     if kind == "wp_template_part"
@@ -512,7 +515,10 @@ pub fn get_block_templates<C: QueryContext>(
         }
         result.push(template);
     }
-    if query.wp_id.is_none() {
+    // A classic theme has no block template files.
+    if query.wp_id.is_none()
+        && let Some(theme) = theme
+    {
         let skip: Vec<String> = result.iter().map(|t| t.slug.clone()).collect();
         let defaults: Vec<String> = default_template_types()
             .into_iter()
@@ -550,7 +556,7 @@ pub fn get_block_templates<C: QueryContext>(
 }
 
 /// get_block_file_template( $id, $template_type ).
-pub fn get_block_file_template<C: QueryContext>(
+pub fn get_block_file_template<C: crate::ThemeContext>(
     ctx: &mut C,
     id: &str,
     kind: &str,
@@ -559,7 +565,9 @@ pub fn get_block_file_template<C: QueryContext>(
     let Some((theme_name, slug)) = id.split_once("//") else {
         return Ok(None);
     };
-    let theme = crate::bundled::active(ctx)?;
+    let (_, Some(theme)) = crate::bundled::current(ctx)? else {
+        return Ok(None);
+    };
     if theme.stylesheet == theme_name
         && let Some(entry) = template_file(theme, kind, slug)?
     {
@@ -570,7 +578,7 @@ pub fn get_block_file_template<C: QueryContext>(
 
 /// get_block_template( $id, $template_type ): stored posts of any editing
 /// status (including trash) take precedence over the theme file.
-pub fn get_block_template<C: QueryContext>(
+pub fn get_block_template<C: crate::ThemeContext>(
     ctx: &mut C,
     id: &str,
     kind: &str,
@@ -608,7 +616,7 @@ pub fn get_block_template<C: QueryContext>(
 /// blocks/template-part.php::build_template_part_block_variations(): the
 /// area variations followed by one instance variation per template part
 /// get_block_templates( array( 'post_type' => 'wp_template_part' ) ) lists.
-pub fn build_template_part_block_variations<C: QueryContext>(
+pub fn build_template_part_block_variations<C: crate::ThemeContext>(
     ctx: &mut C,
 ) -> Result<serde_json::Value, ThemeError> {
     use serde_json::json;

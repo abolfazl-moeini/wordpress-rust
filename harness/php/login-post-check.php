@@ -21,6 +21,11 @@ if ($mode === 'setup') {
         ]);
         $data['users'][$role] = ['id' => $id, 'login' => $user->user_login, 'email' => $user->user_email];
     }
+    // Auth cookies of a session that no longer exists, for login POSTs made
+    // while a browser still holds cookies (the logged-in-* programs).
+    $editor = $data['users']['editor']['id'];
+    $data['stale_cookie'] = AUTH_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($editor, time() + DAY_IN_SECONDS, 'auth', str_repeat('d', 43)))
+        . '; ' . LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($editor, time() + DAY_IN_SECONDS, 'logged_in', str_repeat('d', 43)));
     $write();
     echo "login fixtures prepared\n";
     return;

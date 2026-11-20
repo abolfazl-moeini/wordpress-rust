@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-20 (REST comment writes, WP_User_Query, query vars, OPML).
+Updated: 2026-11-19 (dashboard, themes, plugins, WXR export).
 
 ## Scope and priority
 
@@ -30,15 +30,14 @@ capabilities) and M5 (REST reads).
 - Foundations: PHP value semantics, stored-value JSON codec, database
   session, hooks, object cache, options, transients, sanitizers, escaping,
   KSES, UTF-8, URL parsing, HTML decoder and tag processor, block parser.
-- Main queries: dates, page paths, authors, attachments, taxonomy/term vars,
-  full WP_Tax_Query, WP_Meta_Query, title, comment_count, post_password /
-  has_password, comment/ping status. WP_User_Query (roles, capabilities,
-  who=authors, search, has_published_posts) backs the REST users collection.
-- REST reads of every core collection incl. search handlers, logged-in and
-  `context=edit`, most collection params incl. taxonomy filter objects
-  (refused: media filters); draft create/update, trash, force-delete. REST
-  comments: logged-in create (comments, not notes), update (content, name,
-  parent, status), trash/force delete. wp-links-opml.php for sites without links.
+- Main queries: dates, page paths, authors, attachments, full tax and meta
+  queries, title/comment_count/password vars; WP_User_Query (REST users).
+- Auth: salts, password hashes, nonces, auth cookies, capabilities
+  (`map_meta_cap`, `has_cap`, `user_can`).
+- REST: posts, pages, users, terms, comments, types, taxonomies and statuses
+  reads; logged-in collections and `context=edit`; draft create/update with
+  revisions, trash and force-delete; comment create/update/trash/delete
+  (not notes); wp-links-opml.php (writes verified with database state).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.
@@ -56,11 +55,12 @@ capabilities) and M5 (REST reads).
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
-- Media: REST upload (raw/multipart; GIF/JPEG/PNG/WebP without EXIF, plain
-  text), update and force delete; uploads dir, unique names, attachment meta;
-  front-end srcset/sizes; media-new.php and its async-upload.php POST
-  (`media:upload`, 55 programs). Sub-size bytes differ from Imagick (owner
-  decision pending). upload.php (library) and attachment post.php: not yet.
+- Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
+  text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
+  programs). Refused: local-URL oEmbeds, cover art and other ID3 frames,
+  VBR media, YouTube/Vimeo.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
@@ -98,31 +98,71 @@ capabilities) and M5 (REST reads).
   options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
   14 programs). The writing form (random strings), permalinks
   (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
+- Site editor font library: font family create/update/force-delete (with
+  child faces and files), font face uploads (woff/woff2/ttf/otf into
+  uploads/fonts) and deletes, font collections (none registered: Google Fonts
+  deviation). Classic menu to navigation conversion waits on nav menu items.
+- Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
+  Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
+  Health, remind-later); themes.php with activation and the next load's
+  after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
+  plugin-less site; WXR export (all permalink kinds; shared term IDs
+  refuse); import.php; About pages; moderation.php, admin-post.php,
+  press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
+  engine, restore and the get-revision-diffs Ajax (revisioned footnotes
+  refuse); update-core.php offline (no offers, stored last-checked time,
+  offline re-check and update no-ops; update frames refuse). admin_init
+  update checks run offline; site-health.php Status tab (runtime tests
+  report wprs facts), its REST tests and Ajax, the Info tab. Next:
+  Site Health directory sizes. plugin-editor.php shows its no-plugins
+  notice; theme-editor.php refuses (compiled-in themes).
+  plugin-install.php, theme-install.php and update.php's installs are ported
+  offline; update.php upgrades and uploads refuse. link.php and logged-out
+  admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
+- Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
+  dev corpus 671/698; the rest is theme-independent); core legacy widgets,
+  sidebars/widgets/widget-types and menu-location REST; wp-admin under TT1
+  (lists, media library, settings, dashboard, themes.php, block editor
+  and block widgets editor with the core widgets' admin scripts; themes,
+  global-styles and pattern-category REST). nav-menus.php, customize.php,
+  the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
 
 `./harness/run quick` exits 0 when the failing set equals
 `harness/known-failures/smoke.json`.
 
-- Latest smoke run (2026-11-19): 108,486 cases, three known failures (the
-  owner-accepted `media:upload` raw-jpeg timing and two native-storage option
-  cases, SPEC §5.3, `docs/DEVIATIONS.md`). Oracle guard, fmt, Clippy, tests
-  and build pass. Tied timestamps: target-side `ANALYZE TABLE` per table load.
+- Latest smoke run (2026-11-19): 108,486 cases, three known failures; the only
+  new one is the owner-accepted machine-only `media:upload` raw-jpeg timing.
+  Oracle guard passes; fmt, Clippy, tests and build pass. No baseline additions.
+- HTTP: 495 of 495 pass, including the four-role front-end matrix. The baseline
+  lists only two native-storage option cases and their suite (SPEC §5.3).
+- Tied-timestamp ordering: owner-approved target-side `ANALYZE TABLE` after
+  each fixture table load.
+- Native PHP-storage options: 990 of 992. Two cases and their suite differ by
+  design (SPEC §5.3; `docs/DEVIATIONS.md`).
+- Everything else passes: 63,851 golden vectors in 52 suites, 2,048 storage,
+  1,072 database, 212 hook, 256 cache, 992 option, 192 autoload, 2,976
+  sanitizer and 303 transient programs; 37,585 capability and 151 auth
+  vectors; 87 query cases; schema, installer, block registry, theme checks.
 - Ledger (`docs/PARITY.md`): 394 of 4,383 functions, 217 of 7,528 methods,
   18 of 257 REST routes verified.
 
 ## Larger fixture families
 
-- `unit` (theme unit test data, generated content, 11 settings variants) and
-  `scale` (10,000 posts, 50,000 comments, 2,000 terms); baselines are
-  proposals (`harness/README.md`). Unit (2026-11-17): 3,785 of 7,678 HTTP
-  cases, 11 transfers pass. Scale (2026-11-16): 1,608 HTTP cases all 501.
+- `unit` (theme unit test data plus generated content, 11 settings variants,
+  sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
+  `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
+  Their baselines are proposals until the owner accepts them.
+- Latest unit run (2026-11-20, classic branch): 7,062 of 8,376 HTTP cases
+  pass (theme-2021 671 of 698), all fixture transfers pass. Last scale run (2026-11-16): all
+  1,608 HTTP cases fail with 501; transfer passes.
 
 ## In progress
 
-Lost-password POST, authenticated admin screens, draft
+Lost-password POST, comment submission, authenticated admin screens, draft
 and future previews, remaining theme branches. Galleries, media playback,
 shortcodes in HTML attributes and non-hover navigation colors refuse.
 Missing-static-path fallthrough is deferred (asset checks require 404).
@@ -134,16 +174,19 @@ Missing-static-path fallthrough is deferred (asset checks require 404).
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.
-4. REST: notes, comment author/date/meta fields, media filters, users writes.
+
+## Local performance check
+
+`harness/bench/compare.py` (release, smoke, c=10): home 84.15, single 65.21, REST posts 244.64 req/s.
 
 ## Not yet covered by any test
 
-Bench (`harness/bench/compare.py`, release, c=10): home 84.15, single 65.21,
-REST posts 244.64 req/s. Untested: process-wide object cache (SPEC §5.5), browser suites (§11.5), PHPUnit ports
-(§11.7), performance acceptance (§12), MariaDB 10.6+, CI `differential` on Linux.
+- Process-wide object cache (SPEC §5.5) is not built (needs restart-free tests).
+- Browser suites (SPEC §11.5), PHPUnit ports (§11.7), performance acceptance (§12).
+- MariaDB 10.6+ untested live; CI `differential` never ran on Linux.
 
 ## Environment
 
-PHP 8.3.20 + OPcache (Herd), MySQL 8.0.40 on 127.0.0.1:3307, WordPress 7.1.4
-(db_version 61833); one harness instance per worktree and fixture family
-(`harness/README.md`).
+- PHP 8.3.20 + OPcache (Herd), MySQL 8.0.40 on 127.0.0.1:3307, WordPress 7.1.4
+  (db_version 61833); one harness instance per worktree and fixture family.
+  Setup, checks and credentials handling: `harness/README.md`.

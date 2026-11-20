@@ -200,6 +200,21 @@ pub fn scripts(data: &ScriptData) -> Result<Dependencies, ScriptError> {
         true,
     ));
     s.set_translations("user-profile");
+    s.add(Dependency::new(
+        "password-toggle",
+        Some("/wp-admin/js/password-toggle.min.js"),
+        &[],
+        Ver::Default,
+        true,
+    ));
+    s.set_translations("password-toggle");
+    s.add(Dependency::new(
+        "language-chooser",
+        Some("/wp-admin/js/language-chooser.min.js"),
+        &["jquery"],
+        Ver::Default,
+        true,
+    ));
     s.localize(
         "user-profile",
         "userProfileL10n",
@@ -211,7 +226,7 @@ pub fn scripts(data: &ScriptData) -> Result<Dependencies, ScriptError> {
     Ok(s)
 }
 
-/// wp_default_styles for the login screen's dependency closure.
+/// wp_default_styles for the login and installer screens' dependency closures.
 pub fn styles(base_url: &str, version: &str, rtl: bool) -> Dependencies {
     let mut s = Dependencies::new(
         Kind::Styles,
@@ -239,6 +254,11 @@ pub fn styles(base_url: &str, version: &str, rtl: bool) -> Dependencies {
                 "wp-base-styles",
                 "wp-tooltip",
             ][..],
+        ),
+        (
+            "install",
+            "/wp-admin/css/install.min.css",
+            &["dashicons", "buttons", "forms", "l10n", "wp-base-styles"][..],
         ),
         ("buttons", "/wp-includes/css/buttons.min.css", &[][..]),
         ("dashicons", "/wp-includes/css/dashicons.min.css", &[][..]),

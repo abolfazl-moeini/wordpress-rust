@@ -680,3 +680,285 @@ fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResp
     response.links = links;
     Ok(response)
 }
+
+/// rest_parse_date's pattern, for strings strtotime() also accepts.
+fn is_rest_date(value: &[u8]) -> bool {
+    let Ok(s) = std::str::from_utf8(value) else {
+        return false;
+    };
+    let b = s.as_bytes();
+    let digits = |r: std::ops::Range<usize>| {
+        b.get(r.clone())
+            .is_some_and(|d| d.iter().all(u8::is_ascii_digit))
+    };
+    if b.len() < 19
+        || !digits(0..4)
+        || b[4] != b'-'
+        || !digits(5..7)
+        || b[7] != b'-'
+        || !digits(8..10)
+        || !matches!(b[10], b'T' | b't' | b' ')
+        || !digits(11..13)
+        || b[13] != b':'
+        || !digits(14..16)
+        || b[16] != b':'
+        || !digits(17..19)
+    {
+        return false;
+    }
+    let num = |r: std::ops::Range<usize>| s[r].parse::<u32>().unwrap_or(99);
+    if !(1..=12).contains(&num(5..7))
+        || !(1..=31).contains(&num(8..10))
+        || num(11..13) > 23
+        || num(14..16) > 59
+        || num(17..19) > 59
+    {
+        return false;
+    }
+    let mut rest = &b[19..];
+    if let Some(frac) = rest.strip_prefix(b".") {
+        let n = frac.iter().take_while(|c| c.is_ascii_digit()).count();
+        if n == 0 {
+            return false;
+        }
+        rest = &frac[n..];
+    }
+    match rest {
+        b"" | b"Z" => true,
+        [b'+' | b'-', h1, h2] => h1.is_ascii_digit() && h2.is_ascii_digit(),
+        [b'+' | b'-', h1, h2, b':', m1, m2] => [h1, h2, m1, m2].iter().all(|c| c.is_ascii_digit()),
+        _ => false,
+    }
+}
+
+/// Text that the pre_user_* name filters (sanitize_text_field,
+/// wp_filter_kses, _wp_specialchars) return unchanged.
+fn stable_name(value: &[u8]) -> bool {
+    value.iter().all(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, b' ' | b'_' | b'.' | b',' | b'-' | b'@' | b'\'')
+    }) && !value.starts_with(b" ")
+        && !value.ends_with(b" ")
+        && !value.windows(2).any(|w| w == b"  ")
+}
+
+/// wp_update_user( array( 'ID' => $id ) ): the stored user and its
+/// _get_additional_user_keys() meta go back through wp_insert_user(). Only
+/// users whose stored values every save filter keeps are ported, so the
+/// rewrite leaves the database unchanged.
+fn update_user_noop<C: RestContext>(ctx: &mut C, user: &Row) -> Result<(), RestError> {
+    for hook in [
+        "pre_user_login",
+        "pre_user_nicename",
+        "pre_user_url",
+        "pre_user_email",
+        "pre_user_display_name",
+        "pre_user_first_name",
+        "pre_user_last_name",
+        "pre_user_nickname",
+        "pre_user_description",
+        "illegal_user_logins",
+        "user_contactmethods",
+        "wp_pre_insert_user_data",
+        "insert_user_meta",
+        "insert_custom_user_meta",
+        "profile_update",
+        "update_user_metadata",
+        "update_user_meta",
+        "updated_user_meta",
+        "add_user_metadata",
+        "send_password_change_email",
+        "send_email_change_email",
+        "sanitize_user",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let id = id_of(user);
+    let login = field(user, "user_login");
+    if login.is_empty()
+        || login.len() > 60
+        || !login
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'@' | b'-'))
+    {
+        return unsupported("REST user updates whose login sanitize_user() would change");
+    }
+    let nicename = field(user, "user_nicename");
+    if nicename.is_empty()
+        || nicename.len() > 50
+        || !nicename
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
+    {
+        return unsupported("REST user updates whose nicename the save filters would change");
+    }
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}users WHERE user_nicename = '{}' AND user_login != '{}' LIMIT 1",
+            String::from_utf8_lossy(&nicename),
+            String::from_utf8_lossy(&login)
+        ))?
+        .is_empty()
+    {
+        return unsupported("nicename suffixes on REST user updates");
+    }
+    let url = field(user, "user_url");
+    let plain_url = url.is_empty()
+        || ((url.starts_with(b"http://") || url.starts_with(b"https://"))
+            && url.iter().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, b':' | b'/' | b'.' | b'-' | b'_')
+            }));
+    let email = field(user, "user_email");
+    let plain_email = email.iter().filter(|c| **c == b'@').count() == 1
+        && email
+            .iter()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'@' | b'.' | b'-' | b'_' | b'+'));
+    let display = field(user, "display_name");
+    if !plain_url || !plain_email || display.is_empty() || !stable_name(&display) {
+        return unsupported("REST user updates whose stored fields the save filters would change");
+    }
+    for key in [
+        "first_name",
+        "last_name",
+        "nickname",
+        "description",
+        "rich_editing",
+        "syntax_highlighting",
+        "infinite_scrolling",
+        "comment_shortcuts",
+        "admin_color",
+        "use_ssl",
+        "show_admin_bar_front",
+        "locale",
+    ] {
+        // update_user_meta() adds a missing row.
+        let Some(raw) = user_meta(ctx, id, key)? else {
+            return unsupported(format!("REST user updates of users without {key} meta"));
+        };
+        let value = match wprs_php::storage::decode_stored(&raw) {
+            Value::String(s) => s,
+            _ => return unsupported("non-string user profile meta"),
+        };
+        let stable = match key {
+            "first_name" | "last_name" | "description" => value.is_empty() || stable_name(&value),
+            "nickname" => !value.is_empty() && stable_name(&value),
+            "rich_editing"
+            | "syntax_highlighting"
+            | "infinite_scrolling"
+            | "show_admin_bar_front" => !value.is_empty() && value != b"0",
+            "comment_shortcuts" => value == b"true" || value == b"false",
+            "admin_color" => {
+                !value.is_empty()
+                    && value != b"0"
+                    && value.iter().all(|c| {
+                        c.is_ascii_alphanumeric() || matches!(c, b' ' | b'_' | b'.' | b'-' | b'@')
+                    })
+            }
+            "use_ssl" => value == b"0" || value == b"1",
+            _ => true,
+        };
+        if !stable {
+            return unsupported(format!(
+                "REST user updates whose {key} meta the save would change"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// WP_REST_Users_Controller::update_current_item for the request the
+/// editors' preferences persistence sends: `meta.persisted_preferences`.
+pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
+    for (key, _) in args.iter() {
+        if !matches!(key, Key::String(k) if matches!(k.as_slice(), b"meta" | b"rest_route" | b"_locale" | b"context" | b"_fields"))
+        {
+            return unsupported(format!(
+                "REST user updates of {} (only persisted preferences are ported)",
+                match key {
+                    Key::String(k) => String::from_utf8_lossy(k).into_owned(),
+                    Key::Int(i) => i.to_string(),
+                }
+            ));
+        }
+    }
+    let Some(Value::Array(meta)) = args.get(&Key::from_bytes(b"meta".to_vec())) else {
+        return unsupported("REST user updates without a meta object");
+    };
+    if meta
+        .iter()
+        .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
+    {
+        return unsupported("REST user meta updates other than persisted preferences");
+    }
+    let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
+        None => None,
+        Some(Value::Array(p)) => Some(p.clone()),
+        Some(_) => return unsupported("persisted preferences outside objects"),
+    };
+    if let Some(preferences) = &preferences {
+        match preferences.get(&Key::from_bytes(b"_modified".to_vec())) {
+            None => {}
+            Some(Value::String(date)) if is_rest_date(date) => {
+                // rest_sanitize_value_from_schema: date-time is sanitize_text_field.
+                if !date.iter().all(|c| c.is_ascii_graphic()) {
+                    return unsupported("persisted preference dates sanitize_text_field changes");
+                }
+            }
+            Some(_) => return unsupported("persisted preference dates the schema rejects"),
+        }
+    }
+    for hook in [
+        "rest_insert_user",
+        "rest_after_insert_user",
+        "rest_pre_insert_user",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    let prefix = ctx.table_prefix();
+    let Some(user) = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    else {
+        return unsupported("a current user without a users row");
+    };
+    update_user_noop(ctx, &user)?;
+    if let Some(preferences) = preferences {
+        let key = format!("{prefix}persisted_preferences");
+        let value = Value::Array(preferences);
+        let stored = ctx.query_column(&format!(
+            "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
+        ))?;
+        let same = stored.len() == 1 && wprs_php::storage::decode_stored(&stored[0]) == value;
+        if !same {
+            require_unhooked(ctx, &format!("sanitize_user_meta_{key}"))?;
+            // register_meta()'s default auth callback (__return_true) sits on
+            // auth_user_meta_{key}; map_meta_cap( 'edit_user_meta' ) applies it.
+            if !crate::can(
+                ctx,
+                b"edit_user_meta",
+                &[Value::Int(id), text(key.as_bytes())],
+            )? {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_cannot_update",
+                    message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
+                    status: crate::auth_required_code(ctx),
+                }));
+            }
+            wprs_model::meta::update(
+                ctx,
+                wprs_model::meta::MetaType::User,
+                id as u64,
+                key.as_bytes(),
+                value,
+            )
+            .map_err(|e| RestError::Unsupported(format!("user meta update: {e:?}")))?;
+        }
+    } else {
+        return unsupported("deleting persisted preferences");
+    }
+    Ok(Ok(prepare_item_edit(ctx, &user)?))
+}

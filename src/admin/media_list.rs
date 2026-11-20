@@ -842,7 +842,12 @@ fn row(ctx: &mut Ctx, admin: &Admin, table: &Table, post: &Row) -> Result<String
 
 /// The list branch of upload.php between admin-header.php and
 /// admin-footer.php.
-pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &Table) -> Result<String> {
+pub(crate) fn render(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    table: &Table,
+    message: Option<&str>,
+) -> Result<String> {
     let mut out = String::from(
         "\n<div class=\"wrap\">\n<h1 class=\"wp-heading-inline\">Media Library</h1>\n\n",
     );
@@ -859,9 +864,11 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &Table) -> Result<
             esc_attr(ctx, &table.search)?
         ));
     }
-    out.push_str(
-        "\n<hr class=\"wp-header-end\">\n\n\n<form id=\"posts-filter\" method=\"get\">\n\n",
-    );
+    out.push_str("\n<hr class=\"wp-header-end\">\n\n");
+    if let Some(message) = message {
+        out.push_str(&super::upload::notice(message));
+    }
+    out.push_str("\n<form id=\"posts-filter\" method=\"get\">\n\n");
     out.push_str(&views(ctx, table)?);
     out.push('\n');
     // display().

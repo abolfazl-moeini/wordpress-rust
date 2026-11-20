@@ -4,8 +4,8 @@
 //!
 //! The default callbacks on the comment hooks run natively in their pinned
 //! order. Extra callbacks on hooks whose arguments are arrays or objects are
-//! refused, as are the notification emails (wp_mail is not ported): a comment
-//! that would notify its moderator or post author is refused before any write.
+//! refused. The default notification emails are sent after the insert
+//! (comment_notify.rs); their unported branches refuse before any write.
 use crate::{Ctx, login};
 use wprs_auth::capabilities::{current_user_can, user_can};
 use wprs_auth::cookie::{AuthContext, CookieNames};
@@ -721,50 +721,12 @@ fn new_comment(
     } else {
         check_comment_data(ctx, &data)?
     };
-    // Notification emails need wp_mail, which is not ported: refuse before
-    // the first write rather than drop them.
-    if approved == Approved::Int(0) && option(ctx, "moderation_notify")?.to_bool() {
-        return unsupported("comment moderation notification email (wp_mail)");
-    }
-    if approved == Approved::Int(1) && notifies_post_author(ctx, &data)? {
-        return unsupported("comment notification email to the post author (wp_mail)");
-    }
+    // Refuse unported notification branches before the first write.
+    crate::comment_notify::check(ctx, data.post_id, &approved.stored())?;
     let id = insert_comment(ctx, &data, &approved)?;
+    // do_action( 'comment_post' ): the default notification callbacks.
+    crate::comment_notify::comment_post(ctx, id)?;
     Ok(Ok(id))
-}
-
-/// Whether wp_new_comment_notify_postauthor would send wp_notify_postauthor's
-/// email for an approved comment.
-fn notifies_post_author(ctx: &mut Ctx, data: &CommentData) -> Result<bool> {
-    if !option(ctx, "comments_notify")?.to_bool() {
-        return Ok(false);
-    }
-    let Some(post) = get_post(ctx, data.post_id)? else {
-        return Ok(false);
-    };
-    let author = int(&field(&post, "post_author"));
-    let prefix = ctx.table_prefix();
-    let email = ctx
-        .query_column(&format!(
-            "SELECT user_email FROM {prefix}users WHERE ID = {author} LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .next();
-    let Some(email) = email else {
-        return Ok(false);
-    };
-    if email.is_empty() || email == b"0" {
-        return Ok(false);
-    }
-    if data.user_id == author
-        || ctx.current_user as i64 == author
-        || !user_can(ctx, author, b"read_post", &[Value::Int(data.post_id)])
-            .map_err(|e| e.to_string())?
-    {
-        return Ok(false);
-    }
-    Ok(true)
 }
 
 /// comment.php::wp_allow_comment( $commentdata, true ).

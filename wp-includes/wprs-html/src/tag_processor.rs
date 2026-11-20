@@ -454,10 +454,30 @@ impl TagProcessor {
             self.lexical_updates.push((UpdateKey::Index, update));
         }
     }
+    /// The `block_core_image_insert_after()` of image.php's anonymous
+    /// subclass: bookmark the token as "here", then insert `html` right
+    /// after its span.
+    pub fn insert_after_current_token(&mut self, html: &[u8]) {
+        self.set_bookmark(b"here");
+        if let Some((_, span)) = self.bookmarks.iter().find(|(n, _)| n == b"here") {
+            let update = Replacement {
+                start: span.start + span.length,
+                length: 0,
+                text: html.to_vec(),
+            };
+            self.lexical_updates.push((UpdateKey::Index, update));
+        }
+    }
     pub fn release_bookmark(&mut self, name: &[u8]) -> bool {
         let before = self.bookmarks.len();
         self.bookmarks.retain(|(n, _)| n != name);
         before != self.bookmarks.len()
+    }
+    /// The byte span (start, length) of the current token: the bookmark span
+    /// the anonymous WP_HTML_Tag_Processor subclass in
+    /// wp_hoist_late_printed_styles() reads through `get_span()`.
+    pub fn current_token_span(&self) -> Option<(usize, usize)> {
+        Some((self.token_starts_at?, self.token_length?))
     }
     pub fn has_bookmark(&self, name: &[u8]) -> bool {
         self.bookmarks.iter().any(|(n, _)| n == name)

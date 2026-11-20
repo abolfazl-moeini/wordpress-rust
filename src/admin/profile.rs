@@ -394,7 +394,8 @@ pub(crate) fn nonce_field(ctx: &mut Ctx, action: &str, name: &str) -> Result<Str
     } else {
         uri
     };
-    let referer = esc_attr(ctx, &uri)?;
+    // wp_referer_field(): esc_url( $request_url ).
+    let referer = super::page::esc_url(ctx, &uri)?;
     let name = esc_attr(ctx, name.as_bytes())?;
     Ok(format!(
         "<input type=\"hidden\" id=\"{name}\" name=\"{name}\" value=\"{value}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />"
@@ -532,10 +533,10 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
     out.push_str("\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t</td>\n\t\t\t\t\t</tr>\n\t\t\t\t</table>\n\n\t\t\t\t<h2>Contact Info</h2>\n\n\t\t\t\t<table class=\"form-table\" role=\"presentation\">\n\t\t\t\t\t<tr class=\"user-email-wrap\">\n\t\t\t\t\t\t<th><label for=\"email\">Email <span class=\"description\">(required)</span></label></th>\n\t\t\t\t\t\t<td>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<input type=\"email\" name=\"email\" id=\"email\" aria-describedby=\"email-description\" value=\"");
     let email = user.edit(ctx, "user_email")?;
     out.push_str(&esc_attr(ctx, email.as_bytes())?);
-    out.push_str("\" autocomplete=\"email\" class=\"regular-text ltr\" />\n\t\t\t\t\t\t\t\t<p class=\"description\" id=\"email-description\">\n\t\t\t\t\t\t\t\t\tIf you change this, an email will be sent at your new address to confirm it. <strong>The new address will not become active until confirmed.</strong>\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t</tr>\n\n\t\t\t\t\t<tr class=\"user-url-wrap\">\n\t\t\t\t\t\t<th><label for=\"url\">Website</label></th>\n\t\t\t\t\t\t<td><input type=\"url\" name=\"url\" id=\"url\" value=\"");
-    if user_meta(ctx, user_id, "_new_email")?.is_some_and(|v| v.to_bool()) {
-        return unsupported("pending email change notices");
-    }
+    out.push_str("\" autocomplete=\"email\" class=\"regular-text ltr\" />\n\t\t\t\t\t\t\t\t<p class=\"description\" id=\"email-description\">\n\t\t\t\t\t\t\t\t\tIf you change this, an email will be sent at your new address to confirm it. <strong>The new address will not become active until confirmed.</strong>\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t");
+    let notice = pending_email_notice(ctx, user_id, email.as_bytes())?;
+    out.push_str(&notice);
+    out.push_str("\t\t\t\t\t\t</td>\n\t\t\t\t\t</tr>\n\n\t\t\t\t\t<tr class=\"user-url-wrap\">\n\t\t\t\t\t\t<th><label for=\"url\">Website</label></th>\n\t\t\t\t\t\t<td><input type=\"url\" name=\"url\" id=\"url\" value=\"");
     let url = user.edit(ctx, "user_url")?;
     out.push_str(&esc_attr(ctx, url.as_bytes())?);
     out.push_str("\" class=\"regular-text code\" /></td>\n\t\t\t\t\t</tr>\n\n\t\t\t\t\t\t\t\t\t</table>\n\n\t\t\t\t<h2>About Yourself</h2>\n\n\t\t\t\t<table class=\"form-table\" role=\"presentation\">\n\t\t\t\t\t<tr class=\"user-description-wrap\">\n\t\t\t\t\t\t<th><label for=\"description\">Biographical Info</label></th>\n\t\t\t\t\t\t<td><textarea name=\"description\" id=\"description\" rows=\"5\" cols=\"30\">");
@@ -586,4 +587,44 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
     out.push_str(&format!("\n\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t\t\t<input type=\"hidden\" name=\"user_id\" id=\"user_id\" value=\"{user_id}\" />\n\n\t\t\t\t<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Update Profile\"  /></p>\n\t\t\t</form>\n\t\t</div>\n\t\t"));
     out.push_str("<script>\n\tif (window.location.hash == '#password') {\n\t\tdocument.getElementById('pass1').focus();\n\t}\n</script>\n\n<script>\n\tjQuery( function( $ ) {\n\t\tvar languageSelect = $( '#locale' );\n\t\t$( 'form' ).on( 'submit', function() {\n\t\t\t/*\n\t\t\t * Don't show a spinner for English and installed languages,\n\t\t\t * as there is nothing to download.\n\t\t\t */\n\t\t\tif ( ! languageSelect.find( 'option:selected' ).data( 'installed' ) ) {\n\t\t\t\t$( '#submit', this ).after( '<span class=\"spinner language-install-spinner is-active\" />' );\n\t\t\t}\n\t\t});\n\t} );\n</script>\n\n");
     Ok(out)
+}
+
+/// user-edit.php's pending email change notice for the current user's
+/// profile: wp_admin_notice() of "There is a pending change of your email
+/// to <code>...</code>." and its Cancel (dismiss) link, when the stored
+/// _new_email differs from the current address.
+fn pending_email_notice(ctx: &mut Ctx, user_id: u64, current_email: &[u8]) -> Result<String> {
+    let Some(Value::Array(pending)) = user_meta(ctx, user_id, "_new_email")? else {
+        return Ok(String::new());
+    };
+    let Some(Value::String(newemail)) =
+        pending.get(&Key::from_bytes(b"newemail".to_vec())).cloned()
+    else {
+        return unsupported("a _new_email meta without a string newemail");
+    };
+    if newemail == current_email {
+        return Ok(String::new());
+    }
+    for hook in [
+        "wp_admin_notice_args",
+        "wp_admin_notice_markup",
+        "wp_admin_notice",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let shown = esc_html(ctx, &newemail)?;
+    let action = format!("dismiss-{user_id}_new_email");
+    let nonce = nonce(ctx, &action)?;
+    let url = crate::login::admin_url(
+        ctx,
+        &format!("profile.php?dismiss={user_id}_new_email"),
+        "admin",
+    )?;
+    // wp_nonce_url(): add_query_arg( '_wpnonce', ... ) then esc_html().
+    let url = [url.as_slice(), b"&_wpnonce=", nonce.as_bytes()].concat();
+    let url = esc_html(ctx, &url)?;
+    let url = esc_url(ctx, url.as_bytes())?;
+    Ok(format!(
+        "<div class=\"notice updated inline\"><p>There is a pending change of your email to <code>{shown}</code>. <a href=\"{url}\">Cancel</a></p></div>"
+    ))
 }
