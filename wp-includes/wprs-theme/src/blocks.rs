@@ -542,11 +542,10 @@ pub fn render<C: ThemeContext>(
                 .inner_blocks
                 .iter()
                 .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
-            if string(block, "submenuVisibility").is_some_and(|s| s != b"hover")
-                || boolean(block, "openSubmenusOnClick", false)
-            {
-                return unsupported("non-hover navigation submenu visibility");
-            }
+            let visibility = crate::navigation::submenu_visibility(
+                attribute(block, &["openSubmenusOnClick"]),
+                attribute(block, &["submenuVisibility"]),
+            );
             for child in &block.inner_blocks {
                 if !matches!(
                     child.name.as_deref(),
@@ -555,7 +554,9 @@ pub fn render<C: ThemeContext>(
                     return unsupported("non-list navigation children");
                 }
             }
-            let interactive = has_submenus && boolean(block, "showSubmenuIcon", true);
+            // WP_Navigation_Block_Renderer::is_interactive.
+            let interactive =
+                has_submenus && (visibility == "click" || boolean(block, "showSubmenuIcon", true));
             // The PHP callback renders the child blocks, not the saved
             // whitespace between them. Retain the context the child objects
             // receive from the navigation's providesContext metadata.
@@ -597,7 +598,7 @@ pub fn render<C: ThemeContext>(
                 );
             }
             if interactive {
-                html = crate::navigation::add_directives_to_submenu(html);
+                html = crate::navigation::add_directives_to_submenu(html, visibility == "hover");
                 ctx.theme_state().navigation_module = true;
                 crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
             }

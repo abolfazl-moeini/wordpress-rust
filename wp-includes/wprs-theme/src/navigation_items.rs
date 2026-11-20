@@ -129,11 +129,8 @@ pub fn submenu<C: ThemeContext>(
         return Ok(Vec::new());
     };
     plain(&label)?;
-    if context(ctx, "openSubmenusOnClick").is_some_and(|v| v.to_bool())
-        || context(ctx, "submenuVisibility").is_some_and(|v| v != Value::String(b"hover".to_vec()))
-    {
-        return unsupported("non-hover navigation submenu visibility");
-    }
+    let visibility = crate::navigation::context_visibility(ctx);
+    let open_on_click = visibility == "click";
     let show = context(ctx, "showSubmenuIcon").is_some_and(|v| v.to_bool());
     // The callback re-renders its inner blocks and discards inter-block text,
     // just like the parent navigation callback.
@@ -150,54 +147,76 @@ pub fn submenu<C: ThemeContext>(
     if has_children {
         classes.extend(b" has-child");
     }
-    if show {
+    if open_on_click {
+        classes.extend(b" open-on-click");
+    }
+    if visibility == "hover" && show {
         classes.extend(b" open-on-hover-click");
     }
+    if visibility == "always" {
+        classes.extend(b" open-always");
+    }
     let attrs = wrapper(ctx, block, &classes)?;
-    let mut html = [
-        b"<li ".as_slice(),
-        &attrs,
-        b"><a class=\"wp-block-navigation-item__content\"",
-    ]
-    .concat();
-    if let Some(url) = string(block, "url").filter(|s| !s.is_empty() && s != b"0") {
-        html.extend([b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat());
-    }
-    if boolean(block, "opensInNewTab", false) {
-        html.extend(b" target=\"_blank\"  ");
-    }
-    if let Some(rel) = string(block, "rel") {
-        html.extend([b" rel=\"".as_slice(), &escaped(ctx, &rel)?, b"\""].concat());
-    } else if boolean(block, "nofollow", false) {
-        html.extend(b" rel=\"nofollow\"");
-    }
-    if let Some(title) = string(block, "title") {
-        html.extend([b" title=\"".as_slice(), &escaped(ctx, &title)?, b"\""].concat());
-    }
-    html.extend(
-        [
-            b"><span class=\"wp-block-navigation-item__label\">".as_slice(),
-            &label,
+    let aria = escaped(ctx, &[label.as_slice(), b" submenu"].concat())?;
+    let description = match string(block, "description").filter(|s| !s.is_empty() && s != b"0") {
+        Some(d) => [
+            b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
+            plain(&d)?,
             b"</span>",
         ]
         .concat(),
-    );
-    if let Some(description) = string(block, "description").filter(|s| !s.is_empty() && s != b"0") {
+        None => Vec::new(),
+    };
+    let mut html = [b"<li ".as_slice(), &attrs, b">"].concat();
+    if open_on_click {
         html.extend(
             [
-                b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
-                plain(&description)?,
+                b"<button aria-label=\"".as_slice(),
+                &aria,
+                b"\" class=\"wp-block-navigation-item__content wp-block-navigation-submenu__toggle\" aria-expanded=\"false\"><span class=\"wp-block-navigation-item__label\">",
+                &label,
+                b"</span>",
+                &description,
+                b"</button>",
+            ]
+            .concat(),
+        );
+        if has_children {
+            html.extend(b"<span class=\"wp-block-navigation__submenu-icon\">");
+            html.extend(crate::navigation::SUBMENU_ICON);
+            html.extend(b"</span>");
+        }
+    } else {
+        html.extend(b"<a class=\"wp-block-navigation-item__content\"");
+        if let Some(url) = string(block, "url").filter(|s| !s.is_empty() && s != b"0") {
+            html.extend([b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat());
+        }
+        if boolean(block, "opensInNewTab", false) {
+            html.extend(b" target=\"_blank\"  ");
+        }
+        if let Some(rel) = string(block, "rel") {
+            html.extend([b" rel=\"".as_slice(), &escaped(ctx, &rel)?, b"\""].concat());
+        } else if boolean(block, "nofollow", false) {
+            html.extend(b" rel=\"nofollow\"");
+        }
+        if let Some(title) = string(block, "title") {
+            html.extend([b" title=\"".as_slice(), &escaped(ctx, &title)?, b"\""].concat());
+        }
+        html.extend(
+            [
+                b"><span class=\"wp-block-navigation-item__label\">".as_slice(),
+                &label,
                 b"</span>",
             ]
             .concat(),
         );
-    }
-    html.extend(b"</a>");
-    if has_children {
-        if show {
-            let aria = [label.as_slice(), b" submenu"].concat();
-            html.extend([b"<button aria-label=\"".as_slice(), &escaped(ctx,&aria)?, b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">", crate::navigation::SUBMENU_ICON, b"</button>"].concat());
+        html.extend(&description);
+        html.extend(b"</a>");
+        if show && has_children {
+            html.extend([b"<button aria-label=\"".as_slice(), &aria, b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">", crate::navigation::SUBMENU_ICON, b"</button>"].concat());
         }
+    }
+    if has_children {
         if inner
             .windows(b"current-menu-item".len())
             .any(|s| s == b"current-menu-item")
