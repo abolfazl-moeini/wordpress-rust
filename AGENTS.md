@@ -32,6 +32,21 @@ Full gates run only in the merge queue. See `docs/WORKFLOW.md`.
 - Before queueing work on front-end, query, rewrite, feed or REST read paths,
   also run `WPRS_FAMILY=unit ./harness/run quick` (its own small instance).
 
+## Choosing work and never asking (from 2026-11-20)
+
+- Pick your next slice from your area's worklist first:
+  `git fetch -q origin worklists && git show origin/worklists:<area>.md`
+  (areas: query-rest, front-end, i18n, admin, site-editor, media,
+  block-editor, harness). It lists failing cases clustered by likely cause,
+  largest first, regenerated from main every few hours. Take the largest
+  cluster you can fix in one slice. If your area's list is empty, use your
+  `docs/STATUS.md` section and `docs/M6-E2E.md`.
+- Never ask the owner or the integrator anything and never wait for an answer.
+  When a decision is needed, pick the option most faithful to WordPress
+  behaviour that keeps the gate honest, note it in the handoff (and in
+  `docs/DEVIATIONS.md` if behaviour differs), and continue. If you are
+  blocked, write why in the handoff, pick another slice, and keep going.
+
 ## Small contexts (from 2026-11-20)
 
 Long sessions re-read their whole history on every step, which is most of the
