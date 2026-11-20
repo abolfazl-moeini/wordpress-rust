@@ -72,24 +72,70 @@ fn text(value: Option<Value>, name: &str) -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// validate_plugin() for a site without plugins: the message of its
-/// WP_Error. Only plain file names are ported.
-fn invalid_plugin(plugin: &[u8]) -> Result<&'static str> {
-    // plugin_basename( trim( $plugin ) ) is the name itself for these.
-    if !plugin
+/// trim() with PHP's default character list.
+fn php_trim(value: &[u8]) -> &[u8] {
+    let is_ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = value.iter().position(|b| !is_ws(b)).unwrap_or(value.len());
+    let end = value
         .iter()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-        || plugin.starts_with(b".")
-    {
-        return unsupported("plugin paths outside plain file names");
+        .rposition(|b| !is_ws(b))
+        .map_or(start, |i| i + 1);
+    &value[start..end]
+}
+
+/// plugin_basename( trim( $plugin ) ): normalise, drop a leading plugins or
+/// mu-plugins directory, trim slashes.
+fn plugin_basename(plugin: &[u8], root: &std::path::Path) -> Vec<u8> {
+    let file = wprs_theme::classic::hierarchy::normalize_path(php_trim(plugin));
+    let mut file = file.as_slice();
+    for dir in ["wp-content/plugins", "wp-content/mu-plugins"] {
+        let dir = root.join(dir);
+        let dir = wprs_theme::classic::hierarchy::normalize_path(dir.to_string_lossy().as_bytes());
+        if let Some(rest) = file.strip_prefix(dir.as_slice()) {
+            if let Some(rest) = rest.strip_prefix(b"/") {
+                file = rest;
+                break;
+            }
+        }
     }
-    // file_exists( WP_PLUGIN_DIR . '/' . $plugin ): the directory itself and
-    // its index.php exist, but get_plugins() lists neither.
-    Ok(if plugin.is_empty() || plugin == b"index.php" {
-        "The plugin does not have a valid header."
+    let start = file.iter().position(|&b| b != b'/').unwrap_or(file.len());
+    let end = file
+        .iter()
+        .rposition(|&b| b != b'/')
+        .map_or(start, |i| i + 1);
+    file[start..end].to_vec()
+}
+
+/// validate_plugin() for a site without plugins: the message of its
+/// WP_Error. `plugin` is the request value (trimmed here, as PHP does).
+fn invalid_plugin(plugin: &[u8]) -> Result<&'static str> {
+    use std::os::unix::ffi::OsStrExt;
+    let root = crate::login::INSTALL_ROOT
+        .get()
+        .cloned()
+        .unwrap_or_default();
+    let plugin = plugin_basename(plugin, &root);
+    if validate_file(&plugin) != 0 {
+        return Ok("Invalid plugin path.");
+    }
+    // file_exists( WP_PLUGIN_DIR . '/' . $plugin ).
+    let dir = root.join("wp-content/plugins");
+    let path = if plugin.is_empty() {
+        dir
     } else {
-        "Plugin file does not exist."
-    })
+        dir.join(std::ffi::OsStr::from_bytes(&plugin))
+    };
+    // An install's plugins folder holds index.php; the checkout has none.
+    let virtual_entry = plugin.is_empty() || plugin == b"index.php";
+    if !virtual_entry && (plugin.contains(&0) || !path.exists()) {
+        return Ok("Plugin file does not exist.");
+    }
+    // get_plugins() lists only plugin files with a header; an existing
+    // directory or index.php is never one. Any other file could be.
+    if virtual_entry || path.is_dir() {
+        return Ok("The plugin does not have a valid header.");
+    }
+    unsupported("activating existing plugin files")
 }
 
 /// validate_file( $file ) without an allowed-file list: 0 when valid.
@@ -406,7 +452,7 @@ fn action_request(
                 return Ok(Some(ays));
             }
             // activate_plugin(): validate_plugin() fails before any load.
-            let message = invalid_plugin(plugin.trim_ascii())?;
+            let message = invalid_plugin(plugin)?;
             die(ctx, admin, message)
         }
         b"activate-selected" => {
@@ -428,7 +474,7 @@ fn action_request(
             // activate_plugins(): each fails validate_plugin(); the errors
             // are not shown.
             for plugin in &plugins {
-                invalid_plugin(plugin.trim_ascii())?;
+                invalid_plugin(plugin)?;
             }
             let mut recent = recently_activated(ctx)?;
             for plugin in &plugins {
