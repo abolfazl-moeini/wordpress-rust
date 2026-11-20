@@ -1252,9 +1252,6 @@ fn admin_bar_render<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
         return Ok(());
     }
     // WP_Admin_Bar::_render() adds a skip link when wp_body_open did not run.
-    if ctx.hooks().did_action("wp_body_open") == 0 {
-        return unsupported("the toolbar skip link for themes without wp_body_open");
-    }
     assets(ctx).admin_bar_rendered = true;
     let main = main_query(ctx)?;
     let html = crate::admin_bar::render(ctx, &main)?;

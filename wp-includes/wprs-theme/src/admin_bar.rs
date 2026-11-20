@@ -435,9 +435,18 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     search.tabindex = Some(-1);
     let mobile = ctx.theme_state().mobile;
     let mobile = apply_filters(ctx, "wp_is_mobile", Value::Bool(mobile), &[]).to_bool();
+    // WP_Admin_Bar::_render(): themes that never ran wp_body_open get a skip link.
+    // Block templates always run wp_body_open (template-canvas.php) without counting it here.
+    let skip = if crate::classic::loaded(ctx).is_some()
+        && ctx.hooks().did_action("wp_body_open") == 0
+    {
+        "<a class=\"screen-reader-shortcut\" href=\"#wp-toolbar\" tabindex=\"1\">Skip to toolbar</a>"
+    } else {
+        ""
+    };
     let mut out = String::from_utf8_lossy(&customize_support).into_owned();
     out.push_str(&format!(
-        "<div id=\"wpadminbar\" class=\"nojq nojs{}\"><div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
+        "<div id=\"wpadminbar\" class=\"nojq nojs{}\">{skip}<div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
         if mobile { " mobile" } else { "" }
     ));
     out.push_str(&group(
