@@ -156,6 +156,59 @@ const TEXT_FRAMES: &[(&[u8; 4], &str)] = &[
     (b"TSTU", "recording_studio"),
 ];
 
+/// Whether an AENC, OWNE, COMR, SIGN or ASPI frame holds every fixed field
+/// getID3 reads (so that it reads nothing past the end of the frame).
+fn registration_frame_ok(version: u8, id: &[u8], frame: &[u8]) -> bool {
+    // The offset past the next NUL at or after `from`.
+    let after_nul = |from: usize| -> Option<usize> {
+        frame
+            .get(from..)?
+            .iter()
+            .position(|b| *b == 0)
+            .map(|n| from + n + 1)
+    };
+    let max_encoding = if version == 4 { 3 } else { 1 };
+    match id {
+        b"AENC" => after_nul(0).is_some_and(|at| at + 4 <= frame.len()),
+        b"SIGN" => !frame.is_empty(),
+        b"ASPI" => {
+            let (Some(&bits), Some(points)) = (frame.get(10), frame.get(8..10)) else {
+                return false;
+            };
+            let points = usize::from(u16::from_be_bytes([points[0], points[1]]));
+            let bytes = usize::from(bits).div_ceil(8);
+            (1..=8).contains(&bytes) && 11 + points * bytes <= frame.len()
+        }
+        b"OWNE" => {
+            let Some(&encoding) = frame.first() else {
+                return false;
+            };
+            encoding <= max_encoding && after_nul(1).is_some_and(|at| at + 8 <= frame.len())
+        }
+        _ => {
+            // COMR: price, 8 byte date, contact URL, received-as byte, seller,
+            // description and picture MIME type, each NUL-terminated (single
+            // byte encodings only).
+            let Some(&encoding) = frame.first() else {
+                return false;
+            };
+            if !matches!(encoding, 0 | 3) || encoding > max_encoding {
+                return false;
+            }
+            let Some(at) = after_nul(1).map(|at| at + 8) else {
+                return false;
+            };
+            let Some(at) = after_nul(at).map(|at| at + 1) else {
+                return false;
+            };
+            after_nul(at)
+                .and_then(after_nul)
+                .and_then(after_nul)
+                .is_some()
+        }
+    }
+}
+
 /// getID3's module.tag.id3v2 for an ID3v2.3/2.4 tag without flags or an
 /// extended header and with only the text frames above (any of the four
 /// text encodings, see text_values()): the tag length and the first value
@@ -274,6 +327,20 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             };
             if !well_formed {
                 return unsupported("malformed ID3v2 RBUF, POSS, ENCR, GRID or SEEK frames");
+            }
+            at += 10 + length;
+            continue;
+        }
+        if matches!(id, b"AENC" | b"OWNE" | b"COMR")
+            || (matches!(id, b"SIGN" | b"ASPI") && version == 4)
+        {
+            // Audio encryption, ownership, commercial, signature and audio
+            // seek point index frames keep their values in the frame array
+            // and add no comment. A frame that stops before one of its fixed
+            // fields (or an OWNE/COMR text encoding getID3 warns about, or a
+            // COMR in a UTF-16 encoding) refuses.
+            if !registration_frame_ok(version, id, frame) {
+                return unsupported("malformed ID3v2 AENC, OWNE, COMR, SIGN or ASPI frames");
             }
             at += 10 + length;
             continue;
@@ -2033,6 +2100,56 @@ mod tests {
         assert!(audio_tags(&tag(3, &[(b"SEEK", b"\0\0\0\x01".to_vec())])).is_err());
         assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0".to_vec())])).is_err());
         assert!(audio_tags(&tag(4, &[(b"SEEK", b"\0\0\x10\0".to_vec())])).is_ok());
+        // AENC, OWNE, COMR and (2.4) SIGN and ASPI add nothing; short ones refuse.
+        assert_eq!(
+            t(&[
+                (b"AENC", b"own\0\0\x01\0\x02key"),
+                (b"OWNE", b"\0USD1.00\x0020201231Seller"),
+                (
+                    b"COMR",
+                    b"\0USD1/EUR2\x0020201231http://x\0\x01Sel\0\0image/png\0\x89P"
+                ),
+                (b"TIT2", b"\0U")
+            ]),
+            vec![s("title", "U")]
+        );
+        assert!(audio_tags(&tag(3, &[(b"AENC", b"own\0\0\x01".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"AENC", b"own".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"OWNE", b"\0USD1.00\x002020".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"OWNE", b"\0USD1.00".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"OWNE", b"\x02USD1\x0020201231".to_vec())])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"OWNE", b"\x02USD1\x0020201231".to_vec())])).is_ok());
+        assert!(
+            audio_tags(&tag(
+                3,
+                &[(b"COMR", b"\0USD1\x0020201231http://x\0\x01S\0".to_vec())]
+            ))
+            .is_err()
+        );
+        assert!(
+            audio_tags(&tag(
+                3,
+                &[(
+                    b"COMR",
+                    b"\x01USD1\x0020201231http://x\0\x01S\0\0m\0".to_vec()
+                )]
+            ))
+            .is_err()
+        );
+        assert!(audio_tags(&tag(3, &[(b"SIGN", b"\x05sig".to_vec())])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"SIGN", b"\x05sig".to_vec())])).is_ok());
+        assert!(audio_tags(&tag(4, &[(b"SIGN", Vec::new())])).is_err());
+        let aspi = |points: u8, bits: u8, tail: &[u8]| {
+            let mut f = vec![0, 0, 0, 0x10, 0, 0, 1, 0, 0, points, bits];
+            f.extend_from_slice(tail);
+            f
+        };
+        assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(3, 8, &[1, 2, 3]))])).is_ok());
+        assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(2, 16, &[1, 2, 3, 4]))])).is_ok());
+        assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(3, 8, &[1]))])).is_err());
+        assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(0, 8, &[]))])).is_ok());
+        assert!(audio_tags(&tag(4, &[(b"ASPI", aspi(1, 0, &[]))])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"ASPI", aspi(3, 8, &[1, 2, 3]))])).is_err());
         // Markup and a missing description terminator refuse.
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
