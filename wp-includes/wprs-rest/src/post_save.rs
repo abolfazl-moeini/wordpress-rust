@@ -1496,7 +1496,7 @@ fn after_insert<C: RestContext + 'static>(
 
 /// update_metadata( 'post', $id, $key, $value ) for a scalar string: adds
 /// the row when the key is absent, else rewrites every row of the key.
-fn update_metadata<C: RestContext>(
+pub(crate) fn update_metadata<C: RestContext>(
     ctx: &mut C,
     id: i64,
     key: &str,

@@ -85,6 +85,15 @@ def requests(data):
     get('administrator:post-revision-mismatch', 'administrator', f'/?rest_route=/wp/v2/posts/{draft}/revisions/{revision}')
     get('administrator:post-revision-missing', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions/999999')
     get('administrator:page-as-post-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/{page}/revisions')
+    # page and per_page (the editor's revisions screen pages them).
+    for name, query in [('per-page-1', '&per_page=1'), ('per-page-1-page-2', '&per_page=1&page=2'),
+                        ('page-1', '&page=1'), ('page-2', '&page=2'), ('per-page-1-page-99', '&per_page=1&page=99'),
+                        ('per-page-0', '&per_page=0'), ('page-0', '&page=0'),
+                        ('per-page-1-fields', '&per_page=1&page=1&context=edit&_fields=id,parent')]:
+        get(f'administrator:post-revisions-{name}', 'administrator',
+            f'/?rest_route=/wp/v2/posts/{published}/revisions{query}')
+    get('administrator:page-revisions-per-page-1-page-2', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/revisions&per_page=1&page=2')
     get('administrator:missing-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/999999/autosaves')
     get('administrator:post-autosave', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/autosaves/{revision}&context=edit')
     get('administrator:third-autosave-none', 'administrator', f'/?rest_route=/wp/v2/posts/{ids["third"]}/autosaves/1')
@@ -217,6 +226,22 @@ def requests(data):
                 f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
     out.append(('contributor:autosave-denied', 'contributor', 'POST',
                 f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    # Autosaves with the revisioned footnotes meta (the editor sends it): a
+    # new autosave carries it, a repeat with equal meta is unchanged, a
+    # meta-only change overwrites the autosave; a draft ignores it.
+    notes = '[{"content":"Note","id":"n1"}]'
+    out.append(('administrator:flow-autosave-meta', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Meta flow', 'content': 'Body', 'status': 'publish'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': notes})),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': notes})),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': ''})),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': 'Meta flow', 'meta': {'footnotes': notes}}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}/autosaves&context=edit', None),
+    ]))
+    out.append(('administrator:flow-autosave-draft-meta', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': notes})),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+    ]))
     out.append(('administrator:autosave-missing', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/posts/999999/autosaves', dict(autosave, id=999999)))
     # Users without unfiltered_html: the kses save filters on title,
