@@ -3,9 +3,10 @@
 //!
 //! Every path on which a source returns null is ported: the block then
 //! renders as if it had no binding, as WP_Block::render does when the
-//! computed attributes are empty. A source value that would be spliced into
-//! the markup (WP_Block::replace_html) is not ported yet and stays an
-//! explicit [`RenderError::Unsupported`].
+//! computed attributes are empty. core/pattern-overrides values are spliced
+//! into the markup by [`replace_html`] for the blocks whose render callbacks
+//! never read the bound attribute (paragraph, heading, list item, button).
+//! Other values stay an explicit [`RenderError::Unsupported`].
 use crate::registry::{self, BlockType};
 use crate::render::{RenderContext, RenderError};
 use wprs_hooks::apply_filters;
@@ -65,6 +66,15 @@ pub(crate) struct Computed {
     /// The `metadata` attribute with a pattern overrides `__default` binding
     /// expanded to every supported attribute.
     pub metadata: Option<Value>,
+    /// The non-null source values, in binding order.
+    pub values: Vec<(&'static str, Value)>,
+}
+
+impl Computed {
+    /// PHP `! empty( $computed_attributes )`.
+    pub fn is_empty(&self) -> bool {
+        self.metadata.is_none() && self.values.is_empty()
+    }
 }
 
 /// WP_Block::process_block_bindings. `attrs` are the parsed block's
@@ -75,7 +85,10 @@ pub(crate) fn process<C: RenderContext>(
     attrs: &PhpArray,
     context: &PhpArray,
 ) -> Result<Computed, RenderError> {
-    let mut computed = Computed { metadata: None };
+    let mut computed = Computed {
+        metadata: None,
+        values: Vec::new(),
+    };
     let Some(Value::Array(bindings)) = registry::array_get(attrs, &["metadata", "bindings"]) else {
         return Ok(computed);
     };
@@ -147,23 +160,47 @@ pub(crate) fn process<C: RenderContext>(
             Some(Value::Array(args)) if !args.is_empty() => args.clone(),
             _ => PhpArray::new(),
         };
-        let found = match source {
+        let value = match source {
             Source::PatternOverrides => {
                 pattern_overrides(attrs, computed.metadata.as_ref(), context, attribute)
             }
-            Source::PostMeta => post_meta(ctx, &args, context)?,
-            Source::PostData => post_data(block_type, &args, attrs, context),
-            Source::TermData => term_data(block_type, &args, attrs, context),
-            Source::Theme => true,
+            Source::PostMeta => post_meta(ctx, &args, context)?.then_some(Value::Null),
+            Source::PostData => post_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::TermData => term_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::Theme => Some(Value::Null),
         };
         // WP_Block_Bindings_Source::get_value filters every value.
         require_unhooked(ctx, "block_bindings_source_value")?;
-        if found {
+        let Some(value) = value else {
+            continue;
+        };
+        if !matches!(source, Source::PatternOverrides) {
             return unsupported(format!(
                 "block bindings: {} values for {}",
                 String::from_utf8_lossy(name),
                 block_type.name
             ));
+        }
+        // The render callbacks of these blocks read no bound attribute, so
+        // the value only reaches the markup through replace_html.
+        if !matches!(
+            (block_type.name, *attribute),
+            (
+                "core/paragraph" | "core/heading" | "core/list-item",
+                "content"
+            ) | ("core/button", "text" | "url" | "linkTarget" | "rel")
+        ) {
+            return unsupported(format!(
+                "block bindings: pattern overrides {attribute} values for {}",
+                block_type.name
+            ));
+        }
+        // array_merge with string keys: a later binding of the same
+        // attribute replaces the earlier value in place.
+        if let Some(slot) = computed.values.iter_mut().find(|(a, _)| a == attribute) {
+            slot.1 = value;
+        } else {
+            computed.values.push((attribute, value));
         }
     }
     Ok(computed)
@@ -173,28 +210,31 @@ fn context_value<'a>(context: &'a PhpArray, name: &str) -> Option<&'a Value> {
     context.get(&key(name))
 }
 
-/// _block_bindings_pattern_overrides_get_value: whether a value exists.
+/// _block_bindings_pattern_overrides_get_value.
 fn pattern_overrides(
     attrs: &PhpArray,
     metadata: Option<&Value>,
     context: &PhpArray,
     attribute: &str,
-) -> bool {
+) -> Option<Value> {
     // $block_instance->attributes already holds the computed metadata.
     let name = match metadata {
         Some(Value::Array(metadata)) => metadata.get(&key("name")),
         _ => registry::array_get(attrs, &["metadata", "name"]),
     };
     if empty(name) {
-        return false;
+        return None;
     }
     let Some(Value::Array(overrides)) = context_value(context, "pattern/overrides") else {
-        return false;
+        return None;
     };
     let Some(Value::Array(block)) = name.and_then(php_key).and_then(|k| overrides.get(&k)) else {
-        return false;
+        return None;
     };
-    !matches!(block.get(&key(attribute)), None | Some(Value::Null))
+    block
+        .get(&key(attribute))
+        .filter(|v| !matches!(v, Value::Null))
+        .cloned()
 }
 
 /// The array key PHP makes of a metadata name (a string or an integer in
@@ -318,4 +358,378 @@ fn term_data(
         f.as_slice(),
         b"id" | b"name" | b"link" | b"slug" | b"description" | b"parent" | b"count"
     ))
+}
+
+/// `$block_type->attributes[ $name ]` source and selector (pinned block.json)
+/// for the attributes whose values [`process`] lets through.
+enum HtmlSource {
+    RichText(&'static str),
+    Attribute(&'static str, &'static str),
+}
+
+fn html_source(block_name: &str, attribute: &str) -> Option<HtmlSource> {
+    Some(match (block_name, attribute) {
+        ("core/paragraph", "content") => HtmlSource::RichText("p"),
+        ("core/heading", "content") => HtmlSource::RichText("h1,h2,h3,h4,h5,h6"),
+        ("core/list-item", "content") => HtmlSource::RichText("li"),
+        ("core/button", "text") => HtmlSource::RichText("a,button"),
+        ("core/button", "url") => HtmlSource::Attribute("a", "href"),
+        ("core/button", "linkTarget") => HtmlSource::Attribute("a", "target"),
+        ("core/button", "rel") => HtmlSource::Attribute("a", "rel"),
+        _ => return None,
+    })
+}
+
+/// WP_Block::replace_html.
+pub(crate) fn replace_html<C: RenderContext>(
+    ctx: &mut C,
+    block_type: &BlockType,
+    content: &[u8],
+    attribute: &str,
+    value: &Value,
+    inner_block_offsets: &[usize],
+) -> Result<Vec<u8>, RenderError> {
+    let Some(source) = html_source(block_type.name, attribute) else {
+        return Ok(content.to_vec());
+    };
+    match source {
+        HtmlSource::RichText(selectors) => {
+            let Value::String(text) = value else {
+                return unsupported("block bindings: non-string rich text values");
+            };
+            let tokens = fragment_tokens(content)?;
+            // $block_reader->next_tag(): the first tag opener.
+            let Some(first) = tokens.iter().position(|t| t.opener) else {
+                return Ok(content.to_vec());
+            };
+            for selector in selectors.split(',') {
+                let selector = selector.as_bytes();
+                let found = if tokens[first].name.eq_ignore_ascii_case(selector) {
+                    Some(first)
+                } else {
+                    tokens[first + 1..]
+                        .iter()
+                        .position(|t| t.opener && t.name.eq_ignore_ascii_case(selector))
+                        .map(|at| first + 1 + at)
+                };
+                if let Some(at) = found {
+                    let replacement = ctx.kses_post(text)?;
+                    return Ok(replace_rich_text(
+                        content,
+                        &tokens,
+                        at,
+                        &replacement,
+                        inner_block_offsets,
+                    ));
+                }
+            }
+            Ok(content.to_vec())
+        }
+        HtmlSource::Attribute(selector, name) => {
+            let value = match value {
+                Value::String(s) => wprs_html::tag_processor::AttributeValue::Text(s.clone()),
+                Value::Bool(b) => wprs_html::tag_processor::AttributeValue::Bool(*b),
+                _ => return unsupported("block bindings: non-string attribute values"),
+            };
+            let mut processor = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+            let query = wprs_html::tag_processor::Query {
+                tag_name: Some(selector.as_bytes().to_vec()),
+                ..Default::default()
+            };
+            if !processor.next_tag(Some(&query)) {
+                return Ok(content.to_vec());
+            }
+            ctx.set_html_attribute(&mut processor, name.as_bytes(), value)?;
+            Ok(processor.get_updated_html())
+        }
+    }
+}
+
+/// get_block_bindings_processor()->replace_rich_text( $rich_text, $offsets )
+/// on the opener at `at`, then get_updated_html().
+fn replace_rich_text(
+    content: &[u8],
+    tokens: &[Token],
+    at: usize,
+    rich_text: &[u8],
+    inner_block_offsets: &[usize],
+) -> Vec<u8> {
+    let opener = &tokens[at];
+    if !opener.expects_closer {
+        return content.to_vec();
+    }
+    let start = opener.end;
+    // The matching closer: the first later token below the opener's depth.
+    let Some(closer) = tokens[at + 1..].iter().find(|t| t.depth < opener.depth) else {
+        return content.to_vec();
+    };
+    if !closer.closer || !closer.name.eq_ignore_ascii_case(&opener.name) {
+        return content.to_vec();
+    }
+    let mut end = closer.start;
+    if let Some(offset) = inner_block_offsets
+        .iter()
+        .find(|o| **o >= start && **o < end)
+    {
+        end = *offset;
+    }
+    let mut html = content[..start].to_vec();
+    html.extend_from_slice(rich_text);
+    html.extend_from_slice(&content[end..]);
+    html
+}
+
+/// A token of WP_HTML_Processor::create_fragment( $html ) (body context).
+struct Token {
+    name: Vec<u8>,
+    opener: bool,
+    closer: bool,
+    expects_closer: bool,
+    start: usize,
+    end: usize,
+    /// get_current_depth() at this token: after a closer pops its element.
+    depth: usize,
+}
+
+const VOID: &[&str] = &[
+    "AREA", "BASE", "BR", "COL", "EMBED", "HR", "IMG", "INPUT", "LINK", "META", "SOURCE", "TRACK",
+    "WBR",
+];
+/// Elements whose tree construction in the "in body" insertion mode is a
+/// plain push and pop, apart from the implied closers checked below.
+const ORDINARY: &[&str] = &[
+    "A",
+    "ABBR",
+    "ADDRESS",
+    "ARTICLE",
+    "ASIDE",
+    "B",
+    "BDI",
+    "BDO",
+    "BLOCKQUOTE",
+    "BR",
+    "BUTTON",
+    "CITE",
+    "CODE",
+    "DATA",
+    "DEL",
+    "DFN",
+    "DIV",
+    "EM",
+    "FIGCAPTION",
+    "FIGURE",
+    "FOOTER",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "HEADER",
+    "I",
+    "IMG",
+    "INS",
+    "KBD",
+    "LI",
+    "MAIN",
+    "MARK",
+    "NAV",
+    "OL",
+    "P",
+    "Q",
+    "S",
+    "SAMP",
+    "SECTION",
+    "SMALL",
+    "SPAN",
+    "STRONG",
+    "SUB",
+    "SUP",
+    "TIME",
+    "U",
+    "UL",
+    "VAR",
+    "WBR",
+];
+/// Start tags that close an open P element.
+const CLOSES_P: &[&str] = &[
+    "ADDRESS",
+    "ARTICLE",
+    "ASIDE",
+    "BLOCKQUOTE",
+    "DIV",
+    "FIGCAPTION",
+    "FIGURE",
+    "FOOTER",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "HEADER",
+    "LI",
+    "MAIN",
+    "NAV",
+    "OL",
+    "P",
+    "SECTION",
+    "UL",
+];
+const HEADINGS: &[&str] = &["H1", "H2", "H3", "H4", "H5", "H6"];
+/// The HTML "special" category, restricted to [`ORDINARY`].
+const SPECIAL: &[&str] = &[
+    "ADDRESS",
+    "ARTICLE",
+    "ASIDE",
+    "BLOCKQUOTE",
+    "BR",
+    "BUTTON",
+    "DIV",
+    "FIGCAPTION",
+    "FIGURE",
+    "FOOTER",
+    "H1",
+    "H2",
+    "H3",
+    "H4",
+    "H5",
+    "H6",
+    "HEADER",
+    "IMG",
+    "LI",
+    "MAIN",
+    "NAV",
+    "OL",
+    "P",
+    "SECTION",
+    "UL",
+    "WBR",
+];
+const FORMATTING: &[&str] = &["A", "B", "CODE", "EM", "I", "S", "SMALL", "STRONG", "U"];
+
+fn is(list: &[&str], name: &[u8]) -> bool {
+    list.iter().any(|n| n.as_bytes() == name)
+}
+
+/// Tokenizes a block's markup as WP_HTML_Processor would build its tree.
+/// Markup outside the plain subset (implied closers, misnested or unclosed
+/// elements, the adoption agency, special insertion modes, foreign content)
+/// refuses rather than guess the tree.
+fn fragment_tokens(html: &[u8]) -> Result<Vec<Token>, RenderError> {
+    let refuse = |what: &str| unsupported(format!("block bindings: {what} in bound block markup"));
+    let mut processor = wprs_html::tag_processor::TagProcessor::new(html.to_vec());
+    let mut stack: Vec<Vec<u8>> = Vec::new();
+    let mut tokens = Vec::new();
+    while processor.next_token() {
+        let Some((start, length)) = processor.current_token_span() else {
+            continue;
+        };
+        let Some(name) = processor.get_tag() else {
+            // Text, comments and other non-element tokens.
+            continue;
+        };
+        if processor.get_token_type().as_deref() != Some(b"#tag") {
+            continue;
+        }
+        if !is(ORDINARY, &name) {
+            return refuse(&format!("<{}>", String::from_utf8_lossy(&name)));
+        }
+        let is_closer = processor.is_tag_closer();
+        if is_closer {
+            if is(VOID, &name) || stack.last() != Some(&name) {
+                return refuse("a misnested closer");
+            }
+            stack.pop();
+            tokens.push(Token {
+                name,
+                opener: false,
+                closer: true,
+                expects_closer: false,
+                start,
+                end: start + length,
+                depth: stack.len(),
+            });
+            continue;
+        }
+        if is(CLOSES_P, &name) && stack.iter().any(|n| n == b"P") {
+            return refuse("an implied </p>");
+        }
+        if is(HEADINGS, &name) && stack.last().is_some_and(|n| is(HEADINGS, n)) {
+            return refuse("a nested heading");
+        }
+        if name == b"LI" {
+            for open in stack.iter().rev() {
+                if open == b"LI" {
+                    return refuse("an implied </li>");
+                }
+                if is(SPECIAL, open) && !matches!(open.as_slice(), b"ADDRESS" | b"DIV" | b"P") {
+                    break;
+                }
+            }
+        }
+        if (name == b"BUTTON" || is(FORMATTING, &name)) && stack.contains(&name) {
+            return refuse("a reopened element");
+        }
+        let void = is(VOID, &name);
+        tokens.push(Token {
+            name: name.clone(),
+            opener: true,
+            closer: false,
+            expects_closer: !void,
+            start,
+            end: start + length,
+            depth: stack.len() + 1,
+        });
+        if !void {
+            stack.push(name);
+        }
+    }
+    if processor.paused_at_incomplete_token() || !stack.is_empty() {
+        return refuse("an unclosed element");
+    }
+    Ok(tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn replace(html: &str, offsets: &[usize]) -> String {
+        let tokens = fragment_tokens(html.as_bytes()).expect("plain markup");
+        let at = tokens.iter().position(|t| t.opener).unwrap();
+        String::from_utf8(replace_rich_text(
+            html.as_bytes(),
+            &tokens,
+            at,
+            b"X",
+            offsets,
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn rich_text_replaces_to_the_matching_closer() {
+        assert_eq!(replace("\n<p>a <b>b</b></p>\n", &[]), "\n<p>X</p>\n");
+        assert_eq!(replace("<li>a<ul><li>b</li></ul></li>", &[]), "<li>X</li>");
+        // The first inner block offset inside the element ends the rich text.
+        assert_eq!(
+            replace("<li>a<ul><li>b</li></ul></li>", &[5]),
+            "<li>X<ul><li>b</li></ul></li>"
+        );
+        assert_eq!(replace("<p>a<br>b</p>", &[]), "<p>X</p>");
+    }
+
+    #[test]
+    fn markup_outside_the_plain_subset_refuses() {
+        for html in [
+            "<p>a<div>b</div></p>",
+            "<p>a",
+            "<b><i>x</b></i>",
+            "<table></table>",
+            "<li>a<li>b",
+        ] {
+            assert!(fragment_tokens(html.as_bytes()).is_err(), "{html}");
+        }
+    }
 }

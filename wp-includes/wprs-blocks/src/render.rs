@@ -71,6 +71,19 @@ pub trait RenderContext: HookContext {
     fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
         unsupported("block bindings sources of the active theme")
     }
+    /// wp_kses_post( $data ).
+    fn kses_post(&mut self, _data: &[u8]) -> Result<Vec<u8>, RenderError> {
+        unsupported("wp_kses_post")
+    }
+    /// WP_HTML_Tag_Processor::set_attribute, with esc_url for URI attributes.
+    fn set_html_attribute(
+        &mut self,
+        _processor: &mut wprs_html::tag_processor::TagProcessor,
+        _name: &[u8],
+        _value: wprs_html::tag_processor::AttributeValue,
+    ) -> Result<bool, RenderError> {
+        unsupported("WP_HTML_Tag_Processor::set_attribute with esc_url")
+    }
     /// `global $post` (ID, post_type) for the top-level block context.
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
         None
@@ -336,10 +349,13 @@ fn render_with_value<C: RenderContext>(
 }
 
 /// The inner-block loop of WP_Block::render.
+/// Renders the inner content; `offsets` receives the byte offset in it at
+/// which each inner block's output begins ($inner_block_offsets).
 fn render_children<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
     value: &Value,
+    offsets: &mut Vec<usize>,
 ) -> Result<Vec<u8>, RenderError> {
     let mut content = Vec::new();
     let mut index = 0;
@@ -347,6 +363,7 @@ fn render_children<C: RenderContext>(
         match chunk {
             Some(text) => content.extend_from_slice(text),
             None => {
+                offsets.push(content.len());
                 let Some(inner) = block.inner_blocks.get(index) else {
                     return unsupported("innerContent without a matching inner block");
                 };
@@ -414,6 +431,7 @@ fn render_inner<C: RenderContext>(
             || registry::array_get(&t.supports, &["interactivity", "interactive"])
                 .is_some_and(|v| !empty(Some(v)));
     }
+    let mut computed = None;
     if let Some(Value::Array(attrs)) = match &value {
         Value::Array(fields) => fields.get(&key("attrs")),
         _ => None,
@@ -430,7 +448,8 @@ fn render_inner<C: RenderContext>(
                 context.insert(key("postType"), Value::String(post_type));
             }
         }
-        let computed = crate::bindings::process(ctx, block_type, attrs, &context)?;
+        computed = Some(crate::bindings::process(ctx, block_type, attrs, &context)?);
+        let computed = computed.as_ref().expect("just set");
         // The expanded metadata only reaches $this->attributes, which a
         // static block's markup never reads, nor do the render callbacks of
         // core/paragraph, core/heading and core/button.
@@ -449,7 +468,7 @@ fn render_inner<C: RenderContext>(
     if root {
         ctx.render_state().interactive_root = true;
     }
-    let result = render_rest(ctx, block, value, dynamic, block_type, root);
+    let result = render_rest(ctx, block, value, dynamic, block_type, root, computed);
     if root {
         ctx.render_state().interactive_root = false;
     }
@@ -463,6 +482,7 @@ fn render_rest<C: RenderContext>(
     dynamic: bool,
     block_type: Option<&'static registry::BlockType>,
     interactive: bool,
+    computed: Option<crate::bindings::Computed>,
 ) -> Result<Vec<u8>, RenderError> {
     // WP_Block::__construct: children see the available context plus the
     // attributes (with block.json defaults) this block type provides.
@@ -499,15 +519,31 @@ fn render_rest<C: RenderContext>(
                         | "core/post-comments"
                 )
         });
+    let mut offsets = Vec::new();
     let children = if skip_inner {
         Ok(Vec::new())
     } else {
-        render_children(ctx, block, &value)
+        render_children(ctx, block, &value, &mut offsets)
     };
     if let Some(saved) = saved_context {
         ctx.render_state().context = saved;
     }
     let mut content = children?;
+    if let Some(t) = block_type
+        && let Some(computed) = computed.filter(|c| !c.is_empty())
+        && !content.is_empty()
+    {
+        // The computed `metadata` attribute has no HTML source, so it leaves
+        // the content (and the offsets) as they are.
+        for (attribute, source_value) in &computed.values {
+            let updated =
+                crate::bindings::replace_html(ctx, t, &content, attribute, source_value, &offsets)?;
+            if updated != content {
+                offsets.clear();
+            }
+            content = updated;
+        }
+    }
     if dynamic
         && let Some(t) = block_type
         && t.dynamic

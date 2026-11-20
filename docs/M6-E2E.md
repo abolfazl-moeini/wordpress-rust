@@ -70,7 +70,7 @@ Most common first. "wprs-only" excludes tests that also fail on PHP.
 | 5 | 26 | core/page-list rendering (title post KSES) through the block renderer. | Block rendering |
 | 6 | 20 | core/accordion-item's render callback (Interactivity API derived state). | Block rendering / Interactivity |
 | 7 | 20 | core/navigation submenu entity visibility. | Block rendering |
-| 8 | 18 | Block bindings in the site editor (`site-editor.php`). | Site Editor: null-valued bindings render since the block bindings slice; source values still refuse |
+| 8 | 18 | Block bindings in the site editor (`site-editor.php`). | Site Editor: null-valued bindings and pattern-overrides values (paragraph, heading, list item, button) render; other source values still refuse |
 | 9 | 18 (16) | `admin-ajax.php?action=wp-compression-test` attributed by the first report; it only logs a console error (see the second run). | — |
 | 10 | 17 (15) | `/wp-block-editor/v1/url-details` (link previews). | Block editor REST |
 | 11 | 11 | oEmbed auto-embeds in rendered content. | Embeds |

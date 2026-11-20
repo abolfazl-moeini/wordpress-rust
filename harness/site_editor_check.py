@@ -541,6 +541,55 @@ BINDINGS = [
     ('GET', '/?page_id={bound}', None),
 ]
 
+# Pattern overrides: a synced pattern whose named blocks bind every
+# supported attribute (`__default`), placed on a page by a core/block whose
+# `content` overrides some of them. WP_Block::replace_html splices the values
+# into the markup: rich text through wp_kses_post, stopping at the nested
+# list's inner block; attributes through the tag processor (href with
+# esc_url). `{synced}` is substituted inside the page content, whose block
+# attributes are written as serialize_block_attributes() writes them.
+SYNCED_CONTENT = (
+    '<!-- wp:heading {"metadata":{"name":"Title","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<h2 class="wp-block-heading">Card title</h2>\n<!-- /wp:heading -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"name":"Intro","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<p>Card intro</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:paragraph {"metadata":{"name":"Kept","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<p>Not overridden</p>\n<!-- /wp:paragraph -->\n\n'
+    '<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item {"metadata":{"name":"Item","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<li>Parent item<!-- wp:list -->\n<ul class="wp-block-list"><!-- wp:list-item -->\n<li>Child item</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list --></li>\n'
+    '<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n'
+    '<!-- wp:buttons -->\n<div class="wp-block-buttons"><!-- wp:button {"metadata":{"name":"Cta","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Read more</a></div>\n'
+    '<!-- /wp:button --></div>\n<!-- /wp:buttons -->'
+)
+
+
+def serialized_attributes(value):
+    """serialize_block_attributes(): the form the REST response's
+    re-serialized content.raw keeps (insert_hooked_blocks_into_rest_response)."""
+    encoded = json.dumps(value, separators=(',', ':'), ensure_ascii=False)
+    for raw, escaped in (('--', '\\u002d\\u002d'), ('<', '\\u003c'), ('>', '\\u003e'),
+                         ('&', '\\u0026'), ('\\"', '\\u0022')):
+        encoded = encoded.replace(raw, escaped)
+    return encoded
+
+
+OVERRIDES = {
+    'Title': {'content': 'New <em>title</em>'},
+    'Intro': {'content': 'Hello <b>world</b><script>alert(1)</script> &amp; more'},
+    'Item': {'content': 'Overridden parent'},
+    'Cta': {'text': 'Go', 'url': 'https://example.org/?a=1&b=<2>', 'linkTarget': '_blank', 'rel': 'noopener'},
+}
+PATTERN_OVERRIDES = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable card', 'content': SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Card page', 'slug': 'wprs-card-page', 'status': 'publish',
+      'content': '<!-- wp:block {"ref":{synced},"content":' + serialized_attributes(OVERRIDES) + '} /-->'}),
+    ('GET', '/?rest_route=/wp/v2/pages/{card}&context=edit', None),
+    ('GET', '/?page_id={card}', None),
+]
+
 # The editors after a preferences save: the screens inline the stored
 # preferences (wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES).
 PREFERENCE_SCREENS = [
@@ -616,7 +665,14 @@ PLACEHOLDERS = {
     '{pattern}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Promo banner", "numberposts" => 1, "fields" => "ids" ) )[0] ?? get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Renamed promo", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
     '{font3}': 'echo (int) get_page_by_path( "wprs-mono", OBJECT, "wp_font_family" )->ID;',
     '{bound}': 'echo (int) ( get_page_by_path( "wprs-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{card}': 'echo (int) ( get_page_by_path( "wprs-card-page", OBJECT, "page" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
+}
+
+# Placeholders substituted anywhere in a step's body (a block reference
+# inside post content), resolved on the reference like PLACEHOLDERS.
+INLINE_PLACEHOLDERS = {
+    '{synced}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable card", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
 }
 
 
@@ -714,6 +770,7 @@ def site_editor_requests():
         out.append((f'{role}:patterns', role, 'STEPS', '', PATTERN_SAVES, 'site-editor'))
     out.append(('administrator:preferences-screens', 'administrator', 'STEPS', '', PREFERENCE_SCREENS, 'site-editor'))
     out.append(('administrator:block-bindings', 'administrator', 'STEPS', '', BINDINGS, 'site-editor'))
+    out.append(('administrator:pattern-overrides', 'administrator', 'STEPS', '', PATTERN_OVERRIDES, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),
@@ -843,6 +900,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 for placeholder, php in PLACEHOLDERS.items():
                                     if f'"{placeholder}"' in text_body:
                                         text_body = text_body.replace(f'"{placeholder}"', str(int(native.wp('eval', php))))
+                                for placeholder, php in INLINE_PLACEHOLDERS.items():
+                                    if placeholder in text_body:
+                                        text_body = text_body.replace(placeholder, str(int(native.wp('eval', php))))
                                 step_body = json.loads(text_body)
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \

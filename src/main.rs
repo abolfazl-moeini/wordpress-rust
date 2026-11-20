@@ -2102,6 +2102,19 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))?;
         Ok(stylesheet == "twentytwentyfive" && name == b"twentytwentyfive/format")
     }
+    fn kses_post(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_blocks::render::RenderError> {
+        wprs_theme::classic::general::wp_kses_post(self, data)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+    fn set_html_attribute(
+        &mut self,
+        processor: &mut wprs_html::tag_processor::TagProcessor,
+        name: &[u8],
+        value: wprs_html::tag_processor::AttributeValue,
+    ) -> Result<bool, wprs_blocks::render::RenderError> {
+        wprs_formatting::html_api::set_attribute(self, processor, name, value)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(format!("{error:?}")))
+    }
     fn render_state(&mut self) -> &mut wprs_blocks::render::RenderState {
         &mut self.render
     }
