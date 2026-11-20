@@ -188,6 +188,18 @@ FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
 FOOTNOTES = '[{"content":"A note","id":"f1a2b3c4-0000-4000-8000-000000000001"}]'
 # Saves, each with the reads that show their effect (`steps`).
+VIEWPORT_CONTENT = (
+    '<!-- wp:group {"style":{"@mobile":{"layout":{"type":"flex","orientation":"vertical"},"spacing":{"blockGap":"3px"}},'
+    '"@tablet":{"color":{"background":"#00ff00"}}},"layout":{"type":"flex"}} --><div class="wp-block-group">'
+    '<!-- wp:paragraph {"style":{"@mobile":{"color":{"text":"#ff0000"}},"@tablet":{"layout":{"selfStretch":"fixed","flexSize":"10px"}}}} -->'
+    '<p>Responsive</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+    '<!-- wp:navigation {"style":{"@mobile":{"layout":{"orientation":"vertical"}},"@tablet":{"layout":{"justifyContent":"right"}}}} -->'
+    '<!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- /wp:navigation -->'
+    '<!-- wp:gallery {"linkTo":"none","style":{"@mobile":{"spacing":{"blockGap":"2px"}},"@tablet":{"spacing":{"blockGap":"5px"}}}} -->'
+    '<figure class="wp-block-gallery has-nested-images columns-default is-cropped"><!-- wp:image {"linkDestination":"none"} -->'
+    '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->'
+)
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -304,6 +316,25 @@ SAVES = [
         }),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('GET', '/', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > custom settings.viewport breakpoints (sanitized: trimmed,
+    # px/em/rem only, tablet dropped unless wider than mobile) and the
+    # responsive layout, state, navigation and gallery styles they scope.
+    ('save-viewport', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': ' 37.5em ', 'tablet': '1024px', 'desktop': '2000px'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VIEWPORT_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '900px', 'tablet': '50rem'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': 'calc(10px)', 'tablet': '.5em'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '40%', 'tablet': 700}}}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [

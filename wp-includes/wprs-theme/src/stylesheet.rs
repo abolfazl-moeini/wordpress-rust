@@ -1607,15 +1607,14 @@ pub fn variation_instance_styles(
             }
         }
     }
-    if !theme_json["settings"]["viewport"].is_null() {
-        return Err(ThemeError::Unsupported(
-            "block style variations with custom viewports".into(),
-        ));
-    }
-    let data = serde_json::json!({
+    let mut data = serde_json::json!({
         "settings": {"spacing": {"blockGap": true}},
         "styles": {"elements": elements, "blocks": blocks},
     });
+    // Variation state styles know about any custom viewport breakpoints.
+    if !theme_json["settings"]["viewport"].is_null() {
+        data["settings"]["viewport"] = theme_json["settings"]["viewport"].clone();
+    }
     if !body(&data)?.is_empty() {
         return Err(ThemeError::Unsupported(
             "root styles in block style variation stylesheets".into(),

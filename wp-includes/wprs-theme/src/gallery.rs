@@ -2,9 +2,8 @@
 //! image blocks: the unique gallery class and the
 //! `--wp--style--unstable-gallery-gap` block-supports rule.
 //!
-//! Viewport (`@mobile`/`@tablet`) gaps use the default breakpoints; custom
-//! `settings.viewport`, dynamic galleries (`dynamicContent`) and lightbox
-//! state refuse.
+//! Viewport (`@mobile`/`@tablet`) gaps follow `settings.viewport`; dynamic
+//! galleries (`dynamicContent`) and lightbox state refuse.
 use crate::blocks::attribute;
 use crate::widgets::unsupported;
 use crate::{ThemeContext, ThemeError};
@@ -126,11 +125,9 @@ pub fn render<C: ThemeContext>(
     };
     let gap = column_gap(&gap)?;
     // WP_Theme_JSON::get_viewport_media_queries( $global_settings['viewport'] ).
-    if !data["settings"]["viewport"].is_null() {
-        return unsupported("gallery viewport settings");
-    }
+    let queries = crate::theme_json::viewport_media_queries(&data["settings"]["viewport"], false);
     let mut rules = vec![(String::new(), gap)];
-    for (breakpoint, media_query) in crate::layout::VIEWPORT_MEDIA_QUERIES {
+    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
         let viewport_style = style.get(&Key::from_bytes(breakpoint.as_bytes().to_vec()));
         let global_viewport = global[breakpoint]["spacing"].is_object()
             && global[breakpoint]["spacing"].get("blockGap").is_some();

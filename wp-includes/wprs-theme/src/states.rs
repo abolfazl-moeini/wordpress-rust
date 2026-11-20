@@ -1,16 +1,12 @@
 //! block-supports/states.php: per-instance pseudo-state (`:hover`) and
 //! responsive (`@mobile`/`@tablet`) styles, stored in the block-supports
 //! style store under a `wp-states-<hash>` class.
-//!
-//! Custom `settings.viewport` breakpoints are not ported and refuse.
-use crate::{ThemeContext, ThemeError, global_styles, style_engine, theme_json};
+use crate::{ThemeContext, ThemeError, style_engine, theme_json};
 use md5::{Digest, Md5};
 use serde_json::{Map, Value as Json};
 use wprs_blocks::registry::{self, BlockType};
 use wprs_html::tag_processor::TagProcessor;
 use wprs_php::{Key, PhpArray, Value};
-
-const VIEWPORT_MEDIA_QUERIES: [(&str, &str); 2] = crate::layout::VIEWPORT_MEDIA_QUERIES;
 
 fn unsupported<T>(what: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(what.to_string()))
@@ -164,7 +160,7 @@ struct Rule {
     state: String,
     selector: Option<String>,
     declarations: Vec<(Vec<u8>, Value)>,
-    rules_group: Option<&'static str>,
+    rules_group: Option<String>,
 }
 
 /// wp_add_block_state_style_rule.
@@ -173,7 +169,7 @@ fn add_rule(
     state: &str,
     selector: Option<&str>,
     style: &PhpArray,
-    rules_group: Option<&'static str>,
+    rules_group: Option<&str>,
 ) -> Result<(), ThemeError> {
     if style.is_empty() {
         return Ok(());
@@ -203,7 +199,7 @@ fn add_rule(
         state: state.to_string(),
         selector: selector.map(str::to_string),
         declarations,
-        rules_group,
+        rules_group: rules_group.map(str::to_owned),
     });
     Ok(())
 }
@@ -222,7 +218,7 @@ fn state_rules(
     state: &str,
     state_style: &PhpArray,
     block_type: &BlockType,
-    rules_group: Option<&'static str>,
+    rules_group: Option<&str>,
 ) -> Result<(), ThemeError> {
     for group in style_groups(state_style, &block_type.selectors)? {
         add_rule(
@@ -378,8 +374,8 @@ fn unique_class(block_name: &str, rules: &[Rule]) -> Result<String, ThemeError> 
             "declarations".into(),
             declarations_json(&rule.declarations)?,
         );
-        if let Some(group) = rule.rules_group {
-            entry.insert("rules_group".into(), Json::String(group.into()));
+        if let Some(group) = &rule.rules_group {
+            entry.insert("rules_group".into(), Json::String(group.clone()));
         }
         list.push(Json::Object(entry));
     }
@@ -456,7 +452,7 @@ fn element_rules(
     rules: &mut Vec<Rule>,
     elements: &PhpArray,
     block_type: &BlockType,
-    media_query: &'static str,
+    media_query: &str,
 ) -> Result<(), ThemeError> {
     let selectors = element_selectors(&root_selector(block_type));
     let pseudo_constants = &theme_json::constants()["VALID_ELEMENT_PSEUDO_SELECTORS"];
@@ -513,16 +509,7 @@ pub fn render<C: ThemeContext>(
     let Some(style) = non_empty_array(registry::array_get(attrs, &["style"])) else {
         return Ok(Some(content.to_vec()));
     };
-    let has_breakpoint_style = VIEWPORT_MEDIA_QUERIES
-        .iter()
-        .any(|(breakpoint, _)| style.get(&key(breakpoint)).is_some());
-    if has_breakpoint_style
-        && global_styles::data(ctx)?["settings"]
-            .get("viewport")
-            .is_some()
-    {
-        return unsupported("custom settings.viewport breakpoints");
-    }
+    let queries = crate::layout::viewport_media_queries(ctx)?;
     let pseudo = pseudo_states(name);
     let mut rules = Vec::new();
     for state in pseudo {
@@ -530,7 +517,7 @@ pub fn render<C: ThemeContext>(
             state_rules(&mut rules, state, state_style, block_type, None)?;
         }
     }
-    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
         let Some(viewport) = non_empty_array(style.get(&key(breakpoint))) else {
             continue;
         };
@@ -563,7 +550,7 @@ pub fn render<C: ThemeContext>(
     let class = unique_class(block_type.name, &rules)?;
     for rule in &rules {
         let selector = build_selector(&format!(".{class}"), rule.selector.as_deref(), &rule.state);
-        let group = rule.rules_group.unwrap_or("");
+        let group = rule.rules_group.as_deref().unwrap_or("");
         let important = style_engine::declarations_object(
             ctx,
             &style_engine::Declarations(with_background_resets(&rule.declarations)),

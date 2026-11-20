@@ -244,11 +244,6 @@ fn normalize(
             "theme.json schema migration before version 2".into(),
         ));
     }
-    if !tree["settings"]["viewport"].is_null() {
-        return Err(ThemeError::Unsupported(
-            "theme.json viewport settings".into(),
-        ));
-    }
     if let Some(shared) = tree
         .pointer("/styles/variations")
         .and_then(Value::as_object)
@@ -285,7 +280,13 @@ fn normalize(
     });
     let mut settings = c["VALID_SETTINGS"].clone();
     for block in registry::all() {
-        settings["blocks"][block.name] = c["VALID_SETTINGS"].clone();
+        let mut block_settings = c["VALID_SETTINGS"].clone();
+        // `viewport` and `blockVisibility` are global-only settings.
+        if let Some(map) = block_settings.as_object_mut() {
+            map.shift_remove("viewport");
+            map.shift_remove("blockVisibility");
+        }
+        settings["blocks"][block.name] = block_settings;
     }
     let font_schema = &c["FONT_FAMILY_SCHEMA"];
     let mut family = json!({"default":font_schema,"blocks":font_schema,"theme":font_schema,"custom":font_schema});
@@ -304,7 +305,15 @@ fn normalize(
                 tree.as_object_mut().unwrap().shift_remove(key);
                 continue;
             }
+            let viewport = (key == "settings")
+                .then(|| subtree.as_object().and_then(|s| s.get("viewport")).cloned())
+                .flatten();
             prune(subtree, &schema);
+            if let Some(viewport) = viewport
+                && let Some(map) = subtree.as_object_mut()
+            {
+                map.insert("viewport".into(), sanitize_viewport_settings(&viewport));
+            }
             css_variables(subtree);
         }
     }
@@ -893,6 +902,109 @@ fn compute_style_variations(
     Ok(out)
 }
 
+/// WP_Theme_JSON::DEFAULT_VIEWPORT_BREAKPOINTS.
+const DEFAULT_VIEWPORT_BREAKPOINTS: [(&str, &str); 2] = [("mobile", "480px"), ("tablet", "782px")];
+
+/// PHP trim()'s default character list.
+fn php_trim(value: &str) -> &str {
+    value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+}
+
+/// WP_Theme_JSON::get_viewport_breakpoint_value_in_pixels(): a numeric
+/// `px`/`em`/`rem` length (em and rem on a 16px base), else None.
+fn viewport_breakpoint_px(value: &Value) -> Option<f64> {
+    let value = php_trim(value.as_str()?);
+    let (number, unit) = if let Some(number) = value.strip_suffix("rem") {
+        (number, "rem")
+    } else if let Some(number) = value.strip_suffix("px") {
+        (number, "px")
+    } else {
+        (value.strip_suffix("em")?, "em")
+    };
+    // /^(?:\d+|\d*\.\d+)$/ on the number.
+    let (whole, fraction) = match number.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (number, None),
+    };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let valid = match fraction {
+        None => !whole.is_empty() && digits(whole),
+        Some(fraction) => digits(whole) && !fraction.is_empty() && digits(fraction),
+    };
+    if !valid {
+        return None;
+    }
+    let number: f64 = number.parse().ok()?;
+    Some(if unit == "px" { number } else { number * 16.0 })
+}
+
+/// WP_Theme_JSON::sanitize_viewport_settings().
+pub(crate) fn sanitize_viewport_settings(settings: &Value) -> Value {
+    let defaults = || {
+        Value::Object(
+            DEFAULT_VIEWPORT_BREAKPOINTS
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned())))
+                .collect(),
+        )
+    };
+    // A PHP array: a JSON object or list (a list has no named breakpoints).
+    let Some(map) = settings.as_object() else {
+        return defaults();
+    };
+    let mut breakpoints = Vec::new();
+    for (name, _) in DEFAULT_VIEWPORT_BREAKPOINTS {
+        let value = map.get(name).unwrap_or(&Value::Null);
+        if let Some(px) = viewport_breakpoint_px(value) {
+            let trimmed = php_trim(value.as_str().unwrap_or_default()).to_owned();
+            breakpoints.push((name, trimmed, px));
+        }
+    }
+    let mut sanitized = serde_json::Map::new();
+    match breakpoints.as_slice() {
+        [] => return defaults(),
+        [(name, value, _)] => {
+            sanitized.insert((*name).to_owned(), Value::String(value.clone()));
+        }
+        [(_, mobile, mobile_px), (_, tablet, tablet_px), ..] => {
+            sanitized.insert("mobile".into(), Value::String(mobile.clone()));
+            if mobile_px < tablet_px {
+                sanitized.insert("tablet".into(), Value::String(tablet.clone()));
+            }
+        }
+    }
+    Value::Object(sanitized)
+}
+
+/// WP_Theme_JSON::get_viewport_media_queries( $viewport_settings, $options ):
+/// the `@mobile`/`@tablet` (and with `include_desktop`, `@desktop`) media
+/// queries for the sanitized breakpoints, in that order.
+pub fn viewport_media_queries(
+    settings: &Value,
+    include_desktop: bool,
+) -> Vec<(&'static str, String)> {
+    let breakpoints = sanitize_viewport_settings(settings);
+    let mobile = breakpoints["mobile"].as_str();
+    let tablet = breakpoints["tablet"].as_str();
+    let mut queries = Vec::new();
+    if let Some(mobile) = mobile {
+        queries.push(("@mobile", format!("@media (width <= {mobile})")));
+    }
+    if let Some(tablet) = tablet {
+        queries.push((
+            "@tablet",
+            match mobile {
+                Some(mobile) => format!("@media ({mobile} < width <= {tablet})"),
+                None => format!("@media (width <= {tablet})"),
+            },
+        ));
+    }
+    if include_desktop && let Some(desktop) = tablet.or(mobile) {
+        queries.push(("@desktop", format!("@media (width > {desktop})")));
+    }
+    queries
+}
+
 #[cfg(test)]
 mod cache_tests {
     use super::*;
@@ -937,6 +1049,52 @@ mod cache_tests {
         assert_eq!(
             serde_json::to_string(&*second).unwrap(),
             serde_json::to_string(&resolve(reordered).unwrap()["merged"]).unwrap()
+        );
+    }
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::{sanitize_viewport_settings, viewport_media_queries};
+    use serde_json::json;
+
+    #[test]
+    fn sanitizes_like_wp_theme_json() {
+        let defaults = json!({"mobile": "480px", "tablet": "782px"});
+        assert_eq!(sanitize_viewport_settings(&json!(null)), defaults);
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"mobile": "40%", "tablet": 700})),
+            defaults
+        );
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"tablet": " 50rem\n", "mobile": "calc(1px)"})),
+            json!({"tablet": "50rem"})
+        );
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"mobile": "900px", "tablet": "50rem"})),
+            json!({"mobile": "900px"})
+        );
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"mobile": ".5em", "tablet": "1.", "x": "1px"})),
+            json!({"mobile": ".5em"})
+        );
+    }
+
+    #[test]
+    fn media_queries() {
+        let queries =
+            viewport_media_queries(&json!({"mobile": "37.5em", "tablet": "1024px"}), true);
+        assert_eq!(
+            queries,
+            vec![
+                ("@mobile", "@media (width <= 37.5em)".to_owned()),
+                ("@tablet", "@media (37.5em < width <= 1024px)".to_owned()),
+                ("@desktop", "@media (width > 1024px)".to_owned()),
+            ]
+        );
+        assert_eq!(
+            viewport_media_queries(&json!({"tablet": "50rem"}), false),
+            vec![("@tablet", "@media (width <= 50rem)".to_owned())]
         );
     }
 }

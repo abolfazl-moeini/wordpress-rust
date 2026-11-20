@@ -9,13 +9,17 @@ use wprs_php::{Key, Value};
 /// WP_Style_Engine_CSS_Rules_Store entries in insertion order: the store
 /// key (`"$rules_group $selector"` or the selector), the rules group, the
 /// selector and the declarations.
-/// WP_Theme_JSON::get_viewport_media_queries() for the default
-/// DEFAULT_VIEWPORT_BREAKPOINTS (mobile 480px, tablet 782px), which apply
-/// while `settings.viewport` is unset (custom viewports refuse).
-pub(crate) const VIEWPORT_MEDIA_QUERIES: [(&str, &str); 2] = [
-    ("@mobile", "@media (width <= 480px)"),
-    ("@tablet", "@media (480px < width <= 782px)"),
-];
+/// WP_Theme_JSON::get_viewport_media_queries( $global_settings['viewport'] ):
+/// the `@mobile`/`@tablet` media queries for the site's breakpoints.
+pub(crate) fn viewport_media_queries<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<(&'static str, String)>, ThemeError> {
+    let data = global_styles::data(ctx)?;
+    Ok(crate::theme_json::viewport_media_queries(
+        &data["settings"]["viewport"],
+        false,
+    ))
+}
 
 #[derive(Debug, Default)]
 pub struct StyleStore(Vec<StoredRule>);
@@ -358,7 +362,8 @@ pub fn navigation_container<C: ThemeContext>(
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
     let style = attr(&block, &["style"])?;
     let mut viewport_layouts = Vec::new();
-    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+    let queries = viewport_media_queries(ctx)?;
+    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
         match &style[breakpoint]["layout"] {
             Json::Object(layout) if !layout.is_empty() => {
                 viewport_layouts.push((media_query, layout.clone()))
@@ -369,17 +374,6 @@ pub fn navigation_container<C: ThemeContext>(
             }
             _ => {}
         }
-    }
-    let has_viewport_style = style
-        .as_object()
-        .is_some_and(|style| style.keys().any(|key| key.starts_with('@')));
-    if has_viewport_style
-        && global_styles::data(ctx)?["settings"]
-            .get("viewport")
-            .is_some()
-    {
-        // get_viewport_media_queries() for custom breakpoints.
-        return Ok(None);
     }
     let mut tags = TagProcessor::new(content);
     if !tags.next_tag(None) {
@@ -455,9 +449,7 @@ pub fn render<C: ThemeContext>(
     let supports = registry::block_has_support(block_type, &["layout"], false)
         || registry::block_has_support(block_type, &["__experimentalLayout"], false);
     let data = global_styles::data(ctx)?;
-    if data["settings"].get("viewport").is_some() {
-        return Ok(None);
-    }
+    let queries = viewport_media_queries(ctx)?;
     for breakpoint in ["@mobile", "@tablet"] {
         let style = attr(&block, &["style", breakpoint])?;
         if !(style["spacing"].is_null()
@@ -472,7 +464,7 @@ pub fn render<C: ThemeContext>(
     let mut outer: Vec<String> = Vec::new();
     let child = attr(&block, &["style", "layout"])?;
     let mut viewport_children = Vec::new();
-    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
         let viewport = child_values(&attr(&block, &["style", breakpoint, "layout"])?);
         if !viewport.is_empty() {
             viewport_children.push((breakpoint, media_query, viewport));
@@ -661,9 +653,9 @@ pub fn render<C: ThemeContext>(
         spacing.clone(),
     ];
     // Viewport (`@mobile`/`@tablet`) container layout and blockGap
-    // overrides under the default breakpoints.
+    // overrides under the site's breakpoints.
     let mut viewports = Vec::new();
-    for (breakpoint, media_query) in VIEWPORT_MEDIA_QUERIES {
+    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
         let style = attr(&block, &["style", breakpoint])?;
         if !(style.is_object() || style.is_array()) {
             continue;
