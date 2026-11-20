@@ -487,3 +487,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         edit(ctx, c.matched, c.args)
     })]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![Permission::new(EDIT_ROUTE, CREATABLE, |ctx, c| {
+        crate::media_sideload::permission(ctx, c.matched)
+    })]
+}

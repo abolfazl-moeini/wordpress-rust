@@ -222,3 +222,18 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         ),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/widget-types", READABLE, |ctx, _| {
+            read_permission(ctx)
+        }),
+        Permission::new(
+            r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#,
+            READABLE,
+            |ctx, c| get_item_permission(ctx, c.matched),
+        ),
+    ]
+}

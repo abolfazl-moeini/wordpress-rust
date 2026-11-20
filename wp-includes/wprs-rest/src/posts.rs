@@ -1809,3 +1809,40 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/posts", READABLE, |ctx, c| {
+            get_items_permission(ctx, &POST, c.query)
+        }),
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &POST, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/pages", READABLE, |ctx, c| {
+            get_items_permission(ctx, &PAGE, c.query)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &PAGE, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/media", READABLE, |ctx, c| {
+            get_items_permission(ctx, &ATTACHMENT, c.query)
+        }),
+        Permission::new(r"/wp/v2/media/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &ATTACHMENT, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/blocks", READABLE, |ctx, c| {
+            get_items_permission(ctx, &WP_BLOCK, c.query)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &WP_BLOCK, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/navigation", READABLE, |ctx, c| {
+            get_items_permission(ctx, &WP_NAVIGATION, c.query)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &WP_NAVIGATION, c.matched, c.query)
+        }),
+    ]
+}

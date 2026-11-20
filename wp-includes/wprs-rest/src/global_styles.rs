@@ -881,3 +881,33 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new(
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#,
+            READABLE,
+            |ctx, _| theme_permission(ctx),
+        ),
+        Permission::new(
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
+            READABLE,
+            |ctx, _| theme_permission(ctx),
+        ),
+        Permission::new(
+            r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+            READABLE,
+            |ctx, c| item_permission(ctx, c.matched, c.query),
+        ),
+        Permission::new(
+            r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+            EDITABLE,
+            |ctx, c| update_permission(ctx, c.matched),
+        ),
+        Permission::new(REVISIONS, READABLE, |ctx, c| {
+            revisions_permission(ctx, c.matched)
+        }),
+    ]
+}

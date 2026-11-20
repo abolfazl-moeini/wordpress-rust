@@ -1137,3 +1137,51 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission};
+    use crate::terms;
+    vec![
+        Permission::new("/wp/v2/categories", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::CATEGORY)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::CATEGORY, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::CATEGORY, c.matched, true)
+        }),
+        Permission::new("/wp/v2/tags", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::POST_TAG)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::POST_TAG, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::POST_TAG, c.matched, true)
+        }),
+        Permission::new("/wp/v2/menus", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::NAV_MENU)
+        }),
+        Permission::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::NAV_MENU, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/menus/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::NAV_MENU, c.matched, true)
+        }),
+        Permission::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::WP_PATTERN_CATEGORY)
+        }),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, true),
+        ),
+    ]
+}

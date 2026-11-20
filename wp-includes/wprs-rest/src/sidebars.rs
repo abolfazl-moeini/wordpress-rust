@@ -711,3 +711,20 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/sidebars", READABLE, |ctx, _| {
+            get_items_permission(ctx)
+        }),
+        Permission::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        // update_item_permissions_check() (the Allow header's other methods).
+        Permission::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, EDITABLE, |ctx, _| {
+            manage_permission(ctx)
+        }),
+    ]
+}

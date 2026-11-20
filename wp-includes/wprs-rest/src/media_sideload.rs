@@ -928,3 +928,20 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![
+        Permission::new(SIDELOAD_ROUTE, CREATABLE, |ctx, c| {
+            permission(ctx, c.matched)
+        }),
+        Permission::new(FINALIZE_ROUTE, CREATABLE, |ctx, c| {
+            permission(ctx, c.matched)
+        }),
+        // post_process_item_permissions_check(): update_item_permissions_check().
+        Permission::new(POST_PROCESS_ROUTE, CREATABLE, |ctx, c| {
+            crate::posts::write_permission(ctx, &crate::posts::ATTACHMENT, c.matched, false)
+        }),
+    ]
+}

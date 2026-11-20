@@ -661,3 +661,28 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/types", READABLE, |ctx, c| {
+            types_permission(ctx, c.query)
+        }),
+        Permission::new(r"/wp/v2/types/(?P<type>[\w-]+)", READABLE, |_, _| {
+            Ok(Ok(()))
+        }),
+        Permission::new("/wp/v2/taxonomies", READABLE, |ctx, c| {
+            taxonomies_permission(ctx, c.query)
+        }),
+        Permission::new(
+            r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)",
+            READABLE,
+            |ctx, c| taxonomy_permission(ctx, c.matched, c.query),
+        ),
+        Permission::new("/wp/v2/statuses", READABLE, |_, _| Ok(Ok(()))),
+        Permission::new(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |_, c| {
+            Ok(status_permission(c.matched))
+        }),
+    ]
+}

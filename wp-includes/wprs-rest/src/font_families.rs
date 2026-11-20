@@ -1896,3 +1896,33 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new(FAMILIES, READABLE, |ctx, _| {
+            get_items_permission(ctx, false)
+        }),
+        Permission::new(FACES, READABLE, |ctx, _| get_items_permission(ctx, true)),
+        Permission::new(FAMILY, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, false)
+        }),
+        Permission::new(FACE, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, true)
+        }),
+        Permission::new(COLLECTIONS, READABLE, |ctx, _| collections_permission(ctx)),
+        Permission::new(COLLECTION, READABLE, |ctx, _| collections_permission(ctx)),
+        Permission::new(FAMILIES, CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(FACES, CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(FAMILY, EDITABLE, |ctx, c| {
+            write_permission(ctx, c.matched, false, false)
+        }),
+        Permission::new(FAMILY, DELETABLE, |ctx, c| {
+            write_permission(ctx, c.matched, false, true)
+        }),
+        Permission::new(FACE, DELETABLE, |ctx, c| {
+            write_permission(ctx, c.matched, true, true)
+        }),
+    ]
+}

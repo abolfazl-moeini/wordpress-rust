@@ -932,3 +932,47 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/categories", READABLE, |ctx, c| {
+            get_items_permission(ctx, &CATEGORY, c.query)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &CATEGORY, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/tags", READABLE, |ctx, c| {
+            get_items_permission(ctx, &POST_TAG, c.query)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &POST_TAG, c.matched, c.query)
+        }),
+        // WP_REST_Menus_Controller: the terms checks, then read-only access.
+        Permission::new(
+            "/wp/v2/menus",
+            READABLE,
+            |ctx, c| match get_items_permission(ctx, &NAV_MENU, c.query)? {
+                Ok(()) => check_menu_read_access(ctx),
+                denied => Ok(denied),
+            },
+        ),
+        Permission::new(
+            r"/wp/v2/menus/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| match get_item_permission(ctx, &NAV_MENU, c.matched, c.query)? {
+                Ok(()) => check_menu_read_access(ctx),
+                denied => Ok(denied),
+            },
+        ),
+        Permission::new("/wp/v2/wp_pattern_category", READABLE, |ctx, c| {
+            get_items_permission(ctx, &WP_PATTERN_CATEGORY, c.query)
+        }),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item_permission(ctx, &WP_PATTERN_CATEGORY, c.matched, c.query),
+        ),
+    ]
+}

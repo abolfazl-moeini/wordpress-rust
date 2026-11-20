@@ -929,3 +929,71 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         ),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, Permission, READABLE};
+    use crate::posts;
+    vec![
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_permission(ctx, &posts::POST, c.matched),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| crate::post_save::update_permission(ctx, &posts::POST, c.matched, c.args),
+        ),
+        Permission::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::POST, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_permission(ctx, &posts::PAGE, c.matched),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| crate::post_save::update_permission(ctx, &posts::PAGE, c.matched, c.args),
+        ),
+        Permission::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| permission(ctx, &posts::PAGE, c.matched, false),
+        ),
+    ]
+}

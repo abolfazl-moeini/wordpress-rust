@@ -69,3 +69,16 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         })
         .collect()
 }
+
+/// The permission callback of each test route.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    TESTS
+        .iter()
+        .map(|(route, _)| {
+            Permission::new(route, READABLE, |ctx, c| {
+                permission(ctx, test_name(c.route).unwrap_or_default())
+            })
+        })
+        .collect()
+}

@@ -266,3 +266,12 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         get_item(ctx, c.args)
     })]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        // WP_oEmbed_Controller: permission_callback __return_true.
+        Permission::new(EMBED, READABLE, |_, _| Ok(Ok(()))),
+    ]
+}

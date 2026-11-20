@@ -1780,3 +1780,35 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Permission};
+    use crate::posts;
+    vec![
+        Permission::new("/wp/v2/posts", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::POST, c.args)
+        }),
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::POST, c.matched, c.args)
+        }),
+        Permission::new("/wp/v2/pages", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::PAGE, c.args)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::PAGE, c.matched, c.args)
+        }),
+        Permission::new("/wp/v2/blocks", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::WP_BLOCK, c.args)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::WP_BLOCK, c.matched, c.args)
+        }),
+        Permission::new("/wp/v2/navigation", CREATABLE, |ctx, c| {
+            create_permission(ctx, &posts::WP_NAVIGATION, c.args)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_permission(ctx, &posts::WP_NAVIGATION, c.matched, c.args)
+        }),
+    ]
+}

@@ -164,3 +164,13 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         |ctx, _| crate::block_patterns::get_items(ctx),
     )]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![Permission::new(
+        "/wp/v2/block-patterns/patterns",
+        READABLE,
+        |ctx, _| permission(ctx),
+    )]
+}

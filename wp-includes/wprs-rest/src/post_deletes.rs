@@ -508,3 +508,23 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{DELETABLE, Permission};
+    use crate::posts;
+    vec![
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::POST, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::PAGE, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::WP_BLOCK, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::WP_NAVIGATION, c.matched, true)
+        }),
+    ]
+}

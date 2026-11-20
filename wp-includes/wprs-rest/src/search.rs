@@ -493,3 +493,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         get_items(ctx, c.query)
     })]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![Permission::new("/wp/v2/search", READABLE, |_, _| {
+        Ok(Ok(()))
+    })]
+}

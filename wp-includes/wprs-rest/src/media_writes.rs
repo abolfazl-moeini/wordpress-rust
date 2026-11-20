@@ -2288,6 +2288,22 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     ]
 }
 
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission};
+    vec![
+        Permission::new("/wp/v2/media", CREATABLE, |ctx, c| {
+            create_permission(ctx, c.args, c.upload_type)
+        }),
+        Permission::new(r"/wp/v2/media/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            crate::posts::write_permission(ctx, &crate::posts::ATTACHMENT, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/media/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            crate::posts::write_permission(ctx, &crate::posts::ATTACHMENT, c.matched, true)
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

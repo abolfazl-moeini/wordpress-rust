@@ -299,3 +299,9 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         parse_url_details(ctx, c.args)
     })]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![Permission::new(ROUTE, READABLE, |ctx, _| permission(ctx))]
+}

@@ -276,3 +276,12 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/settings", READABLE, |ctx, _| permission(ctx)),
+        Permission::new("/wp/v2/settings", EDITABLE, |ctx, _| permission(ctx)),
+    ]
+}

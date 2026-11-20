@@ -585,3 +585,21 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![
+        // An anonymous comment is refused unless rest_allow_anonymous_comments
+        // is filtered to true.
+        Permission::new("/wp/v2/comments", CREATABLE, |ctx, c| {
+            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) == 0 {
+                anonymous_create_permission(ctx)
+            } else if ctx.request_method() == "POST" {
+                create_permission(ctx, c.args)
+            } else {
+                crate::comments::create_permission_for_get(ctx, c.query)
+            }
+        }),
+    ]
+}

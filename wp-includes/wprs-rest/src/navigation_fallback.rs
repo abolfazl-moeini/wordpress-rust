@@ -127,3 +127,13 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         |ctx, _| get_item(ctx),
     )]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![Permission::new(
+        "/wp-block-editor/v1/navigation-fallback",
+        READABLE,
+        |ctx, c| permission(ctx, c.query),
+    )]
+}

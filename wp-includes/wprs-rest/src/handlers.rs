@@ -8,9 +8,14 @@
 //! The route table itself ([`crate::routes::ROUTES`]) is generated from the
 //! reference installation and decides which routes exist (`rest_no_route`).
 //! A registered route without a ported handler raises Unsupported.
+//!
+//! The permission callbacks are listed the same way, in each module's
+//! `permissions()`, separately from the handlers: rest_send_allow_header asks
+//! the permission callback of every method a route registers, including
+//! methods whose handler is not ported yet.
 
 use crate::media_writes::{Multipart, UploadedFile};
-use crate::{Matched, Outcome, RestContext, params};
+use crate::{Matched, Outcome, RestContext, RestError, RestErrorResponse, params};
 use wprs_php::PhpArray;
 
 /// WP_REST_Server::READABLE.
@@ -54,6 +59,46 @@ impl<C> Handler<C> {
         callback: Callback<C>,
     ) -> Self {
         Handler {
+            route,
+            methods,
+            callback,
+        }
+    }
+}
+
+/// What a permission callback receives: the request as the
+/// permission_callback sees it, before the handler runs.
+pub(crate) struct Check<'a> {
+    /// The matched route pattern, as registered.
+    pub route: &'static str,
+    pub matched: &'a Matched,
+    /// The validated and sanitized query parameters.
+    pub query: &'a params::Query,
+    /// The raw request arguments (query string and body parameters).
+    pub args: &'a PhpArray,
+    /// The type of the uploaded file, for the media create check.
+    pub upload_type: Option<&'a [u8]>,
+}
+
+/// A permission callback's verdict: allowed, or the WP_Error it returns.
+pub(crate) type Verdict = Result<Result<(), RestErrorResponse>, RestError>;
+
+pub(crate) type PermissionCallback<C> = fn(&mut C, &Check<'_>) -> Verdict;
+
+/// One endpoint's permission_callback.
+pub(crate) struct Permission<C> {
+    pub route: &'static str,
+    pub methods: &'static [&'static str],
+    pub callback: PermissionCallback<C>,
+}
+
+impl<C> Permission<C> {
+    pub(crate) fn new(
+        route: &'static str,
+        methods: &'static [&'static str],
+        callback: PermissionCallback<C>,
+    ) -> Self {
+        Permission {
             route,
             methods,
             callback,
@@ -112,4 +157,66 @@ pub(crate) fn find<C: RestContext + 'static>(route: &str, method: &str) -> Optio
         "two REST handlers for {method} {route}"
     );
     first.map(|h| h.callback)
+}
+
+/// Every module's permission callbacks. Order does not matter: a route and
+/// method pair has at most one.
+fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
+    [
+        crate::block_patterns::permissions(),
+        crate::comment_writes::permissions(),
+        crate::comments::permissions(),
+        crate::discovery::permissions(),
+        crate::font_families::permissions(),
+        crate::global_styles::permissions(),
+        crate::media_edit::permissions(),
+        crate::media_sideload::permissions(),
+        crate::media_writes::permissions(),
+        crate::navigation_fallback::permissions(),
+        crate::oembed::permissions(),
+        crate::post_deletes::permissions(),
+        crate::post_save::permissions(),
+        crate::posts::permissions(),
+        crate::registries::permissions(),
+        crate::revisions::permissions(),
+        crate::search::permissions(),
+        crate::settings::permissions(),
+        crate::sidebars::permissions(),
+        crate::site_health::permissions(),
+        crate::templates::permissions(),
+        crate::term_writes::permissions(),
+        crate::terms::permissions(),
+        crate::themes::permissions(),
+        crate::url_details::permissions(),
+        crate::users::permissions(),
+        crate::view_config::permissions(),
+        crate::widget_types::permissions(),
+        crate::widgets::permissions(),
+        server_permissions(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// WP_REST_Server's own routes.
+fn server_permissions<C: RestContext>() -> Vec<Permission<C>> {
+    // The batch route registers no permission_callback.
+    vec![Permission::new("/batch/v1", CREATABLE, |_, _| Ok(Ok(())))]
+}
+
+/// The ported permission callback for `method` on `route`, if any.
+pub(crate) fn find_permission<C: RestContext>(
+    route: &str,
+    method: &str,
+) -> Option<PermissionCallback<C>> {
+    let mut found = all_permissions::<C>()
+        .into_iter()
+        .filter(|p| p.route == route && p.methods.contains(&method));
+    let first = found.next();
+    debug_assert!(
+        found.next().is_none(),
+        "two REST permission callbacks for {method} {route}"
+    );
+    first.map(|p| p.callback)
 }

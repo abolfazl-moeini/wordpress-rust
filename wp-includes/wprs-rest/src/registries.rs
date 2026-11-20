@@ -346,3 +346,21 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
     ]
 }
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/menu-locations", READABLE, |ctx, _| {
+            menu_locations_permission(ctx)
+        }),
+        Permission::new(
+            r"/wp/v2/menu-locations/(?P<location>[\w-]+)",
+            READABLE,
+            |ctx, _| menu_locations_permission(ctx),
+        ),
+        Permission::new("/wp/v2/block-patterns/categories", READABLE, |ctx, _| {
+            pattern_categories_permission(ctx)
+        }),
+    ]
+}
