@@ -229,6 +229,79 @@ struct Ctx {
     mail: Arc<wprs_mail::MailConfig>,
 }
 
+impl Ctx {
+    /// A logged-out context with no client input, no hooks and no configured
+    /// constants. Every context starts here (or at [`Ctx::booted`]), so a new
+    /// field is added in one place.
+    fn new(
+        method: &str,
+        database: Arc<wprs_db::Database>,
+        connection: wprs_db::Connection,
+    ) -> Self {
+        Ctx {
+            method: method.into(),
+            utf8_charset: None,
+            installing: false,
+            roles: Default::default(),
+            protocols: Default::default(),
+            kses: Default::default(),
+            entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+            connection,
+            database,
+            hooks: wprs_hooks::Hooks::default(),
+            cache: wprs_cache::ObjectCache::default(),
+            deferred: None,
+            texturize: Default::default(),
+            smilies: Default::default(),
+            render: Default::default(),
+            feed: Default::default(),
+            theme: Default::default(),
+            request_uri: Vec::new(),
+            request_host: Vec::new(),
+            request_ip: None,
+            user_agent: None,
+            http_referer: None,
+            http_origin: None,
+            method_override: None,
+            cookies: Vec::new(),
+            wp_nonce: None,
+            authorization: false,
+            rest_body: Default::default(),
+            request_headers: Default::default(),
+            secrets: Default::default(),
+            current_user: 0,
+            caps: Default::default(),
+            accept: None,
+            unported_login_constant: None,
+            unported_write_constant: None,
+            disable_wp_cron: false,
+            wp_constants: Default::default(),
+            block_external_http: false,
+            show_post_preview: false,
+            comment_status_notify: false,
+            mail: Default::default(),
+        }
+    }
+
+    /// [`Ctx::new`] with the booted site's shared state: its hooks, entity
+    /// tables, secrets, configured constants and mail settings.
+    fn booted(state: &Boot, method: &str, connection: wprs_db::Connection) -> Self {
+        Ctx {
+            entities: Arc::clone(&state.entities),
+            hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
+            cache: wprs_cache::ObjectCache::new(false, 1),
+            secrets: Arc::clone(&state.secrets),
+            unported_login_constant: state.unported_login_constant,
+            unported_write_constant: state.unported_write_constant,
+            disable_wp_cron: state.disable_wp_cron,
+            wp_constants: Arc::clone(&state.wp_constants),
+            block_external_http: state.block_external_http,
+            mail: Arc::clone(&state.mail),
+            ..Ctx::new(method, Arc::clone(&state.database), connection)
+        }
+    }
+}
+
 impl wprs_formatting::protocols::ProtocolContext for Ctx {
     fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
         &mut self.protocols
@@ -585,23 +658,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             }
         };
         let mut ctx = Ctx {
-            method,
-            utf8_charset: None,
             installing: state.setup.as_ref().is_some_and(install::Setup::pending),
-            roles: Default::default(),
-            protocols: Default::default(),
-            kses: Default::default(),
-            entities: Arc::clone(&state.entities),
-            connection,
-            database: Arc::clone(&state.database),
-            hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
-            cache: wprs_cache::ObjectCache::new(false, 1),
-            deferred: None,
-            texturize: Default::default(),
-            smilies: Default::default(),
-            render: Default::default(),
-            feed: Default::default(),
-            theme: Default::default(),
             request_uri: request_uri.into_bytes(),
             request_host,
             request_ip,
@@ -614,18 +671,8 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             authorization,
             rest_body: (body, content_type),
             request_headers,
-            secrets: Arc::clone(&state.secrets),
-            current_user: 0,
-            caps: Default::default(),
             accept,
-            unported_login_constant: state.unported_login_constant,
-            unported_write_constant: state.unported_write_constant,
-            disable_wp_cron: state.disable_wp_cron,
-            wp_constants: Arc::clone(&state.wp_constants),
-            block_external_http: state.block_external_http,
-            show_post_preview: false,
-            comment_status_notify: false,
-            mail: Arc::clone(&state.mail),
+            ..Ctx::booted(&state, &method, connection)
         };
         ctx.theme.mobile = mobile;
         match ie {
@@ -1026,49 +1073,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     _ => continue,
                 };
                 let mut ctx = Ctx {
-                    method: "GET".into(),
-                    utf8_charset: None,
-                    installing: false,
-                    roles: Default::default(),
-                    protocols: Default::default(),
-                    kses: Default::default(),
-                    entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-                    connection: database.connection()?,
-                    database: Arc::clone(&database),
-                    hooks: wprs_hooks::Hooks::default(),
-                    cache: wprs_cache::ObjectCache::default(),
-                    deferred: None,
-                    texturize: Default::default(),
-                    smilies: Default::default(),
-                    render: Default::default(),
-                    feed: Default::default(),
-                    theme: Default::default(),
-                    request_uri: Vec::new(),
-                    request_host: Vec::new(),
-                    request_ip: None,
-                    user_agent: None,
-                    http_referer: None,
-                    http_origin: None,
-                    cookies: Vec::new(),
-                    wp_nonce: None,
-                    authorization: false,
-                    rest_body: Default::default(),
-                    request_headers: Default::default(),
-                    secrets: Default::default(),
-                    current_user: 0,
-                    caps: Default::default(),
-                    accept: None,
-                    unported_login_constant: None,
-                    unported_write_constant: None,
-                    disable_wp_cron: false,
-                    wp_constants: Default::default(),
                     block_external_http: config
                         .constant("WP_HTTP_BLOCK_EXTERNAL")
                         .is_some_and(config::Constant::to_bool),
-                    show_post_preview: false,
-                    comment_status_notify: false,
-                    mail: Default::default(),
-                    method_override: None,
+                    ..Ctx::new("GET", Arc::clone(&database), database.connection()?)
                 };
                 ctx.request_uri = path.as_bytes().to_vec();
                 if block.is_some() || canvas {
@@ -1120,49 +1128,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::OptionsCheck { config } => {
             let config = config::Config::read(&config)?;
             let database = Arc::new(wprs_db::Database::connect(&config.database)?);
-            let mut ctx = Ctx {
-                method: "OPTIONS_CHECK".into(),
-                utf8_charset: None,
-                installing: false,
-                roles: Default::default(),
-                protocols: Default::default(),
-                kses: Default::default(),
-                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-                connection: database.connection()?,
-                database,
-                hooks: wprs_hooks::Hooks::default(),
-                cache: wprs_cache::ObjectCache::default(),
-                deferred: None,
-                texturize: Default::default(),
-                smilies: Default::default(),
-                render: Default::default(),
-                feed: Default::default(),
-                theme: Default::default(),
-                request_uri: Vec::new(),
-                request_host: Vec::new(),
-                request_ip: None,
-                user_agent: None,
-                http_referer: None,
-                http_origin: None,
-                cookies: Vec::new(),
-                wp_nonce: None,
-                authorization: false,
-                rest_body: Default::default(),
-                request_headers: Default::default(),
-                secrets: Default::default(),
-                current_user: 0,
-                caps: Default::default(),
-                accept: None,
-                unported_login_constant: None,
-                unported_write_constant: None,
-                disable_wp_cron: false,
-                wp_constants: Default::default(),
-                block_external_http: false,
-                show_post_preview: false,
-                comment_status_notify: false,
-                mail: Default::default(),
-                method_override: None,
-            };
+            let mut ctx = Ctx::new(
+                "OPTIONS_CHECK",
+                Arc::clone(&database),
+                database.connection()?,
+            );
             let mut results = Vec::new();
             let names = [
                 "wprs_db_version",
@@ -1203,47 +1173,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             wprs_options::register_autoload_filter(&mut hooks);
             wprs_formatting::kses::register_defaults(&mut hooks);
             let mut ctx = Ctx {
-                method: "TRANSIENTS_CHECK".into(),
-                utf8_charset: None,
-                installing: false,
-                roles: Default::default(),
-                protocols: Default::default(),
-                kses: Default::default(),
-                entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-                connection,
-                database,
                 hooks: wprs_hooks::Hooks::new(Arc::new(hooks)),
-                cache: wprs_cache::ObjectCache::default(),
-                deferred: None,
-                texturize: Default::default(),
-                smilies: Default::default(),
-                render: Default::default(),
-                feed: Default::default(),
-                theme: Default::default(),
-                request_uri: Vec::new(),
-                request_host: Vec::new(),
-                request_ip: None,
-                user_agent: None,
-                http_referer: None,
-                http_origin: None,
-                cookies: Vec::new(),
-                wp_nonce: None,
-                authorization: false,
-                rest_body: Default::default(),
-                request_headers: Default::default(),
-                secrets: Default::default(),
-                current_user: 0,
-                caps: Default::default(),
-                accept: None,
-                unported_login_constant: None,
-                unported_write_constant: None,
-                disable_wp_cron: false,
-                wp_constants: Default::default(),
-                block_external_http: false,
-                show_post_preview: false,
-                comment_status_notify: false,
-                mail: Default::default(),
-                method_override: None,
+                ..Ctx::new("TRANSIENTS_CHECK", database, connection)
             };
             let result = transient_vectors::live_probe(&mut ctx);
             let cleanup = ctx.database.drop_temporary_options(&mut ctx.connection);
@@ -1556,47 +1487,8 @@ fn php_json(value: &wprs_php::Value) -> serde_json::Value {
 /// A request context for test tooling commands.
 fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx, Box<dyn std::error::Error>> {
     Ok(Ctx {
-        method: "GET".into(),
-        utf8_charset: None,
-        installing: false,
-        roles: Default::default(),
-        protocols: Default::default(),
-        kses: Default::default(),
-        entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
-        connection: database.connection()?,
-        database: Arc::clone(database),
-        hooks: wprs_hooks::Hooks::default(),
-        cache: wprs_cache::ObjectCache::default(),
-        deferred: None,
-        texturize: Default::default(),
-        smilies: Default::default(),
-        render: Default::default(),
-        feed: Default::default(),
-        theme: Default::default(),
         request_uri: b"/".to_vec(),
-        request_host: Vec::new(),
-        request_ip: None,
-        user_agent: None,
-        http_referer: None,
-        http_origin: None,
-        cookies: Vec::new(),
-        wp_nonce: None,
-        authorization: false,
-        secrets: Default::default(),
-        current_user: 0,
-        caps: Default::default(),
-        accept: None,
-        unported_login_constant: None,
-        unported_write_constant: None,
-        disable_wp_cron: false,
-        wp_constants: Default::default(),
-        block_external_http: false,
-        show_post_preview: false,
-        comment_status_notify: false,
-        mail: Default::default(),
-        rest_body: Default::default(),
-        request_headers: Default::default(),
-        method_override: None,
+        ..Ctx::new("GET", Arc::clone(database), database.connection()?)
     })
 }
 
