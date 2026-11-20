@@ -2775,6 +2775,20 @@ fn reaches_index(path: &str) -> bool {
     if matches!(path, "/wp-admin" | "/wp-content" | "/wp-includes") {
         return true;
     }
+    // assets::serve answers what exists under the asset directories; a
+    // request that gets this far there is not a file.
+    if [
+        "/wp-content/",
+        "/wp-includes/",
+        "/wp-admin/js/",
+        "/wp-admin/css/",
+        "/wp-admin/images/",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
+    {
+        return true;
+    }
     path.ends_with(".php")
         && path.len() > ".php".len() + 1
         && path[1..].bytes().all(|c| c != b'/' && c != b'%')
