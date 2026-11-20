@@ -280,7 +280,7 @@ pub fn delete<C: MetaContext>(
     let args = [meta_ids.clone(), id.clone(), name.clone(), empty.clone()];
     do_action(ctx, &format!("delete_{}_meta", ty.name()), &args);
     if ty == MetaType::Post {
-        do_action(ctx, "delete_postmeta", &[meta_ids.clone()]);
+        do_action(ctx, "delete_postmeta", std::slice::from_ref(&meta_ids));
     }
     take_deferred(ctx)?;
     let count = ctx.delete_rows(
@@ -295,7 +295,7 @@ pub fn delete<C: MetaContext>(
     }
     do_action(ctx, &format!("deleted_{}_meta", ty.name()), &args);
     if ty == MetaType::Post {
-        do_action(ctx, "deleted_postmeta", &[meta_ids]);
+        do_action(ctx, "deleted_postmeta", std::slice::from_ref(&meta_ids));
     }
     Ok(true)
 }
