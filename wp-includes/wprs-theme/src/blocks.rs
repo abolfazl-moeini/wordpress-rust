@@ -156,6 +156,50 @@ pub fn post_meta_value_of<C: ThemeContext>(
     }
 }
 
+/// _block_bindings_term_data_get_value from its get_term on, for a field
+/// the caller found supported: the escaped field of the term, or None when
+/// the term is missing, or its taxonomy is not publicly queryable and the
+/// user cannot `read`.
+pub fn term_data_value_of<C: ThemeContext>(
+    ctx: &mut C,
+    term_id: &Value,
+    taxonomy: &Value,
+    field: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let taxonomy = crate::widgets::strval(taxonomy)?;
+    // get_term() casts a scalar ID with (int) in WP_Term::get_instance.
+    let id = match term_id {
+        Value::Int(_) | Value::String(_) | Value::Bool(_) | Value::Float(_) => term_id.to_int(),
+        _ => return unsupported("non-scalar term IDs for block bindings"),
+    };
+    let Some(term) = crate::term_blocks::get_term(ctx, id, &taxonomy)? else {
+        return Ok(None);
+    };
+    let queryable = wprs_model::registry::taxonomy(&taxonomy).is_some_and(|t| t.publicly_queryable);
+    if !queryable && !ctx.theme_can("read", &[])? {
+        return Ok(None);
+    }
+    let html = |ctx: &mut C, text: &[u8]| crate::classic::general::esc_html(ctx, text);
+    Ok(Some(match field {
+        b"id" => {
+            let id = crate::widgets::strval(term_id)?;
+            html(ctx, &id)?
+        }
+        b"name" => html(ctx, &content::field(&term, "name"))?,
+        b"link" => {
+            let link = wprs_feeds::permalinks::get_term_link(ctx, &term)?;
+            content::esc_url(ctx, &link)?
+        }
+        b"slug" => html(ctx, &content::field(&term, "slug"))?,
+        b"description" => {
+            crate::classic::general::wp_kses_post(ctx, &content::field(&term, "description"))?
+        }
+        b"parent" => html(ctx, &content::field(&term, "parent"))?,
+        b"count" => html(ctx, &content::field(&term, "count"))?,
+        _ => return Ok(None),
+    }))
+}
+
 pub(crate) fn escaped<C: ThemeContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, ThemeError> {
     Ok(content::esc_attr(ctx, input)?)
 }

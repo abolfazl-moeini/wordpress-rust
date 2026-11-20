@@ -3,8 +3,8 @@
 //!
 //! Every path on which a source returns null is ported: the block then
 //! renders as if it had no binding, as WP_Block::render does when the
-//! computed attributes are empty. core/pattern-overrides, core/post-data
-//! and core/post-meta values are spliced into the markup by [`replace_html`] for the blocks
+//! computed attributes are empty. core/pattern-overrides, core/post-data,
+//! core/post-meta and core/term-data values are spliced into the markup by [`replace_html`] for the blocks
 //! whose render callbacks never read the bound attribute (paragraph,
 //! heading, list item, button), and reach render_block_core_post_date as its
 //! `datetime` attribute. Other values stay an explicit
@@ -174,7 +174,12 @@ pub(crate) fn process<C: RenderContext>(
                 Some((post_id, field)) => ctx.post_data_value(&post_id, &field)?,
                 None => None,
             },
-            Source::TermData => term_data(block_type, &args, attrs, context).then_some(Value::Null),
+            Source::TermData => match term_data(block_type, &args, attrs, context) {
+                Some((term_id, taxonomy, field)) => {
+                    ctx.term_data_value(&term_id, &taxonomy, &field)?
+                }
+                None => None,
+            },
             Source::Theme => Some(Value::Null),
         };
         // WP_Block_Bindings_Source::get_value filters every value.
@@ -184,7 +189,7 @@ pub(crate) fn process<C: RenderContext>(
         };
         if !matches!(
             source,
-            Source::PatternOverrides | Source::PostData | Source::PostMeta
+            Source::PatternOverrides | Source::PostData | Source::PostMeta | Source::TermData
         ) {
             return unsupported(format!(
                 "block bindings: {} values for {}",
@@ -357,16 +362,15 @@ fn post_data(
     }
 }
 
-/// _block_bindings_term_data_get_value: whether it would read a term.
+/// _block_bindings_term_data_get_value up to get_term: the term ID,
+/// taxonomy and field it would read, or None when it returns null first.
 fn term_data(
     block_type: &BlockType,
     args: &PhpArray,
     attrs: &PhpArray,
     context: &PhpArray,
-) -> bool {
-    let Some(field) = args.get(&key("field")).filter(|v| !empty(Some(v))) else {
-        return false;
-    };
+) -> Option<(Value, Value, Vec<u8>)> {
+    let field = args.get(&key("field")).filter(|v| !empty(Some(v)))?;
     let (term_id, taxonomy) = if is_navigation(block_type) {
         let taxonomy = match attrs.get(&key("type")) {
             Some(Value::String(t)) if t == b"tag" => Some(Value::String(b"post_tag".to_vec())),
@@ -380,12 +384,21 @@ fn term_data(
         )
     };
     if empty(term_id) || empty(taxonomy.as_ref()) {
-        return false;
+        return None;
     }
-    matches!(field, Value::String(f) if matches!(
-        f.as_slice(),
-        b"id" | b"name" | b"link" | b"slug" | b"description" | b"parent" | b"count"
-    ))
+    // Other fields fall through to an implicit null (after the term read,
+    // which has no side effect).
+    match field {
+        Value::String(f)
+            if matches!(
+                f.as_slice(),
+                b"id" | b"name" | b"link" | b"slug" | b"description" | b"parent" | b"count"
+            ) =>
+        {
+            Some((term_id?.clone(), taxonomy?, f.clone()))
+        }
+        _ => None,
+    }
 }
 
 /// `$block_type->attributes[ $name ]` source and selector (pinned block.json)
