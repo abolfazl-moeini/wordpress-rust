@@ -55,6 +55,8 @@ PASSWORD = 'Test-only password 2026!'
 PROGRAMS = {
     'default-role': ({}, ['subscriber']),
     'no-roles': ({'roles': []}, []),
+    # wp_insert_user() hashes the wp_slash()ed password: quotes count (REST refuses backslashes).
+    'password-quotes': ({'password': 'It\'s a "tricky" pass 2026!'}, ['subscriber']),
     'profile-and-roles': ({
         'slug': 'admin', 'first_name': 'Jo & Co', 'last_name': "D'Arcy",
         'nickname': '  <b>JD</b>  ', 'description': '<b>Bio</b><script>text</script>',
@@ -131,7 +133,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                         errors += differences(read_ref, read_target)
                         if read_ref['status'] != 200 or len(read_ref['body']) != 1:
                             errors.append({'field': 'new-user-reread', 'status': read_ref['status']})
-                        native.private_file(payload, json.dumps({'login': login, 'password': PASSWORD}))
+                        password = {**{'password': PASSWORD}, **fields}['password']
+                        slashed = password.replace('\\', '\\\\').replace("'", "\\'").replace('"', '\\"')
+                        native.private_file(payload, json.dumps({'login': login, 'password': slashed}))
                         wp_check('login-mail-check.php', 'canonicalize', payload)
                         proof = json.loads(payload.read_text())['verified']
                         if all(proof.values()):

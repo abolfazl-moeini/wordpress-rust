@@ -315,11 +315,14 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         Some(Value::String(value)) => Some(value.as_slice()),
         _ => None,
     };
+    // wp_insert_user( wp_slash( (array) $user ) ) hashes the slashed password.
+    let slashed_password =
+        wprs_formatting::comment::addslashes(field("password").unwrap_or_default());
     let id = match insert_new_user(
         ctx,
         &NewUser {
             login: field("username").unwrap_or_default(),
-            password: field("password").unwrap_or_default(),
+            password: &slashed_password,
             email: field("email").unwrap_or_default(),
             nicename: field("slug"),
             url: field("url"),

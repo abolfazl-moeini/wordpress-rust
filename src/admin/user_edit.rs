@@ -180,11 +180,12 @@ fn edit_user(
         require_unhooked(ctx, hook)?;
     }
     let mut edit = Edit::default();
+    // $_POST is slashed in WordPress: pass1 and pass2 are hashed and compared slashed.
     let pass1 = post(request, "pass1")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     let pass2 = post(request, "pass2")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     if !pass1.is_empty() || !pass2.is_empty() {
         let current = i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?;
@@ -801,11 +802,12 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
     {
         return unsupported("the email errors of the Add User form");
     }
+    // $_POST is slashed in WordPress: pass1 and pass2 are hashed and compared slashed.
     let pass1 = post(request, "pass1")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     let pass2 = post(request, "pass2")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     if pass1.is_empty() || unslash(&pass1).contains(&b'\\') || pass1 != pass2 {
         return unsupported("the password errors of the Add User form");
