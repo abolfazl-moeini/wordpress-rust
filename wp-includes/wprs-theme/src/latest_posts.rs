@@ -1,6 +1,5 @@
 //! blocks/latest-posts.php::render_block_core_latest_posts.
 //!
-//! Featured images for posts that have a thumbnail refuse explicitly.
 use crate::blocks::{escape_html, escaped, wrapper};
 use crate::{ThemeContext, ThemeError};
 use std::sync::Arc;
@@ -66,21 +65,27 @@ fn strval(value: &Value) -> Vec<u8> {
     }
 }
 
-/// post-thumbnail-template.php::has_post_thumbnail for a post or page.
-fn has_post_thumbnail<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<bool, ThemeError> {
+/// get_post_thumbnail_id() for a post or page, through `post_thumbnail_id`.
+fn post_thumbnail_id<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<i64, ThemeError> {
     let id = post_id(post);
     let prefix = ctx.table_prefix();
     let thumbnail = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
     let thumbnail = thumbnail
         .first()
         .map_or(0, |v| Value::String(v.clone()).to_int());
-    let thumbnail = apply_filters(
+    Ok(apply_filters(
         ctx,
         "post_thumbnail_id",
         Value::Int(thumbnail),
         &[content::post_value(post)],
     )
-    .to_int();
+    .to_int())
+}
+
+/// post-thumbnail-template.php::has_post_thumbnail for a post or page.
+fn has_post_thumbnail<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<bool, ThemeError> {
+    let id = post_id(post);
+    let thumbnail = post_thumbnail_id(ctx, post)?;
     Ok(apply_filters(
         ctx,
         "has_post_thumbnail",
@@ -88,6 +93,78 @@ fn has_post_thumbnail<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<bool, 
         &[Value::Int(id), Value::Int(thumbnail)],
     )
     .to_bool())
+}
+
+/// sprintf( '%s', $value ) for the size attributes; floats stay refused.
+fn sprintf_s(value: &Value) -> Result<Vec<u8>, ThemeError> {
+    match value {
+        Value::Float(f) if f.fract() != 0.0 || f.abs() >= 1e15 => {
+            unsupported("float latest-posts image sizes")
+        }
+        Value::Array(_) | Value::Object { .. } => {
+            unsupported("non-scalar latest-posts image sizes")
+        }
+        other => Ok(strval(other)),
+    }
+}
+
+/// The featured image `<div>` of one list item.
+fn featured_image<C: ThemeContext>(
+    ctx: &mut C,
+    attrs: &PhpArray,
+    post: &Row,
+    post_link: &[u8],
+    title: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let mut style = Vec::new();
+    if is_set(attrs, &["featuredImageSizeWidth"]) {
+        style.extend(b"max-width:");
+        style.extend(sprintf_s(&get(attrs, "featuredImageSizeWidth"))?);
+        style.extend(b"px;");
+    }
+    if is_set(attrs, &["featuredImageSizeHeight"]) {
+        style.extend(b"max-height:");
+        style.extend(sprintf_s(&get(attrs, "featuredImageSizeHeight"))?);
+        style.extend(b"px;");
+    }
+    let mut classes = b"wp-block-latest-posts__featured-image".to_vec();
+    if is_set(attrs, &["featuredImageAlign"]) {
+        classes.extend(b" align");
+        classes.extend(sprintf_s(&get(attrs, "featuredImageAlign"))?);
+    }
+    // get_the_post_thumbnail( null, $size, array( 'style' => esc_attr( $style ) ) ).
+    let size = match get(attrs, "featuredImageSizeSlug") {
+        Value::String(s) => s,
+        _ => return unsupported("non-string latest-posts featuredImageSizeSlug"),
+    };
+    let style = content::esc_attr(ctx, &style)?;
+    let thumbnail = post_thumbnail_id(ctx, post)?;
+    let mut image = crate::attachment::get_the_post_thumbnail(
+        ctx,
+        thumbnail,
+        &size,
+        &[(b"style".to_vec(), style)],
+    )?;
+    if truthy(attrs, &["addLinkToFeaturedImage"]) {
+        image = [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, post_link)?,
+            b"\" aria-label=\"",
+            &content::esc_attr(ctx, title)?,
+            b"\">",
+            &image,
+            b"</a>",
+        ]
+        .concat();
+    }
+    Ok([
+        b"<div class=\"".as_slice(),
+        &content::esc_attr(ctx, &classes)?,
+        b"\">",
+        &image,
+        b"</div>",
+    ]
+    .concat())
 }
 
 /// get_the_date( $format ) for the current post (date_format when empty).
@@ -280,7 +357,8 @@ fn items<C: ThemeContext>(
         }
         out.extend(b"<li>");
         if truthy(attrs, &["displayFeaturedImage"]) && has_post_thumbnail(ctx, post)? {
-            return unsupported("latest-posts featured images");
+            let image = featured_image(ctx, attrs, post, &post_link, &title)?;
+            out.extend(image);
         }
         out.extend(b"<a class=\"wp-block-latest-posts__post-title\" href=\"");
         out.extend(content::esc_url(ctx, &post_link)?);
