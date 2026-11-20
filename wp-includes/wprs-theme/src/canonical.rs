@@ -69,9 +69,14 @@ pub fn redirect_response<C: crate::ThemeContext>(
             }
         };
     // WP::send_headers ran before template_redirect: nocache for the 404s
-    // WP::handle_404 sent and for logged-in viewers.
-    let _ = main;
-    if ctx.theme_state().sent_404 || ctx.current_user_id() != 0 {
+    // WP::handle_404 sent, for logged-in viewers and for protected singulars.
+    let protected_singular = main.flags.is_singular
+        && !main.flags.is_404
+        && main
+            .posts
+            .first()
+            .is_some_and(|post| !wprs_feeds::content::field(post, "post_password").is_empty());
+    if ctx.theme_state().sent_404 || ctx.current_user_id() != 0 || protected_singular {
         headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
         headers.push((
             "Cache-Control".into(),

@@ -1,7 +1,6 @@
 //! wp-includes/feed-rss2-comments.php for a single post's comments feed
 //! (`?feed=rss2&p=N`), with WP::send_headers' comment-feed branch, for
-//! anonymous visitors. Site-wide/search comment feeds and
-//! password-protected posts refuse explicitly.
+//! anonymous visitors. Site-wide/search comment feeds refuse explicitly.
 use crate::comments::{
     comment_author, comment_link, comment_value, field, filter, filter_string, get_comment,
     get_post, int, option_bytes, require_supported_visitor, require_unhooked, text,
@@ -159,9 +158,6 @@ fn item<C: ThemeContext>(
     out.extend(content::esc_url(ctx, &guid)?);
     out.extend(b"</guid>\n\n\t\t");
     if content::post_password_required(ctx, &post) {
-        if singular {
-            return unsupported("comment feeds of password-protected posts");
-        }
         out.extend(b"\t\t\t<description>");
         out.extend(wprs_formatting::chars::ent2ncr(
             ctx,
@@ -277,7 +273,15 @@ pub fn serve<C: ThemeContext>(
         headers.push(header);
     }
     if post.is_some_and(|post| !content::field(post, "post_password").is_empty()) {
-        return unsupported("comment feeds of password-protected posts");
+        // The is_singular block of WP::send_headers runs after the feed block:
+        // wp_get_nocache_headers() sets 'Last-Modified' => false, which
+        // removes the header the feed block set (the ETag stays).
+        headers.retain(|(name, _)| name != "Last-Modified");
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
     }
     let filtered = apply_filters(ctx, "wp_headers", Value::Array(PhpArray::new()), &[]);
     if !matches!(&filtered, Value::Array(a) if a.is_empty()) {

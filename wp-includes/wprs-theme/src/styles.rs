@@ -2,6 +2,7 @@
 //! classic themes: registration, wp_maybe_inline_styles, WP_Styles::do_item
 //! and WP_Dependencies::do_items for the ported subset.
 use crate::{ThemeContext, ThemeError};
+use wprs_php::Value;
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
@@ -133,7 +134,17 @@ pub(crate) fn style_tag<C: ThemeContext>(
     if let Some(src) = &style.src {
         require_unhooked(ctx, "style_loader_src")?;
         require_unhooked(ctx, "style_loader_tag")?;
-        let href = [src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
+        // WP_Styles::_css_href prefixes a relative source with its base URL
+        // (site_url()).
+        let base = if src.starts_with(b"/") {
+            match wprs_options::get(ctx, "siteurl", None)? {
+                Value::String(site) => site,
+                _ => return unsupported("non-string siteurl"),
+            }
+        } else {
+            Vec::new()
+        };
+        let href = [&base, src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
         let href = esc_url(ctx, &href)?;
         let id = esc_attr(ctx, style.handle.as_bytes())?;
         out.extend(
