@@ -60,6 +60,8 @@ SCREENS = [
     ('subscriber', 'subscriber', '/wp-admin/users.php'),
     ('search-redirect', 'administrator',
      '/wp-admin/users.php?s=wprs&_wpnonce={nonce:bulk}&_wp_http_referer=%2Fwp-admin%2Fusers.php&action=-1&new_role=&action2=-1&new_role2='),
+    ('search-redirect-array', 'administrator',
+     '/wp-admin/users.php?s=wprs&_wpnonce={nonce:bulk}&_wp_http_referer%5B%5D=%2Fwp-admin%2Fusers.php&action=-1&new_role=&action2=-1&new_role2='),
     ('delete-screen-one', 'administrator', '/wp-admin/users.php?action=delete&user=9&_wpnonce={nonce:bulk}'),
     ('delete-screen-content', 'administrator', '/wp-admin/users.php?action=delete&user=4&_wpnonce={nonce:bulk}'),
     ('delete-screen-many', 'administrator',

@@ -646,8 +646,16 @@ const KNOWN: &[&str] = &[
 
 /// users.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let request =
-        Request::parse_with_lists(ctx, query, &["users", "delete_option", "reassign_user"])?;
+    let request = Request::parse_with_lists(
+        ctx,
+        query,
+        &[
+            "users",
+            "delete_option",
+            "reassign_user",
+            "_wp_http_referer",
+        ],
+    )?;
     for array in [&request.get, &request.post] {
         for (key, _) in array.iter() {
             let key = lossy(&key_text(key));
@@ -740,6 +748,15 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     if action.as_deref() == Some("\0") {
         return unsupported("array users.php actions");
     }
+    // The action branches read the referer as a string.
+    if action.is_some()
+        && matches!(
+            request.request_value("_wp_http_referer"),
+            Some(Value::Array(_))
+        )
+    {
+        return unsupported("users.php actions with an array _wp_http_referer");
+    }
     match action.as_deref() {
         Some("promote") => return promote(ctx, &mut admin, &request, &redirect),
         Some("dodelete") => return dodelete(ctx, &mut admin, &request, &redirect),
@@ -770,7 +787,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         _ => {}
     }
     // The default branch.
-    if matches!(request.get.get(&Key::from_bytes(b"_wp_http_referer".to_vec())), Some(Value::String(r)) if !r.is_empty() && r != b"0")
+    // ! empty( $_GET['_wp_http_referer'] ): a non-empty array counts too.
+    if request
+        .get
+        .get(&Key::from_bytes(b"_wp_http_referer".to_vec()))
+        .is_some_and(Value::to_bool)
     {
         let uri = ctx.request_uri.clone();
         let location = super::terms::remove_args(ctx, &["_wp_http_referer", "_wpnonce"], &uri)?;
