@@ -703,6 +703,10 @@ async fn front_entry(
     }
 }
 
+/// The compiled classic themes (ADR 0014).
+static CLASSIC_THEMES: [&dyn wprs_theme::classic::Theme<Ctx>; 1] =
+    [&wprs_theme_twentytwentyone::THEME];
+
 /// Boot the site from its configuration file: an installed database, or
 /// setup mode (wp-admin/install.php) for an empty one. Any other unmarked
 /// database is refused (SPEC §5.1). Must run inside the Tokio runtime.
@@ -712,6 +716,18 @@ fn start(
     workers: u16,
 ) -> Result<Arc<Boot>, Box<dyn std::error::Error + Send + Sync>> {
     let config = config::Config::read(config_path)?;
+    for name in &config.themes.installed {
+        if !CLASSIC_THEMES
+            .iter()
+            .any(|theme| theme.stylesheet() == name)
+        {
+            return Err(format!(
+                "[themes] installed names {name:?}, which is not a compiled classic theme"
+            )
+            .into());
+        }
+    }
+    let _ = admin::INSTALLED_CLASSIC_THEMES.set(config.themes.installed.clone());
     let disable_cron = config
         .constant("DISABLE_WP_CRON")
         .is_some_and(config::Constant::to_bool);
@@ -1982,9 +1998,10 @@ impl wprs_theme::ThemeContext for Ctx {
         .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
     }
     fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
-        static THEMES: [&dyn wprs_theme::classic::Theme<Ctx>; 1] =
-            [&wprs_theme_twentytwentyone::THEME];
-        &THEMES
+        &CLASSIC_THEMES
+    }
+    fn check_theme_switched(&mut self) -> Result<(), wprs_theme::ThemeError> {
+        admin::check_theme_switched(self).map_err(wprs_theme::ThemeError::Unsupported)
     }
     fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
         wprs_auth::cookie::wp_hash(self, data, "auth")

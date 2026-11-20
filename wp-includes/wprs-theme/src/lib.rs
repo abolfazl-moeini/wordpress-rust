@@ -215,6 +215,13 @@ pub trait ThemeContext:
     fn abspath(&self) -> Vec<u8> {
         b"/".to_vec()
     }
+    /// check_theme_switched(), hooked to `init` at priority 99: the
+    /// `after_switch_theme` callbacks once after a theme switch.
+    fn check_theme_switched(&mut self) -> Result<(), ThemeError> {
+        Err(ThemeError::Unsupported(
+            "the first request after a theme switch".into(),
+        ))
+    }
     /// pluggable.php::wp_hash( $data ) with the default auth scheme.
     fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
         Err(ThemeError::Unsupported("wp_hash context".into()))

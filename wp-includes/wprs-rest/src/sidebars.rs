@@ -111,7 +111,9 @@ pub(crate) fn registered_widget_ids<C: RestContext>(
 /// $wp_registered_sidebars: the classic theme's registered sidebars, in
 /// order; for a block theme, _wp_block_theme_register_classic_sidebars()'s
 /// copy of the previous classic theme's (the wp_classic_sidebars theme mod).
-fn registered_sidebars<C: RestContext>(ctx: &mut C) -> Result<Vec<(Vec<u8>, PhpArray)>, RestError> {
+pub fn registered_sidebars<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Vec<(Vec<u8>, PhpArray)>, RestError> {
     if wprs_theme::classic::loaded(ctx).is_some() {
         return Ok(ctx.theme_state().classic.widgets.sidebars.clone());
     }
@@ -383,7 +385,7 @@ fn sidebars_widgets_global<C: RestContext>(ctx: &mut C) -> Result<PhpArray, Rest
 /// retrieve_widgets(): reconcile the stored widget assignments with the
 /// registered sidebars and widgets, saving them (update_option() writes
 /// only a changed value).
-pub(crate) fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+pub fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
     if ctx.theme_state().widgets_retrieved {
         return Ok(());
     }

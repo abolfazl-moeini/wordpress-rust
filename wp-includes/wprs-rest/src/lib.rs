@@ -49,6 +49,7 @@ pub mod routes;
 mod search;
 mod settings;
 mod sidebars;
+pub use sidebars::{registered_sidebars, retrieve_widgets};
 mod site_health;
 mod site_terms;
 mod templates;
