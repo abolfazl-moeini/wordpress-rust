@@ -180,6 +180,9 @@ module, never as a new arm, field or branch in a central file:
   `#[derive(Debug, Default)]` type in your module, reached with
   `ctx.theme_state().features.get_mut::<T>()` (`StateMap`). Do not add
   fields to `ThemeState`.
+- A method on a crate's context trait (`impl <crate>::...Context for Ctx`):
+  that crate's file in `src/ctx/`, not main.rs. (RowContext, RenderContext
+  and RestContext still sit in main.rs until they move.)
 - A new request context: `Ctx::new` or `Ctx::booted`, then set only the
   fields that differ. Do not spell out every field.
 
