@@ -747,6 +747,31 @@ IMAGE_PATTERN_OVERRIDES = [
     ('GET', '/?page_id={imagecard}', None),
 ]
 
+# block_core_image_extract_empty_figcaption_element: an empty <figcaption>
+# (comments allowed) is cut when the caption attribute is empty. The span is
+# measured before the <img> updates apply, so a bound id that rewrites the
+# wp-image-N class shifts the cut.
+IMAGE_EMPTY_CAPTION_CONTENT = (
+    '<!-- wp:image {"id":3} -->\n<figure class="wp-block-image"><img src="https://example.com/a.jpg" alt="" class="wp-image-3"/>'
+    '<figcaption class="wp-element-caption"></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/b.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"><!-- note --><!----></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/c.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"> </figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image {"caption":"Kept"} -->\n<figure class="wp-block-image"><img src="https://example.com/d.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:block {"ref":{syncedimage},"content":' + serialized_attributes(
+        {'Photo': {'id': 42, 'caption': ''}, 'Plain': {'caption': ''}}) + '} /-->'
+)
+IMAGE_EMPTY_CAPTION = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable image', 'content': IMAGE_SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Empty captions', 'slug': 'wprs-image-caption-page', 'status': 'publish',
+      'content': IMAGE_EMPTY_CAPTION_CONTENT}),
+    ('GET', '/?page_id={imagecaption}', None),
+]
+
 # The editors after a preferences save: the screens inline the stored
 # preferences (wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES).
 PREFERENCE_SCREENS = [
@@ -828,6 +853,7 @@ PLACEHOLDERS = {
     '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{navbound}': 'echo (int) ( get_page_by_path( "wprs-nav-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{imagecard}': 'echo (int) ( get_page_by_path( "wprs-image-card-page", OBJECT, "page" )->ID ?? 0 );',
+    '{imagecaption}': 'echo (int) ( get_page_by_path( "wprs-image-caption-page", OBJECT, "page" )->ID ?? 0 );',
     '{formatstandard}': 'echo (int) ( get_page_by_path( "wprs-format-bound-standard", OBJECT, "post" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
@@ -941,6 +967,7 @@ def site_editor_requests():
     out.append(('administrator:navigation-bindings', 'administrator', 'STEPS', '', NAV_BINDINGS, 'site-editor'))
     out.append(('administrator:format-bindings', 'administrator', 'STEPS', '', FORMAT_BINDINGS, 'site-editor'))
     out.append(('administrator:image-pattern-overrides', 'administrator', 'STEPS', '', IMAGE_PATTERN_OVERRIDES, 'site-editor'))
+    out.append(('administrator:image-empty-caption', 'administrator', 'STEPS', '', IMAGE_EMPTY_CAPTION, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),

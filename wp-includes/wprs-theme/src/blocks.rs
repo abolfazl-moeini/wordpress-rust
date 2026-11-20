@@ -984,18 +984,25 @@ pub fn render<C: ThemeContext>(
                 match_offset: 1,
                 visit_closers: false,
             };
+            let mut figcaption_span: Option<(usize, usize)> = None;
             if processor.next_tag(Some(&figcaption))
                 && attribute(block, &["caption"]).is_none_or(|c| !c.to_bool())
             {
                 // block_core_image_extract_empty_figcaption_element: skip
-                // comments; only a directly following closer is empty.
+                // comments; only a directly following closer is empty. The
+                // span is taken from the bookmarks before the queued <img>
+                // updates are applied, and is cut from the updated output as
+                // image.php does.
+                let opener = processor.current_token_span();
                 while processor.next_token()
                     && processor.get_token_name().as_deref() == Some(b"#comment")
                 {}
                 if processor.get_tag().as_deref() == Some(b"FIGCAPTION")
                     && processor.is_tag_closer()
+                    && let (Some((start, _)), Some((closer_start, closer_length))) =
+                        (opener, processor.current_token_span())
                 {
-                    return unsupported("empty image figcaption removal");
+                    figcaption_span = Some((start, closer_start + closer_length - start));
                 }
             }
             // block_core_image_get_lightbox_settings: the block's `lightbox`
@@ -1029,7 +1036,18 @@ pub fn render<C: ThemeContext>(
                 }
                 Some(_) => return unsupported("non-array image lightbox attributes"),
             }
-            processor.get_updated_html()
+            let output = processor.get_updated_html();
+            match figcaption_span {
+                // substr( $output, 0, $start ) . substr( $output, $start + $length ).
+                Some((start, length)) if length > 0 => {
+                    let head = start.min(output.len());
+                    let tail = (start + length).min(output.len());
+                    let mut cut = output[..head].to_vec();
+                    cut.extend_from_slice(&output[tail..]);
+                    cut
+                }
+                _ => output,
+            }
         }
         Some(b"core/heading") => {
             let mut processor = wprs_html::tag_processor::TagProcessor::new(inner);
