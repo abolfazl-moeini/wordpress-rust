@@ -78,6 +78,20 @@ pub trait RenderContext: HookContext {
     fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
         unsupported("block bindings sources of the active theme")
     }
+    /// The get_value_callback of a source the active theme registers
+    /// (`theme_block_bindings_source` returned true for `name`), called with
+    /// the binding's args and the bound attribute. None is a null value.
+    fn theme_block_bindings_value(
+        &mut self,
+        name: &[u8],
+        _args: &PhpArray,
+        _attribute: &str,
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported(format!(
+            "block bindings: {} values",
+            String::from_utf8_lossy(name)
+        ))
+    }
     /// _block_bindings_post_data_get_value after its field and post ID
     /// checks: the date, modified date or permalink of `post_id`, or None
     /// when the post is not readable or password protected.

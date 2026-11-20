@@ -2117,6 +2117,34 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))?;
         Ok(stylesheet == "twentytwentyfive" && name == b"twentytwentyfive/format")
     }
+    fn theme_block_bindings_value(
+        &mut self,
+        name: &[u8],
+        _args: &wprs_php::PhpArray,
+        _attribute: &str,
+    ) -> Result<Option<wprs_php::Value>, wprs_blocks::render::RenderError> {
+        if name != b"twentytwentyfive/format" {
+            return Err(wprs_blocks::render::RenderError::Unsupported(format!(
+                "block bindings: {} values",
+                String::from_utf8_lossy(name)
+            )));
+        }
+        // twentytwentyfive_format_binding: get_post_format() of the global
+        // post; the name of any format but 'standard', else nothing (null).
+        if self.feed.post.is_none() {
+            return Ok(None);
+        }
+        let format = wprs_theme::classic::post::get_post_format(self)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))?;
+        Ok(match format {
+            Some(slug) if !slug.is_empty() && slug != b"standard" => Some(wprs_php::Value::String(
+                wprs_query::wp_query::get_post_format_string(&slug)
+                    .as_bytes()
+                    .to_vec(),
+            )),
+            _ => None,
+        })
+    }
     fn post_data_value(
         &mut self,
         post_id: &wprs_php::Value,

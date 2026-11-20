@@ -656,6 +656,22 @@ NAV_BINDINGS = [
     ('GET', '/?page_id={navbound}', None),
 ]
 
+# A source the active theme registers: Twenty Twenty-Five's
+# twentytwentyfive/format (twentytwentyfive_format_binding) prints the
+# global post's format name, and nothing for a standard post. (No wprs
+# write path sets a post format yet: REST `format` refuses.)
+FORMAT_BOUND_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"twentytwentyfive/format"}}},"fontSize":"small"} -->\n'
+    '<p class="has-small-font-size">Stale</p>\n<!-- /wp:paragraph -->'
+)
+
+FORMAT_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/posts&_locale=user',
+     {'title': 'Format bound standard', 'slug': 'wprs-format-bound-standard', 'status': 'publish',
+      'content': FORMAT_BOUND_CONTENT}),
+    ('GET', '/?p={formatstandard}', None),
+]
+
 # Pattern overrides: a synced pattern whose named blocks bind every
 # supported attribute (`__default`), placed on a page by a core/block whose
 # `content` overrides some of them. WP_Block::replace_html splices the values
@@ -785,6 +801,7 @@ PLACEHOLDERS = {
     '{metabound}': 'echo (int) ( get_page_by_path( "wprs-meta-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{navbound}': 'echo (int) ( get_page_by_path( "wprs-nav-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{formatstandard}': 'echo (int) ( get_page_by_path( "wprs-format-bound-standard", OBJECT, "post" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -894,6 +911,7 @@ def site_editor_requests():
     out.append(('administrator:post-meta-bindings', 'administrator', 'STEPS', '', META_BINDINGS, 'site-editor'))
     out.append(('administrator:term-data-bindings', 'administrator', 'STEPS', '', TERM_BINDINGS, 'site-editor'))
     out.append(('administrator:navigation-bindings', 'administrator', 'STEPS', '', NAV_BINDINGS, 'site-editor'))
+    out.append(('administrator:format-bindings', 'administrator', 'STEPS', '', FORMAT_BINDINGS, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),

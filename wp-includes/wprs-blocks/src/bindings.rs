@@ -180,23 +180,13 @@ pub(crate) fn process<C: RenderContext>(
                 }
                 None => None,
             },
-            Source::Theme => Some(Value::Null),
+            Source::Theme => ctx.theme_block_bindings_value(name, &args, attribute)?,
         };
         // WP_Block_Bindings_Source::get_value filters every value.
         require_unhooked(ctx, "block_bindings_source_value")?;
         let Some(value) = value else {
             continue;
         };
-        if !matches!(
-            source,
-            Source::PatternOverrides | Source::PostData | Source::PostMeta | Source::TermData
-        ) {
-            return unsupported(format!(
-                "block bindings: {} values for {}",
-                String::from_utf8_lossy(name),
-                block_type.name
-            ));
-        }
         // The render callbacks of the static-markup blocks read no bound
         // attribute, so the value only reaches the markup through
         // replace_html; render_block_core_post_date reads `datetime` and the
