@@ -205,6 +205,14 @@ WP_Automatic_Updater::is_vcs_checkout(). wprs has no core updater (SPEC
 update-core.php shows what WordPress shows offline: no offers, the stored
 `last_checked` time, "Check again" as the offline no-op (the time is stamped,
 the request fails). Theme, plugin and translation update frames answer 501.
+update.php answers what WordPress answers with nothing to update: single
+upgrades report "at the latest version" (and schedule the temporary backup
+cleanup), activation of a plugin that is not installed redirects to its
+success frame, uploads without a file die with "Please select a file", and
+directory installs fail at the blocked plugins_api()/themes_api() call. The
+bulk update and reactivation frames (iframe_header() and the bulk upgrader
+skins) and installing an uploaded zip answer 501: wprs cannot run uploaded
+PHP plugins or load uploaded themes.
 
 is_vcs_checkout() looks for `.git`, `.svn`, `.hg` or `.bzr` directories in
 ABSPATH and every parent directory. wprs ships no core files that an updater

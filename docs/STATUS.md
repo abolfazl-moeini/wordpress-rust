@@ -114,8 +114,8 @@ capabilities) and M5 (REST reads).
   report wprs facts), its REST tests and Ajax, the Info tab. Site Health is
   complete (directory sizes included). plugin-editor.php shows its no-plugins
   notice; theme-editor.php views wprs's theme files (saving refuses).
-  plugin-install.php, theme-install.php and update.php's installs are ported
-  offline; update.php upgrades and uploads refuse. link.php and logged-out
+  plugin-install.php, theme-install.php and update.php are ported offline
+  (bulk and reactivation frames and zip installs refuse). link.php and logged-out
   admin-post.php refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).

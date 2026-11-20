@@ -356,6 +356,24 @@ UPDATE_PROGRAMS = [
      UPDATE + '?action=install-plugin&plugin=wordpress-importer&_wpnonce=0123456789', None),
     ('update-install-theme', 'administrator', 'GET',
      UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce={nonce:installtheme}', None),
+    ('update-upgrade-plugin', 'administrator', 'GET',
+     UPDATE + '?action=upgrade-plugin&plugin=hello.php&_wpnonce={nonce:upgradehello}', None),
+    ('update-activate-plugin', 'administrator', 'GET',
+     UPDATE + '?action=activate-plugin&plugin=hello.php&_wpnonce={nonce:activatehello}', None),
+    ('update-upload-plugin', 'administrator', 'POST', UPDATE + '?action=upload-plugin',
+     [('_wpnonce', '{nonce:pluginupload}'), ('_wp_http_referer', '/wp-admin/plugin-install.php')]),
+    ('update-upgrade-theme', 'administrator', 'GET',
+     UPDATE + '?action=upgrade-theme&theme=twentytwentyfour&_wpnonce={nonce:upgradetheme}', None),
+    ('update-upgrade-plugin-editor', 'editor', 'GET',
+     UPDATE + '?action=upgrade-plugin&plugin=hello.php&_wpnonce=0123456789', None),
+    ('update-upgrade-theme-bad-nonce', 'administrator', 'GET',
+     UPDATE + '?action=upgrade-theme&theme=twentytwentyfour&_wpnonce=0123456789', None),
+    ('update-cancel-plugin-overwrite', 'administrator', 'GET',
+     UPDATE + '?action=upload-plugin-cancel-overwrite&_wpnonce={nonce:cancelplugin}', None),
+    ('update-cancel-theme-overwrite', 'administrator', 'GET',
+     UPDATE + '?action=upload-theme-cancel-overwrite&_wpnonce={nonce:canceltheme}', None),
+    ('update-upload-theme', 'administrator', 'POST', UPDATE + '?action=upload-theme',
+     [('_wpnonce', '{nonce:themeupload}'), ('_wp_http_referer', '/wp-admin/theme-install.php')]),
     ('update-install-theme-bad-nonce', 'administrator', 'GET',
      UPDATE + '?action=install-theme&theme=twentytwentytwo&_wpnonce=0123456789', None),
 ]
@@ -444,7 +462,12 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('restore36', 'restore-post_36'), ('coremajor', 'core-major-auto-updates-nonce'),
                ('upgradecore', 'upgrade-core'), ('restnonce', 'wp_rest'),
                ('installimporter', 'install-plugin_wordpress-importer'),
-               ('installtheme', 'install-theme_twentytwentytwo')]
+               ('installtheme', 'install-theme_twentytwentytwo'),
+               ('upgradehello', 'upgrade-plugin_hello.php'),
+               ('cancelplugin', 'plugin-upload-cancel-overwrite'), ('canceltheme', 'theme-upload-cancel-overwrite'),
+               ('activatehello', 'activate-plugin_hello.php'), ('pluginupload', 'plugin-upload'),
+               ('upgradetheme', 'upgrade-theme_twentytwentyfour'),
+               ('themeupload', 'theme-upload')]
 
 
 def made_nonces(native, root, users, nonces):

@@ -246,6 +246,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "plugins.php"
                     | "update-core.php"
                     | "theme-editor.php"
+                    | "update.php"
             ))
     {
         return Ok(None);
