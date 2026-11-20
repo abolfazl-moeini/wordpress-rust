@@ -1053,6 +1053,22 @@ def programs(data):
                                             ('WPUB', b'http://example.org/pub')], version=4)
                                             + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                         get('/wp/v2/media/{last}&context=edit')]),
+        # UFID, PCNT and POPM keep their values in the frame array: no comment.
+        ('async-mp3-id3v2-id-count-frames', [async_upload(data, 'idframes.mp3', id3v2_raw_tag([
+                                                 ('TIT2', b'\x00Counted'),
+                                                 ('UFID', b'http://musicbrainz.org\x00' + bytes(range(16))),
+                                                 ('PCNT', b'\x00\x00\x01\x2c'),
+                                                 ('POPM', b'me@example.org\x00\xc4\x00\x00\x00\x07'),
+                                                 ('TALB', b'\x00Album')])
+                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                             ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-id-count-frames', [raw('idframes24.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x03Counted 2.4'),
+                                                ('POPM', b'\x00\x80\x01'),
+                                                ('PCNT', b'\x05'),
+                                                ('UFID', b'owner\x00id')], version=4)
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',

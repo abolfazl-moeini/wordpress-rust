@@ -240,6 +240,24 @@ fn id3v2(data: &[u8]) -> Result<(usize, Tags), MediaError> {
             at += 10 + length;
             continue;
         }
+        if matches!(id, b"UFID" | b"PCNT" | b"POPM") {
+            // Unique file identifier, play counter and popularimeter keep
+            // their values in the frame array and add no comment. Empty
+            // frames and a POPM with no owner terminator and rating (which
+            // getID3 reads past the end of) refuse.
+            let well_formed = match id {
+                b"POPM" => frame
+                    .iter()
+                    .position(|b| *b == 0)
+                    .is_some_and(|nul| nul + 1 < frame.len()),
+                _ => !frame.is_empty(),
+            };
+            if !well_formed {
+                return unsupported("malformed ID3v2 UFID, PCNT or POPM frames");
+            }
+            at += 10 + length;
+            continue;
+        }
         let Some((_, name)) = TEXT_FRAMES.iter().find(|(fid, _)| fid.as_slice() == id) else {
             if id[0] == b'T'
                 && id != b"TXXX"
@@ -1964,6 +1982,19 @@ mod tests {
                 s("copyright", "http://copyright")
             ]
         );
+        // UFID, PCNT and POPM add nothing; malformed ones refuse.
+        assert_eq!(
+            t(&[
+                (b"UFID", b"http://x\0\x01\x02"),
+                (b"PCNT", b"\0\0\0\x05"),
+                (b"POPM", b"a@b.c\0\xff\0\0\0\x09"),
+                (b"TIT2", b"\0U")
+            ]),
+            vec![s("title", "U")]
+        );
+        assert!(audio_tags(&tag(3, &[(b"POPM", b"noterm".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"POPM", b"x\0".to_vec())])).is_err());
+        assert!(audio_tags(&tag(3, &[(b"PCNT", Vec::new())])).is_err());
         // Markup and a missing description terminator refuse.
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0k\0a<b".to_vec())])).is_err());
         assert!(audio_tags(&tag(3, &[(b"TXXX", b"\0nodesc".to_vec())])).is_err());
