@@ -442,6 +442,50 @@ def requests(data):
         out.append((f'{role}:localhost-index', role, 'GET', '/?rest_route=/', None, None, 'localhost'))
     out.append(('administrator:localhost-namespace-wp-v2', 'administrator', 'GET', '/?rest_route=/wp/v2', None, None, 'localhost'))
     out.append(('administrator:sub-localhost-index-preload', 'administrator', 'GET', preload, None, None, 'media.localhost:8080'))
+    # requestUtils.batchRest (deleteAllBlocks, deleteAllMenus,
+    # deleteAllPatternCategories): WP_REST_Server::serve_batch_request_v1.
+    term = ("global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990101, 'name' => 'Batch cat', "
+            "'slug' => 'batch-cat']); $wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990101, "
+            "'term_id' => 990101, 'taxonomy' => 'wp_pattern_category', 'description' => '', 'parent' => 0, "
+            "'count' => 0]);")
+    batch_setup = [['post', 'create', '--import_id=990201', '--post_type=wp_block', '--post_status=publish',
+                    '--post_title=Batch block one', '--post_content=<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->'],
+                   ['post', 'create', '--import_id=990202', '--post_type=wp_block', '--post_status=draft',
+                    '--post_title=Batch block two'],
+                   ['post', 'create', '--import_id=990203', '--post_type=wp_navigation', '--post_status=publish',
+                    '--post_title=Batch navigation'],
+                   ['eval', term]]
+    batch = '/?rest_route=/batch/v1&_locale=user'
+    deletes = [{'method': 'DELETE', 'path': '/wp/v2/blocks/990201?force=true'},
+               {'method': 'DELETE', 'path': '/wp/v2/blocks/990202?force=true'},
+               {'method': 'DELETE', 'path': '/wp/v2/navigation/990203?force=true'},
+               {'method': 'DELETE', 'path': '/wp/v2/wp_pattern_category/990101?force=true'}]
+    out.append(('administrator:batch-empty', 'administrator', 'POST', batch,
+                {'requests': [], 'validation': 'require-all-validate'}))
+    for role in ['administrator', 'contributor']:
+        out.append((f'{role}:batch-delete-all', role, 'POST', batch,
+                    {'requests': deletes, 'validation': 'require-all-validate'}, None, None, batch_setup))
+    mixed = [deletes[0],
+             {'method': 'DELETE', 'path': '/wp/v2/nothing-here/1'},
+             {'method': 'POST', 'path': '/wp/v2/templates', 'body': {'slug': 'x'}},
+             {'path': '/wp/v2/blocks/990202', 'body': {'title': 'Renamed in a batch'}},
+             {'method': 'DELETE', 'path': '/wp/v2/blocks/990299?force=true'},
+             {'method': 'DELETE', 'path': '/wp/v2/blocks/990202'}]
+    for mode in ['require-all-validate', 'normal']:
+        out.append((f'administrator:batch-mixed-{mode}', 'administrator', 'POST', batch,
+                    {'requests': mixed, 'validation': mode}, None, None, batch_setup))
+    out.append(('administrator:batch-default-validation', 'administrator', 'POST', batch,
+                {'requests': [deletes[1], {'method': 'PUT', 'path': '/wp/v2/blocks/990201?_fields=id,title',
+                                           'body': {'status': 'draft'}}]}, None, None, batch_setup))
+    # Pattern category items (WP_REST_Terms_Controller).
+    category = '/?rest_route=/wp/v2/wp_pattern_category/990101'
+    for role in ['administrator', 'subscriber']:
+        out.append((f'{role}:pattern-category-update', role, 'POST', category,
+                    {'name': 'Renamed cat', 'description': 'About'}, None, None, [['eval', term]]))
+        out.append((f'{role}:pattern-category-delete', role, 'DELETE', category + '&force=true', None, None, None,
+                    [['eval', term]]))
+    for role in ['administrator', 'anonymous']:
+        get(f'{role}:pattern-category-get-missing', role, category)
     out.append(('administrator:sideload-not-registered', 'administrator', 'POST',
                 f'/?rest_route=/wp/v2/media/{published}/sideload', {'image_size': 'thumbnail'}))
     for role in ['administrator', 'author', 'contributor']:
