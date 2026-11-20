@@ -69,7 +69,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
     ) {
         return unsupported("REST deletion outside draft/pending/private/publish/trash posts");
     }
-    delete_checks(ctx, ty, id, &status)?;
+    delete_checks_with(ctx, ty, id, &status, true)?;
     let prefix = ctx.table_prefix();
     if !force
         && !ctx
@@ -82,6 +82,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     if force {
         let previous = posts::written_response(ctx, ty, id)?.data;
+        reset_settings_for_post(ctx, ty, id, true)?;
         // delete_rows() recounts the terms the post leaves.
         delete_rows(ctx, id)?;
         return Ok(Ok(RestResponse::new(assoc(vec![
@@ -89,6 +90,7 @@ pub(crate) fn delete<C: RestContext + 'static>(
             ("previous", previous),
         ]))));
     }
+    reset_settings_for_post(ctx, ty, id, false)?;
     trash(ctx, ty, id, &mut post, status)?;
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
@@ -248,6 +250,18 @@ pub(crate) fn delete_checks<C: RestContext>(
     id: i64,
     status: &[u8],
 ) -> Result<(), RestError> {
+    delete_checks_with(ctx, ty, id, status, false)
+}
+
+/// [`delete_checks`]; with `resets`, the caller runs
+/// [`reset_settings_for_post`], so site-setting pages and sticky posts pass.
+fn delete_checks_with<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    id: i64,
+    status: &[u8],
+    resets: bool,
+) -> Result<(), RestError> {
     // _reset_front_page_settings_for_post (wp_trash_post, before_delete_post)
     // and _reset_privacy_policy_page_for_post (before_delete_post).
     for option in [
@@ -255,14 +269,18 @@ pub(crate) fn delete_checks<C: RestContext>(
         "page_for_posts",
         "wp_page_for_privacy_policy",
     ] {
-        if wprs_options::get(ctx, option, None)?.to_int() == id {
+        if !resets && wprs_options::get(ctx, option, None)?.to_int() == id {
             return unsupported("deleting site-setting pages");
         }
     }
-    if let Value::Array(sticky) = wprs_options::get(ctx, "sticky_posts", None)?
+    if !resets
+        && let Value::Array(sticky) = wprs_options::get(ctx, "sticky_posts", None)?
         && sticky.iter().any(|(_, value)| value.to_int() == id)
     {
         return unsupported("deleting sticky posts");
+    }
+    if resets {
+        crate::require_unhooked(ctx, "post_unstuck")?;
     }
     let prefix = ctx.table_prefix();
     // wp_delete_post force-deletes the post's comments.
@@ -361,6 +379,62 @@ pub(crate) fn delete_checks<C: RestContext>(
         "_wp_post_revision_fields".to_string(),
     ] {
         crate::require_unhooked(ctx, &hook)?;
+    }
+    Ok(())
+}
+
+/// The settings callbacks on wp_trash_post and before_delete_post:
+/// _reset_front_page_settings_for_post() (a page shown on the front or as
+/// the posts page, then unstick_post()), and, when deleting,
+/// _reset_privacy_policy_page_for_post().
+fn reset_settings_for_post<C: RestContext>(
+    ctx: &mut C,
+    ty: &posts::PostType,
+    id: i64,
+    deleting: bool,
+) -> Result<(), RestError> {
+    let int = |ctx: &mut C, name: &str| -> Result<i64, RestError> {
+        Ok(wprs_options::get(ctx, name, None)?.to_int())
+    };
+    if ty.name == "page" {
+        if int(ctx, "page_on_front")? == id {
+            wprs_options::update(
+                ctx,
+                "show_on_front",
+                Value::String(b"posts".to_vec()),
+                &Value::Null,
+            )?;
+            wprs_options::update(ctx, "page_on_front", Value::Int(0), &Value::Null)?;
+        }
+        if int(ctx, "page_for_posts")? == id {
+            wprs_options::update(ctx, "page_for_posts", Value::Int(0), &Value::Null)?;
+        }
+    }
+    // unstick_post().
+    if let Value::Array(stickies) = wprs_options::get(ctx, "sticky_posts", None)? {
+        let mut ids: Vec<i64> = Vec::new();
+        for (_, value) in stickies.iter() {
+            let n = value.to_int();
+            if !ids.contains(&n) {
+                ids.push(n);
+            }
+        }
+        if let Some(at) = ids.iter().position(|n| *n == id) {
+            ids.remove(at);
+            let mut list = PhpArray::new();
+            for (i, n) in ids.into_iter().enumerate() {
+                list.insert(wprs_php::Key::Int(i as i64), Value::Int(n));
+            }
+            wprs_options::update(ctx, "sticky_posts", Value::Array(list), &Value::Null)?;
+        }
+    }
+    if deleting && ty.name == "page" && int(ctx, "wp_page_for_privacy_policy")? == id {
+        wprs_options::update(
+            ctx,
+            "wp_page_for_privacy_policy",
+            Value::Int(0),
+            &Value::Null,
+        )?;
     }
     Ok(())
 }

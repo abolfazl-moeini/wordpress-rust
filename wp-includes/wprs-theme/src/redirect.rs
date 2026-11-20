@@ -524,11 +524,17 @@ pub fn redirect_canonical<C: ThemeContext>(
         return unsupported("canonical request without Host");
     }
     let requested = [b"http://".as_slice(), &host, &ctx.request_uri()].concat();
-    let Some(target) = canonical_url(ctx, main, &requested)? else {
+    let mut immediate = None;
+    let target = canonical_url(ctx, main, &requested, &mut immediate)?;
+    // An old feed file redirects at once: wp_redirect( ..., 301 ); die().
+    if let Some(feed) = immediate {
+        return crate::canonical::redirect_response(ctx, main, &feed);
+    }
+    let Some(target) = target else {
         return Ok(None);
     };
     // Protect against chained redirects: redirect_canonical( $redirect_url, false ).
-    if canonical_url(ctx, main, &target)?.is_some() {
+    if canonical_url(ctx, main, &target, &mut immediate)?.is_some() || immediate.is_some() {
         return Ok(None);
     }
     crate::canonical::redirect_response(ctx, main, &target)
@@ -541,6 +547,7 @@ fn canonical_url<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     requested_url: &[u8],
+    immediate: &mut Option<Vec<u8>>,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let rw = pl::rewrite(ctx)?;
     let f = main.flags;
@@ -768,8 +775,22 @@ fn canonical_url<C: ThemeContext>(
             && queried_id == wprs_options::get(ctx, "page_on_front", None)?.to_int()
         {
             redirect_url = Some(wprs_feeds::links::home_url(ctx, b"/", Value::Null)?);
-        } else if f.is_home && get_has(&get, "page_id") {
-            return unsupported("canonical posts page redirects");
+        } else if f.is_home
+            && get_has(&get, "page_id")
+            && redirect_url.is_none()
+            && wprs_options::get(ctx, "show_on_front", None)? == text(b"page")
+            && var_int(main, "page_id") == wprs_options::get(ctx, "page_for_posts", None)?.to_int()
+        {
+            // get_permalink( page_for_posts ), get_post( page_for_posts ).
+            let id = wprs_options::get(ctx, "page_for_posts", None)?.to_int();
+            if let Some(post) = load_post(ctx, id)? {
+                let url = pl::get_permalink(ctx, &post)?;
+                if !url.is_empty() {
+                    redirect.query = remove_args(ctx, &["page_id"], &redirect.query)?;
+                }
+                redirect_obj = Some(post);
+                redirect_url = Some(url);
+            }
         } else if get_has(&get, "m") && (f.is_year || f.is_month || f.is_day) {
             let m = var_bytes(main, "m");
             let s = |a: usize, b: usize| String::from_utf8_lossy(&m[a..b]).into_owned();
@@ -987,7 +1008,26 @@ fn canonical_url<C: ThemeContext>(
                 addl.extend(tail);
                 redirect.query = remove_args(ctx, &["feed"], &redirect.query)?;
             } else if f.is_feed && feed == b"old" {
-                return unsupported("old feed file redirects");
+                // basename( $redirect['path'] ) among the old feed files.
+                let path = &redirect.path;
+                let end = path.iter().rposition(|c| *c != b'/').map_or(0, |i| i + 1);
+                let start = path[..end]
+                    .iter()
+                    .rposition(|c| *c == b'/')
+                    .map_or(0, |i| i + 1);
+                let name = &path[start..end];
+                let target = match name {
+                    b"wp-atom.php" => Some("atom"),
+                    b"wp-commentsrss2.php" => Some("comments_rss2"),
+                    b"wp-feed.php" => Some(std::str::from_utf8(default_feed).unwrap_or("rss2")),
+                    b"wp-rdf.php" => Some("rdf"),
+                    b"wp-rss.php" | b"wp-rss2.php" => Some("rss2"),
+                    _ => None,
+                };
+                if let Some(target) = target {
+                    *immediate = Some(pl::get_feed_link(ctx, target)?);
+                    return Ok(None);
+                }
             }
             if paged > 0 {
                 redirect.query = remove_args(ctx, &["paged"], &redirect.query)?;

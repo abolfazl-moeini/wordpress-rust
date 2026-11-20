@@ -454,6 +454,20 @@ impl TagProcessor {
             self.lexical_updates.push((UpdateKey::Index, update));
         }
     }
+    /// The `block_core_image_insert_after()` of image.php's anonymous
+    /// subclass: bookmark the token as "here", then insert `html` right
+    /// after its span.
+    pub fn insert_after_current_token(&mut self, html: &[u8]) {
+        self.set_bookmark(b"here");
+        if let Some((_, span)) = self.bookmarks.iter().find(|(n, _)| n == b"here") {
+            let update = Replacement {
+                start: span.start + span.length,
+                length: 0,
+                text: html.to_vec(),
+            };
+            self.lexical_updates.push((UpdateKey::Index, update));
+        }
+    }
     pub fn release_bookmark(&mut self, name: &[u8]) -> bool {
         let before = self.bookmarks.len();
         self.bookmarks.retain(|(n, _)| n != name);

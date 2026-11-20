@@ -11,37 +11,6 @@ fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
 
-/// block_core_navigation_get_submenu_visibility (and its page-list and
-/// submenu twins over the block context): the deprecated openSubmenusOnClick
-/// wins when set; otherwise submenuVisibility, whose block.json enum and
-/// default ('hover') prepare_attributes_for_render applies.
-pub(crate) fn submenu_visibility(
-    open_on_click: Option<&Value>,
-    visibility: Option<&Value>,
-) -> &'static str {
-    if let Some(open) = open_on_click.filter(|v| !matches!(v, Value::Null)) {
-        return if open.to_bool() { "click" } else { "hover" };
-    }
-    match visibility {
-        Some(Value::String(s)) if s == b"click" => "click",
-        Some(Value::String(s)) if s == b"always" => "always",
-        _ => "hover",
-    }
-}
-
-/// The navigation context a page-list or submenu child reads.
-pub(crate) fn context_visibility<C: ThemeContext>(ctx: &mut C) -> &'static str {
-    let get = |ctx: &mut C, name: &str| {
-        ctx.render_state()
-            .context
-            .get(&Key::from_bytes(name.as_bytes().to_vec()))
-            .cloned()
-    };
-    let open = get(ctx, "openSubmenusOnClick");
-    let visibility = get(ctx, "submenuVisibility");
-    submenu_visibility(open.as_ref(), visibility.as_ref())
-}
-
 pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     if attribute(block, &["parentPageID"]).is_some_and(Value::to_bool) {
         return unsupported("page-list parent subtree");
@@ -67,17 +36,18 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     let (_, active_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
     let front_page = wprs_options::get(ctx, "page_on_front", None)?.to_int();
     let inside_navigation = ctx.theme_state().inside_navigation > 0;
-    // $is_navigation_child: the navigation context carries showSubmenuIcon.
-    let (visibility, show_icons) = if inside_navigation {
-        let show = ctx
-            .render_state()
-            .context
-            .get(&Key::from_bytes(b"showSubmenuIcon".to_vec()))
-            .cloned();
-        (context_visibility(ctx), show.is_some_and(|v| v.to_bool()))
+    // $submenu_visibility (hover outside a navigation) and $show_submenu_icons
+    // (the showSubmenuIcon context, else false).
+    let visibility = if inside_navigation {
+        crate::navigation_items::submenu_visibility(
+            crate::navigation_items::context(ctx, "openSubmenusOnClick").as_ref(),
+            crate::navigation_items::context(ctx, "submenuVisibility").as_ref(),
+        )
     } else {
-        ("hover", false)
+        b"hover".to_vec()
     };
+    let show_icons = inside_navigation
+        && crate::navigation_items::context(ctx, "showSubmenuIcon").is_some_and(|v| v.to_bool());
     let overlay_classes = if inside_navigation {
         ctx.theme_state().navigation_overlay_classes.clone()
     } else {
@@ -108,9 +78,10 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         if title.is_empty() || title == b"0" {
             title = b"(no title)".to_vec();
         }
-        if title.iter().any(|byte| b"<&\\\0".contains(byte)) {
-            return unsupported("page-list title post KSES");
-        }
+        // 'title' => wp_kses_post( $page->post_title ).
+        let title =
+            wprs_formatting::kses::kses_context(ctx, &title, &Value::String(b"post".to_vec()))
+                .map_err(|e| ThemeError::Unsupported(format!("page-list title post KSES: {e}")))?;
         let link = content::get_permalink(ctx, post)?;
         items.push(PageItem {
             id: post_id(post),
@@ -143,9 +114,9 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
             ancestors: &ancestors,
             front_page,
             navigation: inside_navigation,
-            visibility,
-            show_icons,
             overlay_classes: &overlay_classes,
+            visibility: &visibility,
+            show_icons,
         },
         0,
         &mut html,
@@ -174,10 +145,10 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
             return unsupported("custom responsive navigation attributes");
         }
     }
-    let visibility = submenu_visibility(
+    let open_on_hover = crate::navigation_items::submenu_visibility(
         attribute(block, &["openSubmenusOnClick"]),
         attribute(block, &["submenuVisibility"]),
-    );
+    ) == b"hover";
     let children = inner_blocks(ctx, block)?;
     // block_core_page_list_build_css_colors: named overlay colors from the
     // navigation context (custom overlay colors are refused above).
@@ -258,7 +229,7 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     }
     // The responsive menu is interactive, so submenus get their directives.
     if has_submenus(ctx, &children)? {
-        pages = add_directives_to_submenu(pages, visibility == "hover");
+        pages = add_directives_to_submenu(pages, open_on_hover);
     }
     let name = navigation_name(ctx, block)?;
     let names = &mut ctx.theme_state().navigation_names;
@@ -361,7 +332,6 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
 					</div>
 				</div>"#
     );
-    ctx.theme_state().navigation_module = true;
     crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
     Ok(wrap("nav", &attrs, overlay.as_bytes()))
 }
@@ -379,13 +349,13 @@ struct PageListState<'a> {
     front_page: i64,
     overlay_classes: &'a [u8],
     navigation: bool,
-    visibility: &'static str,
+    visibility: &'a [u8],
     show_icons: bool,
 }
 
 pub(crate) const SUBMENU_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M1.50002 4L6.00002 8L10.5 4\" stroke-width=\"1.5\"></path></svg>";
 
-/// block_core_page_list_render_nested_page_list (hover visibility, icons on).
+/// block_core_page_list_render_nested_page_list.
 fn render_pages<C: ThemeContext>(
     ctx: &mut C,
     all: &[&PageItem],
@@ -411,13 +381,15 @@ fn render_pages<C: ThemeContext>(
         if !children.is_empty() {
             classes.extend(b" has-child");
         }
+        let open_on_click = state.visibility == b"click";
         if state.navigation {
             classes.extend(b" wp-block-navigation-item");
-            match state.visibility {
-                "click" => classes.extend(b" open-on-click"),
-                "hover" if state.show_icons => classes.extend(b" open-on-hover-click"),
-                "always" => classes.extend(b" open-always"),
-                _ => {}
+            if open_on_click {
+                classes.extend(b" open-on-click");
+            } else if state.visibility == b"hover" && state.show_icons {
+                classes.extend(b" open-on-hover-click");
+            } else if state.visibility == b"always" {
+                classes.extend(b" open-always");
             }
         }
         if depth > 0 {
@@ -427,23 +399,24 @@ fn render_pages<C: ThemeContext>(
         if page.id == state.front_page {
             classes.extend(b" menu-item-home");
         }
-        let aria_label = [page.title.as_slice(), b" submenu"].concat();
+        // sprintf( '%s submenu', wp_strip_all_tags( $title ) ).
+        let stripped =
+            wprs_formatting::text::strip_all_tags::<()>(&Value::String(page.title.clone()), false)
+                .map_err(|_| ThemeError::Unsupported("page-list aria label".into()))?;
+        let aria_label = [stripped.as_slice(), b" submenu"].concat();
         out.extend(b"<li class=\"wp-block-pages-list__item");
         out.extend(escaped(ctx, &classes)?);
         out.extend(b"\">");
-        let click = state.navigation && state.visibility == "click";
-        if !children.is_empty() && click {
+        let link = content::esc_url(ctx, &page.link)?;
+        if !children.is_empty() && state.navigation && open_on_click {
             out.extend(b"<button aria-label=\"");
             out.extend(escaped(ctx, &aria_label)?);
-            out.extend(b"\" class=\"");
-            out.extend(escaped(ctx, b" wp-block-navigation-item__content")?);
-            out.extend(b" wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
+            out.extend(b"\" class=\" wp-block-navigation-item__content wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
             out.extend(&page.title);
             out.extend(b"</button><span class=\"wp-block-page-list__submenu-icon wp-block-navigation__submenu-icon\">");
             out.extend(SUBMENU_ICON);
             out.extend(b"</span>");
         } else {
-            let link = content::esc_url(ctx, &page.link)?;
             out.extend(
                 [
                     b"<a class=\"wp-block-pages-list__item__link".as_slice(),
@@ -468,7 +441,7 @@ fn render_pages<C: ThemeContext>(
             );
         }
         if !children.is_empty() {
-            if state.navigation && state.show_icons && !click {
+            if state.navigation && state.show_icons && !open_on_click {
                 out.extend(b"<button aria-label=\"");
                 out.extend(escaped(ctx, &aria_label)?);
                 out.extend(b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
@@ -522,9 +495,9 @@ fn has_page_submenus<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
     Ok(false)
 }
 
-/// block_core_navigation_add_directives_to_submenu with hover visibility
-/// (the only visibility the responsive fallback supports). The recursion in
-/// PHP shares one tag processor, so it visits every has-child item in order.
+/// block_core_navigation_add_directives_to_submenu: the pointer directives
+/// only for hover visibility. The recursion in PHP shares one tag
+/// processor, so it visits every has-child item in order.
 pub(crate) fn add_directives_to_submenu(html: Vec<u8>, open_on_hover: bool) -> Vec<u8> {
     use wprs_html::tag_processor::{AttributeValue, Query};
     let query = |tag: &[u8], class: &[u8]| Query {

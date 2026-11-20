@@ -463,12 +463,34 @@ pub(crate) fn get_item_permission<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
+    // get_query_params()['password']: a non-empty password must match.
+    if let Some(password) = request_password(q)?
+        && password != field(&post, "post_password")
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_incorrect_password",
+            message: "Incorrect post password.",
+            status: 403,
+        }));
+    }
     if check_read_permission(ctx, &post)? {
         Ok(Ok(()))
     } else {
         let mut error = crate::forbidden();
         error.status = crate::auth_required_code(ctx);
         Ok(Err(error))
+    }
+}
+
+/// `$request['password']` when `! empty()` (neither '' nor '0'). Collections
+/// do not register the argument, so the raw query value is read there too.
+pub(crate) fn request_password(q: &crate::params::Query) -> Result<Option<Vec<u8>>, RestError> {
+    match q.raw.get(&Key::from_bytes(b"password".to_vec())) {
+        None => Ok(None),
+        Some(Value::String(p)) if p.is_empty() || p == b"0" => Ok(None),
+        Some(Value::String(p)) => Ok(Some(p.clone())),
+        Some(v) if !v.to_bool() => Ok(None),
+        Some(_) => unsupported("non-string password arguments (hash_equals TypeError)"),
     }
 }
 
@@ -693,6 +715,8 @@ fn prepare_item<C: RestContext + 'static>(
     post: &Row,
     data: &PostData,
     edit: bool,
+    q_password: Option<&[u8]>,
+    excerpt_length: Option<Value>,
 ) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, &format!("rest_prepare_{}", ty.name))?;
     require_unhooked(ctx, "rest_block_hooks_post_types")?;
@@ -711,9 +735,12 @@ fn prepare_item<C: RestContext + 'static>(
     the_title_format_override(ctx, false);
     let title = title?;
     let protected = !field(post, "post_password").is_empty();
-    // can_access_password_content: edit context with edit_post (no password
-    // parameter is ported), which adds check_password_required for the post.
-    let password_filter = protected && edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])?;
+    // can_access_password_content: edit context with edit_post, or a
+    // matching `password` argument (hash_equals), which adds
+    // check_password_required with the post marked as checked.
+    let password_filter = protected
+        && ((edit && crate::can(ctx, b"edit_post", &[Value::Int(id)])?)
+            || q_password.is_some_and(|p| p == field(post, "post_password").as_slice()));
     if password_filter {
         ctx.hooks().add(
             "post_password_required",
@@ -733,8 +760,30 @@ fn prepare_item<C: RestContext + 'static>(
     } else {
         content::the_content(ctx, &field(post, "post_content"))?
     };
-    let excerpt = content::filter_raw_excerpt(ctx, post)?;
-    let excerpt = content::the_excerpt(ctx, &excerpt)?;
+    // isset( $request['excerpt_length'] ): a closure on excerpt_length at
+    // PHP_INT_MAX around the excerpt filters.
+    const OVERRIDE: &str = "WP_REST_Posts_Controller::override_excerpt_length";
+    let overridden = excerpt_length.is_some();
+    if let Some(length) = excerpt_length {
+        ctx.hooks().add(
+            "excerpt_length",
+            OVERRIDE,
+            i64::MAX,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(move |_, _| length.clone()),
+            },
+        );
+    }
+    let excerpt = content::filter_raw_excerpt(ctx, post);
+    let excerpt = match excerpt {
+        Ok(excerpt) => content::the_excerpt(ctx, &excerpt),
+        Err(error) => Err(error),
+    };
+    if overridden {
+        ctx.hooks().remove("excerpt_length", OVERRIDE, i64::MAX);
+    }
+    let excerpt = excerpt?;
     let excerpt = if content::post_password_required(ctx, post) {
         Vec::new()
     } else {
@@ -1163,12 +1212,9 @@ fn prepare_links<C: RestContext>(
             None => false,
         };
         if public || crate::can(ctx, b"read_post", &[Value::Int(featured)])? {
-            require_unhooked(ctx, "rest_route_for_post")?;
-            match attachment.as_ref().map(|row| field(row, "post_type")) {
-                Some(t) if t == b"attachment" => {}
-                _ => return unsupported("featured media that is not an attachment"),
-            }
-            let href = rest_url(ctx, format!("/wp/v2/media/{featured}").as_bytes())?;
+            // rest_url( rest_get_route_for_post( $featured_media ) ).
+            let route = crate::discovery::route_for_post(ctx, featured)?;
+            let href = rest_url(ctx, &route)?;
             add_link(
                 &mut links,
                 "https://api.w.org/featuredmedia",
@@ -1245,7 +1291,19 @@ fn prepare_for<C: RestContext + 'static>(
     // rest_wp_navigation_item_schema) adds the embed context to status,
     // content and its raw, rendered and block_version, and title.raw.
     let navigation_embed = q.embed && ty.name == "wp_navigation";
-    let mut response = prepare_item(ctx, ty, post, data, q.edit || navigation_embed)?;
+    let password = request_password(q)?;
+    let mut response = prepare_item(
+        ctx,
+        ty,
+        post,
+        data,
+        q.edit || navigation_embed,
+        password.as_deref(),
+        q.raw
+            .get(&Key::from_bytes(b"excerpt_length".to_vec()))
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned(),
+    )?;
     if navigation_embed {
         response.data = crate::embed_view(response.data, NAVIGATION_EMBED);
         // The action links are added only in the edit context.
@@ -1387,7 +1445,15 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         args.push(("s", search));
     }
-    args.push(("search_columns", empty()));
+    if q.string("search_semantics") == Some(b"exact".as_slice()) {
+        args.push(("exact", Value::Bool(true)));
+    }
+    args.push((
+        "search_columns",
+        q.list("search_columns").map_or_else(empty, |columns| {
+            list(columns.iter().map(|column| text(column)).collect())
+        }),
+    ));
     if let Some(slugs) = &q.slugs {
         args.push((
             "post_name__in",
@@ -1474,9 +1540,21 @@ pub(crate) fn get_items<C: RestContext + 'static>(
             (base.to_string(), "IN"),
             (format!("{base}_exclude"), "NOT IN"),
         ] {
-            let Some(terms) = q.ints(&param) else {
-                continue;
-            };
+            let (terms, children, operator) =
+                match q.term_objects.iter().find(|(n, ..)| *n == param) {
+                    Some((_, terms, children, and)) => {
+                        let operator = if *and && operator == "IN" {
+                            "AND"
+                        } else {
+                            operator
+                        };
+                        (terms.as_slice(), *children, operator)
+                    }
+                    None => match q.ints(&param) {
+                        Some(terms) => (terms, false, operator),
+                        None => continue,
+                    },
+                };
             if terms.is_empty() {
                 continue;
             }
@@ -1495,10 +1573,62 @@ pub(crate) fn get_items<C: RestContext + 'static>(
                         "terms",
                         list(terms.iter().map(|t| Value::Int(*t)).collect()),
                     ),
-                    ("include_children", Value::Bool(false)),
+                    ("include_children", Value::Bool(children)),
                     ("operator", text(operator.as_bytes())),
                 ]),
             ));
+        }
+    }
+    // The `format` filter: an OR query of NOT EXISTS for `standard` and an
+    // IN clause for the other formats, nested under AND beside other
+    // taxonomy filters.
+    if let Some(formats) = q.list("format") {
+        let mut formats_query = PhpArray::new();
+        formats_query.insert(Key::from_bytes(b"relation".to_vec()), text(b"OR"));
+        let mut next = 0;
+        if formats.iter().any(|f| f == b"standard") {
+            formats_query.insert(
+                Key::Int(next),
+                crate::assoc(vec![
+                    ("taxonomy", text(b"post_format")),
+                    ("field", text(b"slug")),
+                    ("operator", text(b"NOT EXISTS")),
+                ]),
+            );
+            next += 1;
+        }
+        let terms: Vec<Value> = formats
+            .iter()
+            .filter(|f| f.as_slice() != b"standard")
+            .map(|f| text(&[b"post-format-".as_slice(), f].concat()))
+            .collect();
+        if !terms.is_empty() {
+            formats_query.insert(
+                Key::Int(next),
+                crate::assoc(vec![
+                    ("taxonomy", text(b"post_format")),
+                    ("field", text(b"slug")),
+                    ("terms", list(terms)),
+                    ("operator", text(b"IN")),
+                ]),
+            );
+        }
+        if tax_query.is_empty() {
+            tax_query = formats_query
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+        } else {
+            let next = Key::Int(
+                tax_query
+                    .iter()
+                    .filter(|(k, _)| matches!(k, Key::Int(_)))
+                    .count() as i64,
+            );
+            let mut nested = PhpArray::new();
+            nested.insert(Key::from_bytes(b"relation".to_vec()), text(b"AND"));
+            nested.insert(Key::Int(0), Value::Array(formats_query));
+            tax_query.push((next, Value::Array(nested)));
         }
     }
     if !tax_query.is_empty() {

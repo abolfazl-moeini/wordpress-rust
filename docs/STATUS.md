@@ -30,13 +30,14 @@ capabilities) and M5 (REST reads).
 - Foundations: PHP value semantics, stored-value JSON codec, database
   session, hooks, object cache, options, transients, sanitizers, escaping,
   KSES, UTF-8, URL parsing, HTML decoder and tag processor, block parser.
-- Main queries include date archives, hierarchical page paths and author slugs.
+- Main queries: dates, page paths, authors, attachments, full tax and meta
+  queries, title/comment_count/password vars; WP_User_Query (REST users).
 - Auth: salts, password hashes, nonces, auth cookies, capabilities
   (`map_meta_cap`, `has_cap`, `user_can`).
 - REST: posts, pages, users, terms, comments, types, taxonomies and statuses
   reads; logged-in collections and `context=edit`; draft create/update with
-  revisions, trash and force-delete (writes verified with database-state
-  comparison).
+  revisions, trash and force-delete; comment create/update/trash/delete
+  (not notes); wp-links-opml.php (writes verified with database state).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.

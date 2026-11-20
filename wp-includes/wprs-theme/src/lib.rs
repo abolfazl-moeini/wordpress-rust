@@ -2,9 +2,9 @@
 //! Block-theme template resolution (template.php, block-template.php and
 //! block-template-utils.php). Bundled HTML is compiled into the Rust product;
 //! no PHP files are loaded. Authenticated pages use the request cookie session.
-mod accordion;
 extern crate self as wprs_theme;
 
+mod accordion;
 pub mod admin_bar;
 mod archives;
 mod assets;
@@ -30,10 +30,11 @@ mod footnotes;
 mod gallery;
 pub mod gallery_shortcode;
 pub mod global_styles;
-mod interactivity;
+pub mod interactivity;
 mod latest_comments;
 mod latest_posts;
 pub mod layout;
+pub mod lightbox;
 mod media_text;
 mod navigation;
 mod navigation_items;
@@ -135,19 +136,22 @@ pub struct ThemeState {
     /// enclosing navigation block's context.
     pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
-    /// WP_Interactivity_API::$state_data, namespace => state.
-    pub interactivity_state: wprs_php::PhpArray,
-    /// WP_Interactivity_API::$derived_state_closures, ( namespace, path ).
-    pub interactivity_derived: Vec<(String, String)>,
     /// block_core_tab_panel_render's static $tab_counters.
     pub tab_counters: Vec<(Vec<u8>, i64)>,
     /// render_block_core_categories' static $block_id.
     pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
-    pub navigation_module: bool,
     /// WP_Script_Modules::$queue.
     pub script_modules: Vec<String>,
+    /// block_core_image_render_lightbox is on `render_block_core/image`.
+    pub lightbox_filter: bool,
+    /// block_core_image_print_lightbox_overlay is on wp_footer.
+    pub lightbox_overlay: bool,
+    /// The last uniqid() value, in microseconds.
+    pub last_uniqid: u64,
+    /// The WP_Interactivity_API state store of the request.
+    pub interactivity: interactivity::InteractivityState,
     /// Inline CSS for the block-style-variation-styles handle, in order.
     pub variation_styles: Vec<String>,
     /// Request cache of the merged theme.json raw data.
@@ -230,43 +234,11 @@ pub fn wp_unique_id<C: ThemeContext>(ctx: &mut C, prefix: &[u8]) -> Vec<u8> {
     [prefix, ctx.theme_state().unique_id.to_string().as_bytes()].concat()
 }
 
-/// wp_interactivity_state( $store_namespace, $state ): array_replace_recursive
-/// into the namespace's state.
-pub fn interactivity_state<C: ThemeContext>(
-    ctx: &mut C,
-    namespace: &[u8],
-    state: wprs_php::PhpArray,
-) {
-    fn replace(base: &mut wprs_php::PhpArray, with: wprs_php::PhpArray) {
-        for (key, value) in with.iter() {
-            match (base.get(key).cloned(), value) {
-                (Some(Value::Array(mut old)), Value::Array(new)) => {
-                    replace(&mut old, new.clone());
-                    base.insert(key.clone(), Value::Array(old));
-                }
-                _ => {
-                    base.insert(key.clone(), value.clone());
-                }
-            }
-        }
-    }
-    let key = wprs_php::Key::from_bytes(namespace.to_vec());
-    let mut current = match ctx.theme_state().interactivity_state.get(&key) {
-        Some(Value::Array(a)) => a.clone(),
-        _ => wprs_php::PhpArray::new(),
-    };
-    replace(&mut current, state);
-    ctx.theme_state()
-        .interactivity_state
-        .insert(key, Value::Array(current));
-}
-
 pub fn process_interactivity<C: ThemeContext>(
     ctx: &mut C,
-    block: &wprs_blocks::Block,
+    _block: &wprs_blocks::Block,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let _ = block;
     // WP_Interactivity_API::add_hooks: the render_block pass runs only while
     // interactivity_process_directives is true.
     if !wprs_hooks::apply_filters(
@@ -279,7 +251,7 @@ pub fn process_interactivity<C: ThemeContext>(
     {
         return Ok(Some(content.to_vec()));
     }
-    interactivity::process(ctx, content).map(Some)
+    interactivity::process_directives(ctx, content).map(Some)
 }
 
 /// The priority-10 template_redirect callbacks that can end the request with
@@ -339,51 +311,6 @@ pub fn serve<C: ThemeContext + 'static>(
     Ok(Response {
         status,
         headers,
-        body,
-    })
-}
-
-/// wp-links-opml.php: wp-load.php only (no wp(), so no send_headers), then
-/// the OPML document. Ported for sites whose link categories hold no links:
-/// get_categories() hides empty terms, so the body has no outlines.
-pub fn links_opml<C: ThemeContext>(ctx: &mut C) -> Result<Response, ThemeError> {
-    if ctx.hooks().has("opml_head", None, None).to_bool() {
-        return Err(ThemeError::Unsupported("opml_head callbacks".into()));
-    }
-    let prefix = ctx.table_prefix();
-    let nonempty = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE taxonomy = 'link_category' AND count > 0"
-    ))?;
-    if nonempty
-        .first()
-        .is_some_and(|n| Value::String(n.clone()).to_int() != 0)
-    {
-        return Err(ThemeError::Unsupported("OPML link outlines".into()));
-    }
-    let charset = match wprs_options::get(ctx, "blog_charset", None)? {
-        Value::String(s) => s,
-        _ => return Err(ThemeError::Unsupported("non-string blog_charset".into())),
-    };
-    let name = page::bloginfo_display(ctx, "name", "blogname")?;
-    let name = wprs_feeds::content::esc_attr(ctx, &name)?;
-    let created = wprs_php::date::gmdate("D, d M Y H:i:s", ctx.request_time()?)
-        .ok_or_else(|| ThemeError::Unsupported("request time outside range".into()))?;
-    let generator = wprs_feeds::rss2::the_generator_of(ctx, "comment")?;
-    let mut body =
-        b"<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n\t<head>\n\t\t<title>\n\t\tLinks for "
-            .to_vec();
-    body.extend(name);
-    body.extend(b"\t\t</title>\n\t\t<dateCreated>");
-    body.extend(created.into_bytes());
-    body.extend(b" GMT</dateCreated>\n\t\t");
-    body.extend(generator);
-    body.extend(b"\t</head>\n\t<body>\n</body>\n</opml>\n");
-    Ok(Response {
-        status: 200,
-        headers: vec![(
-            "Content-Type".into(),
-            format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
-        )],
         body,
     })
 }

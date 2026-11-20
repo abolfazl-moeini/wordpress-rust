@@ -94,11 +94,10 @@ def classify(row, warnings):
         start = parse_time(row['start'])
         end = start + datetime.timedelta(milliseconds=row['duration'] + 1000)
         hits = [w for w in warnings if start <= w[0] <= end]
-        # The compression test runs on every admin page load: it is the
-        # cause only when nothing else failed.
-        real = [w for w in hits if not any(b in w[1] for b in BACKGROUND)]
-        if real:
-            hits = real
+        # The compression test runs on every admin page load and only logs
+        # a console error, which the e2e fixture does not fail on: it is
+        # never the cause.
+        hits = [w for w in hits if not any(b in w[1] for b in BACKGROUND)]
         if hits:
             cause = normalise_warning(hits[0][1])
             for needle, label in SERVER_LABELS:

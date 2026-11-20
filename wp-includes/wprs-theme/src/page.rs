@@ -558,9 +558,6 @@ pub(crate) fn feed_links_extra<C: ThemeContext>(
 /// The script modules the rendered blocks enqueued: the wp_head import map
 /// and preloads, and the wp_footer module tags and script module data.
 pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
-    if ctx.theme_state().navigation_module {
-        crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
-    }
     if ctx.theme_state().script_modules.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
@@ -581,146 +578,27 @@ pub(crate) fn modules<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>)
         }
     }
     if ids.iter().any(|id| id == "@wordpress/interactivity") {
-        foot.extend(interactivity_data(ctx)?);
+        require_unhooked(ctx, "script_module_data_@wordpress/interactivity")?;
+        if let Some(data) = crate::interactivity::script_module_data(ctx)
+            && data.as_object().is_some_and(|d| !d.is_empty())
+        {
+            let charset = option(ctx, "blog_charset")?;
+            if !matches!(charset.to_ascii_lowercase().as_slice(), b"utf-8" | b"utf8") {
+                return unsupported("script module data for non-UTF-8 charsets");
+            }
+            let json = serde_json::to_string(&data)
+                .unwrap()
+                .replace('<', "\\u003C")
+                .replace('>', "\\u003E");
+            foot.extend(b"<script id=\"wp-script-module-data-@wordpress/interactivity\" type=\"application/json\">\n");
+            foot.extend(json.as_bytes());
+            foot.extend(b"\n</script>\n");
+        }
+    }
+    if ctx.theme_state().lightbox_overlay {
+        foot.extend(crate::lightbox::overlay(ctx)?);
     }
     Ok((head, foot))
-}
-
-/// site_url() for the script module sources.
-pub(crate) fn site_url_pub<C: ThemeContext>(
-    ctx: &mut C,
-    path: &str,
-) -> Result<Vec<u8>, ThemeError> {
-    site_url(ctx, path)
-}
-
-/// WP_Script_Modules::print_script_module_data for @wordpress/interactivity
-/// (in the import map as the navigation view's dependency), with
-/// WP_Interactivity_API::filter_script_module_interactivity_data. Only state
-/// is ported; config_data stays empty.
-fn interactivity_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    let mut state = wprs_php::PhpArray::new();
-    for (namespace, value) in ctx.theme_state().interactivity_state.iter() {
-        if value.to_bool() {
-            state.insert(namespace.clone(), value.clone());
-        }
-    }
-    let derived = ctx.theme_state().interactivity_derived.clone();
-    if state.is_empty() && derived.is_empty() {
-        return Ok(Vec::new());
-    }
-    require_unhooked(ctx, "script_module_data_@wordpress/interactivity")?;
-    require_unhooked(ctx, "wp_inline_script_attributes")?;
-    let charset = option(ctx, "blog_charset")?;
-    if !matches!(charset.to_ascii_lowercase().as_slice(), b"utf-8" | b"utf8") {
-        return unsupported("script module data for non-UTF-8 charsets");
-    }
-    let mut data = wprs_php::PhpArray::new();
-    if !state.is_empty() {
-        data.insert(
-            wprs_php::Key::from_bytes(b"state".to_vec()),
-            Value::Array(state),
-        );
-    }
-    if !derived.is_empty() {
-        let mut closures = wprs_php::PhpArray::new();
-        for (namespace, path) in derived {
-            let key = wprs_php::Key::from_bytes(namespace.into_bytes());
-            let mut list = match closures.get(&key) {
-                Some(Value::Array(list)) => list.clone(),
-                _ => wprs_php::PhpArray::new(),
-            };
-            list.insert(
-                wprs_php::Key::Int(list.iter().count() as i64),
-                Value::String(path.into_bytes()),
-            );
-            closures.insert(key, Value::Array(list));
-        }
-        data.insert(
-            wprs_php::Key::from_bytes(b"derivedStateClosures".to_vec()),
-            Value::Array(closures),
-        );
-    }
-    let mut json = Vec::new();
-    module_data_json(&Value::Array(data), &mut json)?;
-    Ok([
-        b"<script id=\"wp-script-module-data-@wordpress/interactivity\" type=\"application/json\">\n".as_slice(),
-        &json,
-        b"\n</script>\n",
-    ]
-    .concat())
-}
-
-/// wp_json_encode with JSON_HEX_TAG | JSON_UNESCAPED_SLASHES |
-/// JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS, for strings,
-/// integers and arrays.
-fn module_data_json(value: &Value, out: &mut Vec<u8>) -> Result<(), ThemeError> {
-    fn string(s: &[u8], out: &mut Vec<u8>) -> Result<(), ThemeError> {
-        if std::str::from_utf8(s).is_err() {
-            return unsupported("invalid UTF-8 in script module data");
-        }
-        out.push(b'"');
-        for &c in s {
-            match c {
-                b'"' => out.extend(b"\\\""),
-                b'\\' => out.extend(b"\\\\"),
-                b'\n' => out.extend(b"\\n"),
-                b'\r' => out.extend(b"\\r"),
-                b'\t' => out.extend(b"\\t"),
-                0x08 => out.extend(b"\\b"),
-                0x0c => out.extend(b"\\f"),
-                b'<' => out.extend(b"\\u003C"),
-                b'>' => out.extend(b"\\u003E"),
-                c if c < 0x20 => out.extend(format!("\\u{c:04x}").as_bytes()),
-                c => out.push(c),
-            }
-        }
-        out.push(b'"');
-        Ok(())
-    }
-    match value {
-        // A Closure object JSON-encodes as an empty object.
-        Value::String(s) if s.as_slice() == crate::accordion::IS_OPEN_CLOSURE => {
-            out.extend(b"{}");
-            Ok(())
-        }
-        Value::String(s) => string(s, out),
-        Value::Int(n) => {
-            out.extend(n.to_string().as_bytes());
-            Ok(())
-        }
-        Value::Bool(b) => {
-            out.extend(if *b { b"true".as_slice() } else { b"false" });
-            Ok(())
-        }
-        Value::Null => {
-            out.extend(b"null");
-            Ok(())
-        }
-        Value::Array(array) => {
-            let list = array
-                .iter()
-                .enumerate()
-                .all(|(i, (k, _))| matches!(k, wprs_php::Key::Int(n) if *n == i as i64));
-            out.push(if list { b'[' } else { b'{' });
-            for (i, (key, item)) in array.iter().enumerate() {
-                if i > 0 {
-                    out.push(b',');
-                }
-                if !list {
-                    match key {
-                        wprs_php::Key::String(k) => string(k, out)?,
-                        wprs_php::Key::Int(n) => string(n.to_string().as_bytes(), out)?,
-                    }
-                    out.push(b':');
-                }
-                module_data_json(item, out)?;
-            }
-            out.push(if list { b']' } else { b'}' });
-            Ok(())
-        }
-        _ => unsupported("non-scalar script module data"),
-    }
 }
 
 /// _print_emoji_detection_script.

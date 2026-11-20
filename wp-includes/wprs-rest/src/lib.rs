@@ -15,6 +15,7 @@ pub use comment_deletes::{
     delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
     untrash_comment,
 };
+mod comment_writes;
 mod comments;
 mod cron;
 pub use cron::wp_cron;
@@ -25,7 +26,7 @@ mod global_styles;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
-pub use post_save::{wp_insert_draft_page, wp_update_post_fields};
+pub use post_save::{gmt_from_date, wp_insert_draft_page, wp_update_post_fields};
 pub mod json;
 mod media;
 mod media_edit;
@@ -59,6 +60,7 @@ mod terms;
 mod themes;
 mod type_objects;
 pub mod url;
+mod url_details;
 mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
@@ -169,6 +171,17 @@ pub trait RestContext:
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
     }
+    /// The comment write of WP_REST_Comments_Controller::create_item:
+    /// wp_allow_comment( $comment, true ), then
+    /// wp_insert_comment( wp_filter_comment( wp_slash( $comment ) ) ).
+    fn insert_rest_comment(&mut self, _comment: &NewRestComment) -> Result<CommentInsert, String> {
+        Err("REST comment creation".into())
+    }
+    /// wp_update_comment( wp_slash( $prepared_args ), true ) for the
+    /// controller's update_item: Ok(false) when no comment was found.
+    fn update_rest_comment(&mut self, _update: &RestCommentUpdate) -> Result<bool, String> {
+        Err("REST comment updates".into())
+    }
     /// wp_set_comment_status()'s 'approve' case adds
     /// wp_new_comment_notify_postauthor to the wp_set_comment_status action
     /// for the rest of the request. Called before the write with the status
@@ -191,6 +204,48 @@ pub trait RestContext:
     fn comment_status_set(&mut self, _comment_id: i64) -> Result<(), String> {
         Ok(())
     }
+}
+
+/// update_item's prepared arguments (unslashed); `comment_author_IP` and
+/// the user agent come from the request in the binary.
+#[derive(Debug, Clone, Default)]
+pub struct RestCommentUpdate {
+    pub id: i64,
+    pub content: Option<Vec<u8>>,
+    pub author: Option<Vec<u8>>,
+    pub email: Option<Vec<u8>>,
+    pub url: Option<Vec<u8>>,
+    pub user_id: Option<i64>,
+    pub parent: Option<i64>,
+    /// comment_date (wp_update_comment recomputes the GMT date from it).
+    pub date: Option<Vec<u8>>,
+}
+
+/// A REST comment ready for wp_allow_comment (unslashed values).
+#[derive(Debug, Clone, Default)]
+pub struct NewRestComment {
+    pub post_id: i64,
+    pub parent: i64,
+    pub user_id: i64,
+    pub author: Vec<u8>,
+    pub email: Vec<u8>,
+    pub url: Vec<u8>,
+    pub content: Vec<u8>,
+    pub agent: Vec<u8>,
+    /// comment_date when the request set one (else the current local time).
+    pub date: Option<Vec<u8>>,
+    pub date_gmt: Vec<u8>,
+}
+
+/// The outcome of insert_rest_comment.
+#[derive(Debug, Clone)]
+pub enum CommentInsert {
+    Inserted(i64),
+    /// wp_allow_comment's WP_Error: code and (filtered) message.
+    Refused {
+        code: &'static str,
+        message: Vec<u8>,
+    },
 }
 
 pub(crate) fn text(bytes: &[u8]) -> Value {
@@ -338,6 +393,7 @@ fn logged_in_ported(route: &str) -> bool {
         || matches!(
             route,
             "/wp/v2/users/me"
+                | url_details::ROUTE
                 | "/wp-site-health/v1/tests/background-updates"
                 | "/wp-site-health/v1/tests/loopback-requests"
                 | "/wp-site-health/v1/tests/https-status"
@@ -539,6 +595,7 @@ fn permission<C: RestContext>(
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
         // WP_oEmbed_Controller: permission_callback __return_true.
         (oembed::EMBED, "GET") => Ok(Ok(())),
+        (url_details::ROUTE, "GET") => url_details::permission(ctx),
         (route, "GET") if site_health::test_name(route).is_some() => {
             site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
         }
@@ -668,7 +725,7 @@ fn permission<C: RestContext>(
         ("/wp/v2/wp_pattern_category", "GET") => {
             terms::get_items_permission(ctx, &terms::WP_PATTERN_CATEGORY, q)
         }
-        (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched),
+        (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched, q),
         (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "GET") => {
             terms::get_item_permission(ctx, &terms::WP_PATTERN_CATEGORY, matched, q)
         }
@@ -765,14 +822,22 @@ fn permission<C: RestContext>(
             term_writes::write_permission(ctx, &terms::POST_TAG, matched, method == "DELETE")
         }
         ("/wp/v2/comments", "POST")
+            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
+                && ctx.request_method() == "POST" =>
+        {
+            comment_writes::create_permission(ctx, args)
+        }
+        ("/wp/v2/comments", "POST")
             if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 =>
         {
             comments::create_permission_for_get(ctx, q)
         }
-        ("/wp/v2/comments", "POST")
-        | (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            Ok(Err(forbidden()))
+        (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
+            comments::write_permission(ctx, matched, q, method == "DELETE")
         }
+        ("/wp/v2/comments", "POST") => comment_writes::anonymous_create_permission(ctx),
+        // WP_REST_Server's batch route registers no permission_callback.
+        ("/batch/v1", "POST") => Ok(Ok(())),
         _ => unsupported(format!("REST route {method} {route}")),
     }
 }
@@ -1158,6 +1223,7 @@ fn dispatch<C: RestContext + 'static>(
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
         && !logged_in_ported(routes::ROUTES[matched.index].0)
+        && routes::ROUTES[matched.index].0 != r"/wp/v2/comments/(?P<id>[\d]+)"
     {
         return unsupported(format!(
             "logged-in REST requests to {}",
@@ -1193,6 +1259,24 @@ fn dispatch<C: RestContext + 'static>(
             "force",
         ] {
             validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+        // The comment write arguments are validated by their handlers, not
+        // as the collection's GET filters of the same names.
+        if routes::ROUTES[matched.index]
+            .0
+            .starts_with("/wp/v2/comments")
+        {
+            for name in [
+                "author_email",
+                "author_name",
+                "author_url",
+                "author_ip",
+                "author_user_agent",
+                "post",
+                "type",
+            ] {
+                validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+            }
         }
     }
     let query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)? {
@@ -1238,6 +1322,13 @@ fn dispatch<C: RestContext + 'static>(
             response.matched_route = Some(matched.index);
             return Ok(response);
         }
+    }
+    if method == "GET"
+        && route_pattern == url_details::ROUTE
+        && let Some(mut response) = url_details::validate_params(ctx, get)?
+    {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
     }
     if method == "GET"
         && route_pattern == oembed::EMBED
@@ -1485,6 +1576,13 @@ fn dispatch<C: RestContext + 'static>(
                     (r"/wp/v2/tags/(?P<id>[\d]+)", "DELETE") => {
                         term_writes::delete(ctx, &terms::POST_TAG, &matched, get)
                     }
+                    (r"/wp/v2/comments/(?P<id>[\d]+)", "DELETE") => {
+                        comments::delete_item(ctx, &matched, get)
+                    }
+                    ("/wp/v2/comments", "POST") => comment_writes::create(ctx, get),
+                    (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
+                        comment_writes::update(ctx, &matched, get)
+                    }
                     (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
                         term_writes::update(ctx, &terms::CATEGORY, &matched, get)
                     }
@@ -1506,6 +1604,7 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),
+                    url_details::ROUTE => url_details::parse_url_details(ctx, get),
                     route if site_health::test_name(route).is_some() => {
                         site_health::test(ctx, site_health::test_name(route).unwrap_or_default())
                     }
@@ -1796,11 +1895,18 @@ fn send_allow_header<C: RestContext + 'static>(
         let route_pattern = routes::ROUTES[matched.index].0;
         let term_route = route_pattern.starts_with("/wp/v2/categories")
             || route_pattern.starts_with("/wp/v2/tags");
+        // A comment create sets 'edit' only for moderators.
+        let comment_view = route_pattern == "/wp/v2/comments"
+            && method == "POST"
+            && !can(ctx, b"moderate_comments", &[])?;
         if !matches!(method, "GET" | "OPTIONS")
             && result.status < 300
             && !(term_route && method == "DELETE")
         {
-            allow_get.insert(Key::from_bytes(b"context".to_vec()), text(b"edit"));
+            allow_get.insert(
+                Key::from_bytes(b"context".to_vec()),
+                text(if comment_view { b"view" } else { b"edit" }),
+            );
         }
         let q = match params::validate(ctx, route_pattern, &allow_get)? {
             Ok(q) => q,
@@ -1815,7 +1921,14 @@ fn send_allow_header<C: RestContext + 'static>(
         } else {
             request_arguments(ctx, route, method, get)?.0
         };
-        let allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
+        let mut allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
+        // A comment POST request carries no GET defaults: without
+        // edit_posts, get_items_permissions_check finds `status` and `type`
+        // unset (not 'approve' / 'comment') and forbids GET.
+        if route_pattern == "/wp/v2/comments" && method == "POST" && !can(ctx, b"edit_posts", &[])?
+        {
+            allowed.retain(|m| *m != "GET");
+        }
         if !allowed.is_empty() {
             result.header("Allow", allowed.join(", "), true);
         }

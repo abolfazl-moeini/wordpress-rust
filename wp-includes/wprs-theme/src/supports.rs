@@ -463,6 +463,43 @@ pub fn render_typography<C: ThemeContext>(
     block: &Value,
     content: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
+    // Fit text (outside wp-admin) supersedes the other typography features:
+    // its script module and the Interactivity API directives it reads.
+    if style_engine::array_get(block, &["attrs", "fitText"]).is_some_and(Value::to_bool)
+        && !wprs_feeds::FeedContext::is_admin(ctx)
+    {
+        crate::script_modules::enqueue(ctx, "@wordpress/block-editor/utils/fit-text-frontend");
+        if content.is_empty() || content == b"0" {
+            return Ok(content.to_vec());
+        }
+        use wprs_html::tag_processor::{Attribute, AttributeValue, TagProcessor};
+        let mut p = TagProcessor::new(content);
+        if !p.next_tag(None) {
+            return Ok(content.to_vec());
+        }
+        let has_namespace = match p.get_attribute(b"data-wp-interactive") {
+            Some(Attribute::True) => true,
+            Some(Attribute::Value(v)) => !v.is_empty() && v != b"0",
+            None => false,
+        };
+        if !has_namespace {
+            p.set_attribute(b"data-wp-interactive", AttributeValue::Bool(true));
+        }
+        let text = |s: &str| AttributeValue::Text(s.as_bytes().to_vec());
+        p.set_attribute(
+            b"data-wp-context---core-fit-text",
+            text("core/fit-text::{\"fontSize\":\"\"}"),
+        );
+        p.set_attribute(
+            b"data-wp-init---core-fit-text",
+            text("core/fit-text::callbacks.init"),
+        );
+        p.set_attribute(
+            b"data-wp-style--font-size",
+            text("core/fit-text::context.fontSize"),
+        );
+        return Ok(p.get_updated_html());
+    }
     let Some(custom) =
         style_engine::array_get(block, &["attrs", "style", "typography", "fontSize"])
             .filter(|value| !matches!(value, Value::Null))

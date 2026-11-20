@@ -34,6 +34,30 @@ def align_post_lock(responses):
     body = POST_LOCK.sub(f'"activePostLock":"{ref[0][0]}:{ref[0][1]}"', responses['wprs']['body'])
     return dict(responses, wprs=dict(responses['wprs'], body=body))
 
+LIGHTBOX_ID = re.compile(r'(?:data-wp-key="|imageId(?:"|&quot;):(?:"|&quot;))([0-9a-f]{13})(?![0-9a-f])')
+
+
+def mask_lightbox_ids(responses):
+    """Image lightbox ids (NORMALISE.md): block_core_image_render_lightbox
+    names each image with uniqid(), a microsecond wall-clock value. In a
+    body that renders a lightbox, each such id (found in data-wp-key or the
+    imageId context) is renamed by order of first appearance on both sides,
+    everywhere it occurs (the context, the key and the state metadata)."""
+    out = dict(responses)
+    for side in ('reference', 'wprs'):
+        body = responses[side].get('body') or ''
+        if 'wp-lightbox-container' not in body:
+            continue
+        ids = []
+        for found in LIGHTBOX_ID.findall(body):
+            if found not in ids:
+                ids.append(found)
+        for index, found in enumerate(ids):
+            body = body.replace(found, f'<uniqid-{index}>')
+        out[side] = dict(responses[side], body=body)
+    return out
+
+
 PREFIX = 'editor:'
 
 
@@ -85,12 +109,35 @@ def requests(data):
     get('administrator:post-revision-mismatch', 'administrator', f'/?rest_route=/wp/v2/posts/{draft}/revisions/{revision}')
     get('administrator:post-revision-missing', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/revisions/999999')
     get('administrator:page-as-post-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/{page}/revisions')
+    # page and per_page (the editor's revisions screen pages them).
+    for name, query in [('per-page-1', '&per_page=1'), ('per-page-1-page-2', '&per_page=1&page=2'),
+                        ('page-1', '&page=1'), ('page-2', '&page=2'), ('per-page-1-page-99', '&per_page=1&page=99'),
+                        ('per-page-0', '&per_page=0'), ('page-0', '&page=0'),
+                        ('per-page-1-fields', '&per_page=1&page=1&context=edit&_fields=id,parent')]:
+        get(f'administrator:post-revisions-{name}', 'administrator',
+            f'/?rest_route=/wp/v2/posts/{published}/revisions{query}')
+    get('administrator:page-revisions-per-page-1-page-2', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/revisions&per_page=1&page=2')
     get('administrator:missing-revisions', 'administrator', f'/?rest_route=/wp/v2/posts/999999/autosaves')
     get('administrator:post-autosave', 'administrator', f'/?rest_route=/wp/v2/posts/{published}/autosaves/{revision}&context=edit')
     get('administrator:third-autosave-none', 'administrator', f'/?rest_route=/wp/v2/posts/{ids["third"]}/autosaves/1')
     get('editor:post-autosave', 'editor', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
     get('author:post-autosave', 'author', f'/?rest_route=/wp/v2/posts/{published}/autosaves/1')
     get('subscriber:post-revision', 'subscriber', f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}')
+    # Revision collection parameters.
+    revs = f'/?rest_route=/wp/v2/posts/{published}/revisions'
+    for name, query in [
+        ('per-page', '&per_page=1&_fields=id'), ('page-past', '&per_page=1&page=3'),
+        ('offset-zero', '&offset=0&_fields=id'), ('offset-past', '&offset=5'),
+        ('orderby-id-asc', '&orderby=id&order=asc&_fields=id'), ('orderby-slug', '&orderby=slug&_fields=id'),
+        ('orderby-title', '&orderby=title&_fields=id'), ('relevance-no-search', '&orderby=relevance'),
+        ('search', '&search=Harness&_fields=id'), ('search-miss', '&search=zzzz&per_page=2&page=2'),
+        ('include', f'&include={revision}&_fields=id'), ('exclude', f'&exclude={revision}&_fields=id'),
+        ('orderby-include', f'&orderby=include&include={revision},999&_fields=id'),
+        ('orderby-include-missing', '&orderby=include'), ('per-page-invalid', '&per_page=0'),
+    ]:
+        get(f'administrator:post-revisions-{name}', 'administrator', revs + query)
+    get('administrator:page-revisions-page-two', 'administrator', f'/?rest_route=/wp/v2/pages/{page}/revisions&page=2')
     # Global styles and the active theme (edit-form-blocks.php preloads).
     styles = data['global_styles']
     theme = '/?rest_route=/wp/v2/global-styles/themes/twentytwentyfive'
@@ -140,6 +187,8 @@ def requests(data):
         for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
             name = route.split('/')[0]
             out.append((f'{role}:options-{name}', role, 'OPTIONS', f'/?rest_route=/wp/v2/{route}', None))
+    for role in ['administrator', 'subscriber', 'anonymous']:
+        out.append((f'{role}:options-batch', role, 'OPTIONS', '/?rest_route=/batch/v1', None))
     out.append(('administrator:options-no-route', 'administrator', 'OPTIONS', '/?rest_route=/wp/v2/nothing-here', None))
     # The block editor screens (post-new.php, post.php?action=edit).
     for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber']:
@@ -153,6 +202,20 @@ def requests(data):
     get('administrator:screen-edit-missing', 'administrator', '/wp-admin/post.php?post=999999&action=edit')
     get('administrator:screen-edit-no-id', 'administrator', '/wp-admin/post.php?action=edit')
     get('anonymous:screen-post-new', 'anonymous', '/wp-admin/post-new.php')
+    # core/page-list escapes page titles with wp_kses_post() (markup and
+    # ampersands), rendered in a page's content.rendered.
+    out.append(('administrator:page-list-title-kses', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/pages&slug=page-list-host&_fields=content', None, None, None,
+                [['post', 'create', '--post_type=page', '--post_status=publish',
+                  '--post_title=Fish &amp; <em>chips</em> <script>x</script> & more'],
+                 ['post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Page list host',
+                  '--post_name=page-list-host', '--post_content=<!-- wp:page-list /-->']]))
+    # Excerpts render the allowed blocks inside wrapper blocks (group,
+    # columns, column), recursively (_excerpt_render_inner_blocks).
+    out.append(('administrator:excerpt-wrapper-blocks', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/posts&slug=excerpt-wrappers&_fields=excerpt', None, None, None,
+                [['post', 'create', '--post_status=publish', '--post_title=Excerpt wrappers',
+                  '--post_name=excerpt-wrappers', '--post_content=<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>Grouped intro.</p><!-- /wp:paragraph --><!-- wp:image --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image --><!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><!-- wp:heading --><h2 class="wp-block-heading">Nested heading</h2><!-- /wp:heading --></div><!-- /wp:column --></div><!-- /wp:columns --><!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Hidden.</p><!-- /wp:paragraph --></div><!-- /wp:group --><!-- wp:paragraph --><p>After the group.</p><!-- /wp:paragraph -->']]))
     # The block editor persists its preferences in the registered user meta
     # (PUT /wp/v2/users/me, WP_REST_Meta_Fields).
     preferences = {'meta': {'persisted_preferences': {
@@ -201,8 +264,72 @@ def requests(data):
                 f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
     out.append(('contributor:autosave-denied', 'contributor', 'POST',
                 f'/?rest_route=/wp/v2/posts/{ids["second"]}/autosaves', dict(autosave, id=ids['second'])))
+    # Autosaves with the revisioned footnotes meta (the editor sends it): a
+    # new autosave carries it, a repeat with equal meta is unchanged, a
+    # meta-only change overwrites the autosave; a draft ignores it.
+    notes = '[{"content":"Note","id":"n1"}]'
+    out.append(('administrator:flow-autosave-meta', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Meta flow', 'content': 'Body', 'status': 'publish'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': notes})),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': notes})),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': ''})),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', {'id': '{id}', 'title': 'Meta flow', 'meta': {'footnotes': notes}}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}/autosaves&context=edit', None),
+    ]))
+    out.append(('administrator:flow-autosave-draft-meta', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}/autosaves', dict(autosave, id='{id}', meta={'footnotes': notes})),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+    ]))
     out.append(('administrator:autosave-missing', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/posts/999999/autosaves', dict(autosave, id=999999)))
+    # core/accordion and core/accordion-item: render callbacks and the
+    # Interactivity API directives processed at the root block (REST
+    # content.rendered).
+    def accordion_item(title, body, open_attr=''):
+        return ('<!-- wp:accordion-item' + open_attr + ' -->\n<div class="wp-block-accordion-item">'
+                '<!-- wp:accordion-heading -->\n<h3 class="wp-block-accordion-heading has-icon has-icon-right">'
+                '<button type="button" class="wp-block-accordion-heading__toggle"><span class="wp-block-accordion-heading__toggle-title">'
+                + title + '</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3>\n'
+                '<!-- /wp:accordion-heading -->\n\n<!-- wp:accordion-panel -->\n<div role="region" class="wp-block-accordion-panel">'
+                + body + '</div>\n<!-- /wp:accordion-panel --></div>\n<!-- /wp:accordion-item -->')
+    image = '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/a.png" alt=""/></figure>\n<!-- /wp:image -->'
+    paragraph = '<!-- wp:paragraph -->\n<p>Panel</p>\n<!-- /wp:paragraph -->'
+    accordion = ('<!-- wp:accordion {"autoclose":true} -->\n<div role="group" class="wp-block-accordion">'
+                 + accordion_item('First', paragraph, ' {"openByDefault":true}')
+                 + accordion_item('Second', image) + '</div>\n<!-- /wp:accordion -->\n\n'
+                 '<!-- wp:accordion -->\n<div role="group" class="wp-block-accordion">'
+                 + accordion_item('Third', paragraph) + '</div>\n<!-- /wp:accordion -->')
+    out.append(('administrator:flow-accordion', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Accordion', 'content': accordion, 'status': 'draft'}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'status': 'publish'}),
+        # The page: view modules in enqueue order and the interactivity data.
+        ('GET', '/?p={id}', None),
+    ]))
+    # Fit text: the script module in the head and its directives, alone and
+    # inside an interactive root (core/accordion) that processes them.
+    fit = ('<!-- wp:paragraph {"fitText":true} -->\n<p class="has-fit-text">Fit me</p>\n<!-- /wp:paragraph -->\n\n'
+           '<!-- wp:heading {"fitText":true,"style":{"typography":{"fontSize":"3rem"}}} -->\n'
+           '<h2 class="wp-block-heading has-fit-text" style="font-size:3rem">Heading</h2>\n<!-- /wp:heading -->\n\n'
+           '<!-- wp:accordion -->\n<div role="group" class="wp-block-accordion">'
+           + accordion_item('Fit', '<!-- wp:paragraph {"fitText":true} -->\n<p class="has-fit-text">Inside</p>\n<!-- /wp:paragraph -->')
+           + '</div>\n<!-- /wp:accordion -->')
+    out.append(('administrator:flow-fit-text', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Fit', 'content': fit, 'status': 'publish'}),
+        ('GET', '/?p={id}', None),
+    ]))
+    # Image lightbox (enabled, unlinked): the lightbox markup, its config and
+    # state data and the footer overlay; a linked image and a disabled one
+    # after it keep their plain markup.
+    lightbox = ('<!-- wp:image {"lightbox":{"enabled":true},"className":"is-style-rounded"} -->\n'
+                '<figure class="wp-block-image is-style-rounded" style="margin-top:1em"><img src="https://example.com/a.png" alt="An &quot;alt&quot;" class="extra" style="border-radius:4px"/>'
+                '<figcaption class="wp-element-caption">Caption</figcaption></figure>\n<!-- /wp:image -->\n\n'
+                '<!-- wp:image {"lightbox":{"enabled":true}} -->\n<figure class="wp-block-image"><img src="https://example.com/b.png"/></figure>\n<!-- /wp:image -->\n\n'
+                '<!-- wp:image {"lightbox":{"enabled":false}} -->\n<figure class="wp-block-image"><img src="https://example.com/c.png" alt=""/></figure>\n<!-- /wp:image -->')
+    out.append(('administrator:flow-image-lightbox', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}', {'id': '{id}', 'title': 'Lightbox', 'content': lightbox, 'status': 'publish'}),
+        ('GET', '/?p={id}', None),
+    ]))
     # Users without unfiltered_html: the kses save filters on title,
     # content and excerpt (post policy, style filtering, value rules).
     unsafe = ('<!-- wp:paragraph {"style":{"color":{"text":"#f00"}}} -->\n'
@@ -357,7 +484,7 @@ def flow(fetch, origins, data, user, steps):
         with ThreadPoolExecutor(2) as pool:
             futures = {side: pool.submit(fetch_as, fetch, origins[side], path, actor, method, body) for side in origins}
             responses = {side: future.result() for side, future in futures.items()}
-        diffs += [dict(d, step=f'{method} {path}') for d in differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))]
+        diffs += [dict(d, step=f'{method} {path}') for d in differences(*(normalized(mask_lightbox_ids(align_post_lock(responses))[side]) for side in ('reference', 'wprs')))]
     return diffs, responses
 
 

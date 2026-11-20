@@ -4,7 +4,7 @@
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
-use wprs_php::{Key, PhpArray, Value};
+use wprs_php::{Key, Value};
 
 fn unsupported<T>(what: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(what.into()))
@@ -110,13 +110,16 @@ pub fn tabs<C: ThemeContext>(
     p.set_attribute(b"data-wp-init", text(b"callbacks.onTabsInit"));
     p.set_attribute(b"data-wp-on--keydown", text(b"actions.handleTabKeyDown"));
     let output = p.get_updated_html();
-    let mut ids = PhpArray::new();
-    for (i, id) in list.into_iter().enumerate() {
-        ids.insert(Key::Int(i as i64), Value::String(id));
-    }
-    let mut state = PhpArray::new();
-    state.insert(Key::from_bytes(tabs_id), Value::Array(ids));
-    crate::interactivity_state(ctx, b"core/tabs", state);
+    let tabs_id = String::from_utf8(tabs_id)
+        .map_err(|_| ThemeError::Unsupported("invalid UTF-8 in tabs ID".into()))?;
+    let ids = list
+        .into_iter()
+        .map(|id| {
+            String::from_utf8(id)
+                .map_err(|_| ThemeError::Unsupported("invalid UTF-8 in tab ID".into()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    crate::interactivity::state_merge(ctx, "core/tabs", serde_json::json!({tabs_id: ids}))?;
     // WP_Block::render enqueues the view module for non-empty output.
     if !output.iter().all(|c| b" \t\n\r\0\x0b".contains(c)) {
         crate::script_modules::enqueue(ctx, "@wordpress/block-library/tabs/view");

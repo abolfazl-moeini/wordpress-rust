@@ -8,7 +8,7 @@ use wprs_php::{Key, Value};
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
-fn context<C: ThemeContext>(ctx: &mut C, name: &str) -> Option<Value> {
+pub(crate) fn context<C: ThemeContext>(ctx: &mut C, name: &str) -> Option<Value> {
     ctx.render_state()
         .context
         .get(&Key::from_bytes(name.as_bytes().to_vec()))
@@ -103,15 +103,37 @@ pub fn home<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
     ]
     .concat())
 }
+/// block_core_navigation_get_submenu_visibility and its submenu/page-list
+/// twins: the legacy openSubmenusOnClick wins when set (true is "click",
+/// false "hover"); otherwise submenuVisibility, else "hover". Values that
+/// are not strings match none of "hover", "click" and "always".
+pub(crate) fn submenu_visibility(
+    open_submenus_on_click: Option<&Value>,
+    submenu_visibility: Option<&Value>,
+) -> Vec<u8> {
+    match open_submenus_on_click {
+        Some(Value::Null) | None => {}
+        Some(legacy) => {
+            return if legacy.to_bool() {
+                b"click".to_vec()
+            } else {
+                b"hover".to_vec()
+            };
+        }
+    }
+    match submenu_visibility {
+        None | Some(Value::Null) => b"hover".to_vec(),
+        Some(Value::String(value)) => value.clone(),
+        Some(_) => Vec::new(),
+    }
+}
+
 pub fn submenu<C: ThemeContext>(
     ctx: &mut C,
     block: &Block,
     _inner: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    if attribute(block, &["id"]).is_some_and(Value::to_bool) {
-        return unsupported("navigation submenu entity visibility");
-    }
     if !should_render(ctx, block)? {
         return Ok(Vec::new());
     }
@@ -129,9 +151,14 @@ pub fn submenu<C: ThemeContext>(
         return Ok(Vec::new());
     };
     plain(&label)?;
-    let visibility = crate::navigation::context_visibility(ctx);
-    let open_on_click = visibility == "click";
+    let visibility = submenu_visibility(
+        context(ctx, "openSubmenusOnClick").as_ref(),
+        context(ctx, "submenuVisibility").as_ref(),
+    );
+    let open_on_click = visibility == b"click";
+    let open_always = visibility == b"always";
     let show = context(ctx, "showSubmenuIcon").is_some_and(|v| v.to_bool());
+    let open_on_hover_and_click = visibility == b"hover" && show;
     // The callback re-renders its inner blocks and discards inter-block text,
     // just like the parent navigation callback.
     let mut inner = Vec::new();
@@ -150,46 +177,61 @@ pub fn submenu<C: ThemeContext>(
     if open_on_click {
         classes.extend(b" open-on-click");
     }
-    if visibility == "hover" && show {
+    if open_on_hover_and_click {
         classes.extend(b" open-on-hover-click");
     }
-    if visibility == "always" {
+    if open_always {
         classes.extend(b" open-always");
     }
+    // $is_active: the submenu's entity is the queried object.
+    let active = is_active(ctx, block)?;
+    if active {
+        classes.extend(b" current-menu-item");
+    }
     let attrs = wrapper(ctx, block, &classes)?;
-    let aria = escaped(ctx, &[label.as_slice(), b" submenu"].concat())?;
-    let description = match string(block, "description").filter(|s| !s.is_empty() && s != b"0") {
-        Some(d) => [
-            b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
-            plain(&d)?,
-            b"</span>",
-        ]
-        .concat(),
-        None => Vec::new(),
-    };
+    let aria = [label.as_slice(), b" submenu"].concat();
+    let description = string(block, "description").filter(|s| !s.is_empty() && s != b"0");
     let mut html = [b"<li ".as_slice(), &attrs, b">"].concat();
     if open_on_click {
+        // The label is a toggle button; the icon follows it.
         html.extend(
             [
                 b"<button aria-label=\"".as_slice(),
-                &aria,
+                &escaped(ctx, &aria)?,
                 b"\" class=\"wp-block-navigation-item__content wp-block-navigation-submenu__toggle\" aria-expanded=\"false\"><span class=\"wp-block-navigation-item__label\">",
                 &label,
                 b"</span>",
-                &description,
-                b"</button>",
             ]
             .concat(),
         );
+        if let Some(description) = &description {
+            html.extend(
+                [
+                    b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
+                    plain(description)?,
+                    b"</span>",
+                ]
+                .concat(),
+            );
+        }
+        html.extend(b"</button>");
         if has_children {
-            html.extend(b"<span class=\"wp-block-navigation__submenu-icon\">");
-            html.extend(crate::navigation::SUBMENU_ICON);
-            html.extend(b"</span>");
+            html.extend(
+                [
+                    b"<span class=\"wp-block-navigation__submenu-icon\">".as_slice(),
+                    crate::navigation::SUBMENU_ICON,
+                    b"</span>",
+                ]
+                .concat(),
+            );
         }
     } else {
         html.extend(b"<a class=\"wp-block-navigation-item__content\"");
         if let Some(url) = string(block, "url").filter(|s| !s.is_empty() && s != b"0") {
             html.extend([b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat());
+        }
+        if active {
+            html.extend(b" aria-current=\"page\"");
         }
         if boolean(block, "opensInNewTab", false) {
             html.extend(b" target=\"_blank\"  ");
@@ -210,10 +252,21 @@ pub fn submenu<C: ThemeContext>(
             ]
             .concat(),
         );
-        html.extend(&description);
+        if let Some(description) =
+            string(block, "description").filter(|s| !s.is_empty() && s != b"0")
+        {
+            html.extend(
+                [
+                    b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
+                    plain(&description)?,
+                    b"</span>",
+                ]
+                .concat(),
+            );
+        }
         html.extend(b"</a>");
-        if show && has_children {
-            html.extend([b"<button aria-label=\"".as_slice(), &aria, b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">", crate::navigation::SUBMENU_ICON, b"</button>"].concat());
+        if has_children && show {
+            html.extend([b"<button aria-label=\"".as_slice(), &escaped(ctx, &aria)?, b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">", crate::navigation::SUBMENU_ICON, b"</button>"].concat());
         }
     }
     if has_children {

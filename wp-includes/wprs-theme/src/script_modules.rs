@@ -1,100 +1,13 @@
 //! class-wp-script-modules.php for the front end of block themes: the
 //! modules registered by script-modules.php::wp_default_script_modules()
-//! from the pinned wp-includes/assets/script-modules-packages.php, the
-//! request's queue, and print_import_map, print_head_enqueued_script_modules,
-//! print_script_module_preloads (wp_head) and print_enqueued_script_modules
-//! (wp_footer). Modules registered any other way are not ported.
+//! from the pinned asset manifest, the request's queue and printing in
+//! wp_head and wp_footer.
 use crate::{ThemeContext, ThemeError};
-use std::sync::OnceLock;
 use wprs_html::tag_processor::{AttributeValue, TagProcessor};
-
-const PACKAGES: &str =
-    include_str!("../../../reference/wordpress/wp-includes/assets/script-modules-packages.php");
+use wprs_scripts::modules::{Module, get, registry};
 
 fn unsupported<T>(what: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(what.into()))
-}
-
-#[derive(Debug)]
-pub struct Module {
-    pub id: String,
-    /// Path under wp-includes/js/dist/script-modules/, minified.
-    pub file: String,
-    pub version: String,
-    /// ( id, static import ).
-    pub deps: Vec<(String, bool)>,
-    pub fetchpriority: &'static str,
-    pub in_footer: bool,
-    /// WP_Interactivity_API::add_client_navigation_support_to_script_module.
-    pub client_navigation: bool,
-}
-
-/// The PHP array file as wp_default_script_modules() reads it.
-fn parse() -> Vec<Module> {
-    let quoted = |line: &str| -> Option<String> {
-        let start = line.find('\'')? + 1;
-        let end = start + line[start..].find('\'')?;
-        Some(line[start..end].to_string())
-    };
-    let mut modules: Vec<Module> = Vec::new();
-    let mut pending_id: Option<String> = None;
-    for line in PACKAGES.lines() {
-        let depth = line.len() - line.trim_start_matches('\t').len();
-        let text = line.trim();
-        if depth == 1 && text.ends_with("=> array(") {
-            let Some(file) = quoted(text) else { continue };
-            // '@wordpress/' . preg_replace( '~(?:/index)?(?:\.min)?\.js$~D', '', $file ).
-            let stem = file.strip_suffix(".js").unwrap_or(&file);
-            let stem = stem.strip_suffix(".min").unwrap_or(stem);
-            let stem = stem.strip_suffix("/index").unwrap_or(stem);
-            let id = format!("@wordpress/{stem}");
-            let low = id.starts_with("@wordpress/interactivity")
-                || id.starts_with("@wordpress/block-library")
-                || id == "@wordpress/a11y";
-            // vips/ and the video-conversion worker are always minified;
-            // every other file takes the .min suffix (SCRIPT_DEBUG off).
-            let file = if file.ends_with(".min.js") {
-                file.clone()
-            } else {
-                file.replace(".js", ".min.js")
-            };
-            modules.push(Module {
-                client_navigation: id.starts_with("@wordpress/block-library"),
-                id,
-                file,
-                version: String::new(),
-                deps: Vec::new(),
-                fetchpriority: if low { "low" } else { "auto" },
-                in_footer: low,
-            });
-            continue;
-        }
-        let Some(module) = modules.last_mut() else {
-            continue;
-        };
-        if depth == 2
-            && let Some(rest) = text.strip_prefix("'version' =>")
-        {
-            module.version = quoted(rest).unwrap_or_default();
-        } else if let Some(rest) = text.strip_prefix("'id' =>") {
-            pending_id = quoted(rest);
-        } else if let Some(rest) = text.strip_prefix("'import' =>")
-            && let Some(id) = pending_id.take()
-        {
-            let kind = quoted(rest).unwrap_or_default();
-            module.deps.push((id, kind == "static"));
-        }
-    }
-    modules
-}
-
-pub fn registered() -> &'static [Module] {
-    static MODULES: OnceLock<Vec<Module>> = OnceLock::new();
-    MODULES.get_or_init(parse)
-}
-
-fn get(id: &str) -> Option<&'static Module> {
-    registered().iter().find(|m| m.id == id)
 }
 
 /// wp_enqueue_script_module( $id ) for a registered module.
@@ -111,8 +24,8 @@ fn dependencies(ids: &[String], static_only: bool) -> Vec<String> {
     let mut queue: std::collections::VecDeque<String> = ids.iter().cloned().collect();
     while let Some(id) = queue.pop_front() {
         let Some(module) = get(&id) else { continue };
-        for (dep, is_static) in &module.deps {
-            if (*is_static || !static_only) && !all.contains(dep) && get(dep).is_some() {
+        for (dep, kind) in &module.dependencies {
+            if (kind == "static" || !static_only) && !all.contains(dep) && get(dep).is_some() {
                 all.push(dep.clone());
                 queue.push_back(dep.clone());
             }
@@ -135,9 +48,9 @@ fn sorted(ids: &[String], static_only: bool) -> Vec<String> {
         }
         let Some(module) = get(id) else { return false };
         let deps: Vec<&String> = module
-            .deps
+            .dependencies
             .iter()
-            .filter(|(_, s)| *s || !static_only)
+            .filter(|(_, kind)| kind == "static" || !static_only)
             .map(|(d, _)| d)
             .collect();
         if deps.iter().any(|d| get(d).is_none()) {
@@ -168,8 +81,8 @@ fn recursive_dependents(id: &str) -> Vec<String> {
             continue;
         }
         processed.push(current.clone());
-        for module in registered() {
-            if module.deps.iter().any(|(d, _)| *d == current) && !out.contains(&module.id) {
+        for module in registry() {
+            if module.dependencies.iter().any(|(d, _)| *d == current) && !out.contains(&module.id) {
                 out.push(module.id.clone());
                 queue.push_back(module.id.clone());
             }
@@ -178,14 +91,14 @@ fn recursive_dependents(id: &str) -> Vec<String> {
     out
 }
 
-/// get_highest_fetchpriority() over auto < low < high.
+/// get_highest_fetchpriority() over low < auto < high.
 fn highest(ids: &[String]) -> &'static str {
     let rank = |p: &str| match p {
-        "auto" => 0,
-        "low" => 1,
+        "low" => 0,
+        "auto" => 1,
         _ => 2,
     };
-    let mut best = "auto";
+    let mut best = "low";
     for id in ids {
         if let Some(m) = get(id)
             && rank(m.fetchpriority) > rank(best)
@@ -197,11 +110,12 @@ fn highest(ids: &[String]) -> &'static str {
 }
 
 fn src<C: ThemeContext>(ctx: &mut C, module: &Module) -> Result<Vec<u8>, ThemeError> {
-    let path = format!(
-        "wp-includes/js/dist/script-modules/{}?ver={}",
-        module.file, module.version
-    );
-    crate::page::site_url_pub(ctx, &path)
+    let path = module.src.strip_prefix("{{site_url}}/").expect("pinned module URL");
+    let path = match &module.version {
+        Some(version) => format!("{path}?ver={version}"),
+        None => path.into(),
+    };
+    crate::page::site_url(ctx, &path)
 }
 
 fn json_string(s: &[u8], out: &mut Vec<u8>) -> Result<(), ThemeError> {
@@ -223,9 +137,16 @@ fn json_string(s: &[u8], out: &mut Vec<u8>) -> Result<(), ThemeError> {
     Ok(())
 }
 
-/// The wp_head output: import map, head modules (none of the registered
-/// modules print in the head while their dependencies are in the footer),
-/// then the static-dependency preloads.
+/// Whether the module prints in wp_head. Enqueued footer dependencies can
+/// defer a head module to wp_footer.
+fn in_head(id: &str, queue: &[String]) -> bool {
+    get(id).is_some_and(|module| !module.in_footer)
+        && !dependencies(&[id.to_string()], false)
+            .iter()
+            .any(|dep| queue.contains(dep) && get(dep).is_some_and(|module| module.in_footer))
+}
+
+/// wp_head prints the import map, head modules and static dependency preloads.
 pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let queue = ctx.theme_state().script_modules.clone();
     if queue.is_empty() {
@@ -266,8 +187,8 @@ pub fn head<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     }
     // print_head_enqueued_script_modules.
     for id in sorted(&queue, false) {
-        if get(&id).is_some_and(|m| !m.in_footer) {
-            return unsupported("script modules printed in the head");
+        if queue.contains(&id) && in_head(&id, &queue) {
+            out.extend(module_tag(ctx, &queue, &id)?);
         }
     }
     // print_script_module_preloads.
@@ -307,47 +228,55 @@ pub fn footer<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let queue = ctx.theme_state().script_modules.clone();
     let mut out = Vec::new();
     for id in sorted(&queue, false) {
-        if !queue.contains(&id) {
-            continue;
+        if queue.contains(&id) && !in_head(&id, &queue) {
+            out.extend(module_tag(ctx, &queue, &id)?);
         }
-        let module = get(&id).expect("registered");
-        let src = src(ctx, module)?;
-        let dependents: Vec<String> = recursive_dependents(&id)
-            .into_iter()
-            .filter(|d| queue.contains(d))
-            .chain(std::iter::once(id.clone()))
-            .collect();
-        let priority = highest(&dependents);
-        // wp_get_script_tag: attributes set in array order on '<script>'.
-        let mut tag = TagProcessor::new(b"<script></script>".to_vec());
-        tag.next_tag(None);
-        tag.set_attribute(b"type", AttributeValue::Text(b"module".to_vec()));
-        tag.set_attribute(b"src", AttributeValue::Text(src));
-        tag.set_attribute(
-            b"id",
-            AttributeValue::Text(format!("{id}-js-module").into_bytes()),
-        );
-        if priority != "auto" {
-            tag.set_attribute(
-                b"fetchpriority",
-                AttributeValue::Text(priority.as_bytes().to_vec()),
-            );
-        }
-        if priority != module.fetchpriority {
-            tag.set_attribute(
-                b"data-wp-fetchpriority",
-                AttributeValue::Text(module.fetchpriority.as_bytes().to_vec()),
-            );
-        }
-        if module.client_navigation {
-            tag.set_attribute(
-                b"data-wp-router-options",
-                AttributeValue::Text(b"{\"loadOnClientNavigation\":true}".to_vec()),
-            );
-        }
-        out.extend(tag.get_updated_html());
-        out.push(b'\n');
     }
+    Ok(out)
+}
+
+fn module_tag<C: ThemeContext>(
+    ctx: &mut C,
+    queue: &[String],
+    id: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let module = get(id).expect("registered");
+    let src = src(ctx, module)?;
+    let dependents: Vec<String> = recursive_dependents(id)
+        .into_iter()
+        .filter(|d| queue.contains(d))
+        .chain(std::iter::once(id.to_string()))
+        .collect();
+    let priority = highest(&dependents);
+    // wp_get_script_tag: attributes set in array order on '<script>'.
+    let mut tag = TagProcessor::new(b"<script></script>".to_vec());
+    tag.next_tag(None);
+    tag.set_attribute(b"type", AttributeValue::Text(b"module".to_vec()));
+    tag.set_attribute(b"src", AttributeValue::Text(src));
+    tag.set_attribute(
+        b"id",
+        AttributeValue::Text(format!("{id}-js-module").into_bytes()),
+    );
+    if priority != "auto" {
+        tag.set_attribute(
+            b"fetchpriority",
+            AttributeValue::Text(priority.as_bytes().to_vec()),
+        );
+    }
+    if priority != module.fetchpriority {
+        tag.set_attribute(
+            b"data-wp-fetchpriority",
+            AttributeValue::Text(module.fetchpriority.as_bytes().to_vec()),
+        );
+    }
+    if id.starts_with("@wordpress/block-library") {
+        tag.set_attribute(
+            b"data-wp-router-options",
+            AttributeValue::Text(b"{\"loadOnClientNavigation\":true}".to_vec()),
+        );
+    }
+    let mut out = tag.get_updated_html();
+    out.push(b'\n');
     Ok(out)
 }
 
@@ -356,13 +285,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_navigation_view() {
+    fn registers_navigation_view() {
         let nav = get("@wordpress/block-library/navigation/view").unwrap();
-        assert_eq!(nav.file, "block-library/navigation/view.min.js");
-        assert_eq!(nav.version, "1bf28ded04f9f188bdcb");
+        assert!(nav.src.ends_with("/block-library/navigation/view.min.js"));
+        assert_eq!(nav.version.as_deref(), Some("1bf28ded04f9f188bdcb"));
         assert_eq!(
-            nav.deps,
-            vec![("@wordpress/interactivity".to_string(), true)]
+            nav.dependencies,
+            vec![("@wordpress/interactivity".to_string(), "static".to_string())]
         );
         assert_eq!(nav.fetchpriority, "low");
         let interactivity = get("@wordpress/interactivity").unwrap();

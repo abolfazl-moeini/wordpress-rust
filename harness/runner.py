@@ -351,9 +351,13 @@ def fetch(base, path, extra_headers=None, method=None, data=None):
 
 @contextmanager
 def http_fixture_options(overrides):
-    # The only supported override is visibility on the two named disposable
-    # fixture databases. Restore exact stored bytes, preserving IDs/autoload.
-    if set(overrides) - {'blog_public'} or any(value not in ('0', '1') for value in overrides.values()):
+    # Supported overrides, on the two named disposable fixture databases:
+    # visibility and the static front page settings. Restore exact stored
+    # bytes, preserving IDs/autoload.
+    allowed = {'blog_public': lambda v: v in ('0', '1'),
+               'show_on_front': lambda v: v in ('posts', 'page'),
+               'page_on_front': str.isdigit, 'page_for_posts': str.isdigit}
+    if any(name not in allowed or not allowed[name](value) for name, value in overrides.items()):
         raise RuntimeError('Unsupported HTTP fixture option override')
     saved = []
     try:
@@ -405,6 +409,9 @@ def case_path(case):
         nonce = native.wp('eval', f"echo wp_create_nonce('{action}');").strip()
         path += ('&' if '?' in path else '?') + '_wpnonce=' + nonce
     return path
+
+
+from live_clock import align_live_clock
 
 
 def align_cookie_clear_expiry(reference, actual):
@@ -470,6 +477,7 @@ def http_case(case):
             if method != 'GET':
                 native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(checkpoint))
                 native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'transfer', str(LOCAL / 'snapshot.json'))
+    actual = align_live_clock(case['path'], reference, actual)
     diffs = differences(reference, align_cookie_clear_expiry(reference, actual))
     if state is not None and not state['passed']:
         diffs.append({'field': 'database-state', 'differences': state['differences']})
@@ -1011,6 +1019,35 @@ def query_cases(selected):
     return results
 
 
+def query_args_cases(selected):
+    """`new WP_Query( $args )` for argument arrays no URL reaches (meta
+    queries, array orderby): request SQL, post IDs and counts must match."""
+    cases = json.loads((ROOT / 'harness/query_args.json').read_text())
+    ids = {f"query-args:{case['id']}" for case in cases}
+    if selected is not None and selected != 'query-args:main' and selected not in ids:
+        return []
+    chosen = [case for case in cases if selected in (None, 'query-args:main', f"query-args:{case['id']}")]
+    inputs = LOCAL / 'query-args-inputs.json'
+    json_write(inputs, chosen)
+    expected = json.loads(native.wp('eval-file', str(ROOT / 'harness/php/query-args-check.php'), str(inputs)))
+    process = subprocess.run([str(BINARY), 'query-check', '--config', str(target_config()), str(inputs)],
+                             text=True, capture_output=True, timeout=300)
+    if process.returncode:
+        raise RuntimeError('Query arguments probe failed: ' + process.stderr)
+    actual = json.loads(process.stdout)
+    results = []
+    for want, got in zip(expected, actual):
+        diffs = {key: {'reference': want[key], 'wprs': got.get(key)} for key in want if got.get(key) != want[key]}
+        if 'error' in got:
+            diffs['error'] = got['error']
+        results.append({'id': f"query-args:{want['id']}", 'kind': 'query', 'passed': not diffs,
+                        'differences': diffs})
+    if selected in (None, 'query-args:main'):
+        results.append({'id': 'query-args:main', 'kind': 'query-suite',
+                        'passed': len(results) == len(cases) and all(r['passed'] for r in results)})
+    return results
+
+
 def transient_live_cases(selected):
     case_id = 'transients:live-ctx'
     if selected is not None and selected != case_id:
@@ -1105,6 +1142,21 @@ SHARD_PLAN = [['media_upload_check', 'editor_check', 'preview_check', 'admin_set
 
 
 def state_suite(module, selected):
+    # Suites create their fixture checkpoints and private payloads
+    # exclusively. A killed run leaves them behind, and its suite's writes
+    # stay in the reference database (fixtures.php only adds rows). The
+    # pristine `*-fixture-checkpoint.json` holds the state from before those
+    # writes: restore it, reload this checkout's fixtures and transfer, then
+    # remove every leftover file.
+    stale = sorted(LOCAL.glob('*-fixture-checkpoint.json'))
+    if stale:
+        native.wp('eval-file', str(ROOT / 'harness/php/rest-write-state.php'), 'restore', str(stale[0]))
+    for pattern in ('*-checkpoint.json', '*-private.json'):
+        for leftover in LOCAL.glob(pattern):
+            leftover.unlink(missing_ok=True)
+    if stale:
+        prepare_instance()
+        transfer()
     cases = importlib.import_module(module).cases
     return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
 
@@ -1236,6 +1288,8 @@ def run(command, selected=None):
             report['cases'].extend(block_registry_cases(selected))
         with stage('cases: query_cases'):
             report['cases'].extend(query_cases(selected))
+        with stage('cases: query_args_cases'):
+            report['cases'].extend(query_args_cases(selected))
         from theme_check import cases as theme_cases, block_cases as theme_block_cases, pattern_cases as theme_pattern_cases, json_cases as theme_json_cases, canvas_cases as theme_canvas_cases
         with stage('cases: theme_cases'):
             report['cases'].extend(theme_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
