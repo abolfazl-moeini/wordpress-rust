@@ -361,10 +361,37 @@ UPDATE_PROGRAMS = [
 ]
 
 
+def align_recently_edited(native):
+    """NORMALISE.md, "Theme file editor tree": recently_edited holds absolute
+    paths; the target's install directory reads as the reference's."""
+    root = json.dumps(str(instance.ROOT.resolve()))[1:-1]
+    site = json.dumps(str(instance.SITE.resolve()))[1:-1]
+    db = instance.TARGET_DB
+    native.sql(f"USE {db}; UPDATE {db}.wp_options SET option_value = REPLACE(option_value, '{root}', '{site}') "
+               f"WHERE option_name = 'recently_edited'")
+
+
+EDITED = {'before_compare': align_recently_edited}
+
+
 ENTRY_PROGRAMS = [
     ('entry-install-helper', 'administrator', 'GET', '/wp-admin/install-helper.php', None),
     ('entry-install-helper-anonymous', 'subscriber', 'GET', '/wp-admin/install-helper.php', None),
     ('entry-upgrade-functions', 'administrator', 'GET', '/wp-admin/upgrade-functions.php', None),
+    ('theme-editor', 'administrator', 'GET', '/wp-admin/theme-editor.php', None, EDITED),
+    ('theme-editor-file', 'administrator', 'GET', '/wp-admin/theme-editor.php?file=theme.json&theme=twentytwentyfive',
+     None, EDITED),
+    ('theme-editor-template', 'administrator', 'GET',
+     '/wp-admin/theme-editor.php?file=templates%2Fsingle.html&theme=twentytwentyfour', None, EDITED),
+    ('theme-editor-inactive', 'administrator', 'GET', '/wp-admin/theme-editor.php?theme=twentytwentythree', None,
+     EDITED),
+    ('theme-editor-twice', 'administrator', 'GET', '/wp-admin/theme-editor.php?file=theme.json',
+     None, {**EDITED, 'setup': lambda native, users=None: native.wp(
+         'option', 'update', 'recently_edited', '["/elsewhere/a.css","/elsewhere/b.css"]', '--format=json')}),
+    ('theme-editor-missing-file', 'administrator', 'GET', '/wp-admin/theme-editor.php?file=nothing.css', None),
+    ('theme-editor-missing-theme', 'administrator', 'GET', '/wp-admin/theme-editor.php?theme=nothemehere', None),
+    ('theme-editor-success', 'administrator', 'GET', '/wp-admin/theme-editor.php?a=1&file=theme.json', None, EDITED),
+    ('theme-editor-editor', 'editor', 'GET', '/wp-admin/theme-editor.php', None),
 ]
 
 

@@ -283,9 +283,13 @@ its own server.
 themes.php?action=delete reaches delete_theme() only after its nonce,
 capability and existence checks, which are ported. Themes are compiled into
 the binary (SPEC §7.4), so removing one is a rebuild without its crate; the
-delete itself answers 501. For the same reason theme-editor.php, which lists
-and rewrites a theme directory's PHP, CSS and template files, answers 501:
-a wprs theme's directory is a Rust crate, and editing it takes a rebuild.
+delete itself answers 501. theme-editor.php shows the files of the theme
+directory wprs serves from, which is the Rust-crate equivalent of the PHP
+theme (SPEC 8.1: no functions.php, patterns as HTML), so its file tree
+differs from the reference's by construction (NORMALISE.md, "Theme file
+editor tree"); the selected file and its content are exact. Saving a file
+answers 501: the theme is compiled in, so the edit would change nothing
+until a rebuild.
 
 ## No PHP plugins are installed
 

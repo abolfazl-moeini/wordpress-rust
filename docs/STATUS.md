@@ -113,7 +113,7 @@ capabilities) and M5 (REST reads).
   update checks run offline; site-health.php Status tab (runtime tests
   report wprs facts), its REST tests and Ajax, the Info tab. Next:
   Site Health directory sizes. plugin-editor.php shows its no-plugins
-  notice; theme-editor.php refuses (compiled-in themes).
+  notice; theme-editor.php views wprs's theme files (saving refuses).
   plugin-install.php, theme-install.php and update.php's installs are ported
   offline; update.php upgrades and uploads refuse. link.php and logged-out
   admin-post.php refuse.

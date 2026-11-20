@@ -208,3 +208,13 @@ Personal data export archives (owner delegated to the integrator, approved
   lines `extension`, `client_version`, `WP_HOME`, `WP_SITEURL`,
   `WP_MEMORY_LIMIT` and `WP_MAX_MEMORY_LIMIT`. Section headings, row labels,
   counts and every other value are exact.
+- Theme file editor tree (docs/DEVIATIONS.md, "Compiled-in themes cannot be
+  deleted from themes.php"): on a page with theme-editor.php's
+  `<ul role="tree" aria-labelledby="theme-files-label">`, that list's items
+  are replaced by `{theme files}`. A wprs theme directory is the Rust-crate
+  equivalent of the PHP theme (SPEC 8.1), so its files differ by
+  construction. The selected file, its content, the theme list and the rest
+  of the page are exact. `recently_edited` (database state) stores the edited
+  file's absolute path; `admin_core_check.py` replaces the target's install
+  directory with the reference's in that one option before comparing, the
+  database counterpart of "Install paths".

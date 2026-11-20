@@ -41,6 +41,7 @@ mod site_editor;
 mod site_health;
 mod terms;
 mod text_diff;
+mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;
 mod themes;
@@ -120,6 +121,7 @@ fn pagenow(path: &str) -> Option<&'static str> {
         "/wp-admin/users.php" => "users.php",
         "/wp-admin/themes.php" => "themes.php",
         "/wp-admin/theme-install.php" => "theme-install.php",
+        "/wp-admin/theme-editor.php" => "theme-editor.php",
         "/wp-admin/plugins.php" => "plugins.php",
         "/wp-admin/plugin-install.php" => "plugin-install.php",
         "/wp-admin/plugin-editor.php" => "plugin-editor.php",
@@ -242,6 +244,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "erase-personal-data.php"
                     | "plugins.php"
                     | "update-core.php"
+                    | "theme-editor.php"
             ))
     {
         return Ok(None);

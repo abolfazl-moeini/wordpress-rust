@@ -128,6 +128,17 @@ def site_health_info(body):
     return re.sub(r'(data-clipboard-text=")([^"]*)(")', clipboard, body)
 
 
+# NORMALISE.md, "Theme file editor tree": a wprs theme directory is the Rust
+# crate equivalent of the PHP theme (SPEC 8.1), so theme-editor.php's file
+# tree lists different files by construction. Only the tree's items are set
+# aside; the heading, the selected file and its content stay exact.
+def theme_editor_tree(body):
+    if 'aria-labelledby="theme-files-label"' not in body:
+        return body
+    return re.sub(r'(<ul role="tree" aria-labelledby="theme-files-label">).*?(</ul>\s*</div>)',
+                  r'\1{theme files}\2', body, count=1, flags=re.S)
+
+
 def site_health_script(text):
     """`var SiteHealth = {...};` with the direct runtime results set aside."""
     match = re.search(r'^var SiteHealth = (\{.*\});$', text, re.M)
@@ -211,7 +222,7 @@ def normalized(response):
     if 'json' in content_type:
         body = site_health_result(json.loads(body))
     elif 'html' in content_type:
-        body = html_body(site_health_info(body))
+        body = html_body(theme_editor_tree(site_health_info(body)))
     elif 'xml' in content_type or 'rss' in content_type or 'atom' in content_type:
         body = ET.canonicalize(body, with_comments=True)
     return {'status': response['status'], 'headers': headers, 'body': body}
