@@ -174,6 +174,7 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "export-personal-data.php"
                     | "erase-personal-data.php"
                     | "plugins.php"
+                    | "nav-menus.php"
             ))
     {
         return Ok(None);

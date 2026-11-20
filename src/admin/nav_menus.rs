@@ -1164,9 +1164,24 @@ fn excerpt40(name: &[u8]) -> Result<String> {
 
 /// nav-menus.php's default Edit Menus screen.
 pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Response> {
+    // $_GET and $_POST; the locations form posts menu-locations[...].
     let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("nav-menus.php arguments")?;
+    let post = if ctx.method == "POST" {
+        if !ctx.rest_body.1.as_ref().is_some_and(|v| {
+            v.split(|b| *b == b';')
+                .next()
+                .is_some_and(|v| v.eq_ignore_ascii_case(b"application/x-www-form-urlencoded"))
+        }) {
+            return unsupported("non-form nav-menus.php requests");
+        }
+        login::add_magic_quotes(wprs_php::functions::parse_str_arrays(&ctx.rest_body.0))
+    } else {
+        PhpArray::new()
+    };
+    let request = super::options::Request { get, post };
     let mut requested_menu = None;
-    for (key, value) in get.iter() {
+    let mut locations_screen = false;
+    for (key, value) in request.get.iter() {
         let (Key::String(key), Value::String(value)) = (key, value) else {
             return unsupported("nav-menus.php with array arguments");
         };
@@ -1175,7 +1190,48 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
                 requested_menu = Some(int(v));
             }
             (b"action", b"edit") => {}
-            _ => return unsupported(&format!("nav-menus.php with the {} argument", lossy(key))),
+            (b"action", b"locations") => locations_screen = true,
+            _ => {
+                return unsupported(&format!("nav-menus.php with the {} argument", lossy(key)));
+            }
+        }
+    }
+    // The locations tab's save is the only POST ported.
+    let mut saved_locations = None;
+    if !request.post.is_empty() {
+        if !locations_screen {
+            return unsupported("nav-menus.php write actions");
+        }
+        for (key, _) in request.post.iter() {
+            let Key::String(key) = key else {
+                return unsupported("numeric nav-menus.php fields");
+            };
+            if !matches!(
+                key.as_slice(),
+                b"menu-locations"
+                    | b"_wpnonce"
+                    | b"_wp_http_referer"
+                    | b"menu"
+                    | b"nav-menu-locations"
+            ) {
+                return unsupported(&format!("the nav-menus.php field {}", lossy(key)));
+            }
+        }
+        // $_REQUEST['menu']: POST overrides GET.
+        if let Some(menu) = request.post.get(&Key::from_bytes(b"menu".to_vec())) {
+            let Value::String(menu) = menu else {
+                return unsupported("non-string menu fields");
+            };
+            let id = int(menu);
+            requested_menu = (id != 0).then_some(id);
+        }
+        match request
+            .post
+            .get(&Key::from_bytes(b"menu-locations".to_vec()))
+        {
+            Some(Value::Array(posted)) => saved_locations = Some(posted.clone()),
+            Some(_) => return unsupported("non-array menu-locations"),
+            None => {}
         }
     }
     for hook in [
@@ -1199,6 +1255,37 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         admin.enqueue_script("jquery-touch-punch")?;
     }
     let user = admin.user_id;
+    let mut messages = Vec::new();
+    if let Some(posted) = saved_locations {
+        // check_admin_referer( 'save-menu-locations' ).
+        require_unhooked(ctx, "check_admin_referer")?;
+        if !super::options::verify_nonce(ctx, &request, "save-menu-locations")? {
+            let referer = request.request("_wp_http_referer");
+            return super::options::nonce_ays(ctx, &admin, referer.as_deref());
+        }
+        if wprs_theme::ThemeContext::theme_state(ctx)
+            .classic
+            .nav_menus
+            .is_empty()
+        {
+            return unsupported("saving locations without registered locations");
+        }
+        // array_merge( $menu_locations, array_map( 'absint', $posted ) ).
+        let mut merged =
+            wprs_theme::classic::menus::get_nav_menu_locations(ctx).map_err(|e| e.to_string())?;
+        for (key, value) in posted.iter() {
+            let Key::String(_) = key else {
+                return unsupported("numeric menu location keys");
+            };
+            let id = match value {
+                Value::String(v) => int(v).abs(),
+                _ => return unsupported("non-string menu location values"),
+            };
+            merged.insert(key.clone(), Value::Int(id));
+        }
+        super::theme_switch::set_theme_mod(ctx, "nav_menu_locations", Value::Array(merged))?;
+        messages.push("<div id=\"message\" class=\"notice is-dismissible updated\"><p>Menu locations updated.</p></div>".to_string());
+    }
     let locations = wprs_theme::ThemeContext::theme_state(ctx)
         .classic
         .nav_menus
@@ -1352,6 +1439,33 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     admin
         .admin_body_class
         .push_str(&format!(" menu-max-depth-{max_depth}"));
+    if locations_screen {
+        if locations.is_empty() {
+            return unsupported("the locations tab without registered locations");
+        }
+        // add_filter( 'screen_options_show_screen', '__return_false' ).
+        admin.screen.help_tabs.push(("locations-overview".into(), "Overview".into(), "<p>This screen is used for globally assigning menus to locations defined by your theme.</p><ul><li>To assign menus to one or more theme menu locations, <strong>select a menu from each location&#8217;s dropdown</strong>. When you are finished, <strong>click Save Changes</strong></li><li>To edit a menu currently assigned to a theme menu location, <strong>click the adjacent &#8217;Edit&#8217; link</strong></li><li>To add a new menu instead of assigning an existing one, <strong>click the &#8217;Use new menu&#8217; link</strong>. Your new menu will be automatically assigned to that location in the theme.</li></ul>".into()));
+        admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/appearance-menus-screen/\">Documentation on Menus</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        let body = locations_body(
+            ctx,
+            &mut admin,
+            &menus,
+            &locations,
+            &menu_locations,
+            selected,
+            &messages,
+        )?;
+        let menu_html = menu::output(ctx, &mut admin)?;
+        let mut out = page::header(ctx, &mut admin, &menu_html)?;
+        out.extend(body.into_bytes());
+        out.extend(page::footer(ctx, &mut admin)?);
+        let headers = page::response_headers(ctx, &admin)?;
+        return Ok(Response {
+            status: 200,
+            headers,
+            body: out,
+        });
+    }
     // Help tabs and sidebar.
     let widgets = lossy(&login::admin_url(ctx, "widgets.php", "admin")?);
     admin.screen.help_tabs.push(("overview".into(), "Overview".into(), format!("<p>This screen is used for managing your navigation menus.</p><p>Menus can be displayed in locations defined by your theme, even used in sidebars by adding a &#8220;Navigation Menu&#8221; widget on the <a href=\"{widgets}\">Widgets</a> screen. If your theme does not support the navigation menus feature (the default themes, Twenty Twenty and Twenty Twenty-One, do), you can learn about adding this support by following the documentation link to the side.</p><p>From this screen you can:</p><ul><li>Create, edit, and delete menus</li><li>Add, organize, and modify individual menu items</li></ul>")));
@@ -1594,19 +1708,8 @@ fn esc_textarea(value: &[u8]) -> String {
     specialchars(value)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn page_body(
-    ctx: &mut Ctx,
-    admin: &mut Admin,
-    menus: &[Row],
-    locations: &[(String, String)],
-    menu_locations: &[(String, i64)],
-    selected: i64,
-    selected_title: &[u8],
-    items: &[Item],
-    edit_markup: &str,
-    sections: &str,
-) -> Result<String> {
+/// The heading, Live Preview link and tabs both views share.
+fn heading(ctx: &mut Ctx, admin: &mut Admin, locations_screen: bool, tabs: bool) -> Result<String> {
     let admin_url = lossy(&login::admin_url(ctx, "nav-menus.php", "admin")?);
     let mut out =
         String::from("<div class=\"wrap\">\n\t<h1 class=\"wp-heading-inline\">Menus</h1>\n\t");
@@ -1628,21 +1731,128 @@ fn page_body(
         };
         let return_arg = lossy(&wprs_formatting::query_arg::urlencode(uri.as_bytes()));
         let customize = lossy(&login::admin_url(ctx, "customize.php", "admin")?);
+        let focus = if locations_screen {
+            "autofocus%5Bsection%5D=menu_locations"
+        } else {
+            "autofocus%5Bpanel%5D=nav_menus"
+        };
         let href = esc_url(
             ctx,
-            format!("{customize}?autofocus%5Bpanel%5D=nav_menus&return={return_arg}").as_bytes(),
+            format!("{customize}?{focus}&return={return_arg}").as_bytes(),
         )?;
-        out.push_str(&format!(" <a class=\"page-title-action hide-if-no-customize\" href=\"{href}\">Manage with Live Preview</a>"));
-    }
-    let edit_href = esc_url(ctx, admin_url.as_bytes())?;
-    out.push_str(&format!("\n\t<hr class=\"wp-header-end\">\n\n\t<nav class=\"nav-tab-wrapper wp-clearfix\" aria-label=\"Secondary menu\">\n\t\t<a href=\"{edit_href}\" class=\"nav-tab nav-tab-active\" aria-current=\"page\">Edit Menus</a>\n\t\t"));
-    if !locations.is_empty() && !menus.is_empty() {
-        let href = esc_url(ctx, format!("{admin_url}?action=locations").as_bytes())?;
         out.push_str(&format!(
-            "\t\t\t<a href=\"{href}\" class=\"nav-tab\">Manage Locations</a>\n\t\t\t"
+            " <a class=\"page-title-action hide-if-no-customize\" href=\"{href}\">Manage with Live Preview</a>"
         ));
     }
-    out.push_str("\t</nav>\n\t\t\t<div class=\"manage-menus\">\n\t\t");
+    let edit_href = esc_url(ctx, admin_url.as_bytes())?;
+    let (edit_class, edit_current) = if locations_screen {
+        ("", "")
+    } else {
+        (" nav-tab-active", " aria-current=\"page\"")
+    };
+    out.push_str(&format!("\n\t<hr class=\"wp-header-end\">\n\n\t<nav class=\"nav-tab-wrapper wp-clearfix\" aria-label=\"Secondary menu\">\n\t\t<a href=\"{edit_href}\" class=\"nav-tab{edit_class}\"{edit_current}>Edit Menus</a>\n\t\t"));
+    if tabs {
+        let href = esc_url(ctx, format!("{admin_url}?action=locations").as_bytes())?;
+        let (class, current) = if locations_screen {
+            (" nav-tab-active", " aria-current=\"page\"")
+        } else {
+            ("", "")
+        };
+        out.push_str(&format!(
+            "\t\t\t<a href=\"{href}\" class=\"nav-tab{class}\"{current}>Manage Locations</a>\n\t\t\t"
+        ));
+    }
+    out.push_str("\t</nav>\n\t");
+    Ok(out)
+}
+
+/// The Manage Locations tab.
+fn locations_body(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    menus: &[Row],
+    locations: &[(String, String)],
+    menu_locations: &[(String, i64)],
+    selected: i64,
+    messages: &[String],
+) -> Result<String> {
+    require_unhooked(ctx, "after_menu_locations_table")?;
+    let admin_url = lossy(&login::admin_url(ctx, "nav-menus.php", "admin")?);
+    let mut out = heading(ctx, admin, true, !menus.is_empty())?;
+    for message in messages {
+        out.push_str(message);
+        out.push('\n');
+    }
+    if locations.len() == 1 {
+        out.push_str(
+            "\t<p>Your theme supports one menu. Select which menu you would like to use.</p>",
+        );
+    } else {
+        out.push_str(&format!(
+            "\t<p>Your theme supports {} menus. Select which menu appears in each location.</p>",
+            locations.len()
+        ));
+    }
+    let action = esc_url(ctx, format!("{admin_url}?action=locations").as_bytes())?;
+    out.push_str(&format!("\t<div id=\"menu-locations-wrap\">\n\t\t<form method=\"post\" action=\"{action}\">\n\t\t\t<table class=\"widefat fixed\" id=\"menu-locations-table\">\n\t\t\t\t<thead>\n\t\t\t\t<tr>\n\t\t\t\t\t<th scope=\"col\" class=\"manage-column column-locations\">Menu Location</th>\n\t\t\t\t\t<th scope=\"col\" class=\"manage-column column-menus\">Assigned Menu</th>\n\t\t\t\t</tr>\n\t\t\t\t</thead>\n\t\t\t\t<tbody class=\"menu-locations\">\n\t\t\t\t"));
+    for (location, name) in locations {
+        let current = menu_locations
+            .iter()
+            .find(|(l, _)| l == location)
+            .map(|(_, m)| *m);
+        out.push_str(&format!("\t\t\t\t\t<tr class=\"menu-locations-row\">\n\t\t\t\t\t\t<td class=\"menu-location-title\"><label for=\"locations-{location}\">{name}</label></td>\n\t\t\t\t\t\t<td class=\"menu-location-menus\">\n\t\t\t\t\t\t\t<select name=\"menu-locations[{location}]\" id=\"locations-{location}\">\n\t\t\t\t\t\t\t\t<option value=\"0\">&mdash; Select a Menu &mdash;</option>\n\t\t\t\t\t\t\t\t"));
+        for m in menus {
+            let id = int(&field(m, "term_id"));
+            let (orig, sel) = if current == Some(id) {
+                ("data-orig=\"true\"", " selected='selected'")
+            } else {
+                ("", "")
+            };
+            let label = excerpt40(&field(m, "name"))?;
+            out.push_str(&format!("\t\t\t\t\t\t\t\t\t<option {orig} {sel} value=\"{id}\">\n\t\t\t\t\t\t\t\t\t\t{label}\t\t\t\t\t\t\t\t\t</option>\n\t\t\t\t\t\t\t\t"));
+        }
+        out.push_str("\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t\t<div class=\"locations-row-links\">\n\t\t\t\t\t\t\t\t");
+        if let Some(menu_id) = current.filter(|m| *m != 0) {
+            let href = esc_url(
+                ctx,
+                format!("{admin_url}?action=edit&menu={menu_id}").as_bytes(),
+            )?;
+            out.push_str(&format!("<span class=\"locations-edit-menu-link\">\n\t\t\t\t\t\t\t\t\t<a href=\"{href}\">\n\t\t\t\t\t\t\t\t\t\t\t<span aria-hidden=\"true\">Edit</span>\n\t\t\t\t\t\t\t\t\t\t\t<span class=\"screen-reader-text\">Edit selected menu</span>\n\t\t\t\t\t\t\t\t\t\t</a>\t\t\t\t\t\t\t\t</span>\n\t\t\t\t\t\t\t\t"));
+        }
+        let href = esc_url(
+            ctx,
+            format!("{admin_url}?action=edit&menu=0&use-location={location}").as_bytes(),
+        )?;
+        out.push_str(&format!("\t\t\t\t\t\t\t\t<span class=\"locations-add-menu-link\">\n\t\t\t\t\t\t\t\t\t<a href=\"{href}\">Use new menu</a>\t\t\t\t\t\t\t\t</span>\n\t\t\t\t\t\t\t</div><!-- .locations-row-links -->\n\t\t\t\t\t\t</td><!-- .menu-location-menus -->\n\t\t\t\t\t</tr><!-- .menu-locations-row -->\n\t\t\t\t"));
+    }
+    let save_nonce = nonce(ctx, "save-menu-locations")?;
+    let referer = esc_attr(ctx, &ctx.request_uri.clone())?;
+    out.push_str(&format!("\t\t\t\t</tbody>\n\t\t\t</table>\n\t\t\t<p class=\"button-controls wp-clearfix\"><input type=\"submit\" name=\"nav-menu-locations\" id=\"nav-menu-locations\" class=\"button button-primary left\" value=\"Save Changes\"  /></p>\n\t\t\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{save_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t<input type=\"hidden\" name=\"menu\" id=\"nav-menu-meta-object-id\" value=\"{selected}\" />\n\t\t</form>\n\t</div><!-- #menu-locations-wrap -->\n\t\t\t</div><!-- /.wrap-->\n"));
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn page_body(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    menus: &[Row],
+    locations: &[(String, String)],
+    menu_locations: &[(String, i64)],
+    selected: i64,
+    selected_title: &[u8],
+    items: &[Item],
+    edit_markup: &str,
+    sections: &str,
+) -> Result<String> {
+    let admin_url = lossy(&login::admin_url(ctx, "nav-menus.php", "admin")?);
+    let edit_href = esc_url(ctx, admin_url.as_bytes())?;
+    let mut out = heading(
+        ctx,
+        admin,
+        false,
+        !locations.is_empty() && !menus.is_empty(),
+    )?;
+    out.push_str("\t\t<div class=\"manage-menus\">\n\t\t");
     let new_menu = esc_url(ctx, format!("{admin_url}?action=edit&menu=0").as_bytes())?;
     if menus.len() < 2 {
         out.push_str(&format!("\t\t<span class=\"add-edit-menu-action\">\n\t\t\tEdit your menu below, or <a href=\"{new_menu}\">create a new menu</a>. Do not forget to save your changes!\t\t\t<span class=\"screen-reader-text\">\n\t\t\t\tClick the Save Menu button to save your changes.\t\t\t</span>\n\t\t</span><!-- /add-edit-menu-action -->\n\t\t"));

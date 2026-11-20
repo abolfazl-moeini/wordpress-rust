@@ -119,7 +119,7 @@ capabilities) and M5 (REST reads).
   (lists, media library, settings, dashboard, themes.php, block editor
   and block widgets editor with the core widgets' admin scripts; themes,
   global-styles and pattern-category REST), nav-menus.php's Edit Menus view.
-  Its write actions and Manage Locations tab, customize.php,
+  and Manage Locations tab with its save. Its other write actions, customize.php,
   the block-types and block-patterns REST routes refuse for classic themes.
 
 ## Gate (smoke family)
