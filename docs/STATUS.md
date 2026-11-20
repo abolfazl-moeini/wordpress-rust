@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-19 (dashboard, themes, plugins, WXR export).
+Updated: 2026-11-20 (editors under every bundled block theme).
 
 ## Scope and priority
 
@@ -102,6 +102,10 @@ capabilities) and M5 (REST reads).
   child faces and files), font face uploads (woff/woff2/ttf/otf into
   uploads/fonts) and deletes, font collections (none registered: Google Fonts
   deviation). Classic menu to navigation conversion waits on nav menu items.
+- Block and site editors under all three bundled block themes (TT5, TT4,
+  TT3): per-theme block definitions, block styles, pattern categories and
+  post templates (`site-editor:administrator:theme-*`). Next: re-measure M6
+  (docs/M6-E2E.md) with TT4 active; block bindings in site-editor.php.
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
