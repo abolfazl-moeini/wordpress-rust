@@ -938,8 +938,22 @@ fn submitbox_metadata(ctx: &mut Ctx, _admin: &mut Admin, post: &Row) -> Result<S
             };
             out.push_str(&format!("\t\t\t<div class=\"misc-pub-section misc-pub-mime-meta misc-pub-{key}\">\n\t\t\t\t{label}\t\t\t\t<strong>\n\t\t\t\t{shown}\t\t\t\t</strong>\n\t\t\t</div>\n\t\t\t"));
         }
-        if get("audio").is_some() {
-            return unsupported("audio stream metadata in the submit box");
+        // $meta['audio']: the stream fields of video files with sound.
+        match get("audio") {
+            None => {}
+            Some(Value::Array(audio)) => {
+                for (key, label) in [("dataformat", "Audio Format:"), ("codec", "Audio Codec:")] {
+                    let Some(value) = audio
+                        .get(&wprs_php::Key::from_bytes(key.as_bytes().to_vec()))
+                        .filter(|v| v.to_bool())
+                    else {
+                        continue;
+                    };
+                    let shown = esc_html(ctx, &bytes(value))?;
+                    out.push_str(&format!("\t\t\t<div class=\"misc-pub-section misc-pub-audio misc-pub-{key}\">\n\t\t\t\t{label} <strong>{shown}</strong>\n\t\t\t</div>\n\t\t\t"));
+                }
+            }
+            Some(_) => return unsupported("non-array audio stream metadata"),
         }
     }
     if !dims.is_empty() {

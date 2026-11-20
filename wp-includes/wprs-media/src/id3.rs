@@ -19,6 +19,8 @@ pub enum AudioValue {
     Float(f64),
     Bool(bool),
     Text(String),
+    /// A nested array, such as the `audio` entry of video metadata.
+    Array(Vec<(&'static str, AudioValue)>),
 }
 
 fn unsupported<T>(what: &str) -> Result<T, MediaError> {
@@ -2252,6 +2254,165 @@ fn child<'a>(list: &[Atom<'a>], name: &str) -> Option<&'a [u8]> {
         .map(|(_, payload)| *payload)
 }
 
+/// The handler type (`vide`, `soun`, ...) of a `trak` atom's payload.
+fn track_handler(trak: &[u8]) -> Result<[u8; 4], MediaError> {
+    let trak = children(trak, &["tkhd", "edts", "mdia"], &["tkhd", "mdia"])?;
+    let mdia = children(
+        child(&trak, "mdia").unwrap_or_default(),
+        &["mdhd", "hdlr", "minf"],
+        &["mdhd", "hdlr", "minf"],
+    )?;
+    match child(&mdia, "hdlr").and_then(|h| h.get(8..12)) {
+        Some(b) => Ok([b[0], b[1], b[2], b[3]]),
+        None => unsupported("truncated MP4 headers"),
+    }
+}
+
+/// The `stbl` children of a track whose handler is known, and its `tkhd`.
+fn track_tables<'a>(
+    trak: &'a [u8],
+    media_header: &str,
+    optional: &[&str],
+) -> Result<(&'a [u8], Vec<Atom<'a>>), MediaError> {
+    let trak = children(trak, &["tkhd", "edts", "mdia"], &["tkhd", "mdia"])?;
+    let tkhd = child(&trak, "tkhd").unwrap_or_default();
+    if tkhd.first() != Some(&0) {
+        return unsupported("version 1 track headers");
+    }
+    let mdia = children(
+        child(&trak, "mdia").unwrap_or_default(),
+        &["mdhd", "hdlr", "minf"],
+        &["mdhd", "hdlr", "minf"],
+    )?;
+    let minf = children(
+        child(&mdia, "minf").unwrap_or_default(),
+        &[media_header, "dinf", "stbl"],
+        &[media_header, "stbl"],
+    )?;
+    let mut allowed = vec!["stsd", "stts", "stsc", "stsz", "stco"];
+    allowed.extend_from_slice(optional);
+    let stbl = children(
+        child(&minf, "stbl").unwrap_or_default(),
+        &allowed,
+        &["stsd", "stts", "stsc", "stsz", "stco"],
+    )?;
+    Ok((tkhd, stbl))
+}
+
+/// The width and height of an H.264 video track with the identity matrix.
+fn video_track(trak: &[u8]) -> Result<(i64, i64), MediaError> {
+    let (tkhd, stbl) = track_tables(trak, "vmhd", &["stss", "ctts"])?;
+    let stsd = child(&stbl, "stsd").unwrap_or_default();
+    // One sample entry: size, 'avc1', then the visual sample entry fields.
+    if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"avc1") {
+        return unsupported("MP4 tracks other than one H.264 sample entry");
+    }
+    let (Some(w), Some(h)) = (stsd.get(40..42), stsd.get(42..44)) else {
+        return unsupported("truncated MP4 headers");
+    };
+    let entry_width = i64::from(u16::from_be_bytes([w[0], w[1]]));
+    let entry_height = i64::from(u16::from_be_bytes([h[0], h[1]]));
+    // tkhd (version 0): width and height as 16.16 fixed point at 76/80.
+    let width = i64::from(be32(tkhd, 76)? >> 16);
+    let height = i64::from(be32(tkhd, 80)? >> 16);
+    if (width, height) != (entry_width, entry_height) || width == 0 || height == 0 {
+        return unsupported("MP4 tracks whose header and sample sizes differ");
+    }
+    // The matrix (36..72 of tkhd) must be the identity: no rotation.
+    let identity: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
+    for (i, expected) in identity.iter().enumerate() {
+        if be32(tkhd, 40 + i * 4)? != *expected {
+            return unsupported("rotated MP4 tracks");
+        }
+    }
+    Ok((width, height))
+}
+
+/// Skips an `esds` descriptor's tag and its variable-length size.
+fn esds_descriptor(esds: &[u8], at: &mut usize, tag: u8) -> Result<(), MediaError> {
+    if esds.get(*at) != Some(&tag) {
+        return unsupported("esds atoms without the expected descriptors");
+    }
+    *at += 1;
+    for _ in 0..5 {
+        let Some(&b) = esds.get(*at) else {
+            return unsupported("truncated MP4 headers");
+        };
+        *at += 1;
+        if b & 0x80 == 0 {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// What getID3 reads from an AAC (`mp4a`) audio track.
+struct AacTrack {
+    channels: u16,
+    bits_per_sample: u16,
+    sample_rate: f64,
+    bitrate: u32,
+}
+
+/// One `mp4a` sample entry with an `esds` atom (and a `btrt` one), as getID3 reads it:
+/// channels, bit depth and rate from the entry, the average bitrate from
+/// the elementary stream descriptor.
+fn audio_track(trak: &[u8]) -> Result<AacTrack, MediaError> {
+    let (_, stbl) = track_tables(trak, "smhd", &["sgpd", "sbgp"])?;
+    let stsd = child(&stbl, "stsd").unwrap_or_default();
+    if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"mp4a") {
+        return unsupported("MP4 tracks other than one AAC sample entry");
+    }
+    let entry_size = be32(stsd, 8)? as usize;
+    if entry_size != stsd.len().saturating_sub(8) || entry_size < 36 {
+        return unsupported("truncated MP4 headers");
+    }
+    // Version 0 entries from a null vendor, no compression, no packet size.
+    let fixed = |at: usize| {
+        stsd.get(at..at + 2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+    };
+    if fixed(24) != Some(0)
+        || fixed(26) != Some(0)
+        || stsd.get(28..32) != Some(&[0; 4])
+        || fixed(36) != Some(0)
+        || fixed(38) != Some(0)
+    {
+        return unsupported("MP4 audio entries other than version 0");
+    }
+    let (Some(channels), Some(bits_per_sample)) = (fixed(32), fixed(34)) else {
+        return unsupported("truncated MP4 headers");
+    };
+    let sample_rate =
+        f64::from(fixed(40).unwrap_or(0)) + f64::from(fixed(42).unwrap_or(0)) / 65536.0;
+    let subs = children(
+        stsd.get(44..).unwrap_or_default(),
+        &["esds", "btrt"],
+        &["esds"],
+    )?;
+    let esds = child(&subs, "esds").unwrap_or_default();
+    // version/flags, ES_Descr (0x03) with no dependency, URL or OCR flags,
+    // DecoderConfigDescr (0x04): object type, stream type, buffer size,
+    // maximum and average bitrate.
+    let mut at = 4;
+    esds_descriptor(esds, &mut at, 0x03)?;
+    if esds.get(at + 2) != Some(&0) {
+        return unsupported("esds stream dependency, URL or OCR flags");
+    }
+    at += 3;
+    esds_descriptor(esds, &mut at, 0x04)?;
+    let bitrate = be32(esds, at + 9)?;
+    if channels == 0 || sample_rate == 0.0 || bits_per_sample == 0 || bitrate == 0 {
+        return unsupported("MP4 audio entries without rate, channels or bitrate");
+    }
+    Ok(AacTrack {
+        channels,
+        bits_per_sample,
+        sample_rate,
+        bitrate,
+    })
+}
+
 /// Whether `data` starts like the MP4 files read_video_metadata accepts,
 /// for fileinfo's "ISO Media, MP4 Base Media v1" (video/mp4).
 pub fn is_isom_mp4(data: &[u8]) -> bool {
@@ -2278,7 +2439,14 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     }
     let moov = child(&top, "moov").unwrap_or_default();
     let mdat = child(&top, "mdat").unwrap_or_default();
-    let movie = children(moov, &["mvhd", "trak", "udta"], &["mvhd", "trak"])?;
+    let movie = atoms(moov)?;
+    let count = |name: &[u8]| movie.iter().filter(|(k, _)| k == name).count();
+    let known = movie
+        .iter()
+        .all(|(k, _)| matches!(k.as_slice(), b"mvhd" | b"trak" | b"udta"));
+    if !known || count(b"mvhd") != 1 || count(b"udta") > 1 || !(1..=2).contains(&count(b"trak")) {
+        return unsupported("MP4 files with other atom layouts");
+    }
     if let Some(udta) = child(&movie, "udta") {
         // Only an empty iTunes metadata box (an mdir handler, no items).
         let meta = children(udta, &["meta"], &["meta"])?;
@@ -2304,62 +2472,39 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     if time_scale == 0 || duration == 0 {
         return unsupported("MP4 files without a duration");
     }
-    let trak = children(
-        child(&movie, "trak").unwrap_or_default(),
-        &["tkhd", "edts", "mdia"],
-        &["tkhd", "mdia"],
-    )?;
-    let tkhd = child(&trak, "tkhd").unwrap_or_default();
-    if tkhd.first() != Some(&0) {
-        return unsupported("version 1 track headers");
-    }
-    let mdia = children(
-        child(&trak, "mdia").unwrap_or_default(),
-        &["mdhd", "hdlr", "minf"],
-        &["mdhd", "hdlr", "minf"],
-    )?;
-    if child(&mdia, "hdlr").and_then(|h| h.get(8..12)) != Some(b"vide") {
-        return unsupported("MP4 tracks other than video");
-    }
-    let minf = children(
-        child(&mdia, "minf").unwrap_or_default(),
-        &["vmhd", "dinf", "stbl"],
-        &["vmhd", "stbl"],
-    )?;
-    let stbl = children(
-        child(&minf, "stbl").unwrap_or_default(),
-        &["stsd", "stts", "stss", "ctts", "stsc", "stsz", "stco"],
-        &["stsd", "stts", "stsc", "stsz", "stco"],
-    )?;
-    let stsd = child(&stbl, "stsd").unwrap_or_default();
-    // One sample entry: size, 'avc1', then the visual sample entry fields.
-    if be32(stsd, 4)? != 1 || stsd.get(12..16) != Some(b"avc1") {
-        return unsupported("MP4 tracks other than one H.264 sample entry");
-    }
-    let entry_width = i64::from(u16::from_be_bytes([stsd[40], stsd[41]]));
-    let entry_height = i64::from(u16::from_be_bytes([stsd[42], stsd[43]]));
-    // tkhd (version 0): width and height as 16.16 fixed point at 76/80.
-    let width = i64::from(be32(tkhd, 76)? >> 16);
-    let height = i64::from(be32(tkhd, 80)? >> 16);
-    if (width, height) != (entry_width, entry_height) || width == 0 || height == 0 {
-        return unsupported("MP4 tracks whose header and sample sizes differ");
-    }
-    // The matrix (36..72 of tkhd) must be the identity: no rotation.
-    let identity: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
-    for (i, expected) in identity.iter().enumerate() {
-        if be32(tkhd, 40 + i * 4)? != *expected {
-            return unsupported("rotated MP4 tracks");
+    let mut video = None;
+    let mut audio = None;
+    for (_, payload) in movie.iter().filter(|(k, _)| k == b"trak") {
+        match &track_handler(payload)? {
+            b"vide" if video.is_none() => video = Some(video_track(payload)?),
+            b"soun" if audio.is_none() => audio = Some(audio_track(payload)?),
+            _ => return unsupported("MP4 tracks other than one video and one audio track"),
         }
     }
+    let Some((width, height)) = video else {
+        return unsupported("MP4 tracks other than video");
+    };
     let playtime = f64::from(duration) / f64::from(time_scale);
-    // ( avdataend - avdataoffset ) * 8 / playtime_seconds, cast to int.
-    let bitrate = (mdat.len() as f64 * 8.0 / playtime) as i64;
+    // ( avdataend - avdataoffset ) * 8 / playtime_seconds; with an audio
+    // track the video's share is what the audio bitrate leaves.
+    let bitrate = mdat.len() as f64 * 8.0 / playtime;
+    let video_bitrate = match &audio {
+        None => bitrate as i64,
+        Some(a) if bitrate > f64::from(a.bitrate) => (bitrate - f64::from(a.bitrate)) as i64,
+        Some(_) => return unsupported("MP4 files whose audio bitrate exceeds the file's"),
+    };
     let mut out = Vec::new();
-    if bitrate != 0 {
-        out.push(("bitrate", AudioValue::Int(bitrate)));
+    if video_bitrate != 0 {
+        out.push(("bitrate", AudioValue::Int(video_bitrate)));
     }
     out.push(("filesize", AudioValue::Int(data.len() as i64)));
-    out.push(("mime_type", AudioValue::Text("video/quicktime".into())));
+    // An mp4a audio track makes getID3 call the file MP4.
+    let mime = if audio.is_some() {
+        "video/mp4"
+    } else {
+        "video/quicktime"
+    };
+    out.push(("mime_type", AudioValue::Text(mime.into())));
     out.push(("length", AudioValue::Int(playtime.round() as i64)));
     out.push((
         "length_formatted",
@@ -2370,6 +2515,32 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     out.push(("fileformat", AudioValue::Text("mp4".into())));
     out.push(("dataformat", AudioValue::Text("quicktime".into())));
     out.push(("codec", AudioValue::Text("H.264/MPEG-4 AVC".into())));
+    if let Some(a) = audio {
+        let channelmode = match a.channels {
+            1 => Some("mono"),
+            2 => Some("stereo"),
+            _ => None,
+        };
+        let ratio = f64::from(a.bitrate)
+            / (f64::from(a.channels) * a.sample_rate * f64::from(a.bits_per_sample));
+        let mut fields = vec![
+            ("dataformat", AudioValue::Text("mp4".into())),
+            ("bitrate", AudioValue::Int(i64::from(a.bitrate))),
+            ("codec", AudioValue::Text("ISO/IEC 14496-3 AAC".into())),
+            ("sample_rate", AudioValue::Float(a.sample_rate)),
+            ("channels", AudioValue::Int(i64::from(a.channels))),
+            (
+                "bits_per_sample",
+                AudioValue::Int(i64::from(a.bits_per_sample)),
+            ),
+            ("lossless", AudioValue::Bool(false)),
+        ];
+        if let Some(mode) = channelmode {
+            fields.push(("channelmode", AudioValue::Text(mode.into())));
+        }
+        fields.push(("compression_ratio", AudioValue::Float(ratio)));
+        out.push(("audio", AudioValue::Array(fields)));
+    }
     // wp_get_media_creation_timestamp(): the Mac-epoch creation time.
     out.push((
         "created_timestamp",
@@ -2381,6 +2552,25 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aac_video() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        let mono = std::fs::read(format!("{dir}64x48-aac-mono.mp4")).unwrap();
+        let meta = read_video_metadata(&mono).unwrap();
+        let text = |s: &str| AudioValue::Text(s.into());
+        assert_eq!(meta[0], ("bitrate", AudioValue::Int(16471)));
+        let audio = meta.iter().find(|(k, _)| *k == "audio").unwrap();
+        let AudioValue::Array(audio) = &audio.1 else {
+            panic!("audio is an array")
+        };
+        assert_eq!(audio[0], ("dataformat", text("mp4")));
+        assert_eq!(audio[1], ("bitrate", AudioValue::Int(66065)));
+        assert_eq!(audio[3], ("sample_rate", AudioValue::Float(44100.0)));
+        assert_eq!(audio[7], ("channelmode", text("mono")));
+        let stereo = std::fs::read(format!("{dir}320x240-aac-stereo.mp4")).unwrap();
+        assert!(read_video_metadata(&stereo).is_ok());
+    }
 
     #[test]
     fn playtime_strings() {

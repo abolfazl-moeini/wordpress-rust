@@ -1343,13 +1343,7 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         let values = wprs_media::id3::read_audio_metadata(&data)?;
         let invalid = values.is_empty();
         for (name, value) in values {
-            let value = match value {
-                wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
-                wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
-                wprs_media::id3::AudioValue::Bool(b) => Value::Bool(b),
-                wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
-            };
-            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), php_value(value));
         }
         if let Some(cover) = wprs_media::id3::audio_cover(&data)? {
             if invalid {
@@ -1385,13 +1379,7 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         }
         let mut meta = PhpArray::new();
         for (name, value) in wprs_media::id3::read_video_metadata(&data)? {
-            let value = match value {
-                wprs_media::id3::AudioValue::Int(n) => Value::Int(n),
-                wprs_media::id3::AudioValue::Float(f) => Value::Float(f),
-                wprs_media::id3::AudioValue::Bool(b) => Value::Bool(b),
-                wprs_media::id3::AudioValue::Text(t) => Value::String(t.into_bytes()),
-            };
-            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), php_value(value));
         }
         return Ok(meta);
     }
@@ -1407,6 +1395,24 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         Value::Int(data.len() as i64),
     );
     Ok(meta)
+}
+
+/// A getID3 value as a PHP value.
+fn php_value(value: wprs_media::id3::AudioValue) -> Value {
+    use wprs_media::id3::AudioValue;
+    match value {
+        AudioValue::Int(n) => Value::Int(n),
+        AudioValue::Float(f) => Value::Float(f),
+        AudioValue::Bool(b) => Value::Bool(b),
+        AudioValue::Text(t) => Value::String(t.into_bytes()),
+        AudioValue::Array(items) => {
+            let mut array = PhpArray::new();
+            for (name, value) in items {
+                array.insert(Key::from_bytes(name.as_bytes().to_vec()), php_value(value));
+            }
+            Value::Array(array)
+        }
+    }
 }
 
 /// wp_generate_attachment_metadata()'s cover for audio with an embedded
