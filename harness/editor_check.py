@@ -661,6 +661,33 @@ def requests(data):
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/menu-items/{n}?force=true'}
                               for n in (990311, 990312, 990313)],
                  'validation': 'require-all-validate'}, None, None, delete_setup))
+    # Saving items in the menus editor: WP_REST_Menu_Items_Controller::
+    # update_item (prepare_item_for_database merges the stored item, then
+    # wp_update_nav_menu_item with its ID runs wp_update_post).
+    for name, id, body in [('', 990312, {'title': 'Renamed'}),
+                           ('-fields', 990312, {'url': 'https://example.org/new', 'target': '',
+                                                'classes': ['c'], 'xfn': 'met', 'parent': 990311}),
+                           ('-move', 990311, {'menus': 990302, 'menu_order': 5}),
+                           ('-unpublish', 990311, {'status': 'pending'}),
+                           ('-publish', 990314, {'status': 'publish'}),
+                           ('-nothing', 990311, {}),
+                           ('-no-url', 990311, {'url': ''}),
+                           ('-no-title', 990311, {'title': ''}),
+                           ('-raw-empty', 990311, {'title': {'raw': ''}}),
+                           ('-to-page', 990311, {'type': 'post_type', 'object_id': 990321}),
+                           ('-page', 990315, {'menu_order': 2}),
+                           ('-page-renamed', 990315, {'title': 'Who we are'}),
+                           ('-page-other', 990315, {'object_id': 990322}),
+                           ('-missing', 999999, {'title': 'Nope'}),
+                           ('-not-menu-item', 1, {'title': 'Nope'})]:
+        out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
+                    None, None, delete_setup))
+    out.append(('editor:menu-item-update', 'editor', 'POST', items + '990312', {'title': 'Renamed'},
+                None, None, delete_setup))
+    out.append(('administrator:batch-update-menu-items', 'administrator', 'POST', batch,
+                {'requests': [{'method': 'PUT', 'path': f'/wp/v2/menu-items/{n}', 'body': {'menu_order': o}}
+                              for n, o in ((990311, 1), (990312, 2))],
+                 'validation': 'require-all-validate'}, None, None, delete_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
