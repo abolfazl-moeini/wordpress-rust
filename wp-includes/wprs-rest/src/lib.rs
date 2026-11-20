@@ -731,6 +731,8 @@ fn permission<C: RestContext>(
         | (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
             Ok(Err(forbidden()))
         }
+        // WP_REST_Server's batch route registers no permission_callback.
+        ("/batch/v1", "POST") => Ok(Ok(())),
         _ => unsupported(format!("REST route {method} {route}")),
     }
 }

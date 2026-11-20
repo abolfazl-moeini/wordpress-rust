@@ -122,6 +122,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);
     }
     if route == "/wp/v2/settings"
+        // /batch/v1 registers POST arguments only; nothing validates the
+        // query of an OPTIONS request (rest_handle_options_request).
+        || route == "/batch/v1"
         || route == "/wp-block-editor/v1/navigation-fallback"
         || route == "/wp/v2/block-patterns/categories"
         || route == "/wp/v2/block-patterns/patterns"

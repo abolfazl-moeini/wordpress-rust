@@ -140,6 +140,8 @@ def requests(data):
         for route in ['posts', 'pages', 'media', 'blocks', 'templates', 'settings', f'global-styles/{styles}']:
             name = route.split('/')[0]
             out.append((f'{role}:options-{name}', role, 'OPTIONS', f'/?rest_route=/wp/v2/{route}', None))
+    for role in ['administrator', 'subscriber', 'anonymous']:
+        out.append((f'{role}:options-batch', role, 'OPTIONS', '/?rest_route=/batch/v1', None))
     out.append(('administrator:options-no-route', 'administrator', 'OPTIONS', '/?rest_route=/wp/v2/nothing-here', None))
     # The block editor screens (post-new.php, post.php?action=edit).
     for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber']:
@@ -161,6 +163,12 @@ def requests(data):
                   '--post_title=Fish &amp; <em>chips</em> <script>x</script> & more'],
                  ['post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Page list host',
                   '--post_name=page-list-host', '--post_content=<!-- wp:page-list /-->']]))
+    # Excerpts render the allowed blocks inside wrapper blocks (group,
+    # columns, column), recursively (_excerpt_render_inner_blocks).
+    out.append(('administrator:excerpt-wrapper-blocks', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/posts&slug=excerpt-wrappers&_fields=excerpt', None, None, None,
+                [['post', 'create', '--post_status=publish', '--post_title=Excerpt wrappers',
+                  '--post_name=excerpt-wrappers', '--post_content=<!-- wp:group --><div class="wp-block-group"><!-- wp:paragraph --><p>Grouped intro.</p><!-- /wp:paragraph --><!-- wp:image --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image --><!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><!-- wp:heading --><h2 class="wp-block-heading">Nested heading</h2><!-- /wp:heading --></div><!-- /wp:column --></div><!-- /wp:columns --><!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Hidden.</p><!-- /wp:paragraph --></div><!-- /wp:group --><!-- wp:paragraph --><p>After the group.</p><!-- /wp:paragraph -->']]))
     # The block editor persists its preferences in the registered user meta
     # (PUT /wp/v2/users/me, WP_REST_Meta_Fields).
     preferences = {'meta': {'persisted_preferences': {

@@ -1538,7 +1538,10 @@ fn excerpt_remove_blocks<C: FeedContext>(
                 .as_ref()
                 .is_some_and(|n| WRAPPERS.iter().any(|w| w.as_bytes() == n.as_slice()))
             {
-                return unsupported("excerpt wrapper block rendering");
+                output.extend(excerpt_render_inner_blocks(ctx, block, &|name| {
+                    INNER.iter().chain(WRAPPERS).any(|a| a.as_bytes() == name)
+                })?);
+                continue;
             }
             for inner in &block.inner_blocks {
                 let inner_ok = match &inner.name {
@@ -1551,6 +1554,36 @@ fn excerpt_remove_blocks<C: FeedContext>(
             }
         }
         output.extend(wprs_blocks::render::render_block(ctx, block)?);
+    }
+    Ok(output)
+}
+
+/// blocks.php::_excerpt_render_inner_blocks: the allowed inner blocks of
+/// an allowed wrapper, rendered; nested wrappers recurse. in_array() is
+/// strict, so null-named (freeform) chunks are dropped.
+fn excerpt_render_inner_blocks<C: FeedContext>(
+    ctx: &mut C,
+    block: &wprs_blocks::Block,
+    allowed: &dyn Fn(&[u8]) -> bool,
+) -> Result<Vec<u8>, FeedError> {
+    let mut output = Vec::new();
+    for inner in &block.inner_blocks {
+        if let Value::Array(attrs) = &inner.attrs
+            && matches!(
+                wprs_blocks::registry::array_get(attrs, &["metadata", "blockVisibility"]),
+                Some(Value::Bool(false))
+            )
+        {
+            continue;
+        }
+        if !inner.name.as_deref().is_some_and(allowed) {
+            continue;
+        }
+        if inner.inner_blocks.is_empty() {
+            output.extend(wprs_blocks::render::render_block(ctx, inner)?);
+        } else {
+            output.extend(excerpt_render_inner_blocks(ctx, inner, allowed)?);
+        }
     }
     Ok(output)
 }
