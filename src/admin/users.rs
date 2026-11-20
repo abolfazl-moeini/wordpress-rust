@@ -219,7 +219,14 @@ fn args(request: &Request) -> Result<Args> {
         .map(|s| unslash(wprs_auth::pluggable::php_trim(&s)))
         .unwrap_or_default();
     let role = string("role")?.unwrap_or_default();
-    if !plain(&role) {
+    // A comma-separated role list is allowed (WP_User_Query splits on ',').
+    if !plain(
+        &role
+            .iter()
+            .copied()
+            .filter(|b| *b != b',')
+            .collect::<Vec<u8>>(),
+    ) {
         return unsupported("users.php roles outside plain identifiers");
     }
     let orderby = string("orderby")?;
@@ -391,16 +398,33 @@ fn query_users(
                 seen.push(role);
             }
         }
-        from.push_str(&format!(
-            " INNER JOIN {p}usermeta ON ( {users}.ID = {p}usermeta.user_id )"
-        ));
-        if seen.len() > 1 {
-            return unsupported("users.php with several roles");
+        // WP_Meta_Query joins clauses connected by AND separately: the first
+        // on {p}usermeta, the rest on mt1, mt2, ... Users must match each role.
+        let mut clauses = Vec::new();
+        for (i, role) in seen.iter().enumerate() {
+            let alias = if i == 0 {
+                format!("{p}usermeta")
+            } else {
+                format!("mt{i}")
+            };
+            let table = if i == 0 {
+                alias.clone()
+            } else {
+                format!("{p}usermeta AS {alias}")
+            };
+            from.push_str(&format!(
+                " INNER JOIN {table} ON ( {users}.ID = {alias}.user_id )"
+            ));
+            let like = like_escape(format!("\"{role}\"").as_bytes());
+            clauses.push(format!(
+                "( {alias}.meta_key = '{p}capabilities' AND {alias}.meta_value LIKE '%{like}%' )"
+            ));
         }
-        let like = like_escape(format!("\"{}\"", seen[0]).as_bytes());
-        wheres.push_str(&format!(
-            " AND ( {p}usermeta.meta_key = '{p}capabilities' AND {p}usermeta.meta_value LIKE '%{like}%' )"
-        ));
+        if clauses.len() == 1 {
+            wheres.push_str(&format!(" AND {}", clauses[0]));
+        } else {
+            wheres.push_str(&format!(" AND ( {} )", clauses.join(" AND ")));
+        }
     }
     // The search, wrapped in '*' wildcards by the list table.
     if !args.search.is_empty() {
