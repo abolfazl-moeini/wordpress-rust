@@ -11,3 +11,6 @@ __pycache__/
 # Runtime configuration contains database passwords and authentication salts.
 /wprs.toml
 /wp-content/uploads
+
+# Backups that BSD `sed -i -E ...` (the -E taken as the suffix) leaves behind.
+*-E
