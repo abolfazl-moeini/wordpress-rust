@@ -975,6 +975,10 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'media-fixture-checkpoint.json'
     program_checkpoint = local / 'media-program-checkpoint.json'
+    # Every program starts from the same post-setup state (each restores it),
+    # so it is saved once; each program restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'media-setup-checkpoint.json'
     payload = local / 'media-contract-private.json'
     state = local / 'media-state-check.json'
     php = root / 'harness/php/media-upload-check.php'
@@ -982,14 +986,27 @@ def cases(native, root, local, binary, config, selected, fetch):
     target_root = local / 'media-root'
     base = f'http://127.0.0.1:{port}'
     current = ['setup']
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Media fixture transfer differs (' + current[0] + ')')
         return result
 
+    def snapshot(mode):
+        native.wp('eval-file', snapshot_php, mode, str(state))
+        return checked(mode)
+
+    def restore_and_transfer(checkpoint):
+        # One WP-CLI process for the restore and the fixture transfer after
+        # it (harness/php/chain.php): a WordPress boot less per program.
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in
+                    ([checkpoint_php, 'restore', checkpoint], [snapshot_php, 'transfer', state])))
+        return json.loads(state.read_text())
+
+    setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
     server = None
@@ -1008,6 +1025,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             admin_payload.unlink(missing_ok=True)
         native.wp('eval-file', str(php), 'setup', str(payload))
         data = json.loads(payload.read_text())
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         uploads = {'reference': Path(data['uploads']), 'wprs': target_root / 'wp-content' / 'uploads'}
         shutil.rmtree(target_root, ignore_errors=True)
         uploads['wprs'].mkdir(parents=True)
@@ -1031,13 +1049,21 @@ def cases(native, root, local, binary, config, selected, fetch):
                 time.sleep(.05)
             else:
                 raise RuntimeError('Media target did not become ready')
+            # True while the target already holds the transferred setup state
+            # (the previous program's restore transferred it).
+            synced = False
             for name, steps in programs(data):
                 current[0] = name
                 for _attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    program_checkpoint.unlink(missing_ok=True)
+                    fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+                        shutil.copyfileobj(source, output)
                     before = {side: set(snapshot_files(path)) for side, path in uploads.items()}
                     try:
-                        snapshot('transfer')
+                        if not synced:
+                            snapshot('transfer')
+                        synced = False
                         errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
                             errors.extend(compare_files(uploads, before))
@@ -1046,7 +1072,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 errors.append({'field': 'database-state', 'differences': after['differences'],
                                                'options': option_differences(native)})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        # A failed transfer here is raised by the next
+                        # program's own transfer, under that program's name.
+                        synced = restore_and_transfer(program_checkpoint)['passed']
                         for side, path in uploads.items():
                             for rel, file in snapshot_files(path).items():
                                 if rel not in before[side]:
@@ -1066,12 +1094,13 @@ def cases(native, root, local, binary, config, selected, fetch):
                 server.kill()
                 server.wait()
         try:
-            native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
             current[0] = 'restore'
-            snapshot('transfer')
+            if not restore_and_transfer(pristine)['passed']:
+                raise RuntimeError('Media fixture transfer differs (restore)')
         finally:
             payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return [{'id': SUITE, 'kind': 'media', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
 
