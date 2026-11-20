@@ -76,6 +76,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     if pagenow == "plugin-editor.php" {
         return super::misc::plugin_editor(ctx);
     }
+    if pagenow == "theme-editor.php" {
+        return super::theme_editor::serve(ctx, query);
+    }
     if pagenow == "theme-install.php" {
         return super::theme_install::serve(ctx, query);
     }
@@ -134,6 +137,9 @@ pub fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Respon
     }
     if pagenow == "options-privacy.php" {
         return privacy_screen(ctx, query);
+    }
+    if pagenow == "options-permalink.php" {
+        return super::permalink::serve(ctx, query);
     }
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
@@ -1037,7 +1043,7 @@ fn upload_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
 /// checks. The screens themselves (classic menus and widgets) are not
 /// ported; the bundled block themes support neither feature.
 fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
-    if !query.is_empty() {
+    if !query.is_empty() && pagenow != "nav-menus.php" {
         return unsupported(&format!("{pagenow} with query arguments"));
     }
     let mut admin = match bootstrap(ctx, pagenow, "")? {
@@ -1072,7 +1078,7 @@ fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Re
         if !admin.can(ctx, "edit_theme_options")? {
             return die(ctx, &admin, permission, None, 403);
         }
-        return unsupported("the Menus screen");
+        return super::nav_menus::serve(ctx, admin, query);
     }
     if !admin.can(ctx, "edit_theme_options")? {
         return die(ctx, &admin, permission, None, 403);

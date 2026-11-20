@@ -372,6 +372,20 @@ pub(crate) fn items_per_page(ctx: &mut Ctx, option: &str) -> Result<i64> {
     })
 }
 
+/// The Screen Options of a list table screen that sets no per_page option:
+/// the Columns fieldset alone.
+pub(crate) fn screen_options_columns(
+    columns: &[Column],
+    hidden: &[String],
+    primary: &str,
+) -> String {
+    let full = screen_options(columns, hidden, primary, "", 0);
+    let end = full
+        .find("\t\t\t\t<fieldset class=\"screen-options\">")
+        .unwrap_or(full.len());
+    full[..end].to_string()
+}
+
 /// The screen options form: the hidable columns (render_list_table_columns_
 /// preferences() skips its `$special` keys and empty labels) and the
 /// per_page option.

@@ -336,10 +336,7 @@ fn prepare(
         true,
     );
     // Preload server-registered block schemas.
-    let data = wprs_blocks::editor_data::get();
-    if data["stylesheet"].as_str() != Some(stylesheet) {
-        return unsupported("block editor definitions for another theme");
-    }
+    let (definitions, sources) = super::edit_form_blocks::editor_registry(ctx)?;
     for hook in [
         "block_categories_all",
         "register_block_type_args",
@@ -350,11 +347,6 @@ fn prepare(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let mut definitions = data["definitions"].clone();
-    definitions["core/template-part"]["variations"] =
-        wprs_theme::block_templates::build_template_part_block_variations(ctx)
-            .map_err(|e| e.to_string())?;
-    let definitions = Value::from_json(definitions);
     admin.scripts.add_inline_script(
         "wp-blocks",
         &format!(
@@ -363,7 +355,6 @@ fn prepare(
         ),
         true,
     );
-    let sources = Value::from_json(data["bindings_sources"].clone());
     if !matches!(&sources, Value::Array(a) if a.is_empty()) {
         admin.scripts.add_inline_script(
             "wp-blocks",

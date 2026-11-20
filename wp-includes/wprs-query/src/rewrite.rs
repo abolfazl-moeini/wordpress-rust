@@ -118,13 +118,31 @@ fn preg_index(n: usize) -> String {
     format!("$matches[{n}]")
 }
 
+/// rewrite.php::_wp_filter_taxonomy_base: no `/index.php/` prefix and no
+/// surrounding slashes.
+pub fn filter_taxonomy_base(base: &str) -> String {
+    if base.is_empty() || base == "0" {
+        return base.to_string();
+    }
+    base.strip_prefix("/index.php/")
+        .unwrap_or(base)
+        .trim_matches('/')
+        .to_string()
+}
+
 impl Rewrite {
     /// WP_Rewrite::init() plus the registrations of create_initial_taxonomies,
     /// WP_Sitemaps and the REST API for the stored options.
     pub fn load<C: QueryContext>(ctx: &mut C) -> Result<Self, QueryError> {
         let permalink_structure = opt_string(ctx, "permalink_structure")?;
-        let category_base = opt_string(ctx, "category_base")?;
-        let tag_base = opt_string(ctx, "tag_base")?;
+        // get_option() runs the option_{name} filter _wp_filter_taxonomy_base.
+        for hook in ["option_category_base", "option_tag_base"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return Err(QueryError::Unsupported("taxonomy base option filters"));
+            }
+        }
+        let category_base = filter_taxonomy_base(&opt_string(ctx, "category_base")?);
+        let tag_base = filter_taxonomy_base(&opt_string(ctx, "tag_base")?);
         let page_on_front = wprs_options::get(ctx, "page_on_front", None)?.to_int();
         let home = opt_string(ctx, "home")?;
         let home_path_empty = {

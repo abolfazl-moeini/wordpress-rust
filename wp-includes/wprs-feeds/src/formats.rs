@@ -4,8 +4,8 @@
 use crate::content::{self, field, get_the_content_feed, get_the_title_rss};
 use crate::rss2::{
     FeedKind, bloginfo_rss, bytes, categories, comments_number, comments_open, document_title,
-    get_feed_build_date, option, require_no_enclosure, self_link, take_error, text, the_author,
-    the_generator_of, the_guid, the_permalink_rss,
+    get_feed_build_date, option, self_link, take_error, text, the_author, the_generator_of,
+    the_guid, the_permalink_rss,
 };
 use crate::{FeedContext, FeedError, unsupported};
 use wprs_hooks::apply_filters;
@@ -227,7 +227,7 @@ pub fn atom<C: FeedContext>(
             out.extend_from_slice(b"]]></content>\n\t\t");
         }
         out.extend_from_slice(b"\n\t\t");
-        require_no_enclosure(ctx, post)?;
+        out.extend(crate::rss2::atom_enclosure(ctx, post)?);
         let count = comments_number(ctx, post);
         if count != 0 || comments_open(ctx, post)? {
             out.extend_from_slice(b"\t\t\t<link rel=\"replies\" type=\"");

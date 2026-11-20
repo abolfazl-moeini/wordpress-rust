@@ -468,7 +468,7 @@ pub fn render_typography<C: ThemeContext>(
     if style_engine::array_get(block, &["attrs", "fitText"]).is_some_and(Value::to_bool)
         && !wprs_feeds::FeedContext::is_admin(ctx)
     {
-        crate::enqueue_view_module(ctx, "@wordpress/block-editor/utils/fit-text-frontend");
+        crate::script_modules::enqueue(ctx, "@wordpress/block-editor/utils/fit-text-frontend");
         if content.is_empty() || content == b"0" {
             return Ok(content.to_vec());
         }
