@@ -223,11 +223,6 @@ pub(crate) fn edit_context(route: &str) -> bool {
 pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
     Some(match route {
         "/wp-block-editor/v1/export" => &[],
-        r if r.starts_with("/wp/v2/widget-types/")
-            && (r.ends_with("/encode") || r.ends_with("/render")) =>
-        {
-            &["id", "instance", "form_data"]
-        }
         // The item route registers `name` only (the URL's); `input` of /run
         // accepts every JSON type.
         r if r.starts_with("/wp-abilities/v1/abilities/") => &[],

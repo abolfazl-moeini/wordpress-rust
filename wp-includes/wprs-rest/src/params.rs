@@ -78,6 +78,11 @@ enum Arg {
     /// An argument whose only callback is a total sanitizer (absint): no
     /// value is ever invalid.
     Ignored,
+    /// A `type: object` schema argument (rest_is_object): '' or an array.
+    Object,
+    /// The abilities list `meta`: an object whose `annotations` object holds
+    /// the nullable booleans readonly, destructive and idempotent.
+    AbilityMeta,
     Unported,
 }
 use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
@@ -102,6 +107,13 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ("maxheight", Arg::Ignored),
             ("discover", Arg::Bool),
         ],
+        // The widget type id is the URL's (required string). instance is an
+        // object schema; form_data only sanitizes through wp_parse_str, which
+        // casts any value to string, so no value is ever invalid.
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode"# => {
+            vec![("instance", Arg::Object), ("form_data", Arg::Ignored)]
+        }
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"# => vec![("instance", Arg::Object)],
         "/wp/v2/block-types" => vec![("context", Context), ("namespace", Arg::Text)],
         r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"# => vec![("context", Context)],
         r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"# => {
@@ -180,15 +192,15 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ),
         ],
         // page and per_page carry no callbacks (sanitize stage); category and
-        // namespace validate as strings then sanitize_key. meta (an object
-        // schema) is not ported.
+        // namespace validate as strings then sanitize_key. meta is an object
+        // schema (sanitize stage); a malformed nested value is Unsupported.
         "/wp-abilities/v1/abilities" => vec![
             ("context", Context),
             PAGE,
             PER_PAGE,
             ("category", Arg::Key),
             ("namespace", Arg::Key),
-            ("meta", Unported),
+            ("meta", Arg::AbilityMeta),
         ],
         "/wp-abilities/v1/categories" => vec![("context", Context), PAGE, PER_PAGE],
         // The item route registers the slug only (a URL parameter).
@@ -1450,6 +1462,83 @@ pub(crate) fn validate<C: crate::RestContext>(
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
             Arg::Ignored => {}
+            Arg::Object => match value {
+                Value::Array(_) | Value::Object { .. } => {}
+                Value::String(s) if s.is_empty() => {}
+                Value::String(_) | Value::Bool(_) | Value::Int(_) | Value::Float(_) => invalid
+                    .push(Invalid {
+                        name,
+                        code: "rest_invalid_type",
+                        message: format!("{name} is not of type object."),
+                        data: assoc(vec![("param", text(name.as_bytes()))]),
+                    }),
+                Value::Null => return unsupported(format!("null {name} on {route}")),
+            },
+            Arg::AbilityMeta => match value {
+                Value::Array(meta) => {
+                    // rest_validate_object_value_from_schema visits the value's
+                    // own keys in order and stops at the first error.
+                    let mut path: Option<String> = None;
+                    for (k, annotations) in meta.iter() {
+                        if *k != key("annotations") {
+                            continue;
+                        }
+                        match annotations {
+                            Value::Array(annotations) => {
+                                for (flag, v) in annotations.iter() {
+                                    let Key::String(flag) = flag else { continue };
+                                    let flag = String::from_utf8_lossy(flag).into_owned();
+                                    if !matches!(
+                                        flag.as_str(),
+                                        "readonly" | "destructive" | "idempotent"
+                                    ) {
+                                        continue;
+                                    }
+                                    match v {
+                                        Value::Null | Value::Bool(_) | Value::Int(0 | 1) => {}
+                                        Value::String(s)
+                                            if matches!(
+                                                s.as_slice(),
+                                                b"true" | b"false" | b"0" | b"1"
+                                            ) => {}
+                                        Value::Float(_) => {
+                                            return unsupported(format!("float {name} flag"));
+                                        }
+                                        _ => {
+                                            path = Some(format!("meta[annotations][{flag}]"));
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            Value::String(s) if s.is_empty() => {}
+                            _ => path = Some("meta[annotations]".to_string()),
+                        }
+                    }
+                    if let Some(path) = path {
+                        let ty = if path == "meta[annotations]" {
+                            "object"
+                        } else {
+                            "boolean,null"
+                        };
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_invalid_type",
+                            message: format!("{path} is not of type {ty}."),
+                            data: assoc(vec![("param", text(path.as_bytes()))]),
+                        });
+                    }
+                }
+                Value::String(s) if s.is_empty() => {}
+                Value::String(_) | Value::Bool(_) | Value::Int(_) | Value::Float(_) => invalid
+                    .push(Invalid {
+                        name,
+                        code: "rest_invalid_type",
+                        message: format!("{name} is not of type object."),
+                        data: assoc(vec![("param", text(name.as_bytes()))]),
+                    }),
+                _ => return unsupported(format!("non-array {name} on {route}")),
+            },
             Arg::Free => match value {
                 Value::String(s) => query.strings.push((name, s.clone())),
                 _ => return unsupported(format!("non-string {name} on {route}")),
@@ -1732,7 +1821,7 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
             | ("/wp/v2/icons", "collection")
             | ("/wp/v2/plugins", "status")
             | ("/wp/v2/block-directory/search", "term")
-            | ("/wp-abilities/v1/abilities", "page" | "per_page")
+            | ("/wp-abilities/v1/abilities", "page" | "per_page" | "meta")
             | (
                 "/wp/v2/pattern-directory/patterns",
                 "category" | "keyword" | "slug" | "offset" | "order" | "orderby"
