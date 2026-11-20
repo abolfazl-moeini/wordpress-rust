@@ -47,9 +47,12 @@ capabilities) and M5 (REST reads).
   Query loops, comments family, search/image/navigation and 46 TT5 patterns.
   Hover submenus, home/social links: 108 exact PHP block probes pass.
   Latest-posts (excerpts, author, dates, category/author filters, legacy and
-  grid layouts): 132 probes. Featured-image border/shadow/overlay, duotone,
-  `[gallery]`, empty tabs/accordion/playlist/widget blocks (interactivity
-  state); wp-trackback.php, wp-links-opml.php. Non-empty interactive blocks refuse.
+  grid layouts, legacy string categories): 132 probes. Featured-image
+  border/shadow/overlay, duotone, accordion and tabs with directives,
+  interactivity state and view modules (root-only directive pass over the
+  accordion/navigation/tabs stores; the default script-module registry),
+  empty playlist/widget blocks, core/rss offline; wp-trackback.php,
+  wp-links-opml.php. Other interactive stores (image lightbox, playlist) refuse.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
@@ -64,7 +67,7 @@ capabilities) and M5 (REST reads).
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, enclosures, emoji staticizing; XML sitemaps and XSL; robots.txt;
-  canonical redirects. oEmbed and core/rss refuse until the HTTP client (M10).
+  canonical redirects. Cached core/rss feeds refuse (SimplePie cache).
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft and recovery-key cleanup; update-check events run with
