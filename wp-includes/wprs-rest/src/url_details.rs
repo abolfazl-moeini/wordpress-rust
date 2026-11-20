@@ -100,7 +100,7 @@ pub(crate) fn wp_http_validate_url<C: RestContext>(
     allowed.insert(Key::Int(1), text(b"https"));
     let cleaned = wprs_formatting::protocols::bad_protocol(url, &allowed)
         .map_err(|e| RestError::Unsupported(e.0.to_string()))?;
-    if cleaned.is_empty() || cleaned.to_ascii_lowercase() != url.to_ascii_lowercase() {
+    if cleaned.is_empty() || !cleaned.eq_ignore_ascii_case(url) {
         return Ok(None);
     }
     // PHP_URL_HOST 1, PHP_URL_PORT 2, PHP_URL_USER 3, PHP_URL_PASS 4.
@@ -126,7 +126,7 @@ pub(crate) fn wp_http_validate_url<C: RestContext>(
     let home_host = bytes(&component(&home, 1));
     let same_host = home_host
         .as_ref()
-        .is_some_and(|h| h.to_ascii_lowercase() == host.to_ascii_lowercase());
+        .is_some_and(|h| h.eq_ignore_ascii_case(&host));
     let host = String::from_utf8_lossy(&host).trim_matches('.').to_string();
     if !same_host {
         let ip = if dotted_quad(&host) {
