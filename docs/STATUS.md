@@ -56,7 +56,7 @@ capabilities) and M5 (REST reads).
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
-  text tags in any encoding, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  text and COMM frames in any encoding, genre references, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
   oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 230
   programs). Refused: local-URL oEmbeds, cover art and non-text ID3 frames (APIC, TXXX, ...),
