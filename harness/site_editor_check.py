@@ -862,6 +862,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     admin_payload = local / 'site-editor-admin-private.json'
     state_file = local / 'site-editor-state-check.json'
     compared = local / 'site-editor-compare-check.json'
+    styles_id = local / 'site-editor-styles-id.txt'
     base = f'http://127.0.0.1:{port}'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     state_php = str(root / 'harness/php/site-editor-check.php')
@@ -963,16 +964,17 @@ def cases(native, root, local, binary, config, selected, fetch):
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
+                        elif state in ('site-editor', 'private-styles'):
+                            # The state script writes the user global styles
+                            # post's ID (`{gs}`; private in private-styles)
+                            # in the same WP-CLI process.
+                            styles_id.unlink(missing_ok=True)
+                            if not then_transfer(state_php, 'state', state, styles_id)['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
                         elif state:
                             if not then_transfer(state_php, 'state', state)['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
-                        styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
-                            if state == 'site-editor' else ''
-                        if state == 'private-styles':
-                            # The resolver looks up published posts only (and
-                            # would create one): read the private post's ID.
-                            styles = native.wp('eval', 'echo (int) ( get_posts( array( "post_type" => "wp_global_styles", '
-                                               '"post_status" => "private", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );')
+                        styles = styles_id.read_text() if state in ('site-editor', 'private-styles') else ''
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
@@ -1059,6 +1061,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             admin_payload.unlink(missing_ok=True)
             prepared.unlink(missing_ok=True)
             compared.unlink(missing_ok=True)
+            styles_id.unlink(missing_ok=True)
             setup_state.unlink(missing_ok=True)
     return results
 
