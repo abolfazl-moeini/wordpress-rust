@@ -865,6 +865,54 @@ fn is_ie(user_agent: Option<&[u8]>) -> Option<bool> {
     )
 }
 
+/// `wprs serve`: boot the site (or setup-config.php without a configuration
+/// file) and answer HTTP on `listen` until shutdown.
+async fn serve(
+    config: &std::path::Path,
+    listen: SocketAddr,
+    workers: u16,
+    root: &std::path::Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let asset_root = root.canonicalize()?;
+    let _ = login::INSTALL_ROOT.set(asset_root.clone());
+    // Without a configuration file, setup-config.php writes one and
+    // the site boots from it (SPEC §4.5).
+    let front = Arc::new(Front {
+        boot: std::sync::RwLock::new(None),
+        setup_config: (!config.exists()).then(|| setup_config::SetupConfig {
+            config_path: config.to_path_buf(),
+            asset_root: asset_root.clone(),
+            workers,
+            runtime: tokio::runtime::Handle::current(),
+            failed: std::sync::Mutex::new(None),
+        }),
+    });
+    if front.setup_config.is_some() {
+        tracing::info!("No configuration file: serving wp-admin/setup-config.php");
+    } else {
+        let boot = start(config, &asset_root, workers)
+            .map_err(|error| -> Box<dyn std::error::Error> { error })?;
+        *front.boot.write().expect("front lock") = Some(boot);
+    }
+    let app = Router::new()
+        .route(
+            "/__wprs/health",
+            get(|| async { Json(json!({"service": "wprs", "status": "starting-implementation"})) }),
+        )
+        .fallback(front_entry)
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
+        .with_state(front);
+    let listener = tokio::net::TcpListener::bind(listen).await?;
+    tracing::info!(%listen, workers, "HTTP front end listening");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() {
     if let Err(error) = run().await {
@@ -887,47 +935,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             listen,
             workers,
             root,
-        } => {
-            let asset_root = root.canonicalize()?;
-            let _ = login::INSTALL_ROOT.set(asset_root.clone());
-            // Without a configuration file, setup-config.php writes one and
-            // the site boots from it (SPEC §4.5).
-            let front = Arc::new(Front {
-                boot: std::sync::RwLock::new(None),
-                setup_config: (!config.exists()).then(|| setup_config::SetupConfig {
-                    config_path: config.clone(),
-                    asset_root: asset_root.clone(),
-                    workers,
-                    runtime: tokio::runtime::Handle::current(),
-                    failed: std::sync::Mutex::new(None),
-                }),
-            });
-            if front.setup_config.is_some() {
-                tracing::info!("No configuration file: serving wp-admin/setup-config.php");
-            } else {
-                let boot = start(&config, &asset_root, workers)
-                    .map_err(|error| -> Box<dyn std::error::Error> { error })?;
-                *front.boot.write().expect("front lock") = Some(boot);
-            }
-            let app = Router::new()
-                .route(
-                    "/__wprs/health",
-                    get(|| async {
-                        Json(json!({"service": "wprs", "status": "starting-implementation"}))
-                    }),
-                )
-                .fallback(front_entry)
-                .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
-                .with_state(front);
-            let listener = tokio::net::TcpListener::bind(listen).await?;
-            tracing::info!(%listen, workers, "HTTP front end listening");
-            axum::serve(
-                listener,
-                app.into_make_service_with_connect_info::<SocketAddr>(),
-            )
-            .with_graceful_shutdown(shutdown())
-            .await?;
-        }
+        } => serve(&config, listen, workers, &root).await?,
         Command::InstallSchema { config } => tooling::install_schema(&config)?,
         Command::Install {
             config,
@@ -1987,6 +1995,70 @@ fn reaches_index(path: &str) -> bool {
         && !ROOT_PHP_FILES.contains(&path)
 }
 
+/// A PHP entry point outside wp-admin and index.php that answers by its own
+/// file name: the request path, whether only GET reaches it (other methods
+/// fall through to the routes below), and its handler with the query string.
+struct EntryPoint {
+    path: &'static str,
+    get_only: bool,
+    serve: fn(&mut Ctx, &str) -> Result<Option<wprs_feeds::Response>, String>,
+}
+
+/// Root entry points dispatch() answers before admin::serve and index.php.
+const ENTRY_POINTS: &[EntryPoint] = &[
+    EntryPoint {
+        path: "/wp-admin/admin-ajax.php",
+        get_only: false,
+        serve: admin_ajax,
+    },
+    EntryPoint {
+        path: "/xmlrpc.php",
+        get_only: false,
+        serve: xmlrpc::serve,
+    },
+    EntryPoint {
+        path: "/wp-login.php",
+        get_only: false,
+        serve: login::serve,
+    },
+    EntryPoint {
+        path: "/wp-comments-post.php",
+        get_only: false,
+        serve: |ctx, _| comment_post::serve(ctx),
+    },
+    EntryPoint {
+        path: "/wp-cron.php",
+        get_only: false,
+        serve: cron::serve,
+    },
+    // wp-config.php and wp-load.php only bootstrap WordPress (wp-settings.php,
+    // init) and print nothing; PHP's default_mimetype and default_charset
+    // give the only header.
+    EntryPoint {
+        path: "/wp-config.php",
+        get_only: true,
+        serve: bootstrap_only,
+    },
+    EntryPoint {
+        path: "/wp-load.php",
+        get_only: true,
+        serve: bootstrap_only,
+    },
+    EntryPoint {
+        path: "/wp-links-opml.php",
+        get_only: false,
+        serve: |ctx, _| opml::serve(ctx),
+    },
+];
+
+fn bootstrap_only(_: &mut Ctx, _: &str) -> Result<Option<wprs_feeds::Response>, String> {
+    Ok(Some(wprs_feeds::Response {
+        status: 200,
+        headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+        body: Vec::new(),
+    }))
+}
+
 fn dispatch(
     ctx: &mut Ctx,
     path: &str,
@@ -1994,33 +2066,11 @@ fn dispatch(
 ) -> Result<Option<wprs_feeds::Response>, String> {
     // check_theme_switched() on init (priority 99) of every WordPress load.
     admin::check_theme_switched(ctx)?;
-    if path == "/wp-admin/admin-ajax.php" {
-        return admin_ajax(ctx, query);
-    }
-    if path == "/xmlrpc.php" {
-        return xmlrpc::serve(ctx, query);
-    }
-    if path == "/wp-login.php" {
-        return login::serve(ctx, query);
-    }
-    if path == "/wp-comments-post.php" {
-        return comment_post::serve(ctx);
-    }
-    if path == "/wp-cron.php" {
-        return cron::serve(ctx, query);
-    }
-    // wp-config.php and wp-load.php only bootstrap WordPress (wp-settings.php,
-    // init) and print nothing; PHP's default_mimetype and default_charset
-    // give the only header.
-    if matches!(path, "/wp-config.php" | "/wp-load.php") && ctx.method == "GET" {
-        return Ok(Some(wprs_feeds::Response {
-            status: 200,
-            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
-            body: Vec::new(),
-        }));
-    }
-    if path == "/wp-links-opml.php" {
-        return opml::serve(ctx);
+    if let Some(entry) = ENTRY_POINTS
+        .iter()
+        .find(|entry| entry.path == path && (!entry.get_only || ctx.method == "GET"))
+    {
+        return (entry.serve)(ctx, query);
     }
     if let Some(response) = admin::serve(ctx, path, query)? {
         return Ok(Some(response));
