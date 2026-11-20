@@ -132,6 +132,18 @@ pub trait RenderContext: HookContext {
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("element styles")
     }
+    /// A registered block bindings source's get_value_callback( $source_args,
+    /// $block_instance, $attribute_name ) for `block` (its attributes as
+    /// parsed). None is PHP null; the default keeps every source explicit.
+    fn block_binding_value(
+        &mut self,
+        _block: &Block,
+        source: &str,
+        _args: &Value,
+        _attribute: &str,
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported(format!("the {source} block bindings source"))
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -409,23 +421,131 @@ fn render_inner<C: RenderContext>(
             || registry::array_get(&t.supports, &["interactivity", "interactive"])
                 .is_some_and(|v| !empty(Some(v)));
     }
-    if attr(&value, &["metadata", "bindings"]).is_some_and(|v| !empty(Some(v))) {
-        return unsupported("block bindings");
-    }
+    // WP_Block::render merges the bound values into $this->attributes, which
+    // only the render callback reads; children were given their context in
+    // the constructor, before the bindings were processed.
+    let bound = process_block_bindings(ctx, block)?;
     let root = interactive && !ctx.render_state().interactive_root;
     if root {
         ctx.render_state().interactive_root = true;
     }
-    let result = render_rest(ctx, block, value, dynamic, block_type, root);
+    let callback_block = bound.as_ref().unwrap_or(block);
+    let result = render_rest(ctx, block, callback_block, value, dynamic, block_type, root);
     if root {
         ctx.render_state().interactive_root = false;
     }
     result
 }
 
+/// block-bindings.php::get_block_bindings_supported_attributes() without the
+/// two `block_bindings_supported_attributes` filters (checked by the caller).
+fn bindings_supported_attributes(name: &[u8]) -> &'static [&'static str] {
+    match name {
+        b"core/paragraph" | b"core/heading" | b"core/list-item" => &["content"],
+        b"core/image" => &["id", "url", "title", "alt", "caption"],
+        b"core/button" => &["url", "text", "linkTarget", "rel"],
+        b"core/post-date" => &["datetime"],
+        b"core/navigation-link" | b"core/navigation-submenu" => &["url"],
+        _ => &[],
+    }
+}
+
+/// WP_Block::process_block_bindings(): the block with its computed attributes
+/// merged in, or None when no binding produced a value.
+fn process_block_bindings<C: RenderContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Option<Block>, RenderError> {
+    let Value::Array(attrs) = &block.attrs else {
+        return Ok(None);
+    };
+    let bindings = registry::array_get(attrs, &["metadata", "bindings"]);
+    if empty(bindings) {
+        return Ok(None);
+    }
+    let name = block.name.clone().unwrap_or_default();
+    for filter in [
+        "block_bindings_supported_attributes".to_string(),
+        format!(
+            "block_bindings_supported_attributes_{}",
+            String::from_utf8_lossy(&name)
+        ),
+    ] {
+        if ctx.hooks().has(&filter, None, None).to_bool() {
+            return unsupported("block_bindings_supported_attributes filters");
+        }
+    }
+    let supported = bindings_supported_attributes(&name);
+    let Some(Value::Array(bindings)) = bindings else {
+        return Ok(None);
+    };
+    if supported.is_empty() {
+        return Ok(None);
+    }
+    if let Some(Value::Array(default)) = bindings.get(&key("__default"))
+        && matches!(default.get(&key("source")), Some(Value::String(s)) if s == b"core/pattern-overrides")
+    {
+        return unsupported("pattern overrides block bindings");
+    }
+    let mut computed = PhpArray::new();
+    for (attribute, binding) in bindings.iter() {
+        let attribute = match attribute {
+            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+            Key::Int(_) => continue,
+        };
+        if !supported.contains(&attribute.as_str()) {
+            continue;
+        }
+        let Value::Array(binding) = binding else {
+            continue;
+        };
+        let source = match binding.get(&key("source")) {
+            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+            _ => continue,
+        };
+        // get_block_bindings_source(): the sources core registers on init.
+        if !matches!(
+            source.as_str(),
+            "core/pattern-overrides" | "core/post-data" | "core/post-meta" | "core/term-data"
+        ) {
+            continue;
+        }
+        if !matches!(
+            name.as_slice(),
+            b"core/navigation-link" | b"core/navigation-submenu"
+        ) {
+            // The source's uses_context and replace_html() are not ported.
+            return unsupported(format!(
+                "block bindings on {}",
+                String::from_utf8_lossy(&name)
+            ));
+        }
+        let args = match binding.get(&key("args")) {
+            Some(args @ Value::Array(list)) if !list.is_empty() => args.clone(),
+            _ => Value::Array(PhpArray::new()),
+        };
+        if let Some(value) = ctx.block_binding_value(block, &source, &args, &attribute)? {
+            computed.insert(key(&attribute), value);
+        }
+    }
+    if computed.is_empty() {
+        return Ok(None);
+    }
+    // navigation-link and navigation-submenu `url` has no `source`, so
+    // replace_html() leaves the rendered content as it is.
+    let mut merged = attrs.clone();
+    for (k, v) in computed.iter() {
+        merged.insert(k.clone(), v.clone());
+    }
+    let mut bound = block.clone();
+    bound.attrs = Value::Array(merged);
+    Ok(Some(bound))
+}
+
 fn render_rest<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
+    callback_block: &Block,
     value: Value,
     dynamic: bool,
     block_type: Option<&'static registry::BlockType>,
@@ -479,9 +599,11 @@ fn render_rest<C: RenderContext>(
         && let Some(t) = block_type
         && t.dynamic
     {
-        content = ctx.render_dynamic_block(block, &content)?.ok_or_else(|| {
-            RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
-        })?;
+        content = ctx
+            .render_dynamic_block(callback_block, &content)?
+            .ok_or_else(|| {
+                RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
+            })?;
     }
     if let Some(t) = block_type {
         for handle in &t.style_handles {

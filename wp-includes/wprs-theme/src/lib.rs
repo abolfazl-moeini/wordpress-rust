@@ -9,6 +9,7 @@ pub mod admin_bar;
 mod archives;
 mod assets;
 pub mod attachment;
+pub mod block_bindings;
 pub mod block_templates;
 pub mod blocks;
 mod breadcrumbs;

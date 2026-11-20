@@ -2083,6 +2083,17 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn block_binding_value(
+        &mut self,
+        block: &wprs_blocks::Block,
+        source: &str,
+        args: &wprs_php::Value,
+        _attribute: &str,
+    ) -> Result<Option<wprs_php::Value>, wprs_blocks::render::RenderError> {
+        wprs_theme::block_bindings::value(self, block, source, args)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_dynamic_block(
         &mut self,
         block: &wprs_blocks::Block,
