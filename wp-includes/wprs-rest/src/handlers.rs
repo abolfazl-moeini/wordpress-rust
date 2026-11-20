@@ -13,6 +13,11 @@
 //! `permissions()`, separately from the handlers: rest_send_allow_header asks
 //! the permission callback of every method a route registers, including
 //! methods whose handler is not ported yet.
+//!
+//! A logged-in request reaches only routes with at least one handler
+//! registered by [`Handler::new`]. A handler ported for logged-out requests
+//! only is registered by [`Handler::logged_out`], so a logged-in request to
+//! its route still raises Unsupported.
 
 use crate::media_writes::{Multipart, UploadedFile};
 use crate::{Matched, Outcome, RestContext, RestError, RestErrorResponse, params};
@@ -50,9 +55,12 @@ pub(crate) struct Handler<C> {
     pub route: &'static str,
     pub methods: &'static [&'static str],
     pub callback: Callback<C>,
+    /// Whether the callback is ported for logged-in users too.
+    pub logged_in: bool,
 }
 
 impl<C> Handler<C> {
+    /// A handler ported for logged-in and logged-out requests.
     pub(crate) fn new(
         route: &'static str,
         methods: &'static [&'static str],
@@ -62,6 +70,19 @@ impl<C> Handler<C> {
             route,
             methods,
             callback,
+            logged_in: true,
+        }
+    }
+
+    /// A handler ported for logged-out requests only.
+    pub(crate) fn logged_out(
+        route: &'static str,
+        methods: &'static [&'static str],
+        callback: Callback<C>,
+    ) -> Self {
+        Handler {
+            logged_in: false,
+            ..Handler::new(route, methods, callback)
         }
     }
 }
@@ -158,6 +179,12 @@ pub(crate) fn find<C: RestContext + 'static>(route: &str, method: &str) -> Optio
         "two REST handlers for {method} {route}"
     );
     first.map(|h| h.callback)
+}
+
+/// Whether a logged-in request may reach `route`: some handler of the route
+/// is ported for logged-in users.
+pub(crate) fn logged_in_ported<C: RestContext + 'static>(route: &str) -> bool {
+    all::<C>().iter().any(|h| h.route == route && h.logged_in)
 }
 
 /// Every module's permission callbacks. Order does not matter: a route and

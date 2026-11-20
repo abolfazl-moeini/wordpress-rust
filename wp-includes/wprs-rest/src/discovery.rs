@@ -653,10 +653,10 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             READABLE,
             |ctx, c| crate::discovery::get_taxonomy(ctx, c.matched, c.query),
         ),
-        Handler::new("/wp/v2/statuses", READABLE, |ctx, c| {
+        Handler::logged_out("/wp/v2/statuses", READABLE, |ctx, c| {
             crate::discovery::get_statuses(ctx, c.query)
         }),
-        Handler::new(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |ctx, c| {
+        Handler::logged_out(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |ctx, c| {
             crate::discovery::get_status(ctx, c.matched, c.query)
         }),
     ]

@@ -395,96 +395,6 @@ pub(crate) fn can<C: RestContext>(
     })
 }
 
-/// Routes whose handlers and permission callbacks are ported for logged-in users.
-fn logged_in_ported(route: &str) -> bool {
-    route == "/"
-        || index::NAMESPACE_ROUTES.contains(&route)
-        || matches!(
-            route,
-            "/wp/v2/users/me"
-                | url_details::ROUTE
-                | "/wp-site-health/v1/tests/background-updates"
-                | "/wp-site-health/v1/tests/loopback-requests"
-                | "/wp-site-health/v1/tests/https-status"
-                | "/wp-site-health/v1/tests/dotorg-communication"
-                | "/wp-site-health/v1/tests/authorization-header"
-                | "/wp-site-health/v1/tests/page-cache"
-                | "/wp-site-health/v1/directory-sizes"
-                | "/wp/v2/settings"
-                | "/wp/v2/menu-locations"
-                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
-                | "/wp/v2/block-patterns/categories"
-                | "/wp/v2/block-patterns/patterns"
-                | "/wp/v2/media"
-                | r"/wp/v2/media/(?P<id>[\d]+)"
-                | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
-                | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
-                | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
-                | r"/wp/v2/media/(?P<id>[\d]+)/edit"
-                | "/wp/v2/posts"
-                | "/wp/v2/pages"
-                | "/wp/v2/blocks"
-                | r"/wp/v2/blocks/(?P<id>[\d]+)"
-                | r"/wp/v2/users/(?P<id>[\d]+)"
-                | r"/wp/v2/posts/(?P<id>[\d]+)"
-                | r"/wp/v2/pages/(?P<id>[\d]+)"
-                | "/wp/v2/categories"
-                | "/wp/v2/tags"
-                | "/wp/v2/wp_pattern_category"
-                | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
-                | "/batch/v1"
-                | "/wp/v2/menus"
-                | font_families::FAMILIES
-                | font_families::FAMILY
-                | font_families::FACES
-                | font_families::FACE
-                | font_families::COLLECTIONS
-                | font_families::COLLECTION
-                | r"/wp/v2/menus/(?P<id>[\d]+)"
-                | "/wp/v2/comments"
-                | r"/wp/v2/categories/(?P<id>[\d]+)"
-                | r"/wp/v2/tags/(?P<id>[\d]+)"
-                | "/wp/v2/types"
-                | "/wp/v2/search"
-                | "/wp/v2/themes"
-                | "/wp/v2/templates/lookup"
-                | "/wp/v2/templates"
-                | "/wp/v2/template-parts"
-                | "/wp/v2/navigation"
-                | r"/wp/v2/navigation/(?P<id>[\d]+)"
-                | "/wp-block-editor/v1/navigation-fallback"
-                | "/wp/v2/view-config"
-                | "/wp/v2/widget-types"
-                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
-                | "/wp/v2/widgets"
-                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
-                | "/wp/v2/sidebars"
-                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
-                | oembed::EMBED
-                | "/wp/v2/users"
-                | templates::TEMPLATES_ITEM
-                | templates::PARTS_ITEM
-                | templates::TEMPLATE_REVISIONS
-                | templates::TEMPLATE_REVISION
-                | templates::PART_REVISIONS
-                | templates::PART_REVISION
-                | r"/wp/v2/types/(?P<type>[\w-]+)"
-                | "/wp/v2/taxonomies"
-                | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
-                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
-                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
-                | r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
-                | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
-                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
-                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
-                | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
-                | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
-                | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
-                | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#
-                | r"/wp/v2/global-styles/(?P<id>[\/\d+]+)"
-                | global_styles::REVISIONS
-        )
-}
 pub(crate) fn forbidden() -> RestErrorResponse {
     RestErrorResponse {
         code: "rest_forbidden",
@@ -966,8 +876,7 @@ pub(crate) fn dispatch_request<C: RestContext + 'static>(
         ));
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
-        && !logged_in_ported(routes::ROUTES[matched.index].0)
-        && routes::ROUTES[matched.index].0 != r"/wp/v2/comments/(?P<id>[\d]+)"
+        && !handlers::logged_in_ported::<C>(routes::ROUTES[matched.index].0)
     {
         return unsupported(format!(
             "logged-in REST requests to {}",
