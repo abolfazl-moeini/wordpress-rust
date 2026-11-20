@@ -90,6 +90,11 @@ impl Request {
                 ("post.php", "action") => request.action = value.clone(),
                 ("post.php", "_wpnonce") => request.nonce = value.clone(),
                 ("post.php", "message") => request.message = Some(value.clone()),
+                // edit-form-advanced.php reads $_GET['revision'] only for the
+                // post and page `message` 5 notice (the attachment notices
+                // ignore it); edit-form-blocks.php never reads it: the block
+                // editor takes the revision from the URL in the browser.
+                ("post.php", "revision") => {}
                 _ => return unsupported(&format!("{pagenow} with the {name} argument")),
             }
         }

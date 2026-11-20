@@ -962,3 +962,67 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
     }
     Ok(Ok(prepare_item_edit(ctx, &user)?))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/users", READABLE, |ctx, c| get_items(ctx, c.query)),
+        Handler::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/users/me", READABLE, |ctx, c| {
+            get_current_item(ctx, c.query)
+        }),
+        Handler::new("/wp/v2/users/me", EDITABLE, |ctx, c| {
+            update_current_item(ctx, c.args)
+        }),
+    ]
+}
+
+/// create_item_permissions_check().
+fn create_permission<C: RestContext>(ctx: &mut C) -> crate::handlers::Verdict {
+    if crate::can(ctx, b"create_users", &[])? {
+        Ok(Ok(()))
+    } else {
+        Ok(Err(RestErrorResponse {
+            code: "rest_cannot_create_user",
+            message: "Sorry, you are not allowed to create new users.",
+            status: crate::auth_required_code(ctx),
+        }))
+    }
+}
+
+/// The route's `id` parameter as (int) $request['id'].
+fn matched_id(matched: &Matched) -> i64 {
+    Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int()
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/users", READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new("/wp/v2/users", CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, matched_id(c.matched), false)
+        }),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, matched_id(c.matched), true)
+        }),
+        Permission::new("/wp/v2/users/me", READABLE, |_, _| Ok(Ok(()))),
+        Permission::new("/wp/v2/users/me", EDITABLE, |ctx, _| {
+            let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+            write_permission(ctx, id, false)
+        }),
+        Permission::new("/wp/v2/users/me", DELETABLE, |ctx, _| {
+            let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+            write_permission(ctx, id, true)
+        }),
+    ]
+}

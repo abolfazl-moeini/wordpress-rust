@@ -4,6 +4,7 @@
 //! wp_ajax_get_revision_diffs().
 use super::options::Request;
 use super::page::{self, Admin, esc_html, esc_url, lossy, nonce, option};
+use super::routes::Screen;
 use super::{Result, require_unhooked, text, unsupported};
 use crate::Ctx;
 use serde_json::{Map, Value as Json};
@@ -431,6 +432,11 @@ fn redirect(ctx: &mut Ctx, admin: &Admin, location: String) -> Result<Response> 
     let headers = page::response_headers(ctx, admin)?;
     crate::login::redirect(ctx, headers, location.into_bytes(), 302)
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get("revision.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

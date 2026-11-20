@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 
+import fixed_clock
 import instance
 from compare import differences, normalized
 from editor_check import align_edit_locks, align_post_lock, fetch_as
@@ -1104,6 +1105,22 @@ INLINE_PLACEHOLDERS = {
 }
 
 
+def resolve_placeholders(native, step_path, step_body):
+    """Resolve every placeholder a step uses on the reference in one WP-CLI
+    eval. Steps run in order and may create what a later step names, so the
+    lookup happens per step, just before it is sent."""
+    text_body = json.dumps(step_body) if step_body is not None and not isinstance(step_body, Form) else ''
+    wanted = [name for name in PLACEHOLDERS if name in step_path or f'"{name}"' in text_body]
+    wanted += [name for name in INLINE_PLACEHOLDERS if name in text_body]
+    if not wanted:
+        return {}
+    php = '$wprs_values = array();'
+    for name in wanted:
+        code = PLACEHOLDERS.get(name) or INLINE_PLACEHOLDERS[name]
+        php += f' ob_start(); {code} $wprs_values[{json.dumps(name)}] = ob_get_clean();'
+    return json.loads(native.wp('eval', php + ' echo json_encode( $wprs_values );'))
+
+
 def ajax_fetch(fetch, base, path, user, body):
     """A browser's form POST to admin-ajax.php with the wp-admin cookies."""
     headers = {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'}
@@ -1242,18 +1259,40 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'site-editor-fixture-checkpoint.json'
     prepared = local / 'site-editor-prepared-checkpoint.json'
+    # Every write case starts from the same post-setup state (each restores
+    # it), so it is saved once; each case restores a private copy because
+    # rest-write-state.php deletes the checkpoint it restores.
+    setup_state = local / 'site-editor-setup-checkpoint.json'
     payload = local / 'site-editor-contract-private.json'
     admin_payload = local / 'site-editor-admin-private.json'
     state_file = local / 'site-editor-state-check.json'
+    compared = local / 'site-editor-compare-check.json'
+    styles_id = local / 'site-editor-styles-id.txt'
     base = f'http://127.0.0.1:{port}'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     state_php = str(root / 'harness/php/site-editor-check.php')
+    snapshot_php = str(root / 'harness/php/snapshot.php')
 
     def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state_file))
+        native.wp('eval-file', snapshot_php, mode, str(state_file))
         return json.loads(state_file.read_text())
 
-    for stale in (pristine, prepared, payload, admin_payload):
+    def then_transfer(script, *args, compare=False, transfer=True):
+        # One WP-CLI process for the state comparison (when asked), a script
+        # and the fixture transfer after it (harness/php/chain.php): WordPress
+        # boots less per write case. The comparison is written to `compared`,
+        # the transfer to `state_file`. Without the transfer it returns None.
+        steps = [[script, *args]]
+        if transfer:
+            steps.append([snapshot_php, 'transfer', state_file])
+        if compare:
+            compared.unlink(missing_ok=True)
+            steps.insert(0, [snapshot_php, 'compare', compared])
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+        return json.loads(state_file.read_text()) if transfer else None
+
+    for stale in (pristine, prepared, setup_state, payload, admin_payload):
         stale.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     results = []
@@ -1274,9 +1313,11 @@ def cases(native, root, local, binary, config, selected, fetch):
             user['heartbeat'] = nonces.get(role, {'current': '', 'previous': ''})
         if not snapshot('transfer')['passed']:
             raise RuntimeError('Site editor fixture transfer differs')
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         with (local / 'site-editor-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                       env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Site editor target exited; inspect site-editor-server.log')
@@ -1289,12 +1330,18 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('Site editor target did not become ready')
             origins = {'reference': instance.reference_base(), 'wprs': base}
-            for name, role, method, path, body, state in requests(data):
+            reference_fonts_dir = None
+            # A selection ending in `*` runs every case with that prefix.
+            chosen = [request for request in requests(data)
+                      if selected in (None, PREFIX, PREFIX + request[0]) or (
+                          selected.endswith('*') and (PREFIX + request[0]).startswith(selected[:-1]))]
+            for index, (name, role, method, path, body, state) in enumerate(chosen):
                 case_id = PREFIX + name
-                # A selection ending in `*` runs every case with that prefix.
-                if selected not in (None, PREFIX, case_id) and not (
-                        selected.endswith('*') and case_id.startswith(selected[:-1])):
-                    continue
+                # When the next case sets a state, its state script runs on
+                # the restored reference and transfers both databases, so this
+                # case's restore skips its own transfer (and its check: the
+                # next transfer's check covers the restored state).
+                next_state = index + 1 < len(chosen) and bool(chosen[index + 1][5])
                 user = data['users'][role]
                 # Reads without a state compare responses only; screens,
                 # writes and states also compare the database state.
@@ -1305,46 +1352,65 @@ def cases(native, root, local, binary, config, selected, fetch):
                     responses = {side: fetch_as(fetch, origins[side], path, user, method, body) for side in origins}
                     diffs = differences(*(normalized(align_post_lock(responses)[side]) for side in ('reference', 'wprs')))
                 else:
-                    native.wp('eval-file', checkpoint_php, 'save', str(prepared))
+                    fd = os.open(prepared, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+                        shutil.copyfileobj(source, output)
+                    restored = None
                     try:
                         if state == 'fonts':
                             # Uploaded font files: both sides start without any.
-                            fonts_dirs = {'reference': Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];')),
+                            # The reference's font directory follows its
+                            # upload settings, which no case changes: read it
+                            # once per suite.
+                            if reference_fonts_dir is None:
+                                reference_fonts_dir = Path(native.wp('eval', 'echo wp_get_font_dir()["basedir"];'))
+                            fonts_dirs = {'reference': reference_fonts_dir,
                                           'wprs': root / 'wp-content/uploads/fonts'}
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
-                        if state:
+                        if state and state.startswith('theme-'):
+                            # switch_theme() leaves theme_switched set; a
+                            # separate boot's init (check_theme_switched)
+                            # settles it before the transfer, so this state
+                            # is not chained.
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
-                        styles = native.wp('eval', 'echo (int) WP_Theme_JSON_Resolver::get_user_global_styles_post_id();') \
-                            if state == 'site-editor' else ''
-                        if state == 'private-styles':
-                            # The resolver looks up published posts only (and
-                            # would create one): read the private post's ID.
-                            styles = native.wp('eval', 'echo (int) ( get_posts( array( "post_type" => "wp_global_styles", '
-                                               '"post_status" => "private", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );')
+                        elif state in ('site-editor', 'private-styles'):
+                            # The state script writes the user global styles
+                            # post's ID (`{gs}`; private in private-styles)
+                            # in the same WP-CLI process.
+                            styles_id.unlink(missing_ok=True)
+                            if not then_transfer(state_php, 'state', state, styles_id)['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
+                        elif state:
+                            if not then_transfer(state_php, 'state', state)['passed']:
+                                raise RuntimeError('Site editor state transfer differs')
+                        styles = styles_id.read_text() if state in ('site-editor', 'private-styles') else ''
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)
-                            for placeholder, php in PLACEHOLDERS.items():
+                            values = resolve_placeholders(native, step_path, step_body)
+                            for placeholder in PLACEHOLDERS:
                                 if placeholder in step_path:
-                                    step_path = step_path.replace(placeholder, native.wp('eval', php))
+                                    step_path = step_path.replace(placeholder, values[placeholder])
                             if step_body is not None and not isinstance(step_body, Form):
                                 text_body = json.dumps(step_body).replace('"{gs}"', styles or '0')
-                                for placeholder, php in PLACEHOLDERS.items():
+                                for placeholder in PLACEHOLDERS:
                                     if f'"{placeholder}"' in text_body:
-                                        text_body = text_body.replace(f'"{placeholder}"', str(int(native.wp('eval', php))))
-                                for placeholder, php in INLINE_PLACEHOLDERS.items():
+                                        text_body = text_body.replace(f'"{placeholder}"', str(int(values[placeholder])))
+                                for placeholder in INLINE_PLACEHOLDERS:
                                     if placeholder in text_body:
-                                        text_body = text_body.replace(placeholder, str(int(native.wp('eval', php))))
+                                        text_body = text_body.replace(placeholder, str(int(values[placeholder])))
                                 step_body = json.loads(text_body)
                             # The front end is read logged out.
                             actor = user if step_path.startswith(('/?rest_route=', '/wp-admin/')) \
                                 else data['users']['anonymous']
-                            # Screens and writes stamp the current time: start both
-                            # sides together after a second boundary.
-                            time.sleep(1.05 - time.time() % 1)
+                            # Screens and writes stamp the current time: both
+                            # sides read the same second (harness/fixed_clock.py).
+                            # A front-end or REST GET writes nothing dated and
+                            # may share the previous step's second.
+                            fixed_clock.step(distinct=step_method != 'GET' or step_path.startswith('/wp-admin/'))
                             with ThreadPoolExecutor(2) as pool:
                                 if isinstance(step_body, Form):
                                     futures = {side: pool.submit(form_fetch, fetch, origins[side], step_path,
@@ -1373,16 +1439,19 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
                         align_edit_locks(native)
-                        after = snapshot('compare')
+                        restored = then_transfer(checkpoint_php, 'restore', prepared, compare=True,
+                                                 transfer=not next_state) or {'passed': True}
+                        after = json.loads(compared.read_text())
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
                         if state == 'fonts':
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
-                        native.wp('eval-file', checkpoint_php, 'restore', str(prepared))
+                        if restored is None:
+                            restored = then_transfer(checkpoint_php, 'restore', prepared)
                         prepared.unlink(missing_ok=True)
-                        if not snapshot('transfer')['passed']:
+                        if not restored['passed']:
                             raise RuntimeError('Site editor state restore differs')
                 results.append({'id': case_id, 'kind': 'site-editor', 'path': path, 'passed': not diffs,
                                 'differences': diffs, 'reference_status': responses['reference']['status'],
@@ -1404,6 +1473,9 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             prepared.unlink(missing_ok=True)
+            compared.unlink(missing_ok=True)
+            styles_id.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return results
 
 

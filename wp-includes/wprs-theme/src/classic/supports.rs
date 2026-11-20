@@ -241,8 +241,110 @@ pub fn add_theme_support<C: ThemeContext>(
             args[0] = Value::Array(logo);
             stored = Some(args);
         }
-        "custom-header-uploads" | "custom-header" => {
-            return unsupported("custom-header theme support");
+        "custom-header-uploads" => {
+            let mut uploads = PhpArray::new();
+            uploads.insert(key("uploads"), Value::Bool(true));
+            return add_theme_support(ctx, "custom-header", vec![Value::Array(uploads)]);
+        }
+        "custom-header" => {
+            let mut header = match &stored {
+                None => PhpArray::new(),
+                Some(args) => match first_array(args) {
+                    Some(given) => given,
+                    None => return unsupported("non-array custom-header arguments"),
+                },
+            };
+            let jit = header.get(&key("__jit")).is_some_and(|v| *v != Value::Null);
+            header.remove(&key("__jit"));
+            // The first value registered wins.
+            if let Some(Value::Array(previous)) = feature(ctx, name) {
+                let Some(Value::Array(previous)) = previous.get(&Key::Int(0)).cloned() else {
+                    return unsupported("non-array custom-header support");
+                };
+                header = parse_args(&previous, &header);
+            }
+            if jit {
+                let mut defaults = PhpArray::new();
+                for (setting, value) in [
+                    ("default-image", Value::String(Vec::new())),
+                    ("random-default", Value::Bool(false)),
+                    ("width", Value::Int(0)),
+                    ("height", Value::Int(0)),
+                    ("flex-height", Value::Bool(false)),
+                    ("flex-width", Value::Bool(false)),
+                    ("default-text-color", Value::String(Vec::new())),
+                    ("header-text", Value::Bool(true)),
+                    ("uploads", Value::Bool(true)),
+                    ("wp-head-callback", Value::String(Vec::new())),
+                    ("admin-head-callback", Value::String(Vec::new())),
+                    ("admin-preview-callback", Value::String(Vec::new())),
+                    ("video", Value::Bool(false)),
+                    (
+                        "video-active-callback",
+                        Value::String(b"is_front_page".to_vec()),
+                    ),
+                ] {
+                    defaults.insert(key(setting), value);
+                }
+                header = parse_args(&header, &defaults);
+            }
+            // A constant wins; otherwise define it (isset() is false for null).
+            if let Some(value) = constant(ctx, "NO_HEADER_TEXT") {
+                header.insert(key("header-text"), Value::Bool(!value.to_bool()));
+            } else if let Some(value) = header.get(&key("header-text")).cloned()
+                && value != Value::Null
+            {
+                define(ctx, "NO_HEADER_TEXT", Value::Bool(!value.to_bool()));
+            }
+            for (setting, name) in [
+                ("width", "HEADER_IMAGE_WIDTH"),
+                ("height", "HEADER_IMAGE_HEIGHT"),
+            ] {
+                if let Some(value) = constant(ctx, name) {
+                    header.insert(key(setting), Value::Int(value.to_int()));
+                } else if let Some(value) = header.get(&key(setting)).cloned()
+                    && value != Value::Null
+                {
+                    define(ctx, name, Value::Int(value.to_int()));
+                }
+            }
+            for (setting, name) in [
+                ("default-text-color", "HEADER_TEXTCOLOR"),
+                ("default-image", "HEADER_IMAGE"),
+            ] {
+                if let Some(value) = constant(ctx, name) {
+                    header.insert(key(setting), value);
+                } else if let Some(value) = header.get(&key(setting)).cloned()
+                    && value != Value::Null
+                {
+                    define(ctx, name, value);
+                }
+            }
+            if jit
+                && header
+                    .get(&key("default-image"))
+                    .is_some_and(|v| v.to_bool())
+            {
+                header.insert(key("random-default"), Value::Bool(false));
+            }
+            // Implicit flex sizes when no fixed size is given.
+            if jit {
+                let empty = |header: &PhpArray, setting: &str| {
+                    !header.get(&key(setting)).is_some_and(|v| v.to_bool())
+                };
+                if empty(&header, "width") && empty(&header, "flex-width") {
+                    header.insert(key("flex-width"), Value::Bool(true));
+                }
+                if empty(&header, "height") && empty(&header, "flex-height") {
+                    header.insert(key("flex-height"), Value::Bool(true));
+                }
+            }
+            let mut args = stored.unwrap_or_default();
+            if args.is_empty() {
+                args.push(Value::Null);
+            }
+            args[0] = Value::Array(header);
+            stored = Some(args);
         }
         "custom-background" => {
             let mut background = match &stored {

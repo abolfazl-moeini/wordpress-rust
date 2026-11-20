@@ -3,6 +3,10 @@
 //! Callback tables can be frozen at boot. Counts, active iterations, stack and
 //! registrations made by callbacks are always local to one request.
 
+mod state_map;
+
+pub use state_map::StateMap;
+
 use indexmap::IndexMap;
 use std::{
     collections::{BTreeMap, HashMap},

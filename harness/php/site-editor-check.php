@@ -18,6 +18,9 @@
 //                           to two theme locations
 //   state private-styles    ... and that post private, then a second time
 //                           password-protected (its title shows no prefix)
+//   state <state> <id-file> also writes the global styles post's ID to
+//                           id-file (site-editor and private-styles), so the
+//                           check needs no WP-CLI call of its own for `{gs}`
 //   state other-theme-template ... and a home template customised from
 //                           Twenty Twenty-Four's file (origin theme)
 //   state theme-twentytwentyfour, theme-twentytwentythree
@@ -137,6 +140,9 @@ switch ($state) {
             $updated = $wpdb->update($wpdb->posts, ['post_status' => 'private', 'post_password' => 'secret', 'post_title' => 'Custom "Styles" -- private'], ['ID' => $id]);
             if (false === $updated) { throw new RuntimeException('Private global styles state failed'); }
             clean_post_cache($id);
+        }
+        if (isset($args[2])) {
+            file_put_contents($args[2], (string) (int) $id);
         }
         break;
     case 'theme-twentytwentyfour':

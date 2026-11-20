@@ -154,6 +154,47 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
 - Read ambient values (time zone, locale, charset, current time) only through
   the request context, the way the pinned source reads its options.
 
+## Where to register things
+
+Central lists that every branch appended to were the main source of merge
+conflicts. Each one is now a per-module table. Add your entry in your own
+module, never as a new arm, field or branch in a central file:
+
+- REST handler: the module's `handlers()` (`Handler::new`, or
+  `Handler::logged_out` while logged-in requests stay Unsupported).
+  Permission callback: its `permissions()`. Pre-permission argument check:
+  its `validators()`. Write arguments the handler validates itself: a
+  `HANDLER_VALIDATED_ARGS` list in the module, named once in the table in
+  `wprs-rest/src/handlers.rs`. A new module adds one line to `handlers::all`.
+- Dynamic block render callback (wprs-theme): the block module's
+  `renderers()` (`blocks::Renderer::new`); a new module adds one line to
+  `blocks/renderers.rs` `all`. Do not add arms to the `match` in
+  `blocks::render`: its inline arms move out into modules.
+- wp-admin screen: a `SCREENS` table in the screen's module
+  (`admin::routes::Screen`); a new module adds one line to `routes::TABLES`.
+  wp-admin files served before the admin bootstrap: `src/admin/pre_admin.rs`
+  `ENTRIES`.
+- Root entry points (`wp-login.php`, `xmlrpc.php`, `wp-cron.php` and the
+  like): `ENTRY_POINTS` in `src/main.rs`, with the body in its own module.
+  The index.php front controller lives in `src/front.rs`.
+- Tooling subcommands: a function in `src/tooling.rs`, with a single-call
+  arm in main.rs. `wprs vectors` functions: one line in `src/vectors.rs`
+  `VECTORS`.
+- Per-request theme or block-render state (a PHP static or global): a
+  `#[derive(Debug, Default)]` type in your module, reached with
+  `ctx.theme_state().features.get_mut::<T>()` or
+  `ctx.render_state().features.get_mut::<T>()` (`wprs_hooks::StateMap`).
+  Do not add fields to `ThemeState` or `RenderState`.
+- A method on a crate's context trait (`impl <crate>::...Context for Ctx`):
+  that crate's file in `src/ctx/`, not main.rs. (RowContext, RenderContext
+  and RestContext still sit in main.rs until they move.)
+- A new request context: `Ctx::new` or `Ctx::booted`, then set only the
+  fields that differ. Do not spell out every field.
+
+`VECTORS`, the admin screen tables, `ENTRY_POINTS`, pre_admin `ENTRIES` and
+the block `renderers()` tables have unit tests for duplicate keys, and REST lookups `debug_assert!` that one
+entry matches. A new table gets one of these checks too.
+
 ## Notes and status
 
 - `docs/STATUS.md` holds the current state only: scope, numbers from the last

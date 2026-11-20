@@ -5,12 +5,18 @@
 //! browser through admin-ajax and fail there.
 use super::options::Request;
 use super::page::{self, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_php::Value;
 
 const TEMPLATE: &str = include_str!("templates/theme_install.html");
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get("theme-install.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

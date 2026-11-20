@@ -4,6 +4,7 @@
 //! call, which is what WordPress shows with the directory unreachable.
 use super::options::Request;
 use super::page;
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -18,6 +19,11 @@ fn text(value: Option<Value>) -> Result<Vec<u8>> {
         Some(_) => unsupported("array update.php arguments"),
     }
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("update.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
@@ -40,7 +46,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     {
         return empty(ctx, &admin);
     }
-    let action = String::from_utf8_lossy(&text(request.request_value("action"))?).into_owned();
+    let action =
+        String::from_utf8_lossy(&text(request.request_value_slashed("action"))?).into_owned();
     match action.as_str() {
         "install-plugin" | "install-theme" => {
             let plugin = action == "install-plugin";
@@ -59,11 +66,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                 return super::screens::die(ctx, &admin, message, None, 500);
             }
             let slug = if plugin {
-                String::from_utf8_lossy(text(request.request_value("plugin"))?.trim_ascii())
+                String::from_utf8_lossy(text(request.request_value_slashed("plugin"))?.trim_ascii())
                     .into_owned()
             } else {
                 // urldecode( $_REQUEST['theme'] ).
-                let raw = text(request.request_value("theme"))?;
+                let raw = text(request.request_value_slashed("theme"))?;
                 String::from_utf8_lossy(&wprs_php::functions::urldecode(&raw)).into_owned()
             };
             let nonce_action = format!(
@@ -98,11 +105,13 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             let (cap, slug) = if plugin {
                 (
                     "update_plugins",
-                    String::from_utf8_lossy(text(request.request_value("plugin"))?.trim_ascii())
-                        .into_owned(),
+                    String::from_utf8_lossy(
+                        text(request.request_value_slashed("plugin"))?.trim_ascii(),
+                    )
+                    .into_owned(),
                 )
             } else {
-                let raw = text(request.request_value("theme"))?;
+                let raw = text(request.request_value_slashed("theme"))?;
                 (
                     "update_themes",
                     String::from_utf8_lossy(&wprs_php::functions::urldecode(&raw)).into_owned(),
@@ -186,8 +195,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
                     500,
                 );
             }
-            let slug = String::from_utf8_lossy(text(request.request_value("plugin"))?.trim_ascii())
-                .into_owned();
+            let slug = String::from_utf8_lossy(
+                text(request.request_value_slashed("plugin"))?.trim_ascii(),
+            )
+            .into_owned();
             if let Some(page) = super::terms::check_admin_referer(
                 ctx,
                 &admin,
@@ -265,13 +276,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             if super::page::option(ctx, "active_plugins")?.to_bool() {
                 return unsupported("active plugins");
             }
-            let token = String::from_utf8_lossy(&text(
-                request
-                    .get
-                    .get(&Key::from_bytes(b"_wpnonce".to_vec()))
-                    .cloned(),
-            )?)
-            .into_owned();
+            let token =
+                String::from_utf8_lossy(&text(request.get_value_slashed("_wpnonce"))?).into_owned();
             let encoded =
                 String::from_utf8_lossy(&wprs_formatting::query_arg::urlencode(slug.as_bytes()))
                     .into_owned();
@@ -410,13 +416,9 @@ fn bulk_update(
         return Ok(page);
     }
     let mut items: Vec<Vec<u8>> = Vec::new();
-    if let Some(value) = request
-        .get
-        .get(&Key::from_bytes(param.as_bytes().to_vec()))
-        .cloned()
-    {
-        // explode( ',', stripslashes( $_GET[...] ) ), the request is already
-        // slashed by wp_magic_quotes().
+    if let Some(value) = request.get_value_slashed(param) {
+        // explode( ',', stripslashes( $_GET[...] ) ), the request is
+        // slashed by wp_magic_quotes() (the GET half is slashed here).
         match value {
             Value::String(s) => {
                 let raw = super::options::unslash(&s);
@@ -452,10 +454,6 @@ fn bulk_update(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    if plugins && !items.is_empty() {
-        // get_plugin_data() of the named files, and their offers.
-        return unsupported("bulk updates naming plugins");
-    }
     let transient = if plugins {
         "update_plugins"
     } else {
@@ -472,7 +470,12 @@ fn bulk_update(
             _ => None,
         }
     });
-    let mut names = Vec::new();
+    let root = crate::login::INSTALL_ROOT
+        .get()
+        .cloned()
+        .unwrap_or_default();
+    // (title, warning printed before the item's heading)
+    let mut names: Vec<(String, String)> = Vec::new();
     for item in &items {
         if offers
             .as_ref()
@@ -480,12 +483,47 @@ fn bulk_update(
         {
             return unsupported("bulk updates of items with a stored offer");
         }
+        if plugins {
+            // Plugin_Upgrader::bulk_upgrade(): get_plugin_data() of the file
+            // reads it with file_get_contents(); a file that is not there warns
+            // (functions.php line 7038) and leaves the name empty. Installed
+            // plugins would need their headers parsed and a real upgrade check.
+            let safe = !item.is_empty()
+                && !item.starts_with(b"/")
+                && !item
+                    .split(|&b| b == b'/')
+                    .any(|part| part == b".." || part == b".")
+                && item
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-/ ".contains(b));
+            if !safe {
+                return unsupported("bulk updates naming plugins with odd file names");
+            }
+            let file = root
+                .join("wp-content/plugins")
+                .join(String::from_utf8_lossy(item).as_ref());
+            if std::fs::symlink_metadata(&file).is_ok() {
+                return unsupported("bulk updates naming installed plugins");
+            }
+            let file = file.to_string_lossy().into_owned();
+            let functions = root
+                .join("wp-includes/functions.php")
+                .to_string_lossy()
+                .into_owned();
+            names.push((
+                String::new(),
+                format!(
+                    "<br />\n<b>Warning</b>:  file_get_contents({file}): Failed to open stream: No such file or directory in <b>{functions}</b> on line <b>7038</b><br />\n"
+                ),
+            ));
+            continue;
+        }
         // Theme_Upgrader::theme_info() of a theme that is not installed is
         // false, and the skin's display() call is a fatal error.
         let Some(theme) = super::themes::named_theme(ctx, item)? else {
             return unsupported("bulk updates naming themes that are not installed");
         };
-        names.push(super::themes::theme_data(ctx, theme)?.name);
+        names.push((super::themes::theme_data(ctx, theme)?.name, String::new()));
     }
     admin.drop_admin_bar(ctx);
     admin.enqueue_script("wp-a11y")?;
@@ -497,17 +535,25 @@ fn bulk_update(
         b"<p>The update process is starting. This process may take a while on some hosts, so please be patient.</p>\n",
     );
     let count = items.len();
-    for (index, name) in names.iter().enumerate() {
+    let (kind, upper) = if plugins {
+        ("plugin", "Plugin")
+    } else {
+        ("theme", "Theme")
+    };
+    for (index, (name, warning)) in names.iter().enumerate() {
         let n = index + 1;
+        body.extend_from_slice(warning.as_bytes());
         // before(), feedback( 'up_to_date' ) and after() of a result that is
-        // a success: the plugin skin's result is the string 'up_to_date'.
+        // a success: the skin's result is the string 'up_to_date'.
         body.extend(format!(
-            "<h2>Updating Theme {name} ({n}/{count}) <span class=\"spinner waiting-{n}\"></span></h2><script>jQuery('.waiting-{n}').css(\"display\", \"inline-block\");</script><div class=\"update-messages hide-if-js\" id=\"progress-{n}\"><p>The theme is at the latest version.<br />\n</p></div><div class=\"updated js-update-details\" data-update-details=\"progress-{n}\"><p>{name} updated successfully. <button type=\"button\" class=\"hide-if-no-js button-link js-update-details-toggle\" aria-expanded=\"false\">More details.<span class=\"dashicons dashicons-arrow-down\" aria-hidden=\"true\"></span></button></p></div><script>jQuery('.waiting-{n}').hide();</script>"
+            "<h2>Updating {upper} {name} ({n}/{count}) <span class=\"spinner waiting-{n}\"></span></h2><script>jQuery('.waiting-{n}').css(\"display\", \"inline-block\");</script><div class=\"update-messages hide-if-js\" id=\"progress-{n}\"><p>The {kind} is at the latest version.<br />\n</p></div><div class=\"updated js-update-details\" data-update-details=\"progress-{n}\"><p>{name} updated successfully. <button type=\"button\" class=\"hide-if-no-js button-link js-update-details-toggle\" aria-expanded=\"false\">More details.<span class=\"dashicons dashicons-arrow-down\" aria-hidden=\"true\"></span></button></p></div><script>jQuery('.waiting-{n}').hide();</script>"
         ).into_bytes());
-        // decrement_update_count( 'theme' ): IFRAME_REQUEST.
-        body.extend_from_slice(
-            b"<script>\n\t\t\t\t\tif ( window.postMessage && JSON ) {\n\t\t\t\t\t\twindow.parent.postMessage(\n\t\t\t\t\t\t\tJSON.stringify( {\n\t\t\t\t\t\t\t\taction: \"decrementUpdateCount\",\n\t\t\t\t\t\t\t\tupgradeType: \"theme\"\n\t\t\t\t\t\t\t} ),\n\t\t\t\t\t\t\twindow.location.protocol + \"//\" + window.location.hostname\n\t\t\t\t\t\t\t\t+ ( \"\" !== window.location.port ? \":\" + window.location.port : \"\" )\n\t\t\t\t\t\t);\n\t\t\t\t\t}\n\t\t\t\t</script>",
-        );
+        if !plugins {
+            // decrement_update_count( 'theme' ): IFRAME_REQUEST.
+            body.extend_from_slice(
+                b"<script>\n\t\t\t\t\tif ( window.postMessage && JSON ) {\n\t\t\t\t\t\twindow.parent.postMessage(\n\t\t\t\t\t\t\tJSON.stringify( {\n\t\t\t\t\t\t\t\taction: \"decrementUpdateCount\",\n\t\t\t\t\t\t\t\tupgradeType: \"theme\"\n\t\t\t\t\t\t\t} ),\n\t\t\t\t\t\t\twindow.location.protocol + \"//\" + window.location.hostname\n\t\t\t\t\t\t\t\t+ ( \"\" !== window.location.port ? \":\" + window.location.port : \"\" )\n\t\t\t\t\t\t);\n\t\t\t\t\t}\n\t\t\t\t</script>",
+            );
+        }
     }
     // wp_clean_plugins_cache() / wp_clean_themes_cache().
     wprs_options::site_transients::delete(ctx, transient).map_err(|e| e.to_string())?;

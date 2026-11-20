@@ -1,0 +1,73 @@
+use crate::*;
+
+impl wprs_theme::ThemeContext for Ctx {
+    fn theme_state(&mut self) -> &mut wprs_theme::ThemeState {
+        &mut self.theme
+    }
+    fn navigation_fallback(&mut self) -> Result<Option<i64>, wprs_theme::ThemeError> {
+        wprs_rest::navigation_fallback::get_fallback(self).map_err(|error| match error {
+            wprs_rest::RestError::Unsupported(part) => wprs_theme::ThemeError::Unsupported(part),
+            wprs_rest::RestError::Database => wprs_theme::ThemeError::Unsupported(
+                "database error creating the navigation fallback".into(),
+            ),
+        })
+    }
+    fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
+        self.cookies.clone()
+    }
+    fn request_time(&self) -> Result<i64, wprs_theme::ThemeError> {
+        wprs_options::transients::TransientContext::unix_time(self)
+            .map_err(wprs_theme::ThemeError::Option)
+    }
+    fn theme_can(
+        &mut self,
+        cap: &str,
+        args: &[wprs_php::Value],
+    ) -> Result<bool, wprs_theme::ThemeError> {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), args)
+            .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
+    fn theme_nonce(&mut self, action: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
+        let site = option_text(self, "siteurl");
+        let names = wprs_auth::cookie::CookieNames::new(&site);
+        let cookie = self
+            .cookies
+            .iter()
+            .find(|(n, _)| n == names.logged_in.as_bytes())
+            .map(|(_, v)| v.clone());
+        let token = wprs_auth::cookie::session_token(cookie.as_deref());
+        wprs_auth::cookie::wp_create_nonce(
+            self,
+            &wprs_php::Value::String(action.to_vec()),
+            self.current_user,
+            &token,
+        )
+        .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
+    fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
+        &crate::CLASSIC_THEMES
+    }
+    fn check_theme_switched(&mut self) -> Result<(), wprs_theme::ThemeError> {
+        crate::admin::check_theme_switched(self).map_err(wprs_theme::ThemeError::Unsupported)
+    }
+    fn theme_hash(&mut self, data: &[u8]) -> Result<Vec<u8>, wprs_theme::ThemeError> {
+        wprs_auth::cookie::wp_hash(self, data, "auth")
+            .map(String::into_bytes)
+            .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// blocks::render takes the first table entry for a block name, so a
+    /// second module registering the same block would never render.
+    #[test]
+    fn block_renderer_names_are_unique() {
+        let mut names = wprs_theme::blocks::renderer_names::<crate::Ctx>();
+        let count = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), count, "duplicate block in a renderers() table");
+        assert!(names.iter().all(|n| n.starts_with(b"core/")));
+    }
+}

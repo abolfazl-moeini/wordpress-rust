@@ -19,12 +19,14 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
 from urllib.parse import quote, urlencode
 
 import instance
+import fixed_clock
 import mail_capture
 from compare import differences, normalized
 
@@ -79,12 +81,31 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', str(php), mode, str(payload))
         return json.loads(payload.read_text())['verified']
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    snapshot_php = root / 'harness/php/snapshot.php'
+
+    def chain(*steps):
+        """Run several harness scripts in one WP-CLI process (chain.php)."""
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Mail fixture transfer differs (' + current[0] + ')')
         return result
+
+    def snapshot(mode):
+        native.wp('eval-file', str(snapshot_php), mode, str(state))
+        return checked(mode)
+
+    def prepare_program_checkpoint():
+        # Every program starts from the fixture state (each restores it), so
+        # its checkpoint is a private copy of the one saved at setup:
+        # rest-write-state.php deletes the checkpoint it restores.
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, pristine.open('rb') as source:
+            shutil.copyfileobj(source, output)
 
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     results = []
@@ -95,7 +116,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             json.dump({}, output)
         with (local / 'mail-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Mail target exited; inspect mail-server.log')
@@ -110,20 +132,30 @@ def cases(native, root, local, binary, config, selected, fetch):
             for name, login, steps, password in programs():
                 current[0] = name
                 for attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
                     try:
                         snapshot('transfer')
                         errors, stable = run_program(steps, login, oracle, fetch, base)
                         if stable:
+                            steps_after = []
                             if password is not None:
-                                verified = oracle('canonicalize', {'login': login, 'password': password})
+                                payload.write_text(json.dumps({'login': login, 'password': password}))
+                                steps_after.append([php, 'canonicalize', payload])
+                            steps_after += [[snapshot_php, 'compare', state],
+                                            [checkpoint_php, 'restore', program_checkpoint]]
+                            chain(*steps_after)
+                            if password is not None:
+                                verified = json.loads(payload.read_text())['verified']
                                 if not all(verified.values()):
                                     errors.append({'field': 'password-hash', 'verified': verified})
-                            after = snapshot('compare')
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        # The restore deletes the checkpoint it applied; a
+                        # chain that stopped before it leaves it in place.
+                        if program_checkpoint.exists():
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -186,7 +218,7 @@ def run_program(steps, login, oracle, fetch, base):
                 headers[side]['Content-Type'] = 'application/x-www-form-urlencoded'
             cookies = {'wordpress_test_cookie': 'WP%20Cookie%20check', **jars[side]}
             headers[side]['Cookie'] = '; '.join(f'{k}={v}' for k, v in cookies.items())
-        time.sleep(1.1 - time.time() % 1)
+        fixed_clock.step(distinct=step['method'] != 'GET')
         started = time.time()
         responses = {}
 
@@ -197,7 +229,7 @@ def run_program(steps, login, oracle, fetch, base):
             thread.start()
         for thread in threads:
             thread.join()
-        if int(time.time()) != int(started):
+        if not fixed_clock.active() and int(time.time()) != int(started):
             return errors, False
         for side in origins:
             if side not in responses:

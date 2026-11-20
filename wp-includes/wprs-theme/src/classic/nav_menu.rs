@@ -363,13 +363,33 @@ fn ancestors_of(start: i64, parents: &[(i64, i64)]) -> Vec<i64> {
     out
 }
 
+/// wp_get_nav_menu_items( $menu ) and _wp_menu_item_classes_by_context()
+/// outside a front-end page: the global WP_Query ran no query (a REST
+/// request), so no item is current.
+pub fn wp_get_nav_menu_items_without_query<C: ThemeContext>(
+    ctx: &mut C,
+    menu: &Row,
+) -> Result<Vec<MenuItem>, ThemeError> {
+    let mut items = wp_get_nav_menu_items(ctx, menu)?;
+    classes_by_context_for(ctx, &wprs_query::wp_query::WpQuery::default(), &mut items)?;
+    Ok(items)
+}
+
 /// _wp_menu_item_classes_by_context( $menu_items ).
 fn classes_by_context<C: ThemeContext>(
     ctx: &mut C,
     items: &mut [MenuItem],
 ) -> Result<(), ThemeError> {
     let main = super::conditional::main_query(ctx)?;
-    let (queried, queried_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+    classes_by_context_for(ctx, &main, items)
+}
+
+fn classes_by_context_for<C: ThemeContext>(
+    ctx: &mut C,
+    main: &wprs_query::wp_query::WpQuery,
+    items: &mut [MenuItem],
+) -> Result<(), ThemeError> {
+    let (queried, queried_id) = wprs_query::wp_query::get_queried_object(ctx, main)?;
     let f = main.flags;
     let option_int = |ctx: &mut C, name: &str| -> Result<i64, ThemeError> {
         Ok(wprs_options::get(ctx, name, None)?.to_int())
@@ -515,7 +535,7 @@ fn classes_by_context<C: ThemeContext>(
                 active_parent_item_ids.push(item.menu_item_parent);
                 active_parent_object_ids.push(item.post_parent);
                 active_object = item.object.clone();
-            } else if item_url == home && super::conditional::is_front_page(ctx)? {
+            } else if item_url == home && crate::page::is_front_page(ctx, main, &queried)? {
                 classes.push(b"current-menu-item".to_vec());
             }
             if untrailingslashit(&item_url) == home {

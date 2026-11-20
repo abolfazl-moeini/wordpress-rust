@@ -10,6 +10,19 @@ use crate::{
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 
+/// The comment write arguments validated by their handlers, not as the
+/// collection's GET filters of the same names (dispatch leaves them out of
+/// the generic parameter validation of a write).
+pub(crate) const HANDLER_VALIDATED_ARGS: [&str; 7] = [
+    "author_email",
+    "author_name",
+    "author_url",
+    "author_ip",
+    "author_user_agent",
+    "post",
+    "type",
+];
+
 fn field(row: &Row, name: &str) -> Vec<u8> {
     row.iter()
         .find(|(column, _)| column == name)
@@ -517,7 +530,7 @@ pub(crate) fn update<C: RestContext>(
 }
 
 /// sanitize_key: lower-case ASCII letters, digits, `_` and `-`.
-fn sanitize_key(key: &[u8]) -> Vec<u8> {
+pub(crate) fn sanitize_key(key: &[u8]) -> Vec<u8> {
     key.iter()
         .map(u8::to_ascii_lowercase)
         .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
@@ -571,4 +584,35 @@ pub(crate) fn anonymous_create_permission<C: RestContext>(
     }
     require_unhooked(ctx, "rest_allow_anonymous_comments")?;
     Ok(Err(login))
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Handler};
+    vec![
+        Handler::new("/wp/v2/comments", CREATABLE, |ctx, c| {
+            crate::comment_writes::create(ctx, c.args)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            crate::comment_writes::update(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![
+        // An anonymous comment is refused unless rest_allow_anonymous_comments
+        // is filtered to true.
+        Permission::new("/wp/v2/comments", CREATABLE, |ctx, c| {
+            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) == 0 {
+                anonymous_create_permission(ctx)
+            } else if ctx.request_method() == "POST" {
+                create_permission(ctx, c.args)
+            } else {
+                crate::comments::create_permission_for_get(ctx, c.query)
+            }
+        }),
+    ]
 }

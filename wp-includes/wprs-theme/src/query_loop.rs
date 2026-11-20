@@ -1528,3 +1528,30 @@ pub fn query_total<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
     };
     Ok(wrap("div", &attributes, output.as_bytes()))
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/query", query),
+        Renderer::new(b"core/query-title", |ctx, block, _| query_title(ctx, block)),
+        Renderer::new(b"core/query-total", |ctx, block, _| query_total(ctx, block)),
+        Renderer::new(b"core/term-description", |ctx, block, _| {
+            term_description(ctx, block)
+        }),
+        Renderer::new(b"core/post-template", |ctx, block, _| {
+            post_template(ctx, block)
+        }),
+        Renderer::new(b"core/query-no-results", no_results),
+        Renderer::new(b"core/query-pagination", pagination),
+        Renderer::new(b"core/query-pagination-previous", |ctx, block, _| {
+            pagination_link(ctx, block)
+        }),
+        Renderer::new(b"core/query-pagination-next", |ctx, block, _| {
+            pagination_link(ctx, block)
+        }),
+        Renderer::new(b"core/query-pagination-numbers", |ctx, block, _| {
+            pagination_link(ctx, block)
+        }),
+    ]
+}

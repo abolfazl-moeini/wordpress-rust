@@ -1851,12 +1851,15 @@ pub fn register_defaults<C: FeedContext + 'static>(registry: &mut Registry<C>) {
         convert_chars_cb::<C>,
     );
     add(registry, "the_title", "trim", 10, 1, trim_cb::<C>);
-    // default-filters.php: single titles are texturized, then tag-stripped.
+    // default-filters.php: single titles and menu item attr_title and
+    // description are texturized, then tag-stripped.
     for hook in [
         "single_post_title",
         "single_cat_title",
         "single_tag_title",
         "single_month_title",
+        "nav_menu_attr_title",
+        "nav_menu_description",
     ] {
         add(registry, hook, "wptexturize", 10, 1, wptexturize_cb::<C>);
         add(registry, hook, "strip_tags", 10, 1, strip_tags_cb::<C>);

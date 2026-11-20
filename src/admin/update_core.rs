@@ -6,6 +6,7 @@
 //! the configuration the reference install uses.
 use super::options::Request;
 use super::page::{self, Admin, esc_url, lossy, option};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDateTime, Offset, TimeZone, Timelike};
@@ -19,9 +20,9 @@ fn can(ctx: &mut Ctx, admin: &mut Admin, cap: &str) -> Result<bool> {
 }
 
 fn get_value(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
-    match request.get.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+    match request.get_value_slashed(name) {
         None => Ok(None),
-        Some(Value::String(s)) => Ok(Some(super::options::unslash(s))),
+        Some(Value::String(s)) => Ok(Some(super::options::unslash(&s))),
         Some(_) => unsupported("array update-core.php arguments"),
     }
 }
@@ -287,6 +288,11 @@ fn upgrade_frame(
     );
     page_response(ctx, admin, &out)
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("update-core.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse_with_lists(ctx, query, &["checked"])?;

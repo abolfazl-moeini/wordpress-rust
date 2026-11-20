@@ -953,11 +953,38 @@ fn delete_tax_menu_items<C: RestContext>(
     tax: &Taxonomy,
     id: i64,
 ) -> Result<(), RestError> {
+    for item in associated_nav_menu_items(ctx, id, Some(tax.name))? {
+        delete_menu_item_post(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// _wp_delete_post_menu_item (delete_post): wp_delete_post( $id, true ) for
+/// each post_type menu item wp_get_associated_nav_menu_items() finds for
+/// the post (a custom link's own _menu_item_object_id does not count).
+pub(crate) fn delete_post_menu_items<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    for item in associated_nav_menu_items(ctx, id, None)? {
+        delete_menu_item_post(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// wp_get_associated_nav_menu_items( $id, 'post_type' ) with `None`, or
+/// ( $id, 'taxonomy', $taxonomy ) with the taxonomy.
+fn associated_nav_menu_items<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    taxonomy: Option<&str>,
+) -> Result<Vec<i64>, RestError> {
     let prefix = ctx.table_prefix();
     // WP_Query post_status 'any' leaves out trash and auto-draft.
     let items = ctx.query_column(&format!(
         "SELECT DISTINCT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{id}' ORDER BY p.ID"
     ))?;
+    let mut found = Vec::new();
     for item in items {
         let item = int(&item);
         let meta = |key: &str| {
@@ -966,20 +993,46 @@ fn delete_tax_menu_items<C: RestContext>(
             )
         };
         let item_type = ctx.query_column(&meta("_menu_item_type"))?;
-        let object = ctx.query_column(&meta("_menu_item_object"))?;
-        if item_type.first().map(Vec::as_slice) != Some(b"taxonomy")
-            || object.first().map(Vec::as_slice) != Some(tax.name.as_bytes())
-        {
-            continue;
+        let item_type = item_type.first().map(Vec::as_slice);
+        let matches = match taxonomy {
+            None => item_type == Some(b"post_type"),
+            Some(taxonomy) => {
+                let object = ctx.query_column(&meta("_menu_item_object"))?;
+                item_type == Some(b"taxonomy")
+                    && object.first().map(Vec::as_slice) == Some(taxonomy.as_bytes())
+            }
+        };
+        if matches {
+            found.push(item);
         }
-        delete_menu_item_post(ctx, item)?;
     }
-    Ok(())
+    Ok(found)
 }
 
 /// wp_delete_post( $item, true ) for a nav_menu_item: the hooks and
 /// branches (children, comments, menu items pointing at it) are refused.
 fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
+    menu_item_delete_check(ctx, item)?;
+    // wp_delete_object_term_relationships(): the menu's count drops.
+    crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
+    crate::post_deletes::delete_rows(ctx, item)?;
+    Ok(())
+}
+
+/// The refusals of [`delete_post_menu_items`] for post `id`, without any
+/// write, so the post's deletion refuses before its first write.
+pub(crate) fn delete_post_menu_items_check<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<(), RestError> {
+    for item in associated_nav_menu_items(ctx, id, None)? {
+        menu_item_delete_check(ctx, item)?;
+    }
+    Ok(())
+}
+
+/// The refusals of [`delete_menu_item_post`].
+fn menu_item_delete_check<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
     for hook in [
         "pre_delete_post",
@@ -1017,9 +1070,6 @@ fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), R
     {
         return unsupported("deleting menu items with children, comments or menu items");
     }
-    // wp_delete_object_term_relationships(): the menu's count drops.
-    crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
-    crate::post_deletes::delete_rows(ctx, item)?;
     Ok(())
 }
 
@@ -1119,6 +1169,134 @@ pub(crate) fn delete<C: RestContext>(
     Ok(Ok(response))
 }
 
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler};
+    use crate::terms;
+    vec![
+        Handler::new("/wp/v2/categories", CREATABLE, |ctx, c| {
+            create(ctx, &terms::CATEGORY, c.args)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &terms::CATEGORY, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &terms::CATEGORY, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/tags", CREATABLE, |ctx, c| {
+            create(ctx, &terms::POST_TAG, c.args)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &terms::POST_TAG, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &terms::POST_TAG, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, c| {
+            create(ctx, &terms::WP_PATTERN_CATEGORY, c.args)
+        }),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| update(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, c.args),
+        ),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, c.args),
+        ),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete_menu(ctx, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/menus", CREATABLE, |ctx, c| create_menu(ctx, c.args)),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_menu(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The argument check of each endpoint: `name` is required on create.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Validator, missing_params_response};
+    fn check<C>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(v.args
+            .get(&Key::from_bytes(b"name".to_vec()))
+            .is_none()
+            .then(|| missing_params_response(&["name"])))
+    }
+    // The menus `name` requirement comes first, then the `locations` and
+    // `auto_add` validate_callbacks.
+    fn menu_check<C: RestContext>(
+        ctx: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        if v.method == "POST"
+            && v.route == "/wp/v2/menus"
+            && let Some(response) = check(ctx, v)?
+        {
+            return Ok(Some(response));
+        }
+        validate_menu_params(ctx, v.args)
+    }
+    vec![
+        Validator::new("/wp/v2/categories", CREATABLE, check),
+        Validator::new("/wp/v2/tags", CREATABLE, check),
+        Validator::new("/wp/v2/menus", CREATABLE, menu_check),
+        Validator::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, menu_check),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission};
+    use crate::terms;
+    vec![
+        Permission::new("/wp/v2/categories", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::CATEGORY)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::CATEGORY, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::CATEGORY, c.matched, true)
+        }),
+        Permission::new("/wp/v2/tags", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::POST_TAG)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::POST_TAG, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::POST_TAG, c.matched, true)
+        }),
+        Permission::new("/wp/v2/menus", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::NAV_MENU)
+        }),
+        Permission::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::NAV_MENU, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/menus/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::NAV_MENU, c.matched, true)
+        }),
+        Permission::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::WP_PATTERN_CATEGORY)
+        }),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, true),
+        ),
+    ]
+}
+
 /// WP_REST_Menus_Controller::delete_item: wp_delete_nav_menu() deletes the
 /// menu's items, the term, and resets the locations that held the menu.
 pub(crate) fn delete_menu<C: RestContext>(
@@ -1199,4 +1377,349 @@ pub(crate) fn delete_menu<C: RestContext>(
     ]));
     response.status = 200;
     Ok(Ok(response))
+}
+
+/// set_theme_mod( 'nav_menu_locations', $locations ) on the active theme.
+fn set_nav_menu_locations<C: RestContext>(
+    ctx: &mut C,
+    locations: PhpArray,
+) -> Result<(), RestError> {
+    require_unhooked(ctx, "pre_set_theme_mod_nav_menu_locations")?;
+    let mut mods = wprs_theme::classic::mods::get_theme_mods(ctx)?;
+    mods.insert(
+        Key::from_bytes(b"nav_menu_locations".to_vec()),
+        Value::Array(locations),
+    );
+    let stylesheet = crate::string_of(wprs_options::get(ctx, "stylesheet", None)?, "stylesheet")?;
+    wprs_options::update(
+        ctx,
+        &format!("theme_mods_{}", String::from_utf8_lossy(&stylesheet)),
+        Value::Array(mods),
+        &Value::Null,
+    )?;
+    Ok(())
+}
+
+/// The `locations` argument as strings; other shapes are not ported.
+fn menu_locations_arg(args: &PhpArray) -> Result<Option<Vec<Vec<u8>>>, RestError> {
+    match param(args, "locations") {
+        None => Ok(None),
+        Some(Value::Array(values)) => values
+            .iter()
+            .map(|(_, value)| match value {
+                Value::String(location) => Ok(location.clone()),
+                _ => unsupported("REST menu locations outside strings"),
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => unsupported("REST menu locations outside arrays"),
+    }
+}
+
+/// The `auto_add` argument after rest_sanitize_boolean.
+fn menu_auto_add_arg(args: &PhpArray) -> Result<Option<bool>, RestError> {
+    match param(args, "auto_add") {
+        None => Ok(None),
+        Some(Value::Bool(value)) => Ok(Some(*value)),
+        Some(Value::String(value)) if value == b"true" || value == b"1" => Ok(Some(true)),
+        Some(Value::String(value)) if value == b"false" || value == b"0" => Ok(Some(false)),
+        Some(_) => unsupported("REST menu auto_add outside booleans"),
+    }
+}
+
+/// The menus `locations` validate_callback (has_valid_params): every
+/// location must be registered.
+pub(crate) fn validate_menu_params<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    menu_auto_add_arg(args)?;
+    let Some(locations) = menu_locations_arg(args)? else {
+        return Ok(None);
+    };
+    let registered: Vec<Vec<u8>> = ctx
+        .theme_state()
+        .classic
+        .nav_menus
+        .iter()
+        .map(|(location, _)| location.as_bytes().to_vec())
+        .collect();
+    let Some(invalid) = locations.into_iter().find(|l| !registered.contains(l)) else {
+        return Ok(None);
+    };
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_invalid_param")),
+        ("message", text(b"Invalid parameter(s): locations")),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                (
+                    "params",
+                    assoc(vec![("locations", text(b"Invalid menu location."))]),
+                ),
+                (
+                    "details",
+                    assoc(vec![(
+                        "locations",
+                        assoc(vec![
+                            ("code", text(b"rest_invalid_menu_location")),
+                            ("message", text(b"Invalid menu location.")),
+                            ("data", assoc(vec![("location", text(&invalid))])),
+                        ]),
+                    )]),
+                ),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    Ok(Some(response))
+}
+
+/// get_term_by( 'name', $name, 'nav_menu' ): the matching menu's ID.
+fn menu_by_name<C: RestContext>(ctx: &mut C, name: &[u8]) -> Result<Option<i64>, RestError> {
+    if name.is_empty() {
+        return Ok(None);
+    }
+    // get_terms() sanitizes the name with the 'db' term filters.
+    let name = sanitize_name(ctx, name)?;
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'nav_menu' AND t.name = {} LIMIT 1",
+            quoted(&name)
+        ))?
+        .first()
+        .map(|id| int(id)))
+}
+
+/// What wp_update_nav_menu_object() returned.
+enum MenuWrite {
+    Saved(i64),
+    /// The menu_exists error (message), with the conflicting menu's ID.
+    Exists(String, i64),
+    Failed(TermError),
+}
+
+/// nav-menu.php::wp_update_nav_menu_object( $menu_id, $menu_data ) for
+/// unslashed data: `menu-name`, `description` and `parent`.
+fn update_nav_menu_object<C: RestContext>(
+    ctx: &mut C,
+    menu_id: i64,
+    name: &[u8],
+    description: Option<&[u8]>,
+    parent: i64,
+) -> Result<MenuWrite, RestError> {
+    let tax = &terms::NAV_MENU;
+    require_unhooked(ctx, "wp_get_nav_menu_object")?;
+    if let Some(existing) = menu_by_name(ctx, name)?
+        && existing != menu_id
+    {
+        let Value::String(escaped) =
+            wprs_formatting::escaping::esc_html(ctx, name).map_err(escape_error)?
+        else {
+            return unsupported("non-string esc_html result");
+        };
+        let message = format!(
+            "The menu name <strong>{}</strong> conflicts with another menu name. Please try another.",
+            String::from_utf8_lossy(&escaped)
+        );
+        return Ok(MenuWrite::Exists(message, existing));
+    }
+    let description = description.unwrap_or_default();
+    if menu_id == 0 || terms::get_term(ctx, tax, menu_id)?.is_none() {
+        require_unhooked(ctx, "wp_create_nav_menu")?;
+        return Ok(
+            match insert_term(ctx, tax, name, b"", description, parent)? {
+                Ok(id) => MenuWrite::Saved(id),
+                Err(error) => MenuWrite::Failed(error),
+            },
+        );
+    }
+    require_unhooked(ctx, "wp_update_nav_menu")?;
+    let update = TermUpdate {
+        name: Some(name.to_vec()),
+        // 'slug' => null: wp_update_term() derives it from the name.
+        slug: Some(Vec::new()),
+        description: Some(description.to_vec()),
+        parent: Some(parent),
+    };
+    Ok(match update_term(ctx, tax, menu_id, &update)? {
+        Ok(id) => MenuWrite::Saved(id),
+        Err(error) => MenuWrite::Failed(error),
+    })
+}
+
+/// WP_REST_Menus_Controller::handle_locations.
+fn handle_menu_locations<C: RestContext>(
+    ctx: &mut C,
+    menu_id: i64,
+    args: &PhpArray,
+) -> Result<(), RestError> {
+    let Some(locations) = menu_locations_arg(args)? else {
+        return Ok(());
+    };
+    // validate_menu_params already rejected unregistered locations.
+    let mut assigned = wprs_theme::classic::menus::get_nav_menu_locations(ctx)?;
+    let held: Vec<Key> = assigned
+        .iter()
+        .filter(|(_, term_id)| **term_id == Value::Int(menu_id))
+        .map(|(location, _)| location.clone())
+        .collect();
+    for location in held {
+        assigned.remove(&location);
+    }
+    // array_merge( $assigned_menu, $new_locations ).
+    for location in locations {
+        assigned.insert(Key::from_bytes(location), Value::Int(menu_id));
+    }
+    set_nav_menu_locations(ctx, assigned)
+}
+
+/// WP_REST_Menus_Controller::handle_auto_add.
+fn handle_menu_auto_add<C: RestContext>(
+    ctx: &mut C,
+    menu_id: i64,
+    args: &PhpArray,
+) -> Result<(), RestError> {
+    let Some(auto_add) = menu_auto_add_arg(args)? else {
+        return Ok(());
+    };
+    // (array) get_option( 'nav_menu_options', array( 'auto_add' => array() ) ).
+    let mut options = match wprs_options::get(ctx, "nav_menu_options", None)? {
+        Value::Bool(false) => PhpArray::new(),
+        Value::Array(options) => options,
+        _ => return unsupported("non-array nav_menu_options"),
+    };
+    let key = Key::from_bytes(b"auto_add".to_vec());
+    let ids: Vec<Value> = match options.get(&key) {
+        None => Vec::new(),
+        Some(Value::Array(ids)) => ids.iter().map(|(_, v)| v.clone()).collect(),
+        Some(_) => return unsupported("nav_menu_options with a non-array auto_add"),
+    };
+    // array_search( $menu_id, $auto_add, true ).
+    let found = ids.iter().position(|v| *v == Value::Int(menu_id));
+    let ids = match (auto_add, found) {
+        (true, None) => ids.into_iter().chain([Value::Int(menu_id)]).collect(),
+        // array_splice() renumbers the list.
+        (false, Some(i)) => ids
+            .into_iter()
+            .enumerate()
+            .filter(|(at, _)| *at != i)
+            .map(|(_, v)| v)
+            .collect(),
+        _ => ids,
+    };
+    options.insert(key, list(ids));
+    wprs_options::update(ctx, "nav_menu_options", Value::Array(options), &Value::Null)?;
+    require_unhooked(ctx, "wp_update_nav_menu")?;
+    Ok(())
+}
+
+/// WP_REST_Menus_Controller::create_item.
+pub(crate) fn create_menu<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
+    let tax = &terms::NAV_MENU;
+    check_args(args)?;
+    require_term_write_hooks(ctx, tax)?;
+    if param(args, "parent").is_some() {
+        return Ok(Err(not_hierarchical()));
+    }
+    let raw_name = string_arg(args, "name").unwrap_or_default();
+    let Value::String(name) =
+        wprs_formatting::text::sanitize_text_field(ctx, Value::String(raw_name))
+            .map_err(escape_error)?
+    else {
+        return unsupported("non-string sanitize_text_field result");
+    };
+    let description = string_arg(args, "description");
+    let term_id = match update_nav_menu_object(ctx, 0, &name, description.as_deref(), 0)? {
+        MenuWrite::Saved(id) => id,
+        MenuWrite::Exists(message, existing) => {
+            let mut response = RestResponse::new(assoc(vec![
+                ("code", text(b"menu_exists")),
+                ("message", text(message.as_bytes())),
+                (
+                    "data",
+                    assoc(vec![
+                        ("status", Value::Int(400)),
+                        ("term_id", Value::Int(existing)),
+                    ]),
+                ),
+                ("additional_data", list(vec![Value::Int(existing)])),
+            ]));
+            response.status = 400;
+            return Ok(Ok(response));
+        }
+        MenuWrite::Failed(error) => {
+            if error.term_id.is_some() {
+                return unsupported("nav menu creation hitting term_exists");
+            }
+            // $term->add_data( array( 'status' => 400 ) ).
+            let mut response = RestResponse::new(assoc(vec![
+                ("code", text(error.code.as_bytes())),
+                ("message", text(error.message.as_bytes())),
+                ("data", assoc(vec![("status", Value::Int(400))])),
+            ]));
+            response.status = 400;
+            return Ok(Ok(response));
+        }
+    };
+    handle_menu_locations(ctx, term_id, args)?;
+    handle_menu_auto_add(ctx, term_id, args)?;
+    let mut response = written(ctx, tax, term_id)?;
+    response.status = 201;
+    response.header(
+        "Location",
+        String::from_utf8_lossy(&crate::url::rest_url(
+            ctx,
+            format!("wp/v2/{}/{term_id}", tax.rest_base).as_bytes(),
+        )?)
+        .into_owned(),
+        true,
+    );
+    Ok(Ok(response))
+}
+
+/// WP_REST_Menus_Controller::update_item.
+pub(crate) fn update_menu<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let tax = &terms::NAV_MENU;
+    check_args(args)?;
+    require_term_write_hooks(ctx, tax)?;
+    let id = int(matched.param("id").unwrap_or_default());
+    let term = terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
+    if param(args, "parent").is_some() {
+        return Ok(Err(not_hierarchical()));
+    }
+    // prepare_item_for_database(): only name, description, slug and parent.
+    let prepared = ["name", "slug", "description", "parent"]
+        .iter()
+        .any(|name| param(args, name).is_some());
+    if prepared {
+        let name = match string_arg(args, "name") {
+            Some(name) => {
+                let Value::String(name) =
+                    wprs_formatting::text::sanitize_text_field(ctx, Value::String(name))
+                        .map_err(escape_error)?
+                else {
+                    return unsupported("non-string sanitize_text_field result");
+                };
+                name
+            }
+            // wp_update_nav_menu_object() requires the menu-name.
+            None => field(&term, "name"),
+        };
+        let description = string_arg(args, "description");
+        match update_nav_menu_object(ctx, id, &name, description.as_deref(), 0)? {
+            MenuWrite::Saved(_) => {}
+            MenuWrite::Exists(message, _) => return Ok(Ok(bare_error("menu_exists", &message))),
+            MenuWrite::Failed(error) => return Ok(Ok(rest_term_error(&error))),
+        }
+    }
+    handle_menu_locations(ctx, id, args)?;
+    handle_menu_auto_add(ctx, id, args)?;
+    Ok(Ok(written(ctx, tax, id)?))
 }

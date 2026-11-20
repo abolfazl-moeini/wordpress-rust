@@ -28,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import instance  # noqa: E402
+import fixed_clock
 import runner  # noqa: E402
 from media_upload_check import snapshot_files  # noqa: E402
 
@@ -90,7 +91,8 @@ def main():
         log = (local / 'media-sizes-server.log').open('w')
         server = subprocess.Popen([str(runner.BINARY), 'serve', '--config', str(runner.target_config()),
                                    '--root', str(target_root), '--listen', f'127.0.0.1:{port}'],
-                                  cwd=root, stdout=log, stderr=log)
+                                  cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
         for _ in range(100):
             try:
                 if runner.fetch(base, '/__wprs/health')['status'] == 200:
@@ -107,7 +109,7 @@ def main():
             headers = {'Content-Type': mime, 'Content-Disposition': f'attachment; filename="{name}"',
                        'Cookie': admin['cookie'], 'X-WP-Nonce': admin['nonce']}
             responses = {}
-            time.sleep(1.1 - time.time() % 1)
+            fixed_clock.step()
 
             def send(side, origin):
                 responses[side] = runner.fetch(origin, '/?rest_route=/wp/v2/media', headers, 'POST', body)

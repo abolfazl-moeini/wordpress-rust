@@ -265,3 +265,17 @@ pub(crate) fn serve_batch_request_v1<C: RestContext + 'static>(
     response.status = 207;
     Ok(Ok(response))
 }
+
+/// WP_REST_Server's batch route (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, Handler};
+    vec![Handler::new("/batch/v1", CREATABLE, |ctx, c| {
+        serve_batch_request_v1(ctx, c.args)
+    })]
+}
+
+/// The batch route registers no permission_callback.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![Permission::new("/batch/v1", CREATABLE, |_, _| Ok(Ok(())))]
+}

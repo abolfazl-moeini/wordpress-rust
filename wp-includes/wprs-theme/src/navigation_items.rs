@@ -484,3 +484,13 @@ pub fn is_active<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<bool, Th
         (_, None) => false,
     })
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/home-link", |ctx, block, _| home(ctx, block)),
+        Renderer::new(b"core/navigation-submenu", submenu),
+        Renderer::new(b"core/social-link", |ctx, block, _| social(ctx, block)),
+    ]
+}

@@ -1592,3 +1592,115 @@ pub(crate) fn validate_params(
         Some(details),
     )))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/templates/lookup", READABLE, |ctx, c| {
+            lookup(ctx, c.query)
+        }),
+        Handler::new("/wp/v2/templates", READABLE, |ctx, c| {
+            get_items(ctx, &WP_TEMPLATE, c.query)
+        }),
+        Handler::new("/wp/v2/templates", CREATABLE, |ctx, c| {
+            create_item(ctx, &WP_TEMPLATE, c.args)
+        }),
+        Handler::new("/wp/v2/template-parts", READABLE, |ctx, c| {
+            get_items(ctx, &WP_TEMPLATE_PART, c.query)
+        }),
+        Handler::new("/wp/v2/template-parts", CREATABLE, |ctx, c| {
+            create_item(ctx, &WP_TEMPLATE_PART, c.args)
+        }),
+        Handler::new(TEMPLATES_ITEM, READABLE, |ctx, c| {
+            get_item(ctx, &WP_TEMPLATE, c.matched, c.query)
+        }),
+        Handler::new(TEMPLATES_ITEM, EDITABLE, |ctx, c| {
+            update_item(ctx, &WP_TEMPLATE, c.matched, c.args)
+        }),
+        Handler::new(TEMPLATES_ITEM, DELETABLE, |ctx, c| {
+            delete_item(ctx, &WP_TEMPLATE, c.matched, c.args)
+        }),
+        Handler::new(PARTS_ITEM, READABLE, |ctx, c| {
+            get_item(ctx, &WP_TEMPLATE_PART, c.matched, c.query)
+        }),
+        Handler::new(PARTS_ITEM, EDITABLE, |ctx, c| {
+            update_item(ctx, &WP_TEMPLATE_PART, c.matched, c.args)
+        }),
+        Handler::new(PARTS_ITEM, DELETABLE, |ctx, c| {
+            delete_item(ctx, &WP_TEMPLATE_PART, c.matched, c.args)
+        }),
+        Handler::new(TEMPLATE_REVISIONS, READABLE, |ctx, c| {
+            get_revisions(ctx, &WP_TEMPLATE, c.matched, c.query)
+        }),
+        Handler::new(PART_REVISIONS, READABLE, |ctx, c| {
+            get_revisions(ctx, &WP_TEMPLATE_PART, c.matched, c.query)
+        }),
+        Handler::new(TEMPLATE_REVISION, READABLE, |ctx, c| {
+            get_revision(ctx, &WP_TEMPLATE, c.matched, c.query)
+        }),
+        Handler::new(PART_REVISION, READABLE, |ctx, c| {
+            get_revision(ctx, &WP_TEMPLATE_PART, c.matched, c.query)
+        }),
+    ]
+}
+
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, READABLE, Validator};
+    fn check<C>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        validate_params(v.route, v.method, v.args)
+    }
+    vec![
+        Validator::new("/wp/v2/templates", CREATABLE, check),
+        Validator::new("/wp/v2/template-parts", CREATABLE, check),
+        Validator::new("/wp/v2/templates/lookup", READABLE, check),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/templates/lookup", READABLE, |ctx, _| {
+            read_permission(ctx)
+        }),
+        Permission::new("/wp/v2/templates", READABLE, |ctx, _| read_permission(ctx)),
+        Permission::new("/wp/v2/templates", CREATABLE, |ctx, _| {
+            manage_permission(ctx)
+        }),
+        Permission::new("/wp/v2/template-parts", READABLE, |ctx, _| {
+            read_permission(ctx)
+        }),
+        Permission::new("/wp/v2/template-parts", CREATABLE, |ctx, _| {
+            manage_permission(ctx)
+        }),
+        Permission::new(TEMPLATES_ITEM, READABLE, |ctx, _| read_permission(ctx)),
+        Permission::new(TEMPLATES_ITEM, EDITABLE, |ctx, _| manage_permission(ctx)),
+        Permission::new(TEMPLATES_ITEM, DELETABLE, |ctx, _| manage_permission(ctx)),
+        Permission::new(PARTS_ITEM, READABLE, |ctx, _| read_permission(ctx)),
+        Permission::new(PARTS_ITEM, EDITABLE, |ctx, _| manage_permission(ctx)),
+        Permission::new(PARTS_ITEM, DELETABLE, |ctx, _| manage_permission(ctx)),
+        Permission::new(TEMPLATE_REVISIONS, READABLE, |ctx, c| {
+            revisions_permission(ctx, &WP_TEMPLATE, c.matched)
+        }),
+        Permission::new(TEMPLATE_REVISION, READABLE, |ctx, c| {
+            revisions_permission(ctx, &WP_TEMPLATE, c.matched)
+        }),
+        Permission::new(TEMPLATE_REVISION, DELETABLE, |ctx, c| {
+            revision_delete_permission(ctx, &WP_TEMPLATE, c.matched)
+        }),
+        Permission::new(PART_REVISIONS, READABLE, |ctx, c| {
+            revisions_permission(ctx, &WP_TEMPLATE_PART, c.matched)
+        }),
+        Permission::new(PART_REVISION, READABLE, |ctx, c| {
+            revisions_permission(ctx, &WP_TEMPLATE_PART, c.matched)
+        }),
+        Permission::new(PART_REVISION, DELETABLE, |ctx, c| {
+            revision_delete_permission(ctx, &WP_TEMPLATE_PART, c.matched)
+        }),
+    ]
+}

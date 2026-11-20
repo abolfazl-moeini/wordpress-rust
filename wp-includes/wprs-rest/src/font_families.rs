@@ -1866,3 +1866,79 @@ pub(crate) fn get_collection<C: RestContext>(_ctx: &mut C) -> Outcome {
         status: 404,
     }))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new(FAMILIES, READABLE, |ctx, c| get_families(ctx, c.query)),
+        Handler::new(FAMILY, READABLE, |ctx, c| {
+            get_family(ctx, c.matched, c.query)
+        }),
+        Handler::new(FACES, READABLE, |ctx, c| get_faces(ctx, c.matched, c.query)),
+        Handler::new(FACE, READABLE, |ctx, c| get_face(ctx, c.matched, c.query)),
+        Handler::new(COLLECTIONS, READABLE, |ctx, c| {
+            get_collections(ctx, c.query)
+        }),
+        Handler::new(COLLECTION, READABLE, |ctx, _| get_collection(ctx)),
+        Handler::new(FAMILIES, CREATABLE, |ctx, c| create_family(ctx, c.args)),
+        Handler::new(FAMILY, EDITABLE, |ctx, c| {
+            update_family(ctx, c.matched, c.args)
+        }),
+        Handler::new(FAMILY, DELETABLE, |ctx, c| {
+            delete_family(ctx, c.matched, c.args)
+        }),
+        Handler::new(FACES, CREATABLE, |ctx, c| {
+            create_face(ctx, c.matched, c.args, c.files)
+        }),
+        Handler::new(FACE, DELETABLE, |ctx, c| {
+            delete_face(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Validator};
+    fn check<C: RestContext>(
+        ctx: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        validate_params(ctx, v.route, v.method, v.args, v.files)
+    }
+    vec![
+        Validator::new(FAMILIES, CREATABLE, check),
+        Validator::new(FAMILY, EDITABLE, check),
+        Validator::new(FACES, CREATABLE, check),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new(FAMILIES, READABLE, |ctx, _| {
+            get_items_permission(ctx, false)
+        }),
+        Permission::new(FACES, READABLE, |ctx, _| get_items_permission(ctx, true)),
+        Permission::new(FAMILY, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, false)
+        }),
+        Permission::new(FACE, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, true)
+        }),
+        Permission::new(COLLECTIONS, READABLE, |ctx, _| collections_permission(ctx)),
+        Permission::new(COLLECTION, READABLE, |ctx, _| collections_permission(ctx)),
+        Permission::new(FAMILIES, CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(FACES, CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(FAMILY, EDITABLE, |ctx, c| {
+            write_permission(ctx, c.matched, false, false)
+        }),
+        Permission::new(FAMILY, DELETABLE, |ctx, c| {
+            write_permission(ctx, c.matched, false, true)
+        }),
+        Permission::new(FACE, DELETABLE, |ctx, c| {
+            write_permission(ctx, c.matched, true, true)
+        }),
+    ]
+}

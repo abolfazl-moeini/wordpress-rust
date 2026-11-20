@@ -255,3 +255,16 @@ pub fn output_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, The
     }
     Ok(out)
 }
+
+/// The classic-theme stylesheet WP_Duotone::output_footer_assets builds with
+/// wp_style_engine_get_stylesheet_from_css_rules( $block_css_declarations ).
+pub fn block_stylesheet<C: ThemeContext>(ctx: &mut C) -> String {
+    ctx.theme_state()
+        .duotone
+        .block_css
+        .iter()
+        .map(|(selector, value)| {
+            format!("{selector}{{filter:{};}}", String::from_utf8_lossy(value))
+        })
+        .collect()
+}

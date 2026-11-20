@@ -851,3 +851,63 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
     crate::pagination_links(ctx, &mut response, q, route.as_bytes(), page, max_pages)?;
     Ok(Ok(response))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new(
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#,
+            READABLE,
+            |ctx, c| get_theme_items(ctx, c.matched),
+        ),
+        Handler::new(
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
+            READABLE,
+            |ctx, c| get_theme_item(ctx, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+            EDITABLE,
+            |ctx, c| update_item(ctx, c.matched, c.args),
+        ),
+        Handler::new(REVISIONS, READABLE, |ctx, c| {
+            get_revisions(ctx, c.matched, c.query)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new(
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#,
+            READABLE,
+            |ctx, _| theme_permission(ctx),
+        ),
+        Permission::new(
+            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
+            READABLE,
+            |ctx, _| theme_permission(ctx),
+        ),
+        Permission::new(
+            r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+            READABLE,
+            |ctx, c| item_permission(ctx, c.matched, c.query),
+        ),
+        Permission::new(
+            r"/wp/v2/global-styles/(?P<id>[\/\d+]+)",
+            EDITABLE,
+            |ctx, c| update_permission(ctx, c.matched),
+        ),
+        Permission::new(REVISIONS, READABLE, |ctx, c| {
+            revisions_permission(ctx, c.matched)
+        }),
+    ]
+}

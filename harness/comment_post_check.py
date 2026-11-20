@@ -3,19 +3,23 @@ database state after each program of real POSTs.
 
 Each program starts from the same transferred snapshot and is restored
 afterwards, so duplicate and flood checks see only the program's own writes.
-Both sides receive each request in the same wall-clock second (comment dates,
-moderation hashes and cookie expiry derive from time()); a program whose
-requests straddle a second boundary is rerun from its restored state.
+Both sides receive each request on the same fixed second (harness/fixed_clock.py;
+comment dates, moderation hashes and cookie expiry derive from time()). POSTs
+each get a later second; GETs may share the previous one. Without the shim, a
+program whose requests straddle a second boundary is rerun from its restored
+state.
 All mutation is restricted to the named disposable fixture databases.
 """
 import json
 import os
+import shutil
 import secrets
 import subprocess
 import threading
 import time
 from urllib.parse import urlencode, urlsplit
 
+import fixed_clock
 import instance
 import mail_capture
 from compare import differences, normalized
@@ -154,6 +158,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     native.available(port)
     pristine = local / 'comment-fixture-checkpoint.json'
     program_checkpoint = local / 'comment-program-checkpoint.json'
+    setup_state = local / 'comment-setup-checkpoint.json'
     payload = local / 'comment-contract-private.json'
     state = local / 'comment-state-check.json'
     php = root / 'harness/php/comment-post-check.php'
@@ -164,12 +169,31 @@ def cases(native, root, local, binary, config, selected, fetch):
     def oracle(mode):
         native.wp('eval-file', str(php), mode, str(payload))
 
-    def snapshot(mode):
-        native.wp('eval-file', str(root / 'harness/php/snapshot.php'), mode, str(state))
+    snapshot_php = root / 'harness/php/snapshot.php'
+
+    def chain(*steps):
+        """Run several harness scripts in one WP-CLI process (chain.php)."""
+        native.wp('eval-file', str(root / 'harness/php/chain.php'),
+                  *(json.dumps([str(part) for part in step]) for step in steps))
+
+    def checked(mode):
         result = json.loads(state.read_text())
         if mode == 'transfer' and not result['passed']:
             raise RuntimeError('Comment fixture transfer differs (' + current[0] + ')')
         return result
+
+    def snapshot(mode):
+        native.wp('eval-file', str(snapshot_php), mode, str(state))
+        return checked(mode)
+
+    def prepare_program_checkpoint():
+        # Every program starts from the same state (each restores it), so
+        # its checkpoint is a private copy of the one saved once:
+        # rest-write-state.php deletes the checkpoint it restores.
+        program_checkpoint.unlink(missing_ok=True)
+        fd = os.open(program_checkpoint, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
+            shutil.copyfileobj(source, output)
 
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     results = {suite: [] for suite in suites}
@@ -180,9 +204,11 @@ def cases(native, root, local, binary, config, selected, fetch):
             json.dump({'nonce': secrets.token_hex(4)}, output)
         oracle('setup')
         data = json.loads(payload.read_text())
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
         with (local / 'comment-post-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Comment target exited; inspect comment-post-server.log')
@@ -199,19 +225,24 @@ def cases(native, root, local, binary, config, selected, fetch):
             for suite, (name, options, steps) in selected_programs:
                 current[0] = name
                 for attempt in range(3):
-                    native.wp('eval-file', checkpoint_php, 'save', str(program_checkpoint))
+                    prepare_program_checkpoint()
                     try:
                         data['case'] = {'options': options}
                         payload.write_text(json.dumps(data))
-                        oracle('before')
-                        snapshot('transfer')
+                        chain([php, 'before', payload], [snapshot_php, 'transfer', state])
+                        checked('transfer')
                         errors, stable = run_program(steps, data, fetch, base)
                         if stable:
-                            after = snapshot('compare')
+                            chain([snapshot_php, 'compare', state],
+                                  [checkpoint_php, 'restore', program_checkpoint])
+                            after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
-                        native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
+                        # The restore deletes the checkpoint it applied; a
+                        # chain that stopped before it leaves it in place.
+                        if program_checkpoint.exists():
+                            native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                     if stable:
                         break
                 else:
@@ -234,6 +265,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         finally:
             payload.unlink(missing_ok=True)
             program_checkpoint.unlink(missing_ok=True)
+            setup_state.unlink(missing_ok=True)
     return [{'id': suite, 'kind': 'comment', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']],
              'mails': {row['id']: row['mails'] for row in rows if any(row['mails'])}}
@@ -278,7 +310,7 @@ def run_program(steps, data, fetch, base):
                 if step.get('mangle'):
                     paths[side] = paths[side].replace('moderation-hash=', 'moderation-hash=0')
         mail_capture.reset()
-        time.sleep(1.1 - time.time() % 1)
+        fixed_clock.step(distinct=step['method'] != 'GET')
         started = time.time()
         responses = {}
 
@@ -289,7 +321,7 @@ def run_program(steps, data, fetch, base):
             thread.start()
         for thread in threads:
             thread.join()
-        if int(time.time()) != int(started):
+        if not fixed_clock.active() and int(time.time()) != int(started):
             return errors, False
         for side in origins:
             if side not in responses:

@@ -2,6 +2,7 @@
 //! press-this.php and the link manager screens without their plugins, and
 //! revision.php's redirect for a request that names no revision.
 use super::page::{self, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -22,6 +23,17 @@ pub(crate) fn moderation(ctx: &mut Ctx) -> Result<Response> {
         302,
     )
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get("press-this.php", |ctx, _, query| press_this(ctx, query)),
+    Screen::get("link-manager.php", |ctx, pagenow, _| {
+        link_screen(ctx, pagenow)
+    }),
+    Screen::get("link-add.php", |ctx, pagenow, _| link_screen(ctx, pagenow)),
+    Screen::get("link.php", |ctx, pagenow, _| link_screen(ctx, pagenow)),
+    Screen::get("plugin-editor.php", |ctx, _, _| plugin_editor(ctx)),
+];
 
 /// press-this.php: wp_load_press_this() without the Press This plugin.
 pub(crate) fn press_this(ctx: &mut Ctx, query: &str) -> Result<Response> {
@@ -152,7 +164,7 @@ pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     };
     ctx.current_user = user;
     super::screens::admin_init_events(ctx)?;
-    let action = match request.request_value("action") {
+    let action = match request.request_value_slashed("action") {
         None => Vec::new(),
         Some(Value::String(a)) => super::options::unslash(&a),
         Some(_) => return unsupported("array admin-post.php actions"),

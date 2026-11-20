@@ -224,3 +224,12 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let content = adjacent_post_link(ctx, &format, &link, !next)?;
     Ok([b"<div ".as_slice(), &attributes, b">", &content, b"</div>"].concat())
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(
+        b"core/post-navigation-link",
+        |ctx, block, _| render(ctx, block),
+    )]
+}

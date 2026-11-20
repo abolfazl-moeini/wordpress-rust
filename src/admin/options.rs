@@ -189,9 +189,34 @@ impl Request {
     pub(crate) fn request(&self, name: &str) -> Option<Vec<u8>> {
         bytes(&self.post, name).or_else(|| bytes(&self.get, name))
     }
+    /// $_REQUEST[ $name ] as bytes, slashed as wp_magic_quotes() leaves it, for
+    /// callers that wp_unslash() it exactly once.
+    pub(crate) fn request_slashed(&self, name: &str) -> Option<Vec<u8>> {
+        match self.request_value_slashed(name) {
+            Some(Value::String(s)) => Some(s),
+            _ => None,
+        }
+    }
     /// $_REQUEST[ $name ] with any value type.
     pub(crate) fn request_value(&self, name: &str) -> Option<Value> {
         get(&self.post, name).or_else(|| get(&self.get, name))
+    }
+    /// $_REQUEST[ $name ] as wp_magic_quotes() leaves it: the POST half is
+    /// held slashed already, the GET half is slashed here, so callers can
+    /// wp_unslash() it exactly once.
+    pub(crate) fn request_value_slashed(&self, name: &str) -> Option<Value> {
+        get(&self.post, name).or_else(|| self.get_value_slashed(name))
+    }
+    /// $_GET[ $name ] as wp_magic_quotes() leaves it (slashed), so callers
+    /// can wp_unslash() it exactly once.
+    pub(crate) fn get_value_slashed(&self, name: &str) -> Option<Value> {
+        let value = get(&self.get, name)?;
+        let mut one = PhpArray::new();
+        one.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        crate::login::add_magic_quotes(one)
+            .iter()
+            .next()
+            .map(|(_, v)| v.clone())
     }
 }
 
@@ -448,30 +473,31 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
 
 /// wp_get_raw_referer() from the form field.
 fn raw_referer(request: &Request) -> Result<Option<Vec<u8>>> {
-    match request.request("_wp_http_referer") {
+    match request.request_slashed("_wp_http_referer") {
         Some(r) if !r.is_empty() => Ok(Some(unslash(&r))),
         _ => unsupported("options.php without _wp_http_referer (the HTTP Referer header)"),
     }
 }
 
+/// The referer wp_nonce_ays() hands to wp_get_referer(): `_wp_http_referer`
+/// unslashed once, else the HTTP Referer header.
+pub(crate) fn nonce_ays_referer(ctx: &Ctx, request: &Request) -> Option<Vec<u8>> {
+    request
+        .request_slashed("_wp_http_referer")
+        .filter(|v| !v.is_empty())
+        .map(|v| unslash(&v))
+        .or_else(|| ctx.http_referer.clone())
+}
+
 /// wp_get_referer() for an admin-relative referer.
-fn wp_get_referer(ctx: &Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
+fn wp_get_referer(ctx: &mut Ctx, referer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>> {
     let Some(referer) = referer else {
         return Ok(None);
     };
     if referer == ctx.request_uri {
         return Ok(None);
     }
-    // wp_validate_redirect() keeps a root-relative path as it is.
-    if !referer.starts_with(b"/")
-        || referer.starts_with(b"//")
-        || !referer
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || b"/._-?=&".contains(b))
-    {
-        return unsupported("referers other than plain site paths");
-    }
-    Ok(Some(referer))
+    Ok(crate::login_post::wp_validate_redirect(ctx, &referer)?.filter(|r| !r.is_empty()))
 }
 
 /// wp_verify_nonce( $_REQUEST['_wpnonce'], $action ) for the current user.
@@ -513,10 +539,18 @@ pub(crate) fn verify_nonce_field(
 pub(crate) fn nonce_ays(ctx: &mut Ctx, admin: &Admin, referer: Option<&[u8]>) -> Result<Response> {
     let mut html = String::from("The link you followed has expired.");
     if let Some(referer) = wp_get_referer(ctx, referer.map(<[u8]>::to_vec))? {
-        if referer.windows(7).any(|w| w == b"updated") {
-            return unsupported("referers with an updated argument");
-        }
-        let url = super::page::esc_url(ctx, &referer)?;
+        // remove_query_arg( 'updated', wp_get_referer() ), then
+        // wp_validate_redirect( sanitize_url( ... ) ) with the '' fallback.
+        let removed = super::terms::remove_args(ctx, &["updated"], &referer)?;
+        let sanitized =
+            match wprs_formatting::url::sanitize_url(ctx, Value::String(removed), Value::Null) {
+                Ok(Value::String(v)) => v,
+                Ok(_) => return unsupported("non-string sanitize_url results"),
+                Err(e) => return Err(e.to_string()),
+            };
+        let validated =
+            crate::login_post::wp_validate_redirect(ctx, &sanitized)?.unwrap_or_default();
+        let url = super::page::esc_url(ctx, &validated)?;
         html.push_str(&format!("</p><p><a href=\"{url}\">Please try again.</a>"));
     }
     super::screens::die(ctx, admin, &html, Some("An error occurred."), 403)

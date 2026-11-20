@@ -281,6 +281,58 @@ fn nonce(ctx: &mut Ctx, action: &str) -> Result<Vec<u8>> {
     wprs_auth::cookie::wp_create_nonce(ctx, &s(action), 0, &token).map_err(|e| e.to_string())
 }
 
+/// The first step of wp_validate_redirect(): wp_sanitize_redirect( trim(
+/// $location, " \t\n\r\0\x08\x0B" ) ); None for multibyte input.
+pub(crate) fn validate_redirect_sanitized(location: &[u8]) -> Option<Vec<u8>> {
+    let strip = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 8 | 0x0b);
+    let start = location
+        .iter()
+        .position(|b| !strip(b))
+        .unwrap_or(location.len());
+    let end = location
+        .iter()
+        .rposition(|b| !strip(b))
+        .map_or(start, |e| e + 1);
+    sanitize_redirect_ascii(&location[start..end.max(start)])
+}
+
+/// wp_sanitize_redirect() of an ASCII location; None for multibyte input,
+/// whose urlencoding is not ported.
+pub(crate) fn sanitize_redirect_ascii(location: &[u8]) -> Option<Vec<u8>> {
+    if !location.is_ascii() {
+        return None;
+    }
+    let mut out: Vec<u8> = Vec::with_capacity(location.len());
+    for b in location {
+        match b {
+            b' ' => out.extend_from_slice(b"%20"),
+            b if b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(b) => out.push(*b),
+            _ => {}
+        }
+    }
+    // _deep_replace( array( '%0d', '%0a', '%0D', '%0A' ) ).
+    loop {
+        let before = out.len();
+        let mut next = Vec::with_capacity(out.len());
+        let mut i = 0;
+        while i < out.len() {
+            if out[i] == b'%'
+                && matches!(out.get(i + 1), Some(b'0'))
+                && matches!(out.get(i + 2), Some(b'd' | b'a' | b'D' | b'A'))
+            {
+                i += 3;
+            } else {
+                next.push(out[i]);
+                i += 1;
+            }
+        }
+        out = next;
+        if out.len() == before {
+            return Some(out);
+        }
+    }
+}
+
 /// wp_sanitize_redirect for URLs it leaves unchanged.
 pub(crate) fn sanitized_redirect(location: &[u8]) -> Result<()> {
     let safe = location
