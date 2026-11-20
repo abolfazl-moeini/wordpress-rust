@@ -928,7 +928,10 @@ fn pagination_numbers<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec
             format.extend(b"?paged=%#%");
         }
         if no_slashes {
-            let trimmed = format.iter().position(|c| *c != b'/').map_or(Vec::new(), |i| format[i..].to_vec());
+            let trimmed = format
+                .iter()
+                .position(|c| *c != b'/')
+                .map_or(Vec::new(), |i| format[i..].to_vec());
             format = [b"/".as_slice(), &trimmed].concat();
         }
         paginate_links(ctx, &base, &format, total, current, mid_size, Vec::new())?
