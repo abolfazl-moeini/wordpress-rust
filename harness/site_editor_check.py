@@ -845,6 +845,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     payload = local / 'site-editor-contract-private.json'
     admin_payload = local / 'site-editor-admin-private.json'
     state_file = local / 'site-editor-state-check.json'
+    compared = local / 'site-editor-compare-check.json'
     base = f'http://127.0.0.1:{port}'
     checkpoint_php = str(root / 'harness/php/rest-write-state.php')
     state_php = str(root / 'harness/php/site-editor-check.php')
@@ -854,12 +855,17 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('eval-file', snapshot_php, mode, str(state_file))
         return json.loads(state_file.read_text())
 
-    def then_transfer(script, *args):
-        # One WP-CLI process for a script and the fixture transfer after it
-        # (harness/php/chain.php): a WordPress boot less per write case.
+    def then_transfer(script, *args, compare=False):
+        # One WP-CLI process for the state comparison (when asked), a script
+        # and the fixture transfer after it (harness/php/chain.php): WordPress
+        # boots less per write case. The comparison is written to `compared`,
+        # the transfer to `state_file`.
+        steps = [[script, *args], [snapshot_php, 'transfer', state_file]]
+        if compare:
+            compared.unlink(missing_ok=True)
+            steps.insert(0, [snapshot_php, 'compare', compared])
         native.wp('eval-file', str(root / 'harness/php/chain.php'),
-                  *(json.dumps([str(part) for part in step]) for step in
-                    ([script, *args], [snapshot_php, 'transfer', state_file])))
+                  *(json.dumps([str(part) for part in step]) for step in steps))
         return json.loads(state_file.read_text())
 
     for stale in (pristine, prepared, setup_state, payload, admin_payload):
@@ -919,6 +925,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                     fd = os.open(prepared, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                     with os.fdopen(fd, 'wb') as output, setup_state.open('rb') as source:
                         shutil.copyfileobj(source, output)
+                    restored = None
                     try:
                         if state == 'fonts':
                             # Uploaded font files: both sides start without any.
@@ -995,14 +1002,16 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 found = [dict(d, step=f'{step_method} {step_path}') for d in found]
                             diffs += found
                         align_edit_locks(native)
-                        after = snapshot('compare')
+                        restored = then_transfer(checkpoint_php, 'restore', prepared, compare=True)
+                        after = json.loads(compared.read_text())
                         if not after['passed']:
                             diffs.append({'field': 'database-state', 'differences': after['differences']})
                     finally:
                         if state == 'fonts':
                             for fonts_dir in fonts_dirs.values():
                                 shutil.rmtree(fonts_dir, ignore_errors=True)
-                        restored = then_transfer(checkpoint_php, 'restore', prepared)
+                        if restored is None:
+                            restored = then_transfer(checkpoint_php, 'restore', prepared)
                         prepared.unlink(missing_ok=True)
                         if not restored['passed']:
                             raise RuntimeError('Site editor state restore differs')
@@ -1026,6 +1035,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             payload.unlink(missing_ok=True)
             admin_payload.unlink(missing_ok=True)
             prepared.unlink(missing_ok=True)
+            compared.unlink(missing_ok=True)
             setup_state.unlink(missing_ok=True)
     return results
 
