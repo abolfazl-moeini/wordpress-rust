@@ -21,3 +21,8 @@ The `-rot90` and `-rot180` clips are 64x48 copies with a rotated tkhd matrix
 +bitexact -fflags +bitexact`); `64x48-portrait` is `-rot90` with the tkhd
 width and height swapped to 48x64 as phones write them (the sample entry still
 says 64x48).
+
+The tagged clips keep ffmpeg's `-metadata` items (moov `udta`/`meta`/`ilst`):
+64x48-lavf (1 s, 5 fps, only the default encoder tag), 64x48-tags (title and
+artist added), 96x64-tail-tags (2 s, 10 fps, no faststart, title and genre)
+and 64x48-aac-tags (1 s, mono AAC at 64 kb/s, title, artist, comment, date).

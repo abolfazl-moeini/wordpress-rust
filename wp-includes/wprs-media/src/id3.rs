@@ -2451,10 +2451,25 @@ pub fn read_video_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
             &["hdlr", "ilst"],
             &["hdlr"],
         )?;
-        if child(&inner, "hdlr").and_then(|h| h.get(8..12)) != Some(b"mdir")
-            || child(&inner, "ilst").is_some_and(|items| !items.is_empty())
-        {
+        if child(&inner, "hdlr").and_then(|h| h.get(8..12)) != Some(b"mdir") {
             return unsupported("MP4 user data");
+        }
+        // iTunes-style items (ffmpeg's encoder tag, title, artist, ...): each
+        // a list of `data` atoms (plus `mean`/`name` for `----` items). The
+        // tags land in getID3's quicktime comments, which
+        // wp_read_video_metadata() never copies, so they do not change the
+        // result.
+        if let Some(items) = child(&inner, "ilst") {
+            for (_, item) in atoms(items)? {
+                let parts = atoms(item)?;
+                let tidy = !parts.is_empty()
+                    && parts.iter().all(|(k, body)| {
+                        matches!(k.as_slice(), b"data" | b"mean" | b"name") && body.len() >= 4
+                    });
+                if !tidy {
+                    return unsupported("MP4 user data");
+                }
+            }
         }
     }
     let mvhd = child(&movie, "mvhd").unwrap_or_default();
@@ -2568,6 +2583,20 @@ mod tests {
         assert_eq!(audio[7], ("channelmode", text("mono")));
         let stereo = std::fs::read(format!("{dir}320x240-aac-stereo.mp4")).unwrap();
         assert!(read_video_metadata(&stereo).is_ok());
+    }
+
+    #[test]
+    fn tagged_video() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        for name in [
+            "64x48-lavf",
+            "64x48-tags",
+            "96x64-tail-tags",
+            "64x48-aac-tags",
+        ] {
+            let data = std::fs::read(format!("{dir}{name}.mp4")).unwrap();
+            assert!(read_video_metadata(&data).is_ok(), "{name}");
+        }
     }
 
     #[test]

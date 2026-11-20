@@ -359,7 +359,7 @@ def with_iptc(jpeg, records):
 def programs(data):
     ids = data['ids']
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
-    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64', '64x48-aac-mono', '320x240-aac-stereo', '64x48-tail', '96x64-tail', '64x48-rot90', '64x48-rot180', '64x48-portrait')}
+    video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64', '64x48-aac-mono', '320x240-aac-stereo', '64x48-tail', '96x64-tail', '64x48-rot90', '64x48-rot180', '64x48-portrait', '64x48-lavf', '64x48-tags', '96x64-tail-tags', '64x48-aac-tags')}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
@@ -885,6 +885,12 @@ def programs(data):
         ('ajax-query-attachments-video-aac', [raw('clip.mp4', video['64x48-aac-mono'], 'video/mp4'),
                                               raw('talk.mp4', video['320x240-aac-stereo'], 'video/mp4'),
                                               ajax(data, {**GRID, 'query[post_mime_type]': 'video'})]),
+        # Tagged MP4s (ffmpeg's default encoder tag, iTunes-style items): the
+        # ilst items never reach wp_read_video_metadata()'s result.
+        ('raw-mp4-tagged', [raw('lavf.mp4', video['64x48-lavf'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                            raw('tags.mp4', video['64x48-tags'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                            raw('tail.mp4', video['96x64-tail-tags'], 'video/mp4'), get('/wp/v2/media/{last}'),
+                            raw('talk.mp4', video['64x48-aac-tags'], 'video/mp4'), get('/wp/v2/media/{last}')]),
         # [video] without a source on a post with attached video.
         ('front-media-video-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached video', 'slug': 'attached-video-shortcode', 'status': 'publish',
