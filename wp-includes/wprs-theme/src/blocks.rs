@@ -247,26 +247,27 @@ pub fn render<C: ThemeContext>(
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
         // render_block_core_rss for an empty feed URL (fetch_feed('') has no
-        // items) and for this site's own URL; fetching other feeds is not
-        // ported (outbound HTTP and the SimplePie cache).
+        // items), this site's own URL, and uncached feeds of other hosts while
+        // WP_HTTP_BLOCK_EXTERNAL blocks the fetch.
         Some(b"core/rss") => {
             let url = match attribute(block, &["feedURL"]) {
                 None | Some(Value::Null) => Vec::new(),
                 Some(Value::String(s)) => s.clone(),
                 Some(_) => return unsupported("non-string RSS feed URL"),
             };
+            let raw = url.clone();
             let url = wprs_feeds::permalinks::untrailingslashit(url);
             let site = crate::page::site_url(ctx, "")?;
             let home = content::home_url(ctx, b"")?;
             if url == site || url == home {
                 "<div class=\"components-placeholder\"><div class=\"notice notice-error\">Adding an RSS feed to this site\u{2019}s homepage is not supported, as it could lead to a loop that slows down your site. Try using another block, like the <strong>Latest Posts</strong> block, to list posts from the site.</div></div>".as_bytes().to_vec()
-            } else if url.is_empty() {
+            } else if raw.is_empty() {
                 if ctx.hooks().has("wp_feed_options", None, None).to_bool() {
                     return unsupported("wp_feed_options callbacks");
                 }
                 b"<div class=\"components-placeholder\"><div class=\"notice notice-error\">An error has occurred, which probably means the feed is down. Try again later.</div></div>".to_vec()
             } else {
-                return unsupported("RSS block feeds (fetch_feed)");
+                rss_blocked_fetch(ctx, &raw)?
             }
         }
         Some(b"core/tabs") => crate::tabs::tabs(ctx, block, inner)?,
@@ -1712,6 +1713,76 @@ fn featured_image_overlay_markup<C: ThemeContext>(
         b"\" style=\"",
         &style,
         b"\" aria-hidden=\"true\"></span>",
+    ]
+    .concat())
+}
+
+/// fetch_feed( $url ) for an uncached feed on another host while
+/// WP_HTTP_BLOCK_EXTERNAL is set: WP_SimplePie_File gets
+/// WP_Http::block_request()'s error, SimplePie reports it, and
+/// render_block_core_rss prints it. Cached feeds (a feed_ or feed_mod_
+/// transient for md5( $url )) and anything else refuse.
+fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let Ok(text) = std::str::from_utf8(url) else {
+        return unsupported("non-UTF-8 RSS feed URL");
+    };
+    let rest = text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"));
+    let Some(rest) = rest else {
+        return unsupported("RSS feed URLs SimplePie would normalise");
+    };
+    if text
+        .bytes()
+        .any(|c| c <= b' ' || b"\"'<>\\`{}|^".contains(&c) || c >= 0x7f)
+    {
+        return unsupported("RSS feed URLs SimplePie would normalise");
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let site = crate::page::site_url(ctx, "")?;
+    let site_host = String::from_utf8_lossy(&site)
+        .split("://")
+        .nth(1)
+        .and_then(|r| r.split(['/', '?', '#']).next())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if host.is_empty() || host.to_ascii_lowercase() == site_host {
+        return unsupported("RSS feeds on this site's host (not blocked)");
+    }
+    if !ctx.block_external_http() {
+        return unsupported("RSS block feeds without WP_HTTP_BLOCK_EXTERNAL (outbound HTTP)");
+    }
+    for hook in [
+        "wp_feed_options",
+        "wp_feed_cache_transient_lifetime",
+        "pre_http_request",
+        "http_request_args",
+        "block_local_requests",
+        "http_request_host_is_external",
+        "http_api_debug",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported("fetch_feed or WP_Http callbacks");
+        }
+    }
+    let hash = wprs_php::functions::md5_hex(url);
+    let prefix = ctx.table_prefix();
+    let cached = ctx.query_column(&format!(
+        "SELECT COUNT(*) FROM {prefix}options WHERE option_name IN ('_site_transient_feed_{hash}', '_site_transient_feed_mod_{hash}')"
+    ))?;
+    if cached
+        .first()
+        .is_some_and(|n| Value::String(n.clone()).to_int() != 0)
+    {
+        return unsupported("RSS block feeds with a SimplePie cache");
+    }
+    let message =
+        format!("WP HTTP Error: User has blocked requests through HTTP to the URL: {text}.");
+    let message = escape_html(ctx, message.as_bytes())?;
+    Ok([
+        b"<div class=\"components-placeholder\"><div class=\"notice notice-error\"><strong>RSS Error:</strong> ".as_slice(),
+        &message,
+        b"</div></div>",
     ]
     .concat())
 }

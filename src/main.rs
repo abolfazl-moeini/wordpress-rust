@@ -1049,7 +1049,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     unported_write_constant: None,
                     disable_wp_cron: false,
                     wp_constants: Default::default(),
-                    block_external_http: false,
+                    block_external_http: config
+                        .constant("WP_HTTP_BLOCK_EXTERNAL")
+                        .is_some_and(config::Constant::to_bool),
                     show_post_preview: false,
                     comment_status_notify: false,
                     mail: Default::default(),
