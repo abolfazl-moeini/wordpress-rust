@@ -384,7 +384,9 @@ fn edit_user(
     // wp_update_user(): a changed password of the signed-in user re-issues
     // their auth cookies (clear, then set with the current session token).
     let mut cookies = Vec::new();
-    if edit.user_pass.is_some() && user_id == i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")? {
+    if edit.user_pass.is_some()
+        && user_id == i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?
+    {
         let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
         cookies = wprs_rest::auth_cookies::refresh(ctx, uid).map_err(|e| e.to_string())?;
     }
