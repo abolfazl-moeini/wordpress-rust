@@ -55,6 +55,7 @@ mod terms;
 mod themes;
 mod type_objects;
 pub mod url;
+mod url_details;
 mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
@@ -330,6 +331,7 @@ fn logged_in_ported(route: &str) -> bool {
         || matches!(
             route,
             "/wp/v2/users/me"
+                | url_details::ROUTE
                 | "/wp/v2/settings"
                 | "/wp/v2/menu-locations"
                 | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
@@ -519,6 +521,7 @@ fn permission<C: RestContext>(
         ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
         // WP_oEmbed_Controller: permission_callback __return_true.
         (oembed::EMBED, "GET") => Ok(Ok(())),
+        (url_details::ROUTE, "GET") => url_details::permission(ctx),
         ("/wp-block-editor/v1/navigation-fallback", "GET") => {
             navigation_fallback::permission(ctx, q)
         }
@@ -1200,6 +1203,13 @@ fn dispatch<C: RestContext + 'static>(
         }
     }
     if method == "GET"
+        && route_pattern == url_details::ROUTE
+        && let Some(mut response) = url_details::validate_params(ctx, get)?
+    {
+        response.matched_route = Some(matched.index);
+        return Ok(response);
+    }
+    if method == "GET"
         && route_pattern == oembed::EMBED
         && get.get(&Key::from_bytes(b"url".to_vec())).is_none()
     {
@@ -1466,6 +1476,7 @@ fn dispatch<C: RestContext + 'static>(
                     "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
                     "/wp/v2/view-config" => view_config::get_items(ctx, &query),
                     oembed::EMBED => oembed::get_item(ctx, get),
+                    url_details::ROUTE => url_details::parse_url_details(ctx, get),
                     r"/wp/v2/navigation/(?P<id>[\d]+)" => {
                         posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
                     }

@@ -117,6 +117,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ),
         ]);
     }
+    if route == "/wp-block-editor/v1/url-details" {
+        // url: required, wp_http_validate_url, sanitize_url (in the handler).
+        return Some(vec![("url", Arg::Str)]);
+    }
     if route == "/wp/v2/view-config" {
         // The context argument is not registered.
         return Some(vec![("kind", Arg::Str), ("name", Arg::Str)]);

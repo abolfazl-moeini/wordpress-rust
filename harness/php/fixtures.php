@@ -349,6 +349,20 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// /wp-block-editor/v1/url-details: has_valid_params (required, wp_http_validate_url),
+// then permissions; a blocked external fetch answers no_response.
+foreach ([
+    'rest-url-details-missing' => ['', $logged_in_cookie, 1],
+    'rest-url-details-private-ip' => ['&url=' . rawurlencode('http://192.168.1.10/page'), $logged_in_cookie, 1],
+    'rest-url-details-credentials' => ['&url=' . rawurlencode('https://user:pass@example.com/'), $logged_in_cookie, 1],
+    'rest-url-details-bad-port' => ['&url=' . rawurlencode('https://example.com:9999/'), $logged_in_cookie, 1],
+    'rest-url-details-blocked' => ['&url=' . rawurlencode('https://example.com/a-page/'), $logged_in_cookie, 1],
+    'rest-url-details-subscriber' => ['&url=' . rawurlencode('https://example.com/'), $subscriber_cookie, $subscriber->ID],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp-block-editor/v1/url-details' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-url-details-anonymous', $base . '/?rest_route=/wp-block-editor/v1/url-details&url=' . rawurlencode('https://example.com/'));
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];
 $add('rest-anon-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
