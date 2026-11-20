@@ -893,6 +893,27 @@ pub fn store_grouped_rule<C: ThemeContext>(
     rules_group: &str,
     declarations: &[Declaration],
 ) -> Result<(), ThemeError> {
+    store_rule_with(ctx, selector, rules_group, declarations, false)
+}
+
+/// store_grouped_rule for declarations added with `'important' => true`:
+/// filter_declaration appends ` !important` to each printed declaration.
+pub fn store_important_rule<C: ThemeContext>(
+    ctx: &mut C,
+    selector: &str,
+    rules_group: &str,
+    declarations: &[Declaration],
+) -> Result<(), ThemeError> {
+    store_rule_with(ctx, selector, rules_group, declarations, true)
+}
+
+fn store_rule_with<C: ThemeContext>(
+    ctx: &mut C,
+    selector: &str,
+    rules_group: &str,
+    declarations: &[Declaration],
+    important: bool,
+) -> Result<(), ThemeError> {
     let mut stored = Vec::new();
     for (property, value) in declarations {
         let filtered = filter_declaration(ctx, property, value)?;
@@ -903,9 +924,14 @@ pub fn store_grouped_rule<C: ThemeContext>(
         if filtered != [property.as_slice(), b":", value].concat() {
             return unsupported("stored style declaration changed by safecss");
         }
+        let value = String::from_utf8_lossy(value).into_owned();
         stored.push((
             String::from_utf8_lossy(property).into_owned(),
-            String::from_utf8_lossy(value).into_owned(),
+            if important {
+                format!("{value} !important")
+            } else {
+                value
+            },
         ));
     }
     if !stored.is_empty() {

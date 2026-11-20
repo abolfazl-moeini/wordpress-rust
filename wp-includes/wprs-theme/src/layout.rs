@@ -269,48 +269,13 @@ fn add_gap(store: &mut StyleStore, selector: &str, gap: &Json) -> Result<(), The
     Ok(())
 }
 
+/// wp_render_block_states_support (block-supports/states.php).
 pub fn states<C: ThemeContext>(
-    _ctx: &mut C,
+    ctx: &mut C,
     value: &Value,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let block = wprs_blocks::render::block_from_value(value)
-        .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    let style = attr(&block, &["style"])?;
-    for (breakpoint, _) in VIEWPORT_MEDIA_QUERIES {
-        // A viewport style of only layout and spacing.blockGap compiles to
-        // no state declarations (wp_normalize_state_style_for_css_output()
-        // drops layout); wp_render_layout_support_flag() emits both.
-        let only_block_gap = |value: &Json| {
-            value.as_object().is_some_and(|viewport| {
-                viewport.iter().all(|(key, spacing)| {
-                    key == "layout"
-                        || key == "spacing"
-                            && (spacing.as_array().is_some_and(Vec::is_empty)
-                                || spacing.as_object().is_some_and(|spacing| {
-                                    spacing.keys().all(|key| key == "blockGap")
-                                }))
-                })
-            })
-        };
-        if style
-            .get(breakpoint)
-            .is_some_and(|value| !value.is_null() && !only_block_gap(value))
-        {
-            return Ok(None);
-        }
-    }
-    if matches!(
-        block.name.as_deref(),
-        Some(b"core/button" | b"core/navigation-link")
-    ) {
-        for state in [":hover", ":focus", ":focus-visible", ":active"] {
-            if style.get(state).is_some_and(|value| !value.is_null()) {
-                return Ok(None);
-            }
-        }
-    }
-    Ok(Some(content.to_vec()))
+    crate::states::render(ctx, value, content)
 }
 
 pub fn render<C: ThemeContext>(
