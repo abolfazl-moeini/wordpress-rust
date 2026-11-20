@@ -280,13 +280,29 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
             let thumb = ctx.query_column(&format!(
                 "SELECT meta_value FROM {p}postmeta WHERE post_id = {att_id} AND meta_key = '_thumbnail_id' ORDER BY meta_id LIMIT 1"
             ))?;
-            if thumb.first().is_some_and(|v| !empty(v)) {
-                return unsupported("playlist tracks with a featured image");
+            if let Some(thumb_id) = thumb.first().filter(|v| !empty(v)) {
+                // list( $src, $width, $height ) = wp_get_attachment_image_src(
+                // $thumb_id, 'full' ) and then 'thumbnail'.
+                let thumb_id = Value::String(thumb_id.clone()).to_int();
+                let mut sized = Vec::new();
+                for size in [b"full".as_slice(), b"thumbnail"] {
+                    let Some((src, width, height)) =
+                        crate::attachment::wp_get_attachment_image_src(ctx, thumb_id, size)?
+                    else {
+                        return unsupported("playlist tracks whose featured image is missing");
+                    };
+                    sized.push(format!(
+                        "{{\"src\":{},\"width\":{width},\"height\":{height}}}",
+                        json(&src)?
+                    ));
+                }
+                data.push_str(&format!(",\"image\":{},\"thumb\":{}", sized[0], sized[1]));
+            } else {
+                let file = crate::attachment::attached_file(ctx, att_id)?.unwrap_or_default();
+                let icon = mime_type_icon(ctx, &file, &field(attachment, "post_mime_type"))?;
+                let icon = format!("{{\"src\":{},\"width\":48,\"height\":64}}", json(&icon)?);
+                data.push_str(&format!(",\"image\":{icon},\"thumb\":{icon}"));
             }
-            let file = crate::attachment::attached_file(ctx, att_id)?.unwrap_or_default();
-            let icon = mime_type_icon(ctx, &file, &field(attachment, "post_mime_type"))?;
-            let icon = format!("{{\"src\":{},\"width\":48,\"height\":64}}", json(&icon)?);
-            data.push_str(&format!(",\"image\":{icon},\"thumb\":{icon}"));
         }
         data.push('}');
         // wp_get_attachment_link( $att_id ) for the noscript list.

@@ -1354,6 +1354,30 @@ def programs(data):
                                                        ('APIC', apic_frame(png, b'image/png', 4, b'Back'))])
                                                        + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                                    ajax(data, GRID)]),
+        # Readers of the cover: the playlist's track image and thumbnail, the
+        # attachment page of the audio, and its admin edit screen.
+        ('front-media-playlist-apic-cover', [raw('playlist-cover.mp3', id3v2_raw_tag([
+                                                 ('TIT2', b'\x00Covered track'),
+                                                 ('TPE1', b'\x00Covered artist'),
+                                                 ('APIC', apic_frame(png, b'image/png', 3))])
+                                                 + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                             json_step('POST', '/wp/v2/posts', {
+                                                 'title': 'Cover playlist', 'status': 'publish',
+                                                 'content': f'[playlist ids="{ids["next_upload"]}"]'}),
+                                             page('/?p={last}')]),
+        ('admin-mp3-apic-edit-screen', [raw('edit-cover.mp3', id3v2_raw_tag([
+                                            ('TIT2', b'\x00Edit cover'),
+                                            ('APIC', apic_frame(png, b'image/png', 3))])
+                                            + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                        admin_page(data, '/wp-admin/post.php?post={last}&action=edit'),
+                                        get('/wp/v2/media/{last}?context=edit')]),
+        ('front-mp3-apic-attachment-page', [raw('page-cover.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x00Page cover'),
+                                                ('APIC', apic_frame(png, b'image/png', 3))])
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            page('/?attachment_id={last}'),
+                                            page('/?attachment_id=' + str(ids['next_upload'] + 1)),
+                                            get('/wp/v2/media/' + str(ids['next_upload'] + 1) + '?context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
