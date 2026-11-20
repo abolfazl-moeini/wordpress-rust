@@ -789,8 +789,11 @@ fn notices(
         let message = if isset("main") {
             "You cannot delete a plugin while it is active on the main site.".to_string()
         } else if let Some(chars) = get(request, "charsout") {
+            // _n() casts the number with (int) before choosing the form, and
+            // sprintf's %d reads the numeric prefix.
             let n = chars.to_int();
-            let noun = if n == 1 { "character" } else { "characters" };
+            let singular = n == 1;
+            let noun = if singular { "character" } else { "characters" };
             format!(
                 "The plugin generated {n} {noun} of <strong>unexpected output</strong> during activation. If you notice &#8220;headers already sent&#8221; messages, problems with syndication feeds or other issues, try deactivating or removing this plugin."
             )
@@ -812,9 +815,8 @@ fn notices(
         {
             return unsupported("the plugin activation error frame");
         }
-        if matches!(get(request, "charsout"), Some(Value::String(c)) if !c.iter().all(u8::is_ascii_digit) || c.is_empty())
-        {
-            return unsupported("non-numeric charsout arguments");
+        if matches!(get(request, "charsout"), Some(v) if !matches!(v, Value::String(_))) {
+            return unsupported("non-string charsout arguments");
         }
         return Ok(format!(
             "<div id=\"message\" class=\"notice error\"><p>{message}</p></div>"
