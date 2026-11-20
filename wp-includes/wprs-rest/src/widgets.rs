@@ -1,11 +1,12 @@
-//! WP_REST_Widgets_Controller reads in the view and embed contexts.
+//! WP_REST_Widgets_Controller reads in the view and embed contexts, and
+//! delete_item().
 use crate::sidebars::{registered_widget_ids, retrieve_widgets};
 use crate::url::rest_url;
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
     assoc, list, require_unhooked, text,
 };
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 
 fn unsupported<T>(part: impl Into<String>) -> Result<T, RestError> {
     Err(RestError::Unsupported(part.into()))
@@ -323,4 +324,139 @@ pub(crate) fn get_item<C: RestContext + 'static>(
     };
     let requested = crate::params::requested_fields(&q.raw)?;
     prepare(ctx, &widget_id, &sidebar_id, requested.as_deref(), q.edit)
+}
+
+/// wp_assign_widget_to_sidebar( $widget_id, $sidebar_id ), then
+/// wp_set_sidebars_widgets().
+fn assign_widget_to_sidebar<C: RestContext>(
+    ctx: &mut C,
+    widget_id: &[u8],
+    sidebar_id: &[u8],
+) -> Result<(), RestError> {
+    let mut sidebars = crate::sidebars::wp_get_sidebars_widgets(ctx)?;
+    for (maybe_sidebar_id, widgets) in sidebars.clone().iter() {
+        if key_bytes(maybe_sidebar_id) == sidebar_id {
+            continue;
+        }
+        let Value::Array(widgets) = widgets else {
+            return unsupported("non-array sidebar widget lists");
+        };
+        // unset() keeps the other keys as they are.
+        let mut kept = widgets.clone();
+        for (i, maybe_widget_id) in widgets.iter() {
+            if matches!(maybe_widget_id, Value::String(s) if s == widget_id) {
+                kept.remove(i);
+            }
+        }
+        if kept != *widgets {
+            sidebars.insert(maybe_sidebar_id.clone(), Value::Array(kept));
+        }
+    }
+    if !sidebar_id.is_empty() {
+        // $sidebars[ $sidebar_id ][] = $widget_id.
+        let sidebar_key = Key::from_bytes(sidebar_id.to_vec());
+        let mut widgets = match sidebars.get(&sidebar_key) {
+            None | Some(Value::Null) => PhpArray::new(),
+            Some(Value::Array(widgets)) => widgets.clone(),
+            Some(_) => return unsupported("appending to a non-array sidebar widget list"),
+        };
+        let next = widgets
+            .iter()
+            .filter_map(|(k, _)| match k {
+                Key::Int(n) => Some(n + 1),
+                Key::String(_) => None,
+            })
+            .max()
+            .unwrap_or(0)
+            .max(0);
+        widgets.insert(Key::Int(next), text(widget_id));
+        sidebars.insert(sidebar_key, Value::Array(widgets));
+    }
+    if sidebars.get(&key("array_version")).is_none() {
+        sidebars.insert(key("array_version"), Value::Int(3));
+    }
+    wprs_options::update(
+        ctx,
+        "sidebars_widgets",
+        Value::Array(sidebars),
+        &Value::Null,
+    )?;
+    Ok(())
+}
+
+/// WP_Widget::update_callback() with the delete_widget POST fields:
+/// get_settings(), unset( $all_instances[ $number ] ), save_settings().
+fn delete_widget_settings<C: RestContext>(
+    ctx: &mut C,
+    widget_id: &[u8],
+    id_base: &[u8],
+    number: Option<i64>,
+) -> Result<(), RestError> {
+    let Some((_, option, _)) = crate::sidebars::CORE_WIDGETS
+        .iter()
+        .find(|(base, _, _)| base.as_bytes() == id_base)
+    else {
+        return unsupported("deleting widgets outside the core WP_Widget classes");
+    };
+    let mut settings = match wprs_options::get(ctx, option, None)? {
+        Value::Bool(false) => return unsupported(format!("the missing {option} option")),
+        Value::Array(settings) => settings,
+        _ => PhpArray::new(),
+    };
+    if !settings.is_empty() && settings.get(&key("_multiwidget")).is_none() {
+        return unsupported("wp_convert_widget_settings()");
+    }
+    settings.remove(&key("_multiwidget"));
+    settings.remove(&key("__i__"));
+    // $wp_registered_widgets[ $del_id ]['params'][0]['number'], when
+    // "$id_base-$number" is the deleted id.
+    if let Some(number) = number
+        && [id_base, b"-", number.to_string().as_bytes()].concat() == widget_id
+    {
+        settings.remove(&Key::Int(number));
+    }
+    settings.insert(key("_multiwidget"), Value::Int(1));
+    wprs_options::update(ctx, option, Value::Array(settings), &Value::Null)?;
+    Ok(())
+}
+
+/// WP_REST_Widgets_Controller::delete_item().
+pub(crate) fn delete_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    for hook in ["delete_widget", "rest_delete_widget"] {
+        require_unhooked(ctx, hook)?;
+    }
+    if args.get(&key("_fields")).is_some() {
+        return unsupported("_fields on widget deletes");
+    }
+    retrieve_widgets(ctx)?;
+    let widget_id = matched.param("id").unwrap_or_default().to_vec();
+    let Some(sidebar_id) = find_widgets_sidebar(ctx, &widget_id)? else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_widget_not_found",
+            message: "No widget was found with that id.",
+            status: 404,
+        }));
+    };
+    // $request['context'] = 'edit'.
+    if crate::post_deletes::force(args)? {
+        let mut response = match prepare(ctx, &widget_id, &sidebar_id, None, true)? {
+            Ok(response) => response,
+            // set_data() on the WP_Error is a fatal error.
+            Err(_) => return unsupported("force-deleting an unregistered widget"),
+        };
+        let (id_base, number) = parse_widget_id(&widget_id);
+        delete_widget_settings(ctx, &widget_id, &id_base, number)?;
+        assign_widget_to_sidebar(ctx, &widget_id, b"")?;
+        // The same response keeps its links.
+        let previous = std::mem::replace(&mut response.data, Value::Null);
+        response.data = assoc(vec![("deleted", Value::Bool(true)), ("previous", previous)]);
+        Ok(Ok(response))
+    } else {
+        assign_widget_to_sidebar(ctx, &widget_id, b"wp_inactive_widgets")?;
+        prepare(ctx, &widget_id, b"wp_inactive_widgets", None, true)
+    }
 }

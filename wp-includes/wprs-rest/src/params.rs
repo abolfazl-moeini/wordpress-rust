@@ -917,6 +917,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/users"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                                 | r"/wp/v2/tags/(?P<id>[\d]+)"
+                                | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
                                 | "/wp/v2/types"
                                 | r"/wp/v2/types/(?P<type>[\w-]+)"
                                 | "/wp/v2/taxonomies"

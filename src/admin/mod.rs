@@ -25,8 +25,11 @@ mod media_enqueue;
 mod media_list;
 mod menu;
 mod misc;
+mod nav_menus;
 mod options;
 mod page;
+mod permalink;
+mod permalink_template;
 mod plugin_install;
 mod plugins;
 mod privacy;
@@ -241,9 +244,11 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
                     | "user-new.php"
                     | "profile.php"
                     | "options-privacy.php"
+                    | "options-permalink.php"
                     | "export-personal-data.php"
                     | "erase-personal-data.php"
                     | "plugins.php"
+                    | "nav-menus.php"
                     | "update-core.php"
                     | "theme-editor.php"
                     | "update.php"

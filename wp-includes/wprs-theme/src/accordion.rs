@@ -28,7 +28,7 @@ pub fn render<C: ThemeContext>(
         return Ok(content.to_vec());
     }
     // WP_Block::render enqueues the block type's view script module.
-    crate::enqueue_view_module(ctx, "@wordpress/block-library/accordion/view");
+    crate::script_modules::enqueue(ctx, "@wordpress/block-library/accordion/view");
     let autoclose = if attribute(block, &["autoclose"]).is_some_and(Value::to_bool) {
         "true"
     } else {

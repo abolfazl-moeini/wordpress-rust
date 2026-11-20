@@ -100,6 +100,8 @@ $add('comments-feed-atom-post', get_post_comments_feed_link($ids['second'], 'ato
 $add('comments-feed-atom-page', get_post_comments_feed_link($ids['page'], 'atom'));
 $add('feed-paged-404', $base . '/?feed=rss2&paged=9');
 $add('feed-atom-paged-404', $base . '/?feed=atom&paged=9');
+$add('feed-invalid-type', $base . '/?feed=wprs-nothing');
+$add('search-empty', $base . '/?s=');
 $add('page-two', add_query_arg('paged', 2, $base . '/'));
 $add('sitemap', get_sitemap_url('index'));
 $add('sitemap-posts', get_sitemap_url('posts', 'post', 1));

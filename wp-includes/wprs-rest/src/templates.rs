@@ -232,7 +232,13 @@ pub(crate) fn resolve_pattern_blocks<C: RestContext>(
                 return unsupported(format!("metadata of pattern {slug}"));
             };
             let trimmed = wprs_auth::pluggable::php_trim(content.as_bytes());
-            let mut to_insert = wprs_blocks::Parser::new(trimmed).parse();
+            // WP_Block_Patterns_Registry::get_registered() passes the content
+            // through apply_block_hooks_to_content(), whose before-block
+            // visitor injects the `theme` attribute into template parts.
+            let mut to_insert = crate::block_patterns::inject_theme(
+                wprs_blocks::Parser::new(trimmed).parse(),
+                theme.stylesheet,
+            );
             if to_insert.len() == 1 {
                 let mut metadata = match attr(&to_insert[0], "metadata") {
                     Some(Value::Array(m)) => m.clone(),

@@ -244,6 +244,133 @@ pub fn get_feed_build_date<C: FeedContext>(
     )))
 }
 
+/// WP::send_headers' Last-Modified for a feed request: the latest post
+/// (and, for comment-bearing requests, comment) modification.
+fn feed_last_modified<C: FeedContext>(
+    ctx: &mut C,
+    vars: &wprs_php::PhpArray,
+) -> Result<String, FeedError> {
+    let qv = |name: &str| {
+        vars.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    let empty = |v: Option<Value>| v.is_none_or(|v| !v.to_bool() || v == text(b"0"));
+    let raw_feed = qv("feed").map(|v| bytes(&v)).unwrap_or_default();
+    let with_comments = !empty(qv("withcomments"))
+        || raw_feed.windows(9).any(|w| w == b"comments-")
+        || [
+            "p",
+            "name",
+            "page_id",
+            "pagename",
+            "attachment",
+            "attachment_id",
+        ]
+        .iter()
+        .any(|n| !empty(qv(n)))
+            && empty(qv("withoutcomments"));
+    let modified = last_post_modified(ctx)?;
+    let mut latest = date::parse_mysql_gmt(&modified);
+    if with_comments {
+        let comment = last_comment_modified(ctx)?;
+        if let Some(c) = date::parse_mysql_gmt(&comment)
+            && latest.is_none_or(|p| p <= c)
+        {
+            latest = Some(c);
+        }
+    }
+    match latest.and_then(|ts| date::gmdate("D, d M Y H:i:s", ts)) {
+        Some(s) => Ok(format!("{s} GMT")),
+        None => unsupported("feeds without a last-modified post"),
+    }
+}
+
+/// WP::send_headers' feed branch for the posts feed types: Content-Type,
+/// Last-Modified and ETag, which stay on a response template_redirect ends
+/// with a redirect. None when the request is not a feed request.
+pub fn send_headers_feed<C: FeedContext>(
+    ctx: &mut C,
+    vars: &wprs_php::PhpArray,
+) -> Result<Option<Vec<(String, String)>>, FeedError> {
+    let feed = vars
+        .get(&wprs_php::Key::from_bytes(b"feed".to_vec()))
+        .map(bytes)
+        .unwrap_or_default();
+    if feed.is_empty() || feed == b"0" {
+        return Ok(None);
+    }
+    let kind = match feed.as_slice() {
+        b"rss2" => FeedKind::Rss2,
+        b"atom" => FeedKind::Atom,
+        b"rdf" => FeedKind::Rdf,
+        b"rss" => FeedKind::Rss,
+        b"feed" if !ctx.hooks().has("default_feed", None, None).to_bool() => FeedKind::Rss2,
+        _ => return unsupported("send_headers for other feed types"),
+    };
+    let content_type = feed_content_type(ctx, kind);
+    let charset = option(ctx, "blog_charset")?;
+    let last_modified = feed_last_modified(ctx, vars)?;
+    let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
+    Ok(Some(vec![
+        (
+            "Content-Type".into(),
+            format!(
+                "{}; charset={}",
+                String::from_utf8_lossy(&content_type),
+                String::from_utf8_lossy(&charset)
+            ),
+        ),
+        ("Last-Modified".into(), last_modified),
+        ("ETag".into(), etag),
+    ]))
+}
+
+/// do_feed() for a feed type without a template: wp_die() through
+/// _xml_wp_die_handler with a 404 status.
+fn invalid_feed<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<Response, FeedError> {
+    if ctx.hooks().has("default_feed", None, None).to_bool()
+        || ctx.hooks().has("wp_die_xml_handler", None, None).to_bool()
+        || ctx.hooks().has("wp_die_handler", None, None).to_bool()
+    {
+        return unsupported("wp_die handler callbacks");
+    }
+    let last_modified = feed_last_modified(ctx, &wp.query_vars)?;
+    let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
+    let mut headers: Vec<(String, String)> = vec![("ETag".into(), etag)];
+    let filtered = apply_filters(
+        ctx,
+        "wp_headers",
+        Value::Array(wprs_php::PhpArray::new()),
+        &[],
+    );
+    if !matches!(&filtered, Value::Array(a) if a.is_empty()) {
+        return unsupported("wp_headers filter adapters");
+    }
+    do_action(ctx, "send_headers", &[]);
+    do_action(ctx, "wp", &[]);
+    match ctx.feed_state().link_headers.clone() {
+        Some(links) => headers.extend(links),
+        None => return unsupported("link headers of invalid feeds"),
+    }
+    let charset = option(ctx, "blog_charset")?;
+    headers.push((
+        "Content-Type".into(),
+        format!("text/xml; charset={}", String::from_utf8_lossy(&charset)),
+    ));
+    // nocache_headers(): header_remove( 'Last-Modified' ) and the no-cache set.
+    headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
+    let body = b"<error>\n    <code>wp_die</code>\n    <title><![CDATA[WordPress &amp;rsaquo; Error]]></title>\n    <message><![CDATA[&lt;strong&gt;Error:&lt;/strong&gt; This is not a valid feed template.]]></message>\n    <data>\n        <status>404</status>\n    </data>\n</error>\n".to_vec();
+    Ok(Response {
+        status: 404,
+        headers,
+        body,
+    })
+}
+
 /// The feed request's response for the non-comment RSS2 feed.
 pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Response, FeedError> {
     let f = query.flags;
@@ -257,6 +384,11 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
         b"atom" => FeedKind::Atom,
         b"rdf" => FeedKind::Rdf,
         b"rss" => FeedKind::Rss,
+        // do_feed(): no do_feed_{$feed} action, so wp_die() with the XML
+        // handler after the usual feed headers.
+        _ if f.is_feed && !f.is_404 && !feed.is_empty() && !feed.starts_with(b"_") => {
+            return invalid_feed(ctx, wp);
+        }
         _ => return unsupported("other feed types"),
     };
     if feed == b"feed" && ctx.hooks().has("default_feed", None, None).to_bool() {
@@ -743,21 +875,101 @@ pub fn the_guid<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, Feed
     esc_url(ctx, &guid)
 }
 
-/// Refuses posts with enclosure metadata (rss_enclosure()/atom_enclosure()
-/// output is not ported); password-protected posts print nothing.
-pub(crate) fn require_no_enclosure<C: FeedContext>(
+/// get_post_custom()['enclosure'] for the feed item, in meta_id order;
+/// empty when post_password_required() (both enclosure functions return).
+fn enclosure_values<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<Vec<u8>>, FeedError> {
+    if content::post_password_required(ctx, post) {
+        return Ok(Vec::new());
+    }
+    let prefix = ctx.table_prefix();
+    let id = post_id(post);
+    Ok(ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' ORDER BY meta_id ASC"
+    ))?)
+}
+
+/// feed.php::rss_enclosure() output.
+pub(crate) fn rss_enclosure<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let mut out = Vec::new();
+    for value in enclosure_values(ctx, post)? {
+        if ctx.hooks().has("rss_enclosure", None, None).to_bool() {
+            return unsupported("rss_enclosure callbacks");
+        }
+        let parts: Vec<&[u8]> = value.split(|c| *c == b'\n').collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let url = esc_url(ctx, wprs_formatting::protocols::trim(parts[0]))?;
+        let length = Value::String(wprs_formatting::protocols::trim(parts[1]).to_vec())
+            .to_int()
+            .unsigned_abs();
+        // preg_split( '/[ \t]/', trim( $enclosure[2] ) )[0].
+        let kind = wprs_formatting::protocols::trim(parts[2]);
+        let kind = kind
+            .split(|c| *c == b' ' || *c == b'\t')
+            .next()
+            .unwrap_or_default();
+        let kind = crate::content::esc_attr(ctx, kind)?;
+        out.extend_from_slice(b"<enclosure url=\"");
+        out.extend(url);
+        out.extend_from_slice(format!("\" length=\"{length}\" type=\"").as_bytes());
+        out.extend(kind);
+        out.extend_from_slice(b"\" />\n");
+    }
+    Ok(out)
+}
+
+/// PHP is_numeric() for a string.
+fn is_numeric(value: &[u8]) -> bool {
+    Value::String(value.to_vec()).numeric_value().is_some()
+}
+
+/// feed.php::atom_enclosure() output.
+pub(crate) fn atom_enclosure<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
-) -> Result<(), FeedError> {
-    if !content::post_password_required(ctx, post) {
-        let prefix = ctx.table_prefix();
-        let id = post_id(post);
-        let rows = ctx.query_column(&format!("SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' LIMIT 1"))?;
-        if !rows.is_empty() {
-            return unsupported("RSS enclosures");
+) -> Result<Vec<u8>, FeedError> {
+    let values = enclosure_values(ctx, post)?;
+    if values.is_empty() {
+        return Ok(Vec::new());
+    }
+    for hook in ["atom_enclosure", "mime_types", "upload_mimes"] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported(format!("{hook} callbacks"));
         }
     }
-    Ok(())
+    if ctx.current_user_id() != 0 {
+        return unsupported("atom enclosures for logged-in users");
+    }
+    // get_allowed_mime_types() for a visitor without unfiltered_html.
+    let mimes = wprs_media::mime::allowed_mime_types(false);
+    let mut out = Vec::new();
+    for value in values {
+        let parts: Vec<&[u8]> = value.split(|c| *c == b'\n').collect();
+        let url = wprs_formatting::protocols::trim(parts[0]).to_vec();
+        let mut length: Vec<u8> = b"0".to_vec();
+        let mut kind: Vec<u8> = Vec::new();
+        for part in parts.iter().skip(1).take(2) {
+            if is_numeric(part) {
+                length = wprs_formatting::protocols::trim(part).to_vec();
+            } else if mimes.iter().any(|(_, mime)| mime.as_bytes() == *part) {
+                kind = wprs_formatting::protocols::trim(part).to_vec();
+            }
+        }
+        let url = esc_url(ctx, &url)?;
+        // %d of esc_attr( $length ).
+        let length = crate::content::esc_attr(ctx, &length)?;
+        let length = Value::String(length).to_int();
+        let kind = crate::content::esc_attr(ctx, &kind)?;
+        out.extend_from_slice(b"<link href=\"");
+        out.extend(url);
+        out.extend_from_slice(
+            format!("\" rel=\"enclosure\" length=\"{length}\" type=\"").as_bytes(),
+        );
+        out.extend(kind);
+        out.extend_from_slice(b"\" />\n");
+    }
+    Ok(out)
 }
 
 fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
@@ -856,15 +1068,7 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
         out.extend_from_slice(b"</slash:comments>\n\t\t");
     }
     out.extend_from_slice(b"\n\t\t");
-    // rss_enclosure: anonymous password posts print nothing; otherwise the
-    // enclosure meta must be absent (enclosure output is not ported).
-    if !content::post_password_required(ctx, post) {
-        let id = post_id(post);
-        let rows = ctx.query_column(&format!("SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' LIMIT 1"))?;
-        if !rows.is_empty() {
-            return unsupported("RSS enclosures");
-        }
-    }
+    out.extend(rss_enclosure(ctx, post)?);
     out.extend_from_slice(b"\n\t\t\t</item>\n");
     Ok(out)
 }
