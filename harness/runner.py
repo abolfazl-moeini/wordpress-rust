@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Differential harness: failures stay failures, including unfinished features."""
 import argparse
+import atexit
+import signal
 from contextlib import contextmanager
 import hashlib
 import importlib.machinery
@@ -1193,7 +1195,21 @@ def start_shards():
                                    cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         shards.append((name, modules, process, log))
     print('State suites running on shard instances: ' + ', '.join(n for n, *_ in shards))
+    # A main run that fails must not leave shards (and their servers) holding
+    # ports for the next run.
+    atexit.register(stop_shards, shards)
     return shards
+
+
+def stop_shards(shards):
+    for _name, _modules, process, _log in shards:
+        if process.poll() is None:
+            process.terminate()
+    for _name, _modules, process, _log in shards:
+        try:
+            process.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            process.kill()
 
 
 def join_shards(shards):
@@ -1552,6 +1568,9 @@ def main():
 
 
 if __name__ == '__main__':
+    # SIGTERM unwinds like an exception, so `finally` blocks stop the wprs
+    # servers this run started instead of orphaning them on fixed ports.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         sys.exit(main())
     except (RuntimeError, OSError, ValueError, subprocess.CalledProcessError) as error:
