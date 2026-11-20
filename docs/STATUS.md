@@ -39,8 +39,12 @@ capabilities) and M5 (REST reads).
   revisions, trash and force-delete; comment create/update/trash/delete
   (not notes); wp-links-opml.php (writes verified with database state).
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
-  builders and canonical redirects (unit postname variant: 420 of 698 sampled
-  HTTP cases pass); pretty comment links and speculative-loading scripts.
+  builders and canonical redirects, pretty comment links and speculative-loading
+  scripts. Front-end HTTP parity, 2026-11-21 (main + this branch): unit family,
+  full corpus (`WPRS_CORPUS_LIMIT=0`, 12 variants x 1875 requests incl. classic
+  Twenty Twenty-One and the 2023/2024 block themes) fails only `locale-*` (deferred)
+  and the i18n language switcher on entry:login, rest:index, rest:pretty-index;
+  smoke `suite http:` 759 of 759 pass; scale family (default limit) passes.
 - Front end (Twenty Twenty-Five, plain permalinks): complete block-theme
   documents through template-canvas.php (wp_head styles queue, global styles,
   block supports, scripts, fonts, footer): home, paged, single posts and
