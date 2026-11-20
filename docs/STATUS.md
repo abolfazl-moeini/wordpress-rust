@@ -57,11 +57,13 @@ capabilities) and M5 (REST reads).
   Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
   text and COMM frames in any encoding, genre references, Xing/Info VBR headers
-  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD/RVA2/EQU2/RVAD/EQUA/RVRB/GEOB/SYLT/CHAP frames, H.264 MP4), REST edit/post-process/sideload, upload.php, attachment post.php,
+  with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD/RVA2/EQU2/RVAD/EQUA/RVRB/GEOB/SYLT/CHAP frames, USER/USLT/LINK frames and ASCII MCDI, ID3v1/1.1 tags after CBR streams (Latin-1 bytes that are not UTF-8 save no metadata, as wpdb rejects them), H.264 MP4 with or without an AAC audio track), REST edit/post-process/sideload, upload.php, attachment post.php,
   media modal; [gallery]/[audio]/[video]/[playlist]/[embed], auto-embeds and
-  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 253
-  programs). Refused: local-URL oEmbeds, cover art and other non-text ID3 frames (APIC, CTOC, ...),
-  VBRI headers and LAME tags before 3.90, ID3v1/APE tags, YouTube/Vimeo.
+  oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 284
+  programs). Refused: local-URL oEmbeds, IPLS, binary MCDI and other non-text ID3 frames (non-GIF/JPEG/PNG APIC, CTOC, ...),
+  VBRI headers and LAME tags before 3.90, ID3v1 text in the media-modal description path and ID3v1 after Xing streams, YouTube/Vimeo.
+  Media 2026-11-21 (final): MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
+  audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers. Worklist was empty.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
