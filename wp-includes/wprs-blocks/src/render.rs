@@ -42,6 +42,9 @@ pub struct RenderState {
     /// Style handles removed from a block type's style_handles during the
     /// request (render_block_core_query), as (block name, handle).
     pub removed_styles: Vec<(&'static str, String)>,
+    /// Names of the blocks that reached the render_block filters, in first
+    /// render order (wp_enqueue_block_style() callbacks key on them).
+    pub rendered_blocks: Vec<String>,
     /// WP_Block::render's static $root_interactive_block is set: only the
     /// outermost interactive block processes directives.
     pub interactive_root: bool,
@@ -49,6 +52,10 @@ pub struct RenderState {
 
 pub trait RenderContext: HookContext {
     fn render_state(&mut self) -> &mut RenderState;
+    /// functions.php::wp_unique_id( $prefix ) with the request's counter.
+    fn wp_unique_id(&mut self, _prefix: &[u8]) -> Result<Vec<u8>, RenderError> {
+        unsupported("wp_unique_id without a request counter")
+    }
     fn process_interactivity(
         &mut self,
         _block: &Block,
@@ -111,6 +118,15 @@ pub trait RenderContext: HookContext {
     /// Whether the active theme/user global styles define duotone filters.
     /// None means the theme integration has not ported this query.
     fn global_duotone_enabled(&mut self) -> Result<Option<bool>, RenderError> {
+        Ok(None)
+    }
+    /// WP_Duotone::render_duotone_support for a block with a duotone
+    /// attribute. None keeps the branch explicit.
+    fn render_duotone_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
     /// Theme-aware layout support. None keeps unported branches explicit.
@@ -329,11 +345,50 @@ pub fn render_block<C: RenderContext>(ctx: &mut C, parsed: &Block) -> Result<Vec
         &[block_value(&parsed), Value::Null],
     );
     take_error(ctx)?;
-    if !matches!(&context, Value::Array(c) if c.iter().all(|(k, _)| matches!(k, Key::String(n) if n == b"postId" || n == b"postType")))
-    {
+    let Value::Array(context) = context else {
         return unsupported("block context providers");
+    };
+    let provided = provided_context(&context, &[b"postId", b"postType"])?;
+    with_provided_context(ctx, provided, |ctx| {
+        render_with_value(ctx, &parsed, filtered)
+    })
+}
+
+/// Context keys a render_block_context callback added beyond `ignored`. Only
+/// block_core_tabs_provide_context's keys are ported.
+fn provided_context(
+    context: &PhpArray,
+    ignored: &[&[u8]],
+) -> Result<Vec<(Key, Value)>, RenderError> {
+    let mut provided = Vec::new();
+    for (name, value) in context.iter() {
+        match name {
+            Key::String(n) if ignored.contains(&n.as_slice()) => {}
+            Key::String(n) if n == b"core/tabs-list" || n == b"core/tabs-id" => {
+                provided.push((name.clone(), value.clone()));
+            }
+            _ => return unsupported("block context providers"),
+        }
     }
-    render_with_value(ctx, &parsed, filtered)
+    Ok(provided)
+}
+
+/// Renders with the filtered context visible to the block itself.
+fn with_provided_context<C: RenderContext>(
+    ctx: &mut C,
+    provided: Vec<(Key, Value)>,
+    render: impl FnOnce(&mut C) -> Result<Vec<u8>, RenderError>,
+) -> Result<Vec<u8>, RenderError> {
+    if provided.is_empty() {
+        return render(ctx);
+    }
+    let saved = ctx.render_state().context.clone();
+    for (name, value) in provided {
+        ctx.render_state().context.insert(name, value);
+    }
+    let result = render(ctx);
+    ctx.render_state().context = saved;
+    result
 }
 
 fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
@@ -425,10 +480,13 @@ fn render_children<C: RenderContext>(
                         &[block_value(&inner), parent],
                     );
                     take_error(ctx)?;
-                    if !matches!(&context, Value::Array(c) if c.is_empty()) {
+                    let Value::Array(context) = context else {
                         return unsupported("block context providers");
-                    }
-                    content.extend(render_with_value(ctx, &inner, filtered)?);
+                    };
+                    let provided = provided_context(&context, &[])?;
+                    content.extend(with_provided_context(ctx, provided, |ctx| {
+                        render_with_value(ctx, &inner, filtered)
+                    })?);
                 }
                 index += 1;
             }
@@ -615,6 +673,12 @@ fn render_rest<C: RenderContext>(
             p
         },
     };
+    if let Some(name) = block.name.as_deref() {
+        let name = String::from_utf8_lossy(name).into_owned();
+        if !ctx.render_state().rendered_blocks.contains(&name) {
+            ctx.render_state().rendered_blocks.push(name);
+        }
+    }
     let content = apply_filters(
         ctx,
         "render_block",
@@ -642,6 +706,21 @@ fn render_rest<C: RenderContext>(
     {
         content = lightbox;
     }
+    // Assets enqueued for blocks that rendered nothing are dequeued again.
+    let state = ctx.render_state();
+    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
+    {
+        let dequeue = !apply_filters(
+            ctx,
+            "enqueue_empty_block_content_assets",
+            Value::Bool(false),
+            &[],
+        )
+        .to_bool();
+        if dequeue {
+            ctx.render_state().enqueued_styles.truncate(before);
+        }
+    }
     if interactive {
         let mut tags = TagProcessor::new(content.as_slice());
         let mut directives = false;
@@ -661,21 +740,6 @@ fn render_rest<C: RenderContext>(
                     String::from_utf8_lossy(block.name.as_deref().unwrap_or_default())
                 ))
             })?;
-        }
-    }
-    // Assets enqueued for blocks that rendered nothing are dequeued again.
-    let state = ctx.render_state();
-    if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
-    {
-        let dequeue = !apply_filters(
-            ctx,
-            "enqueue_empty_block_content_assets",
-            Value::Bool(false),
-            &[],
-        )
-        .to_bool();
-        if dequeue {
-            ctx.render_state().enqueued_styles.truncate(before);
         }
     }
     Ok(content)
@@ -1071,11 +1135,15 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             {
                 return Ok(Value::String(content_of(a)));
             }
-            if !attr(block, &["style", "color", "duotone"])
-                .is_some_and(|v| !matches!(v, Value::Null))
-                && ctx.global_duotone_enabled()? == Some(false)
-            {
+            let has_attribute = attr(block, &["style", "color", "duotone"])
+                .is_some_and(|v| !matches!(v, Value::Null));
+            if !has_attribute && ctx.global_duotone_enabled()? == Some(false) {
                 return Ok(Value::String(content_of(a)));
+            }
+            if has_attribute
+                && let Some(output) = ctx.render_duotone_support(block, &content_of(a))?
+            {
+                return Ok(Value::String(output));
             }
             unsupported("duotone block support")
         },
@@ -1315,7 +1383,24 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 && !empty(attr(&block, &["categories"]))
                 && matches!(attr(&block, &["categories"]), Some(Value::String(_)))
             {
-                return unsupported("latest-posts category migration");
+                // array( array( 'id' => absint( $categories ) ) ).
+                let mut block = block;
+                if let Value::Array(fields) = &mut block
+                    && let Some(Value::Array(attrs)) = fields.get(&key("attrs")).cloned()
+                {
+                    let id = attrs
+                        .get(&key("categories"))
+                        .map_or(0, Value::to_int)
+                        .unsigned_abs() as i64;
+                    let mut item = PhpArray::new();
+                    item.insert(key("id"), Value::Int(id));
+                    let mut list = PhpArray::new();
+                    list.insert(Key::Int(0), Value::Array(item));
+                    let mut attrs = attrs;
+                    attrs.insert(key("categories"), Value::Array(list));
+                    fields.insert(key("attrs"), Value::Array(attrs));
+                }
+                return Ok(block);
             }
             Ok(block)
         },
@@ -1498,11 +1583,68 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "block_core_tabs_provide_context",
         10,
         2,
-        |_, a| {
-            if block_name(block_of(a)).as_deref() == Some(b"core/tabs") {
-                return unsupported("tabs render context");
+        |ctx, a| {
+            let block = block_of(a);
+            if block_name(block).as_deref() != Some(b"core/tabs") {
+                return Ok(a.first().cloned().unwrap_or(Value::Null));
             }
-            Ok(a.first().cloned().unwrap_or(Value::Null))
+            let tabs_id = match attr(block, &["anchor"]) {
+                None | Some(Value::Null) => ctx.wp_unique_id(b"tabs_")?,
+                Some(Value::String(anchor)) => anchor.clone(),
+                Some(_) => return unsupported("non-string tabs anchor"),
+            };
+            // block_core_tabs_generate_tabs_list(): the first tab-panels
+            // block's tab-panel children, by anchor or position.
+            let mut list = PhpArray::new();
+            let inner = match block {
+                Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                    Some(Value::Array(inner)) => inner.clone(),
+                    _ => PhpArray::new(),
+                },
+                _ => PhpArray::new(),
+            };
+            for (_, panels) in inner.iter() {
+                if block_name(panels).as_deref() != Some(b"core/tab-panels") {
+                    continue;
+                }
+                let tabs = match panels {
+                    Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                        Some(Value::Array(tabs)) => tabs.clone(),
+                        _ => PhpArray::new(),
+                    },
+                    _ => PhpArray::new(),
+                };
+                let mut index = 0;
+                for (_, tab) in tabs.iter() {
+                    if block_name(tab).as_deref() != Some(b"core/tab-panel") {
+                        continue;
+                    }
+                    let anchor = attr(tab, &["anchor"]).filter(|v| v.to_bool());
+                    let id = match anchor {
+                        Some(Value::String(a)) => a.clone(),
+                        Some(_) => return unsupported("non-string tab panel anchor"),
+                        None if !tabs_id.is_empty() && tabs_id != b"0" => {
+                            [tabs_id.as_slice(), format!("-tab-{index}").as_bytes()].concat()
+                        }
+                        None => format!("tab-{index}").into_bytes(),
+                    };
+                    // esc_attr( $tab_id ).
+                    if id.iter().any(|c| b"&<>\"'".contains(c)) {
+                        return unsupported("tab ids changed by esc_attr");
+                    }
+                    list.insert(Key::Int(index), Value::String(id));
+                    index += 1;
+                }
+                break;
+            }
+            let tabs_id = Value::String(tabs_id);
+            let mut context = match a.first() {
+                Some(Value::Array(c)) => c.clone(),
+                _ => PhpArray::new(),
+            };
+            context.insert(key("core/tabs-list"), Value::Array(list));
+            context.insert(key("core/tabs-id"), tabs_id);
+            Ok(Value::Array(context))
         },
     );
 }

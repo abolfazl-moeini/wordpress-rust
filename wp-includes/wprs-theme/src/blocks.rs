@@ -367,6 +367,80 @@ pub fn render<C: ThemeContext>(
         Some(b"core/query-total") => crate::query_loop::query_total(ctx, block)?,
         Some(b"core/post-time-to-read") => crate::post_time_to_read::render(ctx, block)?,
         Some(b"core/footnotes") => crate::footnotes::render(ctx, block)?,
+        // render_block_core_rss for an empty feed URL (fetch_feed('') has no
+        // items), this site's own URL, and uncached feeds of other hosts while
+        // WP_HTTP_BLOCK_EXTERNAL blocks the fetch.
+        Some(b"core/rss") => {
+            let url = match attribute(block, &["feedURL"]) {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::String(s)) => s.clone(),
+                Some(_) => return unsupported("non-string RSS feed URL"),
+            };
+            let raw = url.clone();
+            let url = wprs_feeds::permalinks::untrailingslashit(url);
+            let site = crate::page::site_url(ctx, "")?;
+            let home = content::home_url(ctx, b"")?;
+            if url == site || url == home {
+                "<div class=\"components-placeholder\"><div class=\"notice notice-error\">Adding an RSS feed to this site\u{2019}s homepage is not supported, as it could lead to a loop that slows down your site. Try using another block, like the <strong>Latest Posts</strong> block, to list posts from the site.</div></div>".as_bytes().to_vec()
+            } else if raw.is_empty() {
+                if ctx.hooks().has("wp_feed_options", None, None).to_bool() {
+                    return unsupported("wp_feed_options callbacks");
+                }
+                b"<div class=\"components-placeholder\"><div class=\"notice notice-error\">An error has occurred, which probably means the feed is down. Try again later.</div></div>".to_vec()
+            } else {
+                rss_blocked_fetch(ctx, &raw)?
+            }
+        }
+        Some(b"core/tabs") => crate::tabs::tabs(ctx, block, inner)?,
+        Some(b"core/tab-list") => crate::tabs::tab_list(ctx, block, inner)?,
+        Some(b"core/tab-panel") => crate::tabs::tab_panel(ctx, inner)?,
+        // render_block_core_legacy_widget without an id or idBase.
+        Some(b"core/legacy-widget") => {
+            if attribute(block, &["id"]).is_some_and(|v| !matches!(v, Value::Null))
+                || attribute(block, &["idBase"]).is_some_and(|v| !matches!(v, Value::Null))
+            {
+                return unsupported("legacy widget rendering");
+            }
+            Vec::new()
+        }
+        // render_block_core_widget_group outside a sidebar (no
+        // $_sidebar_being_rendered): the default title wrapper. Inner blocks
+        // are rendered a second time by the callback, which is not ported.
+        Some(b"core/widget-group") => {
+            if !block.inner_blocks.is_empty() {
+                return unsupported("widget group inner blocks");
+            }
+            let mut html = Vec::new();
+            match attribute(block, &["title"]) {
+                Some(title) if title.to_bool() => {
+                    let Value::String(title) = title else {
+                        return unsupported("non-string widget group title");
+                    };
+                    html.extend(b"<h2 class=\"widget-title\">");
+                    html.extend(escape_html(ctx, title)?);
+                    html.extend(b"</h2>");
+                }
+                _ => {}
+            }
+            html.extend(b"<div class=\"wp-widget-group__inner-blocks\"></div>");
+            html
+        }
+        // render_block_core_playlist: wp_unique_id( 'playlist-' ) first; with
+        // no inner playlist-track blocks there are no tracks and it returns ''.
+        Some(b"core/playlist") => {
+            if !block.inner_blocks.is_empty() {
+                return unsupported("playlist tracks");
+            }
+            crate::wp_unique_id(ctx, b"playlist-");
+            Vec::new()
+        }
+        // render_block_core_playlist_track: '' when empty( $attributes['id'] ).
+        Some(b"core/playlist-track") => {
+            if attribute(block, &["id"]).is_some_and(Value::to_bool) {
+                return unsupported("playlist track markup");
+            }
+            Vec::new()
+        }
         Some(b"core/breadcrumbs") => crate::breadcrumbs::render(ctx, block)?,
         Some(b"core/block") => crate::reusable_block::render(ctx, block)?,
         Some(b"core/media-text") => crate::media_text::render(ctx, block, inner)?,
@@ -377,13 +451,44 @@ pub fn render<C: ThemeContext>(
         Some(b"core/navigation-overlay-close") => crate::overlay_close::close(ctx, block)?,
         Some(b"core/icon") => crate::overlay_close::icon(ctx, block)?,
         Some(b"core/term-template") => crate::term_template::render(ctx, block)?,
-        // render_block_core_file: the saved markup unless the PDF preview
-        // needs the file view script module and its directives.
         Some(b"core/file") => {
-            if attribute(block, &["displayPreview"]).is_some_and(Value::to_bool) {
-                return unsupported("file block PDF preview interactivity");
+            use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
+
+            if !attribute(block, &["displayPreview"]).is_some_and(Value::to_bool) {
+                return Ok(Some(inner.to_vec()));
             }
-            inner.to_vec()
+            crate::script_modules::enqueue(ctx, "@wordpress/block-library/file/view");
+            let mut processor = TagProcessor::new(inner);
+            if processor.next_tag(None) {
+                processor.set_attribute(
+                    b"data-wp-interactive",
+                    AttributeValue::Text(b"core/file".to_vec()),
+                );
+            }
+            let object = Query {
+                tag_name: Some(b"OBJECT".to_vec()),
+                class_name: None,
+                match_offset: 1,
+                visit_closers: false,
+            };
+            if !processor.next_tag(Some(&object)) {
+                return Ok(Some(inner.to_vec()));
+            }
+            processor.set_attribute(
+                b"data-wp-bind--hidden",
+                AttributeValue::Text(b"!state.hasPdfPreview".to_vec()),
+            );
+            processor.set_attribute(b"hidden", AttributeValue::Bool(true));
+            let label = match processor.get_attribute(b"aria-label") {
+                Some(Attribute::Value(filename))
+                    if !filename.is_empty() && filename != b"0" && filename != b"PDF embed" =>
+                {
+                    [b"Embed of ", filename.as_slice(), b"."].concat()
+                }
+                _ => b"PDF embed".to_vec(),
+            };
+            processor.set_attribute(b"aria-label", AttributeValue::Text(label));
+            processor.get_updated_html()
         }
         // render_block_core_shortcode: wpautop( $content ); shortcodes run
         // later in the_content.
@@ -591,10 +696,7 @@ pub fn render<C: ThemeContext>(
                 .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
             let visibility = crate::navigation_items::submenu_visibility(
                 attribute(block, &["openSubmenusOnClick"]),
-                Some(
-                    attribute(block, &["submenuVisibility"])
-                        .unwrap_or(&Value::String(b"hover".to_vec())),
-                ),
+                attribute(block, &["submenuVisibility"]),
             );
             for child in &block.inner_blocks {
                 if !matches!(
@@ -649,7 +751,7 @@ pub fn render<C: ThemeContext>(
             }
             if interactive {
                 html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
-                crate::enqueue_view_module(ctx, "@wordpress/block-library/navigation/view");
+                crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
             }
             let name = string(block, "ariaLabel").unwrap_or_default();
             let names = &mut ctx.theme_state().navigation_names;
@@ -841,7 +943,7 @@ pub fn render<C: ThemeContext>(
                     // 'block_core_image_render_lightbox', 15 ).
                     let lightbox = matches!(enabled, Some(Value::Bool(true))) && !linked;
                     if lightbox {
-                        crate::enqueue_view_module(ctx, "@wordpress/block-library/image/view");
+                        crate::script_modules::enqueue(ctx, "@wordpress/block-library/image/view");
                     }
                     ctx.theme_state().lightbox_filter = lightbox;
                 }
@@ -1430,65 +1532,14 @@ pub fn render<C: ThemeContext>(
                 return Ok(Some(Vec::new()));
             }
             // render_block_core_post_featured_image.
-            // get_block_core_post_featured_image_border_attributes and the
-            // overlay markup (which only renders with a dimRatio).
-            if attribute(block, &["borderColor"]).is_some() {
-                return unsupported("featured image borderColor");
-            }
-            if attribute(block, &["style", "border"]).is_some()
-                || attribute(block, &["style", "shadow"]).is_some_and(Value::to_bool)
-            {
-                return unsupported("featured image border or shadow");
-            }
-            // get_block_core_post_featured_image_overlay_element_markup()
-            // without border attributes or custom overlay styles.
-            let overlay = match attribute(block, &["dimRatio"]) {
-                Some(dim) if dim.to_bool() => {
-                    let set = |name: &str| attribute(block, &[name]).filter(|v| v.to_bool());
-                    if set("customGradient").is_some() || set("customOverlayColor").is_some() {
-                        return unsupported("featured image custom overlay styles");
-                    }
-                    let text = |v: &Value| match v {
-                        Value::String(s) => Ok(s.clone()),
-                        Value::Int(n) => Ok(n.to_string().into_bytes()),
-                        _ => Err(ThemeError::Unsupported(
-                            "structured featured image overlay attributes".into(),
-                        )),
-                    };
-                    let mut classes = vec![
-                        b"wp-block-post-featured-image__overlay".to_vec(),
-                        b"has-background-dim".to_vec(),
-                        [b"has-background-dim-".as_slice(), &text(dim)?].concat(),
-                    ];
-                    if let Some(color) = set("overlayColor") {
-                        classes.push(
-                            [b"has-".as_slice(), &text(color)?, b"-background-color"].concat(),
-                        );
-                    }
-                    if let Some(gradient) = set("gradient") {
-                        classes.push(b"has-background-gradient".to_vec());
-                        classes.push(
-                            [
-                                b"has-".as_slice(),
-                                &text(gradient)?,
-                                b"-gradient-background",
-                            ]
-                            .concat(),
-                        );
-                    }
-                    let class = escaped(ctx, &classes.join(&b' '))?;
-                    [
-                        b"<span class=\"".as_slice(),
-                        &class,
-                        b"\" style=\"\" aria-hidden=\"true\"></span>",
-                    ]
-                    .concat()
-                }
-                _ => Vec::new(),
-            };
+            let border = featured_image_border_attributes(ctx, block)?;
+            let overlay = featured_image_overlay_markup(ctx, block)?;
             let size = string(block, "sizeSlug").unwrap_or_else(|| b"post-thumbnail".to_vec());
             let is_link = boolean(block, "isLink", false);
             let mut attr: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+            if !border.classnames.is_empty() {
+                attr.push((b"class".to_vec(), border.classnames.clone()));
+            }
             if is_link {
                 let title = content::get_the_title(ctx, &post)?;
                 let title = wprs_php::tags::strip_tags(&title);
@@ -1542,6 +1593,18 @@ pub fn render<C: ThemeContext>(
             if scale.to_bool() {
                 style.extend(declaration(ctx, b"object-fit", &scale)?);
             }
+            if let Some(shadow) = attribute(block, &["style", "shadow"]).filter(|v| v.to_bool()) {
+                let mut group = wprs_php::PhpArray::new();
+                group.insert(
+                    wprs_php::Key::from_bytes(b"shadow".to_vec()),
+                    shadow.clone(),
+                );
+                let shadow =
+                    crate::style_engine::get_styles(ctx, &Value::Array(group), None, false, false)?;
+                style.extend(shadow.css);
+            }
+            // $attr['style'] = empty( $attr['style'] ) ? $extra : $attr['style'] . $extra.
+            let style = [border.css.clone(), style].concat();
             if !style.is_empty() {
                 attr.push((b"style".to_vec(), style));
             }
@@ -1694,4 +1757,190 @@ pub fn render<C: ThemeContext>(
         _ => return Ok(None),
     };
     Ok(Some(result))
+}
+
+/// post-featured-image.php::get_block_core_post_featured_image_border_attributes,
+/// as the style engine's ( css, classnames ).
+fn featured_image_border_attributes<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<crate::style_engine::Styles, ThemeError> {
+    use wprs_php::{Key, PhpArray};
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    // isset() and ?? treat a null value as missing.
+    let set = |path: &[&str]| {
+        attribute(block, path)
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned()
+    };
+    let mut border = PhpArray::new();
+    for name in ["radius", "style", "width"] {
+        if let Some(value) = set(&["style", "border", name]) {
+            border.insert(key(name), value);
+        }
+    }
+    // prepare_attributes_for_render drops a borderColor that is not a string.
+    let preset = match attribute(block, &["borderColor"]) {
+        Some(Value::String(slug)) => Some(Value::String(
+            [b"var:preset|color|".as_slice(), slug].concat(),
+        )),
+        _ => None,
+    };
+    border.insert(
+        key("color"),
+        preset.unwrap_or_else(|| set(&["style", "border", "color"]).unwrap_or(Value::Null)),
+    );
+    for side in ["top", "right", "bottom", "left"] {
+        let mut values = PhpArray::new();
+        for name in ["color", "style", "width"] {
+            values.insert(
+                key(name),
+                set(&["style", "border", side, name]).unwrap_or(Value::Null),
+            );
+        }
+        border.insert(key(side), Value::Array(values));
+    }
+    let mut styles = PhpArray::new();
+    styles.insert(key("border"), Value::Array(border));
+    crate::style_engine::get_styles(ctx, &Value::Array(styles), None, false, false)
+}
+
+/// post-featured-image.php::get_block_core_post_featured_image_overlay_element_markup.
+fn featured_image_overlay_markup<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<u8>, ThemeError> {
+    // prepare_attributes_for_render drops values failing the registered
+    // schema: dimRatio is a number, the others strings.
+    let truthy = |name: &str| {
+        attribute(block, &[name])
+            .filter(|v| v.to_bool())
+            .filter(|v| match name {
+                // rest_validate_value_from_schema: is_numeric(); the value is kept as is.
+                "dimRatio" => v.numeric_value().is_some(),
+                _ => matches!(v, Value::String(_)),
+            })
+            .cloned()
+    };
+    let Some(dim) = truthy("dimRatio") else {
+        return Ok(Vec::new());
+    };
+    let (gradient, custom_gradient) = (truthy("gradient"), truthy("customGradient"));
+    let (overlay, custom_overlay) = (truthy("overlayColor"), truthy("customOverlayColor"));
+    let text = crate::style_engine::php_string;
+    let mut classes: Vec<Vec<u8>> = vec![b"wp-block-post-featured-image__overlay".to_vec()];
+    let mut styles: Vec<Vec<u8>> = Vec::new();
+    let border = featured_image_border_attributes(ctx, block)?;
+    if !border.classnames.is_empty() {
+        classes.push(border.classnames);
+    }
+    if !border.css.is_empty() {
+        styles.push(border.css);
+    }
+    classes.push(b"has-background-dim".to_vec());
+    classes.push([b"has-background-dim-".as_slice(), &text(&dim)?].concat());
+    if let Some(color) = &overlay {
+        classes.push([b"has-".as_slice(), &text(color)?, b"-background-color"].concat());
+    }
+    if gradient.is_some() || custom_gradient.is_some() {
+        classes.push(b"has-background-gradient".to_vec());
+    }
+    if let Some(gradient) = &gradient {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &text(gradient)?,
+                b"-gradient-background",
+            ]
+            .concat(),
+        );
+    }
+    if let Some(gradient) = &custom_gradient {
+        styles.push([b"background-image: ".as_slice(), &text(gradient)?, b";"].concat());
+    }
+    if let Some(color) = &custom_overlay {
+        styles.push([b"background-color: ".as_slice(), &text(color)?, b";"].concat());
+    }
+    let class = escaped(ctx, &classes.join(&b' '))?;
+    let style = crate::style_engine::safecss(ctx, &styles.join(&b' '))?;
+    let style = escaped(ctx, &style)?;
+    Ok([
+        b"<span class=\"".as_slice(),
+        &class,
+        b"\" style=\"",
+        &style,
+        b"\" aria-hidden=\"true\"></span>",
+    ]
+    .concat())
+}
+
+/// fetch_feed( $url ) for an uncached feed on another host while
+/// WP_HTTP_BLOCK_EXTERNAL is set: WP_SimplePie_File gets
+/// WP_Http::block_request()'s error, SimplePie reports it, and
+/// render_block_core_rss prints it. A cached feed (the feed_ site transient
+/// for md5( $url ), which PHP reads and expires) refuses; a feed_mod_ row
+/// alone is never read on this path.
+fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let Ok(text) = std::str::from_utf8(url) else {
+        return unsupported("non-UTF-8 RSS feed URL");
+    };
+    let rest = text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"));
+    let Some(rest) = rest else {
+        return unsupported("RSS feed URLs SimplePie would normalise");
+    };
+    if text
+        .bytes()
+        .any(|c| c <= b' ' || b"\"'<>\\`{}|^".contains(&c) || c >= 0x7f)
+    {
+        return unsupported("RSS feed URLs SimplePie would normalise");
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let site = crate::page::site_url(ctx, "")?;
+    let site_host = String::from_utf8_lossy(&site)
+        .split("://")
+        .nth(1)
+        .and_then(|r| r.split(['/', '?', '#']).next())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if host.is_empty() || host.to_ascii_lowercase() == site_host {
+        return unsupported("RSS feeds on this site's host (not blocked)");
+    }
+    if !ctx.block_external_http() {
+        return unsupported("RSS block feeds without WP_HTTP_BLOCK_EXTERNAL (outbound HTTP)");
+    }
+    for hook in [
+        "wp_feed_options",
+        "wp_feed_cache_transient_lifetime",
+        "pre_http_request",
+        "http_request_args",
+        "block_local_requests",
+        "http_request_host_is_external",
+        "http_api_debug",
+    ] {
+        if ctx.hooks().has(hook, None, None).to_bool() {
+            return unsupported("fetch_feed or WP_Http callbacks");
+        }
+    }
+    let hash = wprs_php::functions::md5_hex(url);
+    let prefix = ctx.table_prefix();
+    let cached = ctx.query_column(&format!(
+        "SELECT COUNT(*) FROM {prefix}options WHERE option_name = '_site_transient_feed_{hash}'"
+    ))?;
+    if cached
+        .first()
+        .is_some_and(|n| Value::String(n.clone()).to_int() != 0)
+    {
+        return unsupported("RSS block feeds with a SimplePie cache");
+    }
+    let message =
+        format!("WP HTTP Error: User has blocked requests through HTTP to the URL: {text}.");
+    let message = escape_html(ctx, message.as_bytes())?;
+    Ok([
+        b"<div class=\"components-placeholder\"><div class=\"notice notice-error\"><strong>RSS Error:</strong> ".as_slice(),
+        &message,
+        b"</div></div>",
+    ]
+    .concat())
 }
