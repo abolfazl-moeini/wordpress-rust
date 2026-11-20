@@ -298,7 +298,10 @@ mod tests {
         );
         assert_eq!(nav.fetchpriority, "low");
         let interactivity = get("@wordpress/interactivity").unwrap();
-        assert_eq!(interactivity.file, "interactivity/index.min.js");
-        assert_eq!(interactivity.version, "6a43cba92ed701f32cd9");
+        assert!(interactivity.src.ends_with("/interactivity/index.min.js"));
+        assert_eq!(
+            interactivity.version.as_deref(),
+            Some("6a43cba92ed701f32cd9")
+        );
     }
 }
