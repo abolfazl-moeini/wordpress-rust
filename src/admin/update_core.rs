@@ -209,8 +209,87 @@ fn redirect(ctx: &mut Ctx, admin: &Admin, location: Vec<u8>) -> Result<Response>
     crate::login::redirect(ctx, headers, location, 302)
 }
 
+/// do-plugin-upgrade and do-theme-upgrade: a page holding an iframe that
+/// runs update.php's bulk upgrader for the chosen items. The request is
+/// still slashed (wp_magic_quotes), and explode() and urlencode() run on the
+/// slashed text, so names with quotes or backslashes refuse.
+fn upgrade_frame(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    request: &Request,
+    themes: bool,
+) -> Result<Response> {
+    let (param, bulk, nonce_action, title) = if themes {
+        (
+            "themes",
+            "update-selected-themes",
+            "bulk-update-themes",
+            "Update Themes",
+        )
+    } else {
+        (
+            "plugins",
+            "update-selected",
+            "bulk-update-plugins",
+            "Update Plugins",
+        )
+    };
+    let plain = |s: &[u8]| !s.iter().any(|b| matches!(b, b'\'' | b'"' | b'\\' | 0));
+    let mut items: Vec<Vec<u8>> = Vec::new();
+    // `themes` in the query only counts for the plugin screen's `plugins`
+    // argument: the theme screen without POST data was turned into the
+    // Updates overview above.
+    let from_get = match get_value(request, param)? {
+        Some(v) if plain(&v) => Some(v),
+        Some(_) => return unsupported("update-core.php item lists with quotes or backslashes"),
+        None => None,
+    };
+    if let Some(v) = from_get {
+        items.extend(v.split(|&b| b == b',').map(<[u8]>::to_vec));
+    } else if let Some(value) = request.post.get(&Key::from_bytes(b"checked".to_vec())) {
+        match value {
+            Value::Array(list) => {
+                for (_, v) in list.iter() {
+                    match v {
+                        Value::String(s) if plain(s) => items.push(s.clone()),
+                        _ => return unsupported("update-core.php checked items needing slashes"),
+                    }
+                }
+            }
+            Value::String(s) if plain(s) => items.push(s.clone()),
+            _ => return unsupported("update-core.php checked items needing slashes"),
+        }
+    } else {
+        let location = crate::login::admin_url(ctx, "update-core.php", "admin")?;
+        return redirect(ctx, admin, location);
+    }
+    for hook in ["wp_nonce_url", "update_bulk_plugins_complete_actions"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let list = items.join(&b',');
+    let url = [
+        format!("update.php?action={bulk}&{param}=").as_bytes(),
+        &wprs_formatting::query_arg::urlencode(&list),
+    ]
+    .concat();
+    // wp_nonce_url(): esc_html( add_query_arg( '_wpnonce', ... ) ).
+    let token = super::page::nonce(ctx, nonce_action)?;
+    let url = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"_wpnonce".to_vec(), Value::String(token.into_bytes()))],
+        &url,
+    )
+    .map_err(|e| e.to_string())?;
+    let url = super::page::esc_html(ctx, &url)?;
+    admin.title = title.into();
+    let out = format!(
+        "\t<div class=\"wrap\">\n\t\t<h1>{title}</h1>\n\t\t<iframe src=\"{url}\" style=\"width: 100%; height: 100%; min-height: 750px;\" frameborder=\"0\" title=\"Update progress\"></iframe>\n\t</div>\n\t"
+    );
+    page_response(ctx, admin, &out)
+}
+
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let request = Request::parse(ctx, query)?;
+    let request = Request::parse_with_lists(ctx, query, &["checked"])?;
     let mut admin = match super::screens::bootstrap(ctx, "update-core.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
@@ -312,7 +391,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             )? {
                 return Ok(page);
             }
-            return unsupported("update-core.php theme and plugin update frames");
+            return upgrade_frame(ctx, &mut admin, &request, themes);
         }
         "do-translation-upgrade" => {
             if !update_languages {

@@ -78,6 +78,16 @@ pub trait RenderContext: HookContext {
     fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
         unsupported("block bindings sources of the active theme")
     }
+    /// _block_bindings_post_data_get_value after its field and post ID
+    /// checks: the date, modified date or permalink of `post_id`, or None
+    /// when the post is not readable or password protected.
+    fn post_data_value(
+        &mut self,
+        _post_id: &Value,
+        _field: &[u8],
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported("block bindings: core/post-data values")
+    }
     /// wp_kses_post( $data ).
     fn kses_post(&mut self, _data: &[u8]) -> Result<Vec<u8>, RenderError> {
         unsupported("wp_kses_post")
@@ -616,7 +626,7 @@ fn render_rest<C: RenderContext>(
         callback_block = Some(bound);
     }
     if let Some(t) = block_type
-        && let Some(computed) = computed.filter(|c| !c.is_empty())
+        && let Some(computed) = computed.as_ref().filter(|c| !c.is_empty())
         && !content.is_empty()
     {
         // The computed `metadata` attribute has no HTML source, so it leaves

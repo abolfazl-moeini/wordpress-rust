@@ -18,9 +18,15 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def fetch(base, path, method='GET', headers=None):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def fetch(base, path, method='GET', headers=None, follow=True):
+    opener = urllib.request.build_opener() if follow else urllib.request.build_opener(NoRedirect)
     try:
-        response = urllib.request.urlopen(urllib.request.Request(base + path, method=method, headers=headers or {}), timeout=30)
+        response = opener.open(urllib.request.Request(base + path, method=method, headers=headers or {}), timeout=30)
     except urllib.error.HTTPError as error:
         response = error
     with response:
@@ -100,7 +106,10 @@ def check(config, port):
                          '/wp-includes/wprs-theme/src/lib.rs', '/wp-content/plugins/unknown/code.js',
                          '/wp-includes/js/missing.js', '/wp-content/themes/twentytwentyfive/theme.json']:
                 comparisons += 1
-                if fetch(base, path)[0] != 404:
+                # Not served: an empty 404, or the canonical redirect the
+                # reference gives a path that is not a file (docs/DEVIATIONS.md,
+                # "Asset paths that are not files").
+                if fetch(base, path, follow=False)[0] not in (301, 404):
                     failures.append({'path': path, 'error': 'private or missing asset was not refused'})
         finally:
             server.terminate()
