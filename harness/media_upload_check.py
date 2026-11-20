@@ -1128,6 +1128,26 @@ def programs(data):
                                                ('ASPI', b'\x00\x00\x00\x10\x00\x00\x01\x00\xff\xff\xff\x00')])
                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
                                            get('/wp/v2/media/{last}&context=edit')]),
+        # RVAD, EQUA and RVRB (2.3) and RVA2, EQU2 and RVRB (2.4) keep their values in
+        # the frame array: no comment. RVA2/EQU2 are ignored in 2.3 and RVAD/EQUA in 2.4.
+        ('async-mp3-id3v23-volume-frames', [async_upload(data, 'volume.mp3', id3v2_raw_tag([
+                                                ('TIT2', b'\x00Volume'),
+                                                ('RVAD', b'\x03\x08\x10\x20\x30\x40'),
+                                                ('EQUA', b'\x08\x80\x64\x10\x01\xc8\x20'),
+                                                ('RVRB', b'\x00\x10\x00\x20\x01\x02\x03\x04\x05\x06\x07\x08'),
+                                                ('RVA2', b'track\x00\x01\x00\x10\x04\x0f'),
+                                                ('TALB', b'\x00Album')])
+                                                + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                            ajax(data, {**GRID, 'query[post_mime_type]': 'audio'})]),
+        ('raw-mp3-id3v24-volume-frames', [raw('volume24.mp3', id3v2_raw_tag([
+                                              ('TIT2', b'\x03Volume 2.4'),
+                                              ('RVA2', b'track\x00\x01\x00\x10\x04\x0f\x02\xff\xf0\x01\x0a'),
+                                              ('EQU2', b'\x01eq\x00'),
+                                              ('RVRB', b'\x00\x10\x00\x20\x01\x02\x03\x04\x05\x06\x07\x08'),
+                                              ('RVAD', b'\x03\x08\x10\x20\x30\x40'),
+                                              ('EQUA', b'\x08\x80\x64\x10\x01\xc8\x20')], version=4)
+                                              + mp3_frames(b'\x90\x00', 38), 'audio/mpeg'),
+                                          get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
