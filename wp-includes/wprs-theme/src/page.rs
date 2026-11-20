@@ -180,6 +180,21 @@ pub fn feed_document_title<C: ThemeContext>(
     result
 }
 
+/// wp_post_preview_js(): the inline script naming the preview window.
+pub(crate) fn post_preview_js_tag<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+) -> Result<Vec<u8>, ThemeError> {
+    let buffer = format!(
+        "\t<script>\n\t( function() {{\n\t\tvar query = document.location.search;\n\n\t\tif ( query && query.indexOf( 'preview=true' ) !== -1 ) {{\n\t\t\twindow.name = 'wp-preview-{}';\n\t\t}}\n\n\t\tif ( window.addEventListener ) {{\n\t\t\twindow.addEventListener( 'pagehide', function() {{ window.name = ''; }} );\n\t\t}}\n\t}}());\n\t//# sourceURL=wp_post_preview_js\t</script>\n\t",
+        post_id(post)
+    );
+    let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(&buffer)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))
+}
+
 /// wp_get_shortlink( 0, 'query' ) for the queried post: home_url( '/' ) for
 /// the static front page, else `?p=ID` for public post types.
 fn shortlink<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<Vec<u8>, ThemeError> {
@@ -1449,15 +1464,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     if main.flags.is_preview
         && let Some(post) = ctx.feed_state().post.clone()
     {
-        let buffer = format!(
-            "\t<script>\n\t( function() {{\n\t\tvar query = document.location.search;\n\n\t\tif ( query && query.indexOf( 'preview=true' ) !== -1 ) {{\n\t\t\twindow.name = 'wp-preview-{}';\n\t\t}}\n\n\t\tif ( window.addEventListener ) {{\n\t\t\twindow.addEventListener( 'pagehide', function() {{ window.name = ''; }} );\n\t\t}}\n\t}}());\n\t//# sourceURL=wp_post_preview_js\t</script>\n\t",
-            post_id(&post)
-        );
-        let script = wprs_scripts::wp_remove_surrounding_empty_script_tags(&buffer)
-            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
-        let tag = wprs_scripts::wp_get_inline_script_tag(ctx, &script, Vec::new())
-            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
-        head.extend(tag);
+        head.extend(post_preview_js_tag(ctx, &post)?);
     }
     let title = document_title(ctx, main, &queried)?;
     head.extend([b"<title>".as_slice(), &title, b"</title>\n"].concat());

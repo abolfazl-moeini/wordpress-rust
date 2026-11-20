@@ -1050,8 +1050,11 @@ fn site_icon<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 
 fn post_preview_js<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let main = main_query(ctx)?;
-    if main.flags.is_preview {
-        return unsupported("post previews in classic themes");
+    if main.flags.is_preview
+        && let Some(post) = ctx.feed_state().post.clone()
+    {
+        let tag = crate::page::post_preview_js_tag(ctx, &post)?;
+        echo(ctx, tag);
     }
     Ok(())
 }
