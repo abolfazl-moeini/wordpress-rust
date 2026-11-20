@@ -1262,9 +1262,21 @@ struct Lame {
 /// backslashes (wp_kses_post), a genre number with no name (it would add a
 /// genreid comment) and a second ID3v1 tag before this one (iTunes).
 fn id3v1(full: &[u8], v2_end: usize) -> Result<Option<Tags>, MediaError> {
+    match id3v1_raw(full, v2_end)? {
+        Some((_, true)) => unsupported("ID3v1 fields beyond plain ASCII"),
+        Some((tags, false)) => Ok(Some(tags)),
+        None => Ok(None),
+    }
+}
+
+/// The ID3v1 tag, with a flag that a field is not valid UTF-8: getID3 keeps
+/// the ISO-8859-1 bytes unconverted in `comments`, so the serialised
+/// attachment metadata is rejected by wpdb and never saved.
+fn id3v1_raw(full: &[u8], v2_end: usize) -> Result<Option<(Tags, bool)>, MediaError> {
     if full.len() < 128 + v2_end || &full[full.len() - 128..full.len() - 125] != b"TAG" {
         return Ok(None);
     }
+    let invalid = std::cell::Cell::new(false);
     if full.len() >= 256 + v2_end && &full[full.len() - 256..full.len() - 253] == b"TAG" {
         return unsupported("duplicate ID3v1 tags");
     }
@@ -1272,12 +1284,15 @@ fn id3v1(full: &[u8], v2_end: usize) -> Result<Option<Tags>, MediaError> {
     let cut = |bytes: &[u8]| -> Result<String, MediaError> {
         let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
         let text = &bytes[..end];
-        if text.iter().any(|b| !(0x20..0x7f).contains(b))
+        if text.iter().any(|b| *b < 0x20 || *b == 0x7f)
             || text.iter().any(|b| matches!(b, b'<' | b'>' | b'&' | b'\\'))
         {
-            return unsupported("ID3v1 fields beyond plain ASCII");
+            return unsupported("ID3v1 fields with control characters or markup");
         }
-        let text = std::str::from_utf8(text).unwrap_or_default();
+        let Ok(text) = std::str::from_utf8(text) else {
+            invalid.set(true);
+            return Ok(String::new());
+        };
         Ok(text.trim_matches(' ').to_string())
     };
     let mut out: Tags = vec![
@@ -1303,7 +1318,7 @@ fn id3v1(full: &[u8], v2_end: usize) -> Result<Option<Tags>, MediaError> {
         Some(name) => out.push(("genre", name.replace('&', "&amp;"))),
         None => return unsupported("ID3v1 genre numbers without a genre"),
     }
-    Ok(Some(out))
+    Ok(Some((out, invalid.get())))
 }
 
 /// LAMEvbrMethodLookup(): the method's name, or None for ids getID3 maps to "".
@@ -1717,6 +1732,16 @@ fn lame_encoder_options(l: &Lame, mode: &str, bitrate: f64, sample_rate: i64) ->
 }
 
 pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
+    let mut invalid = false;
+    let meta = read_audio_metadata_inner(data, &mut invalid)?;
+    // wp_update_attachment_metadata() fails on invalid UTF-8: nothing is saved.
+    Ok(if invalid { Vec::new() } else { meta })
+}
+
+fn read_audio_metadata_inner(
+    data: &[u8],
+    invalid: &mut bool,
+) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
     let (offset, comments) = id3v2(data)?;
     let full = data;
     let data = &data[offset..];
@@ -1732,7 +1757,11 @@ pub fn read_audio_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)
     // A trailing ID3v1 tag ends the audio data; its fields are the comments
     // when the ID3v2 tag gave none (wp_add_id3_tag_data() stops at the first
     // of id3v2 and id3v1 with comments).
-    let v1 = id3v1(full, offset)?;
+    let v1 = id3v1_raw(full, offset)?.map(|(tags, bad)| {
+        // Only the comments that win (no ID3v2 ones) reach the metadata.
+        *invalid = bad && comments.is_empty();
+        tags
+    });
     let data = if v1.is_some() {
         &data[..data.len() - 128]
     } else {
@@ -2185,7 +2214,26 @@ mod tests {
         assert_eq!(meta[14], ("title", text("")));
         // Unnamed genres, non-ASCII or markup fields and duplicate tags refuse.
         assert!(with(v1_tag([b"x", b"", b"", b"", b""], 200, None)).is_err());
-        assert!(with(v1_tag([b"caf\xe9", b"", b"", b"", b""], 0, None)).is_err());
+        assert!(with(v1_tag([b"a\x01", b"", b"", b"", b""], 0, None)).is_err());
+        // Latin-1 bytes are invalid UTF-8: wpdb rejects the metadata, so none
+        // is saved (the ID3v2 comments win when present); valid UTF-8 stays.
+        assert!(
+            with(v1_tag([b"caf\xe9", b"", b"", b"", b""], 0, None))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            audio_tags(
+                &[
+                    frames.clone(),
+                    v1_tag([b"caf\xe9", b"", b"", b"", b""], 0, None)
+                ]
+                .concat()
+            )
+            .is_err()
+        );
+        let meta = with(v1_tag([b"caf\xc3\xa9", b"", b"", b"", b""], 0, None)).unwrap();
+        assert_eq!(meta[14], ("title", text("café")));
         assert!(with(v1_tag([b"<b>", b"", b"", b"", b""], 0, None)).is_err());
         let one = v1_tag([b"x", b"", b"", b"", b""], 0, None);
         assert!(with([one.clone(), one].concat()).is_err());

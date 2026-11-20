@@ -284,7 +284,24 @@ pub(crate) fn media_fields<C: RestContext>(
         }
         // No attached file: nothing is readable.
         _ if original.is_none() && file.is_empty() => Value::Null,
-        _ => return unsupported("attachment file sizes read from disk"),
+        _ if original.is_none() => {
+            // wp_filesize( get_attached_file() ) when the file is readable.
+            for hook in ["pre_wp_filesize", "wp_filesize"] {
+                require_unhooked(ctx, hook)?;
+            }
+            let Some(basedir) = ctx.uploads_basedir() else {
+                return unsupported("uploads without a configured content directory");
+            };
+            let relative = String::from_utf8_lossy(&file).into_owned();
+            if relative.starts_with('/') || relative.contains(":/") || relative.contains("..") {
+                return unsupported("attached files outside the upload folder");
+            }
+            match std::fs::metadata(basedir.join(relative)) {
+                Ok(m) if m.is_file() => Value::Int(m.len() as i64),
+                _ => Value::Null,
+            }
+        }
+        _ => return unsupported("attachment file sizes read from disk for original images"),
     };
     let rich = |raw: &str, rendered: &[u8]| {
         if edit {

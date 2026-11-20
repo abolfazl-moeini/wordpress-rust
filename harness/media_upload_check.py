@@ -1211,6 +1211,21 @@ def programs(data):
         ('raw-mp3-id3v2-over-id3v1', [raw('both.mp3', id3v2_tag([('TIT2', 'From v2', 0)]) + mp3_frames(b'\x90\x00', 38)
                                           + id3v1_tag(b'From v1', b'Artist', genre=0), 'audio/mpeg'),
                                       get('/wp/v2/media/{last}&context=edit')]),
+        # ID3v1 text is ISO-8859-1 bytes; the comments keep them unconverted.
+        ('raw-mp3-id3v1-latin1', [raw('latin1.mp3', mp3_frames(b'\x90\x00', 38)
+                                      + id3v1_tag(b'Caf\xe9 Title', b'Ren\xe9e', b'', b'2020', b'', 17),
+                                      'audio/mpeg'),
+                                  get('/wp/v2/media/{last}&context=edit')]),
+        # Bytes that happen to be valid UTF-8 are kept as they are; ID3v2
+        # comments hide an ID3v1 tag's Latin-1 bytes.
+        ('raw-mp3-id3v1-utf8-bytes', [raw('utf8v1.mp3', mp3_frames(b'\x90\x00', 38)
+                                          + id3v1_tag(b'Caf\xc3\xa9', b'Ren\xc3\xa9e', b'', b'2020', b'', 17),
+                                          'audio/mpeg'),
+                                      get('/wp/v2/media/{last}&context=edit')]),
+        ('raw-mp3-id3v2-over-latin1-v1', [raw('v2latin1.mp3', id3v2_tag([('TIT2', 'From v2', 0)])
+                                              + mp3_frames(b'\x90\x00', 38)
+                                              + id3v1_tag(b'Caf\xe9', b'', b'', b'', b'', 0), 'audio/mpeg'),
+                                          get('/wp/v2/media/{last}&context=edit')]),
         # [audio] without a source on a post with attached audio.
         ('front-media-audio-attached', [json_step('POST', '/wp/v2/posts', {
                                             'title': 'Attached audio', 'slug': 'attached-audio-shortcode', 'status': 'publish',
