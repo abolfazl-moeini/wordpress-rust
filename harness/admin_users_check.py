@@ -16,6 +16,7 @@ import subprocess
 import time
 from urllib.parse import urlencode
 
+import fixed_clock
 import instance
 import mail_capture
 from admin_terms_check import send
@@ -437,7 +438,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
         snapshot('transfer')
         with (local / f'{name}-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError(f'{name} screen target exited; inspect {name}-server.log')
