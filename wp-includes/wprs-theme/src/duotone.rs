@@ -106,7 +106,10 @@ fn enqueue_global_styles_preset<C: ThemeContext>(
 ) -> Result<(), ThemeError> {
     let presets = all_presets(ctx)?;
     let Some((_, preset)) = presets.iter().find(|(id, _)| id == filter_id) else {
-        return unsupported("_doing_it_wrong for an unregistered duotone preset");
+        let message =
+            format!("The duotone id \"{filter_id}\" is not registered in theme.json settings");
+        doing_it_wrong(ctx, message.into_bytes());
+        return crate::classic::take_hook_error(ctx);
     };
     let colors = match &preset.colors {
         PresetColors::List(colors) => colors.clone(),
@@ -164,6 +167,20 @@ fn enqueue_block_css<C: ThemeContext>(
         .duotone
         .block_css
         .push((scoped.join(", "), filter_value));
+}
+
+/// functions.php::_doing_it_wrong with WP_DEBUG off (the served
+/// configuration defines no WP_DEBUG): only the action runs.
+fn doing_it_wrong<C: ThemeContext>(ctx: &mut C, message: Vec<u8>) {
+    wprs_hooks::do_action(
+        ctx,
+        "doing_it_wrong_run",
+        &[
+            Value::String(b"WP_Duotone::enqueue_global_styles_preset".to_vec()),
+            Value::String(message),
+            Value::String(b"6.3.0".to_vec()),
+        ],
+    );
 }
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
