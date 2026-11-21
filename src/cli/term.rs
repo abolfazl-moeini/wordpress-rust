@@ -93,55 +93,6 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[BY],
         run: Some(update),
     },
-    Command {
-        path: "term meta add",
-        alias: None,
-        synopsis: "<id> <key> [<value>] [--format=<format>]",
-        params: &[],
-        run: None,
-    },
-    Command {
-        path: "term meta delete",
-        alias: None,
-        synopsis: "<id> [<key>] [<value>] [--all]",
-        params: &[],
-        run: None,
-    },
-    Command {
-        path: "term meta get",
-        alias: None,
-        synopsis: "<id> <key> [--format=<format>]",
-        params: &[],
-        run: None,
-    },
-    Command {
-        path: "term meta list",
-        alias: None,
-        synopsis: "<id> [--keys=<keys>] [--fields=<fields>] [--format=<format>] [--orderby=<fields>] [--order=<order>] [--unserialize]",
-        params: &[],
-        run: None,
-    },
-    Command {
-        path: "term meta patch",
-        alias: None,
-        synopsis: "<action> <id> <key> <key-path>... [<value>] [--format=<format>]",
-        params: &[],
-        run: None,
-    },
-    Command {
-        path: "term meta pluck",
-        alias: None,
-        synopsis: "<id> <key> <key-path>... [--format=<format>]",
-        params: &[],
-        run: None,
-    },
-    Command {
-        path: "term meta update",
-        alias: Some("set"),
-        synopsis: "<id> <key> [<value>] [--format=<format>]",
-        params: &[],
-        run: None,
-    },
 ];
 
 /// Term_Command::$fields.

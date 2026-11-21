@@ -5441,5 +5441,47 @@
     "cases": [
       "cli:term:write"
     ]
+  },
+  "cli-command:WP-CLI:wp term meta list": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::list_; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta get": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::get; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta add": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::add over add_term_meta; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta update": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::update over update_term_meta; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta delete": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::delete over delete_term_meta; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta pluck": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::pluck; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta patch": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::patch; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
   }
 }

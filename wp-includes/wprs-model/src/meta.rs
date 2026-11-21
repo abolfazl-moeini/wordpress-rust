@@ -1,5 +1,5 @@
-//! wp-includes/meta.php::add_metadata and update_metadata, for user and
-//! post meta.
+//! wp-includes/meta.php::add_metadata and update_metadata, for user, post
+//! and term meta.
 //! The metadata object cache, `prev_value` matching and registered-meta
 //! defaults are not ported; reads go to the database on each call.
 use crate::{Field, ModelError, RowContext, take_deferred};
@@ -12,39 +12,61 @@ pub enum MetaType {
     /// Post meta. Its object subtype (the post type) is taken as 'post';
     /// callers on other post types check `sanitize_post_meta_{key}_for_{type}`.
     Post,
+    /// Term meta. Its object subtype is the term's taxonomy.
+    Term,
 }
 impl MetaType {
     fn name(self) -> &'static str {
         match self {
             Self::User => "user",
             Self::Post => "post",
+            Self::Term => "term",
         }
     }
     fn table(self) -> &'static str {
         match self {
             Self::User => "usermeta",
             Self::Post => "postmeta",
+            Self::Term => "termmeta",
         }
     }
     fn object_column(self) -> &'static str {
         match self {
             Self::User => "user_id",
             Self::Post => "post_id",
+            Self::Term => "term_id",
         }
     }
     fn id_column(self) -> &'static str {
         match self {
             Self::User => "umeta_id",
-            Self::Post => "meta_id",
+            Self::Post | Self::Term => "meta_id",
         }
     }
-    /// meta.php::get_object_subtype: an existing user's subtype is 'user'.
-    fn subtype(self) -> &'static str {
-        match self {
-            Self::User => "user",
-            Self::Post => "post",
-        }
-    }
+}
+
+/// meta.php::get_object_subtype: an existing user's subtype is 'user', a
+/// post's is taken as 'post', and a term's is its taxonomy ('' when the term
+/// does not exist).
+fn subtype<C: RowContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+) -> Result<Vec<u8>, ModelError> {
+    Ok(match ty {
+        MetaType::User => b"user".to_vec(),
+        MetaType::Post => b"post".to_vec(),
+        MetaType::Term => ctx
+            .select_column(
+                "term_taxonomy",
+                "taxonomy",
+                &[("term_id", Field::Int(object_id as i64))],
+                "term_taxonomy_id",
+            )?
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
+    })
 }
 
 pub trait MetaContext: HookContext + RowContext {}
@@ -58,12 +80,15 @@ fn key_name(key: &[u8]) -> Result<&str, ModelError> {
 fn sanitize<C: MetaContext>(
     ctx: &mut C,
     ty: MetaType,
+    object_id: u64,
     key: &[u8],
     value: Value,
 ) -> Result<Value, ModelError> {
     let name = key_name(key)?;
-    let specific = format!("sanitize_{}_meta_{name}_for_{}", ty.name(), ty.subtype());
-    let hook = if ctx.hooks().has(&specific, None, None).to_bool() {
+    let sub = subtype(ctx, ty, object_id)?;
+    let sub_name = String::from_utf8_lossy(&sub);
+    let specific = format!("sanitize_{}_meta_{name}_for_{sub_name}", ty.name());
+    let hook = if !sub.is_empty() && ctx.hooks().has(&specific, None, None).to_bool() {
         specific
     } else {
         format!("sanitize_{}_meta_{name}", ty.name())
@@ -71,7 +96,7 @@ fn sanitize<C: MetaContext>(
     let args = [
         Value::String(key.to_vec()),
         Value::String(ty.name().into()),
-        Value::String(ty.subtype().into()),
+        Value::String(sub),
     ];
     Ok(apply_filters(ctx, &hook, value, &args))
 }
@@ -93,7 +118,7 @@ pub fn add<C: MetaContext>(
     if key.is_empty() || object_id == 0 {
         return Ok(None);
     }
-    let value = sanitize(ctx, ty, key, value)?;
+    let value = sanitize(ctx, ty, object_id, key, value)?;
     let id = Value::Int(object_id as i64);
     let name = Value::String(key.to_vec());
     let check = apply_filters(
@@ -162,7 +187,7 @@ pub fn update<C: MetaContext>(
         return Ok(false);
     }
     let raw = value.clone();
-    let value = sanitize(ctx, ty, key, value)?;
+    let value = sanitize(ctx, ty, object_id, key, value)?;
     let id = Value::Int(object_id as i64);
     let name = Value::String(key.to_vec());
     let check = apply_filters(

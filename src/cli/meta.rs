@@ -43,6 +43,7 @@ fn rows(cli: &mut Cli, meta: &Meta, id: i64) -> Result<Vec<Stored>, Halt> {
     let (table, column, id_column) = match meta.ty {
         MetaType::Post => ("postmeta", "post_id", "meta_id"),
         MetaType::User => ("usermeta", "user_id", "umeta_id"),
+        MetaType::Term => ("termmeta", "term_id", "meta_id"),
     };
     if id <= 0 {
         return Ok(Vec::new());
