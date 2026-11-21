@@ -1149,8 +1149,16 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             // profile.php's form is ported.
             Err(Failure::Errors(errors)) => {
                 if pagenow != "profile.php" {
-                    return unsupported(
-                        "edit_user() errors on user-edit.php (its form is not ported)",
+                    if profile {
+                        return unsupported("user-edit.php for the current user (profile form)");
+                    }
+                    return super::screens::user_edit_form(
+                        ctx,
+                        admin,
+                        user_id as u64,
+                        &referer,
+                        "",
+                        &errors,
                     );
                 }
                 return super::screens::profile_with_errors(ctx, admin, &errors);
@@ -1187,7 +1195,11 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             500,
         );
     }
-    unsupported("the user edit form for another user (its random data-pw needs a comparison rule)")
+    if profile {
+        return unsupported("the profile form through user-edit.php or a profile.php POST");
+    }
+    let notices = super::profile::user_notices(ctx, query, &referer)?;
+    super::screens::user_edit_form(ctx, admin, user_id as u64, &referer, &notices, &[])
 }
 
 /// user-new.php: the permission check, then the createuser action up to

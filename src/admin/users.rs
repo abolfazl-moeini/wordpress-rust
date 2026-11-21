@@ -117,6 +117,12 @@ fn user_roles(
         .collect())
 }
 
+/// WP_User::$roles of a user, as role names.
+pub(crate) fn user_role_names(ctx: &mut Ctx, user_id: i64) -> Result<Vec<String>> {
+    let all = roles(ctx)?;
+    user_roles(ctx, user_id, &all)
+}
+
 /// The display-context user field filters in wp-admin for names
 /// (`user_first_name`, `user_last_name`, `user_display_name`):
 /// sanitize_text_field, wp_kses_data and _wp_specialchars.
