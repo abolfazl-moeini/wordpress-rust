@@ -93,17 +93,23 @@ impl RewriteSettings {
 }
 
 #[derive(Debug, Default)]
-pub struct RewriteCache(Option<(RewriteSettings, Arc<Rewrite>)>);
+pub struct RewriteCache(Option<(Option<u64>, RewriteSettings, Arc<Rewrite>)>);
 
 impl RewriteCache {
-    fn resolve(&mut self, settings: RewriteSettings) -> Arc<Rewrite> {
-        if let Some((previous, rewrite)) = &self.0
-            && previous == &settings
+    fn get_by_version(&self, version: u64) -> Option<Arc<Rewrite>> {
+        let (cached_version, _, rewrite) = self.0.as_ref()?;
+        (*cached_version == Some(version)).then(|| Arc::clone(rewrite))
+    }
+
+    fn resolve(&mut self, version: Option<u64>, settings: RewriteSettings) -> Arc<Rewrite> {
+        if let Some((cached_version, previous, rewrite)) = &mut self.0
+            && *previous == settings
         {
+            *cached_version = version;
             return Arc::clone(rewrite);
         }
         let rewrite = settings.build();
-        self.0 = Some((settings, Arc::clone(&rewrite)));
+        self.0 = Some((version, settings, Arc::clone(&rewrite)));
         rewrite
     }
 }
@@ -173,6 +179,35 @@ impl Rewrite {
     /// WP_Rewrite::init() plus the registrations of create_initial_taxonomies,
     /// WP_Sitemaps and the REST API for the stored options.
     pub fn load<C: QueryContext>(ctx: &mut C) -> Result<Arc<Self>, QueryError> {
+        let flags = ctx.option_flags();
+        let cache_eligible = !flags.installing
+            && !flags.setup_config_defined
+            && !ctx.hooks().observes_filter("pre_option")
+            && !ctx.hooks().observes_filter("pre_wp_load_alloptions")
+            && !ctx.hooks().observes_filter("alloptions")
+            && !ctx
+                .hooks()
+                .observes_filter("pre_option_permalink_structure")
+            && !ctx.hooks().observes_filter("option_permalink_structure")
+            && !ctx.hooks().observes_filter("pre_option_category_base")
+            && !ctx.hooks().observes_filter("option_category_base")
+            && !ctx.hooks().observes_filter("pre_option_tag_base")
+            && !ctx.hooks().observes_filter("option_tag_base")
+            && !ctx.hooks().observes_filter("pre_option_page_on_front")
+            && !ctx.hooks().observes_filter("option_page_on_front")
+            && !ctx.hooks().observes_filter("pre_option_home")
+            && !ctx.hooks().observes_filter("option_home")
+            && !ctx.hooks().observes_filter("pre_option_siteurl")
+            && !ctx.hooks().observes_filter("option_siteurl");
+        if cache_eligible {
+            let version = ctx.cache().options_version();
+            if let Some(cached) = ctx
+                .rewrite_cache()
+                .and_then(|cache| cache.get_by_version(version))
+            {
+                return Ok(cached);
+            }
+        }
         let permalink_structure = opt_string(ctx, "permalink_structure")?;
         // get_option() runs the option_{name} filter _wp_filter_taxonomy_base.
         for hook in ["option_category_base", "option_tag_base"] {
@@ -197,8 +232,9 @@ impl Rewrite {
             page_on_front,
             home_path_empty,
         };
+        let post_version = cache_eligible.then(|| ctx.cache().options_version());
         Ok(match ctx.rewrite_cache() {
-            Some(cache) => cache.resolve(settings),
+            Some(cache) => cache.resolve(post_version, settings),
             None => settings.build(),
         })
     }
@@ -923,9 +959,12 @@ mod tests {
                 ..settings()
             },
         ] {
-            let original = cache.resolve(settings());
-            assert!(Arc::ptr_eq(&original, &cache.resolve(settings())));
-            assert!(!Arc::ptr_eq(&original, &cache.resolve(changed)));
+            let original = cache.resolve(Some(1), settings());
+            assert!(Arc::ptr_eq(&original, &cache.get_by_version(1).unwrap()));
+            assert!(cache.get_by_version(2).is_none());
+            assert!(Arc::ptr_eq(&original, &cache.resolve(Some(2), settings())));
+            assert!(Arc::ptr_eq(&original, &cache.get_by_version(2).unwrap()));
+            assert!(!Arc::ptr_eq(&original, &cache.resolve(Some(3), changed)));
         }
     }
 }

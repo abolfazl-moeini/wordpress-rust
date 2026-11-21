@@ -60,6 +60,9 @@ if ($mode === 'screens') {
     // The editor hides two tag columns.
     update_user_option(get_user_by('login', 'wprs_editor')->ID, 'manageedit-post_tagcolumnshidden', ['description', 'posts'], true);
     $data['terms'] = ['alpha' => $alpha, 'beta' => $beta, 'zeta' => $zeta, 'salt' => $salt, 'quoted' => $quoted, 'friends' => $friends, 'hero' => $hero, 'default' => 1];
+    $cap_terms = get_option('wprs_cap_fixture_ids')['terms'];
+    $data['terms']['aside'] = $cap_terms['post_format'];
+    $data['terms']['invalid'] = $cap_terms['invalid'];
     $write();
     return;
 }

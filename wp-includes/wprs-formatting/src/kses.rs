@@ -705,25 +705,41 @@ fn content<C: KsesContext>(
     if depth > 256 {
         return Err(ProtocolError("KSES recursive content limit"));
     }
-    let normalized = crate::entities::normalize_entities(
-        &protocols::no_null(text, false),
-        b"html",
-        ctx.url_entity_tables(),
-    );
-    let filtered = apply_filters(
-        ctx,
-        "pre_kses",
-        Value::String(normalized),
-        &[context.clone(), Value::Array(allowed.clone())],
-    );
-    if ctx.hooks().is_aborted() {
-        return Err(ProtocolError("KSES callback failed"));
-    }
-    let Value::String(text) = filtered else {
-        return Err(ProtocolError(
-            "KSES non-string pre-filter diagnostic adapter",
-        ));
+    let has_control = text.iter().any(|b| matches!(b, 0..=8 | 11 | 12 | 14..=31));
+    let normalized = if !has_control && !text.contains(&b'&') {
+        text.to_vec()
+    } else if !has_control {
+        crate::entities::normalize_entities(text, b"html", ctx.url_entity_tables())
+    } else {
+        crate::entities::normalize_entities(
+            &protocols::no_null(text, false),
+            b"html",
+            ctx.url_entity_tables(),
+        )
     };
+    let text = if ctx.hooks().observes_filter("pre_kses") {
+        let filtered = apply_filters(
+            ctx,
+            "pre_kses",
+            Value::String(normalized),
+            &[context.clone(), Value::Array(allowed.clone())],
+        );
+        if ctx.hooks().is_aborted() {
+            return Err(ProtocolError("KSES callback failed"));
+        }
+        let Value::String(text) = filtered else {
+            return Err(ProtocolError(
+                "KSES non-string pre-filter diagnostic adapter",
+            ));
+        };
+        text
+    } else {
+        ctx.hooks().record_unobserved_filter("pre_kses");
+        normalized
+    };
+    if !text.contains(&b'<') && !text.contains(&b'>') {
+        return Ok(text);
+    }
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
     while at < text.len() {
