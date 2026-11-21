@@ -118,10 +118,9 @@ fn set_option(ctx: &mut Ctx, name: &str, value: Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-/// flush_rewrite_rules(): WP_Rewrite::flush_rules( true ) stores the
-/// regenerated rules ('' without a permalink structure); the hard flush
-/// writes no .htaccess or web.config off Apache and IIS.
-fn flush_rewrite_rules(ctx: &mut Ctx) -> Result<()> {
+/// The hooks flush_rewrite_rules() runs; callers that write first check them
+/// before the first write.
+pub(crate) fn require_flush_unhooked(ctx: &mut Ctx) -> Result<()> {
     for hook in [
         "flush_rewrite_rules_hard",
         "rewrite_rules_array",
@@ -129,6 +128,14 @@ fn flush_rewrite_rules(ctx: &mut Ctx) -> Result<()> {
     ] {
         require_unhooked(ctx, hook)?;
     }
+    Ok(())
+}
+
+/// flush_rewrite_rules(): WP_Rewrite::flush_rules( true ) stores the
+/// regenerated rules ('' without a permalink structure); the hard flush
+/// writes no .htaccess or web.config off Apache and IIS.
+pub(crate) fn flush_rewrite_rules(ctx: &mut Ctx) -> Result<()> {
+    require_flush_unhooked(ctx)?;
     let rewrite = wprs_query::rewrite::Rewrite::load(ctx).map_err(|e| e.to_string())?;
     let rules = if rewrite.using_permalinks() {
         wprs_query::rewrite::rules_to_value(&rewrite.rewrite_rules())

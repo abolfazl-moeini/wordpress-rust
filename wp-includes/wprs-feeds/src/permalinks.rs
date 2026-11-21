@@ -55,7 +55,7 @@ fn quote(bytes: &[u8]) -> Result<String, FeedError> {
     ))
 }
 
-pub fn rewrite<C: FeedContext>(ctx: &mut C) -> Result<Rewrite, FeedError> {
+pub fn rewrite<C: FeedContext>(ctx: &mut C) -> Result<std::sync::Arc<Rewrite>, FeedError> {
     Rewrite::load(ctx).map_err(|e| FeedError::Unsupported(e.to_string()))
 }
 
