@@ -5411,5 +5411,35 @@
     "cases": [
       "cli:user:roles"
     ]
+  },
+  "cli-command:WP-CLI:wp term list": {
+    "rust": "src/cli/term.rs (Term_Command::list_ over get_terms: include/exclude/parent/slug/number/offset/orderby/order/hide_empty for non-hierarchical taxonomies)",
+    "cases": [
+      "cli:term:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp term get": {
+    "rust": "src/cli/term.rs (Term_Command::get over get_term_by id/slug and get_term_link)",
+    "cases": [
+      "cli:term:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp term create": {
+    "rust": "src/cli/term.rs (Term_Command::create over wp_insert_term; ASCII slugs)",
+    "cases": [
+      "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term update": {
+    "rust": "src/cli/term.rs (Term_Command::update over wp_update_term)",
+    "cases": [
+      "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term delete": {
+    "rust": "src/cli/term.rs (Term_Command::delete over wp_delete_term and report_batch_operation_results)",
+    "cases": [
+      "cli:term:write"
+    ]
   }
 }

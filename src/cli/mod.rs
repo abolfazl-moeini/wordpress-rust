@@ -11,6 +11,7 @@ mod meta;
 mod option;
 mod post;
 mod post_meta;
+mod term;
 mod user;
 mod user_caps;
 mod user_meta;
@@ -25,6 +26,7 @@ static TABLES: &[&[Command]] = &[
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
+    term::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
 ];
