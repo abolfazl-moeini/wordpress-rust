@@ -587,9 +587,6 @@ fn save_nav_menu_item<C: RestContext>(
                 }
             }
         }
-        if title.contains(&b'\\') {
-            return unsupported("wp_unslash of menu item titles with backslashes");
-        }
         if title == original_title {
             title.clear();
         }
@@ -645,7 +642,10 @@ fn save_nav_menu_item<C: RestContext>(
     } else {
         item.parent_id
     };
-    post_save::update_metadata(ctx, id, "_menu_item_type", &item.item_type)?;
+    let item_type = crate::comment_writes::sanitize_key(&item.item_type);
+    let object = crate::comment_writes::sanitize_key(&object);
+    let target = crate::comment_writes::sanitize_key(&item.target);
+    post_save::update_metadata(ctx, id, "_menu_item_type", &item_type)?;
     post_save::update_metadata(
         ctx,
         id,
@@ -659,8 +659,7 @@ fn save_nav_menu_item<C: RestContext>(
         object_id.to_string().as_bytes(),
     )?;
     post_save::update_metadata(ctx, id, "_menu_item_object", &object)?;
-    // sanitize_key( '_blank' | '' ) keeps the value.
-    post_save::update_metadata(ctx, id, "_menu_item_target", &item.target)?;
+    post_save::update_metadata(ctx, id, "_menu_item_target", &target)?;
     let mut classes = Vec::new();
     for class in item.classes.split(|c| *c == b' ') {
         classes.push(posts::sanitize_html_class(ctx, class, b"")?);
@@ -715,6 +714,69 @@ fn save_nav_menu_item<C: RestContext>(
         }
     }
     Ok(Ok(id))
+}
+
+/// Save a classic menu form item from unslashed menu-item-* fields.
+pub fn wp_update_nav_menu_item<C: RestContext>(
+    ctx: &mut C,
+    menu_id: i64,
+    id: i64,
+    args: &PhpArray,
+) -> Result<Result<i64, String>, RestError> {
+    let before = if id == 0 {
+        None
+    } else {
+        match posts::get_post(ctx, id)? {
+            Some(post) if crate::post_writes::field(&post, "post_type") == b"nav_menu_item" => {
+                Some(post)
+            }
+            _ => return Ok(Err("The given object ID is not that of a menu item.".into())),
+        }
+    };
+    require_unhooked(ctx, "wp_after_insert_post")?;
+    require_unhooked(ctx, "sanitize_key")?;
+    let value = |field: &str| args.get_bytes(field.as_bytes());
+    let bytes = |field| match value(field) {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    let int = |field| value(field).map_or(0, Value::to_int);
+    let mut position = int("menu-item-position");
+    if position == 0 {
+        // wp_get_nav_menu_items() numbers its sorted output starting at one.
+        require_unhooked(ctx, "wp_get_nav_menu_items")?;
+        let p = ctx.table_prefix();
+        position = ctx
+            .query_column(&format!(
+                "SELECT COUNT(DISTINCT p.ID) FROM {p}posts p JOIN {p}term_relationships tr ON p.ID = tr.object_id JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy = 'nav_menu' AND tt.term_id = {menu_id} AND p.post_type = 'nav_menu_item' AND p.post_status IN ('draft', 'publish')"
+            ))?
+            .first()
+            .map_or(0, |count| Value::String(count.clone()).to_int());
+        if position > 0 {
+            position += 1;
+        }
+    }
+    let item = NavItem {
+        menu_id,
+        item_type: bytes("menu-item-type"),
+        object: bytes("menu-item-object"),
+        object_id: int("menu-item-object-id"),
+        parent_id: int("menu-item-parent-id"),
+        position,
+        title: bytes("menu-item-title"),
+        url: bytes("menu-item-url"),
+        description: bytes("menu-item-description"),
+        attr_title: bytes("menu-item-attr-title"),
+        target: bytes("menu-item-target"),
+        classes: bytes("menu-item-classes"),
+        xfn: bytes("menu-item-xfn"),
+        status: if before.is_some() {
+            b"publish".to_vec()
+        } else {
+            b"draft".to_vec()
+        },
+    };
+    Ok(save_nav_menu_item(ctx, &item, before)?.map_err(|error| error.message.to_string()))
 }
 
 /// WP_REST_Menu_Items_Controller::create_item.

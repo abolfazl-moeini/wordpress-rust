@@ -179,13 +179,13 @@ capabilities) and M5 (REST reads).
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
   after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
-  plugin-less site; WXR export (all permalink kinds, non-exportable type
-  fallback, `rss2_site_icon()`, shared term IDs refuse), WXR 1.0/1.1/1.2
-  XML parser (`src/wxr/parser.rs`) + `php_unserialize` (`wprs-php`,
-  `harness/wxr_parse_check.py`), and WXR importer (`src/wxr/import.rs`,
-  `wprs import`, passwordless users, PHP-serialized->JSON meta, local
-  attachment metadata without remote fetch, `harness/wxr_import_check.py`;
-  Tools > Import WordPress admin steps next); import.php; About pages; moderation.php, admin-post.php,
+  plugin-less site; WXR export and import complete (SPEC §6.19: `export_wp()`
+  all permalink kinds/filters/`rss2_site_icon()`, WXR 1.0/1.1/1.2 XML parser +
+  `php_unserialize` in `wxr_parse_check.py`, `WP_Import` engine + `wprs import`
+  CLI + `admin.php?import=wordpress` steps 0/1/2 in `wxr_import_check.py`,
+  passwordless users, PHP-serialized->JSON meta, local attachment metadata;
+  remote attachment fetching, `rewrite_urls=1`, and shared term IDs refuse);
+  import.php; About pages; moderation.php, admin-post.php,
   press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
   engine, restore and the get-revision-diffs Ajax (revisioned footnotes
   refuse); update-core.php offline (no offers, stored last-checked time,

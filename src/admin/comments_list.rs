@@ -1388,3 +1388,97 @@ fn comments_bubble(site: &str, id: i64, approved: i64, pending: i64) -> String {
     }
     out
 }
+
+/// WP_Comments_List_Table::ajax_response() / WP_Post_Comments_List_Table::ajax_response()
+/// for `wp_ajax_fetch_list()`.
+pub(crate) fn fetch_list_ajax(
+    ctx: &mut Ctx,
+    status_param: Option<&[u8]>,
+    post_id: i64,
+    paged: i64,
+    post_comments: bool,
+    no_placeholder: bool,
+) -> Result<(String, i64, i64)> {
+    let status = status_param
+        .and_then(|s| STATUSES.iter().copied().find(|v| v.as_bytes() == s))
+        .unwrap_or("all");
+    let user = if status == "mine" {
+        Some(ctx.current_user as i64)
+    } else {
+        None
+    };
+    let stored = super::page::user_option(ctx, ctx.current_user, "edit_comments_per_page")?;
+    let per_page = match stored {
+        Value::Bool(false) | Value::Null => 20,
+        Value::String(s) if s.is_empty() => 20,
+        other => {
+            let n = other.to_int();
+            if n < 1 { 20 } else { n }
+        }
+    };
+    let offset = (paged.max(1) - 1) * per_page;
+    let prefix = ctx.table_prefix();
+    let where_sql = status_where(status, post_id, user);
+    let ids = ctx
+        .query_column(&format!(
+            "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {where_sql} ORDER BY {prefix}comments.comment_date_gmt DESC LIMIT {offset},{per_page}"
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut rows_vec = Vec::new();
+    for id in ids {
+        if let Some(row) = comment_row(ctx, int(&id))? {
+            rows_vec.push(row);
+        }
+    }
+    let mut post_ids: Vec<i64> = Vec::new();
+    for row in &rows_vec {
+        let id = int(&field(row, "comment_post_ID"));
+        if !post_ids.contains(&id) {
+            post_ids.push(id);
+        }
+    }
+    let pending = if post_comments {
+        Vec::new()
+    } else {
+        pending_counts(ctx, &post_ids)?
+    };
+    let total_items = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {where_sql}"
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |n| int(n));
+    let total_pages = if per_page > 0 {
+        (total_items + per_page - 1) / per_page
+    } else {
+        0
+    };
+    let mut html = String::new();
+    if rows_vec.is_empty() {
+        if !no_placeholder {
+            let message = match status {
+                "moderated" => "No comments awaiting moderation.",
+                "trash" => "No comments found in Trash.",
+                _ => "No comments found.",
+            };
+            let colspan = if post_comments || post_id != 0 { 4 } else { 5 };
+            html.push_str(&format!(
+                "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{colspan}\">{message}</td></tr>"
+            ));
+        }
+    } else {
+        for comment in &rows_vec {
+            html.push_str(&row_inner(
+                ctx,
+                comment,
+                status,
+                post_comments || post_id != 0,
+                post_comments,
+                true,
+                &pending,
+            )?);
+        }
+    }
+    Ok((html, total_items, total_pages))
+}

@@ -1760,6 +1760,36 @@ pub fn wp_insert_draft_page<C: RestContext>(
     Ok(insert_post_with(ctx, &posts::PAGE, None, &prepared, false, false)?.ok())
 }
 
+/// wp_unique_post_slug() for a post type by name (`post`, `page`, `wp_block`,
+/// `wp_navigation`).
+pub fn wp_unique_post_slug<C: RestContext>(
+    ctx: &mut C,
+    slug: Vec<u8>,
+    id: i64,
+    status: &[u8],
+    post_type: &[u8],
+    parent: i64,
+) -> Result<Vec<u8>, RestError> {
+    let ty = match post_type {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        b"wp_block" => &posts::WP_BLOCK,
+        b"wp_navigation" => &posts::WP_NAVIGATION,
+        _ => return unsupported("wp_unique_post_slug for other post types"),
+    };
+    unique_post_slug(ctx, slug, id, status, ty, parent)
+}
+
+/// wp_set_object_terms() for integer term IDs on an object.
+pub fn wp_set_object_terms<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    terms: &[i64],
+    taxonomy: &str,
+) -> Result<(), RestError> {
+    set_object_terms(ctx, id, terms, taxonomy)
+}
+
 /// wp_update_post( $postarr ) from wp-admin's edit_post() for a post or
 /// page: the given (unslashed) fields over the stored row, then
 /// wp_after_insert_post with its revision. Ok(Err(code)) is the WP_Error
