@@ -44,11 +44,6 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
             "rest_block_directory_cannot_view",
             "Sorry, you are not allowed to browse the block directory.",
         ),
-        ("/oembed/1.0/proxy", "GET") => Rule::Require(
-            &[b"edit_posts"],
-            "rest_forbidden",
-            "Sorry, you are not allowed to make proxied oEmbed requests.",
-        ),
         ("/wp-block-editor/v1/export", "GET") => Rule::Require(
             &[b"export"],
             "rest_cannot_export_templates",
@@ -190,8 +185,6 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
 pub(crate) fn required_args(route: &str, method: &str) -> &'static [&'static str] {
     match (route, method) {
         ("/wp/v2/block-directory/search", "GET") => &["term"],
-        ("/wp/v2/plugins", "POST") => &["slug"],
-        ("/oembed/1.0/proxy", "GET") => &["url"],
         ("/batch/v1", "POST") => &["requests"],
         ("/wp/v2/template-parts/lookup", "GET") => &["slug"],
         ("/wp/v2/menus" | "/wp/v2/wp_pattern_category", "POST") => &["name"],

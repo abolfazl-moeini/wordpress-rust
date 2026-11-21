@@ -1,10 +1,8 @@
-//! WP_oEmbed_Controller::get_item: GET /oembed/1.0/embed returns the
-//! oEmbed data of one of this site's posts (get_oembed_response_data with
-//! the default get_oembed_response_data_rich filter).
+//! WP_oEmbed_Controller's embed endpoint and the proxy's local URL shortcut.
+//! Both use get_oembed_response_data with the default rich response filter.
 //!
-//! The JSON format, plain-permalink URLs (url_to_postid's p/page_id/
-//! attachment_id query) and posts and pages without a featured image are
-//! ported; the XML format, pretty permalinks and the filters below refuse.
+//! Local resolution supports plain-permalink URLs and public posts and pages
+//! without a featured image.
 use crate::{
     Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, require_unhooked,
     text, unsupported,
@@ -13,9 +11,14 @@ use wprs_feeds::content;
 use wprs_php::{Key, PhpArray, Value};
 
 pub(crate) const EMBED: &str = "/oembed/1.0/embed";
+pub(crate) const PROXY: &str = "/oembed/1.0/proxy";
 
 fn get<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
     args.get(&Key::from_bytes(name.as_bytes().to_vec()))
+}
+
+pub(crate) fn missing_proxy_url(args: &PhpArray) -> bool {
+    matches!(get(args, "url"), None | Some(Value::Null))
 }
 
 fn host(url: &[u8]) -> Option<Vec<u8>> {
@@ -54,7 +57,7 @@ fn url_to_postid<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<i64, RestErr
     unsupported("url_to_postid with pretty permalinks")
 }
 
-pub(crate) fn get_item<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -> Outcome {
+fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy: bool) -> Outcome {
     for hook in [
         "oembed_request_post_id",
         "oembed_min_max_width",
@@ -67,16 +70,26 @@ pub(crate) fn get_item<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let url = match get(args, "url") {
+    let mut url = match get(args, "url") {
         Some(Value::String(url)) => url.clone(),
         _ => return unsupported("non-string oEmbed URLs"),
     };
+    if proxy {
+        let sanitized = wprs_formatting::url::sanitize_url(ctx, Value::String(url), Value::Null)
+            .map_err(|error| RestError::Unsupported(error.to_string()))?;
+        url = crate::string_of(sanitized, "oEmbed proxy URL")?;
+    }
     // maxwidth: absint, default apply_filters( 'oembed_default_width', 600 ).
     let width = match get(args, "maxwidth") {
-        Some(v) => v.to_int().abs(),
+        Some(v) => wprs_php::absint(v).to_int(),
         None => 600,
     };
     let not_found = || {
+        if proxy {
+            // The proxy falls through to provider lookup when the URL does
+            // not yield local embed data.
+            return unsupported("oEmbed proxy provider lookup and discovery");
+        }
         Ok(Err(RestErrorResponse {
             code: "oembed_invalid_url",
             message: "Not Found",
@@ -262,20 +275,26 @@ pub(crate) fn create_xml<C: RestContext>(ctx: &mut C, data: &Value) -> Result<Ve
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{Handler, READABLE};
-    vec![Handler::new(EMBED, READABLE, |ctx, c| {
-        get_item(ctx, c.args)
-    })]
+    vec![
+        Handler::new(EMBED, READABLE, |ctx, c| local_response(ctx, c.args, false)),
+        // get_oembed_response_data_for_url returns JSON data even for format=xml.
+        Handler::new(PROXY, READABLE, |ctx, c| local_response(ctx, c.args, true)),
+    ]
 }
 
 /// The argument check of each endpoint: `url` is required.
 pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
     use crate::handlers::{READABLE, Validator, missing_params_response};
-    vec![Validator::new(EMBED, READABLE, |_, v| {
-        Ok(v.args
-            .get(&Key::from_bytes(b"url".to_vec()))
-            .is_none()
-            .then(|| missing_params_response(&["url"])))
-    })]
+    vec![
+        Validator::new(EMBED, READABLE, |_, v| {
+            Ok(get(v.args, "url")
+                .is_none()
+                .then(|| missing_params_response(&["url"])))
+        }),
+        Validator::new(PROXY, READABLE, |_, v| {
+            Ok(missing_proxy_url(v.args).then(|| missing_params_response(&["url"])))
+        }),
+    ]
 }
 
 /// The permission_callback of each endpoint.
@@ -284,5 +303,15 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
     vec![
         // WP_oEmbed_Controller: permission_callback __return_true.
         Permission::new(EMBED, READABLE, |_, _| Ok(Ok(()))),
+        Permission::new(PROXY, READABLE, |ctx, _| {
+            if crate::can(ctx, b"edit_posts", &[])? {
+                return Ok(Ok(()));
+            }
+            Ok(Err(RestErrorResponse {
+                code: "rest_forbidden",
+                message: "Sorry, you are not allowed to make proxied oEmbed requests.",
+                status: crate::auth_required_code(ctx),
+            }))
+        }),
     ]
 }
