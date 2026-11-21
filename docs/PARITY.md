@@ -15,7 +15,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
 | method | 7528 | 260 |
-| rest-route | 257 | 32 |
+| rest-route | 257 | 33 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -16753,7 +16753,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET / | wp-includes/rest-api/ | verified | wprs-rest::index::get_index (anonymous, view context, en_US; route descriptions from generated data/route-data.json); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
 | rest-route | GET /oembed/1.0 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-oembed |
 | rest-route | GET /oembed/1.0/embed | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /oembed/1.0/proxy | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /oembed/1.0/proxy | wp-includes/rest-api/ | verified | wprs-rest::oembed::local_response (local posts and pages by query permalink); http:rest-oembed-proxy-post, http:rest-oembed-proxy-page-xml-format, http:rest-oembed-proxy-invalid-format, http:rest-oembed-proxy-invalid-url-type, http:rest-oembed-proxy-missing-url, http:rest-oembed-proxy-missing-url-before-format, http:rest-oembed-proxy-subscriber, http:rest-oembed-proxy-anonymous |
 | rest-route | GET /wp-abilities/v1 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-abilities |
 | rest-route | GET /wp-abilities/v1/abilities | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+) | wp-includes/rest-api/ | not started |  |

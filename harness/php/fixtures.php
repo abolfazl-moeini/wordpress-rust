@@ -1405,5 +1405,24 @@ foreach ([
         $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
     }
 }
+$oembed_proxy = $base . '/?rest_route=/oembed/1.0/proxy';
+$oembed_post_url = '&url=' . rawurlencode($base . '/?p=' . $ids['published']);
+$oembed_page_url = '&url=' . rawurlencode($base . '/?page_id=' . $ids['page']);
+foreach ([
+    'rest-oembed-proxy-post' => [$oembed_post_url, $editor_cookie, $editor_id],
+    'rest-oembed-proxy-page-xml-format' => [$oembed_page_url . '&format=xml&maxwidth=-320&maxheight=50&discover=false', $logged_in_cookie, 1],
+    'rest-oembed-proxy-invalid-format' => [$oembed_post_url . '&format=unknown', $editor_cookie, $editor_id],
+    'rest-oembed-proxy-invalid-url-type' => ['&url%5B%5D=x', $editor_cookie, $editor_id],
+    'rest-oembed-proxy-missing-url' => ['', $logged_in_cookie, 1],
+    'rest-oembed-proxy-missing-url-before-format' => ['&format=unknown', null, 0],
+    'rest-oembed-proxy-subscriber' => [$oembed_post_url, $subscriber_cookie, $subscriber->ID],
+    'rest-oembed-proxy-anonymous' => [$oembed_post_url, null, 0],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $oembed_proxy . $query);
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
+$add('rest-oembed-embed-local-post', $base . '/?rest_route=/oembed/1.0/embed' . $oembed_post_url);
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

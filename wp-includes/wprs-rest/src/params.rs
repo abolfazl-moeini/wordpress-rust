@@ -95,7 +95,7 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     Some(match route {
         // url and format have a type but no callbacks (sanitize stage);
         // maxwidth and maxheight only sanitize through absint.
-        "/oembed/1.0/proxy" => vec![
+        crate::oembed::PROXY => vec![
             ("url", Arg::Text),
             ("format", Enum(&["json", "xml"])),
             ("maxwidth", Arg::Ignored),
@@ -1119,6 +1119,10 @@ pub(crate) fn validate<C: crate::RestContext>(
         // $query_params['per_page']['default'] = 100.
         query.per_page = 100;
     }
+    // The proxy's required URL check runs before its schema sanitizers.
+    if route == crate::oembed::PROXY && crate::oembed::missing_proxy_url(get) {
+        return Ok(Ok(query));
+    }
     let mut invalid = Vec::new();
     for (name, arg) in args {
         let Some(value) = get.get(&key(name)) else {
@@ -1498,7 +1502,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }
                 _ if matches!(value, Value::Array(_))
                     || matches!(arg, Arg::IconSlug)
-                    || matches!(route, crate::icons::ICON | crate::icons::COLLECTION) =>
+                    || matches!(
+                        route,
+                        crate::icons::ICON | crate::icons::COLLECTION | crate::oembed::PROXY
+                    ) =>
                 {
                     invalid.push(invalid_string(name));
                 }
@@ -1870,7 +1877,7 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
                 | crate::block_types::ITEM,
             "namespace"
         ) | (crate::block_types::ITEM, "name")
-            | ("/oembed/1.0/proxy", "url" | "format" | "discover")
+            | (crate::oembed::PROXY, "url" | "format" | "discover")
             | (crate::icons::ICONS | crate::icons::SCOPED, "collection")
             | (crate::icons::ICON, "name")
             | (crate::icons::COLLECTION, "slug")

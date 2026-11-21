@@ -5146,5 +5146,18 @@
       "http:rest-icons-collection-item",
       "http:rest-icons-collection-item-missing"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /oembed/1.0/proxy": {
+    "rust": "wprs-rest::oembed::local_response (local posts and pages by query permalink)",
+    "cases": [
+      "http:rest-oembed-proxy-post",
+      "http:rest-oembed-proxy-page-xml-format",
+      "http:rest-oembed-proxy-invalid-format",
+      "http:rest-oembed-proxy-invalid-url-type",
+      "http:rest-oembed-proxy-missing-url",
+      "http:rest-oembed-proxy-missing-url-before-format",
+      "http:rest-oembed-proxy-subscriber",
+      "http:rest-oembed-proxy-anonymous"
+    ]
   }
 }
