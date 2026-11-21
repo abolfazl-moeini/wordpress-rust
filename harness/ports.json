@@ -5526,5 +5526,71 @@
     "cases": [
       "cli:term:meta"
     ]
+  },
+  "cli-command:WP-CLI:wp comment get": {
+    "rust": "src/cli/comment.rs (Comment_Command::get; get_comment plus get_comment_link)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment exists": {
+    "rust": "src/cli/comment.rs (Comment_Command::exists over the Comment fetcher)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment status": {
+    "rust": "src/cli/comment.rs (Comment_Command::status; wp_get_comment_status)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment count": {
+    "rust": "src/cli/comment.rs (Comment_Command::count; wp_count_comments over get_comment_count)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta list": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::list_; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta get": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::get; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta add": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::add; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta update": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::update; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta delete": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::delete; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta pluck": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::pluck; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta patch": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::patch; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
   }
 }

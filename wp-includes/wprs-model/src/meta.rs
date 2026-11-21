@@ -1,5 +1,5 @@
-//! wp-includes/meta.php::add_metadata and update_metadata, for user, post
-//! and term meta.
+//! wp-includes/meta.php::add_metadata and update_metadata, for user, post,
+//! term and comment meta.
 //! The metadata object cache, `prev_value` matching and registered-meta
 //! defaults are not ported; reads go to the database on each call.
 use crate::{Field, ModelError, RowContext, take_deferred};
@@ -14,6 +14,8 @@ pub enum MetaType {
     Post,
     /// Term meta. Its object subtype is the term's taxonomy.
     Term,
+    /// Comment meta. Its object subtype is 'comment'.
+    Comment,
 }
 impl MetaType {
     fn name(self) -> &'static str {
@@ -21,6 +23,7 @@ impl MetaType {
             Self::User => "user",
             Self::Post => "post",
             Self::Term => "term",
+            Self::Comment => "comment",
         }
     }
     fn table(self) -> &'static str {
@@ -28,6 +31,7 @@ impl MetaType {
             Self::User => "usermeta",
             Self::Post => "postmeta",
             Self::Term => "termmeta",
+            Self::Comment => "commentmeta",
         }
     }
     fn object_column(self) -> &'static str {
@@ -35,12 +39,13 @@ impl MetaType {
             Self::User => "user_id",
             Self::Post => "post_id",
             Self::Term => "term_id",
+            Self::Comment => "comment_id",
         }
     }
     fn id_column(self) -> &'static str {
         match self {
             Self::User => "umeta_id",
-            Self::Post | Self::Term => "meta_id",
+            Self::Post | Self::Term | Self::Comment => "meta_id",
         }
     }
 }
@@ -56,6 +61,7 @@ fn subtype<C: RowContext>(
     Ok(match ty {
         MetaType::User => b"user".to_vec(),
         MetaType::Post => b"post".to_vec(),
+        MetaType::Comment => b"comment".to_vec(),
         MetaType::Term => ctx
             .select_column(
                 "term_taxonomy",

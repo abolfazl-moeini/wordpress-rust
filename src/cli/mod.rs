@@ -6,6 +6,8 @@
 //! TTY, so no colours). Each command module lists its commands in a
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
+mod comment;
+mod comment_meta;
 mod format;
 mod meta;
 mod option;
@@ -24,6 +26,8 @@ use wprs_php::{Key, Value};
 
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
+    comment::COMMANDS,
+    comment_meta::COMMANDS,
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
