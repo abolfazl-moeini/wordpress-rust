@@ -180,6 +180,7 @@ pub fn query_check_paths(
                 ctx.request_host = rest.split(|&b| b == b'/').next().unwrap_or(rest).to_vec();
             }
             let mut hooks = wprs_hooks::Registry::default();
+            wprs_formatting::kses::register_defaults(&mut hooks);
             wprs_blocks::render::register_defaults(&mut hooks);
             wprs_feeds::content::register_defaults(&mut hooks);
             ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));

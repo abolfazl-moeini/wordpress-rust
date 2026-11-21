@@ -489,10 +489,8 @@ pub fn render<C: ThemeContext>(
             }
             let trimmed = wprs_php::functions::trim_default(&inner_html);
             let has_submenu = !trimmed.is_empty() && trimmed != b"0";
-            let plain_label = |value: &[u8]| !value.iter().any(|byte| b"<&\\\0".contains(byte));
-            if !plain_label(&label) {
-                return unsupported("navigation label post KSES");
-            }
+            // wp_kses_post( $attributes['label'] ).
+            let label = crate::classic::general::wp_kses_post(ctx, &label)?;
             let is_active = crate::navigation_items::is_active(ctx, block)?;
             let mut classes = b"wp-block-navigation-item".to_vec();
             if has_submenu {
@@ -539,9 +537,7 @@ pub fn render<C: ThemeContext>(
             if let Some(description) =
                 string(block, "description").filter(|value| !value.is_empty() && value != b"0")
             {
-                if !plain_label(&description) {
-                    return unsupported("navigation description post KSES");
-                }
+                let description = crate::classic::general::wp_kses_post(ctx, &description)?;
                 html.extend(
                     [
                         b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
@@ -1191,10 +1187,7 @@ pub fn render<C: ThemeContext>(
                 .map(|j| [b"is-justified-".as_slice(), &j].concat())
                 .unwrap_or_default();
             let more = match string(block, "content").filter(|c| !c.is_empty() && c != b"0") {
-                Some(more) if more.iter().any(|c| b"<>&".contains(c)) => {
-                    return unsupported("read-more content KSES");
-                }
-                Some(more) => more,
+                Some(more) => crate::classic::general::wp_kses_post(ctx, &more)?,
                 None => b"Read more".to_vec(),
             };
             let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());

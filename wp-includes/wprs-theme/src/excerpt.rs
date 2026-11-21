@@ -22,16 +22,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             let Value::String(text) = value else {
                 return Err(ThemeError::Unsupported("non-string moreText".into()));
             };
-            // wp_kses_post leaves text without tags, entities, NUL bytes or
-            // backslashes (wp_kses_no_null) unchanged.
-            if text
-                .iter()
-                .any(|c| matches!(c, b'<' | b'>' | b'&' | b'\\' | 0))
-            {
-                return Err(ThemeError::Unsupported(
-                    "post-excerpt moreText markup (wp_kses_post)".into(),
-                ));
-            }
+            let text = &crate::classic::general::wp_kses_post(ctx, text)?;
             let permalink = content::get_permalink(ctx, &post)?;
             [
                 b"<a class=\"wp-block-post-excerpt__more-link\" href=\"".as_slice(),
