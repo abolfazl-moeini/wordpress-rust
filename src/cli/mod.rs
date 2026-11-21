@@ -583,6 +583,15 @@ pub(crate) fn arg_or_stdin(args: &[String], index: usize) -> Vec<u8> {
     }
 }
 
+/// WP_CLI\Utils\has_stdin: PHP stream_select()s stdin with a zero
+/// timeout. Without unsafe code wprs cannot poll, so any non-terminal stdin
+/// (a pipe, a file, /dev/null) counts as readable; this differs only for a
+/// pipe whose writer has not written or closed yet.
+pub(crate) fn has_stdin() -> bool {
+    use std::io::IsTerminal;
+    !std::io::stdin().is_terminal()
+}
+
 /// WP_CLI::read_value.
 pub(crate) fn read_value(cli: &mut Cli, raw: Vec<u8>, assoc: &Assoc) -> Result<Value, Halt> {
     if assoc.get("format") != Some(&Arg::Str("json".into())) {

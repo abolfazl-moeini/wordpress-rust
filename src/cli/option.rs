@@ -85,8 +85,21 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "option patch",
         alias: None,
         synopsis: "<action> <key> <key-path>... [<value>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[
+            Param {
+                name: "action",
+                desc: "Patch action to perform.",
+                options: &["insert", "update", "delete"],
+                default: None,
+            },
+            Param {
+                name: "format",
+                desc: "The serialization format for the value.",
+                options: &["plaintext", "json"],
+                default: Some("plaintext"),
+            },
+        ],
+        run: Some(patch),
     },
     Command {
         path: "option pluck",
@@ -514,5 +527,147 @@ fn pluck(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     match traverse(&value, &path) {
         Some(found) => super::print_value(found, assoc),
         None => Err(Halt(1)),
+    }
+}
+
+/// PHP's gettype().
+fn gettype(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NULL",
+        Value::Bool(_) => "boolean",
+        Value::Int(_) => "integer",
+        Value::Float(_) => "double",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object { .. } => "object",
+    }
+}
+
+fn key_text(key: &Key) -> String {
+    match key {
+        Key::Int(n) => n.to_string(),
+        Key::String(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PatchAction {
+    Insert,
+    Update,
+    Delete,
+}
+
+/// A traverser exception (its message) or a refusal already printed.
+enum PatchError {
+    Message(String),
+    Halt(Halt),
+}
+
+/// RecursiveDataStructureTraverser insert/update/delete on `data`.
+fn patch_value(
+    data: &mut Value,
+    path: &[Key],
+    action: PatchAction,
+    value: &Value,
+) -> Result<(), PatchError> {
+    let Some((current, rest)) = path.split_first() else {
+        *data = value.clone();
+        return Ok(());
+    };
+    let array = match data {
+        Value::Array(array) => array,
+        // property_exists() and foreach on an object compare keys
+        // differently from arrays (an int key never matches strictly).
+        Value::Object { .. } => {
+            return Err(PatchError::Halt(unsupported(
+                "wp option patch on an object value",
+            )));
+        }
+        other => {
+            return Err(PatchError::Message(if action == PatchAction::Insert {
+                format!(
+                    "Cannot create key \"{}\" on data type {}",
+                    key_text(current),
+                    gettype(other)
+                )
+            } else {
+                format!("No data exists for key \"{}\"", key_text(current))
+            }));
+        }
+    };
+    if rest.is_empty() && action == PatchAction::Delete {
+        return match array.remove(current) {
+            Some(_) => Ok(()),
+            None => Err(PatchError::Message(format!(
+                "No data exists for key \"{}\"",
+                key_text(current)
+            ))),
+        };
+    }
+    if array.get(current).is_none() {
+        if action != PatchAction::Insert {
+            return Err(PatchError::Message(format!(
+                "No data exists for key \"{}\"",
+                key_text(current)
+            )));
+        }
+        // create_key() sets null, then insert() retries from the top.
+        array.insert(current.clone(), Value::Null);
+    }
+    let child = array.get_mut(current).expect("key exists");
+    patch_value(child, rest, action, value)
+}
+
+/// `wp option patch`.
+fn patch(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let (action, key) = (args[0].as_str(), args[1].as_str());
+    let mut path: Vec<Key> = args[2..]
+        .iter()
+        .map(|k| Key::from_bytes(k.clone().into_bytes()))
+        .collect();
+    let action = match action {
+        "insert" => PatchAction::Insert,
+        "update" => PatchAction::Update,
+        _ => PatchAction::Delete,
+    };
+    let value = if action == PatchAction::Delete {
+        Value::Null
+    } else {
+        let stdin = if super::has_stdin() {
+            let raw = super::arg_or_stdin(&[], 0);
+            Some(wprs_php::functions::trim_default(&raw).to_vec())
+        } else {
+            None
+        };
+        match stdin {
+            // PHP's empty(): "" and "0" are empty.
+            Some(raw) if !raw.is_empty() && raw != b"0" => super::read_value(cli, raw, assoc)?,
+            _ if path.len() > 1 => {
+                path.pop();
+                let last = args.last().expect("key path").clone().into_bytes();
+                super::read_value(cli, last, assoc)?
+            }
+            _ => return Err(cli.error("Please provide value to update.")),
+        }
+    };
+    let current = wprs_options::get(&mut cli.ctx, key, None).map_err(option_error)?;
+    let old = sanitize(cli, key, current)?;
+    let mut patched = old.clone();
+    if let Err(halt) = patch_value(&mut patched, &path, action, &value) {
+        return Err(match halt {
+            PatchError::Message(message) => cli.error(&message),
+            PatchError::Halt(halt) => halt,
+        });
+    }
+    let patched = sanitize(cli, key, patched)?;
+    if patched == old {
+        cli.success(&format!("Value passed for '{key}' option is unchanged."));
+        return Ok(());
+    }
+    if wprs_options::update(&mut cli.ctx, key, patched, &Value::Null).map_err(option_error)? {
+        cli.success(&format!("Updated '{key}' option."));
+        Ok(())
+    } else {
+        Err(cli.error(&format!("Could not update option '{key}'.")))
     }
 }

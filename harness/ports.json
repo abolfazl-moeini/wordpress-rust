@@ -5207,5 +5207,11 @@
     "cases": [
       "cli:option:pluck"
     ]
+  },
+  "cli-command:WP-CLI:wp option patch": {
+    "rust": "src/cli/option.rs (wp option patch, RecursiveDataStructureTraverser insert/update/delete)",
+    "cases": [
+      "cli:option:patch"
+    ]
   }
 }
