@@ -18,6 +18,15 @@
 //                           to two theme locations
 //   state private-styles    ... and that post private, then a second time
 //                           password-protected (its title shows no prefix)
+//   state v1-styles         ... and that post's content a version 1 theme.json
+//                           (WP_Theme_JSON_Schema::migrate_v1_to_v2 renames)
+//   state unversioned-styles ... and that post's content without a version
+//                           (migrate() replaces it with an empty tree)
+//   state spacing-scale-styles ... and that post's content a 120-step
+//                           spacingScale (WP_Theme_JSON::compute_spacing_sizes)
+//   state spacing-scale-string-styles ... and a spacingScale of numeric
+//                           strings and a negative "*" increment, with an
+//                           explicit spacing size (merge_spacing_sizes)
 //   state <state> <id-file> also writes the global styles post's ID to
 //                           id-file (site-editor and private-styles), so the
 //                           check needs no WP-CLI call of its own for `{gs}`
@@ -123,6 +132,10 @@ switch ($state) {
         }
         // Fall through: the site editor state too.
     case 'private-styles':
+    case 'v1-styles':
+    case 'unversioned-styles':
+    case 'spacing-scale-styles':
+    case 'spacing-scale-string-styles':
     case 'other-theme-template':
     case 'site-editor':
         wp_set_current_user(1);
@@ -139,6 +152,29 @@ switch ($state) {
         if ($state === 'private-styles') {
             $updated = $wpdb->update($wpdb->posts, ['post_status' => 'private', 'post_password' => 'secret', 'post_title' => 'Custom "Styles" -- private'], ['ID' => $id]);
             if (false === $updated) { throw new RuntimeException('Private global styles state failed'); }
+            clean_post_cache($id);
+        }
+        $contents = [
+            'v1-styles' => ['version' => 1, 'isGlobalStylesUserThemeJSON' => true, 'settings' => [
+                'border' => ['customRadius' => false, 'color' => true],
+                'spacing' => ['customPadding' => false, 'customMargin' => true],
+                'typography' => ['customLineHeight' => false, 'lineHeight' => true],
+                'color' => ['palette' => [['slug' => 'wprs-v1', 'color' => '#123456', 'name' => 'Version one']]],
+                'blocks' => ['core/paragraph' => ['typography' => ['customLineHeight' => true]],
+                    'core/group' => ['border' => ['customRadius' => true]]]],
+                'styles' => ['color' => ['background' => 'var:preset|color|wprs-v1']]],
+            'unversioned-styles' => ['isGlobalStylesUserThemeJSON' => true,
+                'settings' => ['color' => ['palette' => [['slug' => 'wprs-none', 'color' => '#abcdef', 'name' => 'None']]]],
+                'styles' => ['color' => ['background' => '#abcdef']]],
+            'spacing-scale-styles' => ['version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'settings' => ['spacing' => [
+                'spacingScale' => ['steps' => 120, 'mediumStep' => 1.234, 'increment' => 0.25, 'operator' => '+', 'unit' => 'PX.']]]],
+            'spacing-scale-string-styles' => ['version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'settings' => ['spacing' => [
+                'spacingScale' => ['steps' => '9', 'mediumStep' => '1.50', 'increment' => -2, 'operator' => '*', 'unit' => 'rem'],
+                'spacingSizes' => [['slug' => '55', 'size' => '9px', 'name' => 'Extra']]]]],
+        ];
+        if (isset($contents[$state])) {
+            $updated = $wpdb->update($wpdb->posts, ['post_content' => wp_json_encode($contents[$state])], ['ID' => $id]);
+            if (false === $updated) { throw new RuntimeException('Global styles content state failed'); }
             clean_post_cache($id);
         }
         if (isset($args[2])) {

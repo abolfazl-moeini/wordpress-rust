@@ -264,8 +264,75 @@ fn setting_nodes(tree: &Value) -> Vec<Vec<String>> {
 }
 
 /// WP_Theme_JSON_Schema::migrate from version 2 (migrate_v2_to_v3).
+/// WP_Theme_JSON_Schema::V1_TO_V2_RENAMED_PATHS.
+const V1_TO_V2_RENAMED_PATHS: [([&str; 2], [&str; 2]); 4] = [
+    (["border", "customRadius"], ["border", "radius"]),
+    (["spacing", "customMargin"], ["spacing", "margin"]),
+    (["spacing", "customPadding"], ["spacing", "padding"]),
+    (
+        ["typography", "customLineHeight"],
+        ["typography", "lineHeight"],
+    ),
+];
+
+/// PHP 8 loose `$value == $int`, as the `switch` in
+/// WP_Theme_JSON_Schema::migrate compares the schema version.
+fn php_loose_eq_int(value: &Value, int: i64) -> bool {
+    match value {
+        Value::Bool(b) => *b == (int != 0),
+        Value::Number(n) => n.as_f64() == Some(int as f64),
+        Value::String(s) => {
+            // A numeric string (leading and trailing whitespace allowed)
+            // compares as a number; any other string as a string.
+            let t = s.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            let numeric = t.contains(|c: char| c.is_ascii_digit())
+                && t.chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+            match t.parse::<f64>() {
+                Ok(f) if numeric => f == int as f64,
+                _ => *s == int.to_string(),
+            }
+        }
+        _ => false,
+    }
+}
+
+/// WP_Theme_JSON_Schema::migrate_v1_to_v2: rename_paths() on the settings
+/// and on each block's settings.
+fn migrate_v1_to_v2(tree: &mut Value) {
+    fn rename_settings(settings: &mut Value) {
+        for (original, renamed) in V1_TO_V2_RENAMED_PATHS {
+            // _wp_array_get(): a null value counts as missing.
+            let current = get(settings, &original).clone();
+            if current.is_null() {
+                continue;
+            }
+            set(settings, &renamed, current);
+            if let Some(parent) = settings[original[0]].as_object_mut() {
+                parent.shift_remove(original[1]);
+            }
+        }
+    }
+    if let Some(settings) = tree.get_mut("settings").filter(|v| !v.is_null()) {
+        rename_settings(settings);
+        match settings.get_mut("blocks") {
+            Some(Value::Object(blocks)) => blocks.values_mut().for_each(rename_settings),
+            Some(Value::Array(blocks)) => blocks.iter_mut().for_each(rename_settings),
+            _ => {}
+        }
+    }
+    tree["version"] = json!(2);
+}
+
+/// WP_Theme_JSON_Schema::migrate.
 fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
-    if tree["version"] != 2 {
+    // isset( $theme_json['version'] ): data without a version is replaced.
+    if tree["version"].is_null() {
+        return Ok(json!({"version": 3}));
+    }
+    if php_loose_eq_int(&tree["version"], 1) {
+        migrate_v1_to_v2(&mut tree);
+    } else if !php_loose_eq_int(&tree["version"], 2) {
         return Ok(tree);
     }
     let old = tree.clone();
@@ -306,11 +373,6 @@ fn normalize(
     partials: &[Value],
 ) -> Result<Value, ThemeError> {
     let mut tree = migrate(tree, origin)?;
-    if tree["version"] != 3 {
-        return Err(ThemeError::Unsupported(
-            "theme.json schema migration before version 2".into(),
-        ));
-    }
     if let Some(shared) = tree
         .pointer("/styles/variations")
         .and_then(Value::as_object)
@@ -434,19 +496,20 @@ fn normalize(
             json!({origin:scale}),
         );
     }
-    if let Some(scale) = tree.pointer(&format!("/settings/spacing/spacingScale/{origin}")) {
-        let sizes = spacing_sizes(scale)?;
-        if sizes.as_array().is_some_and(|v| !v.is_empty()) {
-            // The resolver's merge will combine these with explicit sizes.
-            let mut generated =
-                json!({"version":3,"settings":{"spacing":{"spacingScale":{origin:scale}}}});
-            set(
-                &mut generated,
-                &["settings", "spacing", "spacingSizes", origin],
-                tree["settings"]["spacing"]["spacingSizes"][origin].clone(),
-            );
-            merge(&mut tree, &generated, c)?;
-        }
+    // Pre-generate the spacingSizes from spacingScale.
+    if let Some(scale) = tree
+        .pointer(&format!("/settings/spacing/spacingScale/{origin}"))
+        .filter(|v| !v.is_null())
+        .cloned()
+    {
+        let path = ["settings", "spacing", "spacingSizes", origin];
+        let computed = spacing_sizes(&scale)?;
+        let explicit = match get(&tree, &path) {
+            Value::Null => json!([]),
+            sizes => sizes.clone(),
+        };
+        let merged = merge_spacing_sizes(computed, &explicit)?;
+        set(&mut tree, &path, merged);
     }
     Ok(tree)
 }
@@ -461,34 +524,21 @@ fn merge(target: &mut Value, source: &Value, c: &Value) -> Result<(), ThemeError
         if !get(target, &path).is_null() {
             replace(&mut scale, get(target, &path));
         }
-        if !get(source, &path).is_null() {
-            let mut sizes = spacing_sizes(&scale)?.as_array().unwrap().clone();
-            let explicit = source["settings"]["spacing"]["spacingSizes"][origin].as_array();
-            if let Some(explicit) = explicit {
-                for item in explicit {
-                    if let Some(previous) = sizes.iter_mut().find(|v| v["slug"] == item["slug"]) {
-                        *previous = item.clone();
-                    } else {
-                        sizes.push(item.clone());
-                    }
+        let incoming_scale = get(source, &path);
+        if !incoming_scale.is_null() {
+            // Allow partial scale settings by merging with lower layers.
+            if let (Some(flat), Some(layer)) = (scale.as_object_mut(), incoming_scale.as_object()) {
+                for (key, value) in layer {
+                    flat.insert(key.clone(), value.clone());
                 }
             }
-            if !sizes.is_empty() {
-                sizes.sort_by(|a, b| {
-                    let slug = |v: &Value| {
-                        v["slug"]
-                            .as_str()
-                            .and_then(|s| s.parse::<f64>().ok())
-                            .unwrap_or(0.0)
-                    };
-                    slug(a).total_cmp(&slug(b))
-                });
-            }
-            set(
-                &mut incoming,
-                &["settings", "spacing", "spacingSizes", origin],
-                json!(sizes),
-            );
+            let sizes_path = ["settings", "spacing", "spacingSizes", origin];
+            let explicit = match get(source, &sizes_path) {
+                Value::Null => json!([]),
+                sizes => sizes.clone(),
+            };
+            let merged = merge_spacing_sizes(spacing_sizes(&scale)?, &explicit)?;
+            set(&mut incoming, &sizes_path, merged);
         }
     }
     for node in setting_nodes(&incoming) {
@@ -798,34 +848,57 @@ pub(crate) fn resolve_merged(
         .resolve(theme, user)
 }
 
+/// WP_Theme_JSON::compute_spacing_sizes( $spacing_scale ). Values are
+/// PHP numbers or numeric strings; the medium size keeps the value as
+/// given, the others are round( $step, 2 ) cast to strings.
 fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
-    let number = |key: &str| scale[key].as_f64();
-    let (Some(steps), Some(medium), Some(increment), Some(unit), Some(operator)) = (
-        number("steps"),
-        number("mediumStep"),
-        number("increment"),
-        scale["unit"].as_str(),
-        scale["operator"].as_str(),
+    use wprs_php::Value as Php;
+    let numeric = |key: &str| -> Option<f64> {
+        match Php::from_json(scale.get(key)?.clone()).numeric_value()? {
+            Php::Int(n) => Some(n as f64),
+            Php::Float(f) => Some(f),
+            _ => None,
+        }
+    };
+    let isset = |key: &str| scale.get(key).is_some_and(|v| !v.is_null());
+    let operator = scale.get("operator").and_then(Value::as_str);
+    let (Some(steps), Some(medium), Some(increment), Some(operator)) = (
+        numeric("steps"),
+        numeric("mediumStep"),
+        numeric("increment"),
+        operator.filter(|o| matches!(*o, "+" | "*")),
     ) else {
         return Ok(json!([]));
     };
-    if steps == 0.0 || !matches!(operator, "+" | "*") {
+    // `0 === $spacing_scale['steps']`: only the integer zero.
+    if scale["steps"].as_i64() == Some(0) || !isset("unit") {
         return Ok(json!([]));
     }
-    if !(0.0..=100.0).contains(&steps)
-        || (operator == "*" && increment <= 0.0)
-        || !unit.chars().all(|c| c.is_ascii_alphanumeric() || c == '%')
-    {
-        return Err(ThemeError::Unsupported(
-            "theme.json spacing scale range or unit".into(),
-        ));
-    }
-    let middle = (steps / 2.0).round() as i32;
-    let size = |name: String, slug: i32, value: f64| json!({"name":name,"slug":slug.to_string(),"size":format!("{}{unit}",(value * 100.0).round() / 100.0)});
-    let mut sizes = Vec::new();
+    let unit = match &scale["unit"] {
+        Value::String(unit) if unit == "%" => "%".to_string(),
+        unit => spacing_unit(unit)?,
+    };
+    // `$spacing_scale['mediumStep'] . $unit`.
+    let medium_text = match &scale["mediumStep"] {
+        Value::String(text) => text.clone(),
+        Value::Number(n) if n.as_i64().is_some() => n.to_string(),
+        _ => wprs_php::storage::php_float_string(medium),
+    };
+    let size = |name: String, slug: i64, value: String| json!({"name":name,"slug":slug.to_string(),"size":value});
+    let rounded = |value: f64| {
+        format!(
+            "{}{unit}",
+            wprs_php::storage::php_float_string(wprs_php::functions::round(value, 2))
+        )
+    };
+    let midpoint = wprs_php::functions::round(steps / 2.0, 0);
+    let mut below = Vec::new();
     let mut current = medium;
-    let mut remainder = 0;
-    for i in 0..(middle - 1).min(4) {
+    let mut remainder = 0.0;
+    let mut slug = 40;
+    let mut count = midpoint - 1.0;
+    let mut index = 0;
+    while steps > 1.0 && slug > 0 && count > 0.0 {
         current = if operator == "+" {
             current - increment
         } else if increment > 1.0 {
@@ -834,45 +907,162 @@ fn spacing_sizes(scale: &Value) -> Result<Value, ThemeError> {
             current * increment
         };
         if current <= 0.0 {
-            remainder = middle - 1 - i;
+            remainder = count;
             break;
         }
-        sizes.push(size(
-            if i == 0 {
-                "Small".into()
-            } else if i == 1 {
-                "X-Small".into()
-            } else {
-                format!("{i}X-Small")
-            },
-            40 - i * 10,
-            current,
+        let name = match index {
+            0 => "Small".to_string(),
+            1 => "X-Small".to_string(),
+            n => format!("{n}X-Small"),
+        };
+        below.push(size(name, slug, rounded(current)));
+        slug -= 10;
+        count -= 1.0;
+        index += 1;
+    }
+    below.reverse();
+    below.push(size("Medium".into(), 50, format!("{medium_text}{unit}")));
+    let above = (steps - midpoint) + remainder;
+    if above > 10_000.0 {
+        // PHP builds every size until it runs into memory_limit or
+        // max_execution_time; neither is modelled.
+        return Err(ThemeError::Unsupported(
+            "theme.json spacing scale beyond 10000 steps".into(),
         ));
     }
-    sizes.reverse();
-    sizes.push(size("Medium".into(), 50, medium));
     current = medium;
-    for i in 0..(steps - f64::from(middle) + f64::from(remainder)).ceil() as i32 {
+    let mut index: i64 = 0;
+    while (index as f64) < above {
         current = if operator == "+" {
             current + increment
         } else if increment >= 1.0 {
             current * increment
+        } else if increment == 0.0 {
+            // PHP 8 throws DivisionByZeroError: a fatal error.
+            return Err(ThemeError::Unsupported(
+                "theme.json spacing scale division by zero (PHP fatal error)".into(),
+            ));
         } else {
             current / increment
         };
-        sizes.push(size(
-            if i == 0 {
-                "Large".into()
-            } else if i == 1 {
-                "X-Large".into()
-            } else {
-                format!("{i}X-Large")
-            },
-            60 + i * 10,
-            current,
-        ));
+        let name = match index {
+            0 => "Large".to_string(),
+            1 => "X-Large".to_string(),
+            n => format!("{n}X-Large"),
+        };
+        below.push(size(name, 60 + index * 10, rounded(current)));
+        index += 1;
     }
-    Ok(json!(sizes))
+    Ok(json!(below))
+}
+
+/// sanitize_title( $spacing_scale['unit'] ): remove_accents and the default
+/// `sanitize_title` callback (sanitize_title_with_dashes, 'save'). The
+/// theme.json constructor has no request context, so no other callback runs.
+fn spacing_unit(unit: &Value) -> Result<String, ThemeError> {
+    let text = match unit {
+        Value::String(text) => text.clone(),
+        Value::Number(n) if n.as_i64().is_some() || n.as_u64().is_some() => n.to_string(),
+        Value::Number(n) => wprs_php::storage::php_float_string(n.as_f64().unwrap_or(0.0)),
+        Value::Bool(true) => "1".into(),
+        Value::Bool(false) => String::new(),
+        _ => {
+            return Err(ThemeError::Unsupported(
+                "theme.json spacing scale unit that is not a scalar".into(),
+            ));
+        }
+    };
+    let slug = wprs_formatting::slug::sanitize_title_with_dashes::<()>(text.as_bytes(), true)
+        .map_err(|_| ThemeError::Unsupported("theme.json non-ASCII spacing scale unit".into()))?;
+    String::from_utf8(slug)
+        .map_err(|_| ThemeError::Unsupported("theme.json non-ASCII spacing scale unit".into()))
+}
+
+/// WP_Theme_JSON::merge_spacing_sizes( $base, $incoming ): keyed by slug,
+/// incoming items replacing base items in place, then
+/// ksort( SORT_NUMERIC ) (stable).
+fn merge_spacing_sizes(base: Value, incoming: &Value) -> Result<Value, ThemeError> {
+    use wprs_php::Key;
+    let base = match base {
+        Value::Array(items) if !items.is_empty() => items,
+        _ => return Ok(incoming.clone()),
+    };
+    // foreach over a list or a map; other values iterate nothing.
+    let incoming: Vec<Value> = match incoming {
+        Value::Array(items) => items.clone(),
+        Value::Object(items) => items.values().cloned().collect(),
+        _ => Vec::new(),
+    };
+    let mut merged: Vec<(Key, Value)> = Vec::new();
+    for item in base.into_iter().chain(incoming) {
+        let key = match &item["slug"] {
+            Value::String(slug) => Key::from_bytes(slug.clone().into_bytes()),
+            Value::Number(n) => Key::Int(n.as_i64().unwrap_or(n.as_f64().unwrap_or(0.0) as i64)),
+            Value::Bool(b) => Key::Int(i64::from(*b)),
+            Value::Null => Key::String(Vec::new()),
+            _ => {
+                return Err(ThemeError::Unsupported(
+                    "spacing size slug used as an illegal array offset".into(),
+                ));
+            }
+        };
+        match merged.iter_mut().find(|(k, _)| *k == key) {
+            Some(entry) => entry.1 = item,
+            None => merged.push((key, item)),
+        }
+    }
+    let number = |key: &Key| match key {
+        Key::Int(n) => *n as f64,
+        Key::String(text) => strtod_prefix(text),
+    };
+    merged.sort_by(|a, b| number(&a.0).total_cmp(&number(&b.0)));
+    Ok(Value::Array(
+        merged.into_iter().map(|(_, item)| item).collect(),
+    ))
+}
+
+/// zend_strtod() of a string array key: its leading decimal number, or 0.
+fn strtod_prefix(text: &[u8]) -> f64 {
+    let mut end = text
+        .iter()
+        .position(|b| !b" \t\n\r\x0b\x0c".contains(b))
+        .unwrap_or(text.len());
+    let start = end;
+    let digits = |at: &mut usize| {
+        let from = *at;
+        while text.get(*at).is_some_and(u8::is_ascii_digit) {
+            *at += 1;
+        }
+        *at - from
+    };
+    if matches!(text.get(end), Some(b'+' | b'-')) {
+        end += 1;
+    }
+    let mut count = digits(&mut end);
+    if text.get(end) == Some(&b'.') {
+        let mut after = end + 1;
+        let fraction = digits(&mut after);
+        if count + fraction > 0 {
+            end = after;
+            count += fraction;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    if matches!(text.get(end), Some(b'e' | b'E')) {
+        let mut after = end + 1;
+        if matches!(text.get(after), Some(b'+' | b'-')) {
+            after += 1;
+        }
+        if digits(&mut after) > 0 {
+            end = after;
+        }
+    }
+    std::str::from_utf8(&text[start..end])
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0.0)
 }
 
 /// WP_Theme_JSON_Resolver::get_merged_data( 'theme' )->get_raw_data(): the
@@ -1086,6 +1276,37 @@ mod cache_tests {
     use super::*;
 
     #[test]
+    fn spacing_sizes_match_php_vectors() {
+        let vectors: Value =
+            serde_json::from_str(include_str!("spacing_sizes_vectors.json")).unwrap();
+        for case in vectors["cases"].as_array().unwrap() {
+            let computed = spacing_sizes(&case["scale"]);
+            if case["sizes"].is_string() {
+                assert!(computed.is_err(), "{}", case["scale"]);
+            } else {
+                assert_eq!(computed.unwrap(), case["sizes"], "{}", case["scale"]);
+            }
+        }
+    }
+
+    #[test]
+    fn merge_spacing_sizes_orders_slugs_numerically() {
+        let base = json!([{"slug":"10"},{"slug":"50","size":"a"},{"slug":"60"}]);
+        let incoming = json!([{"slug":"50","size":"b"},{"slug":"5"},{"slug":"x"},{"slug":"2e1"}]);
+        let merged = merge_spacing_sizes(base, &incoming).unwrap();
+        let slugs: Vec<&str> = merged
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["slug"].as_str().unwrap())
+            .collect();
+        assert_eq!(slugs, ["x", "5", "10", "2e1", "50", "60"]);
+        assert_eq!(merged[4]["size"], "b");
+        // Without generated sizes the explicit list keeps its order.
+        assert_eq!(merge_spacing_sizes(json!([]), &incoming).unwrap(), incoming);
+    }
+
+    #[test]
     fn merged_cache_tracks_edits_deletion_and_rejected_updates() {
         let mut cache = MergedCache::default();
         let tt5 = &crate::bundled::TWENTY_TWENTY_FIVE;
@@ -1105,7 +1326,9 @@ mod cache_tests {
                 &edited,
                 &cache.resolve(tt5, user.clone()).unwrap()
             ));
-            assert!(cache.resolve(tt5, json!({"version": 1})).is_err());
+            // PHP 8 throws DivisionByZeroError for a "*" scale with increment 0.
+            let refused = json!({"version":3,"settings":{"spacing":{"spacingScale":{"steps":3,"mediumStep":1.5,"increment":0,"unit":"rem","operator":"*"}}}});
+            assert!(cache.resolve(tt5, refused).is_err());
             // Rejected edits must not replace the last valid cache entry.
             assert!(Arc::ptr_eq(&edited, &cache.resolve(tt5, user).unwrap()));
         }
@@ -1149,7 +1372,7 @@ mod cache_tests {
 
 #[cfg(test)]
 mod viewport_tests {
-    use super::{sanitize_viewport_settings, viewport_media_queries};
+    use super::{migrate, sanitize_viewport_settings, viewport_media_queries};
     use serde_json::json;
 
     #[test]
@@ -1189,6 +1412,40 @@ mod viewport_tests {
         assert_eq!(
             viewport_media_queries(&json!({"tablet": "50rem"}), false),
             vec![("@tablet", "@media (width <= 50rem)".to_owned())]
+        );
+    }
+
+    #[test]
+    fn schema_migration_matches_wp_theme_json_schema() {
+        let v1 = json!({"version":"1","settings":{
+            "border":{"customRadius":true,"color":true},
+            "spacing":{"customPadding":null,"customMargin":false},
+            "typography":{"customLineHeight":true,"lineHeight":false},
+            "blocks":{"core/group":{"border":{"customRadius":true}},"core/paragraph":"x"}}});
+        let migrated = migrate(v1, "theme").unwrap();
+        assert_eq!(
+            serde_json::to_string(&migrated).unwrap(),
+            r#"{"version":3,"settings":{"border":{"color":true,"radius":true},"spacing":{"customPadding":null,"margin":false},"typography":{"lineHeight":true},"blocks":{"core/group":{"border":{"radius":true}},"core/paragraph":"x"}}}"#
+        );
+        assert_eq!(
+            migrate(json!({"styles":{"color":{"text":"red"}}}), "custom").unwrap(),
+            json!({"version":3})
+        );
+        assert_eq!(
+            migrate(json!({"version":4,"a":1}), "custom").unwrap(),
+            json!({"version":4,"a":1})
+        );
+        assert_eq!(
+            migrate(json!({"version":true}), "custom").unwrap(),
+            json!({"version":3})
+        );
+        assert_eq!(
+            migrate(json!({"version":" 2.0"}), "custom").unwrap(),
+            json!({"version":3})
+        );
+        assert_eq!(
+            migrate(json!({"version":"2x"}), "custom").unwrap(),
+            json!({"version":"2x"})
         );
     }
 }
