@@ -1424,5 +1424,34 @@ foreach ([
     }
 }
 $add('rest-oembed-embed-local-post', $base . '/?rest_route=/oembed/1.0/embed' . $oembed_post_url);
+$block_renderer = $base . '/?rest_route=/wp/v2/block-renderer/';
+foreach ([
+    'rest-block-renderer-search' => ['core/search&context=edit&attributes%5Blabel%5D=Find&attributes%5BshowLabel%5D=true', $editor_cookie, $editor_id],
+    'rest-block-renderer-post-title' => ['core/post-title&context=edit&post_id=' . $ids['published'] . '&attributes%5Blevel%5D=3', $editor_cookie, $editor_id],
+    'rest-block-renderer-fields' => ['core/search&context=edit&_fields=unavailable', $editor_cookie, $editor_id],
+    'rest-block-renderer-static' => ['core/paragraph&context=edit', $editor_cookie, $editor_id],
+    'rest-block-renderer-missing' => ['core/wprs-missing&context=edit&attributes=ignored', $editor_cookie, $editor_id],
+    'rest-block-renderer-missing-post' => ['core/search&context=edit&post_id=99999999', $editor_cookie, $editor_id],
+    'rest-block-renderer-invalid-attributes' => ['core/search&context=view&attributes%5BshowLabel%5D=wrong&post_id=bad', null, 0],
+    'rest-block-renderer-unknown-attribute' => ['core/search&context=edit&attributes%5Bunregistered%5D=ignored', $editor_cookie, $editor_id],
+    'rest-block-renderer-subscriber' => ['core/search&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-block-renderer-subscriber-post' => ['core/post-title&context=edit&post_id=' . $ids['published'], $subscriber_cookie, $subscriber->ID],
+    'rest-block-renderer-invalid-post-id' => ['core/search&context=edit&post_id=bad', $editor_cookie, $editor_id],
+    'rest-block-renderer-default-context' => ['core/search', $editor_cookie, $editor_id],
+    'rest-block-renderer-anonymous' => ['core/search&context=edit', null, 0],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $block_renderer . $route);
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
+$add('rest-block-renderer-post', $block_renderer . 'core/search');
+$corpus[array_key_last($corpus)] += [
+    'method' => 'POST',
+    'headers' => ['Cookie' => $editor_cookie],
+    'wp_nonce_user' => $editor_id,
+    'wp_nonce_user_action' => 'wp_rest',
+    'json' => ['context' => 'edit', 'attributes' => ['label' => 'Find', 'showLabel' => true]],
+];
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

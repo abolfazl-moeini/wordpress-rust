@@ -53,6 +53,13 @@ fn block_name(block: &PhpArray) -> &[u8] {
     }
 }
 
+pub(crate) fn registered(name: &[u8]) -> Option<&'static PhpArray> {
+    registry()
+        .blocks
+        .iter()
+        .find(|block| block_name(block) == name)
+}
+
 fn parameter<'a>(matched: &'a Matched, query: &'a crate::params::Query, name: &str) -> &'a [u8] {
     query
         .string(name)

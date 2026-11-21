@@ -11,7 +11,7 @@ use crate::{RestError, RestResponse, assoc, text, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
 #[derive(Clone, Copy)]
-enum Arg {
+pub(crate) enum Arg {
     Int {
         min: Option<i64>,
         max: Option<i64>,
@@ -112,6 +112,7 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         crate::application_passwords::COLLECTION
         | crate::application_passwords::INTROSPECT
         | crate::application_passwords::ITEM => vec![("context", Context)],
+        crate::block_renderer::ROUTE => crate::block_renderer::ARGS.to_vec(),
         crate::block_types::COLLECTION | crate::block_types::NAMESPACE => {
             vec![("context", Context), ("namespace", Arg::Text)]
         }
@@ -866,7 +867,7 @@ fn invalid_string(name: &'static str) -> Invalid {
 }
 
 /// rest_validate_value_from_schema checks the string type before the enum.
-fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
+pub(crate) fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
     let Value::String(value) = value else {
         return Some(invalid_string("context"));
     };
@@ -938,8 +939,22 @@ fn term_object(name: &str, object: &PhpArray) -> Option<(Vec<i64>, bool, bool)> 
     Some((terms, children, and))
 }
 
+pub(crate) fn boolean(value: &Value) -> Option<bool> {
+    match value {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match s.to_ascii_lowercase().as_slice() {
+            b"true" | b"1" => Some(true),
+            b"false" | b"0" => Some(false),
+            _ => None,
+        },
+        Value::Int(0) => Some(false),
+        Value::Int(1) => Some(true),
+        _ => None,
+    }
+}
+
 /// rest_is_integer and the numeric value used for bounds checks.
-fn integer(value: &Value) -> Option<f64> {
+pub(crate) fn integer(value: &Value) -> Option<f64> {
     let number = match value {
         Value::Int(n) => *n as f64,
         Value::Float(f) => *f,
@@ -1089,6 +1104,7 @@ pub(crate) fn validate<C: crate::RestContext>(
     route: &str,
     method: &str,
     get: &PhpArray,
+    matched: &crate::Matched,
 ) -> Result<Result<Query, RestResponse>, RestError> {
     for special in ["_method", "_pretty"] {
         if get.get(&key(special)).is_some() {
@@ -1132,6 +1148,11 @@ pub(crate) fn validate<C: crate::RestContext>(
     // The proxy's required URL check runs before its schema sanitizers.
     if route == crate::oembed::PROXY && crate::oembed::missing_proxy_url(get) {
         return Ok(Ok(query));
+    }
+    if route == crate::block_renderer::ROUTE
+        && let Some(error) = crate::block_renderer::validate_args(matched, get)
+    {
+        return Ok(Err(error));
     }
     let mut invalid = Vec::new();
     for (name, arg) in args {
@@ -1514,7 +1535,10 @@ pub(crate) fn validate<C: crate::RestContext>(
                     || matches!(arg, Arg::IconSlug)
                     || matches!(
                         route,
-                        crate::icons::ICON | crate::icons::COLLECTION | crate::oembed::PROXY
+                        crate::icons::ICON
+                            | crate::icons::COLLECTION
+                            | crate::oembed::PROXY
+                            | crate::block_renderer::ROUTE
                     ) =>
                 {
                     invalid.push(invalid_string(name));
@@ -1701,18 +1725,7 @@ pub(crate) fn validate<C: crate::RestContext>(
             },
             Arg::Bool => {
                 // rest_is_boolean, then rest_sanitize_boolean.
-                let parsed = match value {
-                    Value::Bool(b) => Some(*b),
-                    Value::String(s) => match s.to_ascii_lowercase().as_slice() {
-                        b"true" | b"1" => Some(true),
-                        b"false" | b"0" => Some(false),
-                        _ => None,
-                    },
-                    Value::Int(0) => Some(false),
-                    Value::Int(1) => Some(true),
-                    _ => None,
-                };
-                match parsed {
+                match boolean(value) {
                     Some(b) => {
                         query.raw.insert(key(name), Value::Bool(b));
                         query.bools.push((name, b));
