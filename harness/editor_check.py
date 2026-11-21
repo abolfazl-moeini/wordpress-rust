@@ -808,6 +808,19 @@ def requests(data):
     out.append(('administrator:widget-update-empty', 'administrator', 'PUT', widget + 'block-6', {}))
     out.append(('editor:widget-update-raw', 'editor', 'PUT', widget + 'block-6',
                 {'instance': {'raw': {'content': content}}}))
+    # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
+    # moved into a sidebar leave the others; omitted ones go inactive.
+    sidebar = '/?rest_route=/wp/v2/sidebars/'
+    for role in ['administrator', 'editor', 'anonymous']:
+        out.append((f'{role}:sidebar-update-inactive', role, 'PUT', sidebar + 'wp_inactive_widgets',
+                    {'widgets': ['block-6', 'block-2']}))
+    out.append(('administrator:sidebar-update-empty', 'administrator', 'PUT', sidebar + 'wp_inactive_widgets', {}))
+    out.append(('administrator:sidebar-update-unknown-widgets', 'administrator', 'POST', sidebar + 'wp_inactive_widgets',
+                {'widgets': ['block-99', 'nonexistent-3']}))
+    out.append(('administrator:sidebar-update-list-string', 'administrator', 'PUT', sidebar + 'wp_inactive_widgets',
+                {'widgets': 'block-6, block-2'}))
+    out.append(('administrator:sidebar-update-fields', 'administrator', 'PUT',
+                sidebar + 'wp_inactive_widgets&_fields=id,widgets', {'widgets': ['block-5']}))
     out.append(('administrator:batch-delete-widgets', 'administrator', 'POST', batch,
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/widgets/block-{n}?force=true'} for n in (2, 5, 6)],
                  'validation': 'require-all-validate'}))

@@ -349,6 +349,7 @@ fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
         crate::users::validators(),
         crate::view_config::validators(),
         crate::widget_writes::validators(),
+        crate::sidebars::validators(),
     ]
     .into_iter()
     .flatten()

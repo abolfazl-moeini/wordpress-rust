@@ -1,5 +1,6 @@
 //! WP_REST_Sidebars_Controller reads, with the widget registry and
 //! retrieve_widgets() they run first (which can update sidebars_widgets).
+use crate::handlers::{self, Validate, Validator};
 use crate::url::rest_url;
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
@@ -724,6 +725,139 @@ pub(crate) fn get_item<C: RestContext>(
     Ok(Ok(prepare(ctx, &sidebar)?))
 }
 
+/// The `widgets` check of the update endpoint (type array, items object or
+/// string, default []). Only lists of non-empty strings are supported.
+fn validate_update<C: RestContext>(
+    _: &mut C,
+    request: &Validate<'_>,
+) -> Result<Option<RestResponse>, RestError> {
+    match request.args.get(&key("widgets")) {
+        None | Some(Value::Null) | Some(Value::String(_)) => Ok(None),
+        Some(Value::Array(items)) => {
+            if items.iter().any(|(_, v)| match v {
+                Value::String(s) => s.is_empty(),
+                _ => true,
+            }) {
+                return unsupported("sidebar widgets other than non-empty strings");
+            }
+            if items.iter().any(|(k, _)| !matches!(k, Key::Int(_))) {
+                return unsupported("a sidebar widgets object");
+            }
+            Ok(None)
+        }
+        Some(_) => unsupported("a scalar non-string sidebar widgets argument"),
+    }
+}
+
+/// wp_set_sidebars_widgets().
+fn wp_set_sidebars_widgets<C: RestContext>(
+    ctx: &mut C,
+    mut sidebars: PhpArray,
+) -> Result<(), RestError> {
+    if sidebars.get(&key("array_version")).is_none() {
+        sidebars.insert(key("array_version"), Value::Int(3));
+    }
+    wprs_options::update(
+        ctx,
+        "sidebars_widgets",
+        Value::Array(sidebars),
+        &Value::Null,
+    )?;
+    Ok(())
+}
+
+/// WP_REST_Sidebars_Controller::update_item().
+pub(crate) fn update_item<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Outcome {
+    let id = matched.param("id").unwrap_or_default().to_vec();
+    let Some(existing) = get_sidebar(ctx, &id)? else {
+        return unsupported("updating an unregistered sidebar");
+    };
+    if id.iter().all(u8::is_ascii_digit) {
+        return unsupported("a numeric sidebar id");
+    }
+    // isset( $request['widgets'] ): the update args carry no default.
+    let requested: Option<Vec<Vec<u8>>> = match args.get(&key("widgets")) {
+        None | Some(Value::Null) => None,
+        // rest_is_array(): wp_parse_list() splits a string on [\s,]+.
+        Some(Value::String(list)) => Some(
+            list.split(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c | b','))
+                .filter(|part| !part.is_empty())
+                .map(<[u8]>::to_vec)
+                .collect(),
+        ),
+        Some(Value::Array(items)) => Some(
+            items
+                .iter()
+                .filter_map(|(_, v)| match v {
+                    Value::String(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect(),
+        ),
+        Some(_) => return unsupported("a non-array sidebar widgets argument"),
+    };
+    let Some(requested) = requested else {
+        require_unhooked(ctx, "rest_save_sidebar")?;
+        return Ok(Ok(prepare(ctx, &existing)?));
+    };
+    let original = wp_get_sidebars_widgets(ctx)?;
+    let mut sidebars = original.clone();
+    let inactive = b"wp_inactive_widgets".as_slice();
+    let mut next_inactive = match original.get(&key("wp_inactive_widgets")) {
+        None | Some(Value::Null) => 0,
+        Some(Value::Array(w)) => w
+            .iter()
+            .filter_map(|(k, _)| match k {
+                Key::Int(n) => Some(n + 1),
+                Key::String(_) => None,
+            })
+            .max()
+            .unwrap_or(0)
+            .max(0),
+        Some(_) => return unsupported("a non-array inactive widgets list"),
+    };
+    for (sidebar_key, widgets) in original.iter() {
+        let sidebar_id = key_bytes(sidebar_key);
+        let Value::Array(widgets) = widgets else {
+            continue;
+        };
+        for (i, widget_id) in widgets.iter() {
+            let listed = matches!(widget_id, Value::String(s) if requested.contains(s));
+            if sidebar_id != id && listed {
+                if let Some(Value::Array(list)) = sidebars.get(sidebar_key) {
+                    let mut list = list.clone();
+                    list.remove(i);
+                    sidebars.insert(sidebar_key.clone(), Value::Array(list));
+                }
+            }
+            if sidebar_id == id && !listed {
+                let mut list = match sidebars.get(&Key::from_bytes(inactive.to_vec())) {
+                    Some(Value::Array(w)) => w.clone(),
+                    _ => PhpArray::new(),
+                };
+                list.insert(Key::Int(next_inactive), widget_id.clone());
+                next_inactive += 1;
+                sidebars.insert(Key::from_bytes(inactive.to_vec()), Value::Array(list));
+            }
+        }
+    }
+    let mut list = PhpArray::new();
+    for (n, widget) in requested.iter().enumerate() {
+        list.insert(Key::Int(n as i64), text(widget));
+    }
+    sidebars.insert(Key::from_bytes(id.clone()), Value::Array(list));
+    wp_set_sidebars_widgets(ctx, sidebars)?;
+    let Some(sidebar) = get_sidebar(ctx, &id)? else {
+        return unsupported("an unregistered sidebar after an update");
+    };
+    require_unhooked(ctx, "rest_save_sidebar")?;
+    Ok(Ok(prepare(ctx, &sidebar)?))
+}
+
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{Handler, READABLE};
@@ -734,6 +868,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, READABLE, |ctx, c| {
             get_item(ctx, c.matched, c.query)
         }),
+        Handler::new(
+            r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#,
+            handlers::EDITABLE,
+            |ctx, c| update_item(ctx, c.matched, c.args),
+        ),
     ]
 }
 
@@ -752,4 +891,13 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
             manage_permission(ctx)
         }),
     ]
+}
+
+/// The argument checks of the write endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<Validator<C>> {
+    vec![Validator::new(
+        r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#,
+        handlers::EDITABLE,
+        validate_update::<C>,
+    )]
 }
