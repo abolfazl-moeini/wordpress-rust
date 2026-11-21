@@ -201,6 +201,9 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:loginout {"displayLoginAsForm":true,"redirectToCurrent":false,"className":"custom","anchor":"auth-box","fontSize":"small"} /-->',
         '<!-- wp:loginout {"redirectToCurrent":null,"displayLoginAsForm":"false"} /-->',
         '<!-- wp:loginout {"redirectToCurrent":0,"displayLoginAsForm":1} /-->',
+        # core/post-featured-image: first-image fallback with style/link/overlay options.
+        '<!-- wp:post-featured-image {"useFirstImageFromPost":true,"aspectRatio":"3/2"} /-->',
+        '<!-- wp:post-featured-image {"useFirstImageFromPost":true,"isLink":true,"dimRatio":50,"overlayColor":"contrast"} /-->',
     ])
     # (user_id, block) pairs: anonymous blocks plus logged-in core/loginout probes.
     block_runs = [(0, block) for block in blocks] + [
