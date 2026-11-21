@@ -45,6 +45,7 @@ pub mod page;
 pub mod patterns;
 mod playlist;
 pub mod playlist_shortcode;
+mod post_author;
 mod post_featured_image;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
