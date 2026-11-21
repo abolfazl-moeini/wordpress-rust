@@ -298,6 +298,13 @@ foreach ([
     'rest-subscriber-posts-draft' => ['/wp/v2/posts&status=draft', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-me' => ['/wp/v2/users/me', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-admin-user' => ['/wp/v2/users/1', $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-active' => ['/wp/v2/plugins&status=active&context=edit', $logged_in_cookie, 1],
+    'rest-plugins-search' => ['/wp/v2/plugins&search=wprs-no-matching-plugin', $logged_in_cookie, 1],
+    'rest-plugins-missing' => ['/wp/v2/plugins/wprs-missing/main', $logged_in_cookie, 1],
+    'rest-plugins-index' => ['/wp/v2/plugins/index', $logged_in_cookie, 1],
+    'rest-plugins-invalid-plugin-argument' => ['/wp/v2/plugins/wprs-missing&plugin=C%3Ainvalid', $logged_in_cookie, 1],
+    'rest-plugins-subscriber' => ['/wp/v2/plugins', $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-subscriber-item' => ['/wp/v2/plugins/wprs-missing/main', $subscriber_cookie, $subscriber->ID],
 ] as $case => [$route, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
@@ -306,6 +313,7 @@ foreach ([
 }
 $add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
 $add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
+$add('rest-plugins-anonymous', $base . '/?rest_route=/wp/v2/plugins');
 foreach ([
     'rest-create-draft' => ['/wp/v2/posts', ['title' => 'REST draft & café', 'content' => 'A draft with <strong>content</strong>.'], $logged_in_cookie, 1],
     'rest-create-draft-date' => ['/wp/v2/posts', ['title' => ['raw' => 'REST dated draft'], 'content' => ['raw' => 'Stored <em>HTML</em> & text.'], 'excerpt' => 'An excerpt.', 'slug' => 'rest-created-draft', 'date' => '2024-02-29T12:34:56'], $logged_in_cookie, 1],
