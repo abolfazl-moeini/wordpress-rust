@@ -881,11 +881,13 @@ fn enclosure_values<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<Vec<u
     if content::post_password_required(ctx, post) {
         return Ok(Vec::new());
     }
-    let prefix = ctx.table_prefix();
     let id = post_id(post);
-    Ok(ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' ORDER BY meta_id ASC"
-    ))?)
+    Ok(wprs_query::cache::get_meta_values(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"enclosure",
+    )?)
 }
 
 /// feed.php::rss_enclosure() output.

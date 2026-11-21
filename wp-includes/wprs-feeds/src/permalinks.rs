@@ -93,10 +93,7 @@ fn home<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedError> 
 }
 
 pub fn post_row<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, FeedError> {
-    let p = prefix(ctx);
-    Ok(q(ctx, &format!("SELECT * FROM {p}posts WHERE ID = {id}"))?
-        .into_iter()
-        .next())
+    wprs_query::cache::get_post(ctx, id).map_err(|_| FeedError::Database)
 }
 
 /// wp_force_plain_post_permalink for anonymous requests.
@@ -130,12 +127,15 @@ fn get_post_status_depth<C: FeedContext>(
             Some(parent_post) => {
                 let parent_status = get_post_status_depth(ctx, &parent_post, depth + 1)?;
                 if parent_status == b"trash" {
-                    let p = ctx.table_prefix();
-                    let rows = ctx.query_rows(&format!(
-                        "SELECT meta_value FROM {p}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
-                    ))?;
-                    let value = match rows.first().and_then(|row| post_field(row, "meta_value")) {
-                        Some(stored) => wprs_php::storage::decode_stored(stored),
+                    let stored = wprs_query::cache::get_meta_single(
+                        ctx,
+                        wprs_query::cache::MetaGroup::Post,
+                        parent,
+                        b"_wp_trash_meta_status",
+                    )
+                    .map_err(|_| FeedError::Database)?;
+                    let value = match stored {
+                        Some(stored) => wprs_php::storage::decode_stored(&stored),
                         None => Value::String(Vec::new()),
                     };
                     match value {

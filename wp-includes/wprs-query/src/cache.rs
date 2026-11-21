@@ -2,7 +2,8 @@
 //! comment, post, meta, term and user cache priming and invalidation.
 
 use crate::{QueryContext, QueryError, Row};
-use wprs_cache::{CommentQueryCacheEntry, MetaGroup};
+pub use wprs_cache::MetaGroup;
+use wprs_cache::{CommentQueryCacheEntry, MetaEntries};
 use wprs_php::Value;
 
 fn field_i64(row: &Row, name: &str) -> i64 {
@@ -116,6 +117,206 @@ pub fn cached_comment_rows<C: QueryContext>(
 /// wp-includes/comment.php::clean_comment_cache.
 pub fn clean_comment_cache<C: QueryContext>(ctx: &mut C, ids: &[i64]) {
     ctx.cache().clean_comment_cache(ids);
+}
+
+/// wp-includes/post.php::get_post (WP_Post::get_instance) backed by the
+/// request-local `'posts'` object cache group.
+pub fn get_post<C: QueryContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, QueryError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    if let Some(row) = ctx.cache().get_post(id) {
+        return Ok(Some(row));
+    }
+    let prefix = ctx.table_prefix();
+    let found = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next();
+    if let Some(ref row) = found {
+        ctx.cache().add_post(id, row.clone());
+    }
+    Ok(found)
+}
+
+/// wp-includes/post.php::update_post_cache.
+pub fn update_post_cache<C: QueryContext>(ctx: &mut C, posts: &[Row]) {
+    let cache = ctx.cache();
+    for post in posts {
+        let id = field_i64(post, "ID");
+        if id > 0 {
+            cache.add_post(id, post.clone());
+        }
+    }
+}
+
+/// wp-includes/post.php::_prime_post_caches (post rows + optional postmeta).
+pub fn prime_post_caches<C: QueryContext>(
+    ctx: &mut C,
+    post_ids: &[i64],
+    prime_meta: bool,
+) -> Result<(), QueryError> {
+    let mut non_cached = Vec::new();
+    {
+        let cache = ctx.cache();
+        for &id in post_ids {
+            if id > 0 && !cache.has_post(id) && !non_cached.contains(&id) {
+                non_cached.push(id);
+            }
+        }
+    }
+    if !non_cached.is_empty() {
+        let prefix = ctx.table_prefix();
+        let joined = non_cached
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let fresh = ctx.query_rows(&format!(
+            "SELECT {prefix}posts.* FROM {prefix}posts WHERE ID IN ({joined})"
+        ))?;
+        update_post_cache(ctx, &fresh);
+    }
+    if prime_meta && !post_ids.is_empty() {
+        update_meta_cache(ctx, MetaGroup::Post, post_ids)?;
+    }
+    Ok(())
+}
+
+/// wp-includes/post.php::clean_post_cache.
+pub fn clean_post_cache<C: QueryContext>(ctx: &mut C, ids: &[i64]) {
+    ctx.cache().clean_post_cache(ids);
+}
+
+/// wp-includes/meta.php::update_meta_cache for post/comment/term/user meta.
+/// Preserves `meta_id ASC` / `umeta_id ASC` row order and caches empty entries
+/// for objects without metadata rows, matching WordPress core.
+pub fn update_meta_cache<C: QueryContext>(
+    ctx: &mut C,
+    group: MetaGroup,
+    object_ids: &[i64],
+) -> Result<(), QueryError> {
+    let mut non_cached = Vec::new();
+    {
+        let cache = ctx.cache();
+        for &id in object_ids {
+            if id > 0 && !cache.has_meta(group, id) && !non_cached.contains(&id) {
+                non_cached.push(id);
+            }
+        }
+    }
+    if non_cached.is_empty() {
+        return Ok(());
+    }
+    let (table, col, id_col) = match group {
+        MetaGroup::Post => ("postmeta", "post_id", "meta_id"),
+        MetaGroup::Comment => ("commentmeta", "comment_id", "meta_id"),
+        MetaGroup::Term => ("termmeta", "term_id", "meta_id"),
+        MetaGroup::User => ("usermeta", "user_id", "umeta_id"),
+    };
+    let prefix = ctx.table_prefix();
+    let joined = non_cached
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = ctx.query_rows(&format!(
+        "SELECT {col}, meta_key, meta_value FROM {prefix}{table} WHERE {col} IN ({joined}) ORDER BY {id_col} ASC"
+    ))?;
+    let mut grouped: std::collections::HashMap<i64, MetaEntries> =
+        std::collections::HashMap::with_capacity(non_cached.len());
+    for &id in &non_cached {
+        grouped.insert(id, Vec::new());
+    }
+    for row in rows {
+        let oid = field_i64(&row, col);
+        let key = crate::wp_query::post_field(&row, "meta_key")
+            .unwrap_or_default()
+            .to_vec();
+        let val = crate::wp_query::post_field(&row, "meta_value")
+            .unwrap_or_default()
+            .to_vec();
+        if let Some(entries) = grouped.get_mut(&oid) {
+            entries.push((key, val));
+        }
+    }
+    let cache = ctx.cache();
+    for (id, entries) in grouped {
+        cache.set_meta(group, id, entries);
+    }
+    Ok(())
+}
+
+/// All raw `(meta_key, meta_value)` rows for one object in `meta_id ASC` order.
+pub fn get_meta_all<C: QueryContext>(
+    ctx: &mut C,
+    group: MetaGroup,
+    object_id: i64,
+) -> Result<MetaEntries, QueryError> {
+    if object_id <= 0 {
+        return Ok(Vec::new());
+    }
+    if !ctx.cache().has_meta(group, object_id) {
+        update_meta_cache(ctx, group, &[object_id])?;
+    }
+    Ok(ctx
+        .cache()
+        .get_meta(group, object_id)
+        .map(<[(Vec<u8>, Vec<u8>)]>::to_vec)
+        .unwrap_or_default())
+}
+
+/// All raw `meta_value` bytes for `(object_id, meta_key)` in `meta_id ASC` order.
+pub fn get_meta_values<C: QueryContext>(
+    ctx: &mut C,
+    group: MetaGroup,
+    object_id: i64,
+    key: &[u8],
+) -> Result<Vec<Vec<u8>>, QueryError> {
+    if object_id <= 0 {
+        return Ok(Vec::new());
+    }
+    if !ctx.cache().has_meta(group, object_id) {
+        update_meta_cache(ctx, group, &[object_id])?;
+    }
+    Ok(ctx
+        .cache()
+        .get_meta(group, object_id)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|(k, _)| k.as_slice() == key)
+                .map(|(_, v)| v.clone())
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// First raw `meta_value` bytes for `(object_id, meta_key)` in `meta_id ASC` order.
+pub fn get_meta_single<C: QueryContext>(
+    ctx: &mut C,
+    group: MetaGroup,
+    object_id: i64,
+    key: &[u8],
+) -> Result<Option<Vec<u8>>, QueryError> {
+    if object_id <= 0 {
+        return Ok(None);
+    }
+    if !ctx.cache().has_meta(group, object_id) {
+        update_meta_cache(ctx, group, &[object_id])?;
+    }
+    Ok(ctx.cache().get_meta(group, object_id).and_then(|entries| {
+        entries
+            .iter()
+            .find(|(k, _)| k.as_slice() == key)
+            .map(|(_, v)| v.clone())
+    }))
+}
+
+pub fn clean_meta_cache<C: QueryContext>(ctx: &mut C, group: MetaGroup, object_id: i64) {
+    ctx.cache().clean_meta_cache(group, object_id);
 }
 
 /// Fail-safe cache invalidation for table writes through `RowContext`

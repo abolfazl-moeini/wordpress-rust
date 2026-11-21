@@ -461,17 +461,7 @@ fn current_user_row(ctx: &mut Ctx) -> Result<Option<Row>> {
 }
 
 fn get_post(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
-    if id <= 0 {
-        return Ok(None);
-    }
-    let prefix = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!(
-            "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .next())
+    wprs_query::cache::get_post(ctx, id).map_err(|e| e.to_string())
 }
 
 fn get_comment(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {

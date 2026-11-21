@@ -963,11 +963,13 @@ pub fn apply_block_hooks_from_post<C: FeedContext>(
         return unsupported("hooked block types");
     }
     let id = post_id(post);
-    let prefix = ctx.table_prefix();
-    let meta = ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1"
-    ))?;
-    if meta.first().is_some_and(|m| !m.is_empty()) {
+    let meta = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_wp_ignored_hooked_blocks",
+    )?;
+    if meta.is_some_and(|m| !m.is_empty()) {
         return unsupported("ignored hooked blocks metadata");
     }
     let classic = !wprs_blocks::render::has_blocks(&content);
@@ -1324,14 +1326,13 @@ fn oembed_offline<C: FeedContext>(
     // md5( $url . serialize( wp_parse_args( $attr, wp_embed_defaults( $url ) ) ) ).
     let suffix = wprs_php::functions::md5_hex(&[url, serialized].concat());
     let cachekey = format!("_oembed_{suffix}");
-    let prefix = ctx.table_prefix();
-    let cache = ctx
-        .query_rows(&format!(
-            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '{cachekey}' ORDER BY meta_id LIMIT 1"
-        ))?
-        .first()
-        .map(|row| field(row, "meta_value"))
-        .unwrap_or_default();
+    let cache = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        post_id,
+        cachekey.as_bytes(),
+    )?
+    .unwrap_or_default();
     // maybe_make_link(): a link for [embed], the bare URL for autoembed.
     let make_link = |ctx: &mut C| -> Result<Vec<u8>, FeedError> {
         if !linkify {

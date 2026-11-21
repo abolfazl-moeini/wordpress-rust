@@ -387,11 +387,13 @@ pub(crate) fn get_post_class<C: ThemeContext>(
     } else if !field(post, "post_password").is_empty() {
         classes.push(b"post-password-protected".to_vec());
     }
-    let prefix = ctx.table_prefix();
-    let thumbnail = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-    let thumbnail = thumbnail
-        .first()
-        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
     let thumbnail = apply_filters(
         ctx,
         "post_thumbnail_id",

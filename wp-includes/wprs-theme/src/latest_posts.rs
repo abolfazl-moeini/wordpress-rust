@@ -68,11 +68,13 @@ fn strval(value: &Value) -> Vec<u8> {
 /// get_post_thumbnail_id() for a post or page, through `post_thumbnail_id`.
 fn post_thumbnail_id<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<i64, ThemeError> {
     let id = post_id(post);
-    let prefix = ctx.table_prefix();
-    let thumbnail = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-    let thumbnail = thumbnail
-        .first()
-        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
     Ok(apply_filters(
         ctx,
         "post_thumbnail_id",

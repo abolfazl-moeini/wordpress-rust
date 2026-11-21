@@ -251,27 +251,12 @@ fn post_data<C: RestContext>(
     terms: Vec<Term>,
 ) -> Result<PostData, RestError> {
     require_unhooked(ctx, "get_post_metadata")?;
-    let prefix = ctx.table_prefix();
-    let rows = ctx.query_rows(&format!(
-        "SELECT meta_key, meta_value FROM {prefix}postmeta WHERE post_id = {id} ORDER BY meta_id ASC"
-    ))?;
-    Ok(PostData {
-        meta: rows
-            .iter()
-            .map(|r| (field(r, "meta_key"), field(r, "meta_value")))
-            .collect(),
-        terms,
-    })
+    let meta = wprs_query::cache::get_meta_all(ctx, wprs_query::cache::MetaGroup::Post, id)?;
+    Ok(PostData { meta, terms })
 }
 
 pub(crate) fn get_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
-    let prefix = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!(
-            "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_post(ctx, id)?)
 }
 
 /// WP_REST_Posts_Controller::check_read_permission for a logged-out user.
@@ -1134,10 +1119,14 @@ pub(crate) fn latest_revision<C: RestContext>(
     let latest = ctx.query_column(&format!(
         "SELECT SQL_CALC_FOUND_ROWS {prefix}posts.ID FROM {prefix}posts WHERE 1=1 AND {prefix}posts.post_parent = {id} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC, {prefix}posts.ID DESC LIMIT 0, 1"
     ))?;
-    let count = ctx
-        .query_column("SELECT FOUND_ROWS()")?
-        .first()
-        .map_or(0, |n| int(n));
+    // WP_Query::set_found_posts skips FOUND_ROWS() when no rows matched.
+    let count = if latest.is_empty() {
+        0
+    } else {
+        ctx.query_column("SELECT FOUND_ROWS()")?
+            .first()
+            .map_or(0, |n| int(n))
+    };
     Ok((latest.first().map_or(0, |n| int(n)), count))
 }
 

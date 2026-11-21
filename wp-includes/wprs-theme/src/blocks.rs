@@ -1565,11 +1565,13 @@ pub fn render<C: ThemeContext>(
                 return unsupported("featured image fallback to post content");
             }
             let id = post_id(&post);
-            let prefix = ctx.table_prefix();
-            let metadata = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-            let id = metadata
-                .first()
-                .map_or(0, |value| Value::String(value.clone()).to_int());
+            let id = wprs_query::cache::get_meta_single(
+                ctx,
+                wprs_query::cache::MetaGroup::Post,
+                id,
+                b"_thumbnail_id",
+            )?
+            .map_or(0, |value| Value::String(value).to_int());
             let id = apply_filters(
                 ctx,
                 "post_thumbnail_id",

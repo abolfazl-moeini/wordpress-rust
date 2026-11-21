@@ -39,7 +39,23 @@ impl wprs_auth::capabilities::CapabilityContext for Ctx {
         &mut self,
         id: u64,
     ) -> Result<Option<wprs_auth::capabilities::CapPost>, wprs_auth::capabilities::CapError> {
-        cap_check::sql_post(&self.database, &mut self.connection, id)
+        let row = wprs_query::cache::get_post(self, id as i64)
+            .map_err(|_| wprs_auth::capabilities::CapError::Database)?;
+        Ok(row.map(|row| {
+            let field = |name: &str| {
+                wprs_query::wp_query::post_field(&row, name)
+                    .unwrap_or_default()
+                    .to_vec()
+            };
+            let number = |name: &str| wprs_php::Value::String(field(name)).to_int().max(0) as u64;
+            wprs_auth::capabilities::CapPost {
+                id: number("ID"),
+                post_author: field("post_author"),
+                post_status: field("post_status"),
+                post_type: field("post_type"),
+                post_parent: number("post_parent"),
+            }
+        }))
     }
     fn cap_comment_post_id(
         &mut self,
@@ -69,7 +85,13 @@ impl wprs_auth::capabilities::CapabilityContext for Ctx {
         object_id: u64,
         key: &[u8],
     ) -> Result<Option<wprs_php::Value>, wprs_auth::capabilities::CapError> {
-        cap_check::sql_meta(&self.database, &mut self.connection, kind, object_id, key)
+        let group = match kind {
+            wprs_auth::capabilities::MetaKind::Post => wprs_query::cache::MetaGroup::Post,
+            wprs_auth::capabilities::MetaKind::User => wprs_query::cache::MetaGroup::User,
+        };
+        let stored = wprs_query::cache::get_meta_single(self, group, object_id as i64, key)
+            .map_err(|_| wprs_auth::capabilities::CapError::Database)?;
+        Ok(stored.map(|bytes| wprs_php::decode_stored(&bytes)))
     }
 }
 

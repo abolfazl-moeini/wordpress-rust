@@ -354,13 +354,7 @@ pub fn get_post<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, Th
     {
         return Ok(Some(post));
     }
-    let prefix = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!(
-            "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_post(ctx, id)?)
 }
 
 /// comments_open.

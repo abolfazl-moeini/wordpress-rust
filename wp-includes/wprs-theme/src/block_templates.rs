@@ -319,16 +319,14 @@ fn term_names<C: QueryContext>(
 
 /// get_post_meta( $id, $key, true ).
 pub fn single_meta<C: QueryContext>(ctx: &mut C, id: i64, key: &str) -> Result<String, ThemeError> {
-    let p = ctx.table_prefix();
-    Ok(ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = {} ORDER BY meta_id ASC LIMIT 1",
-            literal(key)
-        ))?
-        .into_iter()
-        .next()
-        .map(|v| String::from_utf8_lossy(&v).into_owned())
-        .unwrap_or_default())
+    Ok(wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        key.as_bytes(),
+    )?
+    .map(|v| String::from_utf8_lossy(&v).into_owned())
+    .unwrap_or_default())
 }
 
 fn php_empty(value: &str) -> bool {
