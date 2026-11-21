@@ -1374,6 +1374,93 @@ fn save_auto_add(ctx: &mut Ctx, menus: &[Row], menu_id: i64, enabled: bool) -> R
     Ok(())
 }
 
+fn posted_menu_name(ctx: &mut Ctx, post: &PhpArray) -> Result<Option<Vec<u8>>> {
+    let name = match post_value(post, "menu-name") {
+        Some(Value::String(name)) => esc_html(ctx, name)?,
+        _ => String::new(),
+    };
+    let name = super::options::trim(name.as_bytes());
+    Ok((!name.is_empty() && name != b"0").then(|| super::options::unslash(name)))
+}
+
+fn create_menu(
+    ctx: &mut Ctx,
+    request: &super::options::Request,
+    messages: &mut Vec<String>,
+) -> Result<Option<i64>> {
+    require_unhooked(ctx, "wp_admin_notice_args")?;
+    require_unhooked(ctx, "wp_admin_notice_markup")?;
+    let Some(name) = posted_menu_name(ctx, &request.post)? else {
+        messages.push(update_notice(
+            "Please enter a valid menu name.",
+            "error",
+            true,
+        ));
+        return Ok(None);
+    };
+    let posted_locations = match post_value(&request.post, "menu-locations") {
+        Some(Value::Array(locations)) => locations,
+        None => &PhpArray::new(),
+        _ => return unsupported("non-array menu-locations"),
+    };
+    let menu_id =
+        match wprs_rest::wp_update_nav_menu_name(ctx, 0, &name).map_err(|e| e.to_string())? {
+            Ok(id) => id,
+            Err(error) => {
+                messages.push(update_notice(&error.message, "error", true));
+                return Ok(None);
+            }
+        };
+    let starter = request.request_value("zero-menu-state").is_some();
+    let auto_add = post_value(&request.post, "auto-add-pages").is_some_and(Value::to_bool);
+    // The create branch passes absint(menu-item) to wp_save_nav_menu_items.
+    // Its scalar entries are skipped. Edited items come from the flat POST fields.
+    if starter || auto_add {
+        let menus = nav_menus(ctx)?;
+        let menu = menus
+            .iter()
+            .find(|menu| int(&field(menu, "term_id")) == menu_id)
+            .ok_or("Created navigation menu is missing")?;
+        save_menu_items(
+            ctx,
+            &request.post,
+            menu_id,
+            int(&field(menu, "term_taxonomy_id")),
+            messages,
+        )?;
+        save_auto_add(ctx, &menus, menu_id, auto_add)?;
+    }
+    if starter || posted_locations.iter().next().is_some() {
+        let mut locations =
+            wprs_theme::classic::menus::get_nav_menu_locations(ctx).map_err(|e| e.to_string())?;
+        if starter {
+            let first = locations.iter().next().map(|(key, _)| key.clone());
+            if let Some(first) = first {
+                locations.insert(first, Value::Int(menu_id));
+            }
+        } else {
+            for (key, _) in posted_locations.iter() {
+                locations.insert(key.clone(), Value::Int(menu_id));
+            }
+        }
+        super::theme_switch::set_theme_mod(ctx, "nav_menu_locations", Value::Array(locations))?;
+    }
+    if let Some(Value::String(location)) = request.request_value("use-location") {
+        let mut locations =
+            wprs_theme::classic::menus::get_nav_menu_locations(ctx).map_err(|e| e.to_string())?;
+        if wprs_theme::ThemeContext::theme_state(ctx)
+            .classic
+            .nav_menus
+            .iter()
+            .any(|(key, _)| key.as_bytes() == location)
+        {
+            locations.insert(Key::from_bytes(location), Value::Int(menu_id));
+        }
+        super::theme_switch::set_theme_mod(ctx, "nav_menu_locations", Value::Array(locations))?;
+    }
+    Ok(Some(menu_id))
+}
+
 fn save_existing_menu(
     ctx: &mut Ctx,
     post: &PhpArray,
@@ -1385,7 +1472,7 @@ fn save_existing_menu(
         .iter()
         .find(|menu| int(&field(menu, "term_id")) == menu_id)
     else {
-        return unsupported("creating a menu from nav-menus.php");
+        return unsupported("updating a menu that does not exist");
     };
     for hook in [
         "wp_admin_notice_args",
@@ -1417,20 +1504,15 @@ fn save_existing_menu(
     }
     super::theme_switch::set_theme_mod(ctx, "nav_menu_locations", Value::Array(assigned))?;
 
-    let name = match post_value(post, "menu-name") {
-        Some(Value::String(name)) => esc_html(ctx, name)?,
-        _ => String::new(),
-    };
-    let name = super::options::trim(name.as_bytes());
-    let name = if name.is_empty() || name == b"0" {
+    let name = if let Some(name) = posted_menu_name(ctx, post)? {
+        name
+    } else {
         messages.push(update_notice(
             "Please enter a valid menu name.",
             "error",
             true,
         ));
         field(menu, "name")
-    } else {
-        super::options::unslash(name)
     };
     match wprs_rest::wp_update_nav_menu_name(ctx, menu_id, &name).map_err(|e| e.to_string())? {
         Ok(_) => {}
@@ -1462,7 +1544,12 @@ fn save_existing_menu(
 }
 
 /// nav-menus.php's default Edit Menus screen.
-pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Response> {
+pub(crate) fn serve(
+    ctx: &mut Ctx,
+    mut admin: Admin,
+    query: &str,
+    supports_menus: bool,
+) -> Result<Response> {
     // $_GET and $_POST; the locations form posts menu-locations[...].
     let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
     let post = if ctx.method == "POST" {
@@ -1504,16 +1591,21 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     );
     let mut delete_query = false;
     let mut requested_menu = None;
+    let mut add_new_screen = false;
+    let mut use_location = None;
     let mut locations_screen = false;
     for (key, value) in request.get.iter() {
         let (Key::String(key), Value::String(value)) = (key, value) else {
             return unsupported("nav-menus.php with array arguments");
         };
         match (key.as_slice(), value.as_slice()) {
-            (b"menu", v) if !v.is_empty() && v.iter().all(u8::is_ascii_digit) && v != b"0" => {
-                requested_menu = Some(int(v));
+            (b"menu", v) if !v.is_empty() && v.iter().all(u8::is_ascii_digit) => {
+                let id = int(v);
+                requested_menu = (id != 0).then_some(id);
+                add_new_screen = id == 0;
             }
-            (b"menu", _) if delete_menu || update => {}
+            (b"menu", v) if delete_menu || update => add_new_screen = int(v) == 0,
+            (b"use-location", value) => use_location = Some(value),
             (b"action", b"update") if update => {}
             (b"action", b"edit") => {}
             (b"action", b"delete") => delete_query = true,
@@ -1615,12 +1707,14 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     }
     if update {
         expand_menu_post(&mut request.post);
-        save_existing_menu(
-            ctx,
-            &request.post,
-            requested_menu.unwrap_or(0),
-            &mut messages,
-        )?;
+        if let Some(menu_id) = requested_menu {
+            save_existing_menu(ctx, &request.post, menu_id, &mut messages)?;
+        } else if let Some(menu_id) = create_menu(ctx, &request, &mut messages)? {
+            let location =
+                login::admin_url(ctx, &format!("nav-menus.php?menu={menu_id}"), "admin")?;
+            let headers = page::response_headers(ctx, &admin)?;
+            return login::redirect(ctx, headers, location, 302);
+        }
     }
     if let Some(posted) = saved_locations {
         // check_admin_referer( 'save-menu-locations' ).
@@ -1668,15 +1762,11 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     let menus = nav_menus(ctx)?;
     let is_menu = |id: i64| menus.iter().any(|m| int(&field(m, "term_id")) == id);
     // $one_theme_location_no_menus.
-    if menus.is_empty()
+    let starter = menus.is_empty()
+        && !add_new_screen
         && locations.len() == 1
-        && super::dashboard::count_published(ctx, "page")? > 0
-    {
-        return unsupported("the one-location starter menu");
-    }
-    if menus.is_empty() && !(delete_menu || delete_query) {
-        return unsupported("redirecting to the new menu screen");
-    }
+        && super::dashboard::count_published(ctx, "page")? > 0;
+    let redirect_to_new = menus.is_empty() && !add_new_screen && !starter;
     let l10n = [
         ("moveUp", "Move up one"),
         ("moveDown", "Move down one"),
@@ -1708,7 +1798,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     ];
     let mut localized = vec![(
         "oneThemeLocationNoMenus".to_string(),
-        wprs_scripts::L10n::Text(String::new()),
+        wprs_scripts::L10n::Text(if starter { "1" } else { "" }.into()),
     )];
     localized.extend(
         l10n.iter()
@@ -1735,7 +1825,10 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     {
         selected = recently;
     }
-    if (delete_query || selected == 0)
+    if starter {
+        selected = 0;
+    } else if !add_new_screen
+        && (delete_query || selected == 0)
         && let Some(first) = menus.first()
     {
         selected = int(&field(first, "term_id"));
@@ -1818,6 +1911,14 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     admin
         .admin_body_class
         .push_str(&format!(" menu-max-depth-{max_depth}"));
+    if !supports_menus && locations.is_empty() {
+        let widgets_url = lossy(&login::admin_url(ctx, "widgets.php", "admin")?);
+        messages.push(update_notice(
+            &format!("Your theme does not natively support menus, but you can use them in sidebars by adding a &#8220;Navigation Menu&#8221; widget on the <a href=\"{widgets_url}\">Widgets</a> screen."),
+            "updated",
+            true,
+        ));
+    }
     if locations_screen {
         if locations.is_empty() {
             return unsupported("the locations tab without registered locations");
@@ -1838,12 +1939,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         let mut out = page::header(ctx, &mut admin, &menu_html)?;
         out.extend(body.into_bytes());
         out.extend(page::footer(ctx, &mut admin)?);
-        let headers = page::response_headers(ctx, &admin)?;
-        return Ok(Response {
-            status: 200,
-            headers,
-            body: out,
-        });
+        return menu_page_response(ctx, &admin, out, redirect_to_new);
     }
     // Help tabs and sidebar.
     let widgets = lossy(&login::admin_url(ctx, "widgets.php", "admin")?);
@@ -1925,6 +2021,10 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         &menu_locations,
         selected,
         &selected_title,
+        add_new_screen,
+        starter,
+        use_location,
+        supports_menus,
         selected_menu.is_some() && items.is_empty(),
         &edit_markup,
         &sections,
@@ -1937,17 +2037,27 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     admin.enqueue_script("accordion")?;
     out.extend(body.into_bytes());
     out.extend(page::footer(ctx, &mut admin)?);
-    let headers = page::response_headers(ctx, &admin)?;
-    if menus.is_empty() {
+    menu_page_response(ctx, &admin, out, redirect_to_new)
+}
+
+fn menu_page_response(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    body: Vec<u8>,
+    redirect_to_new: bool,
+) -> Result<Response> {
+    let headers = page::response_headers(ctx, admin)?;
+    if redirect_to_new {
+        // The reference keeps rendering the screen after sending this redirect.
         let location = login::admin_url(ctx, "nav-menus.php?action=edit&menu=0", "admin")?;
         let mut response = login::redirect(ctx, headers, location, 302)?;
-        response.body = out;
+        response.body = body;
         return Ok(response);
     }
     Ok(Response {
         status: 200,
         headers,
-        body: out,
+        body,
     })
 }
 
@@ -2226,6 +2336,10 @@ fn page_body(
     menu_locations: &[(String, i64)],
     selected: i64,
     selected_title: &[u8],
+    add_new_screen: bool,
+    starter: bool,
+    use_location: Option<&[u8]>,
+    supports_menus: bool,
     hide_item_controls: bool,
     edit_markup: &str,
     sections: &str,
@@ -2258,6 +2372,11 @@ fn page_body(
         out.push_str(&format!("\t\t<span class=\"add-edit-menu-action\">\n\t\t\tEdit your menu below, or <a href=\"{new_menu}\">create a new menu</a>. Do not forget to save your changes!\t\t\t<span class=\"screen-reader-text\">\n\t\t\t\tClick the Save Menu button to save your changes.\t\t\t</span>\n\t\t</span><!-- /add-edit-menu-action -->\n\t\t"));
     } else {
         out.push_str(&format!("\t\t\t<form method=\"get\" action=\"{edit_href}\">\n\t\t\t<input type=\"hidden\" name=\"action\" value=\"edit\" />\n\t\t\t<label for=\"select-menu-to-edit\" class=\"selected-menu\">Select a menu to edit:</label>\n\t\t\t<select name=\"menu\" id=\"select-menu-to-edit\">\n\t\t\t\t\t\t\t\t"));
+        if add_new_screen {
+            out.push_str(
+                r#"<option value="0" selected="selected">&mdash; Select &mdash;</option>"#,
+            );
+        }
         for m in menus {
             let id = int(&field(m, "term_id"));
             let sel = if id == selected {
@@ -2287,23 +2406,59 @@ fn page_body(
     }
     let referer = esc_attr(ctx, &ctx.request_uri.clone())?;
     let add_nonce = nonce(ctx, "add-menu_item")?;
-    out.push_str(&format!("\t</div><!-- /manage-menus -->\n\t<div id=\"nav-menus-frame\" class=\"wp-clearfix\">\n\t<div id=\"menu-settings-column\" class=\"metabox-holder\">\n\n\t\t<div class=\"clear\"></div>\n\n\t\t<form id=\"nav-menu-meta\" class=\"nav-menu-meta\" method=\"post\" enctype=\"multipart/form-data\">\n\t\t\t<input type=\"hidden\" name=\"menu\" id=\"nav-menu-meta-object-id\" value=\"{selected}\" />\n\t\t\t<input type=\"hidden\" name=\"action\" value=\"add-menu-item\" />\n\t\t\t<input type=\"hidden\" id=\"menu-settings-column-nonce\" name=\"menu-settings-column-nonce\" value=\"{add_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t<h2>Add menu items</h2>\n\t\t\t{sections}\t\t</form>\n\n\t</div><!-- /#menu-settings-column -->\n"));
+    let disabled = if add_new_screen {
+        " metabox-holder-disabled"
+    } else {
+        ""
+    };
+    out.push_str(&format!("\t</div><!-- /manage-menus -->\n\t<div id=\"nav-menus-frame\" class=\"wp-clearfix\">\n\t<div id=\"menu-settings-column\" class=\"metabox-holder{disabled}\">\n\n\t\t<div class=\"clear\"></div>\n\n\t\t<form id=\"nav-menu-meta\" class=\"nav-menu-meta\" method=\"post\" enctype=\"multipart/form-data\">\n\t\t\t<input type=\"hidden\" name=\"menu\" id=\"nav-menu-meta-object-id\" value=\"{selected}\" />\n\t\t\t<input type=\"hidden\" name=\"action\" value=\"add-menu-item\" />\n\t\t\t<input type=\"hidden\" id=\"menu-settings-column-nonce\" name=\"menu-settings-column-nonce\" value=\"{add_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t<h2>Add menu items</h2>\n\t\t\t{sections}\t\t</form>\n\n\t</div><!-- /#menu-settings-column -->\n"));
     let closed_nonce = nonce(ctx, "closedpostboxes")?;
     let order_nonce = nonce(ctx, "meta-box-order")?;
     let update_nonce = nonce(ctx, "update-nav_menu")?;
-    let title_value = esc_attr(ctx, selected_title)?;
+    let title_value = esc_attr(ctx, if starter { b"Menu 1" } else { selected_title })?;
+    let zero_menu = if starter {
+        r#"<input type="hidden" name="zero-menu-state" value="true" />"#
+    } else {
+        ""
+    };
+    let name_description = if add_new_screen {
+        r#" aria-describedby="menu-name-desc""#
+    } else {
+        ""
+    };
     let save_label = if selected == 0 {
         "Create Menu"
     } else {
         "Save Menu"
     };
-    out.push_str(&format!("\t<div id=\"menu-management-liquid\">\n\t\t<div id=\"menu-management\">\n\t\t\t<form id=\"update-nav-menu\" method=\"post\" enctype=\"multipart/form-data\">\n\t\t\t\t<h2>Menu structure</h2>\n\t\t\t\t<div class=\"menu-edit\">\n\t\t\t\t\t<input type=\"hidden\" name=\"nav-menu-data\">\n\t\t\t\t\t<input type=\"hidden\" id=\"closedpostboxesnonce\" name=\"closedpostboxesnonce\" value=\"{closed_nonce}\" /><input type=\"hidden\" id=\"meta-box-order-nonce\" name=\"meta-box-order-nonce\" value=\"{order_nonce}\" /><input type=\"hidden\" id=\"update-nav-menu-nonce\" name=\"update-nav-menu-nonce\" value=\"{update_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t\t\t\t<input type=\"hidden\" name=\"menu\" id=\"menu\" value=\"{selected}\" />\n\t\t\t\t\t<div id=\"nav-menu-header\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions wp-clearfix\">\n\t\t\t\t\t\t\t<label class=\"menu-name-label\" for=\"menu-name\">Menu Name</label>\n\t\t\t\t\t\t\t<input name=\"menu-name\" id=\"menu-name\" type=\"text\" class=\"menu-name regular-text menu-item-textbox form-required\" required=\"required\" value=\"{title_value}\" />\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_header\" class=\"button button-primary button-large menu-save\" value=\"{save_label}\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- END .nav-menu-header -->\n\t\t\t\t\t<div id=\"post-body\">\n\t\t\t\t\t\t<div id=\"post-body-content\" class=\"wp-clearfix\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"));
+    out.push_str(&format!("\t<div id=\"menu-management-liquid\">\n\t\t<div id=\"menu-management\">\n\t\t\t<form id=\"update-nav-menu\" method=\"post\" enctype=\"multipart/form-data\">\n\t\t\t\t<h2>Menu structure</h2>\n\t\t\t\t<div class=\"menu-edit\">\n\t\t\t\t\t<input type=\"hidden\" name=\"nav-menu-data\">\n\t\t\t\t\t<input type=\"hidden\" id=\"closedpostboxesnonce\" name=\"closedpostboxesnonce\" value=\"{closed_nonce}\" /><input type=\"hidden\" id=\"meta-box-order-nonce\" name=\"meta-box-order-nonce\" value=\"{order_nonce}\" /><input type=\"hidden\" id=\"update-nav-menu-nonce\" name=\"update-nav-menu-nonce\" value=\"{update_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />{zero_menu}\t\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t\t\t\t<input type=\"hidden\" name=\"menu\" id=\"menu\" value=\"{selected}\" />\n\t\t\t\t\t<div id=\"nav-menu-header\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions wp-clearfix\">\n\t\t\t\t\t\t\t<label class=\"menu-name-label\" for=\"menu-name\">Menu Name</label>\n\t\t\t\t\t\t\t<input name=\"menu-name\" id=\"menu-name\" type=\"text\" class=\"menu-name regular-text menu-item-textbox form-required\" required=\"required\" value=\"{title_value}\"{name_description} />\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_header\" class=\"button button-primary button-large menu-save\" value=\"{save_label}\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- END .nav-menu-header -->\n\t\t\t\t\t<div id=\"post-body\">\n\t\t\t\t\t\t<div id=\"post-body-content\" class=\"wp-clearfix\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"));
     let hide = if hide_item_controls {
         "style=\"display: none;\""
     } else {
         ""
     };
-    out.push_str(&format!("<div class=\"drag-instructions post-body-plain\" {hide}>\n\t\t\t\t\t\t\t\t\t<p>Drag the items into the order you prefer. Click the arrow on the right of the item to reveal additional configuration options.</p>\n\t\t\t\t\t\t\t\t</div>\n\n\t\t\t\t\t\t\t\t<div id=\"nav-menu-bulk-actions-top\" class=\"bulk-actions\" {hide}>\n\t\t\t\t\t\t\t\t\t<label class=\"bulk-select-button\" for=\"bulk-select-switcher-top\">\n\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\" id=\"bulk-select-switcher-top\" name=\"bulk-select-switcher-top\" class=\"bulk-select-switcher\">\n\t\t\t\t\t\t\t\t\t\t<span class=\"bulk-select-button-label\">Bulk Select</span>\n\t\t\t\t\t\t\t\t\t</label>\n\t\t\t\t\t\t\t\t</div>\n\n\t\t\t\t\t\t\t\t{edit_markup}\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div id=\"nav-menu-bulk-actions-bottom\" class=\"bulk-actions\" {hide}>\n\t\t\t\t\t\t\t\t\t<label class=\"bulk-select-button\" for=\"bulk-select-switcher-bottom\">\n\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\" id=\"bulk-select-switcher-bottom\" name=\"bulk-select-switcher-top\" class=\"bulk-select-switcher\">\n\t\t\t\t\t\t\t\t\t\t<span class=\"bulk-select-button-label\">Bulk Select</span>\n\t\t\t\t\t\t\t\t\t</label>\n\t\t\t\t\t\t\t\t\t<input type=\"button\" class=\"deletion menu-items-delete disabled\" value=\"Remove Selected Items\">\n\t\t\t\t\t\t\t\t\t<div id=\"pending-menu-items-to-delete\">\n\t\t\t\t\t\t\t\t\t\t<p>List of menu items selected for deletion:</p>\n\t\t\t\t\t\t\t\t\t\t<ul></ul>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t<div class=\"menu-settings\" >\n\t\t\t\t\t\t\t\t<h3>Menu Settings</h3>\n\t\t\t\t\t\t\t\t\n"));
+    if add_new_screen {
+        out.push_str(r#"<p class="post-body-plain" id="menu-name-desc">Give your menu a name, then click Create Menu.</p>"#);
+        if let Some(location) = use_location {
+            let location = esc_attr(ctx, location)?;
+            out.push_str(&format!(
+                r#"<input type="hidden" name="use-location" value="{location}" />"#
+            ));
+        }
+    } else {
+        let instructions = if starter {
+            "Edit your default menu by adding or removing items. Drag the items into the order you prefer. Click Create Menu to save your changes."
+        } else {
+            "Drag the items into the order you prefer. Click the arrow on the right of the item to reveal additional configuration options."
+        };
+        out.push_str(&format!("<div class=\"drag-instructions post-body-plain\" {hide}>\n\t\t\t\t\t\t\t\t\t<p>{instructions}</p>\n\t\t\t\t\t\t\t\t</div>\n\n\t\t\t\t\t\t\t\t<div id=\"nav-menu-bulk-actions-top\" class=\"bulk-actions\" {hide}>\n\t\t\t\t\t\t\t\t\t<label class=\"bulk-select-button\" for=\"bulk-select-switcher-top\">\n\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\" id=\"bulk-select-switcher-top\" name=\"bulk-select-switcher-top\" class=\"bulk-select-switcher\">\n\t\t\t\t\t\t\t\t\t\t<span class=\"bulk-select-button-label\">Bulk Select</span>\n\t\t\t\t\t\t\t\t\t</label>\n\t\t\t\t\t\t\t\t</div>\n\n\t\t\t\t\t\t\t\t{edit_markup}\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<div id=\"nav-menu-bulk-actions-bottom\" class=\"bulk-actions\" {hide}>\n\t\t\t\t\t\t\t\t\t<label class=\"bulk-select-button\" for=\"bulk-select-switcher-bottom\">\n\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\" id=\"bulk-select-switcher-bottom\" name=\"bulk-select-switcher-top\" class=\"bulk-select-switcher\">\n\t\t\t\t\t\t\t\t\t\t<span class=\"bulk-select-button-label\">Bulk Select</span>\n\t\t\t\t\t\t\t\t\t</label>\n\t\t\t\t\t\t\t\t\t<input type=\"button\" class=\"deletion menu-items-delete disabled\" value=\"Remove Selected Items\">\n\t\t\t\t\t\t\t\t\t<div id=\"pending-menu-items-to-delete\">\n\t\t\t\t\t\t\t\t\t\t<p>List of menu items selected for deletion:</p>\n\t\t\t\t\t\t\t\t\t\t<ul></ul>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t"));
+    }
+    let hide_settings = if starter {
+        r#"style="display: none;""#
+    } else {
+        ""
+    };
+    out.push_str(&format!("<div class=\"menu-settings\" {hide_settings}>\n\t\t\t\t\t\t\t\t<h3>Menu Settings</h3>\n\t\t\t\t\t\t\t\t\n"));
     // Auto add pages.
     let options = wprs_options::get(ctx, "nav_menu_options", None).map_err(|e| e.to_string())?;
     let auto_add = match &options {
@@ -2317,44 +2472,52 @@ fn page_body(
         _ => false,
     };
     let checked = if auto_add { " checked='checked'" } else { "" };
-    out.push_str(&format!("\t\t\t\t\t\t\t\t<fieldset class=\"menu-settings-group auto-add-pages\">\n\t\t\t\t\t\t\t\t\t<legend class=\"menu-settings-group-name howto\">Auto add pages</legend>\n\t\t\t\t\t\t\t\t\t<div class=\"menu-settings-input checkbox-input\">\n\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\"{checked} name=\"auto-add-pages\" id=\"auto-add-pages\" value=\"1\" /> <label for=\"auto-add-pages\">Automatically add new top-level pages to this menu</label>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</fieldset>\n\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t<fieldset class=\"menu-settings-group menu-theme-locations\">\n\t\t\t\t\t\t\t\t\t\t<legend class=\"menu-settings-group-name howto\">Menu location</legend>\n\t\t\t\t\t\t\t\t\t\t"));
-    for (location, description) in locations {
-        let current = menu_locations
-            .iter()
-            .find(|(l, _)| l == location)
-            .map(|(_, m)| *m);
-        let checked = if current == Some(selected) && selected != 0 {
-            " checked='checked'"
-        } else {
-            ""
-        };
-        let set_id = match current {
-            Some(m) if m != 0 && m != selected => format!("theme-location-set-{location}"),
-            _ => String::new(),
-        };
-        let loc = esc_attr(ctx, location.as_bytes())?;
-        let described = if set_id.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\taria-describedby=\"{}\"\n\t\t\t\t\t\t\t\t\t\t\t\t\t",
-                esc_attr(ctx, set_id.as_bytes())?
-            )
-        };
-        let desc = esc_html(ctx, description.as_bytes())?;
-        out.push_str(&format!("\t\t\t\t\t\t\t\t\t\t\t<div class=\"menu-settings-input checkbox-input\">\n\t\t\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\"{checked}\n\t\t\t\t\t\t\t\t\t\t\t\t\tname=\"menu-locations[{loc}]\"\n\t\t\t\t\t\t\t\t\t\t\t\t\tid=\"locations-{loc}\"\n\t\t\t\t\t\t\t\t\t\t\t\t\tvalue=\"{selected}\"\n\t\t\t\t\t\t\t\t\t\t\t\t\t{described}\t\t\t\t\t\t\t\t\t\t\t\t/>\n\t\t\t\t\t\t\t\t\t\t\t\t<label for=\"locations-{loc}\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t{desc}\t\t\t\t\t\t\t\t\t\t\t\t</label>\n\t\t\t\t\t\t\t\t\t\t\t\t"));
-        if !set_id.is_empty() {
-            let other = current.unwrap_or(0);
-            let name = match menus.iter().find(|m| int(&field(m, "term_id")) == other) {
-                Some(m) => esc_html(ctx, &field(m, "name"))?,
-                None => "an unknown menu".into(),
+    out.push_str(&format!("\t\t\t\t\t\t\t\t<fieldset class=\"menu-settings-group auto-add-pages\">\n\t\t\t\t\t\t\t\t\t<legend class=\"menu-settings-group-name howto\">Auto add pages</legend>\n\t\t\t\t\t\t\t\t\t<div class=\"menu-settings-input checkbox-input\">\n\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\"{checked} name=\"auto-add-pages\" id=\"auto-add-pages\" value=\"1\" /> <label for=\"auto-add-pages\">Automatically add new top-level pages to this menu</label>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t</fieldset>\n\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t"));
+    if supports_menus {
+        out.push_str(" <fieldset class=\"menu-settings-group menu-theme-locations\">\n\t\t\t\t\t\t\t\t\t\t<legend class=\"menu-settings-group-name howto\">Menu location</legend>\n\t\t\t\t\t\t\t\t\t\t");
+        for (location, description) in locations {
+            let current = menu_locations
+                .iter()
+                .find(|(l, _)| l == location)
+                .map(|(_, m)| *m);
+            let checked = if current == Some(selected) && selected != 0 {
+                " checked='checked'"
+            } else {
+                ""
             };
-            out.push_str(&format!("\t\t\t\t\t\t\t\t\t\t\t\t\t<span class=\"theme-location-set\" id=\"{set_id}\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t(Currently set to: {name})\t\t\t\t\t\t\t\t\t\t\t\t\t</span>\n\t\t\t\t\t\t\t\t\t\t\t\t"));
+            let set_id = match current {
+                Some(m) if m != 0 && m != selected => format!("theme-location-set-{location}"),
+                _ => String::new(),
+            };
+            let loc = esc_attr(ctx, location.as_bytes())?;
+            let described = if set_id.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\taria-describedby=\"{}\"\n\t\t\t\t\t\t\t\t\t\t\t\t\t",
+                    esc_attr(ctx, set_id.as_bytes())?
+                )
+            };
+            let desc = esc_html(ctx, description.as_bytes())?;
+            out.push_str(&format!("\t\t\t\t\t\t\t\t\t\t\t<div class=\"menu-settings-input checkbox-input\">\n\t\t\t\t\t\t\t\t\t\t\t\t<input type=\"checkbox\"{checked}\n\t\t\t\t\t\t\t\t\t\t\t\t\tname=\"menu-locations[{loc}]\"\n\t\t\t\t\t\t\t\t\t\t\t\t\tid=\"locations-{loc}\"\n\t\t\t\t\t\t\t\t\t\t\t\t\tvalue=\"{selected}\"\n\t\t\t\t\t\t\t\t\t\t\t\t\t{described}\t\t\t\t\t\t\t\t\t\t\t\t/>\n\t\t\t\t\t\t\t\t\t\t\t\t<label for=\"locations-{loc}\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t{desc}\t\t\t\t\t\t\t\t\t\t\t\t</label>\n\t\t\t\t\t\t\t\t\t\t\t\t"));
+            if !set_id.is_empty() {
+                let other = current.unwrap_or(0);
+                let name = match menus.iter().find(|m| int(&field(m, "term_id")) == other) {
+                    Some(m) => esc_html(ctx, &field(m, "name"))?,
+                    None => "an unknown menu".into(),
+                };
+                out.push_str(&format!("\t\t\t\t\t\t\t\t\t\t\t\t\t<span class=\"theme-location-set\" id=\"{set_id}\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t(Currently set to: {name})\t\t\t\t\t\t\t\t\t\t\t\t\t</span>\n\t\t\t\t\t\t\t\t\t\t\t\t"));
+            }
+            out.push_str("\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t");
         }
-        out.push_str("\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t");
+        out.push_str("</fieldset>");
     }
     let delete_action = if menus.is_empty() {
         String::new()
+    } else if add_new_screen {
+        format!(
+            r#"<span class="cancel-action"><a class="submitcancel cancellation menu-cancel" href="{edit_href}">Cancel</a></span><!-- END .cancel-action -->"#
+        )
     } else {
         let delete_nonce = nonce(ctx, &format!("delete-nav_menu-{selected}"))?;
         let delete =
