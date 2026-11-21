@@ -576,7 +576,15 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('trashpost90101', 'trash-post_90101'),
                ('untrashpost90102', 'untrash-post_90102'),
                ('deletepage90103', 'delete-page_90103'),
-               ('deletepage90104', 'delete-page_90104')]
+               ('deletepage90104', 'delete-page_90104'),
+               ('setthumb1', 'set_post_thumbnail-1'),
+               ('setattthumb', 'set-attachment-thumbnail'),
+               ('updatepost90201', 'update-post_90201'),
+               ('mediasend', 'media-send-to-editor'),
+               ('deletebookmark90210', 'delete-bookmark_90210'),
+               ('deletebookmark999999', 'delete-bookmark_999999'),
+               ('resetpw2', 'reset-password-for-2'),
+               ('resetpw999999', 'reset-password-for-999999')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -1343,6 +1351,182 @@ PROGRAMS = [
          "'2026-01-01 00:00:00', '', 0, 'http://example.org/?page_id=90104', 0, 'page', '', 0)")),
     ('ajax-delete-page-bad-nonce', 'administrator', 'POST', AJAX,
      [('action', 'delete-page'), ('id', '90103'), ('_ajax_nonce', '0123456789')]),
+    # --- Thumbnail, editor, attachment-compat, delete-link, send-password-reset ---
+    ('ajax-get-post-thumbnail-html-none', 'administrator', 'POST', AJAX,
+     [('action', 'get-post-thumbnail-html'), ('post_id', '1'), ('thumbnail_id', '-1'),
+      ('_ajax_nonce', '{nonce:updatepost1}')]),
+    ('ajax-get-post-thumbnail-html-img', 'administrator', 'POST', AJAX,
+     [('action', 'get-post-thumbnail-html'), ('post_id', '1'), ('thumbnail_id', '90201'),
+      ('_ajax_nonce', '{nonce:updatepost1}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90201, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Thumb', '', 'inherit', "
+         "'open', 'closed', '', 'thumb-90201', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/thumb.png', 0, "
+         "'attachment', 'image/png', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90201, '_wp_attached_file', '2026/01/thumb.png'), "
+         "(90201, '_wp_attachment_metadata', 'a:3:{s:5:\"width\";i:200;s:6:\"height\";i:100;s:4:\"file\";s:17:\"2026/01/thumb.png\";}')")),
+    ('ajax-get-post-thumbnail-html-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'get-post-thumbnail-html'), ('post_id', '1'), ('thumbnail_id', '-1'),
+      ('_ajax_nonce', '0123456789')]),
+    ('ajax-set-post-thumbnail-json', 'administrator', 'POST', AJAX,
+     [('action', 'set-post-thumbnail'), ('post_id', '1'), ('thumbnail_id', '90201'), ('json', '1'),
+      ('_ajax_nonce', '{nonce:updatepost1}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90201, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Thumb', '', 'inherit', "
+         "'open', 'closed', '', 'thumb-90201', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/thumb.png', 0, "
+         "'attachment', 'image/png', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90201, '_wp_attached_file', '2026/01/thumb.png'), "
+         "(90201, '_wp_attachment_metadata', 'a:3:{s:5:\"width\";i:200;s:6:\"height\";i:100;s:4:\"file\";s:17:\"2026/01/thumb.png\";}')")),
+    ('ajax-set-post-thumbnail-remove', 'administrator', 'POST', AJAX,
+     [('action', 'set-post-thumbnail'), ('post_id', '1'), ('thumbnail_id', '-1'), ('json', '1'),
+      ('_ajax_nonce', '{nonce:updatepost1}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES (1, '_thumbnail_id', '90201')")),
+    ('ajax-set-post-thumbnail-legacy', 'administrator', 'POST', AJAX,
+     [('action', 'set-post-thumbnail'), ('post_id', '1'), ('thumbnail_id', '90201'),
+      ('_ajax_nonce', '{nonce:setthumb1}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90201, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Thumb', '', 'inherit', "
+         "'open', 'closed', '', 'thumb-90201', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/thumb.png', 0, "
+         "'attachment', 'image/png', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90201, '_wp_attached_file', '2026/01/thumb.png'), "
+         "(90201, '_wp_attachment_metadata', 'a:3:{s:5:\"width\";i:200;s:6:\"height\";i:100;s:4:\"file\";s:17:\"2026/01/thumb.png\";}')")),
+    ('ajax-set-post-thumbnail-missing', 'administrator', 'POST', AJAX,
+     [('action', 'set-post-thumbnail'), ('post_id', '1'), ('thumbnail_id', '999999'), ('json', '1'),
+      ('_ajax_nonce', '{nonce:updatepost1}')]),
+    ('ajax-set-attachment-thumbnail-ok', 'administrator', 'POST', AJAX,
+     [('action', 'set-attachment-thumbnail'), ('urls[]', '2026/01/vid.mp4'),
+      ('thumbnail_id', '90201'), ('_ajax_nonce', '{nonce:setattthumb}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90201, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Thumb', '', 'inherit', "
+         "'open', 'closed', '', 'thumb-90201', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/thumb.png', 0, "
+         "'attachment', 'image/png', 0), "
+         "(90202, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Video', '', 'inherit', "
+         "'open', 'closed', '', 'vid-90202', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/vid.mp4', 0, "
+         "'attachment', 'video/mp4', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90201, '_wp_attached_file', '2026/01/thumb.png'), "
+         "(90201, '_wp_attachment_metadata', 'a:3:{s:5:\"width\";i:200;s:6:\"height\";i:100;s:4:\"file\";s:17:\"2026/01/thumb.png\";}'), "
+         "(90202, '_wp_attached_file', '2026/01/vid.mp4')")),
+    ('ajax-set-attachment-thumbnail-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'set-attachment-thumbnail'), ('urls[]', '2026/01/vid.mp4'),
+      ('thumbnail_id', '90201'), ('_ajax_nonce', '0123456789')]),
+    ('ajax-save-attachment-compat-ok', 'administrator', 'POST', AJAX,
+     [('action', 'save-attachment-compat'), ('id', '90201'),
+      ('attachments[90201][foo]', 'bar'), ('nonce', '{nonce:updatepost90201}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90201, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Thumb', '', 'inherit', "
+         "'open', 'closed', '', 'thumb-90201', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/thumb.png', 0, "
+         "'attachment', 'image/png', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90201, '_wp_attached_file', '2026/01/thumb.png'), "
+         "(90201, '_wp_attachment_metadata', 'a:3:{s:5:\"width\";i:200;s:6:\"height\";i:100;s:4:\"file\";s:17:\"2026/01/thumb.png\";}')")),
+    ('ajax-save-attachment-compat-missing', 'administrator', 'POST', AJAX,
+     [('action', 'save-attachment-compat'), ('id', '0')]),
+    ('ajax-send-attachment-to-editor-img', 'administrator', 'POST', AJAX,
+     [('action', 'send-attachment-to-editor'), ('nonce', '{nonce:mediasend}'), ('post_id', '1'),
+      ('attachment[id]', '90201'), ('attachment[url]', 'http://example.org/img.png'),
+      ('attachment[align]', 'center'), ('attachment[image-size]', 'full'),
+      ('attachment[image_alt]', 'Alt text'), ('attachment[post_excerpt]', 'My caption')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90201, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Thumb', '', 'inherit', "
+         "'open', 'closed', '', 'thumb-90201', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/thumb.png', 0, "
+         "'attachment', 'image/png', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90201, '_wp_attached_file', '2026/01/thumb.png'), "
+         "(90201, '_wp_attachment_metadata', 'a:3:{s:5:\"width\";i:200;s:6:\"height\";i:100;s:4:\"file\";s:17:\"2026/01/thumb.png\";}')")),
+    ('ajax-send-attachment-to-editor-file', 'administrator', 'POST', AJAX,
+     [('action', 'send-attachment-to-editor'), ('nonce', '{nonce:mediasend}'), ('post_id', '1'),
+      ('attachment[id]', '90203'), ('attachment[url]', 'http://example.org/doc.pdf'),
+      ('attachment[post_title]', 'My PDF')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90203, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'My PDF', '', 'inherit', "
+         "'open', 'closed', '', 'doc-90203', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/doc.pdf', 0, "
+         "'attachment', 'application/pdf', 0)")),
+    ('ajax-send-attachment-to-editor-audio', 'administrator', 'POST', AJAX,
+     [('action', 'send-attachment-to-editor'), ('nonce', '{nonce:mediasend}'), ('post_id', '0'),
+      ('attachment[id]', '90204'), ('html', '[audio src="http://example.org/a.mp3"][/audio]')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90204, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Song', '', 'inherit', "
+         "'open', 'closed', '', 'song-90204', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/a.mp3', 0, "
+         "'attachment', 'audio/mpeg', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90204, '_wp_attached_file', '2026/01/a.mp3')")),
+    ('ajax-send-link-to-editor-ok', 'administrator', 'POST', AJAX,
+     [('action', 'send-link-to-editor'), ('nonce', '{nonce:mediasend}'), ('post_id', '1'),
+      ('src', 'https://example.com/files/report.pdf'), ('link_text', 'Annual Report')]),
+    ('ajax-send-link-to-editor-basename', 'administrator', 'POST', AJAX,
+     [('action', 'send-link-to-editor'), ('nonce', '{nonce:mediasend}'),
+      ('src', 'example.com/files/song.mp3'), ('link_text', '')]),
+    ('ajax-send-link-to-editor-empty', 'administrator', 'POST', AJAX,
+     [('action', 'send-link-to-editor'), ('nonce', '{nonce:mediasend}'), ('src', '')]),
+    ('ajax-delete-link-ok', 'administrator', 'POST', AJAX,
+     [('action', 'delete-link'), ('id', '90210'), ('_ajax_nonce', '{nonce:deletebookmark90210}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_links (link_id, link_url, link_name, link_image, link_target, link_description, "
+         "link_visible, link_owner, link_rating, link_updated, link_rel, link_notes, link_rss) VALUES "
+         "(90210, 'https://example.com', 'Example Link', '', '', '', 'Y', 1, 0, '0000-00-00 00:00:00', '', '', '')")),
+    ('ajax-delete-link-missing', 'administrator', 'POST', AJAX,
+     [('action', 'delete-link'), ('id', '999999'), ('_ajax_nonce', '{nonce:deletebookmark999999}')]),
+    ('ajax-delete-link-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'delete-link'), ('id', '90210'), ('_ajax_nonce', '0123456789')]),
+    ('ajax-send-password-reset-ok', 'administrator', 'POST', AJAX,
+     [('action', 'send-password-reset'), ('user_id', '2'), ('nonce', '{nonce:resetpw2}')]),
+    ('ajax-send-password-reset-missing', 'administrator', 'POST', AJAX,
+     [('action', 'send-password-reset'), ('user_id', '999999'), ('nonce', '{nonce:resetpw999999}')]),
 ]
 
 

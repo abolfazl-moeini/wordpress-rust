@@ -11,10 +11,11 @@ use chrono::DateTime;
 use wprs_auth::cookie::SessionStore as _;
 use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
+use wprs_model::{Field, RowContext as _};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
-const POST_ACTIONS: [&str; 9] = [
+const POST_ACTIONS: [&str; 11] = [
     "date_format",
     "time_format",
     "wp-remove-post-lock",
@@ -24,6 +25,8 @@ const POST_ACTIONS: [&str; 9] = [
     "save-user-color-scheme",
     "save-wporg-username",
     "get-tagcloud",
+    "delete-link",
+    "send-password-reset",
 ];
 
 const GET_ACTIONS: [&str; 4] = [
@@ -102,6 +105,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "save-user-color-scheme" => save_user_color_scheme(ctx, &request)?,
         "save-wporg-username" => save_wporg_username(ctx, &request)?,
         "get-tagcloud" => get_tagcloud(ctx, &request)?,
+        "delete-link" => delete_link_ajax(ctx, &request)?,
+        "send-password-reset" => send_password_reset_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -806,4 +811,131 @@ fn strnatcasecmp(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
         }
     }
     a.len().cmp(&b.len())
+}
+
+/// wp_ajax_delete_link().
+fn delete_link_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let id = posted_text(request, "id")?.map_or(0, |b| Value::String(b).to_int());
+    if !ajax_nonce_ok(ctx, request, &format!("delete-bookmark_{id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "manage_links", &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let p = ctx.table_prefix();
+    let exists = !ctx
+        .query_column(&format!(
+            "SELECT link_id FROM {p}links WHERE link_id = {id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .is_empty();
+    if !exists {
+        return ajax_die(ctx, 200, "1");
+    }
+    for hook in [
+        "delete_link",
+        "deleted_link",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let tt_ids = ctx
+        .query_column(&format!(
+            "SELECT tt.term_taxonomy_id FROM {p}term_relationships tr \
+             INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id \
+             WHERE tr.object_id = {id} AND tt.taxonomy = 'link_category'"
+        ))
+        .map_err(|e| e.to_string())?;
+    for raw_tt in tt_ids {
+        let tt_id = Value::String(raw_tt).to_int();
+        ctx.delete_rows(
+            "term_relationships",
+            &[
+                ("object_id", Field::Int(id)),
+                ("term_taxonomy_id", Field::Int(tt_id)),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        let count = ctx
+            .query_column(&format!(
+                "SELECT COUNT(*) FROM {p}term_relationships WHERE term_taxonomy_id = {tt_id}"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .map_or(0, |b| Value::String(b).to_int());
+        ctx.update_rows(
+            "term_taxonomy",
+            &[("count", Field::Int(count))],
+            &[("term_taxonomy_id", Field::Int(tt_id))],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    ctx.delete_rows("links", &[("link_id", Field::Int(id))])
+        .map_err(|e| e.to_string())?;
+    let _ = ctx.cache.delete(&Value::Int(id), b"bookmark");
+    ajax_die(ctx, 200, "1")
+}
+
+/// wp_ajax_send_password_reset().
+fn send_password_reset_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let user_id = posted_text(request, "user_id")?.map_or(0, |b| Value::String(b).to_int());
+    if !ajax_nonce_ok(
+        ctx,
+        request,
+        &format!("reset-password-for-{user_id}"),
+        "nonce",
+    )? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_user", &[Value::Int(user_id)])? {
+        return send_json(
+            ctx,
+            false,
+            serde_json::Value::String("Cannot send password reset, permission denied.".into()),
+        );
+    }
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT user_login, display_name FROM {p}users WHERE ID = {user_id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    let (user_login, display_name) = match rows.first() {
+        Some(row) => {
+            let login = row
+                .iter()
+                .find(|(c, _)| c == "user_login")
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default();
+            let display = row
+                .iter()
+                .find(|(c, _)| c == "display_name")
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default();
+            (login, display)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    match login::retrieve_password_error(ctx, &user_login)? {
+        None => send_json(
+            ctx,
+            true,
+            serde_json::Value::String(format!(
+                "A password reset link was emailed to {}.",
+                lossy(&display_name)
+            )),
+        ),
+        Some(err) => send_json(ctx, false, serde_json::Value::String(err)),
+    }
+}
+
+fn send_json(ctx: &mut Ctx, success: bool, data: serde_json::Value) -> Result<Response> {
+    require_unhooked(ctx, "wp_send_json")?;
+    let mut obj = serde_json::Map::new();
+    obj.insert("success".into(), serde_json::Value::Bool(success));
+    obj.insert("data".into(), data);
+    let body = wp_json_encode(&serde_json::Value::Object(obj)).into_bytes();
+    ajax_response(ctx, 200, "application/json", body)
 }

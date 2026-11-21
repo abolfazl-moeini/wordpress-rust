@@ -326,7 +326,8 @@ PROGRAMS = [
 # Captured mail per write program (users.php's resetpassword sends one
 # retrieve_password() email per user but the current one); others send none.
 MAIL = {'resetpassword-one': 1, 'resetpassword-many': 2, 'edit-user-email': 1, 'profile-email-change': 1,
-        'profile-email-confirm': 1, 'edit-user-password': 1, 'profile-password-self': 1, 'new-user-notify-both': 2, 'new-user-admin-only': 1}
+        'profile-email-confirm': 1, 'edit-user-password': 1, 'profile-password-self': 1, 'new-user-notify-both': 2, 'new-user-admin-only': 1,
+        'ajax-send-password-reset-ok': 1}
 # Programs that store a fresh salted hash of NEW_PASSWORD for this login.
 PASSWORD_LOGINS = {'edit-user-password': 'wprs_subscriber', 'profile-password-self': 'wprs_author', 'new-user-notify-both': 'wprs_newbie',
                    'new-user-admin-only': 'wprs_newbie2'}

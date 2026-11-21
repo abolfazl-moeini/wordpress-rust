@@ -21,7 +21,7 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const ACTIONS: [&str; 10] = [
+const ACTIONS: [&str; 16] = [
     "delete-meta",
     "add-meta",
     "wp-link-ajax",
@@ -32,6 +32,12 @@ const ACTIONS: [&str; 10] = [
     "trash-post",
     "untrash-post",
     "delete-page",
+    "get-post-thumbnail-html",
+    "set-post-thumbnail",
+    "set-attachment-thumbnail",
+    "save-attachment-compat",
+    "send-attachment-to-editor",
+    "send-link-to-editor",
 ];
 
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
@@ -75,6 +81,12 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "trash-post" => trash_or_untrash_post(ctx, &request, "trash-post")?,
         "untrash-post" => trash_or_untrash_post(ctx, &request, "untrash-post")?,
         "delete-page" => delete_page_ajax(ctx, &request)?,
+        "get-post-thumbnail-html" => get_post_thumbnail_html(ctx, &request)?,
+        "set-post-thumbnail" => set_post_thumbnail_ajax(ctx, &request)?,
+        "set-attachment-thumbnail" => set_attachment_thumbnail(ctx, &request)?,
+        "save-attachment-compat" => save_attachment_compat(ctx, &request)?,
+        "send-attachment-to-editor" => send_attachment_to_editor(ctx, &request)?,
+        "send-link-to-editor" => send_link_to_editor(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -1210,4 +1222,609 @@ fn delete_page_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     }
     let done = wprs_rest::wp_delete_post_for_ajax(ctx, id).map_err(|e| e.to_string())?;
     ajax_die(ctx, 200, if done { "1" } else { "0" })
+}
+
+fn send_json_empty(ctx: &mut Ctx, success: bool) -> Result<Response> {
+    require_unhooked(ctx, "wp_send_json")?;
+    let body = if success {
+        b"{\"success\":true}".to_vec()
+    } else {
+        b"{\"success\":false}".to_vec()
+    };
+    ajax_response(ctx, 200, "application/json", body)
+}
+
+fn send_json_data(ctx: &mut Ctx, success: bool, data: Json) -> Result<Response> {
+    require_unhooked(ctx, "wp_send_json")?;
+    let mut obj = Map::new();
+    obj.insert("success".into(), Json::Bool(success));
+    obj.insert("data".into(), data);
+    let body = wp_json_encode(&Json::Object(obj)).into_bytes();
+    ajax_response(ctx, 200, "application/json", body)
+}
+
+fn now_mysql_pair(ctx: &mut Ctx) -> Result<(Vec<u8>, Vec<u8>)> {
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let utc = DateTime::from_timestamp(now, 0)
+        .ok_or("timestamp out of range")?
+        .naive_utc();
+    let tz = lossy(&option_bytes(ctx, "timezone_string")?);
+    let local = if !tz.is_empty()
+        && let Ok(zone) = tz.parse::<chrono_tz::Tz>()
+    {
+        DateTime::<chrono::Utc>::from_naive_utc_and_offset(utc, chrono::Utc)
+            .with_timezone(&zone)
+            .naive_local()
+    } else {
+        let offset = match option(ctx, "gmt_offset")? {
+            Value::Int(n) => n as f64,
+            Value::Float(n) => n,
+            Value::String(s) => String::from_utf8_lossy(&s).parse().unwrap_or(0.0),
+            _ => 0.0,
+        };
+        utc + chrono::Duration::seconds((offset * 3600.0).round() as i64)
+    };
+    let now_local = local.format("%Y-%m-%d %H:%M:%S").to_string().into_bytes();
+    let now_gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    Ok((now_local, now_gmt))
+}
+
+/// `_wp_post_thumbnail_html( $thumbnail_id, $post_id )`.
+fn wp_post_thumbnail_html(
+    ctx: &mut Ctx,
+    thumbnail_id: Option<i64>,
+    post_id: i64,
+) -> Result<String> {
+    require_unhooked(ctx, "image_upload_iframe_src")?;
+    require_unhooked(ctx, "admin_post_thumbnail_size")?;
+    require_unhooked(ctx, "admin_post_thumbnail_html")?;
+    let src = login::admin_url(ctx, "media-upload.php", "admin")?;
+    let src = login::add_query_arg(
+        ctx,
+        &[
+            ("post_id", Value::Int(post_id)),
+            ("type", Value::String(b"image".to_vec())),
+            ("TB_iframe", Value::Bool(true)),
+        ],
+        &src,
+    )?;
+    let src = esc_url(ctx, &src)?;
+    let link = |described: &str, label: &str| {
+        format!(
+            "<p class=\"hide-if-no-js\"><a href=\"{src}\" id=\"set-post-thumbnail\"{described} class=\"thickbox\" role=\"button\" aria-haspopup=\"dialog\" aria-controls=\"wp-media-modal\">{label}</a></p>"
+        )
+    };
+    let mut content = link("", "Set featured image");
+    if let Some(tid) = thumbnail_id
+        && tid != 0
+        && post_row(ctx, tid)?.is_some()
+    {
+        let html =
+            wprs_theme::attachment::wp_get_attachment_image_dims(ctx, tid, (266, 266), None, &[])
+                .map_err(|e| e.to_string())?;
+        if !html.is_empty() {
+            content = link(
+                " aria-describedby=\"set-post-thumbnail-desc\"",
+                &lossy(&html),
+            );
+            content.push_str("<p class=\"hide-if-no-js howto\" id=\"set-post-thumbnail-desc\">Click the image to edit or update</p>");
+            content.push_str("<p class=\"hide-if-no-js\"><a href=\"#\" id=\"remove-post-thumbnail\" role=\"button\">Remove featured image</a></p>");
+        }
+    }
+    let value = match thumbnail_id {
+        Some(tid) if tid != 0 => esc_attr(ctx, tid.to_string().as_bytes())?,
+        _ => "-1".to_string(),
+    };
+    content.push_str(&format!(
+        "<input type=\"hidden\" id=\"_thumbnail_id\" name=\"_thumbnail_id\" value=\"{value}\" />"
+    ));
+    Ok(content)
+}
+
+/// `set_post_thumbnail( $post_id, $thumbnail_id )`.
+fn set_post_thumbnail(ctx: &mut Ctx, post_id: i64, thumbnail_id: i64) -> Result<bool> {
+    let tid = thumbnail_id.abs();
+    if post_row(ctx, post_id)?.is_none() || tid == 0 || post_row(ctx, tid)?.is_none() {
+        return Ok(false);
+    }
+    let html = wprs_theme::attachment::wp_get_attachment_image(ctx, tid, b"thumbnail", &[], false)
+        .map_err(|e| e.to_string())?;
+    let changed = if !html.is_empty() {
+        meta::update(
+            ctx,
+            MetaType::Post,
+            post_id as u64,
+            b"_thumbnail_id",
+            Value::Int(tid),
+        )
+        .map_err(|e| e.to_string())?
+    } else {
+        meta::delete(ctx, MetaType::Post, post_id as u64, b"_thumbnail_id")
+            .map_err(|e| e.to_string())?
+    };
+    clean_meta_cache(ctx, MetaGroup::Post, post_id);
+    Ok(changed)
+}
+
+/// `delete_post_thumbnail( $post_id )`.
+fn delete_post_thumbnail(ctx: &mut Ctx, post_id: i64) -> Result<bool> {
+    if post_row(ctx, post_id)?.is_none() {
+        return Ok(false);
+    }
+    let deleted = meta::delete(ctx, MetaType::Post, post_id as u64, b"_thumbnail_id")
+        .map_err(|e| e.to_string())?;
+    clean_meta_cache(ctx, MetaGroup::Post, post_id);
+    Ok(deleted)
+}
+
+/// wp_ajax_get_post_thumbnail_html().
+fn get_post_thumbnail_html(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let post_id = posted_text(request, "post_id")?.map_or(0, |b| int(&b));
+    if !ajax_nonce_ok(ctx, request, &format!("update-post_{post_id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let raw_tid = posted_text(request, "thumbnail_id")?.map_or(0, |b| int(&b));
+    let tid = if raw_tid == -1 || raw_tid == 0 {
+        None
+    } else {
+        Some(raw_tid)
+    };
+    let html = wp_post_thumbnail_html(ctx, tid, post_id)?;
+    send_json_data(ctx, true, Json::String(html))
+}
+
+/// wp_ajax_set_post_thumbnail().
+fn set_post_thumbnail_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let json = request.request_value("json").is_some_and(|v| v.to_bool());
+    let post_id = posted_text(request, "post_id")?.map_or(0, |b| int(&b));
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let thumbnail_id = posted_text(request, "thumbnail_id")?.map_or(0, |b| int(&b));
+    let nonce_action = if json {
+        format!("update-post_{post_id}")
+    } else {
+        format!("set_post_thumbnail-{post_id}")
+    };
+    if !ajax_nonce_ok(ctx, request, &nonce_action, "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if thumbnail_id == -1 {
+        if delete_post_thumbnail(ctx, post_id)? {
+            let html = wp_post_thumbnail_html(ctx, None, post_id)?;
+            return if json {
+                send_json_data(ctx, true, Json::String(html))
+            } else {
+                ajax_die(ctx, 200, &html)
+            };
+        }
+        return ajax_die(ctx, 200, "0");
+    }
+    if set_post_thumbnail(ctx, post_id, thumbnail_id)? {
+        let html = wp_post_thumbnail_html(ctx, Some(thumbnail_id), post_id)?;
+        return if json {
+            send_json_data(ctx, true, Json::String(html))
+        } else {
+            ajax_die(ctx, 200, &html)
+        };
+    }
+    ajax_die(ctx, 200, "0")
+}
+
+/// `attachment_url_to_postid( $url )`.
+fn attachment_url_to_postid(ctx: &mut Ctx, url: &[u8]) -> Result<i64> {
+    require_unhooked(ctx, "pre_attachment_url_to_postid")?;
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let site_trimmed = siteurl.strip_suffix(b"/").unwrap_or(&siteurl);
+    let mut baseurl = site_trimmed.to_vec();
+    baseurl.extend_from_slice(b"/wp-content/uploads");
+    let site_scheme = baseurl
+        .windows(3)
+        .position(|w| w == b"://")
+        .map(|i| &baseurl[..i]);
+    let mut path = url.to_vec();
+    if let (Some(ss), Some(pos)) = (site_scheme, path.windows(3).position(|w| w == b"://")) {
+        let img_scheme = &path[..pos];
+        if img_scheme != ss {
+            let mut replaced = ss.to_vec();
+            replaced.extend_from_slice(&path[pos..]);
+            path = replaced;
+        }
+    }
+    let mut prefix = baseurl.clone();
+    prefix.push(b'/');
+    if let Some(rest) = path.strip_prefix(prefix.as_slice()) {
+        path = rest.to_vec();
+    }
+    let p = ctx.table_prefix();
+    let esc = String::from_utf8(wprs_db::esc_sql(&path))
+        .map_err(|_| "non-UTF-8 attachment URL".to_string())?;
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT post_id, meta_value FROM {p}postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = '{esc}'"
+        ))
+        .map_err(|e| e.to_string())?;
+    let Some(first) = rows.first() else {
+        return Ok(0);
+    };
+    let mut best = int(&field(first, "post_id"));
+    if rows.len() > 1 {
+        for row in &rows {
+            if field(row, "meta_value") == path {
+                best = int(&field(row, "post_id"));
+                break;
+            }
+        }
+    }
+    Ok(best)
+}
+
+/// wp_ajax_set_attachment_thumbnail().
+fn set_attachment_thumbnail(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let urls = match request.post.get(&Key::String(b"urls".to_vec())) {
+        Some(Value::Array(arr)) if !arr.is_empty() => arr.clone(),
+        _ => return send_json_empty(ctx, false),
+    };
+    let thumbnail_id = posted_text(request, "thumbnail_id")?.map_or(0, |b| int(&b));
+    if thumbnail_id == 0 {
+        return send_json_empty(ctx, false);
+    }
+    if !ajax_nonce_ok(ctx, request, "set-attachment-thumbnail", "_ajax_nonce")? {
+        return send_json_empty(ctx, false);
+    }
+    let mut post_ids = Vec::new();
+    for (_, v) in urls.iter() {
+        let raw = match v {
+            Value::String(s) => unslash(s),
+            Value::Int(n) => n.to_string().into_bytes(),
+            _ => continue,
+        };
+        let pid = attachment_url_to_postid(ctx, &raw)?;
+        if pid != 0 {
+            post_ids.push(pid);
+        }
+    }
+    if post_ids.is_empty() {
+        return send_json_empty(ctx, false);
+    }
+    let mut success = 0;
+    for pid in post_ids {
+        if !can(ctx, "edit_post", &[Value::Int(pid)])? {
+            continue;
+        }
+        if set_post_thumbnail(ctx, pid, thumbnail_id)? {
+            success += 1;
+        }
+    }
+    send_json_empty(ctx, success > 0)
+}
+
+/// wp_ajax_save_attachment_compat().
+fn save_attachment_compat(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let Some(raw_id) = request.request_value("id") else {
+        return send_json_empty(ctx, false);
+    };
+    let id = raw_id.to_int().abs();
+    if id == 0 {
+        return send_json_empty(ctx, false);
+    }
+    let has_data = match request.request_value("attachments") {
+        Some(Value::Array(arr)) => arr
+            .get(&Key::Int(id))
+            .or_else(|| arr.get(&Key::String(id.to_string().into_bytes())))
+            .is_some_and(|v| v.to_bool()),
+        _ => false,
+    };
+    if !has_data {
+        return send_json_empty(ctx, false);
+    }
+    if !ajax_nonce_ok(ctx, request, &format!("update-post_{id}"), "nonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_post", &[Value::Int(id)])? {
+        return send_json_empty(ctx, false);
+    }
+    let Some(post) = post_row(ctx, id)? else {
+        return send_json_empty(ctx, false);
+    };
+    if field(&post, "post_type") != b"attachment" {
+        return send_json_empty(ctx, false);
+    }
+    require_unhooked(ctx, "attachment_fields_to_save")?;
+    let (now_local, now_gmt) = now_mysql_pair(ctx)?;
+    ctx.update_rows(
+        "posts",
+        &[
+            ("post_modified", Field::Text(now_local)),
+            ("post_modified_gmt", Field::Text(now_gmt)),
+        ],
+        &[("ID", Field::Int(id))],
+    )
+    .map_err(|e| e.to_string())?;
+    let _ = ctx.cache.delete(&Value::Int(id), b"posts");
+    let Some(updated_post) = post_row(ctx, id)? else {
+        return send_json_empty(ctx, false);
+    };
+    let Some(attachment) = super::media_ajax::prepare_attachment_for_js(ctx, &updated_post)? else {
+        return send_json_empty(ctx, false);
+    };
+    send_json_data(ctx, true, attachment)
+}
+
+/// wp_ajax_send_attachment_to_editor().
+fn send_attachment_to_editor(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "media-send-to-editor", "nonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let att_arr = match request.post.get(&Key::String(b"attachment".to_vec())) {
+        Some(Value::Array(arr)) => arr.clone(),
+        _ => PhpArray::new(),
+    };
+    let att_field = |name: &str| -> Option<Vec<u8>> {
+        match att_arr.get(&Key::String(name.as_bytes().to_vec())) {
+            Some(Value::String(s)) => Some(unslash(s)),
+            Some(Value::Int(n)) => Some(n.to_string().into_bytes()),
+            _ => None,
+        }
+    };
+    let id = att_field("id").map_or(0, |b| int(&b));
+    let Some(post) = post_row(ctx, id)? else {
+        return send_json_empty(ctx, false);
+    };
+    if field(&post, "post_type") != b"attachment" {
+        return send_json_empty(ctx, false);
+    }
+    if can(ctx, "edit_post", &[Value::Int(id)])? {
+        let insert_into_post_id = posted_text(request, "post_id")?.map_or(0, |b| int(&b));
+        if int(&field(&post, "post_parent")) == 0 && insert_into_post_id != 0 {
+            let (now_local, now_gmt) = now_mysql_pair(ctx)?;
+            ctx.update_rows(
+                "posts",
+                &[
+                    ("post_parent", Field::Int(insert_into_post_id)),
+                    ("post_modified", Field::Text(now_local)),
+                    ("post_modified_gmt", Field::Text(now_gmt)),
+                ],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(|e| e.to_string())?;
+            let _ = ctx.cache.delete(&Value::Int(id), b"posts");
+        }
+    }
+    let url = att_field("url").unwrap_or_default();
+    let att_link =
+        wprs_feeds::permalinks::get_attachment_link(ctx, &post).map_err(|e| e.to_string())?;
+    let rel = url.windows(13).any(|w| w == b"attachment_id") || att_link == url;
+    let mime = field(&post, "post_mime_type");
+    let html = if mime.starts_with(b"image") {
+        let align = att_field("align").unwrap_or_else(|| b"none".to_vec());
+        let size = att_field("image-size").unwrap_or_else(|| b"medium".to_vec());
+        let alt = att_field("image_alt").unwrap_or_default();
+        let raw_caption = att_field("post_excerpt").unwrap_or_default();
+        let caption = if lossy(&raw_caption).trim().is_empty() {
+            Vec::new()
+        } else {
+            raw_caption
+        };
+        get_image_send_to_editor(ctx, id, &caption, &align, &url, rel, &size, &alt)?
+    } else if wp_attachment_is(ctx, id, &mime, b"video")?
+        || wp_attachment_is(ctx, id, &mime, b"audio")?
+    {
+        posted_text(request, "html")?
+            .map(|b| lossy(&unslash(&b)))
+            .unwrap_or_default()
+    } else {
+        let mut h = lossy(&att_field("post_title").unwrap_or_default());
+        let rel_attr = if rel {
+            format!(" rel=\"attachment wp-att-{id}\"")
+        } else {
+            String::new()
+        };
+        if !url.is_empty() {
+            h = format!("<a href=\"{}\"{rel_attr}>{h}</a>", esc_url(ctx, &url)?);
+        }
+        h
+    };
+    require_unhooked(ctx, "media_send_to_editor")?;
+    send_json_data(ctx, true, Json::String(html))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn get_image_send_to_editor(
+    ctx: &mut Ctx,
+    id: i64,
+    caption: &[u8],
+    align: &[u8],
+    url: &[u8],
+    rel: bool,
+    size: &[u8],
+    alt: &[u8],
+) -> Result<String> {
+    for hook in [
+        "get_image_tag_class",
+        "get_image_tag",
+        "image_send_to_editor",
+        "image_add_caption_text",
+        "disable_captions",
+        "image_add_caption_shortcode",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let (img_src, width, height) =
+        wprs_theme::attachment::wp_get_attachment_image_src(ctx, id, size)
+            .map_err(|e| e.to_string())?
+            .unwrap_or((Vec::new(), 0, 0));
+    let mut hwstring = String::new();
+    if width > 0 {
+        hwstring.push_str(&format!("width=\"{width}\" "));
+    }
+    if height > 0 {
+        hwstring.push_str(&format!("height=\"{height}\" "));
+    }
+    let class = format!(
+        "align{} size-{} wp-image-{id}",
+        esc_attr(ctx, align)?,
+        esc_attr(ctx, size)?
+    );
+    let mut html = format!(
+        "<img src=\"{}\" alt=\"{}\" {}class=\"{}\" />",
+        esc_url(ctx, &img_src)?,
+        esc_attr(ctx, alt)?,
+        hwstring,
+        class
+    );
+    let rel_attr = if rel {
+        format!(" rel=\"attachment wp-att-{id}\"")
+    } else {
+        String::new()
+    };
+    if !url.is_empty() {
+        html = format!("<a href=\"{}\"{rel_attr}>{html}</a>", esc_url(ctx, url)?);
+    }
+    // Default image_send_to_editor filter: image_add_caption().
+    if !caption.is_empty() && width > 0 {
+        let mut cap = lossy(caption).replace("\r\n", "\n").replace('\r', "\n");
+        let mut out_cap = String::new();
+        let mut first = true;
+        for line in cap.split('\n') {
+            if !first {
+                out_cap.push_str("<br />");
+            }
+            out_cap.push_str(line.trim_matches(|c| c == ' ' || c == '\t'));
+            first = false;
+        }
+        cap = out_cap;
+        for a in [
+            "alignnone ",
+            "alignleft ",
+            "alignright ",
+            "aligncenter ",
+            "alignnone",
+            "alignleft",
+            "alignright",
+            "aligncenter",
+        ] {
+            if let Some(pos) = html.find(a) {
+                html.replace_range(pos..pos + a.len(), "");
+                break;
+            }
+        }
+        let align_val = if align.is_empty() {
+            "none".to_string()
+        } else {
+            lossy(align)
+        };
+        let cap_id = if id > 0 {
+            format!("attachment_{id}")
+        } else {
+            String::new()
+        };
+        html = format!(
+            "[caption id=\"{cap_id}\" align=\"align{align_val}\" width=\"{width}\"]{html} {cap}[/caption]"
+        );
+    }
+    Ok(html)
+}
+
+/// wp_ajax_send_link_to_editor().
+fn send_link_to_editor(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "media-send-to-editor", "nonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let mut src = posted_text(request, "src")?
+        .map(|b| unslash(&b))
+        .unwrap_or_default();
+    if src.is_empty() || src == b"0" {
+        return send_json_empty(ctx, false);
+    }
+    if !src.windows(3).any(|w| w == b"://") {
+        let mut prefixed = b"http://".to_vec();
+        prefixed.extend_from_slice(&src);
+        src = prefixed;
+    }
+    src = match wprs_formatting::url::esc_url_raw(ctx, Value::String(src), Value::Null)
+        .map_err(|e| e.to_string())?
+    {
+        Value::String(s) => s,
+        _ => Vec::new(),
+    };
+    if src.is_empty() {
+        return send_json_empty(ctx, false);
+    }
+    let raw_text = posted_text(request, "link_text")?
+        .map(|b| unslash(&b))
+        .unwrap_or_default();
+    let trimmed = wprs_auth::pluggable::php_trim(&raw_text);
+    let link_text = if trimmed.is_empty() || trimmed == b"0" {
+        wp_basename(&src)
+    } else {
+        trimmed.to_vec()
+    };
+    let post_id = posted_text(request, "post_id")?.map_or(0, |b| int(&b));
+    let prev_post = wprs_feeds::FeedContext::feed_state(ctx).post.take();
+    if post_id > 0 {
+        let p = post_row(ctx, post_id)?;
+        wprs_feeds::FeedContext::feed_state(ctx).post = p;
+    }
+    let mut embed_input = b"[embed]".to_vec();
+    embed_input.extend_from_slice(&src);
+    embed_input.extend_from_slice(b"[/embed]");
+    let check_embed_res = wprs_feeds::content::run_shortcode(ctx, embed_input);
+    wprs_feeds::FeedContext::feed_state(ctx).post = prev_post;
+    let check_embed = check_embed_res.map_err(|e| e.to_string())?;
+    let fallback = format!(
+        "<a href=\"{}\">{}</a>",
+        esc_url(ctx, &src)?,
+        esc_html(ctx, &src)?
+    );
+    let html = if check_embed != fallback.as_bytes() {
+        format!("[embed]{}[/embed]", lossy(&src))
+    } else if !link_text.is_empty() {
+        format!(
+            "<a href=\"{}\">{}</a>",
+            esc_url(ctx, &src)?,
+            lossy(&link_text)
+        )
+    } else {
+        String::new()
+    };
+    let mut kind = "file";
+    if let Some(dot) = src.iter().rposition(|&b| b == b'.')
+        && dot > 0
+        && dot + 1 < src.len()
+        && let Some(ext_type) = wprs_media::mime::ext2type(&src[dot + 1..])
+        && matches!(ext_type, "audio" | "video")
+    {
+        kind = ext_type;
+    }
+    require_unhooked(ctx, &format!("{kind}_send_to_editor_url"))?;
+    send_json_data(ctx, true, Json::String(html))
+}
+
+fn wp_attachment_is(ctx: &mut Ctx, id: i64, mime: &[u8], kind: &[u8]) -> Result<bool> {
+    let Some(file) = wprs_theme::attachment::attached_file(ctx, id).map_err(|e| e.to_string())?
+    else {
+        return Ok(false);
+    };
+    if file.is_empty() {
+        return Ok(false);
+    }
+    let mut prefix = kind.to_vec();
+    prefix.push(b'/');
+    Ok(mime.starts_with(&prefix))
+}
+
+fn wp_basename(path: &[u8]) -> Vec<u8> {
+    let trimmed = path
+        .iter()
+        .rposition(|&b| b != b'/' && b != b'\\')
+        .map_or(&b""[..], |end| &path[..=end]);
+    let start = trimmed
+        .iter()
+        .rposition(|&b| b == b'/' || b == b'\\')
+        .map_or(0, |pos| pos + 1);
+    trimmed[start..].to_vec()
 }
