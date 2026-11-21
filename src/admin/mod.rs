@@ -34,6 +34,7 @@ mod permalink;
 mod permalink_template;
 mod plugin_install;
 mod plugins;
+mod post_ajax;
 mod pre_admin;
 mod privacy;
 mod privacy_export;
@@ -215,6 +216,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = comment_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = post_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
