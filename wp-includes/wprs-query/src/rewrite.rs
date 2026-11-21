@@ -4,6 +4,7 @@
 //! endpoints and plugin rules do not exist in this port.
 use crate::{QueryContext, QueryError};
 use std::collections::HashMap;
+use std::sync::Arc;
 use wprs_php::{Key, PhpArray, Value};
 
 pub const EP_PERMALINK: u32 = 1;
@@ -67,6 +68,43 @@ pub struct Rewrite {
     replace: Vec<String>,
     query: Vec<String>,
     extra: Vec<Permastruct>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct RewriteSettings {
+    permalink_structure: String,
+    category_base: String,
+    tag_base: String,
+    page_on_front: i64,
+    home_path_empty: bool,
+}
+
+impl RewriteSettings {
+    fn build(&self) -> Arc<Rewrite> {
+        Arc::new(Rewrite::new(
+            &self.permalink_structure,
+            &self.category_base,
+            &self.tag_base,
+            self.page_on_front,
+            self.home_path_empty,
+        ))
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct RewriteCache(Option<(RewriteSettings, Arc<Rewrite>)>);
+
+impl RewriteCache {
+    fn resolve(&mut self, settings: RewriteSettings) -> Arc<Rewrite> {
+        if let Some((previous, rewrite)) = &self.0
+            && previous == &settings
+        {
+            return Arc::clone(rewrite);
+        }
+        let rewrite = settings.build();
+        self.0 = Some((settings, Arc::clone(&rewrite)));
+        rewrite
+    }
 }
 
 fn opt_string<C: QueryContext>(ctx: &mut C, name: &str) -> Result<String, QueryError> {
@@ -133,7 +171,7 @@ pub fn filter_taxonomy_base(base: &str) -> String {
 impl Rewrite {
     /// WP_Rewrite::init() plus the registrations of create_initial_taxonomies,
     /// WP_Sitemaps and the REST API for the stored options.
-    pub fn load<C: QueryContext>(ctx: &mut C) -> Result<Self, QueryError> {
+    pub fn load<C: QueryContext>(ctx: &mut C) -> Result<Arc<Self>, QueryError> {
         let permalink_structure = opt_string(ctx, "permalink_structure")?;
         // get_option() runs the option_{name} filter _wp_filter_taxonomy_base.
         for hook in ["option_category_base", "option_tag_base"] {
@@ -151,13 +189,17 @@ impl Rewrite {
             let path = path.split(['?', '#']).next().unwrap_or("");
             path.is_empty() || path == "/"
         };
-        Ok(Self::new(
-            &permalink_structure,
-            &category_base,
-            &tag_base,
+        let settings = RewriteSettings {
+            permalink_structure,
+            category_base,
+            tag_base,
             page_on_front,
             home_path_empty,
-        ))
+        };
+        Ok(match ctx.rewrite_cache() {
+            Some(cache) => cache.resolve(settings),
+            None => settings.build(),
+        })
     }
 
     pub fn new(
@@ -784,5 +826,48 @@ impl Matcher {
             out.pop();
         }
         Some(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rewrite_cache_reuses_only_matching_settings() {
+        let settings = || RewriteSettings {
+            permalink_structure: "/%postname%/".into(),
+            category_base: "topics".into(),
+            tag_base: "labels".into(),
+            page_on_front: 7,
+            home_path_empty: true,
+        };
+        let mut cache = RewriteCache::default();
+        for changed in [
+            RewriteSettings {
+                permalink_structure: "/index.php/%postname%/".into(),
+                ..settings()
+            },
+            RewriteSettings {
+                category_base: "news".into(),
+                ..settings()
+            },
+            RewriteSettings {
+                tag_base: "tags".into(),
+                ..settings()
+            },
+            RewriteSettings {
+                page_on_front: 12,
+                ..settings()
+            },
+            RewriteSettings {
+                home_path_empty: false,
+                ..settings()
+            },
+        ] {
+            let original = cache.resolve(settings());
+            assert!(Arc::ptr_eq(&original, &cache.resolve(settings())));
+            assert!(!Arc::ptr_eq(&original, &cache.resolve(changed)));
+        }
     }
 }

@@ -1,6 +1,9 @@
 use crate::*;
 
 impl wprs_query::QueryContext for Ctx {
+    fn rewrite_cache(&mut self) -> Option<&mut wprs_query::rewrite::RewriteCache> {
+        Some(&mut self.rewrite_cache)
+    }
     fn query_column(&mut self, sql: &str) -> Result<Vec<Vec<u8>>, wprs_query::QueryError> {
         let result = self
             .database
