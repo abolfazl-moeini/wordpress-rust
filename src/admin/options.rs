@@ -277,7 +277,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         require_unhooked(ctx, hook)?;
     }
     if action.as_deref() != Some(b"update") {
-        return unsupported("the All Settings screen");
+        return all_settings(ctx, admin);
     }
     // get_site_option( 'initial_db_version' ) < 32453 adds the old
     // formatting options to the writing page.
@@ -750,4 +750,89 @@ pub(crate) fn custom_upload_paths(ctx: &mut Ctx) -> Result<bool> {
     let path = super::page::option_bytes(ctx, "upload_path")?;
     Ok(url_path.to_bool()
         || (Value::String(path.clone()).to_bool() && path != b"wp-content/uploads"))
+}
+
+/// options.php after admin-header.php: the All Settings screen.
+fn all_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Response> {
+    use crate::admin::page;
+    use wprs_query::QueryContext as _;
+    let menu_html = super::menu::output(ctx, admin)?;
+    let mut body = page::header(ctx, admin, &menu_html)?;
+    let mut out = String::from(
+        "\n<div class=\"wrap\">\n\t<h1>All Settings</h1>\n\n\t<div class=\"notice notice-warning\"><p><strong>Warning:</strong> This page allows direct access to your site settings. You can break things here. Please be cautious!</p></div>\t<form name=\"form\" action=\"options.php\" method=\"post\" id=\"all-options\">\n\t\t",
+    );
+    out.push_str(&super::profile::nonce_field(
+        ctx,
+        "options-options",
+        "_wpnonce",
+    )?);
+    out.push_str("\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t<input type=\"hidden\" name=\"option_page\" value=\"options\" />\n\t\t<table class=\"form-table\" role=\"presentation\">\n");
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!("SELECT * FROM {p}options ORDER BY option_name"))
+        .map_err(|e| e.to_string())?;
+    let site_url_constant = ctx.wp_constants.contains_key("WP_SITEURL");
+    let home_constant = ctx.wp_constants.contains_key("WP_HOME");
+    let mut to_update: Vec<String> = Vec::new();
+    for row in &rows {
+        let name = wprs_feeds::content::field(row, "option_name");
+        let raw = wprs_feeds::content::field(row, "option_value");
+        if name.is_empty() {
+            continue;
+        }
+        let mut disabled =
+            (name == b"home" && home_constant) || (name == b"siteurl" && site_url_constant);
+        // is_serialized() is "decodes to a structure" for the JSON storage
+        // (SPEC 5.3); a serialized string is a stored JSON string.
+        let value = match wprs_php::storage::decode_stored(&raw) {
+            Value::Array(_) => {
+                disabled = true;
+                b"SERIALIZED DATA".to_vec()
+            }
+            Value::String(string) => {
+                to_update.push(lossy(&name));
+                string
+            }
+            _ => return unsupported("option values of an unexpected stored type"),
+        };
+        if name.starts_with(b"connectors_") && name.ends_with(b"_api_key") {
+            return unsupported("masked connector API keys");
+        }
+        let class = if disabled {
+            "all-options disabled"
+        } else {
+            "all-options"
+        };
+        let attr = page::esc_attr(ctx, &name)?;
+        let label = page::esc_html(ctx, &name)?;
+        out.push_str(&format!(
+            "<tr>\n\t<th scope=\"row\"><label for=\"{attr}\">{label}</label></th>\n<td>\n\t"
+        ));
+        if value.contains(&b'\n') {
+            let text = super::edit::esc_textarea(&value)?;
+            out.push_str(&format!(
+                "\t\t<textarea class=\"{class}\" name=\"{attr}\" id=\"{attr}\" cols=\"30\" rows=\"5\">{}</textarea>\n\t",
+                lossy(&text)
+            ));
+        } else {
+            let value = page::esc_attr(ctx, &value)?;
+            out.push_str(&format!(
+                "\t\t<input class=\"regular-text {class}\" type=\"text\" name=\"{attr}\" id=\"{attr}\" value=\"{value}\"{} />\n\t",
+                if disabled { " disabled='disabled'" } else { "" }
+            ));
+        }
+        out.push_str("</td>\n</tr>\n");
+    }
+    let page_options = page::esc_attr(ctx, to_update.join(",").as_bytes())?;
+    out.push_str(&format!(
+        "</table>\n\n<input type=\"hidden\" name=\"page_options\" value=\"{page_options}\" />\n\n<p class=\"submit\"><input type=\"submit\" name=\"Update\" id=\"Update\" class=\"button button-primary\" value=\"Save Changes\"  /></p>\n\n</form>\n</div>\n\n"
+    ));
+    body.extend(out.into_bytes());
+    body.extend(page::footer(ctx, admin)?);
+    let headers = page::response_headers(ctx, admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
 }
