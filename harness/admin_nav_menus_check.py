@@ -32,15 +32,18 @@ CASES = [
     ('post-overrides-get', '?action=edit&menu=12',
      {'action': 'update', 'menu': '31', 'update-nav-menu-nonce': BAD_NONCE}),
 ]
-DELETE_CASES = {'remove-item-link': 'GET', 'remove-item-form': 'POST'}
+ITEM_CASES = {'remove-item-link': 'GET', 'remove-item-form': 'POST'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):
     wanted = [(f'admin:nav-menus:{name}', query, form) for name, query, form in CASES
               if selected is None or selected == f'admin:nav-menus:{name}']
-    writes = [(f'admin:nav-menus:{name}', method) for name, method in DELETE_CASES.items()
+    item_writes = [(f'admin:nav-menus:{name}', method) for name, method in ITEM_CASES.items()
               if selected is None or selected == f'admin:nav-menus:{name}']
-    if not wanted and not writes:
+    menu_writes = [(f'admin:nav-menus:{name}', method) for name, method in (
+        ('remove-menu-link', 'GET'), ('remove-menu-form', 'POST'), ('remove-last-menu', 'GET'),
+    ) if selected is None or selected == f'admin:nav-menus:{name}']
+    if not wanted and not item_writes and not menu_writes:
         return []
 
     port = instance.ports()[1]
@@ -77,7 +80,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('theme', 'activate', theme.name)
         native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(payload))
         cookie = json.loads(payload.read_text())['users']['administrator']['cookie']
-        if writes:
+        if item_writes:
             native.wp('eval', """
                 $menu = wp_create_nav_menu('Removal test menu');
                 if (is_wp_error($menu)) { throw new RuntimeException($menu->get_error_message()); }
@@ -90,6 +93,27 @@ def cases(native, root, local, binary, config, selected, fetch):
                     if (is_wp_error($item)) { throw new RuntimeException($item->get_error_message()); }
                 }
             """)
+        menu_ids = {}
+        for case_id, method in menu_writes:
+            if case_id.endswith(':remove-last-menu'):
+                location = 'retired-menu-location'
+            else:
+                location = 'primary' if method == 'GET' else 'footer'
+            menu_id = native.wp('eval', f"""
+                $menu = wp_create_nav_menu('{case_id}');
+                if (is_wp_error($menu)) {{ throw new RuntimeException($menu->get_error_message()); }}
+                $item = wp_update_nav_menu_item($menu, 0, [
+                    'menu-item-title' => 'Link removed with its menu',
+                    'menu-item-url' => 'https://example.test/',
+                    'menu-item-type' => 'custom', 'menu-item-status' => 'publish',
+                ]);
+                if (is_wp_error($item)) {{ throw new RuntimeException($item->get_error_message()); }}
+                $locations = get_nav_menu_locations();
+                $locations['{location}'] = $menu;
+                set_theme_mod('nav_menu_locations', $locations);
+                echo $menu;
+            """)
+            menu_ids[case_id] = int(menu_id)
         native.wp('eval-file', str(snapshot), 'transfer', str(state))
         if not json.loads(state.read_text())['passed']:
             raise RuntimeError('Nav menus fixture transfer differs')
@@ -127,9 +151,19 @@ def cases(native, root, local, binary, config, selected, fetch):
                 native.wp('eval-file', str(snapshot), 'compare', str(state))
                 if not json.loads(state.read_text())['passed']:
                     raise RuntimeError('Nav menus refusal state differs')
-                for case_id, method in writes:
+                for case_id, method in item_writes:
                     results.append(remove_item(fetch, base, local, cookie, case_id, method))
-                if writes:
+                for case_id, method in menu_writes:
+                    target = menu_ids[case_id]
+                    if case_id.endswith(':remove-last-menu'):
+                        existing = native.wp(
+                            'eval', 'echo implode(" ", wp_list_pluck(wp_get_nav_menus(), "term_id"));',
+                        ).split()
+                        ids = [int(menu) for menu in existing if int(menu) != target] + [target]
+                    else:
+                        ids = [target]
+                    results.append(remove_menus(fetch, base, local, cookie, case_id, method, ids))
+                if item_writes or menu_writes:
                     native.wp('eval-file', str(snapshot), 'compare', str(state))
                     snapshot_result = json.loads(state.read_text())
                     if not snapshot_result['passed']:
@@ -173,5 +207,36 @@ def remove_item(fetch, base, local, cookie, case_id, method):
         diff, _ = send(fetch, base, path, headers, verb, data, dump=local / (dump.name + '-' + step),
                        distinct=False, same_second=False)
         errors.extend({**error, 'diff': f"{step}: {error['diff']}"} for error in diff)
+    return {'id': case_id, 'kind': 'admin', 'passed': not errors,
+            'path': SCREEN, 'differences': errors}
+
+
+def remove_menus(fetch, base, local, cookie, case_id, method, ids):
+    headers = {'Cookie': cookie}
+    if method == 'POST':
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+    errors = []
+    for menu in ids:
+        dump = local / f"{case_id.replace(':', '-')}-{menu}"
+        diff, _ = send(fetch, base, f'{SCREEN}?action=edit&menu={menu}', headers, dump=dump,
+                       distinct=False, same_second=False)
+        errors.extend(diff)
+        body = dump.with_suffix('.reference.html').read_text()
+        link = re.search(r'<a class="submitdelete deletion menu-delete" href="[^"]*nav-menus\.php\?(action=delete[^"]+)"', body)
+        if link is None:
+            raise RuntimeError(f'Reference menu {menu} has no Delete Menu link')
+        query = html.unescape(link[1])
+        path, form = SCREEN + '?' + query, None
+        if method == 'POST':
+            path, form = f'{SCREEN}?action=edit&menu={menu + 1}', query.encode()
+        for step in ('delete', 'repeat'):
+            step_dump = local / f'{dump.name}-{step}'
+            diff, _ = send(fetch, base, path, headers, method, form, dump=step_dump,
+                           distinct=False, same_second=False)
+            errors.extend({**error, 'diff': f"{menu} {step}: {error['diff']}"} for error in diff)
+        if not case_id.endswith(':remove-last-menu'):
+            diff, _ = send(fetch, base, SCREEN + '?action=locations', headers,
+                           distinct=False, same_second=False)
+            errors.extend(diff)
     return {'id': case_id, 'kind': 'admin', 'passed': not errors,
             'path': SCREEN, 'differences': errors}

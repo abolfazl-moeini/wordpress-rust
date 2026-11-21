@@ -556,7 +556,7 @@ fn site_health(ctx: &mut Ctx) -> Result<String> {
 }
 
 /// wp_count_posts( $type )->publish without the readable-perm query.
-fn count_published(ctx: &mut Ctx, post_type: &str) -> Result<i64> {
+pub(crate) fn count_published(ctx: &mut Ctx, post_type: &str) -> Result<i64> {
     require_unhooked(ctx, "wp_count_posts")?;
     let p = ctx.table_prefix();
     let rows = ctx

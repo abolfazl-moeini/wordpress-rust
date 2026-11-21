@@ -1014,6 +1014,10 @@ fn associated_nav_menu_items<C: RestContext>(
 /// The caller has already checked the post type.
 pub fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
     menu_item_delete_check(ctx, item)?;
+    delete_menu_item_rows(ctx, item)
+}
+
+fn delete_menu_item_rows<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
     // wp_delete_object_term_relationships(): the menu's count drops.
     crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
     crate::post_deletes::delete_rows(ctx, item)?;
@@ -1307,13 +1311,6 @@ pub(crate) fn delete_menu<C: RestContext>(
 ) -> Outcome {
     let tax = &terms::NAV_MENU;
     require_term_write_hooks(ctx, tax)?;
-    for hook in [
-        "wp_delete_nav_menu",
-        "wp_get_nav_menu_object",
-        "pre_set_theme_mod_nav_menu_locations",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
     let id = int(matched.param("id").unwrap_or_default());
     let term = terms::get_term(ctx, tax, id)?.ok_or(RestError::Database)?;
     if !force(args)? {
@@ -1324,31 +1321,60 @@ pub(crate) fn delete_menu<C: RestContext>(
         }));
     }
     let previous = terms::prepare_item(ctx, tax, &term, None)?;
-    // get_objects_in_term( $menu->term_id, 'nav_menu' ), then
-    // wp_delete_post( $item ) for each.
-    let prefix = ctx.table_prefix();
-    let objects = ctx.query_column(&format!(
-        "SELECT tr.object_id FROM {prefix}term_relationships AS tr INNER JOIN {prefix}term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('nav_menu') AND tt.term_id IN ({id}) ORDER BY tr.object_id ASC"
-    ))?;
-    for object in objects {
-        let item = int(&object);
-        let post_type = ctx.query_column(&format!(
-            "SELECT post_type FROM {prefix}posts WHERE ID = {item}"
-        ))?;
-        match post_type.first().map(Vec::as_slice) {
-            Some(b"nav_menu_item") => delete_menu_item_post(ctx, item)?,
-            // wp_delete_post() of a missing post returns early.
-            None => {}
-            Some(_) => return unsupported("deleting menus holding posts other than menu items"),
-        }
-    }
-    if delete_term(ctx, tax, id)? != Deleted::Deleted {
+    if wp_delete_nav_menu(ctx, id)? != Deleted::Deleted {
         return Ok(Err(RestErrorResponse {
             code: "rest_cannot_delete",
             message: "The menu cannot be deleted.",
             status: 500,
         }));
     }
+    let mut response = RestResponse::new(assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous.data),
+    ]));
+    response.status = 200;
+    Ok(Ok(response))
+}
+
+/// wp_delete_nav_menu() for a menu term ID.
+pub fn wp_delete_nav_menu<C: RestContext>(ctx: &mut C, id: i64) -> Result<Deleted, RestError> {
+    require_term_write_hooks(ctx, &terms::NAV_MENU)?;
+    for hook in [
+        "wp_delete_nav_menu",
+        "wp_get_nav_menu_object",
+        "pre_set_theme_mod_nav_menu_locations",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if terms::get_term(ctx, &terms::NAV_MENU, id)?.is_none() {
+        return Ok(Deleted::Missing);
+    }
+    // get_objects_in_term( $menu->term_id, 'nav_menu' ), then
+    // wp_delete_post( $item ) for each.
+    let prefix = ctx.table_prefix();
+    let objects = ctx.query_column(&format!(
+        "SELECT tr.object_id FROM {prefix}term_relationships AS tr INNER JOIN {prefix}term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('nav_menu') AND tt.term_id IN ({id}) ORDER BY tr.object_id ASC"
+    ))?;
+    let mut items = Vec::new();
+    for object in objects {
+        let item = int(&object);
+        let post_type = ctx.query_column(&format!(
+            "SELECT post_type FROM {prefix}posts WHERE ID = {item}"
+        ))?;
+        match post_type.first().map(Vec::as_slice) {
+            Some(b"nav_menu_item") => {
+                menu_item_delete_check(ctx, item)?;
+                items.push(item);
+            }
+            // wp_delete_post() of a missing post returns early.
+            None => {}
+            Some(_) => return unsupported("deleting menus holding posts other than menu items"),
+        }
+    }
+    for item in items {
+        delete_menu_item_rows(ctx, item)?;
+    }
+    let deleted = delete_term(ctx, &terms::NAV_MENU, id)?;
     // Remove this menu from any locations: $menu_id === $menu->term_id.
     let mut locations = wprs_theme::classic::menus::get_nav_menu_locations(ctx)?;
     let held: Vec<Key> = locations
@@ -1359,25 +1385,8 @@ pub(crate) fn delete_menu<C: RestContext>(
     for location in held {
         locations.insert(location, Value::Int(0));
     }
-    // set_theme_mod( 'nav_menu_locations', $locations ).
-    let mut mods = wprs_theme::classic::mods::get_theme_mods(ctx)?;
-    mods.insert(
-        Key::from_bytes(b"nav_menu_locations".to_vec()),
-        Value::Array(locations),
-    );
-    let stylesheet = crate::string_of(wprs_options::get(ctx, "stylesheet", None)?, "stylesheet")?;
-    wprs_options::update(
-        ctx,
-        &format!("theme_mods_{}", String::from_utf8_lossy(&stylesheet)),
-        Value::Array(mods),
-        &Value::Null,
-    )?;
-    let mut response = RestResponse::new(assoc(vec![
-        ("deleted", Value::Bool(true)),
-        ("previous", previous.data),
-    ]));
-    response.status = 200;
-    Ok(Ok(response))
+    set_nav_menu_locations(ctx, locations)?;
+    Ok(deleted)
 }
 
 /// set_theme_mod( 'nav_menu_locations', $locations ) on the active theme.

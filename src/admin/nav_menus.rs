@@ -1177,7 +1177,7 @@ fn check_write_nonce(
     {
         return Ok(Some(response));
     }
-    if action == b"delete-menu-item" {
+    if matches!(action.as_slice(), b"delete-menu-item" | b"delete") {
         Ok(None)
     } else {
         unsupported("nav-menus.php write actions")
@@ -1208,6 +1208,11 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         request.request_value("action"),
         Some(Value::String(action)) if action == b"delete-menu-item"
     );
+    let delete_menu = matches!(
+        request.request_value("action"),
+        Some(Value::String(action)) if action == b"delete"
+    );
+    let mut delete_query = false;
     let mut requested_menu = None;
     let mut locations_screen = false;
     for (key, value) in request.get.iter() {
@@ -1218,7 +1223,10 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
             (b"menu", v) if !v.is_empty() && v.iter().all(u8::is_ascii_digit) && v != b"0" => {
                 requested_menu = Some(int(v));
             }
+            (b"menu", _) if delete_menu => {}
             (b"action", b"edit") => {}
+            (b"action", b"delete") => delete_query = true,
+            (b"_wpnonce", _) if delete_menu => {}
             (b"action", b"locations") => locations_screen = true,
             (b"action", b"delete-menu-item") | (b"menu-item" | b"_wpnonce", _) if delete_item => {}
             _ => {
@@ -1227,7 +1235,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         }
     }
     let mut saved_locations = None;
-    if delete_item {
+    if delete_item || delete_menu {
         if let Some(menu) = request.request_value("menu") {
             requested_menu = Some(menu.to_int()).filter(|id| *id != 0);
         }
@@ -1303,6 +1311,17 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
             messages.push("<div id=\"message\" class=\"notice is-dismissible updated\"><p>The menu item has been successfully deleted.</p></div>".to_string());
         }
     }
+    if delete_menu {
+        require_unhooked(ctx, "wp_admin_notice_args")?;
+        require_unhooked(ctx, "wp_admin_notice_markup")?;
+        let result = wprs_rest::wp_delete_nav_menu(ctx, requested_menu.unwrap_or(0))
+            .map_err(|e| e.to_string())?;
+        if result == wprs_rest::Deleted::Missing {
+            requested_menu = None;
+        } else {
+            messages.push("<div id=\"message\" class=\"notice is-dismissible updated\"><p>The menu has been successfully deleted.</p></div>".to_string());
+        }
+    }
     if let Some(posted) = saved_locations {
         // check_admin_referer( 'save-menu-locations' ).
         require_unhooked(ctx, "check_admin_referer")?;
@@ -1349,10 +1368,13 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     let menus = nav_menus(ctx)?;
     let is_menu = |id: i64| menus.iter().any(|m| int(&field(m, "term_id")) == id);
     // $one_theme_location_no_menus.
-    if locations.len() == 1 && menus.is_empty() {
+    if menus.is_empty()
+        && locations.len() == 1
+        && super::dashboard::count_published(ctx, "page")? > 0
+    {
         return unsupported("the one-location starter menu");
     }
-    if menus.is_empty() {
+    if menus.is_empty() && !(delete_menu || delete_query) {
         return unsupported("redirecting to the new menu screen");
     }
     let l10n = [
@@ -1404,24 +1426,28 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     } else {
         recently
     };
-    if selected == 0 && is_menu(recently) {
+    if selected == 0
+        && request
+            .get
+            .get(&Key::from_bytes(b"menu".to_vec()))
+            .is_none()
+        && is_menu(recently)
+    {
         selected = recently;
     }
-    if selected == 0 {
-        selected = int(&field(&menus[0], "term_id"));
+    if (delete_query || selected == 0)
+        && let Some(first) = menus.first()
+    {
+        selected = int(&field(first, "term_id"));
     }
-    if requested_menu.is_some() && !is_menu(selected) {
+    if requested_menu.is_some() && !is_menu(selected) && !delete_menu {
         return unsupported("nav-menus.php for a menu that does not exist");
     }
     if selected != recently && is_menu(selected) {
         update_user_meta(ctx, user, "nav_menu_recently_edited", Value::Int(selected))?;
     }
-    let selected_menu = menus
-        .iter()
-        .find(|m| int(&field(m, "term_id")) == selected)
-        .cloned()
-        .ok_or("the selected menu")?;
-    let selected_title = field(&selected_menu, "name");
+    let selected_menu = menus.iter().find(|m| int(&field(m, "term_id")) == selected);
+    let selected_title = selected_menu.map_or_else(Vec::new, |m| field(m, "name"));
     // The menu's items (any status), as wp_get_nav_menu_to_edit() walks them.
     for hook in [
         "pre_wp_setup_nav_menu_item",
@@ -1431,15 +1457,17 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         require_unhooked(ctx, hook)?;
     }
     let p = ctx.table_prefix();
-    let tt_id = int(&field(&selected_menu, "term_taxonomy_id"));
-    let posts = ctx
-        .query_rows(&format!(
-            "SELECT p.* FROM {p}posts p INNER JOIN {p}term_relationships tr ON p.ID = tr.object_id WHERE tr.term_taxonomy_id = {tt_id} AND p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') GROUP BY p.ID ORDER BY p.menu_order ASC"
-        ))
-        .map_err(|e| e.to_string())?;
     let mut items = Vec::new();
-    for post in &posts {
-        items.push(setup_menu_item(ctx, post)?);
+    if let Some(selected_menu) = selected_menu {
+        let tt_id = int(&field(selected_menu, "term_taxonomy_id"));
+        let posts = ctx
+            .query_rows(&format!(
+                "SELECT p.* FROM {p}posts p INNER JOIN {p}term_relationships tr ON p.ID = tr.object_id WHERE tr.term_taxonomy_id = {tt_id} AND p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') GROUP BY p.ID ORDER BY p.menu_order ASC"
+            ))
+            .map_err(|e| e.to_string())?;
+        for post in &posts {
+            items.push(setup_menu_item(ctx, post)?);
+        }
     }
     // wp_list_sort( menu_order ), then renumbered from 1.
     items.sort_by_key(|i| i.menu_order);
@@ -1482,7 +1510,11 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         .unwrap_or_default();
     // The edit markup (Walker_Nav_Menu_Edit) and $_wp_nav_menu_max_depth.
     let mut max_depth = 0;
-    let edit_markup = menu_to_edit(ctx, &items, &mut max_depth)?;
+    let edit_markup = if selected_menu.is_some() {
+        menu_to_edit(ctx, &items, &mut max_depth)?
+    } else {
+        r#"<ul class="menu" id="menu-to-edit"></ul>"#.into()
+    };
     admin
         .admin_body_class
         .push_str(&format!(" menu-max-depth-{max_depth}"));
@@ -1593,7 +1625,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         &menu_locations,
         selected,
         &selected_title,
-        &items,
+        selected_menu.is_some() && items.is_empty(),
         &edit_markup,
         &sections,
         &messages,
@@ -1606,6 +1638,12 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     out.extend(body.into_bytes());
     out.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
+    if menus.is_empty() {
+        let location = login::admin_url(ctx, "nav-menus.php?action=edit&menu=0", "admin")?;
+        let mut response = login::redirect(ctx, headers, location, 302)?;
+        response.body = out;
+        return Ok(response);
+    }
     Ok(Response {
         status: 200,
         headers,
@@ -1888,7 +1926,7 @@ fn page_body(
     menu_locations: &[(String, i64)],
     selected: i64,
     selected_title: &[u8],
-    items: &[Item],
+    hide_item_controls: bool,
     edit_markup: &str,
     sections: &str,
     messages: &[String],
@@ -1907,7 +1945,16 @@ fn page_body(
     }
     out.push_str("\t\t<div class=\"manage-menus\">\n\t\t");
     let new_menu = esc_url(ctx, format!("{admin_url}?action=edit&menu=0").as_bytes())?;
-    if menus.len() < 2 {
+    if menus.is_empty() {
+        out.push_str(
+            r#"<span class="first-menu-message">
+            Create your first menu below.
+            <span class="screen-reader-text">
+                Fill in the Menu Name and click the Create Menu button to create your first menu.
+            </span>
+        </span><!-- /first-menu-message -->"#,
+        );
+    } else if menus.len() == 1 {
         out.push_str(&format!("\t\t<span class=\"add-edit-menu-action\">\n\t\t\tEdit your menu below, or <a href=\"{new_menu}\">create a new menu</a>. Do not forget to save your changes!\t\t\t<span class=\"screen-reader-text\">\n\t\t\t\tClick the Save Menu button to save your changes.\t\t\t</span>\n\t\t</span><!-- /add-edit-menu-action -->\n\t\t"));
     } else {
         out.push_str(&format!("\t\t\t<form method=\"get\" action=\"{edit_href}\">\n\t\t\t<input type=\"hidden\" name=\"action\" value=\"edit\" />\n\t\t\t<label for=\"select-menu-to-edit\" class=\"selected-menu\">Select a menu to edit:</label>\n\t\t\t<select name=\"menu\" id=\"select-menu-to-edit\">\n\t\t\t\t\t\t\t\t"));
@@ -1945,8 +1992,13 @@ fn page_body(
     let order_nonce = nonce(ctx, "meta-box-order")?;
     let update_nonce = nonce(ctx, "update-nav_menu")?;
     let title_value = esc_attr(ctx, selected_title)?;
-    out.push_str(&format!("\t<div id=\"menu-management-liquid\">\n\t\t<div id=\"menu-management\">\n\t\t\t<form id=\"update-nav-menu\" method=\"post\" enctype=\"multipart/form-data\">\n\t\t\t\t<h2>Menu structure</h2>\n\t\t\t\t<div class=\"menu-edit\">\n\t\t\t\t\t<input type=\"hidden\" name=\"nav-menu-data\">\n\t\t\t\t\t<input type=\"hidden\" id=\"closedpostboxesnonce\" name=\"closedpostboxesnonce\" value=\"{closed_nonce}\" /><input type=\"hidden\" id=\"meta-box-order-nonce\" name=\"meta-box-order-nonce\" value=\"{order_nonce}\" /><input type=\"hidden\" id=\"update-nav-menu-nonce\" name=\"update-nav-menu-nonce\" value=\"{update_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t\t\t\t<input type=\"hidden\" name=\"menu\" id=\"menu\" value=\"{selected}\" />\n\t\t\t\t\t<div id=\"nav-menu-header\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions wp-clearfix\">\n\t\t\t\t\t\t\t<label class=\"menu-name-label\" for=\"menu-name\">Menu Name</label>\n\t\t\t\t\t\t\t<input name=\"menu-name\" id=\"menu-name\" type=\"text\" class=\"menu-name regular-text menu-item-textbox form-required\" required=\"required\" value=\"{title_value}\" />\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_header\" class=\"button button-primary button-large menu-save\" value=\"Save Menu\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- END .nav-menu-header -->\n\t\t\t\t\t<div id=\"post-body\">\n\t\t\t\t\t\t<div id=\"post-body-content\" class=\"wp-clearfix\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"));
-    let hide = if items.is_empty() {
+    let save_label = if selected == 0 {
+        "Create Menu"
+    } else {
+        "Save Menu"
+    };
+    out.push_str(&format!("\t<div id=\"menu-management-liquid\">\n\t\t<div id=\"menu-management\">\n\t\t\t<form id=\"update-nav-menu\" method=\"post\" enctype=\"multipart/form-data\">\n\t\t\t\t<h2>Menu structure</h2>\n\t\t\t\t<div class=\"menu-edit\">\n\t\t\t\t\t<input type=\"hidden\" name=\"nav-menu-data\">\n\t\t\t\t\t<input type=\"hidden\" id=\"closedpostboxesnonce\" name=\"closedpostboxesnonce\" value=\"{closed_nonce}\" /><input type=\"hidden\" id=\"meta-box-order-nonce\" name=\"meta-box-order-nonce\" value=\"{order_nonce}\" /><input type=\"hidden\" id=\"update-nav-menu-nonce\" name=\"update-nav-menu-nonce\" value=\"{update_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t\t\t\t<input type=\"hidden\" name=\"menu\" id=\"menu\" value=\"{selected}\" />\n\t\t\t\t\t<div id=\"nav-menu-header\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions wp-clearfix\">\n\t\t\t\t\t\t\t<label class=\"menu-name-label\" for=\"menu-name\">Menu Name</label>\n\t\t\t\t\t\t\t<input name=\"menu-name\" id=\"menu-name\" type=\"text\" class=\"menu-name regular-text menu-item-textbox form-required\" required=\"required\" value=\"{title_value}\" />\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_header\" class=\"button button-primary button-large menu-save\" value=\"{save_label}\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- END .nav-menu-header -->\n\t\t\t\t\t<div id=\"post-body\">\n\t\t\t\t\t\t<div id=\"post-body-content\" class=\"wp-clearfix\">\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"));
+    let hide = if hide_item_controls {
         "style=\"display: none;\""
     } else {
         ""
@@ -2001,9 +2053,16 @@ fn page_body(
         }
         out.push_str("\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t\t");
     }
-    let delete_nonce = nonce(ctx, &format!("delete-nav_menu-{selected}"))?;
-    let delete =
-        format!("{admin_url}?action=delete&amp;menu={selected}&amp;_wpnonce={delete_nonce}");
-    out.push_str(&format!("\t\t\t\t\t\t\t\t\t</fieldset>\n\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div><!-- /#post-body-content -->\n\t\t\t\t\t</div><!-- /#post-body -->\n\t\t\t\t\t<div id=\"nav-menu-footer\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions\">\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_footer\" class=\"button button-primary button-large menu-save\" value=\"Save Menu\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<span class=\"delete-action\">\n\t\t\t\t\t\t\t\t\t<a class=\"submitdelete deletion menu-delete\" href=\"{delete}\">Delete Menu</a>\t\t\t\t\t\t\t\t</span><!-- END .delete-action -->\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- /#nav-menu-footer -->\n\t\t\t\t</div><!-- /.menu-edit -->\n\t\t\t</form><!-- /#update-nav-menu -->\n\t\t</div><!-- /#menu-management -->\n\t</div><!-- /#menu-management-liquid -->\n\t</div><!-- /#nav-menus-frame -->\n\t</div><!-- /.wrap-->\n"));
+    let delete_action = if menus.is_empty() {
+        String::new()
+    } else {
+        let delete_nonce = nonce(ctx, &format!("delete-nav_menu-{selected}"))?;
+        let delete =
+            format!("{admin_url}?action=delete&amp;menu={selected}&amp;_wpnonce={delete_nonce}");
+        format!(
+            "<span class=\"delete-action\">\n\t\t\t\t\t\t\t\t\t<a class=\"submitdelete deletion menu-delete\" href=\"{delete}\">Delete Menu</a>\t\t\t\t\t\t\t\t</span><!-- END .delete-action -->"
+        )
+    };
+    out.push_str(&format!("\t\t\t\t\t\t\t\t\t</fieldset>\n\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div><!-- /#post-body-content -->\n\t\t\t\t\t</div><!-- /#post-body -->\n\t\t\t\t\t<div id=\"nav-menu-footer\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions\">\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_footer\" class=\"button button-primary button-large menu-save\" value=\"{save_label}\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t{delete_action}\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- /#nav-menu-footer -->\n\t\t\t\t</div><!-- /.menu-edit -->\n\t\t\t</form><!-- /#update-nav-menu -->\n\t\t</div><!-- /#menu-management -->\n\t</div><!-- /#menu-management-liquid -->\n\t</div><!-- /#nav-menus-frame -->\n\t</div><!-- /.wrap-->\n"));
     Ok(out)
 }
