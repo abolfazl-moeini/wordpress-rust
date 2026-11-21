@@ -473,6 +473,26 @@ impl TagProcessor {
         self.bookmarks.retain(|(n, _)| n != name);
         before != self.bookmarks.len()
     }
+    /// The byte span (start, length) of a named bookmark.
+    pub fn bookmark_span(&self, name: &[u8]) -> Option<(usize, usize)> {
+        self.bookmarks
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, span)| (span.start, span.length))
+    }
+    /// Enqueue an indexed lexical replacement for `[start..start + length]`,
+    /// matching `WP_HTML_Text_Replacement` pushed onto `$this->lexical_updates`
+    /// by subclasses such as `WP_Interactivity_API_Directives_Processor`.
+    pub fn replace_span(&mut self, start: usize, length: usize, text: &[u8]) {
+        self.lexical_updates.push((
+            UpdateKey::Index,
+            Replacement {
+                start,
+                length,
+                text: text.to_vec(),
+            },
+        ));
+    }
     /// The byte span (start, length) of the current token: the bookmark span
     /// the anonymous WP_HTML_Tag_Processor subclass in
     /// wp_hoist_late_printed_styles() reads through `get_span()`.

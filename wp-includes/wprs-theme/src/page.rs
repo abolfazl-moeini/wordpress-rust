@@ -1524,6 +1524,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         }
     }
     if !global.after.is_empty() {
+        // WP_Duotone::output_global_styles (priority 11) adds the used
+        // presets to the registered handle.
+        if let Some(css) = crate::duotone::used_presets_css(ctx) {
+            global.after.push(css);
+        }
         styles.register(global);
         styles.enqueue("global-styles");
     }

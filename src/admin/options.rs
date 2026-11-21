@@ -330,6 +330,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
             set(post, name, value);
         }
     }
+    let mut settings_errors: Vec<(&str, &str, &str, &str)> = Vec::new();
     // Map UTC+- timezones to gmt_offsets and set timezone_string to empty.
     let timezone = bytes(post, "timezone_string").filter(|_| general);
     if !empty(timezone.as_ref())
@@ -349,10 +350,24 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         set(post, "gmt_offset", offset);
         set(post, "timezone_string", Vec::new());
     } else if let Some(zone) = timezone {
-        // in_array( $value, timezone_identifiers_list( ALL_WITH_BC ), true );
-        // an invalid zone adds a settings error (not ported).
+        // isset() and not in_array( ..., timezone_identifiers_list( ALL_WITH_BC ), true ):
+        // reset to the current value and add an error under the
+        // settings_updated code (so the redirect shows only this message).
         if !super::general::valid_timezone(&String::from_utf8_lossy(&zone)) {
-            return unsupported("saving invalid timezones");
+            let current = super::page::option_bytes(ctx, "timezone_string")?;
+            if !empty(Some(&current)) {
+                set(post, "timezone_string", current);
+            } else {
+                let offset = super::page::option_bytes(ctx, "gmt_offset")?;
+                set(post, "gmt_offset", offset);
+                set(post, "timezone_string", Vec::new());
+            }
+            settings_errors.push((
+                "general",
+                "settings_updated",
+                "The timezone you have entered is not valid. Please select a valid timezone.",
+                "error",
+            ));
         }
     }
     if general && !empty(bytes(post, "WPLANG").as_ref()) {
@@ -371,12 +386,8 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
             "page_on_front" => {
                 // update_home_siteurl() flushes the rewrite rules whenever
                 // update_option() reports a change (absint() against the
-                // stored string almost always does); only the plain
-                // permalink flush is ported.
-                if option(ctx, "permalink_structure")?.to_bool() {
-                    return unsupported("flushing rewrite rules for pretty permalinks");
-                }
-                require_unhooked(ctx, "flush_rewrite_rules_hard")?;
+                // stored string almost always does).
+                super::permalink::require_flush_unhooked(ctx)?;
             }
             "siteurl" | "home" => {
                 if let Value::String(new) = &value
@@ -416,16 +427,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         let changed =
             wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
         if changed && name == "page_on_front" {
-            // flush_rewrite_rules(): WP_Rewrite::refresh_rewrite_rules() with
-            // no permalink structure stores empty rules; no .htaccess or
-            // web.config is written without mod_rewrite permalinks.
-            wprs_options::update(
-                ctx,
-                "rewrite_rules",
-                Value::String(Vec::new()),
-                &Value::Null,
-            )
-            .map_err(|e| e.to_string())?;
+            super::permalink::flush_rewrite_rules(ctx)?;
         }
         if changed && name == "new_admin_email" {
             // The add_/update_option_new_admin_email action's default callback.
@@ -435,22 +437,26 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         // delete_get_calendar_cache() for start_of_week and gmt_offset only
         // clears the request's object cache entry.
     }
-    // No settings errors were registered: the general 'updated' message.
-    let (message, kind) = ("Settings saved.", "success");
-    let mut error = PhpArray::new();
-    for (key, value) in [
-        ("setting", "general"),
-        ("code", "settings_updated"),
-        ("message", message),
-        ("type", kind),
-    ] {
-        error.insert(
-            Key::from_bytes(key.as_bytes().to_vec()),
-            Value::String(value.as_bytes().to_vec()),
-        );
+    // If no settings errors were registered add a general 'updated' message.
+    if settings_errors.is_empty() {
+        settings_errors.push(("general", "settings_updated", "Settings saved.", "success"));
     }
     let mut errors = PhpArray::new();
-    errors.insert(Key::Int(0), Value::Array(error));
+    for (index, (setting, code, message, kind)) in settings_errors.into_iter().enumerate() {
+        let mut error = PhpArray::new();
+        for (key, value) in [
+            ("setting", setting),
+            ("code", code),
+            ("message", message),
+            ("type", kind),
+        ] {
+            error.insert(
+                Key::from_bytes(key.as_bytes().to_vec()),
+                Value::String(value.as_bytes().to_vec()),
+            );
+        }
+        errors.insert(Key::Int(index as i64), Value::Array(error));
+    }
     wprs_options::transients::set(
         ctx,
         "settings_errors",

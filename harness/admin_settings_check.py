@@ -71,7 +71,7 @@ def changed_options(native):
 
 def settings_nonces(fetch, users, nonces):
     admin = {'Cookie': users['administrator']['cookie']}
-    for page in ('discussion', 'media', 'writing', 'general'):
+    for page in ('discussion', 'media', 'writing', 'general', 'reading'):
         nonces[page] = admin_users_check.scrape(fetch, f'/wp-admin/options-{page}.php', admin)
     # The address the options hold (the form posts it back unchanged).
     general = fetch(admin_users_check.instance.reference_base(), '/wp-admin/options-general.php', dict(admin))['body']
@@ -108,6 +108,23 @@ GENERAL = [('site_icon', '0'), ('siteurl', '{nonce:siteurl}'), ('home', '{nonce:
            ('time_format_custom', 'l g:i a'), ('start_of_week', '2')]
 
 
+READING = [('posts_per_page', '8'), ('posts_per_rss', '12'), ('rss_use_excerpt', '1'), ('show_on_front', 'page'),
+           ('page_on_front', '2'), ('page_for_posts', '52'), ('blog_public', '0')]
+
+
+def pretty_permalinks(native, users=None):
+    native.wp('rewrite', 'structure', '/%postname%/')
+
+
+def stored_zone(native, users=None):
+    native.wp('option', 'update', 'timezone_string', 'Europe/Paris')
+
+
+def stored_offset(native, users=None):
+    native.wp('option', 'update', 'timezone_string', '')
+    native.wp('option', 'update', 'gmt_offset', '3.5')
+
+
 def privacy(page, nonce='{nonce:setprivacy}'):
     return [('action', 'set-privacy-page'), ('page_for_privacy_policy', page), ('_wpnonce', nonce),
             ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Use This Page')]
@@ -141,6 +158,28 @@ PROGRAMS = [
     ('save-general-backward-zone', 'administrator', 'POST', '/wp-admin/options.php',
      save('general', GENERAL + [('timezone_string', 'US/Pacific')]),
      {'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-general-invalid-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Mars/Olympus_Mons')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-wrong-case-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'australia/adelaide')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-empty-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', '')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-invalid-zone-keeps-stored', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Mars/Olympus_Mons')]),
+     {'setup': stored_zone, 'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-general-invalid-zone-keeps-offset', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Mars/Olympus_Mons')]),
+     {'setup': stored_offset, 'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-reading-front-page', 'administrator', 'POST', '/wp-admin/options.php', save('reading', READING),
+     {'after': [('administrator', '/wp-admin/options-reading.php?settings-updated=true')]}),
+    ('save-reading-front-page-pretty', 'administrator', 'POST', '/wp-admin/options.php', save('reading', READING),
+     {'setup': pretty_permalinks, 'after': [('administrator', '/wp-admin/options-reading.php')]}),
+    ('save-reading-unchanged-front-page', 'administrator', 'POST', '/wp-admin/options.php',
+     save('reading', [('posts_per_page', '9'), ('show_on_front', 'posts'), ('page_on_front', '0'), ('blog_public', '1')]),
+     {'setup': pretty_permalinks}),
     ('privacy-set-published', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
     ('privacy-set-draft', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('52')),
     ('privacy-unset', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('0')),

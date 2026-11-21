@@ -328,6 +328,8 @@ fn session_count(ctx: &mut Ctx, user_id: u64) -> Result<usize> {
 
 pub(crate) struct Profile {
     user: EditUser,
+    /// The wp_admin_notice() markup of edit_user()'s errors, if any.
+    pub(crate) errors: String,
 }
 
 const PROFILE_HELP: &str = "<p>Your profile contains information about you (your &#8220;account&#8221;) as well as some personal options related to using WordPress.</p><p>You can change your password, turn on keyboard shortcuts, change the color scheme of your WordPress administration screens, and turn off the WYSIWYG (Visual) editor, among other things. You can hide the Toolbar (formerly called the Admin Bar) from the front end of your site, however it cannot be disabled on the admin screens.</p><p>You can select the language you wish to use while using the WordPress administration screen without affecting the language site visitors see.</p><p>Your username cannot be changed, but you can use other fields to enter your real name or a nickname, and change which name to display on your posts.</p><p>You can log out of other devices, such as your phone or a public computer, by clicking the Log Out Everywhere Else button.</p><p>Required fields are indicated; the rest are optional. Profile information will only be displayed if your theme is set up to do so.</p><p>Remember to click the Update Profile button when you are finished.</p>";
@@ -376,7 +378,50 @@ pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<Profile> {
     {
         return unsupported("the profile edit permission error");
     }
-    Ok(Profile { user })
+    Ok(Profile {
+        user,
+        errors: String::new(),
+    })
+}
+
+/// user-edit.php's `updated` and `error` notices for profile.php GET
+/// requests (the redirect target of a successful update). Other arguments
+/// refuse: they change what the screen file reads.
+pub(crate) fn query_notices(ctx: &mut Ctx, query: &str) -> Result<String> {
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    let mut updated = false;
+    let mut error: Option<Vec<u8>> = None;
+    for (key, value) in get.iter() {
+        match (key, value) {
+            (Key::String(k), _) if k == b"updated" => updated = true,
+            (Key::String(k), Value::String(v)) if k == b"error" => error = Some(v.clone()),
+            _ => return unsupported("profile.php with query arguments"),
+        }
+    }
+    for hook in [
+        "wp_admin_notice_args",
+        "wp_admin_notice_markup",
+        "wp_admin_notice",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut out = String::new();
+    if updated {
+        out.push_str(
+            "<div id=\"message\" class=\"notice is-dismissible updated\"><p><strong>Profile updated.</strong></p></div>",
+        );
+    }
+    if let Some(error) = error {
+        let message = if error == b"new-email" {
+            "Error while saving the new email address. Please try again."
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "<div class=\"notice notice-error\"><p>{message}</p></div>"
+        ));
+    }
+    Ok(out)
 }
 
 /// wp_nonce_field( $action ) with the referer field for the current request.
@@ -410,8 +455,9 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
     let user_can_edit = admin.can(ctx, "edit_posts")? || admin.can(ctx, "edit_pages")?;
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let action = esc_url(ctx, format!("{site}/wp-admin/profile.php").as_bytes())?;
+    let errors = &profile.errors;
     let mut out = format!(
-        "\n\t\t\n\t\t<div class=\"wrap\" id=\"profile-page\">\n\t\t\t<h1 class=\"wp-heading-inline\">\n\t\t\t\t\tProfile\t\t\t</h1>\n\n\t\t\t\n\t\t\t<hr class=\"wp-header-end\">\n\n\t\t\t<form id=\"your-profile\" action=\"{action}\" method=\"post\" novalidate=\"novalidate\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t"
+        "\n\t\t{errors}\n\t\t<div class=\"wrap\" id=\"profile-page\">\n\t\t\t<h1 class=\"wp-heading-inline\">\n\t\t\t\t\tProfile\t\t\t</h1>\n\n\t\t\t\n\t\t\t<hr class=\"wp-header-end\">\n\n\t\t\t<form id=\"your-profile\" action=\"{action}\" method=\"post\" novalidate=\"novalidate\"\n\t\t\t\t\t\t\t\t>\n\t\t\t\t"
     );
     out.push_str(&nonce_field(
         ctx,

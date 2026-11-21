@@ -322,6 +322,30 @@ DUOTONE_CONTENT = (
     '<!-- /wp:image -->'
 )
 
+VARIATION_LEGACY_STYLES = {
+    'blocks': {
+        'core/group': {
+            'variations': {
+                'section-1': {
+                    'blocks': {
+                        'core/post-comments': {
+                            'color': {'text': '#131313', 'background': '#f4f4f4'},
+                            'typography': {'fontSize': '17px', 'letterSpacing': '1px'},
+                            'elements': {'link': {'color': {'text': '#242424'}}},
+                        },
+                        'core/paragraph': {'color': {'text': '#353535'}},
+                    },
+                },
+            },
+        },
+    },
+}
+VARIATION_LEGACY_CONTENT = (
+    '<!-- wp:group {"className":"is-style-section-1","layout":{"type":"constrained"}} -->'
+    '<div class="wp-block-group is-style-section-1"><!-- wp:paragraph --><p>Inside</p><!-- /wp:paragraph -->'
+    '</div><!-- /wp:group -->'
+)
+
 BUTTON_WIDTH_CONTENT = (
     '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
     '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">One</a></div><!-- /wp:button -->'
@@ -344,6 +368,34 @@ VISIBILITY_CONTENT = (
     '<div class="wp-block-group"><!-- wp:image --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/b.png" alt=""/></figure>'
     '<!-- /wp:image --></div><!-- /wp:group -->'
 )
+
+# Styles > block duotone presets: blocks without a duotone attribute take the
+# global preset (its SVG filter, :root custom property and block CSS); block
+# attributes naming a preset, an unregistered preset, 'unset' or custom
+# colors take their own filters.
+DUOTONE_PRESET_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'var:preset|duotone|dark-grayscale'}},
+        'core/cover': {'filter': {'duotone': 'var(--wp--preset--duotone--blue-orange)'}},
+    },
+}
+_DUOTONE_IMAGE = ('<!-- wp:image{attrs} --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt=""/>'
+                  '</figure><!-- /wp:image -->')
+DUOTONE_PRESET_CONTENT = ''.join([
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+    '<!-- wp:cover {"url":"https://example.com/c.jpg","dimRatio":50} --><div class="wp-block-cover">'
+    '<span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+    '<img class="wp-block-cover__image-background" alt="" src="https://example.com/c.jpg" data-object-fit="cover"/>'
+    '<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Cover</p><!-- /wp:paragraph -->'
+    '</div></div><!-- /wp:cover -->',
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|purple-yellow"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|midnight"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|purple-yellow"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|not-a-preset"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"unset"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":["#000","#fff"]}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+])
 
 SAVES = [
     ('save-header', [
@@ -584,6 +636,20 @@ SAVES = [
          {'id': 'twentytwentyfive//header', 'content': HEADER_WITH_NAV}),
         ('GET', '/', None),
         ('GET', '/?page_id=2', None),
+    ]),
+    # Styles > a block style variation's inner block styles for
+    # core/post-comments, the legacy block registered without block.json:
+    # the variation instance stylesheet scopes its default selector.
+    ('save-variation-legacy-inner-block', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_LEGACY_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_LEGACY_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-duotone-presets', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_PRESET_STYLES}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
+        ('GET', '/?p=1', None),
     ]),
 ]
 
@@ -1231,6 +1297,11 @@ def site_editor_requests():
     for name, route in [('styles', '/wp/v2/global-styles/{gs}&context=edit'), ('styles-view', '/wp/v2/global-styles/{gs}')]:
         out.append((f'administrator:private-styles:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
                     'private-styles'))
+    # User global styles saved with an older schema (WP_Theme_JSON_Schema).
+    for state in ['v1-styles', 'unversioned-styles']:
+        out.append((f'administrator:{state}:styles', 'administrator', 'GET',
+                    '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None, state))
+        out.append((f'anonymous:{state}:front-page', 'anonymous', 'GET', '/', None, state))
     out.append(('administrator:other-theme-template:template', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/templates/twentytwentyfour//home&context=edit', None, 'other-theme-template'))
     out.append(('anonymous:head-users', 'anonymous', 'HEAD', '/?rest_route=/wp/v2/users', None, 'site-editor'))
@@ -1376,7 +1447,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             native.wp('eval-file', state_php, 'state', state)
                             if not snapshot('transfer')['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
-                        elif state in ('site-editor', 'private-styles'):
+                        elif state in ('site-editor', 'private-styles', 'v1-styles', 'unversioned-styles'):
                             # The state script writes the user global styles
                             # post's ID (`{gs}`; private in private-styles)
                             # in the same WP-CLI process.
@@ -1386,7 +1457,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         elif state:
                             if not then_transfer(state_php, 'state', state)['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
-                        styles = styles_id.read_text() if state in ('site-editor', 'private-styles') else ''
+                        styles = styles_id.read_text() if state in ('site-editor', 'private-styles', 'v1-styles', 'unversioned-styles') else ''
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)

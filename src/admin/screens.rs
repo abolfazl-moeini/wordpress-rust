@@ -87,9 +87,34 @@ fn profile(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response
     serve(ctx, pagenow, query)
 }
 
+/// profile.php after edit_user() returned errors: the form re-rendered from
+/// the stored user under a wp_admin_notice( implode( "</p>\n<p>" ), error ).
+pub(crate) fn profile_with_errors(
+    ctx: &mut Ctx,
+    mut admin: Admin,
+    errors: &[&str],
+) -> Result<Response> {
+    let mut profile = super::profile::prepare(ctx, &mut admin)?;
+    profile.errors = format!(
+        "<div class=\"notice error\"><p>{}</p></div>",
+        errors.join("</p>\n<p>")
+    );
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(super::profile::render(ctx, &mut admin, &profile)?.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
 /// The screens rendered here from a prepare step and a content step.
 fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let mut settings_updated = false;
+    let mut profile_notices = String::new();
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -113,6 +138,9 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         }) {
             return unsupported("dashboard query arguments");
         }
+        super::edit::Args::default()
+    } else if pagenow == "profile.php" && !query.is_empty() {
+        profile_notices = super::profile::query_notices(ctx, query)?;
         super::edit::Args::default()
     } else if !query.is_empty() {
         return unsupported("admin screens with query arguments");
@@ -143,7 +171,11 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
             }
         }
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
-        "profile.php" => profile = Some(super::profile::prepare(ctx, &mut admin)?),
+        "profile.php" => {
+            let mut prepared = super::profile::prepare(ctx, &mut admin)?;
+            prepared.errors = profile_notices.clone();
+            profile = Some(prepared);
+        }
         "options-reading.php" => {
             if let Err(message) = super::settings::reading_prepare(ctx, &mut admin)? {
                 return die(ctx, &admin, &message, None, 500);
