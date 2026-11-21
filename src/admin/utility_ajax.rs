@@ -1,0 +1,519 @@
+//! Core utility Ajax actions of wp-admin/includes/ajax-actions.php:
+//! - POST: `date_format`, `time_format`, `wp-remove-post-lock`,
+//!   `destroy-sessions`, `get-permalink`
+//! - GET: `ajax-tag-search`, `autocomplete-user`, `wp-compression-test`
+use super::options::{Request, unslash};
+use super::page::{lossy, wp_json_encode};
+use super::terms::{ajax_die, ajax_nonce_ok, ajax_prelude, ajax_response};
+use super::{Result, require_unhooked, unsupported};
+use crate::{Ctx, login};
+use chrono::DateTime;
+use wprs_auth::cookie::SessionStore as _;
+use wprs_feeds::Response;
+use wprs_model::meta::{self, MetaType};
+use wprs_php::{Key, PhpArray, Value};
+use wprs_query::QueryContext as _;
+
+const POST_ACTIONS: [&str; 5] = [
+    "date_format",
+    "time_format",
+    "wp-remove-post-lock",
+    "destroy-sessions",
+    "get-permalink",
+];
+
+const GET_ACTIONS: [&str; 3] = [
+    "ajax-tag-search",
+    "autocomplete-user",
+    "wp-compression-test",
+];
+
+/// `$_POST['action']` when it names one of these core POST actions.
+fn posted_action(ctx: &Ctx) -> Option<&'static str> {
+    if ctx.method != "POST" {
+        return None;
+    }
+    let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+    match post.get(&Key::String(b"action".to_vec())) {
+        Some(Value::String(a)) => POST_ACTIONS.iter().copied().find(|n| n.as_bytes() == a),
+        _ => None,
+    }
+}
+
+/// `$_GET['action']` when it names one of these core GET actions.
+fn query_action(ctx: &Ctx, query: &str) -> Option<&'static str> {
+    if ctx.method != "GET" {
+        return None;
+    }
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    match get.get(&Key::String(b"action".to_vec())) {
+        Some(Value::String(a)) => GET_ACTIONS.iter().copied().find(|n| n.as_bytes() == a),
+        _ => None,
+    }
+}
+
+/// admin-ajax.php for these utility actions; `None` leaves the request to the
+/// other handlers.
+pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    if let Some(action) = query_action(ctx, query) {
+        let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+        let request = Request {
+            get,
+            post: PhpArray::new(),
+        };
+        ajax_prelude(ctx, action)?;
+        let response = match action {
+            "ajax-tag-search" => ajax_tag_search(ctx, &request)?,
+            "autocomplete-user" => autocomplete_user(ctx)?,
+            "wp-compression-test" => wp_compression_test(ctx, &request)?,
+            _ => unreachable!(),
+        };
+        return Ok(Some(response));
+    }
+    let Some(action) = posted_action(ctx) else {
+        return Ok(None);
+    };
+    if !ctx.rest_body.1.as_ref().is_some_and(|v| {
+        v.split(|b| *b == b';').next().is_some_and(|v| {
+            v.trim_ascii()
+                .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
+        })
+    }) {
+        return unsupported("admin-ajax.php bodies outside form encoding");
+    }
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    let post =
+        crate::login::add_magic_quotes(wprs_php::functions::parse_str_arrays(&ctx.rest_body.0));
+    let request = Request { get, post };
+    ajax_prelude(ctx, action)?;
+    let response = match action {
+        "date_format" => format_date_or_time(ctx, &request, "date_format")?,
+        "time_format" => format_date_or_time(ctx, &request, "time_format")?,
+        "wp-remove-post-lock" => remove_post_lock(ctx, &request)?,
+        "destroy-sessions" => destroy_sessions(ctx, &request)?,
+        "get-permalink" => get_permalink(ctx, &request)?,
+        _ => unreachable!(),
+    };
+    Ok(Some(response))
+}
+
+fn posted<'a>(request: &'a Request, name: &str) -> Option<&'a Value> {
+    request.post.get(&Key::String(name.as_bytes().to_vec()))
+}
+
+fn query_val<'a>(request: &'a Request, name: &str) -> Option<&'a Value> {
+    request.get.get(&Key::String(name.as_bytes().to_vec()))
+}
+
+fn posted_text(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
+    match posted(request, name) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => unsupported(&format!("array {name} field in admin-ajax.php")),
+    }
+}
+
+fn query_text(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
+    match query_val(request, name) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => unsupported(&format!("array {name} query param in admin-ajax.php")),
+    }
+}
+
+fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
+    wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), args).map_err(|e| e.to_string())
+}
+
+fn json(ctx: &mut Ctx, body: &[u8]) -> Result<Response> {
+    require_unhooked(ctx, "wp_send_json")?;
+    ajax_response(ctx, 200, "application/json", body.to_vec())
+}
+
+/// wp_ajax_date_format() and wp_ajax_time_format().
+fn format_date_or_time(ctx: &mut Ctx, request: &Request, option: &str) -> Result<Response> {
+    require_unhooked(ctx, &format!("sanitize_option_{option}"))?;
+    let raw = posted_text(request, "date")?.unwrap_or_default();
+    let unslashed = unslash(&raw);
+    let sanitized = wprs_formatting::sanitize_option(ctx, option, Value::String(unslashed))
+        .map_err(|e| match e {
+            wprs_formatting::SanitizeError::Unsupported(part) => {
+                format!("wp-admin behavior is not implemented: sanitize_option {part}")
+            }
+            wprs_formatting::SanitizeError::Context(error) => error.to_string(),
+        })?;
+    let format = match sanitized {
+        Value::String(s) => lossy(&s),
+        _ => String::new(),
+    };
+    if format.is_empty() {
+        return ajax_die(ctx, 200, "");
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let formatted = super::general::date_i18n(ctx, &format, now, false)?;
+    ajax_die(ctx, 200, &formatted)
+}
+
+/// wp_ajax_wp_remove_post_lock().
+fn remove_post_lock(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let post_id_val = posted_text(request, "post_ID")?;
+    let active_lock_val = posted_text(request, "active_post_lock")?;
+    let is_empty = |v: &Option<Vec<u8>>| v.as_deref().is_none_or(|b| b.is_empty() || b == b"0");
+    if is_empty(&post_id_val) || is_empty(&active_lock_val) {
+        return ajax_die(ctx, 200, "0");
+    }
+    let post_id = Value::String(post_id_val.unwrap_or_default()).to_int();
+    let p = ctx.table_prefix();
+    let exists = ctx
+        .query_rows(&format!(
+            "SELECT ID FROM {p}posts WHERE ID = {post_id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    if exists.is_empty() {
+        return ajax_die(ctx, 200, "0");
+    }
+    if !ajax_nonce_ok(ctx, request, &format!("update-post_{post_id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let active_lock_bytes = active_lock_val.unwrap_or_default();
+    let active_lock: Vec<u64> = active_lock_bytes
+        .split(|&b| b == b':')
+        .map(|part| Value::String(part.to_vec()).to_int().unsigned_abs())
+        .collect();
+    if active_lock.get(1).copied() != Some(ctx.current_user) {
+        return ajax_die(ctx, 200, "0");
+    }
+    for hook in [
+        "wp_check_post_lock_window",
+        "update_post_metadata",
+        "update_post_meta",
+        "updated_post_meta",
+        "sanitize_post_meta__edit_lock",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let new_lock = format!("{}:{}", now - 150 + 5, active_lock[1]);
+    let prev_lock = active_lock
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(":");
+    ctx.query_rows(&format!(
+        "UPDATE {p}postmeta SET meta_value = '{new_lock}' WHERE post_id = {post_id} AND meta_key = '_edit_lock' AND meta_value = '{prev_lock}'"
+    ))
+    .map_err(|e| e.to_string())?;
+    ajax_die(ctx, 200, "1")
+}
+
+/// wp_ajax_destroy_sessions().
+fn destroy_sessions(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    require_unhooked(ctx, "session_token_manager")?;
+    let user_id = posted_text(request, "user_id")?.map_or(0, |b| Value::String(b).to_int());
+    let nonce = posted_text(request, "nonce")?.unwrap_or_default();
+    let p = ctx.table_prefix();
+    let user_row = if user_id > 0 {
+        ctx.query_rows(&format!(
+            "SELECT ID, display_name FROM {p}users WHERE ID = {user_id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+    } else {
+        None
+    };
+    let valid_user = match user_row {
+        Some(row) => {
+            let can_edit = can(ctx, "edit_user", &[Value::Int(user_id)])?;
+            let nonce_ok = can_edit
+                && super::media_ajax::verify_nonce(ctx, &nonce, &format!("update-user_{user_id}"))?;
+            if nonce_ok {
+                let display_name = row
+                    .iter()
+                    .find(|(c, _)| c == "display_name")
+                    .and_then(|(_, v)| v.clone())
+                    .unwrap_or_default();
+                Some(display_name)
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+    let Some(display_name) = valid_user else {
+        let reply = serde_json::json!({
+            "success": false,
+            "data": {
+                "message": "Could not log out user sessions. Please try again."
+            }
+        });
+        return json(ctx, wp_json_encode(&reply).as_bytes());
+    };
+    for hook in [
+        "update_user_metadata",
+        "add_user_metadata",
+        "delete_user_metadata",
+        "update_user_meta",
+        "updated_user_meta",
+        "delete_user_meta",
+        "deleted_user_meta",
+        "sanitize_user_meta_session_tokens",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let uid = user_id as u64;
+    let message = if ctx.current_user == uid {
+        // WP_Session_Tokens::destroy_others( wp_get_session_token() ).
+        let siteurl = super::page::option_bytes(ctx, "siteurl")?;
+        let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+        let logged_in = ctx
+            .cookies
+            .iter()
+            .find(|(n, _)| n == names.logged_in.as_bytes())
+            .map(|(_, v)| v.as_slice());
+        let token = wprs_auth::cookie::session_token(logged_in);
+        let verifier = wprs_auth::cookie::sha256_hex(&token);
+        let existing = match ctx.session_tokens(uid).map_err(|e| e.to_string())? {
+            Value::Array(s) => s,
+            _ => PhpArray::new(),
+        };
+        let now = wprs_auth::cookie::AuthContext::now(ctx);
+        let keep = existing
+            .get(&Key::String(verifier.as_bytes().to_vec()))
+            .and_then(|old| match old {
+                Value::Int(exp) if *exp >= now => {
+                    let mut fields = PhpArray::new();
+                    fields.insert(Key::String(b"expiration".to_vec()), Value::Int(*exp));
+                    Some(Value::Array(fields))
+                }
+                Value::Array(fields)
+                    if fields
+                        .get(&Key::String(b"expiration".to_vec()))
+                        .is_some_and(|v| v.to_int() >= now) =>
+                {
+                    Some(Value::Array(fields.clone()))
+                }
+                _ => None,
+            });
+        if let Some(session) = keep {
+            let mut only = PhpArray::new();
+            only.insert(Key::String(verifier.into_bytes()), session);
+            meta::update(
+                ctx,
+                MetaType::User,
+                uid,
+                b"session_tokens",
+                Value::Array(only),
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            meta::delete(ctx, MetaType::User, uid, b"session_tokens").map_err(|e| e.to_string())?;
+        }
+        "You are now logged out everywhere else.".to_string()
+    } else {
+        // WP_Session_Tokens::destroy_all().
+        meta::delete(ctx, MetaType::User, uid, b"session_tokens").map_err(|e| e.to_string())?;
+        format!("{} has been logged out.", lossy(&display_name))
+    };
+    let reply = serde_json::json!({
+        "success": true,
+        "data": {
+            "message": message
+        }
+    });
+    json(ctx, wp_json_encode(&reply).as_bytes())
+}
+
+/// wp_ajax_autocomplete_user(): single-site always dies with -1.
+fn autocomplete_user(ctx: &mut Ctx) -> Result<Response> {
+    ajax_die(ctx, 200, "-1")
+}
+
+/// Built-in taxonomy `assign_terms` capability.
+fn taxonomy_assign_cap(tax: &str) -> Option<&'static str> {
+    match tax {
+        "category" | "post_format" | "wp_pattern_category" => Some("edit_posts"),
+        "post_tag" => Some("assign_post_tags"),
+        "nav_menu" | "wp_theme" | "wp_template_part_area" => Some("edit_theme_options"),
+        "link_category" => Some("manage_links"),
+        _ => None,
+    }
+}
+
+/// wpdb::esc_like() followed by SQL single-quote escaping.
+fn sql_like(text: &[u8]) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    for &b in text {
+        match b {
+            b'\\' => out.push_str("\\\\\\\\"),
+            b'%' => out.push_str("\\\\%"),
+            b'_' => out.push_str("\\\\_"),
+            b'\'' => out.push_str("\\'"),
+            0 => out.push_str("\\0"),
+            _ => out.push(b as char),
+        }
+    }
+    out
+}
+
+/// PHP trim()'s default whitespace bytes.
+fn php_trim(value: &[u8]) -> &[u8] {
+    let ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B);
+    let start = value.iter().position(|b| !ws(b)).unwrap_or(value.len());
+    let end = value.iter().rposition(|b| !ws(b)).map_or(start, |e| e + 1);
+    &value[start..end]
+}
+
+/// wp_ajax_ajax_tag_search().
+fn ajax_tag_search(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let Some(tax_raw) = query_text(request, "tax")? else {
+        return ajax_die(ctx, 200, "0");
+    };
+    let taxonomy = super::ajax::sanitize_key(ctx, &Value::String(tax_raw))?;
+    let Some(assign_cap) = taxonomy_assign_cap(&taxonomy) else {
+        return ajax_die(ctx, 200, "0");
+    };
+    if !can(ctx, assign_cap, &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let q = query_text(request, "q")?.unwrap_or_default();
+    let tail = match q.iter().rposition(|&b| b == b',') {
+        Some(pos) => &q[pos + 1..],
+        None => &q,
+    };
+    let search = php_trim(tail);
+    for hook in ["term_search_min_chars", "ajax_term_search_results"] {
+        require_unhooked(ctx, hook)?;
+    }
+    if search.len() < 2 {
+        return ajax_die(ctx, 200, "");
+    }
+    let number =
+        query_text(request, "number")?.map_or(0, |b| Value::String(b).to_int().unsigned_abs());
+    let p = ctx.table_prefix();
+    let like = sql_like(search);
+    let limit = if number > 0 {
+        format!(" LIMIT {number}")
+    } else {
+        String::new()
+    };
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT t.name FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = '{taxonomy}' AND t.name LIKE '%{like}%' ORDER BY t.name ASC{limit}"
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if i > 0 {
+            out.push(b'\n');
+        }
+        if let Some((_, Some(name))) = row.iter().find(|(c, _)| c == "name") {
+            out.extend_from_slice(name);
+        }
+    }
+    ajax_response(ctx, 200, "text/html", out)
+}
+
+/// wp_ajax_get_permalink().
+fn get_permalink(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "getpermalink", "getpermalinknonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let post_id = posted_text(request, "post_id")?.map_or(0, |b| Value::String(b).to_int());
+    if post_id == 0 {
+        return ajax_die(ctx, 200, "");
+    }
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    require_unhooked(ctx, "preview_post_link")?;
+    let p = ctx.table_prefix();
+    let Some(post) = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {p}posts WHERE ID = {post_id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+    else {
+        return ajax_die(ctx, 200, "");
+    };
+    let post_type = post
+        .iter()
+        .find(|(c, _)| c == "post_type")
+        .and_then(|(_, v)| v.as_deref())
+        .unwrap_or_default();
+    if !matches!(post_type, b"post" | b"page" | b"attachment") {
+        return ajax_die(ctx, 200, "");
+    }
+    let link = wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?;
+    let preview =
+        login::add_query_arg(ctx, &[("preview", Value::String(b"true".to_vec()))], &link)?;
+    ajax_die(ctx, 200, &lossy(&preview))
+}
+
+const COMPRESSION_TEST_STR: &str = "\"wpCompressionTest Lorem ipsum dolor sit amet consectetuer mollis sapien urna ut a. Eu nonummy condimentum fringilla tempor pretium platea vel nibh netus Maecenas. Hac molestie amet justo quis pellentesque est ultrices interdum nibh Morbi. Cras mattis pretium Phasellus ante ipsum ipsum ut sociis Suspendisse Lorem. Ante et non molestie. Porta urna Vestibulum egestas id congue nibh eu risus gravida sit. Ac augue auctor Ut et non a elit massa id sodales. Elit eu Nulla at nibh adipiscing mattis lacus mauris at tempus. Netus nibh quis suscipit nec feugiat eget sed lorem et urna. Pellentesque lacus at ut massa consectetuer ligula ut auctor semper Pellentesque. Ut metus massa nibh quam Curabitur molestie nec mauris congue. Volutpat molestie elit justo facilisis neque ac risus Ut nascetur tristique. Vitae sit lorem tellus et quis Phasellus lacus tincidunt nunc Fusce. Pharetra wisi Suspendisse mus sagittis libero lacinia Integer consequat ac Phasellus. Et urna ac cursus tortor aliquam Aliquam amet tellus volutpat Vestibulum. Justo interdum condimentum In augue congue tellus sollicitudin Quisque quis nibh.\"";
+
+/// wp_ajax_wp_compression_test().
+fn wp_compression_test(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !can(ctx, "manage_options", &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let Some(test) = query_text(request, "test")? else {
+        return ajax_die(ctx, 200, "0");
+    };
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let last_modified = DateTime::from_timestamp(now, 0)
+        .ok_or("timestamp out of range")?
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string();
+    let js_headers =
+        |ctx: &mut Ctx, status: u16, body: Vec<u8>, after_nocache: bool| -> Result<Response> {
+            let mut resp = ajax_response(ctx, status, "text/html", body)?;
+            resp.headers.retain(|(k, _)| {
+                !k.eq_ignore_ascii_case("Content-Type")
+                    && !k.eq_ignore_ascii_case("Expires")
+                    && (after_nocache || !k.eq_ignore_ascii_case("Cache-Control"))
+            });
+            resp.headers
+                .push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+            if !after_nocache {
+                resp.headers
+                    .push(("Last-Modified".into(), last_modified.clone()));
+                resp.headers.push((
+                    "Cache-Control".into(),
+                    "no-cache, must-revalidate, max-age=0".into(),
+                ));
+            }
+            resp.headers.push((
+                "Content-Type".into(),
+                "application/javascript; charset=UTF-8".into(),
+            ));
+            Ok(resp)
+        };
+    match test.as_slice() {
+        b"1" => js_headers(ctx, 200, COMPRESSION_TEST_STR.as_bytes().to_vec(), false),
+        b"2" => unsupported("wp-compression-test test=2 compressed output"),
+        b"no" | b"yes" => {
+            // wp_die() / _ajax_wp_die_handler() does not overwrite Content-Type,
+            // while wp_die() (via nocache_headers()) restores Cache-Control and
+            // removes Last-Modified when exiting with a non-empty message.
+            if !ajax_nonce_ok(ctx, request, "update_can_compress_scripts", "")? {
+                return js_headers(ctx, 403, b"-1".to_vec(), true);
+            }
+            let val = if test == b"yes" { 1 } else { 0 };
+            wprs_options::update(
+                ctx,
+                "can_compress_scripts",
+                Value::Int(val),
+                &Value::Bool(true),
+            )
+            .map_err(|e| e.to_string())?;
+            js_headers(ctx, 200, b"0".to_vec(), true)
+        }
+        _ => js_headers(ctx, 200, b"0".to_vec(), true),
+    }
+}
