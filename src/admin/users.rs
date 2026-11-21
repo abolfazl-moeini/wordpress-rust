@@ -678,6 +678,7 @@ const KNOWN: &[&str] = &[
     "id",
     "action",
     "action2",
+    "filter_action",
     "changeit",
     "new_role",
     "new_role2",
@@ -794,10 +795,18 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Some(Value::String(_)) | None => None,
         Some(_) => Some(String::from("\0")),
     };
+    // WP_Users_List_Table::current_action(): changeit means promote;
+    // otherwise a non-empty filter_action cancels it, and only `action`
+    // counts (not action2).
+    let filtering = request
+        .request_value("filter_action")
+        .is_some_and(|v| v.to_bool());
     let action = if request.request_value("changeit").is_some() {
         Some("promote".to_string())
+    } else if filtering {
+        None
     } else {
-        action_value("action").or_else(|| action_value("action2"))
+        action_value("action")
     };
     if action.as_deref() == Some("\0") {
         return unsupported("array users.php actions");
@@ -853,7 +862,21 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return login::redirect(ctx, headers, location, 302);
     }
     if action.is_some() && users_requested(&request) {
-        return unsupported("users.php bulk actions that redirect to the referer");
+        // $sendback = wp_get_referer(); wp_safe_redirect( $sendback ).
+        let sendback = super::terms::wp_get_referer(ctx, &request)?.unwrap_or_default();
+        let admin_url = login::admin_url(ctx, "", "admin")?;
+        let location = crate::login_post::safe_redirect(ctx, &sendback, &admin_url)?;
+        if location.is_empty() {
+            // wp_redirect() returns false for an empty location and the
+            // script exits: the admin headers and an empty page.
+            let headers = page::response_headers(ctx, &admin)?;
+            return Ok(Response {
+                status: 200,
+                headers,
+                body: Vec::new(),
+            });
+        }
+        return redirect_to(ctx, &admin, location);
     }
     let roles = roles(ctx)?;
     let (items, total_items) = query_users(ctx, &args, per_page, pagenum, &roles)?;
