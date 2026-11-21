@@ -95,13 +95,53 @@ pub(crate) fn profile_with_errors(
     errors: &[&str],
 ) -> Result<Response> {
     let mut profile = super::profile::prepare(ctx, &mut admin)?;
-    profile.errors = format!(
+    profile.errors = error_notice(errors);
+    form_response(ctx, admin, &profile)
+}
+
+fn error_notice(errors: &[&str]) -> String {
+    format!(
         "<div class=\"notice error\"><p>{}</p></div>",
         errors.join("</p>\n<p>")
-    );
+    )
+}
+
+/// user-edit.php's form for another user: the notices (`updated`, `error`,
+/// edit_user() errors) above the form, rendered from the stored user.
+pub(crate) fn user_edit_form(
+    ctx: &mut Ctx,
+    mut admin: Admin,
+    user_id: u64,
+    referer: &[u8],
+    query_notices: &str,
+    errors: &[&str],
+) -> Result<Response> {
+    let mut profile = super::profile::prepare_user(ctx, &mut admin, user_id, false, referer)?;
+    // wp_admin_bar_edit_menu(): the author archive's View node on 'user-edit'.
+    let nicename = profile.user.raw_text(ctx, "user_nicename")?;
+    let link = wprs_feeds::permalinks::get_author_posts_url(ctx, user_id as i64, &nicename)
+        .map_err(|e| e.to_string())?;
+    admin.toolbar_edit_node = Some((
+        "view".into(),
+        "View User".into(),
+        page::lossy(&link),
+        String::new(),
+    ));
+    profile.errors = query_notices.to_string();
+    if !errors.is_empty() {
+        profile.errors.push_str(&error_notice(errors));
+    }
+    form_response(ctx, admin, &profile)
+}
+
+fn form_response(
+    ctx: &mut Ctx,
+    mut admin: Admin,
+    profile: &super::profile::Profile,
+) -> Result<Response> {
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
-    body.extend(super::profile::render(ctx, &mut admin, &profile)?.into_bytes());
+    body.extend(super::profile::render(ctx, &mut admin, profile)?.into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {
