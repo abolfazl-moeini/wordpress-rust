@@ -58,6 +58,7 @@ mod user_edit;
 mod users;
 mod utility_ajax;
 mod widgets_screen;
+mod wxr_import;
 
 use crate::Ctx;
 use wprs_feeds::Response;

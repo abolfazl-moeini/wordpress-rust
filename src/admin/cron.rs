@@ -68,7 +68,13 @@ fn store(ctx: &mut Ctx, cron: PhpArray) -> Result<()> {
     Ok(())
 }
 
-fn schedule(ctx: &mut Ctx, timestamp: i64, hook: &str, entry: PhpArray) -> Result<()> {
+fn schedule_with_key(
+    ctx: &mut Ctx,
+    timestamp: i64,
+    hook: &str,
+    args_key: &[u8],
+    entry: PhpArray,
+) -> Result<()> {
     require_unhooked(ctx, "pre_schedule_event")?;
     require_unhooked(ctx, "schedule_event")?;
     let mut cron = cron_array(ctx)?;
@@ -80,10 +86,14 @@ fn schedule(ctx: &mut Ctx, timestamp: i64, hook: &str, entry: PhpArray) -> Resul
         Some(Value::Array(instances)) => instances.clone(),
         _ => PhpArray::new(),
     };
-    instances.insert(key(EMPTY_ARGS_KEY), Value::Array(entry));
+    instances.insert(key(args_key), Value::Array(entry));
     events.insert(key(hook.as_bytes()), Value::Array(instances));
     cron.insert(Key::Int(timestamp), Value::Array(events));
     store(ctx, cron)
+}
+
+fn schedule(ctx: &mut Ctx, timestamp: i64, hook: &str, entry: PhpArray) -> Result<()> {
+    schedule_with_key(ctx, timestamp, hook, EMPTY_ARGS_KEY, entry)
 }
 
 /// wp_schedule_event( time(), $recurrence, $hook ).
@@ -120,4 +130,21 @@ pub fn schedule_single_event(ctx: &mut Ctx, delay: i64, hook: &str) -> Result<()
     entry.insert(key(b"args"), Value::Array(PhpArray::new()));
     let timestamp = ctx.now() + delay;
     schedule(ctx, timestamp, hook, entry)
+}
+
+/// wp_schedule_single_event( time() + $delay, $hook, array( $arg ) ) for one integer arg.
+pub fn schedule_single_event_int_arg(
+    ctx: &mut Ctx,
+    delay: i64,
+    hook: &str,
+    arg: i64,
+) -> Result<()> {
+    let mut args = PhpArray::new();
+    args.insert(Key::Int(0), Value::Int(arg));
+    let mut entry = PhpArray::new();
+    entry.insert(key(b"schedule"), Value::Bool(false));
+    entry.insert(key(b"args"), Value::Array(args));
+    let args_key = wprs_feeds::rss2::md5_hex(format!("a:1:{{i:0;i:{arg};}}").as_bytes());
+    let timestamp = ctx.now() + delay;
+    schedule_with_key(ctx, timestamp, hook, args_key.as_bytes(), entry)
 }

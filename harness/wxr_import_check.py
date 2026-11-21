@@ -27,6 +27,7 @@ Also tests:
   - Round-trip `export_wp()` -> `wprs import` -> `export_wp()` parity.
 """
 
+import difflib
 import http.client
 import json
 import os
@@ -39,11 +40,13 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.parse
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'harness'))
+import compare  # noqa: E402
 import instance  # noqa: E402
 import runner  # noqa: E402
 
@@ -842,7 +845,7 @@ wp_install('WXR Probe', 'admin', 'admin@example.test', true, '', 'secret-pass', 
             native.sql(f'DROP DATABASE IF EXISTS `{db}`')
 
 
-def compare_dumps(label, php_dump, wprs_dump):
+def compare_dumps(label, php_dump, wprs_dump, preexisting_user_max_id=1):
     diffs = []
 
     # 1. Users: compare all columns except `user_pass` (verify wprs imported users have empty user_pass per SPEC §6.19).
@@ -852,18 +855,18 @@ def compare_dumps(label, php_dump, wprs_dump):
         diffs.append(f'users count mismatch: php={len(p_users)} wprs={len(w_users)}')
     else:
         for pu, wu in zip(p_users, w_users):
-            if int(wu['ID']) > 1 and wu['user_pass'] != '':
+            if int(wu['ID']) > preexisting_user_max_id and wu['user_pass'] != '':
                 diffs.append(f"imported user ID={wu['ID']} must have empty user_pass (SPEC §6.19), got {wu['user_pass']!r}")
             pu_cmp = {k: v for k, v in pu.items() if k != 'user_pass'}
             wu_cmp = {k: v for k, v in wu.items() if k != 'user_pass'}
             if pu_cmp != wu_cmp:
                 diffs.append(f"user ID={pu['ID']} mismatch:\n  php={pu_cmp}\n  wprs={wu_cmp}")
 
-    # 2. Usermeta (ignore session_tokens / default_password_nag if only from install; compare all keys for imported users).
+    # 2. Usermeta (ignore session_tokens / default_password_nag on pre-existing logged-in users; compare all keys for imported users).
     def norm_um(rows):
         out = []
         for r in rows:
-            if int(r['user_id']) == 1 and r['meta_key'] in ('session_tokens', 'default_password_nag'):
+            if int(r['user_id']) <= preexisting_user_max_id and r['meta_key'] in ('session_tokens', 'default_password_nag'):
                 continue
             out.append(r)
         return out
@@ -889,14 +892,18 @@ def compare_dumps(label, php_dump, wprs_dump):
                     diffs.append(f'{table}[{i}] mismatch:\n  php={a}\n  wprs={b}')
                     break
 
-    # 4. Posts (normalize timestamps only on auto-generated nav_menu_item posts & initial install rows ID=1..3).
+    # 4. Posts (normalize timestamps only on auto-generated nav_menu_item posts, private import uploads, & initial install rows ID=1..3).
     def norm_posts(rows):
         out = []
         for r in rows:
             c = dict(r)
-            if int(c['ID']) <= 3 or c['post_type'] == 'nav_menu_item':
+            if int(c['ID']) <= 3 or c['post_type'] == 'nav_menu_item' or (c['post_type'] == 'attachment' and c['post_status'] == 'private'):
                 c['post_date'] = '<NOW>'
                 c['post_date_gmt'] = '<NOW>'
+                if 'post_modified' in c:
+                    c['post_modified'] = '<NOW>'
+                if 'post_modified_gmt' in c:
+                    c['post_modified_gmt'] = '<NOW>'
             out.append(c)
         return out
 
@@ -1108,6 +1115,382 @@ def run_attachment_and_roundtrip_case(binary, config_path, importer_dir, tmp_dir
         assert featured_meta['_thumbnail_id'] == str(att_id)
 
 
+def _free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def _wait_tcp(port, proc, log_path):
+    for _ in range(120):
+        if proc.poll() is not None:
+            raise RuntimeError(f'server exited early:\n{log_path.read_text()}')
+        try:
+            with socket.create_connection(('127.0.0.1', port), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError(f'server did not listen on {port}:\n{log_path.read_text()}')
+
+
+def _http_req(port, method, path, body=None, headers=None):
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+    hdrs = {'Host': 'wxr.example.test'}
+    if headers:
+        hdrs.update(headers)
+    conn.request(method, path, body=body, headers=hdrs)
+    resp = conn.getresponse()
+    data = resp.read()
+    resp_hdrs = {k.lower(): v for k, v in resp.getheaders()}
+    set_cookies = [v.split(';', 1)[0] for k, v in resp.getheaders() if k.lower() == 'set-cookie']
+    conn.close()
+    return resp.status, resp_hdrs, set_cookies, data
+
+
+def _login(port, user, password):
+    body = urllib.parse.urlencode({
+        'log': user,
+        'pwd': password,
+        'wp-submit': 'Log In',
+        'testcookie': '1',
+    })
+    status, _, cookies, _ = _http_req(
+        port, 'POST', '/wp-login.php', body=body,
+        headers={
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Cookie': 'wordpress_test_cookie=WP%20Cookie%20check',
+        },
+    )
+    assert status == 302 and cookies, f'login failed for {user} on port {port}: status={status} cookies={cookies}'
+    return '; '.join(cookies)
+
+
+def _multipart_body(fields, file_field=None):
+    boundary = '----WprsWxrBoundary9a8b7c6d'
+    parts = []
+    for k, v in fields:
+        parts.append(
+            f'--{boundary}\r\n'
+            f'Content-Disposition: form-data; name="{k}"\r\n\r\n'
+            f'{v}\r\n'.encode('utf-8')
+        )
+    if file_field is not None:
+        field_name, filename, content_type, data = file_field
+        parts.append(
+            f'--{boundary}\r\n'
+            f'Content-Disposition: form-data; name="{field_name}"; filename="{filename}"\r\n'
+            f'Content-Type: {content_type}\r\n\r\n'.encode('utf-8')
+            + data
+            + b'\r\n'
+        )
+    parts.append(f'--{boundary}--\r\n'.encode('utf-8'))
+    return b''.join(parts), f'multipart/form-data; boundary={boundary}'
+
+
+def _norm_admin_html(raw_bytes):
+    text = raw_bytes.decode('utf-8', errors='replace')
+    # Normalize session-specific nonces and upload/time stamps.
+    text = re.sub(r'(_wpnonce(?:&#038;|&amp;|&|=)?(?:value=")?)[0-9a-f]{10}', r'\1<NONCE>', text)
+    text = re.sub(r'(name="_wpnonce" value=")[0-9a-f]{10}"', r'\1<NONCE>"', text)
+    text = re.sub(r'(_wpnonce=)[0-9a-f]{10}', r'\1<NONCE>', text)
+    text = re.sub(r'("nonce":")[0-9a-f]{10}"', r'\1<NONCE>"', text)
+    text = re.sub(r'(logout&#038;_wpnonce=)[0-9a-f]{10}', r'\1<NONCE>', text)
+    text = re.sub(r'(createNonceMiddleware\(\s*"?)[0-9a-f]{10}', r'\1<NONCE>', text)
+    text = re.sub(r'(compressionNonce = ")[0-9a-f]{10}"', r'\1<NONCE>"', text)
+    text = re.sub(r'("time":)"?\d+"?', r'\1"<TIME>"', text)
+    text = re.sub(r'(name="import_id" value=")\d+"', r'\1<IMPORT_ID>"', text)
+    # Normalize minor PHP vs wprs whitespace inside footer/version if needed (keep strict first!).
+    return text
+
+
+def _assert_html_equal(label, php_bytes, wprs_bytes):
+    a = _norm_admin_html(php_bytes)
+    b = _norm_admin_html(wprs_bytes)
+    # Use the official strict DOM comparator (`compare.html_body`).
+    ha = compare.html_body(a)
+    hb = compare.html_body(b)
+    if ha != hb:
+        sa = json.dumps(ha, indent=1, ensure_ascii=False)
+        sb = json.dumps(hb, indent=1, ensure_ascii=False)
+        diff = ''.join(difflib.unified_diff(
+            sa.splitlines(keepends=True),
+            sb.splitlines(keepends=True),
+            fromfile=f'{label}:php',
+            tofile=f'{label}:wprs',
+            n=3,
+        ))
+        raise AssertionError(f'[{label}] HTML DOM mismatch:\n{diff[:4000]}')
+
+
+def run_admin_importer_screens_case(binary, config_path, importer_dir, tmp_dir, dump_script):
+    """Differential HTTP + DB state suite for Tools > Import WordPress admin
+    screens (`wp-admin/admin.php?import=wordpress` steps 0, 1, 2)."""
+    with ProbeEnv(binary, config_path, importer_dir) as env:
+        # Install wordpress-importer plugin into the PHP reference probe site and activate it in PHP DB ONLY.
+        php_plugin_dir = env.site_dir / 'wp-content' / 'plugins' / 'wordpress-importer'
+        shutil.copytree(importer_dir, php_plugin_dir)
+
+        # Separate root directory for wprs so uploaded `.xml.txt` files never collide on disk.
+        wprs_root = tmp_dir / 'wprs-admin-root'
+        if wprs_root.exists():
+            shutil.rmtree(wprs_root)
+        shutil.copytree(env.site_dir, wprs_root, ignore=shutil.ignore_patterns('wordpress-importer'))
+
+        # Activate wordpress-importer on PHP and create an identical 'editor' user on both PHP and wprs DBs.
+        php_setup = r'''<?php
+$_SERVER['HTTP_HOST'] = 'wxr.example.test';
+$_SERVER['REQUEST_URI'] = '/wp-admin/';
+$_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
+require $argv[1] . '/wp-load.php';
+update_option('active_plugins', array('wordpress-importer/wordpress-importer.php'));
+wp_insert_user(array(
+    'user_login' => 'editor_user',
+    'user_pass' => 'editor-pass',
+    'user_email' => 'editor@example.test',
+    'display_name' => 'Editor User',
+    'role' => 'editor',
+));
+'''
+        res = subprocess.run([str(native.PHP), '-r', php_setup[5:], str(env.site_dir)],
+                             capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f'PHP admin setup failed: {res.stderr}\n{res.stdout}')
+
+        # Mirror the same editor user into wprs DB via a temporary PHP script with wprs DB? No — use wprs HTTP or SQL!
+        # Even simpler: copy the editor user row + usermeta directly from PHP DB to wprs DB so user IDs & hashes match.
+        native.sql(
+            f"INSERT INTO `{env.tgt_db}`.wp_users SELECT * FROM `{env.ref_db}`.wp_users WHERE user_login = 'editor_user'"
+        )
+        # Convert PHP-serialized capabilities to JSON for wprs!
+        native.sql(
+            f"INSERT INTO `{env.tgt_db}`.wp_usermeta (user_id, meta_key, meta_value) "
+            f"SELECT user_id, meta_key, CASE WHEN meta_key = 'wp_capabilities' "
+            f"THEN '{{\"editor\":true}}' ELSE meta_value END "
+            f"FROM `{env.ref_db}`.wp_usermeta WHERE user_id = 2"
+        )
+
+        # Start PHP built-in server and wprs server side-by-side.
+        php_port = _free_port()
+        wprs_port = _free_port()
+        php_log = tmp_dir / 'admin-php.log'
+        wprs_log = tmp_dir / 'admin-wprs.log'
+        php_ini_args = [
+            '-d', 'upload_max_filesize=2M',
+            '-d', 'post_max_size=8M',
+            '-d', 'display_errors=0',
+        ]
+        with php_log.open('w') as plog, wprs_log.open('w') as wlog:
+            php_proc = subprocess.Popen(
+                [str(native.PHP), *php_ini_args, '-S', f'127.0.0.1:{php_port}', '-t', str(env.site_dir)],
+                cwd=env.site_dir, stdout=plog, stderr=plog,
+            )
+            wprs_proc = subprocess.Popen(
+                [str(binary), 'serve', '--config', str(env.tgt_toml),
+                 '--listen', f'127.0.0.1:{wprs_port}', '--root', str(wprs_root)],
+                cwd=ROOT, stdout=wlog, stderr=wlog,
+            )
+        try:
+            _wait_tcp(php_port, php_proc, php_log)
+            _wait_tcp(wprs_port, wprs_proc, wprs_log)
+
+            php_admin = _login(php_port, 'admin', 'secret-pass')
+            wprs_admin = _login(wprs_port, 'admin', 'secret-pass')
+            php_editor = _login(php_port, 'editor_user', 'editor-pass')
+            wprs_editor = _login(wprs_port, 'editor_user', 'editor-pass')
+
+            # 1. Capability check: editor lacks `import` cap -> 500 wp_die matching PHP.
+            ps, _, _, pb = _http_req(php_port, 'GET', '/wp-admin/admin.php?import=wordpress',
+                                     headers={'Cookie': php_editor})
+            ws, _, _, wb = _http_req(wprs_port, 'GET', '/wp-admin/admin.php?import=wordpress',
+                                     headers={'Cookie': wprs_editor})
+            assert ps == ws == 500, f'editor cap status mismatch: php={ps} wprs={ws}'
+            _assert_html_equal('admin-import-editor-die', pb, wb)
+
+            # 2. Unknown / traversal importer -> 302 redirect to import.php?invalid=...
+            for slug in ('rss', '../etc/passwd'):
+                q = urllib.parse.urlencode({'import': slug})
+                ps, ph, _, _ = _http_req(php_port, 'GET', f'/wp-admin/admin.php?{q}',
+                                         headers={'Cookie': php_admin})
+                ws, wh, _, _ = _http_req(wprs_port, 'GET', f'/wp-admin/admin.php?{q}',
+                                         headers={'Cookie': wprs_admin})
+                assert ps == ws == 302, f'invalid importer {slug} status: php={ps} wprs={ws}'
+                assert ph.get('location') == wh.get('location'), (
+                    f'invalid importer {slug} Location mismatch: php={ph.get("location")!r} wprs={wh.get("location")!r}'
+                )
+
+            # 3. Step 0 (greet): GET /wp-admin/admin.php?import=wordpress
+            ps, _, _, pb0 = _http_req(php_port, 'GET', '/wp-admin/admin.php?import=wordpress',
+                                      headers={'Cookie': php_admin})
+            ws, _, _, wb0 = _http_req(wprs_port, 'GET', '/wp-admin/admin.php?import=wordpress',
+                                      headers={'Cookie': wprs_admin})
+            assert ps == ws == 200, f'step 0 status: php={ps} wprs={ws}'
+            _assert_html_equal('admin-import-step0', pb0, wb0)
+
+            # Extract step 1 upload action URLs (with valid nonces) from step 0 HTML.
+            def extract_action(html_bytes):
+                m = re.search(r'id="import-upload-form"[^>]*action="([^"]+)"', html_bytes.decode())
+                assert m, 'missing import-upload-form action'
+                return m.group(1).replace('&#038;', '&').replace('&amp;', '&')
+
+            php_step1_url = '/wp-admin/' + extract_action(pb0)
+            wprs_step1_url = '/wp-admin/' + extract_action(wb0)
+
+            # 4. Step 1 error cases: missing file field, empty filename, invalid XML.
+            for err_label, file_spec in [
+                ('step1-no-file-field', None),
+                ('step1-empty-filename', ('import', '', 'application/octet-stream', b'')),
+                ('step1-invalid-xml', ('import', 'bad.xml', 'text/xml', b'<not-wxr/>')),
+            ]:
+                mp_body, mp_ct = _multipart_body([('action', 'save')], file_spec)
+                ps, _, _, pb = _http_req(php_port, 'POST', php_step1_url, body=mp_body,
+                                         headers={'Cookie': php_admin, 'Content-Type': mp_ct})
+                ws, _, _, wb = _http_req(wprs_port, 'POST', wprs_step1_url, body=mp_body,
+                                         headers={'Cookie': wprs_admin, 'Content-Type': mp_ct})
+                assert ps == ws == 200, f'{err_label} status: php={ps} wprs={ws}'
+                _assert_html_equal(err_label, pb, wb)
+
+            # 5. Step 1 valid upload of RICH_WXR_12 -> author mapping form parity!
+            mp_body, mp_ct = _multipart_body(
+                [('action', 'save'), ('max_file_size', '2097152')],
+                ('import', 'rich-export.xml', 'text/xml', RICH_WXR_12.encode('utf-8')),
+            )
+            ps, _, _, pb1 = _http_req(php_port, 'POST', php_step1_url, body=mp_body,
+                                      headers={'Cookie': php_admin, 'Content-Type': mp_ct})
+            ws, _, _, wb1 = _http_req(wprs_port, 'POST', wprs_step1_url, body=mp_body,
+                                      headers={'Cookie': wprs_admin, 'Content-Type': mp_ct})
+            assert ps == ws == 200, f'step 1 upload status: php={ps} wprs={ws}'
+            _assert_html_equal('admin-import-step1-rich', pb1, wb1)
+
+            def extract_step2_fields(html_bytes):
+                s = html_bytes.decode()
+                m_nonce = re.search(r'id="_wpnonce" name="_wpnonce" value="([0-9a-f]+)"', s)
+                m_id = re.search(r'name="import_id" value="(\d+)"', s)
+                assert m_nonce and m_id, f'missing step2 nonce/import_id in {s[:600]}'
+                return m_nonce.group(1), int(m_id.group(1))
+
+            php_nonce2, php_import_id = extract_step2_fields(pb1)
+            wprs_nonce2, wprs_import_id = extract_step2_fields(wb1)
+
+            # Verify uploaded `.xml.txt` file exists on disk in wprs uploads before step 2!
+            wprs_uploads = list((wprs_root / 'wp-content' / 'uploads').rglob('rich-export*.txt'))
+            assert len(wprs_uploads) == 1, f'expected 1 uploaded WXR file, found {wprs_uploads}'
+            uploaded_file_path = wprs_uploads[0]
+
+            # 6. Explicit 501 refusals on wprs step 2: fetch_attachments=1 and rewrite_urls=1.
+            for refuse_label, extra in [
+                ('step2-refuse-fetch-attachments', {'fetch_attachments': '1', 'rewrite_urls': '0'}),
+                ('step2-refuse-rewrite-urls', {'rewrite_urls': '1'}),
+            ]:
+                form = urllib.parse.urlencode({
+                    '_wpnonce': wprs_nonce2,
+                    'import_id': str(wprs_import_id),
+                    **extra,
+                })
+                ws, _, _, _ = _http_req(wprs_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                                        body=form, headers={
+                                            'Cookie': wprs_admin,
+                                            'Content-Type': 'application/x-www-form-urlencoded',
+                                        })
+                assert ws == 501, f'{refuse_label}: expected 501, got {ws}'
+
+            # 7. Step 2 missing import_id -> exact "file does not exist" error matching PHP!
+            for port, cookie, nonce2, out_list in [
+                (php_port, php_admin, php_nonce2, []),
+            ]:
+                pass
+            ps, _, _, pb_miss = _http_req(
+                php_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                body=urllib.parse.urlencode({'_wpnonce': php_nonce2, 'import_id': '999999', 'rewrite_urls': '0'}),
+                headers={'Cookie': php_admin, 'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            ws, _, _, wb_miss = _http_req(
+                wprs_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                body=urllib.parse.urlencode({'_wpnonce': wprs_nonce2, 'import_id': '999999', 'rewrite_urls': '0'}),
+                headers={'Cookie': wprs_admin, 'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            assert ps == ws == 200, f'step2-missing status: php={ps} wprs={ws}'
+            _assert_html_equal('admin-import-step2-missing', pb_miss, wb_miss)
+
+            # 8. Step 2 full import with mixed author mappings!
+            def step2_form(nonce2, import_id):
+                return urllib.parse.urlencode([
+                    ('_wpnonce', nonce2),
+                    ('import_id', str(import_id)),
+                    ('imported_authors[0]', 'alice'),
+                    ('user_map[0]', '0'),
+                    ('user_new[0]', ''),
+                    ('imported_authors[1]', 'bob'),
+                    ('user_map[1]', '1'),
+                    ('user_new[1]', ''),
+                    ('imported_authors[2]', 'carol'),
+                    ('user_map[2]', '0'),
+                    ('user_new[2]', 'carol_new'),
+                    ('imported_authors[3]', 'admin'),
+                    ('user_map[3]', '0'),
+                    ('user_new[3]', ''),
+                    ('rewrite_urls', '0'),
+                ])
+
+            ps, _, _, pb2 = _http_req(
+                php_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                body=step2_form(php_nonce2, php_import_id),
+                headers={'Cookie': php_admin, 'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            ws, _, _, wb2 = _http_req(
+                wprs_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                body=step2_form(wprs_nonce2, wprs_import_id),
+                headers={'Cookie': wprs_admin, 'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            assert ps == ws == 200, f'step 2 import status: php={ps} wprs={ws}'
+            _assert_html_equal('admin-import-step2-rich', pb2, wb2)
+
+            # Verify temporary WXR upload file was deleted by wp_import_cleanup()!
+            assert not uploaded_file_path.exists(), f'uploaded WXR file was not cleaned up: {uploaded_file_path}'
+
+            # Compare every database table row-by-row between PHP and wprs after full web UI import!
+            php_dump = env.dump('php', dump_script)
+            wprs_dump = env.dump('wprs', dump_script)
+            compare_dumps('admin-ui-rich-1.2', php_dump, wprs_dump, preexisting_user_max_id=2)
+
+            # 9. Re-import same WXR through web UI -> verify duplicate notices HTML parity!
+            ps, _, _, pb1_dup = _http_req(php_port, 'POST', php_step1_url, body=mp_body,
+                                          headers={'Cookie': php_admin, 'Content-Type': mp_ct})
+            ws, _, _, wb1_dup = _http_req(wprs_port, 'POST', wprs_step1_url, body=mp_body,
+                                          headers={'Cookie': wprs_admin, 'Content-Type': mp_ct})
+            pn2_dup, pid_dup = extract_step2_fields(pb1_dup)
+            wn2_dup, wid_dup = extract_step2_fields(wb1_dup)
+            ps, _, _, pb2_dup = _http_req(
+                php_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                body=urllib.parse.urlencode({'_wpnonce': pn2_dup, 'import_id': str(pid_dup), 'rewrite_urls': '0'}),
+                headers={'Cookie': php_admin, 'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            ws, _, _, wb2_dup = _http_req(
+                wprs_port, 'POST', '/wp-admin/admin.php?import=wordpress&step=2',
+                body=urllib.parse.urlencode({'_wpnonce': wn2_dup, 'import_id': str(wid_dup), 'rewrite_urls': '0'}),
+                headers={'Cookie': wprs_admin, 'Content-Type': 'application/x-www-form-urlencoded'},
+            )
+            assert ps == ws == 200
+            _assert_html_equal('admin-import-step2-reimport-notices', pb2_dup, wb2_dup)
+
+            # 10. WXR 1.0 upload step 1 -> verify legacy 1.0 author form HTML parity!
+            mp10_body, mp10_ct = _multipart_body(
+                [('action', 'save')],
+                ('import', 'legacy-1.0.xml', 'text/xml', WXR_10.encode('utf-8')),
+            )
+            ps, _, _, pb1_10 = _http_req(php_port, 'POST', php_step1_url, body=mp10_body,
+                                         headers={'Cookie': php_admin, 'Content-Type': mp10_ct})
+            ws, _, _, wb1_10 = _http_req(wprs_port, 'POST', wprs_step1_url, body=mp10_body,
+                                         headers={'Cookie': wprs_admin, 'Content-Type': mp10_ct})
+            assert ps == ws == 200
+            _assert_html_equal('admin-import-step1-wxr10', pb1_10, wb1_10)
+        finally:
+            php_proc.terminate()
+            wprs_proc.terminate()
+            php_proc.wait(timeout=10)
+            wprs_proc.wait(timeout=10)
+            shutil.rmtree(wprs_root, ignore_errors=True)
+
+
 def main():
     binary = ROOT / 'target/debug/wprs'
     if not binary.exists():
@@ -1172,6 +1555,10 @@ def main():
         # Case 4: Attachment metadata mode + refusal of --fetch-attachments + round-trip export_wp()!
         run_attachment_and_roundtrip_case(binary, config_path, importer_dir, tmp_dir, dump_script)
         print('PASS attachment-metadata + fetch-attachments refusal + round-trip export_wp()')
+
+        # Case 5: Tools > Import WordPress admin screens (steps 0/1/2 HTTP + DB differential)!
+        run_admin_importer_screens_case(binary, config_path, importer_dir, tmp_dir, dump_script)
+        print('PASS admin-importer-screens (steps 0/1/2, errors, redirects, author mapping, cleanup, DB parity)')
 
     print('ALL WXR IMPORT CHECKS PASSED')
 
