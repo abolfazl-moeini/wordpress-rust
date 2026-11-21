@@ -708,6 +708,12 @@ SAVES = [
          {'title': 'Footnoted', 'status': 'publish', 'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES}}),
         ('GET', '/?pagename=footnoted', None),
     ]),
+    ('footnotes-markup-page', [
+        ('POST', '/?rest_route=/wp/v2/pages',
+         {'title': 'Footnoted markup', 'status': 'publish', 'content': FOOTNOTE_CONTENT,
+          'meta': {'footnotes': FOOTNOTES.replace('A note', 'A <em>note</em> <script>x()</script> &amp; AT&T <a href=\\"javascript:x()\\" onclick=\\"y()\\">link</a>')}}),
+        ('GET', '/?pagename=footnoted-markup', None),
+    ]),
     ('create-navigation', [
         ('POST', '/?rest_route=/wp/v2/navigation',
          {'title': 'Main menu', 'status': 'publish', 'content': '<!-- wp:navigation-link {"label":"Home","url":"/","kind":"custom"} /-->'}),

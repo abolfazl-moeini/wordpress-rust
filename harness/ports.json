@@ -5146,5 +5146,54 @@
       "http:rest-icons-collection-item",
       "http:rest-icons-collection-item-missing"
     ]
+  },
+  "cli-command:WP-CLI:wp option": {
+    "rust": "src/cli/mod.rs (wp option usage and subcommand suggestions)",
+    "cases": [
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option add": {
+    "rust": "src/cli/option.rs (wp option add; YAML output, var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:add",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option delete": {
+    "rust": "src/cli/option.rs (wp option delete; YAML output, var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:delete",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option get": {
+    "rust": "src/cli/option.rs (wp option get; YAML output, var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:get",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option get-autoload": {
+    "rust": "src/cli/option.rs (wp option get-autoload; YAML output, var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:autoload",
+      "cli:option:add",
+      "cli:option:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp option set-autoload": {
+    "rust": "src/cli/option.rs (wp option set-autoload; YAML output, var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:autoload",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option update": {
+    "rust": "src/cli/option.rs (wp option update; YAML output, var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:update",
+      "cli:option:usage"
+    ]
   }
 }
