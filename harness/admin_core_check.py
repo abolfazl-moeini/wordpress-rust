@@ -58,8 +58,13 @@ SCREENS = [
      '&post_author=1&post_start_date=2024-01&post_end_date=2026-11&post_status=publish'),
     ('export-pages', 'administrator', '/wp-admin/export.php?download=true&content=pages&page_author=0'
      '&page_start_date=0&page_end_date=0&page_status=draft'),
+    ('export-pages-filtered', 'administrator', '/wp-admin/export.php?download=true&content=pages&page_author=1'
+     '&page_start_date=2024-01&page_end_date=2026-11&page_status=publish'),
     ('export-attachments', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
      '&attachment_start_date=0&attachment_end_date=0'),
+    ('export-attachments-dated', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
+     '&attachment_start_date=2024-01&attachment_end_date=2026-11'),
+    ('export-non-exportable', 'administrator', '/wp-admin/export.php?download=true&content=revision'),
     ('import', 'administrator', '/wp-admin/import.php'),
     ('import-editor', 'editor', '/wp-admin/import.php'),
     ('import-invalid', 'administrator', '/wp-admin/import.php?invalid=%3Cb%3Efoo%3C%2Fb%3E'),
@@ -778,6 +783,15 @@ PROGRAMS = [
     ('export-pages-pretty', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=pages&page_author=0'
      '&page_start_date=0&page_end_date=0&page_status=0', None,
      lambda native, users=None: native.wp('option', 'update', 'permalink_structure', '/index.php/%postname%/')),
+    ('export-site-icon', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=posts&cat=0&post_author=0'
+     '&post_start_date=0&post_end_date=0&post_status=publish', None,
+     lambda native, users=None: native.wp('eval',
+         "$id = wp_insert_post(array('post_type'=>'attachment','post_status'=>'inherit',"
+         "'post_title'=>'Icon','post_mime_type'=>'image/png','guid'=>'http://example.org/icon.png'));"
+         "update_post_meta($id, '_wp_attached_file', '2026/11/icon.png');"
+         "update_post_meta($id, '_wp_attachment_metadata', array('width'=>512,'height'=>512,'file'=>'2026/11/icon.png',"
+         "'sizes'=>array('thumbnail'=>array('file'=>'icon-150x150.png','width'=>150,'height'=>150,'mime-type'=>'image/png'))));"
+         "update_option('site_icon', $id);")),
     # The Events and News widget's Ajax calls, offline.
     ('dashboard-news', 'administrator', 'GET',
      '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),
