@@ -194,19 +194,11 @@ pub(crate) const SLUG_FIELD_DESCRIPTION: &str = "The &#8220;slug&#8221; is the U
 pub(crate) const DESC_FIELD_DESCRIPTION: &str =
     "The description is not prominent by default; however, some themes may show it.";
 
-/// The taxonomy of the current screen (WP_Screen::get): None for a
-/// requested taxonomy that does not exist (the 'Invalid taxonomy.' die),
-/// Err for registered taxonomies whose screens are not ported.
-pub(crate) fn screen_taxonomy(request: &Request) -> Result<Option<&'static Tax>> {
-    let Some(name) = request.request("taxonomy") else {
-        return Ok(Some(&POST_TAG));
-    };
-    match tax_by_name(&name) {
-        Some(tax) => Ok(Some(tax)),
-        None if wprs_model::registry::taxonomy(&name).is_some() => {
-            unsupported("term screens for taxonomies without a screen (show_ui false)")
-        }
-        _ => Ok(None),
+/// WP_Screen::get() defaults to post_tag and clears unregistered names.
+fn screen_taxonomy(request: &Request) -> Option<&'static str> {
+    match request.request("taxonomy") {
+        None => Some(POST_TAG.name),
+        Some(name) => wprs_model::registry::taxonomy(&name).map(|tax| tax.name),
     }
 }
 
@@ -331,14 +323,17 @@ pub(crate) fn editable_slug(slug: &[u8]) -> Result<String> {
 
 /// get_term( $id ) restricted to the taxonomy.
 pub(crate) fn get_term(ctx: &mut Ctx, tax: &Tax, id: i64) -> Result<Option<Row>> {
+    get_term_in_taxonomy(ctx, tax.name, id)
+}
+
+fn get_term_in_taxonomy(ctx: &mut Ctx, taxonomy: &'static str, id: i64) -> Result<Option<Row>> {
     if id <= 0 {
         return Ok(None);
     }
     let prefix = ctx.table_prefix();
     Ok(ctx
         .query_rows(&format!(
-            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} AND tt.taxonomy = '{}' LIMIT 1",
-            tax.name
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} AND tt.taxonomy = '{taxonomy}' LIMIT 1",
         ))
         .map_err(|e| e.to_string())?
         .into_iter()
@@ -842,7 +837,6 @@ pub(crate) const SCREENS: &[Screen] = &[
 /// edit-tags.php: the list screen, with its redirects and die pages.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse_with_lists(ctx, query, &["delete_tags"])?;
-    let tax = screen_taxonomy(&request)?;
     let (post_type, typenow) = request_post_type(&request)?;
     let mut admin = match super::screens::bootstrap(ctx, "edit-tags.php", typenow)? {
         Ok(admin) => admin,
@@ -850,12 +844,22 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     };
     admin.screen.base = "edit-tags".into();
     admin.screen.post_type = post_type.into();
-    let Some(tax) = tax else {
+    let Some(taxonomy) = screen_taxonomy(&request) else {
         admin.screen.id = "edit-".into();
         return super::screens::die(ctx, &admin, "Invalid taxonomy.", None, 500);
     };
-    admin.screen.id = format!("edit-{}", tax.name);
-    admin.screen.taxonomy = tax.name.into();
+    admin.screen.id = format!("edit-{taxonomy}");
+    admin.screen.taxonomy = taxonomy.into();
+    // Only the four term-screen taxonomies in the core registry have show_ui.
+    let Some(tax) = tax_by_name(taxonomy.as_bytes()) else {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "Sorry, you are not allowed to edit terms in this taxonomy.",
+            None,
+            500,
+        );
+    };
     let mut table = match prepare(ctx, &mut admin, tax, &request)? {
         Ok(table) => table,
         Err(response) => return Ok(response),
@@ -2124,18 +2128,15 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let (post_type, typenow) = request_post_type(&request)?;
     // WP_Screen::get(): the taxonomy defaults to post_tag; a requested one
     // that does not exist leaves $taxnow empty.
-    let screen_tax = screen_taxonomy(&request)?;
+    let screen_tax = screen_taxonomy(&request);
     let mut admin = match super::screens::bootstrap(ctx, "term.php", typenow)? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
     admin.screen.base = "term".into();
     admin.screen.post_type = post_type.into();
-    admin.screen.id = match screen_tax {
-        Some(tax) => format!("edit-{}", tax.name),
-        None => "edit-".into(),
-    };
-    admin.screen.taxonomy = screen_tax.map_or(String::new(), |tax| tax.name.into());
+    admin.screen.id = format!("edit-{}", screen_tax.unwrap_or_default());
+    admin.screen.taxonomy = screen_tax.unwrap_or_default().into();
     for hook in [
         "load-edit-tags.php",
         "edit_category_form_pre",
@@ -2156,8 +2157,8 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let Some(tag_id) = tag_id else {
         // No term: back to the list screen.
         let mut sendback = login::admin_url(ctx, "edit-tags.php", "admin")?;
-        if let Some(tax) = screen_tax {
-            sendback = add_args(ctx, &[("taxonomy", s(tax.name))], &sendback)?;
+        if let Some(taxonomy) = screen_tax {
+            sendback = add_args(ctx, &[("taxonomy", s(taxonomy))], &sendback)?;
         }
         if post_type != "post" {
             sendback = add_args(ctx, &[("post_type", s(post_type))], &sendback)?;
@@ -2167,15 +2168,19 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     };
     let tag_id = Value::String(tag_id).to_int().saturating_abs();
     let term = match screen_tax {
-        Some(tax) => get_term(ctx, tax, tag_id)?,
+        Some(taxonomy) => get_term_in_taxonomy(ctx, taxonomy, tag_id)?,
         None => any_term(ctx, tag_id)?,
     };
     let Some(term) = term else {
         return super::screens::die(ctx, &admin, MISSING_TERM, None, 500);
     };
     require_unshared(ctx, std::slice::from_ref(&term))?;
-    let Some(tax) = tax_by_name(&field(&term, "taxonomy")) else {
-        return unsupported("term.php for other taxonomies");
+    let taxonomy = field(&term, "taxonomy");
+    if wprs_model::registry::taxonomy(&taxonomy).is_none() {
+        return super::screens::die(ctx, &admin, MISSING_TERM, None, 500);
+    }
+    let Some(tax) = tax_by_name(&taxonomy) else {
+        return permission_die(ctx, &admin, "Sorry, you are not allowed to edit this item.");
     };
     let t = tax.name;
     require_term_hooks_unhooked(ctx, tax)?;
