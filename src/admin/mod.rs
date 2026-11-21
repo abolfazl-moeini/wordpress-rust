@@ -6,6 +6,7 @@ mod ajax;
 mod anonymous;
 mod block_editor_settings;
 mod comment;
+mod comment_ajax;
 mod comments_bulk;
 mod comments_list;
 mod cron;
@@ -212,6 +213,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = utility_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = comment_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
