@@ -17,6 +17,7 @@ mod meta;
 mod option;
 mod post;
 mod post_meta;
+mod rewrite;
 mod term;
 mod term_meta;
 mod transient;
@@ -37,6 +38,7 @@ static TABLES: &[&[Command]] = &[
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
+    rewrite::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
     transient::COMMANDS,
