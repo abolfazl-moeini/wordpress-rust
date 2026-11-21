@@ -218,6 +218,8 @@ def install_roots():
 
 
 EMBED_RAND = re.compile(r'(wp-embed-share-(?:tab|description)-(?:wordpress|html)-[0-9]+-)[0-9]+')
+MAIL_STRINGS = re.compile(
+    r'(Here are three random strings you could use: )(?:<kbd>[A-Za-z0-9]{8}</kbd>(?:, |\.)){3}')
 EMBED_SECRET = re.compile(r'((?:data-secret=(?:&quot;|\\?")|[#?&](?:amp;)?secret=))[A-Za-z0-9]{10}(?![A-Za-z0-9])')
 
 
@@ -238,6 +240,10 @@ def normalized(response):
         # and wp_generate_password( 10 ) in the embed code's secret.
         body = EMBED_RAND.sub(r'\1{rand}', body)
         body = EMBED_SECRET.sub(r'\1{secret}', body)
+    if isinstance(body, str) and 'html' in content_type and 'random strings you could use' in body:
+        # Integrator decision 2026-11-21 (NORMALISE.md): options-writing.php's
+        # three wp_generate_password( 8, false ) post-by-email examples.
+        body = MAIL_STRINGS.sub(r'\1<kbd>{random}</kbd>, <kbd>{random}</kbd>, <kbd>{random}</kbd>.', body)
     if 'json' in content_type:
         body = site_health_result(json.loads(body))
     elif 'html' in content_type:

@@ -357,6 +357,49 @@ fn plupload_default_settings(
     Ok(())
 }
 
+/// esc_js() for text that has been through esc_html(): its numeric
+/// apostrophes become quotes, which addslashes() escapes.
+fn esc_js_text(ctx: &mut Ctx, text: &str) -> Result<String> {
+    require_unhooked(ctx, "js_escape")?;
+    if text.contains('\\') {
+        return unsupported("esc_js of text with backslashes");
+    }
+    let bytes = text.as_bytes();
+    let mut plain = String::new();
+    let mut i = 0;
+    'outer: while i < bytes.len() {
+        // preg_match( '/&#(x)?0*(?(1)27|39);?/i' )
+        if bytes[i..].starts_with(b"&#") {
+            let mut j = i + 2;
+            let hex = matches!(bytes.get(j), Some(b'x' | b'X'));
+            if hex {
+                j += 1;
+            }
+            while bytes.get(j) == Some(&b'0') {
+                j += 1;
+            }
+            let digits: &[u8] = if hex { b"27" } else { b"39" };
+            if bytes[j..].starts_with(digits) {
+                j += 2;
+                if bytes.get(j) == Some(&b';') {
+                    j += 1;
+                }
+                plain.push('\'');
+                i = j;
+                continue 'outer;
+            }
+        }
+        let ch = text[i..].chars().next().ok_or("invalid UTF-8")?;
+        plain.push(ch);
+        i += ch.len_utf8();
+    }
+    let plain = plain.replace('\r', "");
+    Ok(plain
+        .replace('\'', "\\'")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n"))
+}
+
 /// wp_print_media_templates() for a desktop browser.
 /// `deprecated`: $_GET['error'] is 'deprecated' (the media.php redirect).
 pub(crate) fn print_media_templates(ctx: &mut Ctx, deprecated: bool) -> Result<String> {
@@ -380,9 +423,13 @@ pub(crate) fn print_media_templates(ctx: &mut Ctx, deprecated: bool) -> Result<S
     } else {
         "View media file"
     };
+    // esc_js( get_bloginfo( 'name' ) ) in the site icon preview template.
+    let title = crate::login::bloginfo_display(ctx, "name", "blogname")?;
+    let title = esc_js_text(ctx, &lossy(&title))?;
     let mut html = MEDIA_TEMPLATES
         .replace("{site}", &site)
-        .replace("{view_media_text}", view);
+        .replace("{view_media_text}", view)
+        .replace("{site_title}", &title);
     if deprecated {
         let anchor = "<div class=\"attachment-media-view {{ data.orientation }}\">\n\t\t\t\t\t\t<h2 class=\"screen-reader-text\">Attachment Preview</h2>";
         if !html.contains(anchor) {

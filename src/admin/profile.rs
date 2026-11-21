@@ -243,7 +243,7 @@ pub(crate) fn available_languages(ctx: &mut Ctx) -> Result<Vec<String>> {
 /// site transient. wprs never asks wordpress.org for the list (SPEC §6.21:
 /// languages offered are the installed ones), so a missing transient is the
 /// empty list; a stored non-empty list is not ported.
-fn available_translations(ctx: &mut Ctx) -> Result<()> {
+pub(crate) fn available_translations(ctx: &mut Ctx) -> Result<()> {
     match wprs_options::site_transients::get(ctx, "available_translations")
         .map_err(|e| e.to_string())?
     {

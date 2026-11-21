@@ -68,6 +68,7 @@ pub mod theme_json;
 mod typography;
 pub mod variations;
 mod video;
+mod widget_group;
 mod widgets;
 
 use std::fmt;

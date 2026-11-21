@@ -58,6 +58,7 @@ fn all<C: ThemeContext>() -> Vec<Renderer<C>> {
         crate::term_template::renderers(),
         crate::terms::renderers(),
         crate::video::renderers(),
+        crate::widget_group::renderers(),
     ]
     .into_iter()
     .flatten()

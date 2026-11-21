@@ -647,7 +647,21 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         Value::Int(n) => n.to_string(),
         _ => return unsupported("non-scalar gmt_offset"),
     };
-    let offset: f64 = offset_text.parse().unwrap_or(0.0);
+    let mut offset: f64 = offset_text.parse().unwrap_or(0.0);
+    if !timezone.is_empty() {
+        // wp_timezone_override_offset() on pre_option_gmt_offset: the zone's
+        // current offset in hours, rounded to two places.
+        use chrono::{Offset as _, TimeZone as _};
+        let tz: chrono_tz::Tz = timezone
+            .parse()
+            .map_err(|_| "unknown timezone_string".to_string())?;
+        let at = chrono::DateTime::from_timestamp(ctx.now(), 0).ok_or("timestamp out of range")?;
+        let seconds = tz
+            .offset_from_utc_datetime(&at.naive_utc())
+            .fix()
+            .local_minus_utc();
+        offset = (f64::from(seconds) / 3600.0 * 100.0).round() / 100.0;
+    }
     let offset_json = if offset.fract() == 0.0 {
         serde_json::json!(offset as i64)
     } else {
