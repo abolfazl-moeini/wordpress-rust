@@ -98,22 +98,27 @@ pub fn parse_str(query: &[u8]) -> Option<crate::PhpArray> {
 /// `[` or after a closing `]` not followed by `[` is ignored.
 pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
     use crate::{Key, PhpArray, Value};
-    fn next_index(array: &PhpArray) -> i64 {
+    fn next_index(array: &PhpArray) -> Option<i64> {
         array
             .iter()
             .filter_map(|(k, _)| match k {
-                Key::Int(n) => Some(*n + 1),
+                Key::Int(n) => Some(*n),
                 Key::String(_) => None,
             })
             .max()
-            .unwrap_or(0)
-            .max(0)
+            .unwrap_or(-1)
+            .checked_add(1)
     }
     fn assign(array: &mut PhpArray, path: &[Option<Vec<u8>>], value: Value) {
         let (first, rest) = path.split_first().expect("non-empty path");
         let key = match first {
             Some(name) => Key::from_bytes(name.clone()),
-            None => Key::Int(next_index(array)),
+            None => {
+                let Some(index) = next_index(array) else {
+                    return;
+                };
+                Key::Int(index)
+            }
         };
         if rest.is_empty() {
             array.insert(key, value);
@@ -127,7 +132,7 @@ pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
         }
     }
     let mut out = PhpArray::new();
-    for pair in query.split(|c| *c == b'&') {
+    'pair: for pair in query.split(|c| *c == b'&') {
         if pair.is_empty() {
             continue;
         }
@@ -167,6 +172,11 @@ pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
                 } else {
                     Some(index.to_vec())
                 });
+                // PHP's standard max_input_nesting_level discards the variable.
+                if path.len() > 64 {
+                    out.remove(&Key::from_bytes(base));
+                    continue 'pair;
+                }
                 let after = at + 1 + close + 1;
                 if name.get(after) != Some(&b'[') {
                     break;
@@ -453,6 +463,25 @@ mod tests {
             panic!()
         };
         assert_eq!(get(g, "h"), &Value::String(b"4".to_vec()));
+    }
+
+    #[test]
+    fn parse_str_arrays_bounds_appends_and_nesting() {
+        let input = format!(
+            "a[{}]=last&a[]=ignored&b=first&b{}=ignored&c[-3]=first&c[]=next",
+            i64::MAX,
+            "[x]".repeat(65)
+        );
+        let out = parse_str_arrays(input.as_bytes());
+        let Value::Array(a) = get(&out, "a") else {
+            panic!()
+        };
+        assert_eq!(a.iter().count(), 1);
+        assert!(out.get_bytes(b"b").is_none());
+        let Value::Array(c) = get(&out, "c") else {
+            panic!()
+        };
+        assert_eq!(c.get(&Key::Int(-2)), Some(&Value::String(b"next".to_vec())));
     }
 
     #[test]

@@ -5,7 +5,7 @@ import os
 import re
 import subprocess
 import time
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import fixed_clock
 import instance
@@ -35,6 +35,8 @@ CASES = [
 ITEM_CASES = {'remove-item-link': 'GET', 'remove-item-form': 'POST'}
 SAVE_CASE = 'admin:nav-menus:save-existing-menu'
 CREATE_CASE = 'admin:nav-menus:create-menu'
+BULK_DELETE_CASE = 'admin:nav-menus:bulk-delete-menus'
+ADD_CASE = 'admin:nav-menus:add-menu-items-form'
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -47,7 +49,9 @@ def cases(native, root, local, binary, config, selected, fetch):
     ) if selected is None or selected == f'admin:nav-menus:{name}']
     save = selected is None or selected == SAVE_CASE
     create = selected is None or selected == CREATE_CASE
-    if not wanted and not item_writes and not menu_writes and not save and not create:
+    bulk_delete = selected is None or selected == BULK_DELETE_CASE
+    add = selected is None or selected == ADD_CASE
+    if not (wanted or item_writes or menu_writes or save or create or bulk_delete or add):
         return []
 
     port = instance.ports()[1]
@@ -83,11 +87,15 @@ def cases(native, root, local, binary, config, selected, fetch):
             """)
         native.wp('theme', 'activate', theme.name)
         native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(payload))
-        cookie = json.loads(payload.read_text())['users']['administrator']['cookie']
+        administrator = json.loads(payload.read_text())['users']['administrator']
+        cookie = administrator['cookie']
         if selected == CREATE_CASE:
             native.wp('eval', 'foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu); }')
-        save_id = None
-        for name in ['Removal test menu'] * bool(item_writes) + ['Save test menu'] * save:
+        write_menus = {}
+        for name, enabled in [('Removal test menu', bool(item_writes)), ('Save test menu', save),
+                              ('Add test menu', add)]:
+            if not enabled:
+                continue
             menu_id = int(native.wp('eval', f'$name = {json.dumps(name)};' + """
                 $menu = wp_create_nav_menu($name);
                 if (is_wp_error($menu)) { throw new RuntimeException($menu->get_error_message()); }
@@ -103,17 +111,20 @@ def cases(native, root, local, binary, config, selected, fetch):
                 }
                 echo $menu;
             """))
-            if name == 'Save test menu':
-                save_id = menu_id
+            write_menus[name] = menu_id
         menu_ids = {}
-        for case_id, method in menu_writes:
-            if case_id.endswith(':remove-last-menu'):
-                location = 'retired-menu-location'
-            else:
-                location = 'primary' if method == 'GET' else 'footer'
+        bulk_names = ['Bulk menu primary', 'Bulk menu footer', 'Bulk menu retired'] if bulk_delete else []
+        fixtures = ([(case_id, 'retired-menu-location' if case_id.endswith(':remove-last-menu')
+                      else 'primary' if method == 'GET' else 'footer') for case_id, method in menu_writes]
+                    + list(zip(bulk_names, ('bulk-primary', 'bulk-footer', 'bulk-retired-location'))))
+        for name, location in fixtures:
             menu_id = native.wp('eval', f"""
-                $menu = wp_create_nav_menu('{case_id}');
+                $menu = wp_create_nav_menu('{name}');
                 if (is_wp_error($menu)) {{ throw new RuntimeException($menu->get_error_message()); }}
+                if ('Bulk menu retired' === '{name}') {{
+                    $updated = wp_update_term($menu, 'nav_menu', ['slug' => 'custom-retired-slug']);
+                    if (is_wp_error($updated)) {{ throw new RuntimeException($updated->get_error_message()); }}
+                }}
                 $item = wp_update_nav_menu_item($menu, 0, [
                     'menu-item-title' => 'Link removed with its menu',
                     'menu-item-url' => 'https://example.test/',
@@ -125,7 +136,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 set_theme_mod('nav_menu_locations', $locations);
                 echo $menu;
             """)
-            menu_ids[case_id] = int(menu_id)
+            menu_ids[name] = int(menu_id)
         native.wp('eval-file', str(snapshot), 'transfer', str(state))
         if not json.loads(state.read_text())['passed']:
             raise RuntimeError('Nav menus fixture transfer differs')
@@ -166,11 +177,22 @@ def cases(native, root, local, binary, config, selected, fetch):
                 for case_id, method in item_writes:
                     results.append(remove_item(fetch, base, local, cookie, case_id, method))
                 if save:
-                    results.append(save_menu(fetch, base, local, cookie, save_id))
+                    results.append(save_menu(fetch, base, local, cookie, write_menus['Save test menu']))
                     native.wp('eval-file', str(snapshot), 'compare', str(state))
                     snapshot_result = json.loads(state.read_text())
                     if not snapshot_result['passed']:
                         raise RuntimeError(f"Nav menu save state differs: {snapshot_result['differences']}")
+                if bulk_delete:
+                    results.append(bulk_remove_menus(
+                        fetch, base, local, native, administrator, [menu_ids[name] for name in bulk_names],
+                    ))
+                if add:
+                    results.append(add_menu_items(fetch, base, local, cookie, native,
+                                                  write_menus['Add test menu']))
+                    native.wp('eval-file', str(snapshot), 'compare', str(state))
+                    snapshot_result = json.loads(state.read_text())
+                    if not snapshot_result['passed']:
+                        raise RuntimeError(f"Nav menu add state differs: {snapshot_result['differences']}")
                 for case_id, method in menu_writes:
                     target = menu_ids[case_id]
                     if case_id.endswith(':remove-last-menu'):
@@ -181,7 +203,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                     else:
                         ids = [target]
                     results.append(remove_menus(fetch, base, local, cookie, case_id, method, ids))
-                if item_writes or menu_writes:
+                if item_writes or menu_writes or bulk_delete:
                     native.wp('eval-file', str(snapshot), 'compare', str(state))
                     snapshot_result = json.loads(state.read_text())
                     if not snapshot_result['passed']:
@@ -266,6 +288,40 @@ def remove_menus(fetch, base, local, cookie, case_id, method, ids):
             'path': SCREEN, 'differences': errors}
 
 
+def bulk_remove_menus(fetch, base, local, native, administrator, ids):
+    cookie = administrator['cookie']
+    logged_in = next(unquote(entry.split('=', 1)[1]) for entry in cookie.split('; ')
+                     if entry.startswith('wordpress_logged_in_'))
+    nonce = native.wp('eval', f"""
+        wp_set_current_user({administrator['id']});
+        $_COOKIE[LOGGED_IN_COOKIE] = {json.dumps(logged_in)};
+        echo wp_create_nonce('nav_menus_bulk_actions');
+    """).strip()
+    first, second, last = ids
+    query = urlencode({'action': 'delete_menus', '_wpnonce': nonce, 'menu': str(first),
+                       'delete_menus[]': [str(first), 'bulk-menu-footer', 'absent-menu', str(second)]},
+                      doseq=True)
+    form = urlencode({'action': 'delete_menus', '_wpnonce': nonce,
+                      'delete_menus[]': ['Bulk menu retired']}, doseq=True).encode()
+    headers = {'Cookie': cookie}
+    errors = []
+    for step, path, method, body in (
+        ('prime', f'{SCREEN}?menu={first}', 'GET', None),
+        ('query', f'{SCREEN}?{query}', 'GET', None),
+        ('locations', f'{SCREEN}?action=locations', 'GET', None),
+        ('post', f'{SCREEN}?action=edit&menu={last}', 'POST', form),
+        ('repeat', SCREEN, 'POST', form),
+    ):
+        dump = local / f'nav-menus-bulk-delete-{step}'
+        request_headers = ({**headers, 'Content-Type': 'application/x-www-form-urlencoded'}
+                           if body is not None else headers)
+        diff, _ = send(fetch, base, path, request_headers, method, body, dump=dump,
+                       distinct=False, same_second=False)
+        errors.extend({**error, 'diff': f"{step}: {error['diff']}"} for error in diff)
+    return {'id': BULK_DELETE_CASE, 'kind': 'admin', 'passed': not errors,
+            'path': SCREEN, 'differences': errors}
+
+
 def save_menu(fetch, base, local, cookie, menu_id):
     headers = {'Cookie': cookie}
     dump = local / 'nav-menus-save'
@@ -312,6 +368,66 @@ def save_menu(fetch, base, local, cookie, menu_id):
     data.append({'name': 'menu-name', 'value': 'Saved from JSON'})
     submit('json', {**fields, 'nav-menu-data': json.dumps(data)})
     return {'id': SAVE_CASE, 'kind': 'admin', 'passed': not errors,
+            'path': SCREEN, 'differences': errors}
+
+
+def add_menu_items(fetch, base, local, cookie, native, menu_id):
+    headers = {'Cookie': cookie}
+    path = f'{SCREEN}?menu={menu_id}'
+    dump = local / 'nav-menus-add-form'
+    errors, _ = send(fetch, base, path, headers, dump=dump, same_second=False)
+    body = dump.with_suffix('.reference.html').read_text()
+    nonce = re.search(r'name="menu-settings-column-nonce" value="([^"]+)"', body)[1]
+    fields = {'action': 'add-menu-item', 'menu': str(menu_id), 'menu-settings-column-nonce': nonce}
+    page_id = native.wp('post', 'list', '--post_type=page', '--post_status=publish',
+                        '--posts_per_page=1', '--field=ID').strip()
+
+    def submit(label, method, data):
+        values = {**fields, **data}
+        target, payload, form_headers = path, None, headers.copy()
+        if method == 'GET':
+            target = f'{SCREEN}?{urlencode(values)}'
+        else:
+            boundary = 'wprs-nav-menu-add'
+            form_headers['Content-Type'] = f'multipart/form-data; boundary={boundary}'
+            payload = (''.join(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+                for name, value in values.items()
+            ) + f'--{boundary}--\r\n').encode()
+        diffs, _ = send(fetch, base, target, form_headers, method, payload,
+                        dump=local / f'nav-menus-add-{label}', same_second=False)
+        errors.extend({**error, 'diff': f"{label}: {error['diff']}"} for error in diffs)
+
+    submit('candidates', 'POST', {
+        'menu-item[-1][menu-item-type]': 'custom',
+        'menu-item[-1][menu-item-title]': "What's New",
+        'menu-item[-1][menu-item-url]': 'https://example.test/new/?a=1&b=2',
+        'menu-item[-2][menu-item-type]': 'post_type',
+        'menu-item[-2][menu-item-object]': 'page',
+        'menu-item[-2][menu-item-object-id]': page_id,
+        'menu-item[-3][menu-item-type]': 'taxonomy',
+        'menu-item[-3][menu-item-object]': 'category',
+        'menu-item[-3][menu-item-db-id]': '0',
+        'menu-item[-3][menu-item-url]': '',
+        'menu-item[-4][menu-item-type]': 'custom',
+        'menu-item[-4][menu-item-url]': 'https://',
+    })
+    submit('query', 'GET', {
+        'menu-item[-1][menu-item-type]': 'custom',
+        'menu-item[-1][menu-item-title]': 'From query',
+        'menu-item[-1][menu-item-url]': '/query/',
+    })
+    submit('no-menu', 'POST', {
+        'menu': '0',
+        'menu-item[-1][menu-item-type]': 'custom',
+        'menu-item[-1][menu-item-title]': 'Unassigned',
+        'menu-item[-1][menu-item-url]': '/unassigned/',
+    })
+    submit('locations', 'POST', {
+        'nav-menu-locations': 'Save Changes',
+        'menu-locations[footer]': f'-{menu_id}',
+    })
+    return {'id': ADD_CASE, 'kind': 'admin', 'passed': not errors,
             'path': SCREEN, 'differences': errors}
 
 
