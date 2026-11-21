@@ -4,7 +4,7 @@ pub mod site;
 pub mod site_transients;
 pub mod transients;
 
-use std::{error::Error, fmt};
+use std::{borrow::Cow, error::Error, fmt};
 use wprs_cache::ObjectCache;
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value, decode_stored, encode_stored};
@@ -54,14 +54,10 @@ fn lookup(array: &Value, name: &[u8]) -> Option<Value> {
     let Value::Array(array) = array else {
         return None;
     };
-    let key = Key::from_bytes(name.to_vec());
-    array.iter().find(|(k, _)| **k == key).and_then(|(_, v)| {
-        if matches!(v, Value::Null) {
-            None
-        } else {
-            Some(v.clone())
-        }
-    })
+    array
+        .get(&Key::from_bytes(name.to_vec()))
+        .filter(|value| !matches!(value, Value::Null))
+        .cloned()
 }
 fn cached<C: OptionsContext>(ctx: &mut C, name: &[u8], force: bool) -> Value {
     ctx.cache()
@@ -110,6 +106,14 @@ pub fn autoload_values<C: HookContext>(ctx: &mut C) -> Result<PhpArray, OptionEr
 /// wp-includes/option.php::wp_load_alloptions; empty autoload selection falls
 /// back to all rows, and pre_wp_load_alloptions bypasses the final filter.
 pub fn load_all<C: OptionsContext>(ctx: &mut C, force: bool) -> Result<Value, OptionError> {
+    load_all_projected(ctx, force, |all| all.into_owned())
+}
+
+fn load_all_projected<C: OptionsContext, Output>(
+    ctx: &mut C,
+    force: bool,
+    project: impl FnOnce(Cow<'_, Value>) -> Output,
+) -> Result<Output, OptionError> {
     let pre = apply_filters(
         ctx,
         "pre_wp_load_alloptions",
@@ -117,42 +121,54 @@ pub fn load_all<C: OptionsContext>(ctx: &mut C, force: bool) -> Result<Value, Op
         &[Value::Bool(force)],
     );
     if matches!(pre, Value::Array(_)) {
-        return Ok(pre);
+        return Ok(project(Cow::Owned(pre)));
     }
     let flags = ctx.option_flags();
     let use_cache = !flags.installing || !flags.multisite;
-    let mut all = if use_cache {
-        cached(ctx, b"alloptions", force)
-    } else {
-        Value::Bool(false)
-    };
-    if !all.to_bool() {
-        let values = autoload_values(ctx)?;
-        let values: Vec<_> = values
-            .iter()
-            .filter_map(|(_, value)| {
-                if let Value::String(bytes) = value {
-                    Some(bytes.clone())
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let mut rows = ctx.option_rows(Some(&values))?;
-        if rows.is_empty() {
-            rows = ctx.option_rows(None)?;
-        }
-        let mut data = PhpArray::new();
-        for (name, value) in rows {
-            data.insert(Key::from_bytes(name), Value::String(value));
-        }
-        all = Value::Array(data);
-        if use_cache {
-            all = apply_filters(ctx, "pre_cache_alloptions", all, &[]);
-            cache_set(ctx, b"alloptions", all.clone(), true);
+    if use_cache {
+        let observed = ctx.hooks().observes_filter("alloptions");
+        if let Some(all) = ctx
+            .cache()
+            .get_ref(&string(b"alloptions"), b"options", force)
+            .expect("internal nonempty cache key")
+            .filter(|value| value.to_bool())
+        {
+            if observed {
+                let all = all.clone();
+                let filtered = apply_filters(ctx, "alloptions", all, &[]);
+                return Ok(project(Cow::Owned(filtered)));
+            }
+            let result = project(Cow::Borrowed(all));
+            ctx.hooks().record_unobserved_filter("alloptions");
+            return Ok(result);
         }
     }
-    Ok(apply_filters(ctx, "alloptions", all, &[]))
+    let values = autoload_values(ctx)?;
+    let values: Vec<_> = values
+        .iter()
+        .filter_map(|(_, value)| {
+            if let Value::String(bytes) = value {
+                Some(bytes.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    let mut rows = ctx.option_rows(Some(&values))?;
+    if rows.is_empty() {
+        rows = ctx.option_rows(None)?;
+    }
+    let mut data = PhpArray::new();
+    for (name, value) in rows {
+        data.insert(Key::from_bytes(name), Value::String(value));
+    }
+    let mut all = Value::Array(data);
+    if use_cache {
+        all = apply_filters(ctx, "pre_cache_alloptions", all, &[]);
+        cache_set(ctx, b"alloptions", all.clone(), true);
+    }
+    let filtered = apply_filters(ctx, "alloptions", all, &[]);
+    Ok(project(Cow::Owned(filtered)))
 }
 
 fn default<C: HookContext>(ctx: &mut C, name: &str, value: Value, passed: bool) -> Value {
@@ -199,8 +215,7 @@ pub fn get<C: OptionsContext>(
     }
     let mut value;
     if !flags.installing {
-        let all = load_all(ctx, false)?;
-        if let Some(found) = lookup(&all, name.as_bytes()) {
+        if let Some(found) = load_all_projected(ctx, false, |all| lookup(&all, name.as_bytes()))? {
             value = found;
         } else {
             let mut not = cached(ctx, b"notoptions", false);

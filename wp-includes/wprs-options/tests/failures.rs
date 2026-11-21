@@ -1,6 +1,8 @@
+use std::sync::Arc;
 use wprs_cache::ObjectCache;
-use wprs_hooks::{HookContext, Hooks};
+use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_options::{Flags, OptionError, OptionsContext, Rows, get};
+use wprs_php::{Key, PhpArray, Value};
 
 #[derive(Default)]
 struct Context {
@@ -83,6 +85,74 @@ fn deprecated_option_adapter_is_explicitly_unimplemented() {
         get(&mut ctx, "blacklist_keys", None),
         Err(OptionError::Unsupported(_))
     ));
+    assert_eq!(ctx.reads, 0);
+}
+
+#[test]
+fn cached_alloptions_preserves_filter_counts_and_observers() {
+    let mut ctx = Context::default();
+    let subject = Key::from_bytes(b"42".to_vec());
+    let other = Key::from_bytes(b"other".to_vec());
+    let stored = Value::String(b"stored".to_vec());
+    let mut options = PhpArray::new();
+    options.insert(subject.clone(), stored.clone());
+    options.insert(other.clone(), Value::Int(17));
+    ctx.cache
+        .set(
+            &Value::String(b"alloptions".to_vec()),
+            Value::Array(options.clone()),
+            b"options",
+            0,
+        )
+        .unwrap();
+    assert_eq!(get(&mut ctx, "42", None), Ok(stored.clone()));
+    assert_eq!(ctx.hooks.did_filter("alloptions"), 1);
+
+    let observed = Value::Array(options);
+    ctx.hooks.add(
+        "all",
+        "observe_alloptions",
+        10,
+        Callback {
+            function: Arc::new(move |ctx: &mut Context, args| {
+                if args[0] == Value::String(b"alloptions".to_vec()) {
+                    assert_eq!(args[1], observed);
+                    ctx.hooks.add(
+                        "alloptions",
+                        "replace_subject",
+                        10,
+                        Callback {
+                            function: Arc::new(|_, args| {
+                                let Value::Array(mut options) = args[0].clone() else {
+                                    panic!("alloptions must receive the array");
+                                };
+                                options.insert(Key::Int(42), Value::String(b"filtered".to_vec()));
+                                Value::Array(options)
+                            }),
+                            accepted_args: 1,
+                        },
+                    );
+                }
+                Value::Null
+            }),
+            accepted_args: 3,
+        },
+    );
+    assert_eq!(
+        get(&mut ctx, "42", None),
+        Ok(Value::String(b"filtered".to_vec()))
+    );
+    assert_eq!(ctx.hooks.did_filter("alloptions"), 2);
+    ctx.hooks.remove_all("all", None);
+    assert_eq!(
+        get(&mut ctx, "42", None),
+        Ok(Value::String(b"filtered".to_vec()))
+    );
+    ctx.hooks.remove_all("alloptions", None);
+    assert_eq!(get(&mut ctx, "42", None), Ok(stored));
+    assert_eq!(ctx.hooks.did_filter("alloptions"), 4);
+    assert_eq!(ctx.hooks.did_filter("pre_wp_load_alloptions"), 4);
+    assert_eq!(ctx.hooks.did_filter("option_42"), 4);
     assert_eq!(ctx.reads, 0);
 }
 

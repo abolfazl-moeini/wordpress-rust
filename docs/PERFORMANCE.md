@@ -55,3 +55,32 @@ SQL counts: Rust `WPRS_SQL_DEBUG=log` (`Connection::query_count()` after session
 - Wired `update_post_author_caches` in `wprs-feeds::rss2` and routed user lookups across `rss2`, `permalinks`, `comments`, `page`, `blocks`, `latest_posts`, `query_loop`, `wprs-rest::comments`, and `CapabilityContext::cap_user_exists` through `'users'` cache.
 - Passed `update_post_meta_cache = false` on the `page-list` block query (matching PHP `get_pages()`).
 - Results: every benchmark URL is now at, below, or within 5% of PHP's SQL query count (`home` 20 vs 23, `single` 50 vs 58, `page` 22 vs 21, `category` 27 vs 27, `search` 25 vs 30, `rss` 12 vs 14, `rest` 18 vs 25). Throughput improved further (`single` 15.5 → 25.4 req/s +64%, `rest` 152.0 → 190.2 req/s +25%, `home` 57.6 → 69.1 req/s +20%). Remaining gap vs PHP at c=10 is now outside request-local SQL count (e.g. per-checkout `SET NAMES`/`sql_mode` roundtrips, theme/CSS rendering CPU, and future process-wide caching per SPEC §5.5).
+
+### Slice 4 — Borrow cached autoloaded options (November 21, 2026)
+
+`get_option` now borrows `alloptions` and clones only the selected entry on an
+unobserved cache hit. If `alloptions` or the global `all` hook can see the
+array, the full array still goes through filter dispatch. Cold loads,
+pre-option overrides, per-option filters, and invocation counts are unchanged.
+Navigation's page links still call `Rewrite::load` repeatedly. The reads are
+cheaper now, but the derived rewrite settings are not memoized: doing so
+here would skip option hooks and could hide option writes within the request.
+
+Fresh before/after comparison against checkout `2b8a698` on the same isolated
+scale fixture and M1 Pro, using the fixture, parity, FPM, and load routines from
+`bench/php-vs-rust` (`b60d961`). Both Rust binaries were release builds with
+10 workers and 10 DB connections; PHP 8.3.20 used 10 FPM workers behind nginx
+with OPcache tracing JIT. Each result is the median of three 5-second runs at
+c=10 after a 2-second warm-up, rotating stack order. These are paired results
+from a separate run, not directly comparable with the earlier table.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | PHP (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 45.9 | 95.4 | 232.0 |
+| home | `/` | 37.1 | 67.2 | 167.4 |
+| REST | `/wp-json/wp/v2/posts` | 127.7 | 317.3 | 296.4 |
+
+Both Rust builds passed the benchmark parity check against PHP on all three
+routes, and the Rust response bodies were byte-identical before and after.
+All timed requests returned HTTP 200. The REST median exceeds PHP in this
+run, but the per-run rates overlap (Rust 290–320, PHP 286–301 req/s).
