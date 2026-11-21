@@ -21,13 +21,17 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const ACTIONS: [&str; 6] = [
+const ACTIONS: [&str; 10] = [
     "delete-meta",
     "add-meta",
     "wp-link-ajax",
     "find_posts",
     "sample-permalink",
     "inline-save",
+    "save-attachment-order",
+    "trash-post",
+    "untrash-post",
+    "delete-page",
 ];
 
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
@@ -67,6 +71,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "find_posts" => find_posts(ctx, &request)?,
         "sample-permalink" => sample_permalink(ctx, &request)?,
         "inline-save" => inline_save(ctx, &request)?,
+        "save-attachment-order" => save_attachment_order(ctx, &request)?,
+        "trash-post" => trash_or_untrash_post(ctx, &request, "trash-post")?,
+        "untrash-post" => trash_or_untrash_post(ctx, &request, "untrash-post")?,
+        "delete-page" => delete_page_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -1068,4 +1076,138 @@ fn inline_save(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     }
     let row_html = single_row_ajax(ctx, &post_type_str, &updated_post, level)?;
     ajax_die(ctx, 200, &row_html)
+}
+
+/// wp_ajax_save_attachment_order().
+fn save_attachment_order(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let Some(raw_post_id) = request.request_value("post_id") else {
+        require_unhooked(ctx, "wp_send_json")?;
+        return ajax_response(
+            ctx,
+            200,
+            "application/json",
+            b"{\"success\":false}".to_vec(),
+        );
+    };
+    let post_id = raw_post_id.to_int().abs();
+    if post_id == 0 {
+        require_unhooked(ctx, "wp_send_json")?;
+        return ajax_response(
+            ctx,
+            200,
+            "application/json",
+            b"{\"success\":false}".to_vec(),
+        );
+    }
+    let attachments = match request.request_value("attachments") {
+        Some(Value::Array(arr)) if !arr.is_empty() => arr.clone(),
+        _ => {
+            require_unhooked(ctx, "wp_send_json")?;
+            return ajax_response(
+                ctx,
+                200,
+                "application/json",
+                b"{\"success\":false}".to_vec(),
+            );
+        }
+    };
+    if !ajax_nonce_ok(ctx, request, &format!("update-post_{post_id}"), "nonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        require_unhooked(ctx, "wp_send_json")?;
+        return ajax_response(
+            ctx,
+            200,
+            "application/json",
+            b"{\"success\":false}".to_vec(),
+        );
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let utc = DateTime::from_timestamp(now, 0)
+        .ok_or("timestamp out of range")?
+        .naive_utc();
+    let tz = lossy(&option_bytes(ctx, "timezone_string")?);
+    let local = if !tz.is_empty()
+        && let Ok(zone) = tz.parse::<chrono_tz::Tz>()
+    {
+        DateTime::<chrono::Utc>::from_naive_utc_and_offset(utc, chrono::Utc)
+            .with_timezone(&zone)
+            .naive_local()
+    } else {
+        let offset = match option(ctx, "gmt_offset")? {
+            Value::Int(n) => n as f64,
+            Value::Float(n) => n,
+            Value::String(s) => String::from_utf8_lossy(&s).parse().unwrap_or(0.0),
+            _ => 0.0,
+        };
+        utc + chrono::Duration::seconds((offset * 3600.0).round() as i64)
+    };
+    let now_local = local.format("%Y-%m-%d %H:%M:%S").to_string().into_bytes();
+    let now_gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    for (k, v) in attachments.iter() {
+        let att_id = match k {
+            Key::Int(n) => *n,
+            Key::String(s) => int(s),
+        };
+        if att_id <= 0 || !can(ctx, "edit_post", &[Value::Int(att_id)])? {
+            continue;
+        }
+        let Some(att) = post_row(ctx, att_id)? else {
+            continue;
+        };
+        if field(&att, "post_type") != b"attachment" {
+            continue;
+        }
+        let menu_order = v.to_int();
+        ctx.update_rows(
+            "posts",
+            &[
+                ("menu_order", Field::Int(menu_order)),
+                ("post_modified", Field::Text(now_local.clone())),
+                ("post_modified_gmt", Field::Text(now_gmt.clone())),
+            ],
+            &[("ID", Field::Int(att_id))],
+        )
+        .map_err(|e| e.to_string())?;
+        let _ = ctx.cache.delete(&Value::Int(att_id), b"posts");
+    }
+    require_unhooked(ctx, "wp_send_json")?;
+    ajax_response(ctx, 200, "application/json", b"{\"success\":true}".to_vec())
+}
+
+/// wp_ajax_trash_post() and wp_ajax_untrash_post().
+fn trash_or_untrash_post(ctx: &mut Ctx, request: &Request, action: &str) -> Result<Response> {
+    let id = posted_text(request, "id")?.map_or(0, |b| int(&b));
+    if !ajax_nonce_ok(ctx, request, &format!("{action}_{id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "delete_post", &[Value::Int(id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    if post_row(ctx, id)?.is_none() {
+        return ajax_die(ctx, 200, "1");
+    }
+    let done = if action == "trash-post" {
+        wprs_rest::wp_trash_post(ctx, id).map_err(|e| e.to_string())?
+    } else {
+        wprs_rest::wp_untrash_post(ctx, id).map_err(|e| e.to_string())?
+    };
+    ajax_die(ctx, 200, if done { "1" } else { "0" })
+}
+
+/// wp_ajax_delete_page().
+fn delete_page_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let id = posted_text(request, "id")?.map_or(0, |b| int(&b));
+    if !ajax_nonce_ok(ctx, request, &format!("delete-page_{id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "delete_page", &[Value::Int(id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    if post_row(ctx, id)?.is_none() {
+        return ajax_die(ctx, 200, "1");
+    }
+    let done = wprs_rest::wp_delete_post_for_ajax(ctx, id).map_err(|e| e.to_string())?;
+    ajax_die(ctx, 200, if done { "1" } else { "0" })
 }

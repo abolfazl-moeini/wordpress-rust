@@ -569,7 +569,14 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('addmenuitem', 'add-menu_item'),
                ('fetchlistcomments', 'fetch-list-WP_Comments_List_Table'),
                ('fetchlistpostcomments', 'fetch-list-WP_Post_Comments_List_Table'),
-               ('fetchlistunknown', 'fetch-list-NonExistent_List_Table')]
+               ('fetchlistunknown', 'fetch-list-NonExistent_List_Table'),
+               ('savecolorscheme', 'save-color-scheme'),
+               ('savewporg1', 'save_wporg_username_1'),
+               ('removeinactivewidgets', 'remove-inactive-widgets'),
+               ('trashpost90101', 'trash-post_90101'),
+               ('untrashpost90102', 'untrash-post_90102'),
+               ('deletepage90103', 'delete-page_90103'),
+               ('deletepage90104', 'delete-page_90104')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -1209,6 +1216,133 @@ PROGRAMS = [
      AJAX + '?action=fetch-list&list_args%5Bclass%5D=WP_Comments_List_Table'
             '&list_args%5Bscreen%5D%5Bid%5D=edit-comments'
             '&_ajax_fetch_list_nonce=0123456789', None),
+    # Remaining core admin-ajax actions: logged-in, dismiss-wp-pointer,
+    # save-user-color-scheme, save-wporg-username, get-tagcloud,
+    # delete-inactive-widgets, save-attachment-order, trash-post,
+    # untrash-post, delete-page.
+    ('ajax-logged-in', 'administrator', 'GET', AJAX + '?action=logged-in', None),
+    ('ajax-dismiss-wp-pointer', 'administrator', 'POST', AJAX,
+     [('action', 'dismiss-wp-pointer'), ('pointer', 'wprs_test_pointer')]),
+    ('ajax-dismiss-wp-pointer-dup', 'administrator', 'POST', AJAX,
+     [('action', 'dismiss-wp-pointer'), ('pointer', 'wprs_dup_ptr')],
+     lambda native, users=None: native.wp(
+         'user', 'meta', 'update', '1', 'dismissed_wp_pointers', 'wprs_dup_ptr')),
+    ('ajax-dismiss-wp-pointer-invalid', 'administrator', 'POST', AJAX,
+     [('action', 'dismiss-wp-pointer'), ('pointer', 'Bad!Pointer')]),
+    ('ajax-save-user-color-scheme', 'administrator', 'POST', AJAX,
+     [('action', 'save-user-color-scheme'), ('color_scheme', 'midnight'),
+      ('nonce', '{nonce:savecolorscheme}')]),
+    ('ajax-save-user-color-scheme-invalid', 'administrator', 'POST', AJAX,
+     [('action', 'save-user-color-scheme'), ('color_scheme', 'not-a-scheme'),
+      ('nonce', '{nonce:savecolorscheme}')]),
+    ('ajax-save-user-color-scheme-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'save-user-color-scheme'), ('color_scheme', 'midnight'),
+      ('nonce', '0123456789')]),
+    ('ajax-save-wporg-username', 'administrator', 'POST', AJAX,
+     [('action', 'save-wporg-username'), ('username', 'wprsuser'),
+      ('_wpnonce', '{nonce:savewporg1}')]),
+    ('ajax-save-wporg-username-empty', 'administrator', 'POST', AJAX,
+     [('action', 'save-wporg-username'), ('username', ''),
+      ('_wpnonce', '{nonce:savewporg1}')]),
+    ('ajax-save-wporg-username-subscriber', 'subscriber', 'POST', AJAX,
+     [('action', 'save-wporg-username'), ('username', 'wprsuser'),
+      ('_wpnonce', '{nonce:savewporg1}')]),
+    ('ajax-save-wporg-username-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'save-wporg-username'), ('username', 'wprsuser'),
+      ('_wpnonce', '0123456789')]),
+    ('ajax-get-tagcloud-category', 'administrator', 'POST', AJAX,
+     [('action', 'get-tagcloud'), ('tax', 'category')]),
+    ('ajax-get-tagcloud-empty', 'administrator', 'POST', AJAX,
+     [('action', 'get-tagcloud'), ('tax', 'post_tag')]),
+    ('ajax-get-tagcloud-unknown', 'administrator', 'POST', AJAX,
+     [('action', 'get-tagcloud'), ('tax', 'nonexistent_tax')]),
+    ('ajax-get-tagcloud-subscriber', 'subscriber', 'POST', AJAX,
+     [('action', 'get-tagcloud'), ('tax', 'category')]),
+    ('ajax-delete-inactive-widgets', 'administrator', 'POST', AJAX,
+     [('action', 'delete-inactive-widgets'),
+      ('removeinactivewidgets', '{nonce:removeinactivewidgets}')],
+     lambda native, users=None: native.wp(
+         'eval',
+         "$s = wp_get_sidebars_widgets(); $s['wp_inactive_widgets'] = array('search-99'); "
+         "wp_set_sidebars_widgets($s); "
+         "update_option('widget_search', array(99 => array('title' => 'Old'), '_multiwidget' => 1));")),
+    ('ajax-delete-inactive-widgets-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'delete-inactive-widgets'),
+      ('removeinactivewidgets', '0123456789')]),
+    ('ajax-delete-inactive-widgets-subscriber', 'subscriber', 'POST', AJAX,
+     [('action', 'delete-inactive-widgets'),
+      ('removeinactivewidgets', '{nonce:removeinactivewidgets}')]),
+    ('ajax-save-attachment-order', 'administrator', 'POST', AJAX,
+     [('action', 'save-attachment-order'), ('post_id', '1'),
+      ('nonce', '{nonce:updatepost1}'), ('attachments[90105]', '2')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90105, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Att', '', 'inherit', 'open', "
+         "'closed', '', 'att-90105', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 1, "
+         "'http://example.org/att-90105', 0, 'attachment', 'image/png', 0)")),
+    ('ajax-save-attachment-order-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'save-attachment-order'), ('post_id', '1'),
+      ('nonce', '0123456789'), ('attachments[90105]', '2')]),
+    ('ajax-save-attachment-order-missing', 'administrator', 'POST', AJAX,
+     [('action', 'save-attachment-order'), ('nonce', '{nonce:updatepost1}')]),
+    ('ajax-trash-post', 'administrator', 'POST', AJAX,
+     [('action', 'trash-post'), ('id', '90101'), ('_ajax_nonce', '{nonce:trashpost90101}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90101, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Body', 'Trash Me', '', 'publish', "
+         "'open', 'open', '', 'trash-me-90101', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', "
+         "'', 0, 'http://example.org/?p=90101', 0, 'post', '', 0)")),
+    ('ajax-trash-post-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'trash-post'), ('id', '90101'), ('_ajax_nonce', '0123456789')]),
+    ('ajax-untrash-post', 'administrator', 'POST', AJAX,
+     [('action', 'untrash-post'), ('id', '90102'), ('_ajax_nonce', '{nonce:untrashpost90102}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90102, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Body', 'Untrash Me', '', 'trash', "
+         "'open', 'open', '', 'untrash-me-90102__trashed', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/?p=90102', 0, 'post', '', 0); "
+         "INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES "
+         "(90102, '_wp_trash_meta_status', 'publish'), "
+         "(90102, '_wp_trash_meta_time', '1700000000'), "
+         "(90102, '_wp_desired_post_slug', 'untrash-me-90102')")),
+    ('ajax-untrash-post-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'untrash-post'), ('id', '90102'), ('_ajax_nonce', '0123456789')]),
+    ('ajax-delete-page-trash', 'administrator', 'POST', AJAX,
+     [('action', 'delete-page'), ('id', '90103'), ('_ajax_nonce', '{nonce:deletepage90103}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90103, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Body', 'Trash Page', '', 'publish', "
+         "'closed', 'closed', '', 'trash-page-90103', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/?page_id=90103', 0, 'page', '', 0)")),
+    ('ajax-delete-page-force', 'administrator', 'POST', AJAX,
+     [('action', 'delete-page'), ('id', '90104'), ('_ajax_nonce', '{nonce:deletepage90104}')],
+     lambda native, users=None: native.wp(
+         'db', 'query',
+         "INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, "
+         "post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, "
+         "pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, "
+         "post_type, post_mime_type, comment_count) VALUES "
+         "(90104, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Body', 'Force Del Page', '', 'trash', "
+         "'closed', 'closed', '', 'force-del-90104__trashed', '', '', '2026-01-01 00:00:00', "
+         "'2026-01-01 00:00:00', '', 0, 'http://example.org/?page_id=90104', 0, 'page', '', 0)")),
+    ('ajax-delete-page-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'delete-page'), ('id', '90103'), ('_ajax_nonce', '0123456789')]),
 ]
 
 
