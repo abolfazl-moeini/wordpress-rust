@@ -1120,6 +1120,24 @@ mod cache_tests {
             serde_json::to_string(&resolve(reordered).unwrap()["merged"]).unwrap()
         );
     }
+
+    #[test]
+    fn classic_merged_data_populates_block_style_cache_entries() {
+        let merged = resolve_classic(json!({"version": 3}), Value::Null).unwrap();
+        let encoded = wprs_php::functions::json_encode_decoded(&merged)
+            .expect("classic merged data encodes as canonical PHP JSON");
+        assert!(!wprs_php::functions::md5_hex(encoded.as_bytes()).is_empty());
+        let entries = crate::stylesheet::block_style_cache_entries(&merged)
+            .unwrap()
+            .expect("classic block style cache keys encode as canonical PHP JSON");
+        assert!(!entries.is_empty());
+        assert!(
+            entries
+                .iter()
+                .any(|(_, css)| css.contains(".wp-block-pullquote")),
+            "expected core block node CSS in classic cache entries"
+        );
+    }
 }
 
 #[cfg(test)]
