@@ -1,16 +1,19 @@
-//! WP_REST_Themes_Controller for the active theme (a bundled block theme
-//! or the loaded classic theme): the collection with `status=active` and
-//! its permission checks.
+//! WP_REST_Themes_Controller for the installed themes (the bundled block
+//! themes and configured/active compiled classic themes): the collection
+//! (`/wp/v2/themes`), single item (`/wp/v2/themes/<stylesheet>`), and their
+//! permission checks.
 use crate::url::rest_url;
 use crate::{
     Links, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link, assoc, can,
     for_collection, list, require_unhooked, text, unsupported,
 };
-use wprs_php::Value;
-use wprs_theme::bundled::Bundled;
+use wprs_php::{Key, PhpArray, Value};
+use wprs_theme::bundled::{self, Bundled};
 use wprs_theme::theme_info::{TAG_NAMES, style_header, theme_support};
 
-/// The active theme's files the controller reads.
+const ITEM: &str = r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#;
+
+/// An installed theme's files the controller reads.
 #[derive(Clone, Copy)]
 pub(crate) struct Source {
     stylesheet: &'static str,
@@ -20,15 +23,33 @@ pub(crate) struct Source {
     bundled: Option<&'static Bundled>,
 }
 
+impl Source {
+    fn of_bundled(theme: &'static Bundled) -> Self {
+        Self {
+            stylesheet: theme.stylesheet,
+            style_css: theme.style_css,
+            screenshot: theme.screenshot,
+            bundled: Some(theme),
+        }
+    }
+}
+
+fn classic_screenshot(files: &[&'static str]) -> Result<&'static str, RestError> {
+    ["png", "gif", "jpg", "jpeg", "webp"]
+        .iter()
+        .find_map(|ext| {
+            files
+                .iter()
+                .find(|f| f.strip_prefix("screenshot.") == Some(ext))
+                .copied()
+        })
+        .ok_or_else(|| RestError::Unsupported("classic themes without a screenshot".into()))
+}
+
 fn current<C: RestContext + 'static>(ctx: &mut C) -> Result<Source, RestError> {
     let (stylesheet, bundled) = crate::global_styles::current_theme(ctx)?;
     if let Some(theme) = bundled {
-        return Ok(Source {
-            stylesheet,
-            style_css: theme.style_css,
-            screenshot: theme.screenshot,
-            bundled,
-        });
+        return Ok(Source::of_bundled(theme));
     }
     let Some(active) = wprs_theme::classic::active(ctx)? else {
         return unsupported("the themes controller without an active theme");
@@ -37,24 +58,91 @@ fn current<C: RestContext + 'static>(ctx: &mut C) -> Result<Source, RestError> {
         return unsupported("child themes in the themes controller");
     }
     let theme = active.stylesheet;
-    let files = theme.files();
-    let Some(screenshot) = ["png", "gif", "jpg", "jpeg", "webp"]
-        .iter()
-        .find_map(|ext| {
-            files
-                .iter()
-                .find(|f| f.strip_prefix("screenshot.") == Some(ext))
-                .copied()
-        })
-    else {
-        return unsupported("classic themes without a screenshot");
-    };
+    let screenshot = classic_screenshot(theme.files())?;
     Ok(Source {
         stylesheet,
         style_css: theme.style_css(),
         screenshot,
         bundled: None,
     })
+}
+
+/// The installed themes in search_theme_directories() order (asort by
+/// "<stylesheet>/style.css"). When `sync_transient` is true (wp_get_themes),
+/// also maintains the `theme_roots` site transient as search_theme_directories
+/// does.
+fn installed<C: RestContext + 'static>(
+    ctx: &mut C,
+    sync_transient: bool,
+) -> Result<Vec<Source>, RestError> {
+    if sync_transient {
+        require_unhooked(ctx, "wp_cache_themes_persistently")?;
+    }
+    let mut themes: Vec<Source> = bundled::ALL.iter().map(|t| Source::of_bundled(t)).collect();
+    let active = wprs_theme::classic::active(ctx)?;
+    if active.is_some_and(|a| a.is_child_theme()) {
+        return unsupported("child themes in the themes controller");
+    }
+    let configured = ctx.installed_classic_themes().to_vec();
+    for theme in ctx.classic_themes() {
+        let named = configured.iter().any(|n| n == theme.stylesheet());
+        if !named && active.is_none_or(|a| a.stylesheet.stylesheet() != theme.stylesheet()) {
+            continue;
+        }
+        themes.push(Source {
+            stylesheet: theme.stylesheet(),
+            style_css: theme.style_css(),
+            screenshot: classic_screenshot(theme.files())?,
+            bundled: None,
+        });
+    }
+    themes.sort_by_key(|t| format!("{}/style.css", t.stylesheet));
+    if sync_transient {
+        let mut roots = PhpArray::new();
+        for theme in &themes {
+            roots.insert(
+                Key::from_bytes(theme.stylesheet.as_bytes().to_vec()),
+                Value::String(b"/themes".to_vec()),
+            );
+        }
+        let roots = Value::Array(roots);
+        let stored = wprs_options::site_transients::get(ctx, "theme_roots")?;
+        if stored != roots {
+            wprs_options::site_transients::set(ctx, "theme_roots", roots, &Value::Int(1800))?;
+        }
+    }
+    Ok(themes)
+}
+
+/// WP_REST_Themes_Controller::_sanitize_stylesheet_callback: urldecode().
+fn decode_stylesheet(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+        } else if raw[i] == b'%'
+            && i + 2 < raw.len()
+            && let (Some(hi), Some(lo)) = (hex_nibble(raw[i + 1]), hex_nibble(raw[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(raw[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
 }
 
 /// check_read_active_theme_permission.
@@ -89,7 +177,8 @@ pub(crate) fn item_permission<C: RestContext>(
         return Ok(Ok(()));
     }
     let (stylesheet, _) = crate::global_styles::current_theme(ctx)?;
-    if matched.param("stylesheet").unwrap_or_default() == stylesheet.as_bytes() {
+    let requested = decode_stylesheet(matched.param("stylesheet").unwrap_or_default());
+    if requested == stylesheet.as_bytes() {
         return read_active_permission(ctx);
     }
     Ok(Err(RestErrorResponse {
@@ -666,6 +755,7 @@ fn classic_theme_supports<C: RestContext>(ctx: &mut C) -> Result<Value, RestErro
 fn prepare<C: RestContext + 'static>(
     ctx: &mut C,
     theme: Source,
+    is_active: bool,
     q: &crate::params::Query,
     admin: bool,
 ) -> Result<RestResponse, RestError> {
@@ -681,9 +771,6 @@ fn prepare<C: RestContext + 'static>(
             })
         })
     };
-    if requested.is_some() {
-        return unsupported("_fields on the themes collection");
-    }
     let mut data: Vec<(&str, Value)> = Vec::new();
     data.push(("stylesheet", text(theme.stylesheet.as_bytes())));
     data.push(("template", text(theme.stylesheet.as_bytes())));
@@ -774,8 +861,11 @@ fn prepare<C: RestContext + 'static>(
             ("rendered", text(&theme_uri_rendered)),
         ]),
     ));
-    data.push(("status", text(b"active")));
-    if includes("theme_supports") {
+    data.push((
+        "status",
+        text(if is_active { b"active" } else { b"inactive" }),
+    ));
+    if is_active && includes("theme_supports") {
         let supports = match theme.bundled {
             Some(bundled) => theme_supports(bundled),
             None => classic_theme_supports(ctx)?,
@@ -786,42 +876,78 @@ fn prepare<C: RestContext + 'static>(
     let dir = theme_dir_uri(ctx, theme)?;
     data.push(("stylesheet_uri", text(&dir)));
     data.push(("template_uri", text(&dir)));
-    require_unhooked(ctx, "default_template_types")?;
-    data.push(("default_template_types", default_template_types()));
-    require_unhooked(ctx, "default_wp_template_part_areas")?;
-    data.push(("default_template_part_areas", template_part_areas()));
+    if is_active && includes("default_template_types") {
+        require_unhooked(ctx, "default_template_types")?;
+        data.push(("default_template_types", default_template_types()));
+    }
+    if is_active && includes("default_template_part_areas") {
+        require_unhooked(ctx, "default_wp_template_part_areas")?;
+        data.push(("default_template_part_areas", template_part_areas()));
+    }
     let mut response = RestResponse::new(assoc(data));
-    let mut links = Links::new();
-    let self_href = rest_url(ctx, format!("wp/v2/themes/{}", theme.stylesheet).as_bytes())?;
-    add_link(&mut links, "self", self_href, Vec::new());
-    let collection = rest_url(ctx, b"wp/v2/themes")?;
-    add_link(&mut links, "collection", collection, Vec::new());
-    // WP_Theme_JSON_Resolver::get_user_global_styles_post_id() creates the
-    // post when it is missing.
-    let id = crate::global_styles::get_or_create_user_global_styles_post_id(ctx)?
-        .map(|id| id.to_string())
-        .unwrap_or_default();
-    let href = rest_url(ctx, format!("wp/v2/global-styles/{id}").as_bytes())?;
-    add_link(
-        &mut links,
-        "https://api.w.org/user-global-styles",
-        href,
-        Vec::new(),
-    );
-    let export = rest_url(ctx, b"wp-block-editor/v1/export")?;
-    let allow = if can(ctx, b"export", &[])? {
-        list(vec![text(b"GET")])
-    } else {
-        list(Vec::new())
-    };
-    add_link(
-        &mut links,
-        "https://api.w.org/export-theme",
-        export,
-        vec![("targetHints".into(), assoc(vec![("allow", allow)]))],
-    );
-    response.links = links;
+    if includes("_links") || includes("_embedded") {
+        let mut links = Links::new();
+        let self_href = rest_url(ctx, format!("wp/v2/themes/{}", theme.stylesheet).as_bytes())?;
+        add_link(&mut links, "self", self_href, Vec::new());
+        let collection = rest_url(ctx, b"wp/v2/themes")?;
+        add_link(&mut links, "collection", collection, Vec::new());
+        // WP_Theme_JSON_Resolver::get_user_global_styles_post_id() creates the
+        // post when it is missing for the active theme; inactive themes look it
+        // up without creating one.
+        let id = if is_active {
+            crate::global_styles::get_or_create_user_global_styles_post_id(ctx)?
+        } else {
+            crate::global_styles::user_global_styles_post_id(ctx, theme.stylesheet)?
+        };
+        if let Some(id) = id {
+            let href = rest_url(ctx, format!("wp/v2/global-styles/{id}").as_bytes())?;
+            add_link(
+                &mut links,
+                "https://api.w.org/user-global-styles",
+                href,
+                Vec::new(),
+            );
+        }
+        if theme.bundled.is_some() && is_active {
+            let export = rest_url(ctx, b"wp-block-editor/v1/export")?;
+            let allow = if can(ctx, b"export", &[])? {
+                list(vec![text(b"GET")])
+            } else {
+                list(Vec::new())
+            };
+            add_link(
+                &mut links,
+                "https://api.w.org/export-theme",
+                export,
+                vec![("targetHints".into(), assoc(vec![("allow", allow)]))],
+            );
+        }
+        response.links = links;
+    }
     Ok(response)
+}
+
+/// WP_REST_Themes_Controller::get_item.
+pub(crate) fn get_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+    q: &crate::params::Query,
+    admin: bool,
+) -> Outcome {
+    let (active_stylesheet, _) = crate::global_styles::current_theme(ctx)?;
+    let requested = decode_stylesheet(matched.param("stylesheet").unwrap_or_default());
+    let Some(theme) = installed(ctx, false)?
+        .into_iter()
+        .find(|t| t.stylesheet.as_bytes() == requested.as_slice())
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_theme_not_found",
+            message: "Theme not found.",
+            status: 404,
+        }));
+    };
+    let is_active = theme.stylesheet == active_stylesheet;
+    Ok(Ok(prepare(ctx, theme, is_active, q, admin)?))
 }
 
 /// WP_REST_Themes_Controller::get_items.
@@ -830,17 +956,32 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     q: &crate::params::Query,
     admin: bool,
 ) -> Outcome {
-    let Some(status) = status(q) else {
-        return unsupported("the themes collection without status=active");
-    };
-    if !(status.len() == 1 && status[0] == b"active") {
-        return unsupported("theme statuses other than active");
+    let status = status(q);
+    if status.is_some_and(|s| s.len() == 1 && s[0] == b"active") {
+        let theme = current(ctx)?;
+        let response = prepare(ctx, theme, true, q, admin)?;
+        let item = for_collection(ctx, response)?;
+        let mut response = RestResponse::new(list(vec![item]));
+        response.header("X-WP-Total", "1".into(), true);
+        response.header("X-WP-TotalPages", "1".into(), true);
+        return Ok(Ok(response));
     }
-    let theme = current(ctx)?;
-    let response = prepare(ctx, theme, q, admin)?;
-    let item = for_collection(ctx, response)?;
-    let mut response = RestResponse::new(list(vec![item]));
-    response.header("X-WP-Total", "1".into(), true);
+    let (active_stylesheet, _) = crate::global_styles::current_theme(ctx)?;
+    let mut items = Vec::new();
+    for theme in installed(ctx, true)? {
+        let is_active = theme.stylesheet == active_stylesheet;
+        let theme_status: &[u8] = if is_active { b"active" } else { b"inactive" };
+        if let Some(statuses) = status
+            && !statuses.iter().any(|s| s.as_slice() == theme_status)
+        {
+            continue;
+        }
+        let response = prepare(ctx, theme, is_active, q, admin)?;
+        items.push(for_collection(ctx, response)?);
+    }
+    let total = items.len().to_string();
+    let mut response = RestResponse::new(list(items));
+    response.header("X-WP-Total", total, true);
     response.header("X-WP-TotalPages", "1".into(), true);
     Ok(Ok(response))
 }
@@ -848,10 +989,16 @@ pub(crate) fn get_items<C: RestContext + 'static>(
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{Handler, READABLE};
-    vec![Handler::new("/wp/v2/themes", READABLE, |ctx, c| {
-        let admin = ctx.is_admin();
-        get_items(ctx, c.query, admin)
-    })]
+    vec![
+        Handler::new("/wp/v2/themes", READABLE, |ctx, c| {
+            let admin = ctx.is_admin();
+            get_items(ctx, c.query, admin)
+        }),
+        Handler::new(ITEM, READABLE, |ctx, c| {
+            let admin = ctx.is_admin();
+            get_item(ctx, c.matched, c.query, admin)
+        }),
+    ]
 }
 
 /// The permission_callback of each endpoint.
@@ -861,10 +1008,6 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         Permission::new("/wp/v2/themes", READABLE, |ctx, c| {
             items_permission(ctx, c.query)
         }),
-        Permission::new(
-            r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
-            READABLE,
-            |ctx, c| item_permission(ctx, c.matched),
-        ),
+        Permission::new(ITEM, READABLE, |ctx, c| item_permission(ctx, c.matched)),
     ]
 }

@@ -50,7 +50,7 @@ mod media_edit;
 mod media_sideload;
 pub mod media_writes;
 mod menu_items;
-pub use menu_items::wp_update_nav_menu_item;
+pub use menu_items::{nav_menu_item_menu, save_nav_menu_item_move, wp_update_nav_menu_item};
 pub mod navigation_fallback;
 mod oembed;
 mod options;
