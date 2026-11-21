@@ -114,6 +114,9 @@ enum Command {
         /// Render get_the_block_template_html for each request (test tooling).
         #[arg(long)]
         canvas: bool,
+        /// Act as this WordPress user ID for block/query probes (0 = anonymous).
+        #[arg(long, default_value_t = 0)]
+        user: u64,
     },
     /// Run WP_Date_Query cases against temporary tables (test tooling).
     DateQueryCheck {
@@ -901,7 +904,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             templates,
             block,
             canvas,
-        } => tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas)?,
+            user,
+        } => {
+            tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
+        }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
         }

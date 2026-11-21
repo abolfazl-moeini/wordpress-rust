@@ -36,6 +36,7 @@ mod latest_comments;
 mod latest_posts;
 pub mod layout;
 pub mod lightbox;
+mod loginout;
 mod media_text;
 mod navigation;
 mod navigation_items;
