@@ -142,6 +142,7 @@ pub fn register_defaults<C: ThemeContext + 'static>(ctx: &mut C) {
         noop,
     );
     register_default_styles(ctx);
+    crate::widget_group::register_hooks(ctx);
     add(
         ctx,
         "wp_loaded",

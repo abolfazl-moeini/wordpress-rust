@@ -235,10 +235,10 @@ Site Editor (2026-11-21, final): global-styles block CSS covers pseudo,
 custom-state and responsive nodes, button width calc(), paragraph
 textIndent and duotone filter rules (`site_editor_check` 0 failing).
 Background images and gradients (block, element and root nodes, uploaded
-image size/position defaults) go through the style engine.
+image size/position defaults) go through the style engine, and nested
+custom CSS keeps pseudo elements outside `:where()`.
 Still refused: global-styles duotone presets on the front end, nested
-variations, root styles in variation stylesheets, pseudo-element nested
-custom CSS.
+variations, root styles in variation stylesheets.
 
 ## Next tasks
 

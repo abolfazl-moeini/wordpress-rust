@@ -438,28 +438,6 @@ pub fn render<C: ThemeContext>(
             }
             Vec::new()
         }
-        // render_block_core_widget_group outside a sidebar (no
-        // $_sidebar_being_rendered): the default title wrapper. Inner blocks
-        // are rendered a second time by the callback, which is not ported.
-        Some(b"core/widget-group") => {
-            if !block.inner_blocks.is_empty() {
-                return unsupported("widget group inner blocks");
-            }
-            let mut html = Vec::new();
-            match attribute(block, &["title"]) {
-                Some(title) if title.to_bool() => {
-                    let Value::String(title) = title else {
-                        return unsupported("non-string widget group title");
-                    };
-                    html.extend(b"<h2 class=\"widget-title\">");
-                    html.extend(escape_html(ctx, title)?);
-                    html.extend(b"</h2>");
-                }
-                _ => {}
-            }
-            html.extend(b"<div class=\"wp-widget-group__inner-blocks\"></div>");
-            html
-        }
         // render_block_core_playlist: wp_unique_id( 'playlist-' ) first; with
         // no inner playlist-track blocks there are no tracks and it returns ''.
         Some(b"core/playlist") => {
