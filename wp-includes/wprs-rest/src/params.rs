@@ -114,10 +114,15 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             vec![("instance", Arg::Object), ("form_data", Arg::Ignored)]
         }
         r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"# => vec![("instance", Arg::Object)],
-        "/wp/v2/block-types" => vec![("context", Context), ("namespace", Arg::Text)],
-        r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"# => vec![("context", Context)],
-        r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"# => {
-            vec![("context", Context)]
+        crate::block_types::COLLECTION | crate::block_types::NAMESPACE => {
+            vec![("context", Context), ("namespace", Arg::Text)]
+        }
+        crate::block_types::ITEM => {
+            vec![
+                ("context", Context),
+                ("name", Arg::Text),
+                ("namespace", Arg::Text),
+            ]
         }
         "/wp/v2/icons" => collection(&[("collection", Arg::IconSlug)]),
         r#"/wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# => collection(&[]),
@@ -1144,6 +1149,9 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/menus/(?P<id>[\d]+)"
                                 | crate::menu_items::COLLECTION
                                 | crate::menu_items::ITEM
+                                | crate::block_types::COLLECTION
+                                | crate::block_types::NAMESPACE
+                                | crate::block_types::ITEM
                                 | crate::font_families::FAMILIES
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES
@@ -1854,7 +1862,12 @@ pub(crate) fn validate<C: crate::RestContext>(
 fn is_sanitize_stage(route: &str, name: &str) -> bool {
     matches!(
         (route, name),
-        ("/wp/v2/block-types", "namespace")
+        (
+            crate::block_types::COLLECTION
+                | crate::block_types::NAMESPACE
+                | crate::block_types::ITEM,
+            "namespace"
+        ) | (crate::block_types::ITEM, "name")
             | ("/oembed/1.0/proxy", "url" | "format" | "discover")
             | ("/wp/v2/icons", "collection")
             | ("/wp/v2/plugins", "status")

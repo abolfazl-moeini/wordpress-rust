@@ -397,6 +397,24 @@ DUOTONE_PRESET_CONTENT = ''.join([
     _DUOTONE_IMAGE.replace('{attrs}', ''),
 ])
 
+# Styles > block duotone presets that settings do not register.
+DUOTONE_UNREGISTERED_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'var:preset|duotone|not-registered'}},
+        'core/cover': {'filter': {'duotone': 'var(--wp--preset--duotone--also-missing)'}},
+    },
+}
+DUOTONE_UNREGISTERED_CONTENT = ''.join([
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+    '<!-- wp:cover {"url":"https://example.com/c.jpg","dimRatio":50} --><div class="wp-block-cover">'
+    '<span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+    '<img class="wp-block-cover__image-background" alt="" src="https://example.com/c.jpg" data-object-fit="cover"/>'
+    '<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Cover</p><!-- /wp:paragraph -->'
+    '</div></div><!-- /wp:cover -->',
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|midnight"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+])
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -655,6 +673,14 @@ SAVES = [
     ('save-duotone-presets', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_PRESET_STYLES}),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > a block duotone preset that settings do not register:
+    # WP_Duotone::enqueue_global_styles_preset is _doing_it_wrong() and
+    # enqueues no filter, but the block still takes the filter class.
+    ('save-duotone-unregistered-preset', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_UNREGISTERED_STYLES}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_UNREGISTERED_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
 ]

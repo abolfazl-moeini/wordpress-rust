@@ -1,6 +1,6 @@
 //! wp-admin/nav-menus.php for a classic theme: the Edit Menus screen
 //! (wp-admin/includes/nav-menu.php's meta boxes, Walker_Nav_Menu_Checklist
-//! and Walker_Nav_Menu_Edit), plus Manage Locations and write nonce checks.
+//! and Walker_Nav_Menu_Edit), plus Manage Locations and action handling.
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, nonce, option_bytes};
 use super::{Result, menu, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
@@ -1177,7 +1177,11 @@ fn check_write_nonce(
     {
         return Ok(Some(response));
     }
-    unsupported("nav-menus.php write actions")
+    if action == b"delete-menu-item" {
+        Ok(None)
+    } else {
+        unsupported("nav-menus.php write actions")
+    }
 }
 
 /// nav-menus.php's default Edit Menus screen.
@@ -1200,6 +1204,10 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     if let Some(response) = check_write_nonce(ctx, &admin, &request)? {
         return Ok(response);
     }
+    let delete_item = matches!(
+        request.request_value("action"),
+        Some(Value::String(action)) if action == b"delete-menu-item"
+    );
     let mut requested_menu = None;
     let mut locations_screen = false;
     for (key, value) in request.get.iter() {
@@ -1212,14 +1220,18 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
             }
             (b"action", b"edit") => {}
             (b"action", b"locations") => locations_screen = true,
+            (b"action", b"delete-menu-item") | (b"menu-item" | b"_wpnonce", _) if delete_item => {}
             _ => {
                 return unsupported(&format!("nav-menus.php with the {} argument", lossy(key)));
             }
         }
     }
-    // The locations tab's save is the only POST ported.
     let mut saved_locations = None;
-    if !request.post.is_empty() {
+    if delete_item {
+        if let Some(menu) = request.request_value("menu") {
+            requested_menu = Some(menu.to_int()).filter(|id| *id != 0);
+        }
+    } else if !request.post.is_empty() {
         if !locations_screen {
             return unsupported("nav-menus.php write actions");
         }
@@ -1277,6 +1289,20 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     }
     let user = admin.user_id;
     let mut messages = Vec::new();
+    if delete_item {
+        let id = request
+            .request_value("menu-item")
+            .unwrap_or(Value::Null)
+            .to_int();
+        if id > 0
+            && get_post(ctx, id)?.is_some_and(|post| field(&post, "post_type") == b"nav_menu_item")
+        {
+            require_unhooked(ctx, "wp_admin_notice_args")?;
+            require_unhooked(ctx, "wp_admin_notice_markup")?;
+            wprs_rest::delete_menu_item_post(ctx, id).map_err(|e| e.to_string())?;
+            messages.push("<div id=\"message\" class=\"notice is-dismissible updated\"><p>The menu item has been successfully deleted.</p></div>".to_string());
+        }
+    }
     if let Some(posted) = saved_locations {
         // check_admin_referer( 'save-menu-locations' ).
         require_unhooked(ctx, "check_admin_referer")?;
@@ -1570,6 +1596,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         &items,
         &edit_markup,
         &sections,
+        &messages,
     )?;
     let menu_html = menu::output(ctx, &mut admin)?;
     let mut out = page::header(ctx, &mut admin, &menu_html)?;
@@ -1864,6 +1891,7 @@ fn page_body(
     items: &[Item],
     edit_markup: &str,
     sections: &str,
+    messages: &[String],
 ) -> Result<String> {
     let admin_url = lossy(&login::admin_url(ctx, "nav-menus.php", "admin")?);
     let edit_href = esc_url(ctx, admin_url.as_bytes())?;
@@ -1873,6 +1901,10 @@ fn page_body(
         false,
         !locations.is_empty() && !menus.is_empty(),
     )?;
+    for message in messages {
+        out.push_str(message);
+        out.push('\n');
+    }
     out.push_str("\t\t<div class=\"manage-menus\">\n\t\t");
     let new_menu = esc_url(ctx, format!("{admin_url}?action=edit&menu=0").as_bytes())?;
     if menus.len() < 2 {
