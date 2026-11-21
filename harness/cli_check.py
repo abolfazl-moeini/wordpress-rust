@@ -149,6 +149,21 @@ CASES = [
                       ['option', 'patch', 'insert', 'wprs_missing_option', 'a', 'b'],
                       ['option', 'patch', 'update', 'blogname', 'a', 'b'],
                       ['option', 'patch', 'update', 'harness_cli_patch', 'c', 'y', '--format=xml']]),
+    ('post:get', [['post'], ['post', 'get'], ['post', 'get', '5'], ['post', 'get', '5', '--format=json'],
+                  ['post', 'get', '5', '--format=csv'], ['post', 'get', '5', '--format=yaml'],
+                  ['post', 'get', '2', '--fields=title,url,ID', '--format=json'],
+                  ['post', 'get', '9', '--field=url'], ['post', 'get', '5', '--field=ID', '--format=json'],
+                  ['post', 'get', '5', '--field=content'], ['post', 'get', '5', '--field=post_parent', '--format=yaml'],
+                  ['post', 'get', '28', '--fields=guid, mime_type,parent,menu_order'],
+                  ['post', 'get', '28', '--fields=guid,mime_type', '--format=csv'],
+                  ['post', 'get', '12abc', '--field=title'], ['post', 'get', 'abc'], ['post', 'get', '9999'],
+                  ['post', 'get', '-3'], ['post', 'get', '1e1', '--field=ID'], ['post', 'get', ' 5 ', '--field=ID'],
+                  ['post', 'get', '5.9', '--field=ID'], ['post', 'get', '0'], ['post', 'get', '5', '--field=link'],
+                  ['post', 'get', '5', '--fields=ID,bogus'], ['post', 'get', '5', '--fields=', '--format=json'],
+                  ['post', 'get', '5', '--format=xml'], ['post', 'get', '26'], ['post', 'get', '51', '--format=json'],
+                  ['post', 'get', '3', '--format=yaml'], ['post', 'get', '34', '--format=json'],
+                  ['post', 'exists', '5'], ['post', 'exists', '5abc'], ['post', 'exists', '9999'],
+                  ['post', 'exists', 'abc'], ['post', 'exists'], ['post', 'bogus'], ['post', 'gett', '5']]),
 ]
 
 
