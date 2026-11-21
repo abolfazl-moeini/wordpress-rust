@@ -107,3 +107,33 @@ between Rust builds. All timed responses returned HTTP 200. The candidate
 was faster in each paired repetition, but shared-host load varied widely:
 PHP page throughput ranged from 106.8 to 229.9 req/s. Use this run's paired
 results, not comparisons to the absolute rates in Slice 4.
+
+### Slice 6 — Reuse default prose formatting data (November 21, 2026)
+
+`convert_smilies` shares the immutable default table and search pattern;
+translations no longer clone the table for each text fragment. `wptexturize`
+shares the English replacement patterns and the HTML-only split pattern.
+Filtered whitespace, smilies and texturize exclusions still use request data,
+and observable filters keep their original arguments and invocation counts.
+
+Paired against `370c3b4` on the same scale fixture, M1 Pro, and PHP 8.3.20
+FPM tracing-JIT setup as Slice 5. Each cell is the median of three 5-second
+runs at c=10 after a 2-second warm-up. Stack order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | PHP (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 98.5 | 112.1 | 227.4 |
+| home | `/` | 70.3 | 82.0 | 174.8 |
+| REST | `/wp-json/wp/v2/posts` | 340.9 | 354.7 | 289.2 |
+| single | `/scale-post-00001/` | 25.6 | 26.2 | 34.5 |
+| category | `/category/scale-category-0001/` | 68.3 | 71.4 | 155.8 |
+| search | `/search/alpha/` | 50.9 | 57.8 | 92.1 |
+| RSS | `/feed/` | 241.0 | 251.2 | 278.3 |
+| admin (authenticated) | `/wp-admin/edit.php` | 19.0 | 19.2 | 43.9 |
+
+All eight passed the benchmark's existing PHP parity checks, and all timed
+requests returned HTTP 200. Rust response bodies were byte-identical across
+builds for the seven public routes; admin passed normalized parity but its
+raw body hashes differed. Page, home and REST improved in each paired run.
+The remaining five ran in a separate, busier window (one-minute load up to
+41); their medians improved, but individual runs varied substantially.

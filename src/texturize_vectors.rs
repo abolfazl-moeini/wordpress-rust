@@ -97,3 +97,81 @@ pub fn replay(function: &str, input: Json) -> Result<Json, String> {
         out.iter().map(|b| format!("{b:02x}")).collect::<String>()
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use wprs_formatting::{smilies::convert_smilies, texturize::wptexturize};
+    use wprs_hooks::{Callback, HookContext};
+
+    #[test]
+    fn prose_patterns_use_request_whitespace() {
+        let mut filtered = Context::default();
+        filtered.hooks.add(
+            "wp_spaces_regexp",
+            "tilde",
+            10,
+            Callback {
+                function: Arc::new(|_, _| Value::String(b"~".to_vec())),
+                accepted_args: 0,
+            },
+        );
+        assert_eq!(
+            wptexturize(&mut filtered, b"a~-~b").unwrap(),
+            b"a~&#8211;~b"
+        );
+        assert_eq!(
+            convert_smilies(&mut filtered, b"a~:)~b").unwrap(),
+            "a~🙂~b".as_bytes()
+        );
+        assert_eq!(filtered.hooks.did_filter("wp_spaces_regexp"), 1);
+
+        let mut defaults = Context::default();
+        assert_eq!(wptexturize(&mut defaults, b"a~-~b").unwrap(), b"a~-~b");
+        assert_eq!(
+            convert_smilies(&mut defaults, b"a~:)~b").unwrap(),
+            b"a~:)~b"
+        );
+        assert_eq!(defaults.hooks.did_filter("smilies"), 1);
+        assert_eq!(defaults.hooks.did_filter("no_texturize_tags"), 1);
+        assert_eq!(defaults.hooks.did_filter("no_texturize_shortcodes"), 1);
+    }
+
+    #[test]
+    fn global_hook_can_observe_and_replace_prose_defaults() {
+        let mut ctx = Context::default();
+        ctx.hooks.add(
+            "all",
+            "observe defaults",
+            10,
+            Callback {
+                function: Arc::new(|ctx, args| {
+                    for hook in ["no_texturize_tags", "smilies"] {
+                        if args[0] == Value::String(hook.as_bytes().to_vec()) {
+                            assert!(
+                                matches!(&args[1], Value::Array(defaults) if !defaults.is_empty())
+                            );
+                            ctx.hooks().add(
+                                hook,
+                                "empty defaults",
+                                10,
+                                Callback {
+                                    function: Arc::new(|_, _| Value::Array(Default::default())),
+                                    accepted_args: 0,
+                                },
+                            );
+                        }
+                    }
+                    Value::Null
+                }),
+                accepted_args: 2,
+            },
+        );
+        assert_eq!(
+            wptexturize(&mut ctx, b"<code>...</code>").unwrap(),
+            b"<code>&#8230;</code>"
+        );
+        assert_eq!(convert_smilies(&mut ctx, b":)").unwrap(), b":)");
+    }
+}
