@@ -196,9 +196,21 @@ on `HEAD /` via `core/site-logo`, breaking REST root discovery), with
   zero `banner-project-description` or `/wp/v2/themes` 501s remain across the
   5 affected specs (26/38 passed).
 
+- Full `rest_parse_date()` / `rest_get_date_with_gmt()` in `wprs-query` and
+  `wprs-rest` (ISO8601 dates with `Z`, fractional seconds, `±HH` / `±HH:MM`
+  offsets, and `t`/` ` separators, plus `date`/`date_gmt: null` reset on post
+  writes), `post-new.php` initial-edit query arguments (`post_title`,
+  `content`, `excerpt` via `esc_html` on the in-memory auto-draft), and
+  `default_post_format` / `set_post_format()` on auto-draft creation,
+  `edit-form-blocks.php` post-format block templates (`core/audio`,
+  `core/gallery`, `core/image`, `core/quote`, `core/video`), and REST post
+  `format` writes. Targeted spec check: 29/30 passed across
+  `switch-to-draft.spec.js` (8/8), `block-fields-pattern-overrides.spec.js`
+  (all passed), and `change-detection.spec.js` (only `edit.php?trashed=`
+  remains).
+
 ### Next
 
-In order: REST dates outside local ISO8601 seconds (`switch-to-draft`, 4 tests),
-`post-new.php?post_title=` (`block-fields-pattern-overrides`, `change-detection`,
-3 tests), REST updates of `default_post_format` (3 tests), image edit post fields /
-attachment args (`image.spec.js`), and outbound HTTP / oEmbed (Area 3).
+In order: image edit post fields / attachment `type`/`url` args (`image.spec.js`),
+`OPTIONS /wp/v2/templates/<id>`, `edit.php?trashed=` (`change-detection.spec.js`),
+re-run full M6, and outbound HTTP / oEmbed (Area 3).
