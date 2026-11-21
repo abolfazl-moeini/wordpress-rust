@@ -126,6 +126,28 @@ fn unserialize_strings(data: &[u8]) -> Result<PhpArray, RestError> {
     }
 }
 
+/// `hash_equals( wp_hash( $serialized ), $hash )` and unserialize() of a
+/// signed instance; None when the hash does not match.
+pub(crate) fn decode_signed<C: RestContext>(
+    ctx: &mut C,
+    encoded: &[u8],
+    hash: &[u8],
+) -> Result<Option<PhpArray>, RestError> {
+    let serialized = base64_decode(encoded);
+    let expected = wprs_auth::cookie::wp_hash(ctx, &serialized, "auth")
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    let equal = expected.len() == hash.len()
+        && expected
+            .bytes()
+            .zip(hash.iter())
+            .fold(0, |acc, (a, b)| acc | (a ^ b))
+            == 0;
+    if !equal {
+        return Ok(None);
+    }
+    unserialize_strings(&serialized).map(Some)
+}
+
 /// WP_Widget::get_settings() for an existing option.
 fn load_settings<C: RestContext>(ctx: &mut C, option: &str) -> Result<PhpArray, RestError> {
     let mut settings = match wprs_options::get(ctx, option, None)? {
@@ -208,7 +230,7 @@ fn save_widget<C: RestContext>(
             400,
         )));
     }
-    if id_base != b"block" && !crate::widget_update::ported(&id_base) {
+    if !crate::widget_update::ported(&id_base) {
         return unsupported("saving widgets of this core class");
     }
     let Some(number) = number else {
@@ -237,23 +259,16 @@ fn save_widget<C: RestContext>(
         } else if let (Some(Value::String(encoded)), Some(Value::String(hash))) =
             (arg(instance, "encoded"), arg(instance, "hash"))
         {
-            let serialized = base64_decode(encoded);
-            let expected = wprs_auth::cookie::wp_hash(ctx, &serialized, "auth")
-                .map_err(|e| RestError::Unsupported(e.to_string()))?;
-            let equal = expected.len() == hash.len()
-                && expected
-                    .bytes()
-                    .zip(hash.iter())
-                    .fold(0, |acc, (a, b)| acc | (a ^ b))
-                    == 0;
-            if !equal {
-                return Ok(Saved::Error(error(
-                    "rest_invalid_widget",
-                    "The provided instance is malformed.",
-                    400,
-                )));
+            match decode_signed(ctx, encoded, hash)? {
+                Some(instance) => instance,
+                None => {
+                    return Ok(Saved::Error(error(
+                        "rest_invalid_widget",
+                        "The provided instance is malformed.",
+                        400,
+                    )));
+                }
             }
-            unserialize_strings(&serialized)?
         } else {
             return Ok(Saved::Error(error(
                 "rest_invalid_widget",
@@ -304,28 +319,7 @@ fn save_widget<C: RestContext>(
         Some(Value::Array(old)) => old.clone(),
         Some(_) => return unsupported("a non-array widget instance"),
     };
-    let instance = if id_base == b"block" {
-        // WP_Widget_Block::update().
-        let Some(Value::String(content)) = new_instance.get(&key("content")) else {
-            return unsupported("a block widget instance without a string content");
-        };
-        if !crate::can(ctx, b"unfiltered_html", &[])? {
-            return unsupported("wp_kses_post() on block widget content");
-        }
-        let content = content.clone();
-        let mut instance = PhpArray::new();
-        instance.insert(key("content"), Value::String(Vec::new()));
-        for (name, value) in old_instance.iter() {
-            if matches!(name, Key::Int(_)) {
-                return unsupported("integer keys in a block widget instance");
-            }
-            instance.insert(name.clone(), value.clone());
-        }
-        instance.insert(key("content"), Value::String(content));
-        instance
-    } else {
-        crate::widget_update::update(ctx, &id_base, &new_instance, old_instance)?
-    };
+    let instance = crate::widget_update::update(ctx, &id_base, &new_instance, old_instance)?;
     settings.insert(Key::Int(save_number), Value::Array(instance));
     // save_settings(): _multiwidget goes last.
     settings.insert(key("_multiwidget"), Value::Int(1));

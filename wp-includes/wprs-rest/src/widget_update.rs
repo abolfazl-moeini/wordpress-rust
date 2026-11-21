@@ -12,7 +12,8 @@ fn key(name: &str) -> Key {
 pub(crate) fn ported(id_base: &[u8]) -> bool {
     matches!(
         id_base,
-        b"search"
+        b"block"
+            | b"search"
             | b"meta"
             | b"calendar"
             | b"archives"
@@ -56,6 +57,9 @@ pub(crate) fn update<C: RestContext>(
     new_instance: &PhpArray,
     old_instance: PhpArray,
 ) -> Result<PhpArray, RestError> {
+    if id_base == b"block" {
+        return block(ctx, new_instance, old_instance);
+    }
     for (_, value) in new_instance.iter() {
         if matches!(
             value,
@@ -123,5 +127,31 @@ pub(crate) fn update<C: RestContext>(
             )));
         }
     }
+    Ok(instance)
+}
+
+/// WP_Widget_Block::update().
+fn block<C: RestContext>(
+    ctx: &mut C,
+    new_instance: &PhpArray,
+    old_instance: PhpArray,
+) -> Result<PhpArray, RestError> {
+    let unsupported = |part: &str| Err(RestError::Unsupported(part.into()));
+    let Some(Value::String(content)) = new_instance.get(&key("content")) else {
+        return unsupported("a block widget instance without a string content");
+    };
+    if !crate::can(ctx, b"unfiltered_html", &[])? {
+        return unsupported("wp_kses_post() on block widget content");
+    }
+    let content = content.clone();
+    let mut instance = PhpArray::new();
+    instance.insert(key("content"), Value::String(Vec::new()));
+    for (name, value) in old_instance.iter() {
+        if matches!(name, Key::Int(_)) {
+            return unsupported("integer keys in a block widget instance");
+        }
+        instance.insert(name.clone(), value.clone());
+    }
+    instance.insert(key("content"), Value::String(content));
     Ok(instance)
 }

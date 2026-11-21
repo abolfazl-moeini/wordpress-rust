@@ -854,6 +854,25 @@ def requests(data):
                       ('pages', {'title': 'Pg'})]:
         out.append((f'administrator:widget-legacy-create-{base}', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
                     {'id_base': base, 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': raw}}, None, None, lw))
+    # WP_REST_Widget_Types_Controller::encode_form_data().
+    encode = '/?rest_route=/wp/v2/widget-types/'
+    for name, id, body in [
+            ('search-empty', 'search', {}),
+            ('search-form-data', 'search', {'form_data': 'widget-search[2][title]=Hello <b>x</b>'}),
+            ('archives-form-data', 'archives', {'form_data': 'widget-archives[3][title]=A&widget-archives[3][count]=1'}),
+            ('categories-form-data', 'categories', {'form_data': 'widget-categories[1][title]=C&widget-categories[1][hierarchical]=on'}),
+            ('recent-posts-form-data', 'recent-posts', {'form_data': 'widget-recent-posts[1][title]=RP&widget-recent-posts[1][number]=2'}),
+            ('pages-form-data', 'pages', {'form_data': 'widget-pages[1][title]=P&widget-pages[1][sortby]=ID'}),
+            ('meta-number', 'meta', {'number': 5, 'form_data': 'widget-meta[5][title]=M'}),
+            ('block-form-data', 'block', {'form_data': 'widget-block[1][content]=<p>Block</p>'}),
+            ('bad-hash', 'search', {'instance': {'encoded': 'YTowOnt9', 'hash': 'bad'}}),
+            ('unknown', 'nonexistent', {}),
+            ('bad-types', 'search', {'instance': 'x', 'form_data': 5})]:
+        out.append((f'administrator:widget-type-encode-{name}', 'administrator', 'POST', f'{encode}{id}/encode', body))
+    out.append(('editor:widget-type-encode-search', 'editor', 'POST', encode + 'search/encode',
+                {'form_data': 'widget-search[2][title]=Hello'}))
+    out.append(('anonymous:widget-type-encode-search', 'anonymous', 'POST', encode + 'search/encode',
+                {'form_data': 'widget-search[2][title]=Hello'}))
     # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
     # moved into a sidebar leave the others; omitted ones go inactive.
     sidebar = '/?rest_route=/wp/v2/sidebars/'
