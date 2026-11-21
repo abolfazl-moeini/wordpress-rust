@@ -17,8 +17,8 @@ mod block_renderer;
 mod block_types;
 mod comment_deletes;
 pub use comment_deletes::{
-    delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
-    untrash_comment,
+    delete_or_trash_comment, force_delete_comment, set_comment_status, spam_comment, trash_comment,
+    unspam_comment, untrash_comment, update_comment_count,
 };
 mod comment_note_meta;
 mod comment_writes;
@@ -35,13 +35,14 @@ mod icons;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{
-    wp_delete_post_for_ajax, wp_delete_post_unforced, wp_delete_post_unforced_check, wp_trash_post,
-    wp_untrash_post,
+    wp_delete_post, wp_delete_post_for_ajax, wp_delete_post_unforced,
+    wp_delete_post_unforced_check, wp_trash_post, wp_untrash_post,
 };
 pub use post_save::{
-    gmt_from_date, wp_insert_draft_page, wp_set_object_terms, wp_unique_post_slug,
-    wp_update_post_fields,
+    gmt_from_date, wp_insert_draft_page, wp_save_post_fields, wp_set_object_terms,
+    wp_unique_post_slug, wp_update_post_fields,
 };
+pub use post_writes::KsesFiltersRemoved;
 pub use users_delete::wp_delete_user;
 pub mod json;
 mod media;

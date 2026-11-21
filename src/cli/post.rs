@@ -12,14 +12,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--post_author=<post_author>] [--post_date=<post_date>] [--post_date_gmt=<post_date_gmt>] [--post_content=<post_content>] [--post_content_filtered=<post_content_filtered>] [--post_title=<post_title>] [--post_excerpt=<post_excerpt>] [--post_status=<post_status>] [--post_type=<post_type>] [--comment_status=<comment_status>] [--ping_status=<ping_status>] [--post_password=<post_password>] [--post_name=<post_name>] [--from-post=<post_id>] [--to_ping=<to_ping>] [--pinged=<pinged>] [--post_modified=<post_modified>] [--post_modified_gmt=<post_modified_gmt>] [--post_parent=<post_parent>] [--menu_order=<menu_order>] [--post_mime_type=<post_mime_type>] [--guid=<guid>] [--post_category=<post_category>] [--tags_input=<tags_input>] [--tax_input=<tax_input>] [--meta_input=<meta_input>] [<file>] [--<field>=<value>] [--edit] [--porcelain]",
         params: &[],
-        run: None,
+        run: Some(create),
     },
     Command {
         path: "post delete",
         alias: None,
         synopsis: "<id>... [--force] [--defer-term-counting]",
         params: &[],
-        run: None,
+        run: Some(delete),
     },
     Command {
         path: "post edit",
@@ -85,7 +85,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: UPDATE_SYNOPSIS,
         params: &[],
-        run: None,
+        run: Some(update),
     },
     Command {
         path: "post url-to-id",
@@ -100,7 +100,7 @@ const UPDATE_SYNOPSIS: &str = "<id>... [--post_author=<post_author>] [--post_dat
 
 /// WP_CLI\Fetchers\Post::get: get_post( $arg ), which takes only an
 /// is_numeric() string, as `WP_Post::get_instance( (int) $arg )`.
-fn fetch(cli: &mut Cli, arg: &str) -> Result<Option<Row>, Halt> {
+pub(super) fn fetch(cli: &mut Cli, arg: &str) -> Result<Option<Row>, Halt> {
     let arg = Value::String(arg.as_bytes().to_vec());
     if arg.numeric_value().is_none() {
         return Ok(None);
@@ -110,7 +110,7 @@ fn fetch(cli: &mut Cli, arg: &str) -> Result<Option<Row>, Halt> {
 }
 
 /// Fetchers\Base::get_check: `sprintf( $msg, $arg )` with `%d`.
-fn fetch_check(cli: &mut Cli, arg: &str) -> Result<Row, Halt> {
+pub(super) fn fetch_check(cli: &mut Cli, arg: &str) -> Result<Row, Halt> {
     match fetch(cli, arg)? {
         Some(row) => Ok(row),
         None => {
@@ -127,6 +127,19 @@ fn exists(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
     } else {
         Err(Halt(1))
     }
+}
+
+/// A post row's field as text.
+pub(super) fn row_text<'a>(row: &'a Row, name: &str) -> &'a [u8] {
+    row.iter()
+        .find(|(n, _)| n == name)
+        .and_then(|(_, v)| v.as_deref())
+        .unwrap_or_default()
+}
+
+/// A post row's field as `(int)`.
+pub(super) fn row_int(row: &Row, name: &str) -> i64 {
+    Value::String(row_text(row, name).to_vec()).to_int()
 }
 
 /// get_object_vars( WP_Post ) without `filter`: sanitize_post( 'raw' )
@@ -261,5 +274,203 @@ fn list(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
             }
             formatter.display_items(cli, items)
         }
+    }
+}
+
+/// The wp_insert_post() fields `wp post create`/`update` pass through.
+const WRITE_FIELDS: &[&str] = &[
+    "post_author",
+    "post_date",
+    "post_date_gmt",
+    "post_content",
+    "post_content_filtered",
+    "post_title",
+    "post_excerpt",
+    "post_status",
+    "comment_status",
+    "ping_status",
+    "post_password",
+    "post_name",
+    "post_parent",
+    "menu_order",
+];
+
+/// wp_insert_post() fields (and Post_Command options) wprs does not write
+/// from the command line yet.
+const UNPORTED_FIELDS: &[&str] = &[
+    "edit",
+    "from-post",
+    "to_ping",
+    "pinged",
+    "post_modified",
+    "post_modified_gmt",
+    "post_mime_type",
+    "guid",
+    "post_category",
+    "tags_input",
+    "tax_input",
+    "meta_input",
+    "page_template",
+    "import_id",
+    "context",
+    "edit_date",
+    "file",
+];
+
+/// The $postarr fields of the assoc args; unknown keys are ignored, as
+/// wp_insert_post() ignores them.
+fn write_fields(assoc: &Assoc) -> Result<Vec<(&'static str, Vec<u8>)>, Halt> {
+    let mut fields = Vec::new();
+    for (key, value) in assoc.iter() {
+        if UNPORTED_FIELDS.contains(&key.as_str()) {
+            return Err(unsupported(format!("wp post --{key}")));
+        }
+        let Some(name) = WRITE_FIELDS.iter().find(|name| **name == key.as_str()) else {
+            continue;
+        };
+        let value = arg_string(value);
+        if *name == "post_status"
+            && !matches!(
+                value.as_str(),
+                "draft" | "pending" | "publish" | "private" | "future"
+            )
+        {
+            return Err(unsupported(format!(
+                "wp post writes with post_status {value}"
+            )));
+        }
+        fields.push((*name, value.into_bytes()));
+    }
+    Ok(fields)
+}
+
+fn rest_error(e: wprs_rest::RestError) -> Halt {
+    match e {
+        wprs_rest::RestError::Unsupported(part) => unsupported(part),
+        wprs_rest::RestError::Database => super::error("wprs: the post write failed."),
+    }
+}
+
+/// Post_Command::create: CommandWithDBObject::_create over
+/// wp_insert_post( $assoc_args, true ).
+fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if args
+        .first()
+        .is_some_and(|file| !file.is_empty() && file != "0")
+    {
+        return Err(unsupported("wp post create <file>"));
+    }
+    let fields = write_fields(assoc)?;
+    let post_type = match assoc.get("post_type") {
+        Some(value) => arg_string(value),
+        None => "post".into(),
+    };
+    let id = wprs_rest::wp_save_post_fields(&mut cli.ctx, post_type.as_bytes(), None, fields)
+        .map_err(rest_error)?;
+    let id = match id {
+        Ok(id) => id,
+        Err(message) => return Err(cli.error(message)),
+    };
+    if assoc
+        .get("porcelain")
+        .is_some_and(|v| truthy(&arg_string(v)))
+    {
+        cli.line(id.to_string().as_bytes());
+    } else {
+        cli.success(&format!("Created post {id}."));
+    }
+    Ok(())
+}
+
+/// Post_Command::update: CommandWithDBObject::_update over
+/// wp_update_post( $params, true ); the exit status is the last post's.
+fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let mut ids = Vec::new();
+    for arg in args {
+        if Value::String(arg.as_bytes().to_vec())
+            .numeric_value()
+            .is_none()
+        {
+            return Err(unsupported("wp post update <file>"));
+        }
+        ids.push(arg);
+    }
+    if assoc.iter().next().is_none() {
+        return Err(cli.error("Need some fields to update."));
+    }
+    if assoc.get("post_type").is_some() {
+        return Err(unsupported("wp post update --post_type"));
+    }
+    let fields = write_fields(assoc)?;
+    let mut status = 0;
+    for arg in ids {
+        let id = Value::String(arg.as_bytes().to_vec()).to_int();
+        let saved = wprs_rest::wp_save_post_fields(&mut cli.ctx, b"", Some(id), fields.clone())
+            .map_err(rest_error)?;
+        status = match saved {
+            Ok(_) => {
+                cli.success(&format!("Updated post {arg}."));
+                0
+            }
+            Err(message) => {
+                cli.warning(message);
+                1
+            }
+        };
+    }
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(Halt(status))
+    }
+}
+
+/// Post_Command::delete: delete_callback over wp_delete_post( $id, $force )
+/// for each ID; the exit status is the last post's.
+fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let force = assoc.get("force").is_some_and(|v| truthy(&arg_string(v)));
+    let mut status = 0;
+    for arg in args {
+        let id = Value::String(arg.as_bytes().to_vec()).to_int();
+        // get_post_status()/get_post_type() read the post before the delete.
+        let post = wprs_query::cache::get_post(&mut cli.ctx, id)
+            .map_err(|e| super::error(&format!("wprs: could not read the post: {e:?}")))?;
+        let (post_status, post_type) = match &post {
+            Some(row) => (
+                row_text(row, "post_status").to_vec(),
+                row_text(row, "post_type").to_vec(),
+            ),
+            None => (Vec::new(), Vec::new()),
+        };
+        let post_type = String::from_utf8_lossy(&post_type).into_owned();
+        let response = if !force && post_type != "post" && post_type != "page" {
+            Err(format!(
+                "Posts of type '{post_type}' do not support being sent to trash.\nPlease use the --force flag to skip trash and delete them permanently."
+            ))
+        } else if !wprs_rest::wp_delete_post(&mut cli.ctx, id, force).map_err(rest_error)? {
+            Err(format!("Failed deleting post {arg}."))
+        } else {
+            let action = if force || post_status == b"trash" || post_type == "revision" {
+                "Deleted"
+            } else {
+                "Trashed"
+            };
+            Ok(format!("{action} post {arg}."))
+        };
+        status = match response {
+            Ok(message) => {
+                cli.success(&message);
+                0
+            }
+            Err(message) => {
+                cli.warning(&message);
+                1
+            }
+        };
+    }
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(Halt(status))
     }
 }
