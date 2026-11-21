@@ -965,18 +965,27 @@ fn blocks_custom_css(css: &str, selector: &str) -> Result<String, ThemeError> {
         if pieces.len() != 2 {
             continue;
         }
-        if pieces[0].contains("::") {
-            return Err(ThemeError::Unsupported(
-                "pseudo-element nested custom CSS".into(),
-            ));
-        }
-        let part_selector = if pieces[0].starts_with(' ') {
-            scope_selector(selector, pieces[0])
+        // Pseudo elements (`::before`), with any leading combinator or
+        // spaces, are lifted out of the :where() and re-appended after it.
+        // PCRE `\s` without /u is ASCII space, \t, \n, \v, \f and \r.
+        static PSEUDO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"([>+~ \t\n\x0B\x0C\r]*::[a-zA-Z-]+)").unwrap()
+        });
+        let pseudo_part = PSEUDO
+            .captures(pieces[0])
+            .map_or("", |m| m.get(1).map_or("", |g| g.as_str()));
+        let nested_selector = if pseudo_part.is_empty() {
+            pieces[0].to_owned()
         } else {
-            append_to_selector(selector, pieces[0])
+            pieces[0].replace(pseudo_part, "")
+        };
+        let part_selector = if nested_selector.starts_with(' ') {
+            scope_selector(selector, &nested_selector)
+        } else {
+            append_to_selector(selector, &nested_selector)
         };
         out.push_str(&format!(
-            ":root :where({part_selector}){{{}}}",
+            ":root :where({part_selector}){pseudo_part}{{{}}}",
             pieces[1].trim()
         ));
     }
