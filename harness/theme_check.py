@@ -144,6 +144,14 @@ def block_cases(native, root, local, binary, config, selected):
         # Empty widget, accordion, playlist and tabs blocks; tabs and playlist
         # each take a wp_unique_id().
         '<!-- wp:widget-group {"title":"News & <b>Views</b>"} /--><!-- wp:widget-group /-->',
+        '<!-- wp:widget-group {"title":"News & <b>Views</b>"} --><!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph --><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":123} --><!-- wp:paragraph --><p>Num</p><!-- /wp:paragraph --><!-- /wp:widget-group --><!-- wp:widget-group {"title":"0"} --><!-- wp:paragraph --><p>Zero</p><!-- /wp:paragraph --><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":"Search Box"} --><!-- wp:search /--><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":"Styled"} --><!-- wp:group {"className":"is-style-section-5","layout":{"type":"constrained"}} --><div class="wp-block-group is-style-section-5"><!-- wp:paragraph --><p>Text <a href="#">link</a></p><!-- /wp:paragraph --></div><!-- /wp:group --><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":"Elems"} --><!-- wp:paragraph {"style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} --><p>Hi <a href="#">x</a></p><!-- /wp:paragraph --><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":"Tabs"} --><!-- wp:tabs {"anchor":"faq","activeTabIndex":1} --><div class="wp-block-tabs" id="faq"><!-- wp:tab-list {"ariaLabel":"  Questions "} --><div class="wp-block-tab-list" role="tablist"><button class="wp-block-tab-list__tab" role="tab">A</button><button class="wp-block-tab-list__tab" role="tab">B</button></div><!-- /wp:tab-list --><!-- wp:tab-panels --><div class="wp-block-tab-panels"><!-- wp:tab-panel --><div class="wp-block-tab-panel" role="tabpanel"><p>a</p></div><!-- /wp:tab-panel --><!-- wp:tab-panel --><div class="wp-block-tab-panel" role="tabpanel"><p>b</p></div><!-- /wp:tab-panel --></div><!-- /wp:tab-panels --></div><!-- /wp:tabs --><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":"Nested"} --><!-- wp:widget-group {"title":"Inner"} --><!-- wp:paragraph --><p>Deep</p><!-- /wp:paragraph --><!-- /wp:widget-group --><!-- /wp:widget-group -->',
+        '<!-- wp:widget-group {"title":"WithLP"} --><!-- wp:latest-posts {"categories":"1","postsToShow":2} /--><!-- /wp:widget-group -->',
         '<!-- wp:legacy-widget /--><!-- wp:accordion /--><!-- wp:accordion-item /--><!-- wp:playlist-track /-->',
         '<!-- wp:playlist /--><!-- wp:tabs /--><!-- wp:tab-list /--><!-- wp:tab-panel /-->',
         # Click and always-open submenus, and hidden submenu icons.
@@ -197,7 +205,7 @@ def block_cases(native, root, local, binary, config, selected):
             inputs.unlink(missing_ok=True)
 
     def expected_for(block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or '"elements"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(block, group) for group in groups]
 
