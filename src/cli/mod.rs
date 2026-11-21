@@ -90,6 +90,9 @@ impl Assoc {
             _ => None,
         }
     }
+    pub fn iter(&self) -> impl Iterator<Item = &(String, Arg)> {
+        self.0.iter()
+    }
     fn remove(&mut self, key: &str) -> Option<Arg> {
         let index = self.0.iter().position(|(k, _)| k == key)?;
         Some(self.0.remove(index).1)
