@@ -43,6 +43,7 @@ pub mod navigation_fallback;
 mod oembed;
 mod options;
 mod params;
+mod plugins;
 mod post_deletes;
 mod post_save;
 mod post_updates;
@@ -1008,6 +1009,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
     if let Some(check) = handlers::find_validator::<C>(route_pattern, method) {
         let request = handlers::Validate {
             route: route_pattern,
+            matched: &matched,
             method,
             query: &query,
             args: get,

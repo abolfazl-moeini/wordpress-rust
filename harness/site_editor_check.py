@@ -322,6 +322,30 @@ DUOTONE_CONTENT = (
     '<!-- /wp:image -->'
 )
 
+VARIATION_LEGACY_STYLES = {
+    'blocks': {
+        'core/group': {
+            'variations': {
+                'section-1': {
+                    'blocks': {
+                        'core/post-comments': {
+                            'color': {'text': '#131313', 'background': '#f4f4f4'},
+                            'typography': {'fontSize': '17px', 'letterSpacing': '1px'},
+                            'elements': {'link': {'color': {'text': '#242424'}}},
+                        },
+                        'core/paragraph': {'color': {'text': '#353535'}},
+                    },
+                },
+            },
+        },
+    },
+}
+VARIATION_LEGACY_CONTENT = (
+    '<!-- wp:group {"className":"is-style-section-1","layout":{"type":"constrained"}} -->'
+    '<div class="wp-block-group is-style-section-1"><!-- wp:paragraph --><p>Inside</p><!-- /wp:paragraph -->'
+    '</div><!-- /wp:group -->'
+)
+
 BUTTON_WIDTH_CONTENT = (
     '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
     '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">One</a></div><!-- /wp:button -->'
@@ -584,6 +608,15 @@ SAVES = [
          {'id': 'twentytwentyfive//header', 'content': HEADER_WITH_NAV}),
         ('GET', '/', None),
         ('GET', '/?page_id=2', None),
+    ]),
+    # Styles > a block style variation's inner block styles for
+    # core/post-comments, the legacy block registered without block.json:
+    # the variation instance stylesheet scopes its default selector.
+    ('save-variation-legacy-inner-block', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_LEGACY_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_LEGACY_CONTENT}),
+        ('GET', '/?p=1', None),
     ]),
 ]
 
