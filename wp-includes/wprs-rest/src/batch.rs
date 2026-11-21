@@ -2,12 +2,162 @@
 
 use crate::{
     Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, dispatch_request,
-    list, match_route, require_unhooked, response_to_data, routes, send_allow_header, unsupported,
+    list, match_route,
+    params::{Invalid, invalid_response, sprintf_l, string_enum_error},
+    require_unhooked, response_to_data, routes, send_allow_header, text, unsupported,
 };
 use wprs_php::{Key, PhpArray, Value};
 
 /// WP_REST_Server::get_max_batch_size without a rest_get_max_batch_size filter.
 pub(crate) const MAX_BATCH_SIZE: usize = 25;
+const METHODS: &[&str] = &["POST", "PUT", "PATCH", "DELETE"];
+const VALIDATION_MODES: &[&str] = &["require-all-validate", "normal"];
+const PARSE_PATH_FAILED: RestErrorResponse = RestErrorResponse {
+    code: "parse_path_failed",
+    message: "Could not parse the path.",
+    status: 400,
+};
+
+fn invalid_type(param: &str, expected: &str) -> Invalid {
+    Invalid {
+        name: "requests",
+        code: "rest_invalid_type",
+        message: format!("{param} is not of type {expected}."),
+        data: assoc(vec![("param", text(param.as_bytes()))]),
+    }
+}
+
+fn is_numeric_array(array: &PhpArray) -> bool {
+    array.iter().all(|(key, _)| matches!(key, Key::Int(_)))
+}
+
+fn object(value: &Value, param: &str) -> Result<PhpArray, Invalid> {
+    match value {
+        Value::Array(array) => Ok(array.clone()),
+        Value::String(s) if s.is_empty() => Ok(PhpArray::new()),
+        _ => Err(invalid_type(param, "object")),
+    }
+}
+
+fn validate_headers(value: &Value, param: &str) -> Result<(), Invalid> {
+    for (name, value) in object(value, param)?.iter() {
+        let name = match name {
+            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+            Key::Int(i) => i.to_string(),
+        };
+        let param = format!("{param}[{name}]");
+        match value {
+            // The union checks string first. Other scalars are implicitly
+            // split by wp_parse_list into a (possibly empty) list of strings.
+            Value::String(_) | Value::Bool(_) | Value::Int(_) | Value::Float(_) => {}
+            Value::Array(values) if is_numeric_array(values) => {
+                for (i, (_, value)) in values.iter().enumerate() {
+                    if !matches!(value, Value::String(_)) {
+                        return Err(invalid_type(&format!("{param}[{i}]"), "string"));
+                    }
+                }
+            }
+            _ => return Err(invalid_type(&param, "string,array")),
+        }
+    }
+    Ok(())
+}
+
+fn validate_item(item: &Value, index: usize) -> Result<(), Invalid> {
+    let param = format!("requests[{index}]");
+    let item = object(item, &param)?;
+    if item.get_bytes(b"path").is_none() {
+        return Err(Invalid {
+            name: "requests",
+            code: "rest_property_required",
+            message: format!("path is a required property of {param}."),
+            data: Value::Null,
+        });
+    }
+    for (name, value) in item.iter() {
+        let Key::String(name) = name else { continue };
+        match name.as_slice() {
+            b"path" | b"method" => {
+                let Value::String(value) = value else {
+                    let name = String::from_utf8_lossy(name);
+                    return Err(invalid_type(&format!("{param}[{name}]"), "string"));
+                };
+                if name == b"method" && !METHODS.iter().any(|method| method.as_bytes() == value) {
+                    return Err(Invalid {
+                        name: "requests",
+                        code: "rest_not_in_enum",
+                        message: format!("{param}[method] is not one of {}.", sprintf_l(METHODS)),
+                        data: Value::Null,
+                    });
+                }
+            }
+            b"body" => {
+                object(value, &format!("{param}[body]"))?;
+            }
+            b"headers" => validate_headers(value, &format!("{param}[headers]"))?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn validate_requests(value: &Value) -> Result<(), Invalid> {
+    let items = match value {
+        Value::Array(items) if is_numeric_array(items) => items,
+        // rest_sanitize_array uses wp_parse_list for scalars. A nonempty
+        // list from a scalar starts with a string, which cannot be an item.
+        Value::Bool(false) => return Ok(()),
+        Value::String(s)
+            if s.iter()
+                .all(|b| b.is_ascii_whitespace() || matches!(b, b',' | 0x0b)) =>
+        {
+            return Ok(());
+        }
+        Value::String(_) | Value::Bool(true) | Value::Int(_) | Value::Float(_) => {
+            return Err(invalid_type("requests[0]", "object"));
+        }
+        _ => return Err(invalid_type("requests", "array")),
+    };
+    for (index, (_, item)) in items.iter().enumerate() {
+        validate_item(item, index)?;
+    }
+    if items.iter().count() > MAX_BATCH_SIZE {
+        return Err(Invalid {
+            name: "requests",
+            code: "rest_too_many_items",
+            message: format!("requests must contain at most {MAX_BATCH_SIZE} items."),
+            data: Value::Null,
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, Validator, missing_params_response};
+    vec![Validator::new("/batch/v1", CREATABLE, |ctx, request| {
+        require_unhooked(ctx, "rest_get_max_batch_size")?;
+        if matches!(
+            request.args.get_bytes(b"requests"),
+            None | Some(Value::Null)
+        ) {
+            return Ok(Some(missing_params_response(&["requests"])));
+        }
+        // The registered type supplies rest_parse_request_arg as the
+        // sanitizer. Errors follow the order of the supplied parameters.
+        let invalid: Vec<_> = request
+            .args
+            .iter()
+            .filter_map(|(name, value)| match name {
+                Key::String(name) if name == b"requests" => validate_requests(value).err(),
+                Key::String(name) if name == b"validation" => {
+                    string_enum_error("validation", value, VALIDATION_MODES)
+                }
+                _ => None,
+            })
+            .collect();
+        Ok((!invalid.is_empty()).then(|| invalid_response(invalid)))
+    })]
+}
 
 /// The routes registered with `allow_batch => array( 'v1' => true )`:
 /// WP_REST_Posts_Controller (and the blocks, navigation and menu-items
@@ -58,41 +208,26 @@ fn key(name: &str) -> Key {
 
 /// The batch item as WP_REST_Request, after the route's own argument
 /// validation of `requests` (has_valid_params on the batch request).
-fn parse_item<C: RestContext>(ctx: &mut C, item: &Value) -> Result<Single, RestError> {
+fn parse_item<C: RestContext>(ctx: &mut C, item: &Value) -> Result<Option<Single>, RestError> {
     let Value::Array(item) = item else {
-        return unsupported("batch request items outside objects");
+        unreachable!("batch item passed schema validation");
     };
-    let path = match item.get(&key("path")) {
-        Some(Value::String(path)) => path.clone(),
-        _ => return unsupported("batch request items without a string path"),
+    let Some(Value::String(path)) = item.get_bytes(b"path") else {
+        unreachable!("batch path passed schema validation");
     };
-    let method = match item.get(&key("method")) {
-        None => "POST".to_string(),
-        Some(Value::String(m))
-            if matches!(m.as_slice(), b"POST" | b"PUT" | b"PATCH" | b"DELETE") =>
-        {
-            String::from_utf8_lossy(m).into_owned()
-        }
-        Some(_) => return unsupported("batch request methods outside the schema enum"),
+    let method = match item.get_bytes(b"method") {
+        Some(Value::String(method)) => String::from_utf8_lossy(method).into_owned(),
+        _ => "POST".to_string(),
     };
-    if item
-        .get(&key("headers"))
-        .is_some_and(|headers| !matches!(headers, Value::Array(h) if h.is_empty()))
-    {
-        return unsupported("batch request headers");
-    }
-    let body = match item.get(&key("body")) {
-        None => PhpArray::new(),
-        Some(Value::Array(body)) => body.clone(),
-        Some(_) => return unsupported("batch request bodies outside objects"),
-    };
-    let parts = match wprs_formatting::url_parse::wp_parse_url(&path, -1) {
+    // Batch headers accompany an empty raw body. The core callbacks that
+    // allow batching use the explicit body params and the outer request's auth.
+    let parts = match wprs_formatting::url_parse::wp_parse_url(path, -1) {
         Value::Array(parts) => parts,
-        _ => return unsupported("batch paths wp_parse_url cannot parse"),
+        _ => return Ok(None),
     };
-    let route = match parts.get(&key("path")) {
+    let route = match parts.get_bytes(b"path") {
         Some(Value::String(route)) => route.clone(),
-        _ => return unsupported("batch paths without a path component"),
+        _ => Vec::new(),
     };
     let mut query = PhpArray::new();
     if let Some(Value::String(q)) = parts.get(&key("query"))
@@ -103,18 +238,20 @@ fn parse_item<C: RestContext>(ctx: &mut C, item: &Value) -> Result<Single, RestE
         query = wprs_php::functions::parse_str_arrays(q);
     }
     let mut arguments = query.clone();
-    for (name, value) in body.iter() {
-        if matches!(name, Key::String(n) if n.starts_with(b"_")) {
-            return unsupported("REST server-control arguments in batch bodies");
+    if let Some(Value::Array(body)) = item.get_bytes(b"body") {
+        for (name, value) in body.iter() {
+            if matches!(name, Key::String(n) if n.starts_with(b"_")) {
+                return unsupported("REST server-control arguments in batch bodies");
+            }
+            arguments.insert(name.clone(), value.clone());
         }
-        arguments.insert(name.clone(), value.clone());
     }
-    Ok(Single {
+    Ok(Some(Single {
         route,
         method,
         query,
         arguments,
-    })
+    }))
 }
 
 /// The first pass: match_request_to_handler, the allow_batch check,
@@ -186,24 +323,19 @@ pub(crate) fn serve_batch_request_v1<C: RestContext + 'static>(
     ctx: &mut C,
     args: &PhpArray,
 ) -> Outcome {
-    let requires_all = match args.get(&key("validation")) {
-        None => false,
-        Some(Value::String(v)) if v == b"normal" => false,
-        Some(Value::String(v)) if v == b"require-all-validate" => true,
-        Some(_) => return unsupported("batch validation outside the schema enum"),
-    };
-    require_unhooked(ctx, "rest_get_max_batch_size")?;
-    let items = match args.get(&key("requests")) {
-        Some(Value::Array(items)) if items.iter().count() <= MAX_BATCH_SIZE => items.clone(),
-        _ => return unsupported("batch requests missing or over the size limit"),
-    };
+    let requires_all = matches!(args.get_bytes(b"validation"), Some(Value::String(v)) if v == b"require-all-validate");
     let mut requests = Vec::new();
-    for (_, item) in items.iter() {
-        requests.push(parse_item(ctx, item)?);
+    if let Some(Value::Array(items)) = args.get_bytes(b"requests") {
+        for (_, item) in items.iter() {
+            requests.push(parse_item(ctx, item)?);
+        }
     }
     let mut validation = Vec::new();
     for single in &requests {
-        validation.push(validate(ctx, single)?);
+        validation.push(match single {
+            Some(single) => validate(ctx, single)?,
+            None => Some(PARSE_PATH_FAILED.into_response()),
+        });
     }
     let mut responses = Vec::new();
     if requires_all && validation.iter().any(Option::is_some) {
@@ -224,6 +356,14 @@ pub(crate) fn serve_batch_request_v1<C: RestContext + 'static>(
         return Ok(Ok(response));
     }
     for (single, error) in requests.iter().zip(validation) {
+        let Some(single) = single else {
+            responses.push(envelope(
+                ctx,
+                &PhpArray::new(),
+                PARSE_PATH_FAILED.into_response(),
+            )?);
+            continue;
+        };
         require_unhooked(ctx, "rest_pre_dispatch")?;
         let mut result = match error {
             // The request that matched no route, or a route without batch

@@ -1468,5 +1468,37 @@ $corpus[array_key_last($corpus)] += [
     'wp_nonce_user_action' => 'wp_rest',
     'json' => ['context' => 'edit', 'attributes' => ['label' => 'Find', 'showLabel' => true]],
 ];
+$batch_unknown = ['path' => '/wp/v2/batch-fixture-missing'];
+$batch_unparseable = ['path' => 'http://'];
+foreach ([
+    'missing-requests' => ['validation' => 'invalid'],
+    'null-requests' => ['requests' => null],
+    'requests-object' => ['requests' => ['item' => $batch_unknown]],
+    'requests-scalar' => ['requests' => 'first, second'],
+    'requests-empty-list' => ['requests' => " , \t"],
+    'requests-at-limit' => ['requests' => array_fill(0, 25, $batch_unknown)],
+    'requests-over-limit' => ['requests' => array_fill(0, 26, $batch_unknown)],
+    'item-before-size' => ['requests' => array_merge(array_fill(0, 25, $batch_unknown), [false])],
+    'missing-path' => ['requests' => [['method' => 'GET']]],
+    'invalid-path-type' => ['requests' => [['path' => null]]],
+    'invalid-method' => ['requests' => [['path' => '/wp/v2/posts', 'method' => 'GET']]],
+    'invalid-body' => ['requests' => [$batch_unknown + ['body' => 'value']]],
+    'invalid-header' => ['requests' => [$batch_unknown + ['headers' => ['X-Test' => ['ok', 10]]]]],
+    'invalid-headers-object' => ['requests' => [$batch_unknown + ['headers' => true]]],
+    'invalid-validation' => ['requests' => [], 'validation' => 'invalid'],
+    'invalid-validation-type' => ['requests' => [], 'validation' => null],
+    'multiple-schema-errors' => ['validation' => false, 'requests' => [$batch_unknown + ['body' => true]]],
+    'unparseable-path' => ['requests' => [$batch_unparseable, $batch_unknown]],
+    'unparseable-require-all' => [
+        'requests' => [['path' => '/wp/v2/posts', 'body' => ['title' => 'Batch validation']], $batch_unparseable],
+        'validation' => 'require-all-validate',
+    ],
+    'headers-and-empty-body' => [
+        'requests' => [$batch_unknown + ['headers' => ['Content-Type' => 'application/json', 'X-Test' => ['a', 'b']], 'body' => '']],
+    ],
+] as $name => $body) {
+    $add('rest-batch-' . $name, $base . '/?rest_route=/batch/v1');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => $body];
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";
