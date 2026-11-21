@@ -214,6 +214,22 @@ pub fn active<C: ThemeContext>(ctx: &mut C) -> Result<Option<Active<C>>, ThemeEr
     }))
 }
 
+/// Compiled themes installed in the site configuration or in use by the site.
+pub fn installed<C: ThemeContext>(ctx: &mut C) -> Result<Vec<&'static dyn Theme<C>>, ThemeError> {
+    let active = active(ctx)?;
+    let configured = ctx.installed_classic_theme_names();
+    Ok(ctx
+        .classic_themes()
+        .iter()
+        .copied()
+        .filter(|theme| {
+            let name = theme.stylesheet();
+            configured.iter().any(|configured| configured == name)
+                || active.is_some_and(|active| active.stylesheet.stylesheet() == name)
+        })
+        .collect())
+}
+
 /// wp-settings.php: each active theme's functions.php, child first, then
 /// `after_setup_theme`. Runs once per request.
 pub fn load_theme<C: ThemeContext>(ctx: &mut C) -> Result<Option<Active<C>>, ThemeError> {

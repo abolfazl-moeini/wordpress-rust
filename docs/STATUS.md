@@ -6,7 +6,7 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
-Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest. Next in REST content: themes coverage).
+Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
 
 ## Scope and priority
 

@@ -210,6 +210,10 @@ pub trait ThemeContext:
     {
         &[]
     }
+    /// Classic themes explicitly installed in site configuration.
+    fn installed_classic_theme_names(&self) -> &[String] {
+        &[]
+    }
     /// ABSPATH, with a trailing slash: the root of the notional paths that
     /// template hooks see. Template files are compiled in, never read.
     fn abspath(&self) -> Vec<u8> {

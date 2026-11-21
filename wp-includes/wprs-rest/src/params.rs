@@ -325,8 +325,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     if route == r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" {
         return Some(vec![("id", Unported)]);
     }
-    if route == r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# {
-        return Some(vec![("stylesheet", Unported)]);
+    if route == crate::themes::ITEM {
+        // _sanitize_stylesheet_callback runs in the controller.
+        return Some(vec![("stylesheet", Arg::Free)]);
     }
     if route == "/wp/v2/templates" || route == "/wp/v2/template-parts" {
         let any_int = Int {
@@ -373,7 +374,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     if route == crate::font_families::COLLECTION {
         return Some(vec![("slug", Unported), ("context", Context)]);
     }
-    if route == "/wp/v2/themes" {
+    if route == crate::themes::COLLECTION {
         // get_collection_params registers only `status` (no context).
         return Some(vec![("status", Arg::ThemeStatuses)]);
     }

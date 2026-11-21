@@ -55,6 +55,11 @@ impl wprs_theme::ThemeContext for Ctx {
     fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
         &crate::CLASSIC_THEMES
     }
+    fn installed_classic_theme_names(&self) -> &[String] {
+        crate::admin::INSTALLED_CLASSIC_THEMES
+            .get()
+            .map_or(&[], Vec::as_slice)
+    }
     fn check_theme_switched(&mut self) -> Result<(), wprs_theme::ThemeError> {
         crate::admin::check_theme_switched(self).map_err(wprs_theme::ThemeError::Unsupported)
     }
