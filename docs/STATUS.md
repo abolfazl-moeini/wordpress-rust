@@ -242,6 +242,11 @@ custom CSS keeps pseudo elements outside `:where()`.
 Still refused: global-styles duotone presets on the front end, nested
 variations, root styles in variation stylesheets.
 
+WP-CLI (2026-11-21, ADR 0016): `wprs wp ...` with WP-CLI's argument
+validation and output; `wp option` add/delete/get/get-autoload/set-autoload/
+update ported (`cli_check` 6 cases). Next: option list/pluck/patch with the
+table/csv/json/yaml formatter, then post, user, term, comment.
+
 ## Next tasks
 
 1. Continue remaining dynamic blocks, element/colour wrapper supports, then
