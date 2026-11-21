@@ -56,6 +56,7 @@ mod update_core;
 mod upload;
 mod user_edit;
 mod users;
+mod utility_ajax;
 mod widgets_screen;
 
 use crate::Ctx;
@@ -207,6 +208,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     // The media actions (query-attachments, save-attachment); every other
     // action goes to the term actions.
     if let Some(response) = screen_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = utility_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
