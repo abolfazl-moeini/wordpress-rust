@@ -80,19 +80,7 @@ fn invalid_block() -> RestErrorResponse {
 }
 
 fn check_read<C: RestContext>(ctx: &mut C, check: &Check<'_>) -> Verdict {
-    let mut allowed = crate::can(ctx, b"edit_posts", &[])?;
-    if !allowed {
-        for post_type in crate::discovery::show_in_rest_types() {
-            let cap = wprs_auth::capabilities::post_type(post_type.as_bytes())
-                .and_then(|caps| caps.get("edit_posts"))
-                .expect("core REST post type edit capability");
-            if crate::can(ctx, cap.as_bytes(), &[])? {
-                allowed = true;
-                break;
-            }
-        }
-    }
-    if !allowed {
+    if !crate::discovery::can_edit_rest_posts(ctx)? {
         return Ok(Err(RestErrorResponse {
             code: "rest_block_type_cannot_view",
             message: "Sorry, you are not allowed to manage block types.",

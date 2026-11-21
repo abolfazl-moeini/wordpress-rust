@@ -29,6 +29,7 @@ mod font_families;
 mod gated;
 mod global_styles;
 mod handlers;
+mod icons;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};

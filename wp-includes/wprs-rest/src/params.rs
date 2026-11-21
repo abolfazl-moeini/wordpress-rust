@@ -89,14 +89,9 @@ use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
 
 const ICON_SLUG_PATTERN: &str = "^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$";
 
-/// The GET arguments of the gated controllers whose validation is ported.
-/// Path parameters are not listed: a URL parameter replaces the query one.
+/// GET arguments for controllers with route-specific validation.
+/// List path arguments when a query parameter can override the capture.
 fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
-    let collection = |extra: &[(&'static str, Arg)]| {
-        let mut args = vec![("context", Context), PAGE, PER_PAGE, ("search", Arg::Text)];
-        args.extend_from_slice(extra);
-        args
-    };
     Some(match route {
         // url and format have a type but no callbacks (sanitize stage);
         // maxwidth and maxheight only sanitize through absint.
@@ -124,16 +119,16 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ("namespace", Arg::Text),
             ]
         }
-        "/wp/v2/icons" => collection(&[("collection", Arg::IconSlug)]),
-        r#"/wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# => collection(&[]),
-        r#"/wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# =>
-        {
-            vec![("context", Context)]
-        }
-        "/wp/v2/icon-collections" => collection(&[]),
-        r#"/wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# => {
-            vec![("context", Context)]
-        }
+        crate::icons::ICONS | crate::icons::SCOPED => vec![
+            ("context", Context),
+            PAGE,
+            PER_PAGE,
+            ("search", Search),
+            ("collection", Arg::IconSlug),
+        ],
+        crate::icons::ICON => vec![("context", Context), ("name", Arg::Text)],
+        crate::icons::COLLECTIONS => vec![("context", Context), PAGE, PER_PAGE, ("search", Search)],
+        crate::icons::COLLECTION => vec![("context", Context), ("slug", Arg::Text)],
         // page and per_page are unset; status is an array of the two states.
         "/wp/v2/plugins" => vec![
             ("context", Context),
@@ -858,15 +853,19 @@ pub(crate) fn sprintf_l(items: &[&str]) -> String {
     }
 }
 
+fn invalid_string(name: &'static str) -> Invalid {
+    Invalid {
+        name,
+        code: "rest_invalid_type",
+        message: format!("{name} is not of type string."),
+        data: assoc(vec![("param", text(name.as_bytes()))]),
+    }
+}
+
 /// rest_validate_value_from_schema checks the string type before the enum.
 fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
     let Value::String(value) = value else {
-        return Some(Invalid {
-            name: "context",
-            code: "rest_invalid_type",
-            message: "context is not of type string.".into(),
-            data: assoc(vec![("param", text(b"context"))]),
-        });
+        return Some(invalid_string("context"));
     };
     if contexts.iter().any(|allowed| value == allowed.as_bytes()) {
         return None;
@@ -1152,6 +1151,11 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::block_types::COLLECTION
                                 | crate::block_types::NAMESPACE
                                 | crate::block_types::ITEM
+                                | crate::icons::ICONS
+                                | crate::icons::SCOPED
+                                | crate::icons::ICON
+                                | crate::icons::COLLECTIONS
+                                | crate::icons::COLLECTION
                                 | crate::font_families::FAMILIES
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES
@@ -1480,12 +1484,6 @@ pub(crate) fn validate<C: crate::RestContext>(
             Arg::ContextView if matches!(value, Value::Null) => {}
             Arg::ContextView => invalid.extend(context_error(value, &["view"])),
             Arg::Text | Arg::TextMin1 | Arg::IconSlug => match value {
-                Value::Array(_) => invalid.push(Invalid {
-                    name,
-                    code: "rest_invalid_type",
-                    message: format!("{name} is not of type string."),
-                    data: assoc(vec![("param", text(name.as_bytes()))]),
-                }),
                 Value::String(s) => {
                     if matches!(arg, Arg::TextMin1) && s.is_empty() {
                         invalid.push(Invalid {
@@ -1504,6 +1502,12 @@ pub(crate) fn validate<C: crate::RestContext>(
                     } else {
                         query.strings.push((name, s.clone()));
                     }
+                }
+                _ if matches!(value, Value::Array(_))
+                    || matches!(arg, Arg::IconSlug)
+                    || matches!(route, crate::icons::ICON | crate::icons::COLLECTION) =>
+                {
+                    invalid.push(invalid_string(name));
                 }
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
@@ -1599,6 +1603,15 @@ pub(crate) fn validate<C: crate::RestContext>(
                     };
                     query.raw.insert(key(name), text(&clean));
                     query.strings.push((name, clean));
+                }
+                _ if matches!(
+                    route,
+                    crate::icons::ICONS | crate::icons::SCOPED | crate::icons::COLLECTIONS
+                ) =>
+                {
+                    if !matches!(value, Value::Null) {
+                        invalid.push(invalid_string(name));
+                    }
                 }
                 _ => return unsupported("non-string search arguments"),
             },
@@ -1869,7 +1882,9 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
             "namespace"
         ) | (crate::block_types::ITEM, "name")
             | ("/oembed/1.0/proxy", "url" | "format" | "discover")
-            | ("/wp/v2/icons", "collection")
+            | (crate::icons::ICONS | crate::icons::SCOPED, "collection")
+            | (crate::icons::ICON, "name")
+            | (crate::icons::COLLECTION, "slug")
             | ("/wp/v2/plugins", "status")
             | ("/wp/v2/block-directory/search", "term")
             | ("/wp-abilities/v1/abilities", "page" | "per_page" | "meta")
