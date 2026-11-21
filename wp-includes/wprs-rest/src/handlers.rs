@@ -46,6 +46,8 @@ pub(crate) const DELETABLE: &[&str] = &["DELETE"];
 /// What a handler callback receives besides the context: the request as
 /// WP_REST_Request carries it after validation and the permission check.
 pub(crate) struct Call<'a> {
+    /// A HEAD request matched this route through its GET handler.
+    pub head: bool,
     /// The matched route pattern, as registered.
     pub route: &'static str,
     pub matched: &'a Matched,
@@ -208,6 +210,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
     [
         crate::batch::handlers(),
         crate::block_patterns::handlers(),
+        crate::block_types::handlers(),
         crate::comment_writes::handlers(),
         crate::comments::handlers(),
         crate::discovery::handlers(),
@@ -270,6 +273,7 @@ fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
     [
         crate::batch::permissions(),
         crate::block_patterns::permissions(),
+        crate::block_types::permissions(),
         crate::comment_writes::permissions(),
         crate::comments::permissions(),
         crate::discovery::permissions(),
