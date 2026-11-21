@@ -113,6 +113,8 @@ pub struct ImportReport {
     pub processed_menu_items: BTreeMap<i64, i64>,
     pub comments_inserted: usize,
     pub notices: Vec<String>,
+    #[serde(skip)]
+    pub html_notices: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -200,6 +202,63 @@ struct ImporterState<'a> {
     authors_created: usize,
     comments_inserted: usize,
     notices: Vec<String>,
+    html_notices: Vec<String>,
+}
+
+/// Extract authors from a parsed [`WxrDocument`] the same way
+/// `WP_Import::get_authors_from_import()` does (used by both the admin step-1
+/// author mapping screen and the import engine). Returns `(authors, html_notices)`.
+pub fn extract_authors(
+    ctx: &mut Ctx,
+    doc: &WxrDocument,
+) -> Result<(OrderMap<WxrAuthor>, Vec<String>)> {
+    if !doc.authors.is_empty() {
+        return Ok((doc.authors.clone(), Vec::new()));
+    }
+    let mut authors = OrderMap::new();
+    let mut html_notices = Vec::new();
+    for post in &doc.posts {
+        let login_bytes =
+            sanitize_user::<_, std::convert::Infallible>(ctx, post.post_author.as_bytes(), true)
+                .map_err(|e| ImportError::Database(e.to_string()))?;
+        let login = String::from_utf8_lossy(&login_bytes).into_owned();
+        if login.is_empty() {
+            html_notices.push(format!(
+                "Failed to import author {}. Their posts will be attributed to the current user.",
+                esc_html_str(&post.post_author)
+            ));
+            continue;
+        }
+        if authors.get(&login).is_none() {
+            authors.insert(
+                login.clone(),
+                WxrAuthor {
+                    author_id: 0,
+                    author_login: login,
+                    author_email: String::new(),
+                    author_display_name: post.post_author.clone(),
+                    author_first_name: String::new(),
+                    author_last_name: String::new(),
+                },
+            );
+        }
+    }
+    Ok((authors, html_notices))
+}
+
+fn esc_html_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 impl<'a> ImporterState<'a> {
@@ -222,7 +281,13 @@ impl<'a> ImporterState<'a> {
             authors_created: 0,
             comments_inserted: 0,
             notices: Vec::new(),
+            html_notices: Vec::new(),
         }
+    }
+
+    fn push_notice(&mut self, plain: String, html: String) {
+        self.notices.push(plain);
+        self.html_notices.push(html);
     }
 
     fn into_report(self) -> ImportReport {
@@ -236,6 +301,7 @@ impl<'a> ImporterState<'a> {
             processed_menu_items: self.processed_menu_items,
             comments_inserted: self.comments_inserted,
             notices: self.notices,
+            html_notices: self.html_notices,
         }
     }
 
@@ -268,10 +334,16 @@ impl<'a> ImporterState<'a> {
             .map_err(|e| ImportError::Database(e.to_string()))?;
             let login = String::from_utf8_lossy(&login_bytes).into_owned();
             if login.is_empty() {
-                self.notices.push(format!(
-                    "Failed to import author {}. Their posts will be attributed to the current user.",
-                    post.post_author
-                ));
+                self.push_notice(
+                    format!(
+                        "Failed to import author {}. Their posts will be attributed to the current user.",
+                        post.post_author
+                    ),
+                    format!(
+                        "Failed to import author {}. Their posts will be attributed to the current user.",
+                        esc_html_str(&post.post_author)
+                    ),
+                );
                 continue;
             }
             if self.authors.get(&login).is_none() {
@@ -407,11 +479,17 @@ impl<'a> ImporterState<'a> {
                             let mut msg = format!(
                                 "Failed to create new user for {display}. Their posts will be attributed to the current user."
                             );
+                            let mut html = format!(
+                                "Failed to create new user for {}. Their posts will be attributed to the current user.",
+                                esc_html_str(display)
+                            );
                             if self.options.debug {
                                 msg.push(' ');
                                 msg.push_str(&err.to_string());
+                                html.push(' ');
+                                html.push_str(&err.to_string());
                             }
-                            self.notices.push(msg);
+                            self.push_notice(msg, html);
                         }
                     }
                 }
@@ -462,10 +540,15 @@ impl<'a> ImporterState<'a> {
         };
         if php_trim(cat.cat_name.as_bytes()).is_empty() {
             let mut msg = format!("Failed to import category {}", cat.category_nicename);
+            let mut html = format!(
+                "Failed to import category {}",
+                esc_html_str(&cat.category_nicename)
+            );
             if self.options.debug {
                 msg.push_str(": You did not enter a category name.");
+                html.push_str(": You did not enter a category name.");
             }
-            self.notices.push(msg);
+            self.push_notice(msg, html);
             return Ok(None);
         }
         match insert_term(
@@ -479,11 +562,17 @@ impl<'a> ImporterState<'a> {
             Ok((term_id, _)) => Ok(Some((true, term_id))),
             Err(err) => {
                 let mut msg = format!("Failed to import category {}", cat.category_nicename);
+                let mut html = format!(
+                    "Failed to import category {}",
+                    esc_html_str(&cat.category_nicename)
+                );
                 if self.options.debug {
                     msg.push_str(": ");
                     msg.push_str(&err);
+                    html.push_str(": ");
+                    html.push_str(&err);
                 }
-                self.notices.push(msg);
+                self.push_notice(msg, html);
                 Ok(None)
             }
         }
@@ -519,11 +608,14 @@ impl<'a> ImporterState<'a> {
             Ok((term_id, _)) => Ok(Some((true, term_id))),
             Err(err) => {
                 let mut msg = format!("Failed to import post tag {}", tag.tag_name);
+                let mut html = format!("Failed to import post tag {}", esc_html_str(&tag.tag_name));
                 if self.options.debug {
                     msg.push_str(": ");
                     msg.push_str(&err);
+                    html.push_str(": ");
+                    html.push_str(&err);
                 }
-                self.notices.push(msg);
+                self.push_notice(msg, html);
                 Ok(None)
             }
         }
@@ -546,10 +638,16 @@ impl<'a> ImporterState<'a> {
     fn process_term(&mut self, ctx: &mut Ctx, term: &WxrTerm) -> Result<Option<(bool, i64)>> {
         if registry::taxonomy(term.term_taxonomy.as_bytes()).is_none() {
             let mut msg = format!("Failed to import {} {}", term.term_taxonomy, term.term_name);
+            let mut html = format!(
+                "Failed to import {} {}",
+                esc_html_str(&term.term_taxonomy),
+                esc_html_str(&term.term_name)
+            );
             if self.options.debug {
                 msg.push_str(": Invalid taxonomy.");
+                html.push_str(": Invalid taxonomy.");
             }
-            self.notices.push(msg);
+            self.push_notice(msg, html);
             return Ok(None);
         }
         if let Some((term_id, _)) =
@@ -575,11 +673,18 @@ impl<'a> ImporterState<'a> {
             Ok((term_id, _)) => Ok(Some((true, term_id))),
             Err(err) => {
                 let mut msg = format!("Failed to import {} {}", term.term_taxonomy, term.term_name);
+                let mut html = format!(
+                    "Failed to import {} {}",
+                    esc_html_str(&term.term_taxonomy),
+                    esc_html_str(&term.term_name)
+                );
                 if self.options.debug {
                     msg.push_str(": ");
                     msg.push_str(&err);
+                    html.push_str(": ");
+                    html.push_str(&err);
                 }
-                self.notices.push(msg);
+                self.push_notice(msg, html);
                 Ok(None)
             }
         }
@@ -613,10 +718,17 @@ impl<'a> ImporterState<'a> {
     fn process_posts(&mut self, ctx: &mut Ctx, posts: Vec<WxrPost>) -> Result<()> {
         for post in posts {
             let Some(post_type_obj) = registry::post_type(post.post_type.as_bytes()) else {
-                self.notices.push(format!(
-                    "Failed to import “{}”: Invalid post type {}",
-                    post.post_title, post.post_type
-                ));
+                self.push_notice(
+                    format!(
+                        "Failed to import “{}”: Invalid post type {}",
+                        post.post_title, post.post_type
+                    ),
+                    format!(
+                        "Failed to import &#8220;{}&#8221;: Invalid post type {}",
+                        esc_html_str(&post.post_title),
+                        esc_html_str(&post.post_type)
+                    ),
+                );
                 continue;
             };
 
@@ -676,11 +788,14 @@ impl<'a> ImporterState<'a> {
         if existing_id > 0
             && get_post_type(ctx, existing_id)?.as_deref() == Some(post.post_type.as_bytes())
         {
-            self.notices.push(format!(
-                "{} “{}” already exists.",
-                post_type_singular_name(post_type_obj.name),
-                post.post_title
-            ));
+            let singular = post_type_singular_name(post_type_obj.name);
+            self.push_notice(
+                format!("{singular} “{}” already exists.", post.post_title),
+                format!(
+                    "{singular} &#8220;{}&#8221; already exists.",
+                    esc_html_str(&post.post_title)
+                ),
+            );
             self.processed_posts.insert(post.post_id, existing_id);
             return Ok(Some((existing_id, existing_id, existing_id)));
         }
@@ -707,15 +822,17 @@ impl<'a> ImporterState<'a> {
 
         let inserted = if post.post_type == "attachment" {
             if !self.options.import_attachment_metadata {
-                let mut msg = format!(
-                    "Failed to import {} “{}”",
-                    post_type_singular_name(post_type_obj.name),
-                    post.post_title
+                let singular = post_type_singular_name(post_type_obj.name);
+                let mut msg = format!("Failed to import {singular} “{}”", post.post_title);
+                let mut html = format!(
+                    "Failed to import {singular} &#8220;{}&#8221;",
+                    esc_html_str(&post.post_title)
                 );
                 if self.options.debug {
                     msg.push_str(": Fetching attachments is not enabled");
+                    html.push_str(": Fetching attachments is not enabled");
                 }
-                self.notices.push(msg);
+                self.push_notice(msg, html);
                 return Ok(None);
             }
             self.insert_local_attachment(ctx, post, author_id, post_parent)?
@@ -726,16 +843,19 @@ impl<'a> ImporterState<'a> {
         let post_id = match inserted {
             Ok(id) => id,
             Err(err) => {
-                let mut msg = format!(
-                    "Failed to import {} “{}”",
-                    post_type_singular_name(post_type_obj.name),
-                    post.post_title
+                let singular = post_type_singular_name(post_type_obj.name);
+                let mut msg = format!("Failed to import {singular} “{}”", post.post_title);
+                let mut html = format!(
+                    "Failed to import {singular} &#8220;{}&#8221;",
+                    esc_html_str(&post.post_title)
                 );
                 if self.options.debug {
                     msg.push_str(": ");
                     msg.push_str(&err);
+                    html.push_str(": ");
+                    html.push_str(&err);
                 }
-                self.notices.push(msg);
+                self.push_notice(msg, html);
                 return Ok(None);
             }
         };
@@ -1020,10 +1140,16 @@ impl<'a> ImporterState<'a> {
         };
         if registry::taxonomy(taxonomy.as_bytes()).is_none() {
             let mut msg = format!("Failed to import {} {}", taxonomy, term.name);
+            let mut html = format!(
+                "Failed to import {} {}",
+                esc_html_str(taxonomy),
+                esc_html_str(&term.name)
+            );
             if self.options.debug {
                 msg.push_str(": Invalid taxonomy.");
+                html.push_str(": Invalid taxonomy.");
             }
-            self.notices.push(msg);
+            self.push_notice(msg, html);
             return Ok(None);
         }
         let term_id = if let Some((id, _)) = term_exists(ctx, term.slug.as_bytes(), taxonomy, None)?
@@ -1041,11 +1167,18 @@ impl<'a> ImporterState<'a> {
                 Ok((id, _)) => id,
                 Err(err) => {
                     let mut msg = format!("Failed to import {} {}", taxonomy, term.name);
+                    let mut html = format!(
+                        "Failed to import {} {}",
+                        esc_html_str(taxonomy),
+                        esc_html_str(&term.name)
+                    );
                     if self.options.debug {
                         msg.push_str(": ");
                         msg.push_str(&err);
+                        html.push_str(": ");
+                        html.push_str(&err);
                     }
-                    self.notices.push(msg);
+                    self.push_notice(msg, html);
                     return Ok(None);
                 }
             }
@@ -1250,15 +1383,19 @@ impl<'a> ImporterState<'a> {
             .find(|t| t.domain == "nav_menu")
             .map(|t| t.slug.as_str());
         let Some(menu_slug) = menu_slug else {
-            self.notices
-                .push("Menu item skipped due to missing menu slug".into());
+            let msg = "Menu item skipped due to missing menu slug".to_string();
+            self.push_notice(msg.clone(), msg);
             return Ok(());
         };
 
         let Some((menu_id, _)) = term_exists(ctx, menu_slug.as_bytes(), "nav_menu", None)? else {
-            self.notices.push(format!(
-                "Menu item skipped due to invalid menu slug: {menu_slug}"
-            ));
+            self.push_notice(
+                format!("Menu item skipped due to invalid menu slug: {menu_slug}"),
+                format!(
+                    "Menu item skipped due to invalid menu slug: {}",
+                    esc_html_str(menu_slug)
+                ),
+            );
             return Ok(());
         };
 
