@@ -44,6 +44,10 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:template-part {"slug":"header"} /-->',
         '<!-- wp:site-logo /-->',
         '<!-- wp:navigation-link {"label":"Blog","url":"#"} /-->',
+        '<!-- wp:navigation-link {"label":"Encoded query","url":"/?s=a%20b&x=1"} /-->',
+        '<!-- wp:navigation-link {"label":"Encoded path only","url":"/a%20b/?s=plain"} /-->',
+        '<!-- wp:navigation-link {"label":"Encoded array","url":"/?x[]=a%2Fb&y=c"} /-->',
+        '<!-- wp:navigation-link {"label":"Encoded fragment","url":"/?q=%C3%A9#a%20b","opensInNewTab":true} /-->',
         '<!-- wp:navigation {"overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} --><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- wp:navigation-link {"label":"About","url":"#"} /--><!-- /wp:navigation -->',
         # Image lightbox settings that render no lightbox: disabled, or a linked image.
         '<!-- wp:image {"lightbox":{"enabled":false}} --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/wp-content/uploads/x.png" alt=""/></figure><!-- /wp:image -->',

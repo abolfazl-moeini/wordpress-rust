@@ -509,11 +509,7 @@ pub fn render<C: ThemeContext>(
             ]
             .concat();
             if let Some(url) = string(block, "url") {
-                if url.windows(3).any(|bytes| {
-                    bytes[0] == b'%' && bytes[1].is_ascii_hexdigit() && bytes[2].is_ascii_hexdigit()
-                }) {
-                    return unsupported("navigation URL decoding");
-                }
+                let url = navigation_link_maybe_urldecode(ctx, url)?;
                 html.extend(
                     [b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat(),
                 );
@@ -1437,4 +1433,47 @@ fn replace_wp_image_ids(subject: &[u8], replacement: &[u8]) -> Vec<u8> {
         at += 1;
     }
     out
+}
+
+/// block_core_navigation_link_maybe_urldecode: a URL whose string query values
+/// contain percent-encoded octets is rawurldecoded as a whole.
+fn navigation_link_maybe_urldecode<C: ThemeContext>(
+    ctx: &mut C,
+    url: Vec<u8>,
+) -> Result<Vec<u8>, ThemeError> {
+    // PHP rawurldecode: only valid `%XX` octets decode.
+    fn rawurldecode(text: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(text.len());
+        let mut i = 0;
+        while i < text.len() {
+            if text[i] == b'%'
+                && text.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+                && text.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+                && let Ok(byte) = u8::from_str_radix(
+                    std::str::from_utf8(&text[i + 1..i + 3]).expect("hex digits"),
+                    16,
+                )
+            {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+            out.push(text[i]);
+            i += 1;
+        }
+        out
+    }
+    // parse_url( $url, PHP_URL_QUERY ): null (an empty argument list) when absent.
+    let Value::String(query) = wprs_formatting::url_parse::wp_parse_url(&url, 6) else {
+        return Ok(url);
+    };
+    if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
+        return unsupported("wp_parse_str filter callbacks");
+    }
+    let params = wprs_php::functions::parse_str_arrays(&query);
+    let encoded = params.iter().any(|(_, value)| match value {
+        Value::String(text) => !text.is_empty() && rawurldecode(text) != *text,
+        _ => false,
+    });
+    Ok(if encoded { rawurldecode(&url) } else { url })
 }
