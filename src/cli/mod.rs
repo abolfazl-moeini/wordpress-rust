@@ -6,6 +6,7 @@
 //! TTY, so no colours). Each command module lists its commands in a
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
+mod format;
 mod option;
 
 use crate::Ctx;
@@ -593,35 +594,13 @@ pub(crate) fn read_value(cli: &mut Cli, raw: Vec<u8>, assoc: &Assoc) -> Result<V
     }
 }
 
-/// PHP's (string) cast for echo.
-fn php_string(value: &Value) -> Result<Vec<u8>, Halt> {
-    Ok(match value {
-        Value::Null | Value::Bool(false) => Vec::new(),
-        Value::Bool(true) => b"1".to_vec(),
-        Value::Int(n) => n.to_string().into_bytes(),
-        Value::Float(f) => wprs_php::storage::php_float_string(*f).into_bytes(),
-        Value::String(s) => s.clone(),
-        Value::Array(_) | Value::Object { .. } => return Err(unsupported("echo of an array")),
-    })
-}
-
 /// WP_CLI::print_value.
 pub(crate) fn print_value(value: &Value, assoc: &Assoc) -> Result<(), Halt> {
-    let mut out = match assoc.get("format") {
-        Some(Arg::Str(f)) if f == "json" => wprs_rest::json::encode(value)
-            .map_err(|e| unsupported(format_args!("this JSON output ({e:?})")))?,
-        Some(Arg::Str(f)) if f == "yaml" => return Err(unsupported("YAML output")),
-        _ if matches!(value, Value::Array(_) | Value::Object { .. }) => {
-            let mut out = Vec::new();
-            var_export(value, 1, &mut out)?;
-            out
-        }
-        _ => php_string(value)?,
-    };
-    out.push(b'\n');
-    let mut stdout = std::io::stdout().lock();
-    let _ = stdout.write_all(&out);
-    Ok(())
+    let format = assoc
+        .get("format")
+        .map(format::arg_string)
+        .unwrap_or_default();
+    format::print_value(value, &format)
 }
 
 fn export_string(s: &[u8], out: &mut Vec<u8>) {
