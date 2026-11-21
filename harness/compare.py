@@ -244,6 +244,19 @@ def normalized(response):
         # Integrator decision 2026-11-21 (NORMALISE.md): options-writing.php's
         # three wp_generate_password( 8, false ) post-by-email examples.
         body = MAIL_STRINGS.sub(r'\1<kbd>{random}</kbd>, <kbd>{random}</kbd>, <kbd>{random}</kbd>.', body)
+    if isinstance(body, str) and 'xml' in content_type and '<wp_ajax>' in body:
+        # Owner-delegated decision 2026-11-21 (NORMALISE.md): antispambot()
+        # randomly encodes characters of mailto: links in comment list rows as
+        # decimal entities. HTML responses decode them via html5lib; XML
+        # <response_data> CDATA does not.
+        def _decode_mailto(m):
+            dec = lambda s: re.sub(
+                r'&#(\d{2,3});',
+                lambda e: chr(int(e.group(1))) if 32 <= int(e.group(1)) <= 126 else e.group(0),
+                s,
+            )
+            return f'<a href="mailto:{dec(m.group(1))}">{dec(m.group(2))}</a>'
+        body = re.sub(r'<a href="mailto:([^"]+)">([^<]+)</a>', _decode_mailto, body)
     if 'json' in content_type:
         body = site_health_result(json.loads(body))
     elif 'html' in content_type:
