@@ -60,6 +60,7 @@ pub(crate) struct Formatter {
     format: String,
     fields: Vec<String>,
     field: Option<String>,
+    prefix: String,
 }
 
 impl Formatter {
@@ -78,12 +79,19 @@ impl Formatter {
             format,
             fields,
             field,
+            prefix: String::new(),
         }
     }
 
-    /// Formatter::find_item_key (no prefix: `false . '_' . $field`).
+    /// The `$prefix` argument (`false`, the default, concatenates as "").
+    pub fn prefix(mut self, prefix: &str) -> Self {
+        self.prefix = prefix.to_string();
+        self
+    }
+
+    /// Formatter::find_item_key: `$field`, then `$prefix . '_' . $field`.
     fn find_item_key(&self, item: &PhpArray, field: &str) -> Result<Key, Halt> {
-        for candidate in [field.to_string(), format!("_{field}")] {
+        for candidate in [field.to_string(), format!("{}_{field}", self.prefix)] {
             let key = Key::from_bytes(candidate.into_bytes());
             if item.get(&key).is_some() {
                 return Ok(key);
@@ -121,6 +129,63 @@ impl Formatter {
             }
         }
         self.format_items(cli, &items)
+    }
+
+    /// Formatter::display_item for one array item.
+    pub fn display_item(&mut self, cli: &mut Cli, item: PhpArray) -> Result<(), Halt> {
+        if let Some(field) = self.field.clone() {
+            let key = self.find_item_key(&item, &field)?;
+            let mut value = item.get(&key).cloned().unwrap_or(Value::Null);
+            if matches!(self.format.as_str(), "table" | "csv")
+                && matches!(value, Value::Array(_) | Value::Object { .. })
+            {
+                value = Value::String(json_encode(&value)?);
+            }
+            return print_value(&value, &self.format);
+        }
+        self.show_multiple_fields(cli, item)
+    }
+
+    /// Formatter::show_multiple_fields: the item's own order is kept.
+    fn show_multiple_fields(&self, cli: &mut Cli, item: PhpArray) -> Result<(), Halt> {
+        let mut true_fields = Vec::new();
+        for field in &self.fields {
+            true_fields.push(self.find_item_key(&item, field)?);
+        }
+        let mut data = PhpArray::new();
+        for (key, value) in item.iter() {
+            if true_fields.contains(key) {
+                data.insert(key.clone(), value.clone());
+            }
+        }
+        match self.format.as_str() {
+            "table" | "csv" => {
+                // assoc_array_to_rows: non-strings are json_encode()d.
+                let mut rows = Vec::new();
+                for (key, value) in data.iter() {
+                    let value = match value {
+                        Value::String(_) => value.clone(),
+                        other => Value::String(json_encode(other)?),
+                    };
+                    let mut row = PhpArray::new();
+                    row.insert(
+                        Key::from_bytes(b"Field".to_vec()),
+                        Value::String(key_string(key).into_bytes()),
+                    );
+                    row.insert(Key::from_bytes(b"Value".to_vec()), value);
+                    rows.push(row);
+                }
+                let rows_formatter = Self {
+                    format: self.format.clone(),
+                    fields: vec!["Field".into(), "Value".into()],
+                    field: None,
+                    prefix: String::new(),
+                };
+                rows_formatter.format_items(cli, &rows)
+            }
+            "yaml" | "json" => print_value(&Value::Array(data), &self.format),
+            other => Err(super::error(&format!("Invalid format: {other}"))),
+        }
     }
 
     fn format_items(&self, cli: &mut Cli, items: &[PhpArray]) -> Result<(), Halt> {

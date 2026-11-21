@@ -5213,5 +5213,17 @@
     "cases": [
       "cli:option:patch"
     ]
+  },
+  "cli-command:WP-CLI:wp post get": {
+    "rust": "src/cli/post.rs (wp post get, Formatter::display_item with the post prefix)",
+    "cases": [
+      "cli:post:get"
+    ]
+  },
+  "cli-command:WP-CLI:wp post exists": {
+    "rust": "src/cli/post.rs (wp post exists, Fetchers\\Post)",
+    "cases": [
+      "cli:post:get"
+    ]
   }
 }
