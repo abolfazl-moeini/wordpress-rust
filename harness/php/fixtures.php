@@ -309,6 +309,19 @@ foreach ([
     'rest-block-types-dynamic' => ['/wp/v2/block-types/core/template-part&context=edit', $logged_in_cookie, 1],
     'rest-block-types-missing' => ['/wp/v2/block-types/core/wprs-missing', $logged_in_cookie, 1],
     'rest-block-types-subscriber' => ['/wp/v2/block-types/core/wprs-missing', $subscriber_cookie, $subscriber->ID],
+    'rest-icons-all' => ['/wp/v2/icons&per_page=1&page=2', $logged_in_cookie, 1],
+    'rest-icons-search' => ['/wp/v2/icons&collection=core&search=%20ARROW%20DOWN%20LEFT%20', $logged_in_cookie, 1],
+    'rest-icons-collection-override' => ['/wp/v2/icons/wprs-missing&collection=core&_fields=name', $logged_in_cookie, 1],
+    'rest-icons-item' => ['/wp/v2/icons/core/plus&context=edit&_embed=1', $logged_in_cookie, 1],
+    'rest-icons-item-override' => ['/wp/v2/icons/core/plus&name=core/arrow-up&_fields=label', $logged_in_cookie, 1],
+    'rest-icons-item-missing' => ['/wp/v2/icons/core/wprs-missing', $logged_in_cookie, 1],
+    'rest-icons-collection-missing' => ['/wp/v2/icons/wprs-missing', $logged_in_cookie, 1],
+    'rest-icons-invalid-collection' => ['/wp/v2/icons/core&collection=Core', $logged_in_cookie, 1],
+    'rest-icons-invalid-search' => ['/wp/v2/icons/core&search[]=arrow&context=invalid&collection=Core', $logged_in_cookie, 1],
+    'rest-icons-subscriber' => ['/wp/v2/icons/core/wprs-missing', $subscriber_cookie, $subscriber->ID],
+    'rest-icons-collections' => ['/wp/v2/icon-collections&search=wprs-missing', $logged_in_cookie, 1],
+    'rest-icons-collection-item' => ['/wp/v2/icon-collections/core&context=embed', $logged_in_cookie, 1],
+    'rest-icons-collection-item-missing' => ['/wp/v2/icon-collections/core&slug=wprs-missing', $logged_in_cookie, 1],
     'rest-plugins-active' => ['/wp/v2/plugins&status=active&context=edit', $logged_in_cookie, 1],
     'rest-plugins-search' => ['/wp/v2/plugins&search=wprs-no-matching-plugin', $logged_in_cookie, 1],
     'rest-plugins-missing' => ['/wp/v2/plugins/wprs-missing/main', $logged_in_cookie, 1],
@@ -323,9 +336,32 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+
+$add('rest-icons-null-list-arguments', $base . '/?rest_route=/wp/v2/icons&_fields=name');
+$corpus[array_key_last($corpus)] += [
+    'json' => ['search' => null, 'page' => null, 'per_page' => null],
+    'headers' => ['Cookie' => $logged_in_cookie],
+    'wp_nonce_user' => 1,
+    'wp_nonce_user_action' => 'wp_rest',
+];
 $add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
 $add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
 $add('rest-plugins-anonymous', $base . '/?rest_route=/wp/v2/plugins');
+foreach ([
+    'rest-plugins-context-update-invalid' => ['PUT', '/wprs-missing', ['context' => 'unknown'], $logged_in_cookie, 1],
+    'rest-plugins-context-delete-array' => ['DELETE', '/wprs-missing', ['context' => ['view']], $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-context-update-null' => ['PATCH', '/wprs-missing', ['context' => null], $logged_in_cookie, 1],
+    'rest-plugins-context-create-ignored' => ['POST', '', ['slug' => 'wprs-missing', 'context' => ['view']], $subscriber_cookie, $subscriber->ID],
+] as $case => [$method, $path, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/plugins' . $path);
+    $corpus[array_key_last($corpus)] += [
+        'method' => $method,
+        'json' => $body,
+        'headers' => ['Cookie' => $cookie],
+        'wp_nonce_user' => $user,
+        'wp_nonce_user_action' => 'wp_rest',
+    ];
+}
 foreach ([
     'rest-create-draft' => ['/wp/v2/posts', ['title' => 'REST draft & café', 'content' => 'A draft with <strong>content</strong>.'], $logged_in_cookie, 1],
     'rest-create-draft-date' => ['/wp/v2/posts', ['title' => ['raw' => 'REST dated draft'], 'content' => ['raw' => 'Stored <em>HTML</em> & text.'], 'excerpt' => 'An excerpt.', 'slug' => 'rest-created-draft', 'date' => '2024-02-29T12:34:56'], $logged_in_cookie, 1],

@@ -607,6 +607,22 @@ pub(crate) fn show_in_rest_types() -> impl Iterator<Item = &'static str> {
     TYPES.iter().map(|ty| ty.name)
 }
 
+/// Whether the user can edit posts of any post type exposed through REST.
+pub(crate) fn can_edit_rest_posts<C: RestContext>(ctx: &mut C) -> Result<bool, RestError> {
+    if crate::can(ctx, b"edit_posts", &[])? {
+        return Ok(true);
+    }
+    for post_type in show_in_rest_types() {
+        let cap = wprs_auth::capabilities::post_type(post_type.as_bytes())
+            .and_then(|caps| caps.get("edit_posts"))
+            .expect("core REST post type edit capability");
+        if crate::can(ctx, cap.as_bytes(), &[])? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// rest_get_route_for_post_type_items; core post types missing from
 /// `TYPES` are registered without show_in_rest (or not registered).
 pub(crate) fn route_for_post_type_items<C: RestContext>(

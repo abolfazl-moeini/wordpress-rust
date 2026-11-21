@@ -2380,6 +2380,7 @@ dependencies = [
  "chrono-tz",
  "httpdate",
  "indexmap",
+ "serde",
  "serde_json",
  "sha2",
  "wprs-auth",
