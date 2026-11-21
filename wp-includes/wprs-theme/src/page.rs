@@ -1985,7 +1985,7 @@ pub(crate) fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>,
 /// The transient cache of wp_add_global_styles_for_blocks: reset when the
 /// merged data's hash changed, filled with the block nodes' CSS, and saved
 /// when either happened (wp_is_development_mode( 'theme' ) is false).
-fn styles_for_blocks_cache<C: ThemeContext>(
+pub(crate) fn styles_for_blocks_cache<C: ThemeContext>(
     ctx: &mut C,
     merged: &serde_json::Value,
 ) -> Result<(), ThemeError> {
