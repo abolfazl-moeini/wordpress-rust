@@ -5810,5 +5810,116 @@
     "cases": [
       "cli:transient:usage"
     ]
+  },
+  "cli-command:WP-CLI:wp cache add": {
+    "rust": "src/cli/cache.rs (Cache_Command::add)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache decr": {
+    "rust": "src/cli/cache.rs (Cache_Command::decr)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache delete": {
+    "rust": "src/cli/cache.rs (Cache_Command::delete)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache flush": {
+    "rust": "src/cli/cache.rs (Cache_Command::flush)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache flush-group": {
+    "rust": "src/cli/cache.rs (Cache_Command::flush_group)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache get": {
+    "rust": "src/cli/cache.rs (Cache_Command::get)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache incr": {
+    "rust": "src/cli/cache.rs (Cache_Command::incr)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache replace": {
+    "rust": "src/cli/cache.rs (Cache_Command::replace)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache set": {
+    "rust": "src/cli/cache.rs (Cache_Command::set)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache supports": {
+    "rust": "src/cli/cache.rs (Cache_Command::supports)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache type": {
+    "rust": "src/cli/cache.rs (Cache_Command::type)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache": {
+    "rust": "src/cli/mod.rs (wp cache usage and subcommand suggestions)",
+    "cases": [
+      "cli:cache:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite": {
+    "rust": "src/cli/mod.rs (wp rewrite usage and subcommand suggestions)",
+    "cases": [
+      "cli:rewrite:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite flush": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::flush; --hard writes no .htaccess)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite list": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::list_; source attribution via wprs-query Rewrite::rules_by_source)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:list",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite structure": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::structure; runcommand flush runs in process)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:structure"
+    ]
   }
 }
