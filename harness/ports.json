@@ -1856,6 +1856,48 @@
       "http:rest-posts"
     ]
   },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_max_batch_size": {
+    "rust": "wprs-rest::batch::MAX_BATCH_SIZE (unfiltered)",
+    "cases": [
+      "http:rest-batch-requests-at-limit",
+      "http:rest-batch-requests-over-limit"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::serve_batch_request_v1": {
+    "rust": "wprs-rest::batch::serve_batch_request_v1 (ported subrequest handlers and validation modes)",
+    "cases": [
+      "editor:administrator:batch-delete-all",
+      "editor:administrator:batch-mixed-normal",
+      "editor:administrator:batch-mixed-require-all-validate",
+      "http:rest-batch-unparseable-path",
+      "http:rest-batch-unparseable-require-all"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /batch/v1": {
+    "rust": "wprs-rest::batch (schema and supported-method dispatch)",
+    "cases": [
+      "http:rest-batch-missing-requests",
+      "http:rest-batch-null-requests",
+      "http:rest-batch-requests-object",
+      "http:rest-batch-requests-scalar",
+      "http:rest-batch-requests-empty-list",
+      "http:rest-batch-requests-at-limit",
+      "http:rest-batch-requests-over-limit",
+      "http:rest-batch-item-before-size",
+      "http:rest-batch-missing-path",
+      "http:rest-batch-invalid-path-type",
+      "http:rest-batch-invalid-method",
+      "http:rest-batch-invalid-body",
+      "http:rest-batch-invalid-header",
+      "http:rest-batch-invalid-headers-object",
+      "http:rest-batch-invalid-validation",
+      "http:rest-batch-invalid-validation-type",
+      "http:rest-batch-multiple-schema-errors",
+      "http:rest-batch-unparseable-path",
+      "http:rest-batch-unparseable-require-all",
+      "http:rest-batch-headers-and-empty-body"
+    ]
+  },
   "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::error_to_response": {
     "rust": "wprs-rest::RestErrorResponse (single error, array status data)",
     "cases": [
