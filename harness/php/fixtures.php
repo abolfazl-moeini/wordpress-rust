@@ -348,6 +348,21 @@ $add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
 $add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
 $add('rest-plugins-anonymous', $base . '/?rest_route=/wp/v2/plugins');
 foreach ([
+    'rest-plugins-context-update-invalid' => ['PUT', '/wprs-missing', ['context' => 'unknown'], $logged_in_cookie, 1],
+    'rest-plugins-context-delete-array' => ['DELETE', '/wprs-missing', ['context' => ['view']], $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-context-update-null' => ['PATCH', '/wprs-missing', ['context' => null], $logged_in_cookie, 1],
+    'rest-plugins-context-create-ignored' => ['POST', '', ['slug' => 'wprs-missing', 'context' => ['view']], $subscriber_cookie, $subscriber->ID],
+] as $case => [$method, $path, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/plugins' . $path);
+    $corpus[array_key_last($corpus)] += [
+        'method' => $method,
+        'json' => $body,
+        'headers' => ['Cookie' => $cookie],
+        'wp_nonce_user' => $user,
+        'wp_nonce_user_action' => 'wp_rest',
+    ];
+}
+foreach ([
     'rest-create-draft' => ['/wp/v2/posts', ['title' => 'REST draft & café', 'content' => 'A draft with <strong>content</strong>.'], $logged_in_cookie, 1],
     'rest-create-draft-date' => ['/wp/v2/posts', ['title' => ['raw' => 'REST dated draft'], 'content' => ['raw' => 'Stored <em>HTML</em> & text.'], 'excerpt' => 'An excerpt.', 'slug' => 'rest-created-draft', 'date' => '2024-02-29T12:34:56'], $logged_in_cookie, 1],
     'rest-create-pending' => ['/wp/v2/posts', ['title' => 'REST pending', 'status' => 'pending', 'date_gmt' => '2024-02-29T04:34:56', 'comment_status' => 'closed', 'ping_status' => 'closed'], $logged_in_cookie, 1],

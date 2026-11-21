@@ -1126,6 +1126,15 @@ pub(crate) fn validate<C: crate::RestContext>(
         };
         match arg {
             Unported => return unsupported(format!("REST query parameter {name} on {route}")),
+            // Plugin creation registers slug and status, with no context.
+            Context if route == "/wp/v2/plugins" && method == "POST" => {}
+            Context if matches!(value, Value::Null) => {}
+            Context
+                if let Some(contexts) = crate::index::context_enum(route, method)
+                    && let Some(error) = context_error(value, &contexts) =>
+            {
+                invalid.push(error);
+            }
             Context => match value {
                 Value::String(s) if s == b"view" => {}
                 Value::String(s) if s == b"embed" => query.embed = true,
@@ -1217,22 +1226,6 @@ pub(crate) fn validate<C: crate::RestContext>(
                 Value::String(s) if s == b"edit" && crate::gated::edit_context(route) => {
                     query.edit = true
                 }
-                Value::Null if method == "GET" => {}
-                _ if method == "GET" => {
-                    let Some(error) = crate::index::read_context_enum(route)
-                        .and_then(|contexts| context_error(value, &contexts))
-                    else {
-                        return unsupported("REST contexts other than view and embed");
-                    };
-                    invalid.push(error);
-                }
-                // rest_validate_request_arg: the enum of the schema contexts.
-                Value::String(_) if crate::gated::edit_context(route) => invalid.push(Invalid {
-                    name,
-                    code: "rest_not_in_enum",
-                    message: "context is not one of view, embed, and edit.".into(),
-                    data: Value::Null,
-                }),
                 _ => return unsupported("REST contexts other than view and embed"),
             },
             PostId => match validate_int(name, value, None, None) {
