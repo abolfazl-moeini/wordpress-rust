@@ -776,9 +776,88 @@ def requests(data):
     out.append(('administrator:widget-delete-unforced', 'administrator', 'DELETE', widget + 'block-3', None))
     out.append(('administrator:widget-delete-missing', 'administrator', 'DELETE', widget + 'block-99&force=true', None))
     out.append(('editor:widget-delete', 'editor', 'DELETE', widget + 'block-2&force=true', None))
+    # Widget writes (WP_REST_Widgets_Controller::create_item and update_item
+    # for the block widget): raw and encoded instances, form data, moving a
+    # widget between sidebars and the error answers.
+    content = '<!-- wp:paragraph --><p>Saved</p><!-- /wp:paragraph -->'
+    for role in ['administrator', 'editor', 'anonymous']:
+        out.append((f'{role}:widget-create-block', role, 'POST', '/?rest_route=/wp/v2/widgets',
+                    {'id_base': 'block', 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-create-block-inactive', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-create-block-form-data', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'sidebar': 'wp_inactive_widgets', 'form_data': 'widget-block[20][content]=Hello'}))
+    out.append(('administrator:widget-create-block-fields', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widgets&_fields=id,sidebar,instance',
+                {'id_base': 'block', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-create-no-id-base', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-create-unknown-id-base', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'nonexistent', 'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-create-bad-instance', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'instance': {'encoded': 'e30=', 'hash': 'nope'}}))
+    out.append(('administrator:widget-create-empty-instance', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'instance': {}}))
+    out.append(('administrator:widget-create-bad-types', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': ['block'], 'sidebar': {'a': 1}, 'instance': 'x', 'form_data': 5}))
+    out.append(('administrator:widget-update-raw', 'administrator', 'PUT', widget + 'block-6',
+                {'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-update-raw-sidebar', 'administrator', 'POST', widget + 'block-6',
+                {'sidebar': 'wp_inactive_widgets', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-update-encoded-bad-hash', 'administrator', 'PUT', widget + 'block-6',
+                {'instance': {'encoded': 'YTowOnt9', 'hash': 'bad'}}))
+    out.append(('administrator:widget-update-instance-missing-parts', 'administrator', 'PUT', widget + 'block-6',
+                {'instance': {'encoded': 'YTowOnt9'}}))
+    out.append(('administrator:widget-update-move-same', 'administrator', 'PUT', widget + 'block-6',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-update-missing', 'administrator', 'PUT', widget + 'block-99',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-update-search-move', 'administrator', 'PUT', widget + 'block-18',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-update-form-data', 'administrator', 'PUT', widget + 'block-6',
+                {'form_data': 'widget-block[6][content]=Form'}))
+    out.append(('administrator:widget-update-empty', 'administrator', 'PUT', widget + 'block-6', {}))
+    out.append(('editor:widget-update-raw', 'editor', 'PUT', widget + 'block-6',
+                {'instance': {'raw': {'content': content}}}))
+    # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
+    # moved into a sidebar leave the others; omitted ones go inactive.
+    sidebar = '/?rest_route=/wp/v2/sidebars/'
+    for role in ['administrator', 'editor', 'anonymous']:
+        out.append((f'{role}:sidebar-update-inactive', role, 'PUT', sidebar + 'wp_inactive_widgets',
+                    {'widgets': ['block-6', 'block-2']}))
+    out.append(('administrator:sidebar-update-empty', 'administrator', 'PUT', sidebar + 'wp_inactive_widgets', {}))
+    out.append(('administrator:sidebar-update-unknown-widgets', 'administrator', 'POST', sidebar + 'wp_inactive_widgets',
+                {'widgets': ['block-99', 'nonexistent-3']}))
+    out.append(('administrator:sidebar-update-list-string', 'administrator', 'PUT', sidebar + 'wp_inactive_widgets',
+                {'widgets': 'block-6, block-2'}))
+    out.append(('administrator:sidebar-update-fields', 'administrator', 'PUT',
+                sidebar + 'wp_inactive_widgets&_fields=id,widgets', {'widgets': ['block-5']}))
     out.append(('administrator:batch-delete-widgets', 'administrator', 'POST', batch,
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/widgets/block-{n}?force=true'} for n in (2, 5, 6)],
                  'validation': 'require-all-validate'}))
+    # Settings writes (WP_REST_Settings_Controller::update_item): valid
+    # updates, schema validation errors, null resets and the permission.
+    settings = '/?rest_route=/wp/v2/settings'
+    for role in ['administrator', 'editor', 'anonymous']:
+        out.append((f'{role}:settings-update', role, 'POST', settings,
+                    {'title': 'Saved title', 'posts_per_page': 7, 'use_smilies': False,
+                     'default_comment_status': 'closed', 'default_post_format': 'aside',
+                     'email': 'new-admin@example.org'}))
+    out.append(('administrator:settings-update-strings', 'administrator', 'PUT', settings,
+                {'posts_per_page': '12', 'use_smilies': 'false', 'start_of_week': '2.0'}))
+    out.append(('administrator:settings-update-invalid-types', 'administrator', 'POST', settings,
+                {'title': 5, 'posts_per_page': 'ten', 'use_smilies': '', 'start_of_week': 1.5,
+                 'date_format': ['a'], 'page_on_front': True}))
+    out.append(('administrator:settings-update-invalid-enum', 'administrator', 'POST', settings,
+                {'default_ping_status': 'maybe', 'default_comment_status': 5}))
+    out.append(('administrator:settings-update-invalid-email', 'administrator', 'POST', settings,
+                {'email': 'not-an-email'}))
+    out.append(('administrator:settings-update-null', 'administrator', 'POST', settings,
+                {'title': None, 'posts_per_page': None, 'use_smilies': None}))
+    out.append(('administrator:settings-update-null-unset', 'administrator', 'POST', settings,
+                {'timezone': None}))
+    out.append(('administrator:settings-update-fields', 'administrator', 'POST',
+                settings + '&_fields=title,posts_per_page', {'description': 'Fields tagline'}))
     # Pattern category items (WP_REST_Terms_Controller).
     category = '/?rest_route=/wp/v2/wp_pattern_category/990101'
     for role in ['administrator', 'subscriber']:
