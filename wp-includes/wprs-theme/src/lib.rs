@@ -35,6 +35,7 @@ pub mod interactivity;
 mod latest_comments;
 mod latest_posts;
 pub mod layout;
+mod legacy_widget;
 pub mod lightbox;
 mod loginout;
 mod media_text;
@@ -45,6 +46,7 @@ pub mod page;
 pub mod patterns;
 mod playlist;
 pub mod playlist_shortcode;
+mod post_author;
 mod post_featured_image;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
@@ -173,7 +175,10 @@ pub struct ThemeState {
 pub use wprs_hooks::StateMap;
 
 pub trait ThemeContext:
-    FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext
+    'static
+    + FeedContext
+    + wprs_formatting::kses::KsesContext
+    + wprs_options::transients::TransientContext
 {
     fn theme_state(&mut self) -> &mut ThemeState;
     /// `$_COOKIE` for the current request, as (name, value) pairs.

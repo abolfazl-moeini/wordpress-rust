@@ -157,19 +157,84 @@ pub fn get_search_form<C: ThemeContext + 'static>(
         ctx,
         &["search_form_args", "search_form_format", "get_search_form"],
     )?;
-    let Some(active) = super::active(ctx)? else {
-        return unsupported("get_search_form() without a classic theme");
-    };
-    let Some(located) = super::locate_template(ctx, active, &[b"searchform.php".to_vec()])? else {
-        return unsupported("the built-in search form");
-    };
     if !parsed
         .get(&Key::from_bytes(b"echo".to_vec()))
         .is_some_and(Value::to_bool)
     {
         return unsupported("get_search_form() returning its markup");
     }
+    let Some(active) = super::active(ctx)? else {
+        // A bundled block theme has no searchform.php and supports html5
+        // search forms (_add_default_theme_supports); others refuse.
+        crate::bundled::active(ctx)?;
+        return builtin_search_form(ctx, &parsed, true);
+    };
+    let Some(located) = super::locate_template(ctx, active, &[b"searchform.php".to_vec()])? else {
+        let html5 = super::supports::current_theme_supports(
+            ctx,
+            "html5",
+            &[Value::String(b"search-form".to_vec())],
+        )?;
+        return builtin_search_form(ctx, &parsed, html5);
+    };
     super::include(ctx, active, &located, false, &parsed)
+}
+
+/// The markup get_search_form() builds when the theme has no searchform.php.
+fn builtin_search_form<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    args: &PhpArray,
+    html5: bool,
+) -> Result<(), ThemeError> {
+    crate::widgets::default_locale(ctx)?;
+    let format: &[u8] = if html5 { b"html5" } else { b"xhtml" };
+    let filtered = apply_filters(
+        ctx,
+        "search_form_format",
+        Value::String(format.to_vec()),
+        &[Value::Array(args.clone())],
+    );
+    take_hook_error(ctx)?;
+    let html5 = matches!(filtered, Value::String(f) if f == b"html5");
+    let label = match args.get(&Key::from_bytes(b"aria_label".to_vec())) {
+        Some(value) if value.to_bool() => {
+            let text = match value {
+                Value::String(text) => text.clone(),
+                _ => return unsupported("non-string get_search_form() aria_label"),
+            };
+            let escaped = esc_attr(ctx, &text)?;
+            [b"aria-label=\"".as_slice(), &escaped, b"\" "].concat()
+        }
+        _ => Vec::new(),
+    };
+    let home = home_url(ctx, "/")?;
+    let action = esc_url(ctx, &home)?;
+    let query = get_search_query(ctx, true)?;
+    let form = if html5 {
+        [
+            b"<form role=\"search\" ".as_slice(),
+            &label,
+            b"method=\"get\" class=\"search-form\" action=\"",
+            &action,
+            b"\">\n\t\t\t\t<label>\n\t\t\t\t\t<span class=\"screen-reader-text\">Search for:</span>\n\t\t\t\t\t<input type=\"search\" class=\"search-field\" placeholder=\"Search &hellip;\" value=\"",
+            &query,
+            b"\" name=\"s\" />\n\t\t\t\t</label>\n\t\t\t\t<input type=\"submit\" class=\"search-submit\" value=\"Search\" />\n\t\t\t</form>",
+        ]
+        .concat()
+    } else {
+        [
+            b"<form role=\"search\" ".as_slice(),
+            &label,
+            b"method=\"get\" id=\"searchform\" class=\"searchform\" action=\"",
+            &action,
+            b"\">\n\t\t\t\t<div>\n\t\t\t\t\t<label class=\"screen-reader-text\" for=\"s\">Search for:</label>\n\t\t\t\t\t<input type=\"text\" value=\"",
+            &query,
+            b"\" name=\"s\" id=\"s\" />\n\t\t\t\t\t<input type=\"submit\" id=\"searchsubmit\" value=\"Search\" />\n\t\t\t\t</div>\n\t\t\t</form>",
+        ]
+        .concat()
+    };
+    echo(ctx, form);
+    Ok(())
 }
 
 /// get_privacy_policy_url().
