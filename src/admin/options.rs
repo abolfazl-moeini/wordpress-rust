@@ -348,10 +348,12 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         }
         set(post, "gmt_offset", offset);
         set(post, "timezone_string", Vec::new());
-    } else if timezone.is_some() {
-        // in_array( timezone_identifiers_list( ALL_WITH_BC ) ) and the
-        // invalid-timezone settings error.
-        return unsupported("saving named or invalid timezones");
+    } else if let Some(zone) = timezone {
+        // in_array( $value, timezone_identifiers_list( ALL_WITH_BC ), true );
+        // an invalid zone adds a settings error (not ported).
+        if !super::general::valid_timezone(&String::from_utf8_lossy(&zone)) {
+            return unsupported("saving invalid timezones");
+        }
     }
     if general && !empty(bytes(post, "WPLANG").as_ref()) {
         return unsupported("installing or selecting site languages");
@@ -631,7 +633,7 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
 }
 
 /// The current user's login and `locale` user meta.
-fn current_login_and_locale(ctx: &mut Ctx) -> Result<(Vec<u8>, Vec<u8>)> {
+pub(crate) fn current_login_and_locale(ctx: &mut Ctx) -> Result<(Vec<u8>, Vec<u8>)> {
     use wprs_query::QueryContext;
     let prefix = ctx.table_prefix();
     let user = ctx.current_user;

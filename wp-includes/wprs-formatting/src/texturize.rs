@@ -1,6 +1,7 @@
 //! formatting.php::wptexturize, wptexturize_primes, _wptexturize_pushpop_element,
 //! wp_spaces_regexp and the split/shortcode regex builders, with the pinned
 //! English translations. `$wp_cockneyreplace` overrides are not ported.
+use std::sync::LazyLock;
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::pcre::{self, PcreError, SplitFlags};
 use wprs_php::{PhpArray, Value};
@@ -62,6 +63,8 @@ const COCKNEY_REPLACE: &[&str] = &[
     "&#8217;em",
 ];
 const AMP_PATTERN: &[u8] = b"/&(?!#(?:\\d+|x[a-f0-9]+);|[a-z1-4]{1,8};)/i";
+pub(crate) const DEFAULT_SPACES: &[u8] = b"[\\r\\n\\t ]|\\xC2\\xA0|&nbsp;";
+static HTML_SPLIT: LazyLock<Vec<u8>> = LazyLock::new(|| split_regex(b""));
 
 fn cat(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
@@ -75,7 +78,7 @@ pub fn spaces_regexp<C: TexturizeContext>(ctx: &mut C) -> Vec<u8> {
     let value = apply_filters(
         ctx,
         "wp_spaces_regexp",
-        Value::String(b"[\\r\\n\\t ]|\\xC2\\xA0|&nbsp;".to_vec()),
+        Value::String(DEFAULT_SPACES.to_vec()),
         &[],
     );
     let spaces = match value {
@@ -88,7 +91,25 @@ pub fn spaces_regexp<C: TexturizeContext>(ctx: &mut C) -> Vec<u8> {
     spaces
 }
 
-fn str_list<C: HookContext>(ctx: &mut C, hook: &str, defaults: &[&str]) -> Vec<Vec<u8>> {
+enum Exclusions {
+    Default(&'static [&'static str]),
+    Filtered(Vec<Vec<u8>>),
+}
+
+impl Exclusions {
+    fn contains(&self, tag: &[u8]) -> bool {
+        match self {
+            Self::Default(tags) => tags.iter().any(|value| value.as_bytes() == tag),
+            Self::Filtered(tags) => tags.iter().any(|value| value == tag),
+        }
+    }
+}
+
+fn str_list<C: HookContext>(ctx: &mut C, hook: &str, defaults: &'static [&str]) -> Exclusions {
+    if !ctx.hooks().observes_filter(hook) {
+        ctx.hooks().record_unobserved_filter(hook);
+        return Exclusions::Default(defaults);
+    }
     let mut list = PhpArray::new();
     for (i, d) in defaults.iter().enumerate() {
         list.insert(
@@ -96,7 +117,7 @@ fn str_list<C: HookContext>(ctx: &mut C, hook: &str, defaults: &[&str]) -> Vec<V
             Value::String(d.as_bytes().to_vec()),
         );
     }
-    match apply_filters(ctx, hook, Value::Array(list), &[]) {
+    Exclusions::Filtered(match apply_filters(ctx, hook, Value::Array(list), &[]) {
         Value::Array(list) => list
             .iter()
             .filter_map(|(_, v)| match v {
@@ -105,7 +126,7 @@ fn str_list<C: HookContext>(ctx: &mut C, hook: &str, defaults: &[&str]) -> Vec<V
             })
             .collect(),
         _ => Vec::new(),
-    }
+    })
 }
 
 fn replace_str(text: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
@@ -129,6 +150,74 @@ fn contains(text: &[u8], needle: &[u8]) -> bool {
     text.windows(needle.len()).any(|w| w == needle)
 }
 
+type Replacement = (Vec<u8>, Vec<u8>);
+
+struct Patterns {
+    apos: [Replacement; 6],
+    quote: [Replacement; 2],
+    dash: [Replacement; 4],
+}
+
+static DEFAULT_PATTERNS: LazyLock<Patterns> = LazyLock::new(|| patterns(DEFAULT_SPACES));
+
+fn patterns(sp: &[u8]) -> Patterns {
+    let apos = [
+        (
+            cat(&[b"/'(\\d\\d)'(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", sp, b")/"]),
+            cat(&[APOS_FLAG, b"$1", CLOSING_SINGLE]),
+        ),
+        (
+            cat(&[b"/'(\\d\\d)\"(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", sp, b")/"]),
+            cat(&[APOS_FLAG, b"$1", CLOSING_QUOTE]),
+        ),
+        (
+            b"/'(?=\\d\\d(?:\\Z|(?![%\\d]|[.,]\\d)))/".to_vec(),
+            APOS_FLAG.to_vec(),
+        ),
+        (
+            cat(&[b"/(?<=\\A|", sp, b")'(\\d[.,\\d]*)'/"]),
+            cat(&[OPEN_SQ, b"$1", CLOSING_SINGLE]),
+        ),
+        (
+            cat(&[b"/(?<=\\A|[([{\"\\-]|&lt;|", sp, b")'/"]),
+            OPEN_SQ.to_vec(),
+        ),
+        (
+            cat(&[
+                b"/(?<!",
+                sp,
+                b")'(?!\\Z|[.,:;!?\"'(){}[\\]\\-]|&[lg]t;|",
+                sp,
+                b")/",
+            ]),
+            APOS_FLAG.to_vec(),
+        ),
+    ];
+    let quote = [
+        (
+            cat(&[b"/(?<=\\A|", sp, b")\"(\\d[.,\\d]*)\"/"]),
+            cat(&[OPEN_Q, b"$1", CLOSING_QUOTE]),
+        ),
+        (
+            cat(&[b"/(?<=\\A|[([{\\-]|&lt;|", sp, b")\"(?!", sp, b")/"]),
+            OPEN_Q.to_vec(),
+        ),
+    ];
+    let dash = [
+        (b"/---/".to_vec(), EM_DASH.to_vec()),
+        (
+            cat(&[b"/(?<=^|", sp, b")--(?=$|", sp, b")/"]),
+            EM_DASH.to_vec(),
+        ),
+        (b"/(?<!xn)--/".to_vec(), EN_DASH.to_vec()),
+        (
+            cat(&[b"/(?<=^|", sp, b")-(?=$|", sp, b")/"]),
+            EN_DASH.to_vec(),
+        ),
+    ];
+    Patterns { apos, quote, dash }
+}
+
 /// formatting.php::wptexturize (no `$reset`).
 pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, PcreError> {
     if text.is_empty() || text == b"0" || ctx.texturize_state().run == Some(false) {
@@ -142,60 +231,13 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
         }
     }
     let sp = spaces_regexp(ctx);
-    let apos_patterns: Vec<(Vec<u8>, Vec<u8>)> = vec![
-        (
-            cat(&[b"/'(\\d\\d)'(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", &sp, b")/"]),
-            cat(&[APOS_FLAG, b"$1", CLOSING_SINGLE]),
-        ),
-        (
-            cat(&[b"/'(\\d\\d)\"(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", &sp, b")/"]),
-            cat(&[APOS_FLAG, b"$1", CLOSING_QUOTE]),
-        ),
-        (
-            b"/'(?=\\d\\d(?:\\Z|(?![%\\d]|[.,]\\d)))/".to_vec(),
-            APOS_FLAG.to_vec(),
-        ),
-        (
-            cat(&[b"/(?<=\\A|", &sp, b")'(\\d[.,\\d]*)'/"]),
-            cat(&[OPEN_SQ, b"$1", CLOSING_SINGLE]),
-        ),
-        (
-            cat(&[b"/(?<=\\A|[([{\"\\-]|&lt;|", &sp, b")'/"]),
-            OPEN_SQ.to_vec(),
-        ),
-        (
-            cat(&[
-                b"/(?<!",
-                &sp,
-                b")'(?!\\Z|[.,:;!?\"'(){}[\\]\\-]|&[lg]t;|",
-                &sp,
-                b")/",
-            ]),
-            APOS_FLAG.to_vec(),
-        ),
-    ];
-    let quote_patterns: Vec<(Vec<u8>, Vec<u8>)> = vec![
-        (
-            cat(&[b"/(?<=\\A|", &sp, b")\"(\\d[.,\\d]*)\"/"]),
-            cat(&[OPEN_Q, b"$1", CLOSING_QUOTE]),
-        ),
-        (
-            cat(&[b"/(?<=\\A|[([{\\-]|&lt;|", &sp, b")\"(?!", &sp, b")/"]),
-            OPEN_Q.to_vec(),
-        ),
-    ];
-    let dash_patterns: Vec<(Vec<u8>, Vec<u8>)> = vec![
-        (b"/---/".to_vec(), EM_DASH.to_vec()),
-        (
-            cat(&[b"/(?<=^|", &sp, b")--(?=$|", &sp, b")/"]),
-            EM_DASH.to_vec(),
-        ),
-        (b"/(?<!xn)--/".to_vec(), EN_DASH.to_vec()),
-        (
-            cat(&[b"/(?<=^|", &sp, b")-(?=$|", &sp, b")/"]),
-            EN_DASH.to_vec(),
-        ),
-    ];
+    let custom;
+    let patterns = if sp == DEFAULT_SPACES {
+        &*DEFAULT_PATTERNS
+    } else {
+        custom = patterns(&sp);
+        &custom
+    };
     let no_tags = str_list(ctx, "no_texturize_tags", NO_TEXTURIZE_TAGS);
     let no_shortcodes = str_list(ctx, "no_texturize_shortcodes", NO_TEXTURIZE_SHORTCODES);
     let mut tags_stack: Vec<Vec<u8>> = Vec::new();
@@ -221,9 +263,15 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
     } else {
         Vec::new()
     };
-    let regex = split_regex(&shortcode_regex);
+    let custom_split;
+    let regex = if found_shortcodes {
+        custom_split = split_regex(&shortcode_regex);
+        &custom_split
+    } else {
+        &*HTML_SPLIT
+    };
     let mut parts = pcre::preg_split(
-        &regex,
+        regex,
         text,
         SplitFlags {
             no_empty: true,
@@ -231,19 +279,18 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
             limit: None,
         },
     )?;
-    let static_from: Vec<&[u8]> = [b"...".as_slice(), b"``", b"''", b" (tm)"]
+    let static_from = [b"...".as_slice(), b"``", b"''", b" (tm)"]
         .into_iter()
-        .chain(COCKNEY.iter().map(|s| s.as_bytes()))
-        .collect();
-    let static_to: Vec<&[u8]> = [
+        .chain(COCKNEY.iter().map(|s| s.as_bytes()));
+    let static_to = [
         b"&#8230;".as_slice(),
         OPENING_QUOTE,
         CLOSING_QUOTE,
         b" &#8482;",
     ]
     .into_iter()
-    .chain(COCKNEY_REPLACE.iter().map(|s| s.as_bytes()))
-    .collect();
+    .chain(COCKNEY_REPLACE.iter().map(|s| s.as_bytes()));
+    let static_replacements = static_from.zip(static_to);
     for curl in parts.iter_mut() {
         let first = curl[0];
         if first == b'<' {
@@ -268,11 +315,11 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
             }
         } else if shortcodes_stack.is_empty() && tags_stack.is_empty() {
             let mut text = std::mem::take(curl);
-            for (from, to) in static_from.iter().zip(&static_to) {
+            for (from, to) in static_replacements.clone() {
                 text = replace_str(text, from, to);
             }
             if text.contains(&b'\'') {
-                for (pattern, replacement) in &apos_patterns {
+                for (pattern, replacement) in &patterns.apos {
                     text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
                 }
                 text = primes(ctx, &text, b"'", PRIME, OPEN_SQ, CLOSING_SINGLE)?;
@@ -280,14 +327,14 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
                 text = replace_str(text, OPEN_SQ, OPENING_SINGLE);
             }
             if text.contains(&b'"') {
-                for (pattern, replacement) in &quote_patterns {
+                for (pattern, replacement) in &patterns.quote {
                     text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
                 }
                 text = primes(ctx, &text, b"\"", DOUBLE_PRIME, OPEN_Q, CLOSING_QUOTE)?;
                 text = replace_str(text, OPEN_Q, OPENING_QUOTE);
             }
             if text.contains(&b'-') {
-                for (pattern, replacement) in &dash_patterns {
+                for (pattern, replacement) in &patterns.dash {
                     text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
                 }
             }
@@ -386,7 +433,7 @@ fn rfind(text: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// formatting.php::_wptexturize_pushpop_element.
-fn pushpop(text: &[u8], stack: &mut Vec<Vec<u8>>, disabled: &[Vec<u8>]) {
+fn pushpop(text: &[u8], stack: &mut Vec<Vec<u8>>, disabled: &Exclusions) {
     let (opening, offset) = if text.len() > 1 && text[1] != b'/' {
         (true, 1usize)
     } else if stack.is_empty() {
@@ -406,14 +453,11 @@ fn pushpop(text: &[u8], stack: &mut Vec<Vec<u8>>, disabled: &[Vec<u8>]) {
         }
         None => text.len().saturating_sub(1).max(offset),
     };
-    let tag = text
-        .get(offset..end.min(text.len()))
-        .unwrap_or_default()
-        .to_vec();
-    if disabled.contains(&tag) {
+    let tag = text.get(offset..end.min(text.len())).unwrap_or_default();
+    if disabled.contains(tag) {
         if opening {
-            stack.push(tag);
-        } else if stack.last() == Some(&tag) {
+            stack.push(tag.to_vec());
+        } else if stack.last().is_some_and(|open| open == tag) {
             stack.pop();
         }
     }

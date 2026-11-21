@@ -486,25 +486,7 @@ fn declarations(
             continue;
         }
         if property == "background-image" {
-            let gradient = node["background"]["gradient"]
-                .as_str()
-                .filter(|v| !v.is_empty());
-            let image = if let Some(url) = value["url"].as_str().filter(|v| !v.is_empty()) {
-                if url.contains(['\'', '\\', '\n', '\r']) {
-                    return Err(ThemeError::Unsupported(
-                        "background image CSS URL escaping".into(),
-                    ));
-                }
-                Some(format!("url('{url}')"))
-            } else {
-                scalar(&value).filter(|v| !v.is_empty())
-            };
-            value = match (image, gradient) {
-                (Some(image), Some(gradient)) => Value::String(format!("{image}, {gradient}")),
-                (Some(image), None) => Value::String(image),
-                (None, Some(gradient)) => Value::String(gradient.to_owned()),
-                _ => Value::Null,
-            };
+            value = background_image(value, &node["background"]["gradient"])?;
         }
         let Some(mut value) = scalar(&value).filter(|v| !v.is_empty()) else {
             continue;
@@ -787,6 +769,35 @@ fn php_empty(value: &Value) -> bool {
     }
 }
 
+/// The background-image branch of WP_Theme_JSON::compute_style_properties:
+/// wp_style_engine_get_styles over the image and `background.gradient`,
+/// which joins them as `gradient, url('...')`.
+fn background_image(value: Value, gradient: &Value) -> Result<Value, ThemeError> {
+    let mut input = serde_json::Map::new();
+    if !php_empty(&value) {
+        input.insert("backgroundImage".into(), value.clone());
+    }
+    if !php_empty(gradient) {
+        input.insert("gradient".into(), gradient.clone());
+    }
+    if input.is_empty() {
+        return Ok(value);
+    }
+    let styles = wprs_php::Value::from_json(serde_json::json!({ "background": input }));
+    let parsed = crate::style_engine::parse_block_styles(&styles, false)?;
+    let declaration = parsed
+        .declarations
+        .0
+        .iter()
+        .find(|(property, _)| property == b"background-image");
+    Ok(match declaration {
+        Some((_, value)) => Value::String(
+            String::from_utf8_lossy(&crate::style_engine::php_string(value)?).into_owned(),
+        ),
+        None => Value::Null,
+    })
+}
+
 /// WP_Theme_JSON::compute_style_properties for a non-root node.
 fn compute_style_properties(
     styles: &Value,
@@ -818,17 +829,22 @@ fn compute_style_properties(
                 value = referenced.clone();
             }
         }
-        if property == "background-image"
-            && (!php_empty(&value) || !php_empty(&styles["background"]["gradient"]))
-        {
-            return Err(ThemeError::Unsupported(
-                "background-image style engine declarations".into(),
-            ));
+        if property == "background-image" {
+            value = background_image(value, &styles["background"]["gradient"])?;
         }
+        // Uploaded images (with a database ID) get the block-supports size and
+        // position defaults.
         if php_empty(&value) && !php_empty(&styles["background"]["backgroundImage"]["id"]) {
-            return Err(ThemeError::Unsupported(
-                "attachment background image defaults".into(),
-            ));
+            if property == "background-size" {
+                value = Value::String("cover".into());
+            }
+            if property == "background-position" {
+                value = if styles["background"]["backgroundSize"] == "contain" {
+                    Value::String("50% 50%".into())
+                } else {
+                    Value::Null
+                };
+            }
         }
         if value.is_array() || value.is_object() {
             continue;
@@ -949,18 +965,27 @@ fn blocks_custom_css(css: &str, selector: &str) -> Result<String, ThemeError> {
         if pieces.len() != 2 {
             continue;
         }
-        if pieces[0].contains("::") {
-            return Err(ThemeError::Unsupported(
-                "pseudo-element nested custom CSS".into(),
-            ));
-        }
-        let part_selector = if pieces[0].starts_with(' ') {
-            scope_selector(selector, pieces[0])
+        // Pseudo elements (`::before`), with any leading combinator or
+        // spaces, are lifted out of the :where() and re-appended after it.
+        // PCRE `\s` without /u is ASCII space, \t, \n, \v, \f and \r.
+        static PSEUDO: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"([>+~ \t\n\x0B\x0C\r]*::[a-zA-Z-]+)").unwrap()
+        });
+        let pseudo_part = PSEUDO
+            .captures(pieces[0])
+            .map_or("", |m| m.get(1).map_or("", |g| g.as_str()));
+        let nested_selector = if pseudo_part.is_empty() {
+            pieces[0].to_owned()
         } else {
-            append_to_selector(selector, pieces[0])
+            pieces[0].replace(pseudo_part, "")
+        };
+        let part_selector = if nested_selector.starts_with(' ') {
+            scope_selector(selector, &nested_selector)
+        } else {
+            append_to_selector(selector, &nested_selector)
         };
         out.push_str(&format!(
-            ":root :where({part_selector}){{{}}}",
+            ":root :where({part_selector}){pseudo_part}{{{}}}",
             pieces[1].trim()
         ));
     }

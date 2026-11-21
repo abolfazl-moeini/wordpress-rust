@@ -119,10 +119,11 @@ capabilities) and M5 (REST reads).
   (`admin:users` 54 screens, `admin:user-writes` 43 programs). Deletion covers
   draft, pending, auto-draft and trashed posts and pages. Other owned
   content, mail and user-new.php/user-edit.php forms refuse.
-- Settings covers Discussion and Media screens, privacy page selection and
-  creation, the privacy policy guide, and Discussion, Media and Writing saves
-  (`admin:settings` 15 screens, `admin:settings-writes` 14 programs).
-  The Writing form, Permalinks screen and plugin policy texts refuse.
+- Settings covers General (form and named-timezone saves), Discussion and
+  Media screens, privacy page selection and creation, the privacy policy
+  guide, and General, Discussion, Media and Writing saves (`admin:settings`
+  18 screens, `admin:settings-writes` 18 programs). The Writing form,
+  Permalinks screen, All Settings and plugin policy texts refuse.
 - Site editor font library covers family and face writes, font uploads and
   empty font collections. Menu conversion waits on classic nav menu items.
 - Core admin covers Dashboard, theme activation, plugins, WXR export,
@@ -148,8 +149,8 @@ capabilities) and M5 (REST reads).
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
   page errors, create-privacy-page, the policy guide with its suggested
   text cache and text_change_check) and the discussion/media/writing
-  options.php saves (`admin:settings` 15 screens, `admin:settings-writes`
-  14 programs). The writing form (random strings), permalinks
+  options.php saves (`admin:settings` 18 screens, `admin:settings-writes`
+  18 programs). The writing form (random strings), permalinks
   (got_url_rewrite, owner decision pending) and plugin policy texts refuse.
 - Site editor font library: font family create/update/force-delete (with
   child faces and files), font face uploads (woff/woff2/ttf/otf into
@@ -233,9 +234,11 @@ fallthrough is deferred because asset checks require 404.
 Site Editor (2026-11-21, final): global-styles block CSS covers pseudo,
 custom-state and responsive nodes, button width calc(), paragraph
 textIndent and duotone filter rules (`site_editor_check` 0 failing).
-Still refused: global-styles duotone presets on the front end,
-background-image style engine declarations, nested variations, root styles
-in variation stylesheets, pseudo-element nested custom CSS.
+Background images and gradients (block, element and root nodes, uploaded
+image size/position defaults) go through the style engine, and nested
+custom CSS keeps pseudo elements outside `:where()`.
+Still refused: global-styles duotone presets on the front end, nested
+variations, root styles in variation stylesheets.
 
 ## Next tasks
 
