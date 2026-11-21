@@ -1,7 +1,7 @@
 //! wp-includes/class-wp.php::parse_request, query_posts and handle_404 for a
 //! plain-permalink site. Rewrite-rule matching is not ported: a configured
 //! permalink structure is an explicit error.
-use crate::rewrite::{Matcher, Rewrite, wp_rewrite_rules};
+use crate::rewrite::{Rewrite, match_rule, wp_rewrite_rules};
 use crate::wp_query::{WpQuery, post_field, queried_term_exists};
 use crate::{QueryContext, QueryError, empty, get, int, key, php_string, text};
 use wprs_hooks::{apply_filters, do_action};
@@ -366,7 +366,6 @@ impl Wp {
         let mut request_match = requested_path.clone();
         let mut matched: Option<(String, Vec<Vec<u8>>, String)> = None;
         if !request_match.is_empty() {
-            let mut matcher = Matcher::new();
             for (rule, query) in &rewrite.0 {
                 if !requested_file.is_empty()
                     && rule.as_bytes().starts_with(&requested_file)
@@ -375,9 +374,8 @@ impl Wp {
                     request_match =
                         [requested_file.as_slice(), b"/", requested_path.as_slice()].concat();
                 }
-                let caps = matcher.matches(rule, &request_match).or_else(|| {
-                    matcher.matches(rule, &wprs_php::functions::urldecode(&request_match))
-                });
+                let caps = match_rule(rule, &request_match)
+                    .or_else(|| match_rule(rule, &wprs_php::functions::urldecode(&request_match)));
                 let Some(caps) = caps else { continue };
                 if rw.use_verbose_page_rules
                     && let Some(n) = pagename_index(query)
