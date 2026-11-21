@@ -15,7 +15,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
 | method | 7528 | 260 |
-| rest-route | 257 | 33 |
+| rest-route | 257 | 37 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -16945,11 +16945,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | POST /wp/v2/templates | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/users | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/users | wp-includes/rest-api/ | verified | wprs-rest::users_create::create (profiles, roles and preferences); rest:user-create:preferences, rest:user-create:preferences-ignore-unregistered, http:rest-user-create |
 | rest-route | POST /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/users/me | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::update_current_item (preference save); site-editor:administrator:preferences |
 | rest-route | POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/widgets | wp-includes/rest-api/ | not started |  |
@@ -16974,9 +16974,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | PUT /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_update::update (profiles, roles and preferences); rest:user-create:update-preferences, rest:user-create:update-preferences-invalid-date-profile, http:rest-user-update |
 | rest-route | PUT /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/users/me | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::update_current_item (preference saves and resets); rest:user-create:update-me-preferences-sanitize-date, rest:user-create:update-me-preferences-delete, site-editor:editor:preferences |
 | rest-route | PUT /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | xmlrpc-method | blogger.deletePost | wp-includes/class-wp-xmlrpc-server.php | not started |  |

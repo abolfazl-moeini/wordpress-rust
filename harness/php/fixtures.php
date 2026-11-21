@@ -1407,6 +1407,11 @@ foreach ([
     'rest-user-update-username' => [$editor_id, $logged_in_cookie, 1, ['username' => 'renamed_editor']],
     'rest-user-update-slug-taken' => [$editor_id, $logged_in_cookie, 1, ['slug' => get_userdata(1)->user_nicename]],
     'rest-user-update-unknown-role' => [$editor_id, $logged_in_cookie, 1, ['roles' => ['author', 'nonexisting']]],
+    'rest-user-update-preferences-object-type' => [$editor_id, $logged_in_cookie, 1, ['meta' => ['persisted_preferences' => false]]],
+    'rest-user-update-preferences-modified-type' => [$editor_id, $logged_in_cookie, 1, ['meta' => ['persisted_preferences' => ['_modified' => null]]]],
+    'rest-user-update-preferences-editor-other' => [1, $editor_cookie, $editor_id, ['meta' => ['persisted_preferences' => ['_modified' => false]]]],
+    'rest-user-update-preferences-anonymous' => [$editor_id, null, 0, ['meta' => ['persisted_preferences' => false]]],
+    'rest-user-update-preferences-and-profile-schema' => [$editor_id, $logged_in_cookie, 1, ['name' => ['x'], 'meta' => false]],
     'rest-user-update-own-role' => [1, $logged_in_cookie, 1, ['roles' => ['subscriber']]],
 ] as $case => [$target, $cookie, $user, $body]) {
     $add($case, $base . '/?rest_route=/wp/v2/users/' . $target);

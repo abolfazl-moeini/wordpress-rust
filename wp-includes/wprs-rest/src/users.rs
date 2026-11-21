@@ -646,10 +646,14 @@ pub(crate) fn prepare_item_edit<C: RestContext>(
     let prefix = ctx.table_prefix();
     let preferences = match user_meta(ctx, id, &format!("{prefix}persisted_preferences"))? {
         None => list(Vec::new()),
-        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
-            value @ Value::Array(_) => value,
-            _ => return crate::unsupported("non-array persisted preferences"),
-        },
+        Some(stored) => {
+            let value = wprs_php::storage::decode_stored(&stored);
+            if validate_preferences(&value).is_ok() {
+                sanitize_preferences(ctx, value)?
+            } else {
+                Value::Null
+            }
+        }
     };
     let data = assoc(vec![
         ("id", Value::Int(id)),
@@ -679,56 +683,6 @@ pub(crate) fn prepare_item_edit<C: RestContext>(
     add_link(&mut links, "collection", collection, Vec::new());
     response.links = links;
     Ok(response)
-}
-
-/// rest_parse_date's pattern, for strings strtotime() also accepts.
-fn is_rest_date(value: &[u8]) -> bool {
-    let Ok(s) = std::str::from_utf8(value) else {
-        return false;
-    };
-    let b = s.as_bytes();
-    let digits = |r: std::ops::Range<usize>| {
-        b.get(r.clone())
-            .is_some_and(|d| d.iter().all(u8::is_ascii_digit))
-    };
-    if b.len() < 19
-        || !digits(0..4)
-        || b[4] != b'-'
-        || !digits(5..7)
-        || b[7] != b'-'
-        || !digits(8..10)
-        || !matches!(b[10], b'T' | b't' | b' ')
-        || !digits(11..13)
-        || b[13] != b':'
-        || !digits(14..16)
-        || b[16] != b':'
-        || !digits(17..19)
-    {
-        return false;
-    }
-    let num = |r: std::ops::Range<usize>| s[r].parse::<u32>().unwrap_or(99);
-    if !(1..=12).contains(&num(5..7))
-        || !(1..=31).contains(&num(8..10))
-        || num(11..13) > 23
-        || num(14..16) > 59
-        || num(17..19) > 59
-    {
-        return false;
-    }
-    let mut rest = &b[19..];
-    if let Some(frac) = rest.strip_prefix(b".") {
-        let n = frac.iter().take_while(|c| c.is_ascii_digit()).count();
-        if n == 0 {
-            return false;
-        }
-        rest = &frac[n..];
-    }
-    match rest {
-        b"" | b"Z" => true,
-        [b'+' | b'-', h1, h2] => h1.is_ascii_digit() && h2.is_ascii_digit(),
-        [b'+' | b'-', h1, h2, b':', m1, m2] => [h1, h2, m1, m2].iter().all(|c| c.is_ascii_digit()),
-        _ => false,
-    }
 }
 
 /// Text that the pre_user_* name filters (sanitize_text_field,
@@ -905,10 +859,6 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
             ));
         }
     }
-    let Some(Value::Array(meta)) = args.get(&Key::from_bytes(b"meta".to_vec())) else {
-        return unsupported("REST user updates without a meta object");
-    };
-    let preferences = persisted_preferences(meta)?;
     for hook in [
         "rest_insert_user",
         "rest_after_insert_user",
@@ -928,80 +878,104 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
         return unsupported("a current user without a users row");
     };
     update_user_noop(ctx, &user)?;
-    if let Some(preferences) = preferences
-        && let Some(error) = write_persisted_preferences(ctx, id, preferences)?
-    {
-        return Ok(Err(error));
+    if let Some(error) = write_persisted_preferences(ctx, id, args)? {
+        return Ok(Ok(error));
     }
     Ok(Ok(prepare_item_edit(ctx, &user)?))
 }
 
-/// What a user write does to the `persisted_preferences` meta.
-pub(crate) enum PreferencesWrite {
-    Set(PhpArray),
-    /// A null value: WP_Rest_Meta_Fields::update_value() resets the field.
-    Delete,
+enum PreferencesSchemaError {
+    Object,
+    ModifiedType,
+    ModifiedDate,
 }
 
-/// Checks the `meta` object of a user write: only `persisted_preferences` (the
-/// one registered user meta) is ported, as an object with an optional
-/// `_modified` date, or null to delete it. `Ok(None)` is a `meta` object
-/// without it.
-pub(crate) fn persisted_preferences(
-    meta: &PhpArray,
-) -> Result<Option<PreferencesWrite>, RestError> {
-    if meta
-        .iter()
-        .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
-    {
-        return Err(RestError::Unsupported(
-            "REST user meta updates other than persisted preferences".into(),
-        ));
-    }
-    let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
-        None => None,
-        Some(Value::Null) => return Ok(Some(PreferencesWrite::Delete)),
-        Some(Value::Array(p)) => Some(p.clone()),
-        Some(_) => {
-            return Err(RestError::Unsupported(
-                "persisted preferences outside objects".into(),
-            ));
-        }
-    };
-    if let Some(preferences) = &preferences {
-        match preferences.get(&Key::from_bytes(b"_modified".to_vec())) {
-            None => {}
-            Some(Value::String(date)) if is_rest_date(date) => {
-                // rest_sanitize_value_from_schema: date-time is sanitize_text_field.
-                if !date.iter().all(|c| c.is_ascii_graphic()) {
-                    return Err(RestError::Unsupported(
-                        "persisted preference dates sanitize_text_field changes".into(),
-                    ));
+impl PreferencesSchemaError {
+    fn response(self) -> RestResponse {
+        let (param, expected) = match self {
+            Self::Object => ("meta.persisted_preferences", "object"),
+            Self::ModifiedType => ("meta.persisted_preferences[_modified]", "string"),
+            Self::ModifiedDate => {
+                return RestErrorResponse {
+                    code: "rest_invalid_date",
+                    message: "Invalid date.",
+                    status: 400,
                 }
+                .into_response();
             }
-            Some(_) => {
-                return Err(RestError::Unsupported(
-                    "persisted preference dates the schema rejects".into(),
-                ));
-            }
+        };
+        let mut response = crate::users_create::error_response(
+            400,
+            "rest_invalid_type",
+            &format!("{param} is not of type {expected}."),
+            vec![("status", Value::Int(400))],
+        );
+        if let Value::Array(body) = &mut response.data {
+            body.insert(
+                Key::from_bytes(b"additional_data".to_vec()),
+                list(vec![assoc(vec![("param", text(param.as_bytes()))])]),
+            );
         }
+        response
     }
-    Ok(preferences.map(PreferencesWrite::Set))
 }
 
-/// WP_REST_Meta_Fields::update_value() for `persisted_preferences`.
+/// The object schema registered by wp_register_persisted_preferences_meta().
+fn validate_preferences(value: &Value) -> Result<(), PreferencesSchemaError> {
+    let properties = match value {
+        Value::Array(properties) => properties,
+        Value::String(s) if s.is_empty() => return Ok(()),
+        _ => return Err(PreferencesSchemaError::Object),
+    };
+    match properties.get(&Key::from_bytes(b"_modified".to_vec())) {
+        None => Ok(()),
+        Some(Value::String(date)) => {
+            // PCRE's end anchor accepts a final newline and strtotime ignores it.
+            let date = date.strip_suffix(b"\n").unwrap_or(date);
+            if wprs_query::date_query::rest_date_valid(date) == Some(true) {
+                Ok(())
+            } else {
+                Err(PreferencesSchemaError::ModifiedDate)
+            }
+        }
+        Some(_) => Err(PreferencesSchemaError::ModifiedType),
+    }
+}
+
+fn sanitize_preferences<C: RestContext>(ctx: &mut C, value: Value) -> Result<Value, RestError> {
+    let Value::Array(mut preferences) = value else {
+        // An empty string is the other object-like value accepted by the schema.
+        return Ok(list(Vec::new()));
+    };
+    if let Some(modified) = preferences.get_mut(&Key::from_bytes(b"_modified".to_vec())) {
+        *modified = wprs_formatting::text::sanitize_text_field(ctx, modified.clone())
+            .map_err(crate::users_create::format_error)?;
+    }
+    Ok(Value::Array(preferences))
+}
+
+/// WP_REST_Meta_Fields::update_value() runs after the user and roles are saved
+/// and visits registered fields only.
 pub(crate) fn write_persisted_preferences<C: RestContext>(
     ctx: &mut C,
     id: i64,
-    write: PreferencesWrite,
-) -> Result<Option<RestErrorResponse>, RestError> {
-    let preferences = match write {
-        PreferencesWrite::Set(preferences) => preferences,
-        PreferencesWrite::Delete => return delete_persisted_preferences(ctx, id),
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    let Some(Value::Array(meta)) = args.get(&Key::from_bytes(b"meta".to_vec())) else {
+        return Ok(None);
     };
+    let Some(value) = meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) else {
+        return Ok(None);
+    };
+    if matches!(value, Value::Null) {
+        return Ok(delete_persisted_preferences(ctx, id)?.map(RestErrorResponse::into_response));
+    }
+    if let Err(error) = validate_preferences(value) {
+        return Ok(Some(error.response()));
+    }
+    let value = sanitize_preferences(ctx, value.clone())?;
     let prefix = ctx.table_prefix();
     let key = format!("{prefix}persisted_preferences");
-    let value = Value::Array(preferences);
     let stored = ctx.query_column(&format!(
         "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
     ))?;
@@ -1020,7 +994,7 @@ pub(crate) fn write_persisted_preferences<C: RestContext>(
             code: "rest_cannot_update",
             message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
             status: crate::auth_required_code(ctx),
-        }));
+        }.into_response()));
     }
     wprs_model::meta::update(
         ctx,
@@ -1044,20 +1018,14 @@ fn delete_persisted_preferences<C: RestContext>(
     let stored = ctx.query_column(&format!(
         "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
     ))?;
-    // get_metadata( ..., true ) is validated against the object schema: an
-    // empty string (no row) and objects pass.
-    if let Some(first) = stored.first() {
-        match wprs_php::storage::decode_stored(first) {
-            Value::Array(_) => {}
-            Value::String(s) if s.is_empty() => {}
-            _ => {
-                return Ok(Some(RestErrorResponse {
-                    code: "rest_invalid_stored_value",
-                    message: "The persisted_preferences property has an invalid stored value, and cannot be updated to null.",
-                    status: 500,
-                }));
-            }
-        }
+    if stored.first().is_some_and(|first| {
+        validate_preferences(&wprs_php::storage::decode_stored(first)).is_err()
+    }) {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_invalid_stored_value",
+            message: "The persisted_preferences property has an invalid stored value, and cannot be updated to null.",
+            status: 500,
+        }));
     }
     if !crate::can(
         ctx,

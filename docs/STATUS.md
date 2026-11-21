@@ -6,7 +6,7 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
-Updated: 2026-11-22 (query/REST: plugin reads, missing-plugin writes and offline install errors match the pinned reference for the empty catalog. Next in REST content: user preferences and batch validation).
+Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 
 ## Scope and priority
 
@@ -49,11 +49,10 @@ capabilities) and M5 (REST reads).
   cover create, update, trash and force-delete. When no mail is due, notes
   can be created too, including empty resolution and reopen replies with
   `_wp_note_status` metadata. REST user creation covers profiles, default and
-  explicit roles, validation and edit-context responses. Preference writes on
-  create are not ported. REST user updates (PUT/PATCH users/<id>) cover profile
-  fields, roles, slug, email and password (with the change notices to the old
-  address) and the error paths; meta changes and a signed-in user's own
-  password change stay unsupported. wp-links-opml.php supports sites without links.
+  explicit roles, validation and edit-context responses. REST user updates
+  cover profile fields, roles, slug, email and password, with change notices
+  to the old address. Creates and updates set or reset the registered
+  `persisted_preferences` user meta. wp-links-opml.php supports sites without links.
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.

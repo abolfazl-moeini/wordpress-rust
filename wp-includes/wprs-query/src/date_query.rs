@@ -1215,7 +1215,11 @@ fn iso_datetime(s: &[u8]) -> Option<Option<(i64, Option<i64>)>> {
             second = digits(&mut i, 2, 2)?;
             if s.get(i) == Some(&b'.') {
                 i += 1;
-                digits(&mut i, 1, usize::MAX)?;
+                let fraction = s[i..].iter().take_while(|b| b.is_ascii_digit()).count();
+                if fraction == 0 {
+                    return None;
+                }
+                i += fraction;
             }
         }
         let rest = &s[i..];
