@@ -45,18 +45,17 @@ pub fn template_directory_uri<C: ThemeContext>(ctx: &mut C) -> Result<String, Th
 
 /// A bundled theme pattern by slug, whichever bundled theme registers it.
 pub fn get(slug: &str) -> Result<&'static str, ThemeError> {
-    [
-        &crate::bundled::TWENTY_TWENTY_FIVE,
-        &crate::bundled::TWENTY_TWENTY_THREE,
-    ]
-    .into_iter()
-    .find_map(|theme| (theme.pattern)(slug))
-    .ok_or_else(|| ThemeError::Unsupported(format!("theme pattern {slug}")))
+    crate::bundled::ALL
+        .into_iter()
+        .find_map(|theme| (theme.pattern)(slug))
+        .ok_or_else(|| ThemeError::Unsupported(format!("theme pattern {slug}")))
 }
 
 /// WP_Block_Patterns_Registry::get_registered for the active theme's
-/// patterns: `None` for another bundled theme's pattern, which is not
-/// registered; other unknown slugs refuse.
+/// patterns: `Some(content)` for a pattern of `theme`, `Err(Unsupported)` for
+/// core patterns (not looked up here), and `Ok(None)` for unregistered slugs
+/// (such as another theme's pattern or offline Pattern Directory slugs like
+/// TT4's `clients-section`).
 pub fn registered(
     theme: &crate::bundled::Bundled,
     slug: &str,
@@ -64,10 +63,10 @@ pub fn registered(
     if let Some(content) = (theme.pattern)(slug) {
         return Ok(Some(content));
     }
-    if get(slug).is_ok() {
-        return Ok(None);
+    if slug.starts_with("core/") {
+        return Err(ThemeError::Unsupported(format!("core pattern {slug}")));
     }
-    Err(ThemeError::Unsupported(format!("theme pattern {slug}")))
+    Ok(None)
 }
 
 pub(crate) fn twentytwentyfive(slug: &str) -> Option<&'static str> {
@@ -399,14 +398,62 @@ pub(crate) fn twentytwentythree(slug: &str) -> Option<&'static str> {
 
 pub(crate) fn twentytwentyfour(slug: &str) -> Option<&'static str> {
     match slug {
+        "twentytwentyfour/banner-hero" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/banner-hero.html"
+        )),
+        "twentytwentyfour/banner-project-description" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/banner-project-description.html"
+        )),
+        "twentytwentyfour/cta-content-image-on-right" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/cta-content-image-on-right.html"
+        )),
+        "twentytwentyfour/cta-pricing" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/cta-pricing.html"
+        )),
+        "twentytwentyfour/cta-rsvp" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/cta-rsvp.html"
+        )),
+        "twentytwentyfour/cta-services-image-left" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/cta-services-image-left.html"
+        )),
+        "twentytwentyfour/cta-subscribe-centered" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/cta-subscribe-centered.html"
+        )),
         "twentytwentyfour/footer" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/footer.html"
+        )),
+        "twentytwentyfour/footer-centered-logo-nav" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/footer-centered-logo-nav.html"
+        )),
+        "twentytwentyfour/footer-colophon-3-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/footer-colophon-3-col.html"
+        )),
+        "twentytwentyfour/gallery-full-screen-image" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/gallery-full-screen-image.html"
+        )),
+        "twentytwentyfour/gallery-offset-images-grid-2-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/gallery-offset-images-grid-2-col.html"
+        )),
+        "twentytwentyfour/gallery-offset-images-grid-3-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/gallery-offset-images-grid-3-col.html"
+        )),
+        "twentytwentyfour/gallery-offset-images-grid-4-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/gallery-offset-images-grid-4-col.html"
+        )),
+        "twentytwentyfour/gallery-project-layout" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/gallery-project-layout.html"
         )),
         "twentytwentyfour/hidden-404" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/hidden-404.html"
         )),
         "twentytwentyfour/hidden-comments" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/hidden-comments.html"
+        )),
+        "twentytwentyfour/hidden-no-results" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-no-results.html"
+        )),
+        "twentytwentyfour/hidden-portfolio-hero" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-portfolio-hero.html"
         )),
         "twentytwentyfour/hidden-post-meta" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/hidden-post-meta.html"
@@ -423,32 +470,104 @@ pub(crate) fn twentytwentyfour(slug: &str) -> Option<&'static str> {
         "twentytwentyfour/hidden-sidebar" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/hidden-sidebar.html"
         )),
+        "twentytwentyfour/page-about-business" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-about-business.html"
+        )),
+        "twentytwentyfour/page-home-blogging" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-home-blogging.html"
+        )),
         "twentytwentyfour/page-home-business" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/page-home-business.html"
+        )),
+        "twentytwentyfour/page-home-gallery" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-home-portfolio-gallery.html"
+        )),
+        "twentytwentyfour/page-home-portfolio" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-home-portfolio.html"
+        )),
+        "twentytwentyfour/page-newsletter-landing" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-newsletter-landing.html"
+        )),
+        "twentytwentyfour/page-portfolio-overview" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-portfolio-overview.html"
+        )),
+        "twentytwentyfour/page-rsvp-landing" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/page-rsvp-landing.html"
+        )),
+        "twentytwentyfour/posts-1-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/posts-1-col.html"
         )),
         "twentytwentyfour/posts-3-col" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/posts-3-col.html"
         )),
-        "twentytwentyfour/banner-hero" => Some(include_str!(
-            "../../../wp-content/themes/twentytwentyfour/patterns/banner-hero.html"
+        "twentytwentyfour/posts-grid-2-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/posts-grid-2-col.html"
         )),
-        "twentytwentyfour/text-feature-grid-3-col" => Some(include_str!(
-            "../../../wp-content/themes/twentytwentyfour/patterns/text-feature-grid-3-col.html"
+        "twentytwentyfour/posts-images-only-3-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/posts-images-only-3-col.html"
         )),
-        "twentytwentyfour/text-alternating-images" => Some(include_str!(
-            "../../../wp-content/themes/twentytwentyfour/patterns/text-alternating-images.html"
-        )),
-        "twentytwentyfour/testimonial-centered" => Some(include_str!(
-            "../../../wp-content/themes/twentytwentyfour/patterns/testimonial-centered.html"
+        "twentytwentyfour/posts-images-only-offset-4-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/posts-images-only-offset-4-col.html"
         )),
         "twentytwentyfour/posts-list" => Some(include_str!(
             "../../../wp-content/themes/twentytwentyfour/patterns/posts-list.html"
         )),
-        "twentytwentyfour/cta-subscribe-centered" => Some(include_str!(
-            "../../../wp-content/themes/twentytwentyfour/patterns/cta-subscribe-centered.html"
+        "twentytwentyfour/team-4-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/team-4-col.html"
         )),
-        "twentytwentyfour/hidden-no-results" => Some(include_str!(
-            "../../../wp-content/themes/twentytwentyfour/patterns/hidden-no-results.html"
+        "twentytwentyfour/template-archive-blogging" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-archive-blogging.html"
+        )),
+        "twentytwentyfour/template-archive-portfolio" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-archive-portfolio.html"
+        )),
+        "twentytwentyfour/template-home-blogging" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-home-blogging.html"
+        )),
+        "twentytwentyfour/template-home-business" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-home-business.html"
+        )),
+        "twentytwentyfour/template-home-portfolio" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-home-portfolio.html"
+        )),
+        "twentytwentyfour/template-index-blogging" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-index-blogging.html"
+        )),
+        "twentytwentyfour/template-index-portfolio" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-index-portfolio.html"
+        )),
+        "twentytwentyfour/template-search-blogging" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-search-blogging.html"
+        )),
+        "twentytwentyfour/template-search-portfolio" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-search-portfolio.html"
+        )),
+        "twentytwentyfour/template-single-portfolio" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/template-single-portfolio.html"
+        )),
+        "twentytwentyfour/testimonial-centered" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/testimonial-centered.html"
+        )),
+        "twentytwentyfour/text-alternating-images" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-alternating-images.html"
+        )),
+        "twentytwentyfour/text-centered-statement" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-centered-statement.html"
+        )),
+        "twentytwentyfour/text-centered-statement-small" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-centered-statement-small.html"
+        )),
+        "twentytwentyfour/text-faq" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-faq.html"
+        )),
+        "twentytwentyfour/text-feature-grid-3-col" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-feature-grid-3-col.html"
+        )),
+        "twentytwentyfour/text-project-details" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-project-details.html"
+        )),
+        "twentytwentyfour/text-title-left-image-right" => Some(include_str!(
+            "../../../wp-content/themes/twentytwentyfour/patterns/text-title-left-image-right.html"
         )),
         _ => None,
     }
@@ -509,4 +628,29 @@ pub fn registered_content<C: ThemeContext>(
     } else {
         content.to_string()
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_bundled_theme_pattern_has_markup() {
+        for theme in crate::bundled::ALL {
+            let patterns = theme_patterns(theme);
+            assert!(
+                !patterns.is_empty(),
+                "no pattern metadata for {}",
+                theme.stylesheet
+            );
+            for pattern in patterns {
+                let slug = pattern["name"].as_str().expect("pattern name");
+                assert!(
+                    (theme.pattern)(slug).is_some(),
+                    "missing bundled markup for {slug}"
+                );
+                assert!(get(slug).is_ok(), "patterns::get missing {slug}");
+            }
+        }
+    }
 }

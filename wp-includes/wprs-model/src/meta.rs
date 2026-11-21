@@ -1,5 +1,5 @@
-//! wp-includes/meta.php::add_metadata and update_metadata, for user and
-//! post meta.
+//! wp-includes/meta.php::add_metadata and update_metadata, for user, post,
+//! term and comment meta.
 //! The metadata object cache, `prev_value` matching and registered-meta
 //! defaults are not ported; reads go to the database on each call.
 use crate::{Field, ModelError, RowContext, take_deferred};
@@ -12,39 +12,67 @@ pub enum MetaType {
     /// Post meta. Its object subtype (the post type) is taken as 'post';
     /// callers on other post types check `sanitize_post_meta_{key}_for_{type}`.
     Post,
+    /// Term meta. Its object subtype is the term's taxonomy.
+    Term,
+    /// Comment meta. Its object subtype is 'comment'.
+    Comment,
 }
 impl MetaType {
     fn name(self) -> &'static str {
         match self {
             Self::User => "user",
             Self::Post => "post",
+            Self::Term => "term",
+            Self::Comment => "comment",
         }
     }
     fn table(self) -> &'static str {
         match self {
             Self::User => "usermeta",
             Self::Post => "postmeta",
+            Self::Term => "termmeta",
+            Self::Comment => "commentmeta",
         }
     }
     fn object_column(self) -> &'static str {
         match self {
             Self::User => "user_id",
             Self::Post => "post_id",
+            Self::Term => "term_id",
+            Self::Comment => "comment_id",
         }
     }
     fn id_column(self) -> &'static str {
         match self {
             Self::User => "umeta_id",
-            Self::Post => "meta_id",
+            Self::Post | Self::Term | Self::Comment => "meta_id",
         }
     }
-    /// meta.php::get_object_subtype: an existing user's subtype is 'user'.
-    fn subtype(self) -> &'static str {
-        match self {
-            Self::User => "user",
-            Self::Post => "post",
-        }
-    }
+}
+
+/// meta.php::get_object_subtype: an existing user's subtype is 'user', a
+/// post's is taken as 'post', and a term's is its taxonomy ('' when the term
+/// does not exist).
+fn subtype<C: RowContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+) -> Result<Vec<u8>, ModelError> {
+    Ok(match ty {
+        MetaType::User => b"user".to_vec(),
+        MetaType::Post => b"post".to_vec(),
+        MetaType::Comment => b"comment".to_vec(),
+        MetaType::Term => ctx
+            .select_column(
+                "term_taxonomy",
+                "taxonomy",
+                &[("term_id", Field::Int(object_id as i64))],
+                "term_taxonomy_id",
+            )?
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
+    })
 }
 
 pub trait MetaContext: HookContext + RowContext {}
@@ -58,12 +86,15 @@ fn key_name(key: &[u8]) -> Result<&str, ModelError> {
 fn sanitize<C: MetaContext>(
     ctx: &mut C,
     ty: MetaType,
+    object_id: u64,
     key: &[u8],
     value: Value,
 ) -> Result<Value, ModelError> {
     let name = key_name(key)?;
-    let specific = format!("sanitize_{}_meta_{name}_for_{}", ty.name(), ty.subtype());
-    let hook = if ctx.hooks().has(&specific, None, None).to_bool() {
+    let sub = subtype(ctx, ty, object_id)?;
+    let sub_name = String::from_utf8_lossy(&sub);
+    let specific = format!("sanitize_{}_meta_{name}_for_{sub_name}", ty.name());
+    let hook = if !sub.is_empty() && ctx.hooks().has(&specific, None, None).to_bool() {
         specific
     } else {
         format!("sanitize_{}_meta_{name}", ty.name())
@@ -71,7 +102,7 @@ fn sanitize<C: MetaContext>(
     let args = [
         Value::String(key.to_vec()),
         Value::String(ty.name().into()),
-        Value::String(ty.subtype().into()),
+        Value::String(sub),
     ];
     Ok(apply_filters(ctx, &hook, value, &args))
 }
@@ -93,7 +124,7 @@ pub fn add<C: MetaContext>(
     if key.is_empty() || object_id == 0 {
         return Ok(None);
     }
-    let value = sanitize(ctx, ty, key, value)?;
+    let value = sanitize(ctx, ty, object_id, key, value)?;
     let id = Value::Int(object_id as i64);
     let name = Value::String(key.to_vec());
     let check = apply_filters(
@@ -162,7 +193,7 @@ pub fn update<C: MetaContext>(
         return Ok(false);
     }
     let raw = value.clone();
-    let value = sanitize(ctx, ty, key, value)?;
+    let value = sanitize(ctx, ty, object_id, key, value)?;
     let id = Value::Int(object_id as i64);
     let name = Value::String(key.to_vec());
     let check = apply_filters(
@@ -253,12 +284,28 @@ pub fn delete<C: MetaContext>(
     object_id: u64,
     key: &[u8],
 ) -> Result<bool, ModelError> {
+    delete_matching(ctx, ty, object_id, key, None)
+}
+
+/// meta.php::delete_metadata without `delete_all`. `value` is the already
+/// unslashed `meta_value`; None (or '', null, false in the source) removes
+/// every row of the key. Rows match on the stored text, compared by MySQL.
+pub fn delete_matching<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+    value: Option<&Value>,
+) -> Result<bool, ModelError> {
     if key.is_empty() || object_id == 0 {
         return Ok(false);
     }
+    let value = value.filter(|v| {
+        !matches!(v, Value::Null | Value::Bool(false)) && **v != Value::String(Vec::new())
+    });
     let id = Value::Int(object_id as i64);
     let name = Value::String(key.to_vec());
-    let empty = Value::String(Vec::new());
+    let empty = value.cloned().unwrap_or(Value::String(Vec::new()));
     let check = apply_filters(
         ctx,
         &format!("delete_{}_metadata", ty.name()),
@@ -268,7 +315,14 @@ pub fn delete<C: MetaContext>(
     if !matches!(check, Value::Null) {
         return Ok(check.to_bool());
     }
-    let ids = existing(ctx, ty, object_id, key)?;
+    let mut filter = vec![
+        ("meta_key", Field::text(key)),
+        (ty.object_column(), Field::Int(object_id as i64)),
+    ];
+    if let Some(value) = value {
+        filter.push(("meta_value", Field::Text(stored(value)?)));
+    }
+    let ids = ctx.select_column(ty.table(), ty.id_column(), &filter, ty.id_column())?;
     if ids.is_empty() {
         return Ok(false);
     }
@@ -283,13 +337,7 @@ pub fn delete<C: MetaContext>(
         do_action(ctx, "delete_postmeta", std::slice::from_ref(&meta_ids));
     }
     take_deferred(ctx)?;
-    let count = ctx.delete_rows(
-        ty.table(),
-        &[
-            ("meta_key", Field::text(key)),
-            (ty.object_column(), Field::Int(object_id as i64)),
-        ],
-    )?;
+    let count = ctx.delete_rows(ty.table(), &filter)?;
     if count == 0 {
         return Ok(false);
     }
@@ -298,4 +346,67 @@ pub fn delete<C: MetaContext>(
         do_action(ctx, "deleted_postmeta", std::slice::from_ref(&meta_ids));
     }
     Ok(true)
+}
+
+/// meta.php::delete_metadata_by_mid. A `get_{type}_metadata_by_mid`
+/// short-circuit is not ported.
+pub fn delete_by_mid<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    meta_id: i64,
+) -> Result<bool, ModelError> {
+    if meta_id <= 0 {
+        return Ok(false);
+    }
+    let check = apply_filters(
+        ctx,
+        &format!("delete_{}_metadata_by_mid", ty.name()),
+        Value::Null,
+        &[Value::Int(meta_id)],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(check.to_bool());
+    }
+    if ctx
+        .hooks()
+        .has(&format!("get_{}_metadata_by_mid", ty.name()), None, None)
+        .to_bool()
+    {
+        return Err(ModelError::Unsupported("a get_metadata_by_mid filter"));
+    }
+    let condition = [(ty.id_column(), Field::Int(meta_id))];
+    let fetch = |ctx: &mut C, column: &str| -> Result<Option<Vec<u8>>, ModelError> {
+        Ok(ctx
+            .select_column(ty.table(), column, &condition, ty.id_column())?
+            .into_iter()
+            .next())
+    };
+    let Some(object_id) = fetch(ctx, ty.object_column())? else {
+        return Ok(false);
+    };
+    let key = fetch(ctx, "meta_key")?.unwrap_or_default();
+    let value = decode_stored(&fetch(ctx, "meta_value")?.unwrap_or_default());
+    let object_id = std::str::from_utf8(&object_id)
+        .ok()
+        .and_then(|id| id.parse::<i64>().ok())
+        .ok_or(ModelError::Database)?;
+    let mut ids = PhpArray::new();
+    ids.insert(Key::Int(0), Value::Int(meta_id));
+    let args = [
+        Value::Array(ids),
+        Value::Int(object_id),
+        Value::String(key),
+        value,
+    ];
+    do_action(ctx, &format!("delete_{}_meta", ty.name()), &args);
+    if ty == MetaType::Post {
+        do_action(ctx, "delete_postmeta", &[Value::Int(meta_id)]);
+    }
+    take_deferred(ctx)?;
+    let deleted = ctx.delete_rows(ty.table(), &condition)? > 0;
+    do_action(ctx, &format!("deleted_{}_meta", ty.name()), &args);
+    if ty == MetaType::Post {
+        do_action(ctx, "deleted_postmeta", &[Value::Int(meta_id)]);
+    }
+    Ok(deleted)
 }

@@ -6,9 +6,20 @@
 //! TTY, so no colours). Each command module lists its commands in a
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
+mod comment;
+mod comment_list;
+mod comment_meta;
+mod comment_write;
 mod format;
+mod meta;
 mod option;
 mod post;
+mod post_meta;
+mod term;
+mod term_meta;
+mod user;
+mod user_caps;
+mod user_meta;
 
 use crate::Ctx;
 use std::io::{Read, Write};
@@ -16,7 +27,17 @@ use std::path::{Path, PathBuf};
 use wprs_php::{Key, Value};
 
 /// The command modules' tables.
-static TABLES: &[&[Command]] = &[option::COMMANDS, post::COMMANDS];
+static TABLES: &[&[Command]] = &[
+    comment::COMMANDS,
+    comment_meta::COMMANDS,
+    option::COMMANDS,
+    post::COMMANDS,
+    post_meta::COMMANDS,
+    term::COMMANDS,
+    term_meta::COMMANDS,
+    user::COMMANDS,
+    user_meta::COMMANDS,
+];
 
 /// WP-CLI's global parameters, in its config-spec order (used for
 /// "Did you mean" suggestions of unknown parameters).
@@ -103,6 +124,8 @@ impl Assoc {
 pub(crate) struct Cli {
     pub ctx: Ctx,
     quiet: bool,
+    /// `$_SERVER['SERVER_NAME']`, empty until a command defaults it.
+    pub server_name_set: bool,
 }
 
 impl Cli {
@@ -182,6 +205,8 @@ struct Globals {
     config: Option<PathBuf>,
     path: Option<PathBuf>,
     quiet: bool,
+    /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
+    url: bool,
 }
 
 fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
@@ -189,6 +214,7 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         config: None,
         path: None,
         quiet: false,
+        url: false,
     };
     if let Some(value) = assoc.remove("config") {
         match value {
@@ -202,7 +228,8 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         };
         match (*name, value) {
             ("path", Arg::Str(path)) => globals.path = Some(path.into()),
-            ("url", Arg::Str(_)) | ("color", _) => {}
+            ("url", Arg::Str(_)) => globals.url = true,
+            ("color", _) => {}
             ("quiet", Arg::Bool(quiet)) => globals.quiet = quiet,
             _ => {
                 return Err(unsupported(format_args!("the global parameter --{name}")));
@@ -218,58 +245,72 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     let Some(top) = positional.first() else {
         return Err(unsupported("'wp help'"));
     };
-    let children: Vec<&Command> = TABLES
-        .iter()
-        .flat_map(|table| table.iter())
-        .filter(|c| c.path.split(' ').next() == Some(top.as_str()))
-        .collect();
-    if children.is_empty() {
+    let all = || TABLES.iter().flat_map(|table| table.iter());
+    if !all().any(|c| c.path.split(' ').next() == Some(top.as_str())) {
         return Err(unsupported(format_args!("'wp {top}' yet")));
     }
-    let Some(sub) = positional.get(1) else {
-        // CompositeCommand::show_usage (subcommands in name order).
-        let mut sorted = children.clone();
-        sorted.sort_by_key(|c| c.path);
-        let mut out = Vec::new();
-        for (i, command) in sorted.iter().enumerate() {
-            let prefix = if i == 0 { "usage: " } else { "   or: " };
-            out.push(format!("{prefix}wp {} {}", command.path, command.synopsis));
-        }
-        out.push(String::new());
-        out.push(format!(
-            "See 'wp help {top} <command>' for more information on a specific command."
-        ));
-        let mut stdout = std::io::stdout().lock();
-        for line in out {
-            let _ = writeln!(stdout, "{line}");
-        }
-        return Ok(());
-    };
-    let name = |c: &Command| c.path.split_once(' ').map(|(_, n)| n).unwrap_or("");
-    let Some(command) = children
-        .iter()
-        .find(|c| name(c) == sub || c.alias == Some(sub.as_str()))
-    else {
-        let mut names: Vec<&str> = children.iter().map(|c| name(c)).collect();
-        names.sort_unstable();
-        let suggestion = suggestion(sub, &names);
-        return Err(error(&format!(
-            "'{sub}' is not a registered subcommand of '{top}'. See 'wp help {top}' for available subcommands.{}",
-            if suggestion.is_empty() {
-                String::new()
-            } else {
-                format!("\nDid you mean '{suggestion}'?")
+    // Descend through composite commands: `parent` is the path so far.
+    let mut parent = top.clone();
+    let mut depth = 1;
+    let command = loop {
+        let name = |c: &Command| -> Option<&'static str> {
+            let rest = c.path.strip_prefix(parent.as_str())?.strip_prefix(' ')?;
+            (!rest.contains(' ')).then_some(rest)
+        };
+        let children: Vec<&'static Command> = all().filter(|c| name(c).is_some()).collect();
+        let Some(sub) = positional.get(depth) else {
+            // CompositeCommand::show_usage (subcommands in name order).
+            let mut sorted = children.clone();
+            sorted.sort_by_key(|c| c.path);
+            let mut out = Vec::new();
+            for (i, command) in sorted.iter().enumerate() {
+                let prefix = if i == 0 { "usage: " } else { "   or: " };
+                out.push(format!("{prefix}wp {} {}", command.path, command.synopsis));
             }
-        )));
+            out.push(String::new());
+            out.push(format!(
+                "See 'wp help {parent} <command>' for more information on a specific command."
+            ));
+            let mut stdout = std::io::stdout().lock();
+            for line in out {
+                let _ = writeln!(stdout, "{line}");
+            }
+            return Ok(());
+        };
+        let Some(command) = children
+            .iter()
+            .copied()
+            .find(|c| name(c) == Some(sub.as_str()) || c.alias == Some(sub.as_str()))
+        else {
+            let mut names: Vec<&str> = children.iter().filter_map(|c| name(c)).collect();
+            names.sort_unstable();
+            let suggestion = suggestion(sub, &names);
+            return Err(error(&format!(
+                "'{sub}' is not a registered subcommand of '{parent}'. See 'wp help {parent}' for available subcommands.{}",
+                if suggestion.is_empty() {
+                    String::new()
+                } else {
+                    format!("\nDid you mean '{suggestion}'?")
+                }
+            )));
+        };
+        depth += 1;
+        let path = command.path;
+        if command.run.is_none() && all().any(|c| c.path.starts_with(&format!("{path} "))) {
+            parent = path.to_string();
+            continue;
+        }
+        break command;
     };
     let Some(run) = command.run else {
         return Err(unsupported(format_args!("'wp {}' yet", command.path)));
     };
-    let args = positional[2..].to_vec();
+    let args = positional[depth..].to_vec();
     let (args, assoc) = validate(command, args, assoc)?;
     let mut cli = Cli {
         ctx: boot(&globals)?,
         quiet: globals.quiet,
+        server_name_set: false,
     };
     run(&mut cli, &args, &assoc)
 }
@@ -293,10 +334,22 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .database
         .connection()
         .map_err(|e| error(&format!("wprs: database connection failed: {e}")))?;
-    Ok(Ctx {
-        request_uri: b"/".to_vec(),
+    // Without --url WP-CLI leaves $_SERVER['REQUEST_URI'] unset, so
+    // wp_fix_server_vars makes it ''.
+    let mut ctx = Ctx {
+        request_uri: if globals.url {
+            b"/".to_vec()
+        } else {
+            Vec::new()
+        },
         ..Ctx::booted(&boot, "GET", connection)
-    })
+    };
+    // Runner::load_wordpress: without --user, kses_remove_filters on init.
+    wprs_theme::ThemeContext::theme_state(&mut ctx)
+        .features
+        .get_mut::<wprs_rest::KsesFiltersRemoved>()
+        .0 = true;
+    Ok(ctx)
 }
 
 #[derive(Debug)]
@@ -594,6 +647,18 @@ pub(crate) fn arg_or_stdin(args: &[String], index: usize) -> Vec<u8> {
 pub(crate) fn has_stdin() -> bool {
     use std::io::IsTerminal;
     !std::io::stdin().is_terminal()
+}
+
+/// WP_CLI::confirm without `--yes`: asks on STDOUT, exits 0 unless the
+/// STDIN line is "y".
+pub(crate) fn confirm(question: &str) -> Result<(), Halt> {
+    format::out(format!("{question} [y/n] ").as_bytes());
+    let mut answer = String::new();
+    let _ = std::io::stdin().read_line(&mut answer);
+    if answer.trim().to_lowercase() != "y" {
+        return Err(Halt(0));
+    }
+    Ok(())
 }
 
 /// WP_CLI::read_value.

@@ -159,6 +159,17 @@ def requests(data):
     get('administrator:global-styles-not-styles', 'administrator', f'/?rest_route=/wp/v2/global-styles/{published}')
     get('administrator:themes-bad-status', 'administrator', '/?rest_route=/wp/v2/themes&status=bogus')
     get('author:themes-all', 'author', '/?rest_route=/wp/v2/themes')
+    get('administrator:themes-all', 'administrator', '/?rest_route=/wp/v2/themes')
+    get('administrator:themes-inactive', 'administrator', '/?rest_route=/wp/v2/themes&status=inactive')
+    get('administrator:themes-both', 'administrator', '/?rest_route=/wp/v2/themes&status=active,inactive')
+    get('administrator:themes-fields', 'administrator', '/?rest_route=/wp/v2/themes&_fields=stylesheet,status,is_block_theme')
+    get('administrator:theme-active', 'administrator', '/?rest_route=/wp/v2/themes/twentytwentyfive')
+    get('administrator:theme-inactive', 'administrator', '/?rest_route=/wp/v2/themes/twentytwentyfour')
+    get('administrator:theme-missing', 'administrator', '/?rest_route=/wp/v2/themes/nonexistent')
+    get('author:theme-active', 'author', '/?rest_route=/wp/v2/themes/twentytwentyfive')
+    get('author:theme-inactive', 'author', '/?rest_route=/wp/v2/themes/twentytwentyfour')
+    get('subscriber:theme-active', 'subscriber', '/?rest_route=/wp/v2/themes/twentytwentyfive')
+    get('anonymous:theme-active', 'anonymous', '/?rest_route=/wp/v2/themes/twentytwentyfive')
     # Template lookups (the post's single template and the front page).
     lookup = '/?rest_route=/wp/v2/templates/lookup&slug='
     for role in ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']:

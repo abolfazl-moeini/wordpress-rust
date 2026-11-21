@@ -95,6 +95,52 @@ pub(crate) fn delete<C: RestContext + 'static>(
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
 
+/// wp_delete_post( $id, $force ) for a post or page, as WP-CLI's
+/// `wp post delete` calls it: without force a post that is not in the
+/// trash is trashed (EMPTY_TRASH_DAYS is 30); otherwise its rows go.
+/// Ok(false) is the null wp_delete_post returns for a missing post.
+pub fn wp_delete_post<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    force: bool,
+) -> Result<bool, RestError> {
+    let Some(mut post) = posts::get_post(ctx, id)? else {
+        return Ok(false);
+    };
+    let ty = match field(&post, "post_type").as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("wp_delete_post for other post types"),
+    };
+    let status = field(&post, "post_status");
+    if !matches!(
+        status.as_slice(),
+        b"draft" | b"pending" | b"trash" | b"publish" | b"private"
+    ) {
+        return unsupported("wp_delete_post outside draft/pending/private/publish/trash posts");
+    }
+    let trashing = !force && status != b"trash";
+    delete_checks_with(ctx, ty, id, &status, true)?;
+    let prefix = ctx.table_prefix();
+    if trashing
+        && !ctx
+            .query_column(&format!(
+                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
+            ))?
+            .is_empty()
+    {
+        return unsupported("wp_trash_post of posts with comments");
+    }
+    if !trashing {
+        reset_settings_for_post(ctx, ty, id, true)?;
+        delete_rows(ctx, id)?;
+        return Ok(true);
+    }
+    reset_settings_for_post(ctx, ty, id, false)?;
+    trash(ctx, ty, id, &mut post, status)?;
+    Ok(true)
+}
+
 /// wp_trash_post( $id ) once delete_checks passed, for a draft or pending
 /// post without comments.
 pub(crate) fn trash<C: RestContext>(
