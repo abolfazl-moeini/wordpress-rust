@@ -140,7 +140,6 @@ pub struct ThemeState {
     pub global_data: Option<std::sync::Arc<serde_json::Value>>,
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
-    pub inside_navigation: usize,
     pub unique_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,

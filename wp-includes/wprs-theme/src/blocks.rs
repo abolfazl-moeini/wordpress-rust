@@ -640,10 +640,7 @@ pub fn render<C: ThemeContext>(
                 }
                 classes.extend(b"no-wrap");
             }
-            let has_submenus = block
-                .inner_blocks
-                .iter()
-                .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
+            let has_submenus = crate::navigation::has_submenus(ctx, &block.inner_blocks)?;
             let visibility = crate::navigation_items::submenu_visibility(
                 attribute(block, &["openSubmenusOnClick"]),
                 attribute(block, &["submenuVisibility"]),
@@ -651,7 +648,12 @@ pub fn render<C: ThemeContext>(
             for child in &block.inner_blocks {
                 if !matches!(
                     child.name.as_deref(),
-                    Some(b"core/navigation-link" | b"core/navigation-submenu" | b"core/home-link")
+                    Some(
+                        b"core/navigation-link"
+                            | b"core/navigation-submenu"
+                            | b"core/home-link"
+                            | b"core/page-list"
+                    )
                 ) {
                     return unsupported("non-list navigation children");
                 }
@@ -676,29 +678,23 @@ pub fn render<C: ThemeContext>(
                         .insert(wprs_php::Key::from_bytes(name.as_bytes().to_vec()), value);
                 }
             }
-            let rendered = (|| -> Result<Vec<u8>, ThemeError> {
-                let mut html = Vec::new();
+            let rendered = (|| -> Result<Vec<Vec<u8>>, ThemeError> {
+                let mut out = Vec::new();
                 for child in &block.inner_blocks {
-                    html.extend(
+                    out.push(
                         wprs_blocks::render::render(ctx, child)
                             .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
                     );
                 }
-                Ok(html)
+                Ok(out)
             })();
             ctx.render_state().context = saved_context;
-            let mut html = rendered?;
-            if !html.is_empty() {
-                html = wrap(
-                    "ul",
-                    &wrapper(
-                        ctx,
-                        block,
-                        &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
-                    )?,
-                    &html,
-                );
-            }
+            let container = wrapper(
+                ctx,
+                block,
+                &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
+            )?;
+            let mut html = crate::navigation::group_list_items(&container, rendered?);
             if interactive {
                 html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
                 crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
