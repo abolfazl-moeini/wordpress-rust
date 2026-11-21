@@ -32,6 +32,8 @@ SCREENS = [
     ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
     ('general', 'administrator', '/wp-admin/options-general.php'),
     ('general-updated', 'administrator', '/wp-admin/options-general.php?settings-updated=true'),
+    ('all-settings', 'administrator', '/wp-admin/options.php'),
+    ('all-settings-editor', 'editor', '/wp-admin/options.php'),
 ]
 
 # Compared after changing the options both screens print.
@@ -41,6 +43,7 @@ OPTION_SCREENS = [
     ('privacy-missing-page', 'administrator', '/wp-admin/options-privacy.php'),
     ('general-changed', 'administrator', '/wp-admin/options-general.php'),
     ('writing-changed', 'administrator', '/wp-admin/options-writing.php'),
+    ('all-settings-changed', 'administrator', '/wp-admin/options.php'),
 ]
 
 
@@ -60,6 +63,10 @@ def changed_options(native):
                         ('mailserver_pass', 'pa"ss<x>&'), ('blog_public', '0')]:
         native.wp('option', 'update', name, value)
     native.wp('option', 'update', 'wp_page_for_privacy_policy', '9999')
+    # Plain, serialized-string, array and HTML-bearing options for All Settings.
+    native.wp('option', 'update', 'harness_serialized_string', 's:5:"a<b>c";')
+    native.wp('option', 'update', 'harness_array', '{"a":1}', '--format=json')
+    native.wp('option', 'update', 'harness_html', '<b class="x">&amp; \'q\'</b>')
 
 
 def settings_nonces(fetch, users, nonces):
