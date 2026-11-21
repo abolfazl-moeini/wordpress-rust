@@ -118,6 +118,8 @@ struct Item {
     parent_empty: bool,
     /// The page row for _post_states() in the checklist.
     page: Option<Row>,
+    /// Optional explicit label override ($menu_item->label, used by wp_ajax_add_menu_item).
+    label: Option<Vec<u8>>,
 }
 
 /// get_post_states( $post ) without a request status filter.
@@ -144,8 +146,11 @@ fn post_states(ctx: &mut Ctx, post: &Row) -> Result<Vec<&'static str>> {
     if status == b"pending" {
         states.push("Pending");
     }
-    if field(post, "post_type") == b"post" {
-        return unsupported("post states of posts (sticky)");
+    if field(post, "post_type") == b"post"
+        && let Value::Array(stickies) = page::option(ctx, "sticky_posts")?
+        && stickies.iter().any(|(_, v)| v.to_int() == id)
+    {
+        states.push("Sticky");
     }
     if status == b"future" {
         states.push("Scheduled");
@@ -502,6 +507,9 @@ fn walk(keys: &[(i64, i64)], hierarchical: bool) -> Vec<Step> {
 struct State {
     placeholder: i64,
     selected: i64,
+    /// True during admin-ajax where $nav_menu_selected_id is unset (null):
+    /// disabled() is empty AND tab URLs are empty.
+    ajax: bool,
 }
 
 impl State {
@@ -515,7 +523,7 @@ impl State {
     }
     /// wp_nav_menu_disabled_check( $nav_menu_selected_id ): disabled( $id, 0 ).
     fn disabled(&self) -> &'static str {
-        if self.selected == 0 {
+        if !self.ajax && self.selected == 0 {
             " disabled='disabled'"
         } else {
             ""
@@ -665,7 +673,7 @@ fn request_arg(ctx: &mut Ctx, args: &[(&str, &str)]) -> Result<String> {
 
 /// The removed_args the box tab URLs drop (remove_query_arg()).
 fn tab_url(ctx: &mut Ctx, state: &State, tab: &str, value: &str) -> Result<String> {
-    if state.selected == 0 {
+    if state.ajax || state.selected == 0 {
         return Ok(String::new());
     }
     let uri = ctx.request_uri.clone();
@@ -700,10 +708,14 @@ fn panel_class(current: bool) -> &'static str {
 /// unsearched) request.
 fn post_type_box(
     ctx: &mut Ctx,
-    admin: &mut Admin,
+    _admin: &mut Admin,
     state: &mut State,
     name: &str,
 ) -> Result<String> {
+    post_type_box_inner(ctx, state, name)
+}
+
+fn post_type_box_inner(ctx: &mut Ctx, state: &mut State, name: &str) -> Result<String> {
     let labels = post_type_labels(name)?;
     let hierarchical = name == "page";
     let tab_name = format!("{name}-tab");
@@ -777,7 +789,6 @@ fn post_type_box(
     }
     // _wp_nav_menu_meta_box_object() (the default nav_menu_meta_box_object
     // filter): published posts only; pages by menu order, then title.
-    let _ = &admin;
     let where_base =
         format!("1=1 AND {p}posts.post_type = '{name}' AND (({p}posts.post_status = 'publish'))");
     let order = if name == "page" {
@@ -851,7 +862,7 @@ fn post_type_box(
     let view_all_url = tab_url(ctx, state, &tab_name, "all")?;
     let search_url = tab_url(ctx, state, &tab_name, "search")?;
     let mut out = format!(
-        "<div id=\"posttype-{name}\" class=\"posttypediv\">\n<ul id=\"posttype-{name}-tabs\" class=\"posttype-tabs add-menu-item-tabs\">\n<li {}>\n<a class=\"nav-tab-link\" data-type=\"tabs-panel-posttype-{name}-most-recent\" href=\"{}\">\nMost Recent\n</a>\n</li>\n<li {}>\n<a class=\"nav-tab-link\" data-type=\"{name}-all\" href=\"{}\">\nView All\n</a>\n</li>\n<li {}>\n<a class=\"nav-tab-link\" data-type=\"tabs-panel-posttype-{name}-search\" href=\"{}\">\nSearch\n</a>\n</li>\n</ul><!-- .posttype-tabs -->\n",
+        "\t<div id=\"posttype-{name}\" class=\"posttypediv\">\n\t\t<ul id=\"posttype-{name}-tabs\" class=\"posttype-tabs add-menu-item-tabs\">\n\t\t\t<li {}>\n\t\t\t\t<a class=\"nav-tab-link\"\n\t\t\t\t\tdata-type=\"tabs-panel-posttype-{name}-most-recent\"\n\t\t\t\t\thref=\"{}\"\n\t\t\t\t>\n\t\t\t\t\tMost Recent\t\t\t\t</a>\n\t\t\t</li>\n\t\t\t<li {}>\n\t\t\t\t<a class=\"nav-tab-link\"\n\t\t\t\t\tdata-type=\"{name}-all\"\n\t\t\t\t\thref=\"{}\"\n\t\t\t\t>\n\t\t\t\t\tView All\t\t\t\t</a>\n\t\t\t</li>\n\t\t\t<li {}>\n\t\t\t\t<a class=\"nav-tab-link\"\n\t\t\t\t\tdata-type=\"tabs-panel-posttype-{name}-search\"\n\t\t\t\t\thref=\"{}\"\n\t\t\t\t>\n\t\t\t\t\tSearch\t\t\t\t</a>\n\t\t\t</li>\n\t\t</ul><!-- .posttype-tabs -->\n\n",
         tabs_li(true),
         esc_url(
             ctx,
@@ -866,7 +877,7 @@ fn post_type_box(
         )?,
     );
     out.push_str(&format!(
-        "<div id=\"tabs-panel-posttype-{name}-most-recent\" class=\"tabs-panel {}\" role=\"region\" aria-label=\"Most Recent\" tabindex=\"0\">\n<ul id=\"{name}checklist-most-recent\" class=\"categorychecklist form-no-clear\">\n",
+        "\t\t<div id=\"tabs-panel-posttype-{name}-most-recent\"\n\t\t\tclass=\"tabs-panel {}\"\n\t\t\trole=\"region\" aria-label=\"Most Recent\" tabindex=\"0\"\n\t\t>\n\t\t\t<ul id=\"{name}checklist-most-recent\"\n\t\t\t\tclass=\"categorychecklist form-no-clear\"\n\t\t\t>\n\t\t\t\t",
         panel_class(true)
     ));
     let mut recent = Vec::new();
@@ -874,25 +885,25 @@ fn post_type_box(
         recent.push(setup_post(ctx, row)?);
     }
     out.push_str(&checklist(ctx, state, &recent, hierarchical)?);
-    out.push_str("</ul>\n</div><!-- /.tabs-panel -->\n");
+    out.push_str("\t\t\t</ul>\n\t\t</div><!-- /.tabs-panel -->\n\n");
     out.push_str(&format!(
-        "<div id=\"tabs-panel-posttype-{name}-search\" class=\"tabs-panel {}\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">\n<p class=\"quick-search-wrap\">\n<label for=\"quick-search-posttype-{name}\" class=\"screen-reader-text\">\nSearch\n</label>\n<input type=\"search\"{} class=\"quick-search\" value=\"\" name=\"quick-search-posttype-{name}\" id=\"quick-search-posttype-{name}\" />\n<span class=\"spinner\"></span>\n<input type=\"submit\" name=\"submit\" id=\"submit-quick-search-posttype-{name}\" class=\"button button-small quick-search-submit hide-if-js\" value=\"Search\"  />\n</p>\n<ul id=\"{name}-search-checklist\" data-wp-lists=\"list:{name}\" class=\"categorychecklist form-no-clear\">\n</ul>\n</div><!-- /.tabs-panel -->\n",
+        "\t\t<div id=\"tabs-panel-posttype-{name}-search\"\n\t\t\tclass=\"tabs-panel {}\"\n\t\t\trole=\"region\" aria-label=\"{}\" tabindex=\"0\"\n\t\t>\n\t\t\t\t\t\t<p class=\"quick-search-wrap\">\n\t\t\t\t<label for=\"quick-search-posttype-{name}\" class=\"screen-reader-text\">\n\t\t\t\t\tSearch\t\t\t\t</label>\n\t\t\t\t<input type=\"search\"{}\t\t\t\t\tclass=\"quick-search\" value=\"\"\n\t\t\t\t\tname=\"quick-search-posttype-{name}\"\n\t\t\t\t\tid=\"quick-search-posttype-{name}\"\n\t\t\t\t/>\n\t\t\t\t<span class=\"spinner\"></span>\n\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit-quick-search-posttype-{name}\" class=\"button button-small quick-search-submit hide-if-js\" value=\"Search\"  />\t\t\t</p>\n\n\t\t\t<ul id=\"{name}-search-checklist\"\n\t\t\t\tdata-wp-lists=\"list:{name}\"\n\t\t\t\tclass=\"categorychecklist form-no-clear\"\n\t\t\t>\n\t\t\t\t\t\t</ul>\n\t\t</div><!-- /.tabs-panel -->\n\n",
         panel_class(false),
         esc_attr(ctx, labels.search_items.as_bytes())?,
         state.disabled(),
     ));
     out.push_str(&format!(
-        "<div id=\"{name}-all\" class=\"tabs-panel tabs-panel-view-all {}\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">\n",
+        "\t\t<div id=\"{name}-all\"\n\t\t\tclass=\"tabs-panel tabs-panel-view-all {}\"\n\t\t\trole=\"region\" aria-label=\"{}\" tabindex=\"0\"\n\t\t>\n\t\t\t",
         panel_class(false),
         esc_attr(ctx, labels.all_items.as_bytes())?,
     ));
     if !page_links.is_empty() {
         out.push_str(&format!(
-            "<div class=\"add-menu-item-pagelinks\">\n{page_links}\n</div>\n"
+            "<div class=\"add-menu-item-pagelinks\">\n\t\t\t\t\t{page_links}\t\t\t\t</div>\n\t\t\t"
         ));
     }
     out.push_str(&format!(
-        "<ul id=\"{name}checklist\" data-wp-lists=\"list:{name}\" class=\"categorychecklist form-no-clear\">\n"
+        "\n\t\t\t<ul id=\"{name}checklist\"\n\t\t\t\tdata-wp-lists=\"list:{name}\"\n\t\t\t\tclass=\"categorychecklist form-no-clear\"\n\t\t\t>\n\t\t\t\t"
     ));
     if used_important {
         all_posts.extend(important);
@@ -901,13 +912,13 @@ fn post_type_box(
         all_posts.push(setup_post(ctx, row)?);
     }
     out.push_str(&checklist(ctx, state, &all_posts, hierarchical)?);
-    out.push_str("</ul>\n");
+    out.push_str("\t\t\t</ul>\n\n\t\t\t");
     if !page_links.is_empty() {
         out.push_str(&format!(
-            "<div class=\"add-menu-item-pagelinks\">\n{page_links}\n</div>\n"
+            "<div class=\"add-menu-item-pagelinks\">\n\t\t\t\t\t{page_links}\t\t\t\t</div>\n\t\t\t"
         ));
     }
-    out.push_str("</div><!-- /.tabs-panel -->\n");
+    out.push_str("\t\t</div><!-- /.tabs-panel -->\n\n");
     out.push_str(&button_controls(
         &format!("posttype-{name}"),
         &tab_name,
@@ -915,7 +926,7 @@ fn post_type_box(
         "add-post-type-menu-item",
         &format!("submit-posttype-{name}"),
     ));
-    out.push_str("</div><!-- /.posttypediv -->\n");
+    out.push_str("\n\t</div><!-- /.posttypediv -->\n\t");
     Ok(out)
 }
 
@@ -928,7 +939,7 @@ fn button_controls(
 ) -> String {
     let disabled = state.disabled();
     format!(
-        "<p class=\"button-controls\" data-items-type=\"{items_type}\">\n<span class=\"list-controls hide-if-no-js\">\n<input type=\"checkbox\"{disabled} id=\"{tab_name}\" class=\"select-all\" />\n<label for=\"{tab_name}\">Select All</label>\n</span>\n<span class=\"add-to-menu\">\n<input type=\"submit\"{disabled} class=\"button submit-add-to-menu right\" value=\"Add to Menu\" name=\"{submit_name}\" id=\"{submit_id}\" />\n<span class=\"spinner\"></span>\n</span>\n</p>\n"
+        "\t\t<p class=\"button-controls\" data-items-type=\"{items_type}\">\n\t\t\t<span class=\"list-controls hide-if-no-js\">\n\t\t\t\t<input type=\"checkbox\"{disabled}\t\t\t\t\tid=\"{tab_name}\" class=\"select-all\"\n\t\t\t\t/>\n\t\t\t\t<label for=\"{tab_name}\">Select All</label>\n\t\t\t</span>\n\n\t\t\t<span class=\"add-to-menu\">\n\t\t\t\t<input type=\"submit\"{disabled}\t\t\t\t\tclass=\"button submit-add-to-menu right\" value=\"Add to Menu\"\n\t\t\t\t\tname=\"{submit_name}\" id=\"{submit_id}\"\n\t\t\t\t/>\n\t\t\t\t<span class=\"spinner\"></span>\n\t\t\t</span>\n\t\t</p>\n"
     )
 }
 
@@ -982,7 +993,7 @@ fn taxonomy_box(ctx: &mut Ctx, state: &mut State, name: &str) -> Result<String> 
     let view_all_url = tab_url(ctx, state, &tab_name, "all")?;
     let search_url = tab_url(ctx, state, &tab_name, "search")?;
     let mut out = format!(
-        "<div id=\"taxonomy-{name}\" class=\"taxonomydiv\">\n<ul id=\"taxonomy-{name}-tabs\" class=\"taxonomy-tabs add-menu-item-tabs\">\n<li {}>\n<a class=\"nav-tab-link\" data-type=\"tabs-panel-{name}-pop\" href=\"{}\">\n{}\n</a>\n</li>\n<li {}>\n<a class=\"nav-tab-link\" data-type=\"tabs-panel-{name}-all\" href=\"{}\">\nView All\n</a>\n</li>\n<li {}>\n<a class=\"nav-tab-link\" data-type=\"tabs-panel-search-taxonomy-{name}\" href=\"{}\">\nSearch\n</a>\n</li>\n</ul><!-- .taxonomy-tabs -->\n",
+        "\t<div id=\"taxonomy-{name}\" class=\"taxonomydiv\">\n\t\t<ul id=\"taxonomy-{name}-tabs\" class=\"taxonomy-tabs add-menu-item-tabs\">\n\t\t\t<li {}>\n\t\t\t\t<a class=\"nav-tab-link\"\n\t\t\t\t\tdata-type=\"tabs-panel-{name}-pop\"\n\t\t\t\t\thref=\"{}\"\n\t\t\t\t>\n\t\t\t\t\t{}\t\t\t\t</a>\n\t\t\t</li>\n\t\t\t<li {}>\n\t\t\t\t<a class=\"nav-tab-link\"\n\t\t\t\t\tdata-type=\"tabs-panel-{name}-all\"\n\t\t\t\t\thref=\"{}\"\n\t\t\t\t>\n\t\t\t\t\tView All\t\t\t\t</a>\n\t\t\t</li>\n\t\t\t<li {}>\n\t\t\t\t<a class=\"nav-tab-link\"\n\t\t\t\t\tdata-type=\"tabs-panel-search-taxonomy-{name}\"\n\t\t\t\t\thref=\"{}\"\n\t\t\t\t>\n\t\t\t\t\tSearch\t\t\t\t</a>\n\t\t\t</li>\n\t\t</ul><!-- .taxonomy-tabs -->\n\n",
         tabs_li(true),
         esc_url(
             ctx,
@@ -1001,7 +1012,7 @@ fn taxonomy_box(ctx: &mut Ctx, state: &mut State, name: &str) -> Result<String> 
         )?,
     );
     out.push_str(&format!(
-        "<div id=\"tabs-panel-{name}-pop\" class=\"tabs-panel {}\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">\n<ul id=\"{name}checklist-pop\" class=\"categorychecklist form-no-clear\">\n",
+        "\t\t<div id=\"tabs-panel-{name}-pop\"\n\t\t\tclass=\"tabs-panel {}\"\n\t\t\trole=\"region\" aria-label=\"{}\" tabindex=\"0\"\n\t\t>\n\t\t\t<ul id=\"{name}checklist-pop\"\n\t\t\t\tclass=\"categorychecklist form-no-clear\"\n\t\t\t>\n\t\t\t\t",
         panel_class(true),
         esc_attr(ctx, labels.most_used.as_bytes())?,
     ));
@@ -1017,34 +1028,34 @@ fn taxonomy_box(ctx: &mut Ctx, state: &mut State, name: &str) -> Result<String> 
         popular.push(setup_term(ctx, row, name)?);
     }
     out.push_str(&checklist(ctx, state, &popular, hierarchical)?);
-    out.push_str("</ul>\n</div><!-- /.tabs-panel -->\n");
+    out.push_str("\t\t\t</ul>\n\t\t</div><!-- /.tabs-panel -->\n\n");
     out.push_str(&format!(
-        "<div id=\"tabs-panel-{name}-all\" class=\"tabs-panel tabs-panel-view-all {}\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">\n",
+        "\t\t<div id=\"tabs-panel-{name}-all\"\n\t\t\tclass=\"tabs-panel tabs-panel-view-all {}\"\n\t\t\trole=\"region\" aria-label=\"{}\" tabindex=\"0\"\n\t\t>\n\t\t\t",
         panel_class(false),
         esc_attr(ctx, labels.all_items.as_bytes())?,
     ));
     if !page_links.is_empty() {
         out.push_str(&format!(
-            "<div class=\"add-menu-item-pagelinks\">\n{page_links}\n</div>\n"
+            "<div class=\"add-menu-item-pagelinks\">\n\t\t\t\t\t{page_links}\t\t\t\t</div>\n\t\t\t"
         ));
     }
     out.push_str(&format!(
-        "<ul id=\"{name}checklist\" data-wp-lists=\"list:{name}\" class=\"categorychecklist form-no-clear\">\n"
+        "\n\t\t\t<ul id=\"{name}checklist\"\n\t\t\t\tdata-wp-lists=\"list:{name}\"\n\t\t\t\tclass=\"categorychecklist form-no-clear\"\n\t\t\t>\n\t\t\t\t"
     ));
     let mut all = Vec::new();
     for row in &rows {
         all.push(setup_term(ctx, row, name)?);
     }
     out.push_str(&checklist(ctx, state, &all, hierarchical)?);
-    out.push_str("</ul>\n");
+    out.push_str("\t\t\t</ul>\n\n\t\t\t");
     if !page_links.is_empty() {
         out.push_str(&format!(
-            "<div class=\"add-menu-item-pagelinks\">\n{page_links}\n</div>\n"
+            "<div class=\"add-menu-item-pagelinks\">\n\t\t\t\t\t{page_links}\t\t\t\t</div>\n\t\t\t"
         ));
     }
-    out.push_str("</div><!-- /.tabs-panel -->\n");
+    out.push_str("\t\t</div><!-- /.tabs-panel -->\n\n");
     out.push_str(&format!(
-        "<div id=\"tabs-panel-search-taxonomy-{name}\" class=\"tabs-panel {}\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">\n<p class=\"quick-search-wrap\">\n<label for=\"quick-search-taxonomy-{name}\" class=\"screen-reader-text\">\nSearch\n</label>\n<input type=\"search\" class=\"quick-search\" value=\"\" name=\"quick-search-taxonomy-{name}\" id=\"quick-search-taxonomy-{name}\" />\n<span class=\"spinner\"></span>\n<input type=\"submit\" name=\"submit\" id=\"submit-quick-search-taxonomy-{name}\" class=\"button button-small quick-search-submit hide-if-js\" value=\"Search\"  />\n</p>\n<ul id=\"{name}-search-checklist\" data-wp-lists=\"list:{name}\" class=\"categorychecklist form-no-clear\">\n</ul>\n</div><!-- /.tabs-panel -->\n",
+        "\t\t<div id=\"tabs-panel-search-taxonomy-{name}\"\n\t\t\tclass=\"tabs-panel {}\"\n\t\t\trole=\"region\" aria-label=\"{}\" tabindex=\"0\">\n\t\t\t\t\t\t<p class=\"quick-search-wrap\">\n\t\t\t\t<label for=\"quick-search-taxonomy-{name}\" class=\"screen-reader-text\">\n\t\t\t\t\tSearch\t\t\t\t</label>\n\t\t\t\t<input type=\"search\"\n\t\t\t\t\tclass=\"quick-search\" value=\"\"\n\t\t\t\t\tname=\"quick-search-taxonomy-{name}\"\n\t\t\t\t\tid=\"quick-search-taxonomy-{name}\"\n\t\t\t\t/>\n\t\t\t\t<span class=\"spinner\"></span>\n\t\t\t\t<input type=\"submit\" name=\"submit\" id=\"submit-quick-search-taxonomy-{name}\" class=\"button button-small quick-search-submit hide-if-js\" value=\"Search\"  />\t\t\t</p>\n\n\t\t\t<ul id=\"{name}-search-checklist\"\n\t\t\t\tdata-wp-lists=\"list:{name}\"\n\t\t\t\tclass=\"categorychecklist form-no-clear\"\n\t\t\t>\n\t\t\t\t\t\t</ul>\n\t\t</div><!-- /.tabs-panel -->\n\n",
         panel_class(false),
         esc_attr(ctx, labels.search_items.as_bytes())?,
     ));
@@ -1055,7 +1066,7 @@ fn taxonomy_box(ctx: &mut Ctx, state: &mut State, name: &str) -> Result<String> 
         "add-taxonomy-menu-item",
         &format!("submit-taxonomy-{name}"),
     ));
-    out.push_str("</div><!-- /.taxonomydiv -->\n");
+    out.push_str("\n\t</div><!-- /.taxonomydiv -->\n\t");
     Ok(out)
 }
 
@@ -1552,6 +1563,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     let mut state = State {
         placeholder: 0,
         selected,
+        ajax: false,
     };
     let mut sections = String::from(
         "\t<div id=\"side-sortables\" class=\"accordion-container\">\n\t\t<ul class=\"outer-border\">\n\t",
@@ -1685,6 +1697,11 @@ fn edit_item(ctx: &mut Ctx, item: &Item, depth: i64, admin_url: &str, now: i64) 
     } else if item.post_status == b"draft" {
         classes.push("pending".into());
         title = format!("{title} (Pending)");
+    }
+    if let Some(label) = &item.label
+        && !label.is_empty()
+    {
+        title = lossy(label);
     }
     let submenu = if depth == 0 {
         "style=\"display: none;\""
@@ -2005,5 +2022,91 @@ fn page_body(
     let delete =
         format!("{admin_url}?action=delete&amp;menu={selected}&amp;_wpnonce={delete_nonce}");
     out.push_str(&format!("\t\t\t\t\t\t\t\t\t</fieldset>\n\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div><!-- /#post-body-content -->\n\t\t\t\t\t</div><!-- /#post-body -->\n\t\t\t\t\t<div id=\"nav-menu-footer\">\n\t\t\t\t\t\t<div class=\"major-publishing-actions\">\n\t\t\t\t\t\t\t<div class=\"publishing-action\">\n\t\t\t\t\t\t\t\t<input type=\"submit\" name=\"save_menu\" id=\"save_menu_footer\" class=\"button button-primary button-large menu-save\" value=\"Save Menu\"  />\t\t\t\t\t\t\t</div><!-- END .publishing-action -->\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<span class=\"delete-action\">\n\t\t\t\t\t\t\t\t\t<a class=\"submitdelete deletion menu-delete\" href=\"{delete}\">Delete Menu</a>\t\t\t\t\t\t\t\t</span><!-- END .delete-action -->\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t\t</div><!-- END .major-publishing-actions -->\n\t\t\t\t\t</div><!-- /#nav-menu-footer -->\n\t\t\t\t</div><!-- /.menu-edit -->\n\t\t\t</form><!-- /#update-nav-menu -->\n\t\t</div><!-- /#menu-management -->\n\t</div><!-- /#menu-management-liquid -->\n\t</div><!-- /#nav-menus-frame -->\n\t</div><!-- /.wrap-->\n"));
+    Ok(out)
+}
+
+/// wp_nav_menu_item_post_type_meta_box() for wp_ajax_menu_get_metabox().
+pub(crate) fn ajax_post_type_box(ctx: &mut Ctx, name: &str) -> Result<String> {
+    let mut state = State {
+        placeholder: 0,
+        selected: 0,
+        ajax: true,
+    };
+    post_type_box_inner(ctx, &mut state, name)
+}
+
+/// wp_nav_menu_item_taxonomy_meta_box() for wp_ajax_menu_get_metabox().
+pub(crate) fn ajax_taxonomy_box(ctx: &mut Ctx, name: &str) -> Result<String> {
+    let mut state = State {
+        placeholder: 0,
+        selected: 0,
+        ajax: true,
+    };
+    taxonomy_box(ctx, &mut state, name)
+}
+
+/// Checklist markup for a single post in _wp_ajax_menu_quick_search().
+pub(crate) fn ajax_checklist_post(
+    ctx: &mut Ctx,
+    placeholder: &mut i64,
+    post: &Row,
+) -> Result<String> {
+    let item = setup_post(ctx, post)?;
+    let mut state = State {
+        placeholder: *placeholder,
+        selected: 0,
+        ajax: true,
+    };
+    let out = checklist(ctx, &mut state, &[item], false)?;
+    *placeholder = state.placeholder;
+    Ok(out)
+}
+
+/// Checklist markup for a single term in _wp_ajax_menu_quick_search().
+pub(crate) fn ajax_checklist_term(
+    ctx: &mut Ctx,
+    placeholder: &mut i64,
+    row: &Row,
+    taxonomy: &str,
+) -> Result<String> {
+    let item = setup_term(ctx, row, taxonomy)?;
+    let mut state = State {
+        placeholder: *placeholder,
+        selected: 0,
+        ajax: true,
+    };
+    let out = checklist(ctx, &mut state, &[item], false)?;
+    *placeholder = state.placeholder;
+    Ok(out)
+}
+
+/// Description restored by wp_ajax_add_menu_item() from wp_setup_nav_menu_item( $post ).
+pub(crate) fn ajax_setup_post_description(ctx: &mut Ctx, post: &Row) -> Result<Vec<u8>> {
+    Ok(setup_post(ctx, post)?.description)
+}
+
+/// Description restored by wp_ajax_add_menu_item() from wp_setup_nav_menu_item( $term ).
+pub(crate) fn ajax_setup_term_description(
+    ctx: &mut Ctx,
+    row: &Row,
+    taxonomy: &str,
+) -> Result<Vec<u8>> {
+    Ok(setup_term(ctx, row, taxonomy)?.description)
+}
+
+/// Walker_Nav_Menu_Edit markup for a single item in wp_ajax_add_menu_item().
+pub(crate) fn ajax_edit_item(
+    ctx: &mut Ctx,
+    post: &Row,
+    admin_url: &str,
+    now: i64,
+) -> Result<String> {
+    let mut item = setup_menu_item(ctx, post)?;
+    if item.title.is_empty() {
+        item.title = b"Menu Item".to_vec();
+    }
+    item.label = Some(item.title.clone());
+    let mut out = edit_item(ctx, &item, 0, admin_url, now)?;
+    out.push_str("</li>\n");
     Ok(out)
 }

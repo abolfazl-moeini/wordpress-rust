@@ -59,6 +59,7 @@ mod upload;
 mod user_edit;
 mod users;
 mod utility_ajax;
+mod widgets_menus_ajax;
 mod widgets_screen;
 
 use crate::Ctx;
@@ -219,6 +220,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = post_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = widgets_menus_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
