@@ -298,10 +298,11 @@ pub(crate) fn switch_theme(ctx: &mut Ctx, stylesheet: &str) -> Result<()> {
 }
 
 /// The core widgets wp_widgets_init() registers, as (id_base, option name).
-const CORE_WIDGETS: [&str; 18] = [
+const CORE_WIDGETS: [&str; 19] = [
     "pages",
     "calendar",
     "archives",
+    "links",
     "media_audio",
     "media_image",
     "media_gallery",
@@ -324,10 +325,10 @@ const CORE_WIDGETS: [&str; 18] = [
 /// `['_multiwidget' => 1]` (taking a legacy option's settings first), so
 /// every request on an installed site creates the ones a fresh site lacks.
 pub(crate) fn wp_widgets_init(ctx: &mut Ctx) -> Result<()> {
-    if opt(ctx, "link_manager_enabled")?.to_bool() {
-        return unsupported("the Links widget");
-    }
     for base in CORE_WIDGETS {
+        if base == "links" && !opt(ctx, "link_manager_enabled")?.to_bool() {
+            continue;
+        }
         let name = format!("widget_{base}");
         if opt(ctx, &name)? != Value::Bool(false) {
             continue;
