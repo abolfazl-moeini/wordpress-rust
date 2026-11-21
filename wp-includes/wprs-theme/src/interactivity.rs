@@ -2,10 +2,10 @@
 //! processing (class-wp-interactivity-api.php, 7.1.4).
 //!
 //! Ported: `data-wp-interactive`, `data-wp-context`, `data-wp-bind`,
-//! `data-wp-class` and `data-wp-style`, derived state closures of the core
-//! blocks that register them (`Derived`), and the state printed into the
-//! `@wordpress/interactivity` script module data. `data-wp-text`,
-//! `data-wp-each` and `data-wp-router-region` refuse.
+//! `data-wp-class`, `data-wp-style`, `data-wp-text`, derived state closures of
+//! the core blocks that register them (`Derived`), and the state printed into
+//! the `@wordpress/interactivity` script module data. `data-wp-each` and
+//! `data-wp-router-region` refuse.
 use crate::{ThemeContext, ThemeError};
 use serde_json::{Map, Value as J};
 use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
@@ -647,6 +647,103 @@ impl<C: ThemeContext> Processor<'_, C> {
         }
         Ok(())
     }
+
+    /// data_wp_text_processor (class-wp-interactivity-api.php).
+    fn text(&mut self, p: &mut TagProcessor) -> Result<(), ThemeError> {
+        let entries = self.entries(p, "text")?;
+        let Some(valid_entry) = entries
+            .iter()
+            .find(|e| e.suffix.is_none() && e.unique_id.is_none() && truthy(&e.value))
+        else {
+            return Ok(());
+        };
+        let result = self.evaluate(valid_entry)?;
+        // PHP: if ( is_string( $result ) || is_numeric( $result ) ) {
+        //   $p->set_content_between_balanced_tags( esc_html( $result ) );
+        // } else {
+        //   $p->set_content_between_balanced_tags( '' );
+        // }
+        // Note: set_content_between_balanced_tags() also applies esc_html().
+        let content = match &result {
+            J::String(s) => crate::comments::esc_html(self.ctx, s.as_bytes())?,
+            J::Number(n) => {
+                let s = n.to_string();
+                if s.contains(['e', 'E']) {
+                    return unsupported("exponent numbers in data-wp-text");
+                }
+                crate::comments::esc_html(self.ctx, s.as_bytes())?
+            }
+            _ => Vec::new(),
+        };
+        self.set_content_between_balanced_tags(p, &content)?;
+        Ok(())
+    }
+
+    /// WP_Interactivity_API_Directives_Processor::set_content_between_balanced_tags.
+    fn set_content_between_balanced_tags(
+        &mut self,
+        p: &mut TagProcessor,
+        new_content: &[u8],
+    ) -> Result<bool, ThemeError> {
+        // Flushes any pending attribute updates before reading byte spans.
+        p.get_updated_html();
+        let opener = b"opener_tag_of_balanced_tag";
+        let closer = b"closer_tag_of_balanced_tag";
+        p.set_bookmark(opener);
+        if !next_balanced_tag_closer_tag(p) {
+            p.release_bookmark(opener);
+            return Ok(false);
+        }
+        p.set_bookmark(closer);
+        let Some((opener_start, opener_len)) = p.bookmark_span(opener) else {
+            p.release_bookmark(opener);
+            p.release_bookmark(closer);
+            return Ok(false);
+        };
+        let Some((closer_start, _)) = p.bookmark_span(closer) else {
+            p.release_bookmark(opener);
+            p.release_bookmark(closer);
+            return Ok(false);
+        };
+        p.seek(opener);
+        p.release_bookmark(opener);
+        p.release_bookmark(closer);
+        let after_opener = opener_start + opener_len;
+        let escaped = crate::comments::esc_html(self.ctx, new_content)?;
+        p.replace_span(
+            after_opener,
+            closer_start.saturating_sub(after_opener),
+            &escaped,
+        );
+        Ok(true)
+    }
+}
+
+/// WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag.
+fn next_balanced_tag_closer_tag(p: &mut TagProcessor) -> bool {
+    let Some(tag_name) = p.get_tag() else {
+        return false;
+    };
+    if p.is_tag_closer() || !visits_closer(&tag_name) {
+        return false;
+    }
+    let query = Query {
+        tag_name: Some(tag_name),
+        visit_closers: true,
+        ..Query::default()
+    };
+    let mut depth = 0usize;
+    while p.next_tag(Some(&query)) {
+        if !p.is_tag_closer() {
+            depth += 1;
+            continue;
+        }
+        if depth == 0 {
+            return true;
+        }
+        depth -= 1;
+    }
+    false
 }
 
 /// merge_style_property.
@@ -803,7 +900,8 @@ impl<C: ThemeContext> Processor<'_, C> {
                         "data-wp-bind" if mode_enter => self.bind(&mut p)?,
                         "data-wp-class" if mode_enter => self.class(&mut p)?,
                         "data-wp-style" if mode_enter => self.style(&mut p)?,
-                        "data-wp-bind" | "data-wp-class" | "data-wp-style" => {}
+                        "data-wp-text" if mode_enter => self.text(&mut p)?,
+                        "data-wp-bind" | "data-wp-class" | "data-wp-style" | "data-wp-text" => {}
                         other => {
                             return unsupported(format!("{other} directives"));
                         }

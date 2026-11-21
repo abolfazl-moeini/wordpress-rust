@@ -154,6 +154,12 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:widget-group {"title":"WithLP"} --><!-- wp:latest-posts {"categories":"1","postsToShow":2} /--><!-- /wp:widget-group -->',
         '<!-- wp:legacy-widget /--><!-- wp:accordion /--><!-- wp:accordion-item /--><!-- wp:playlist-track /-->',
         '<!-- wp:playlist /--><!-- wp:tabs /--><!-- wp:tab-list /--><!-- wp:tab-panel /-->',
+        # core/playlist & core/playlist-track: tracks, waveform options, showImages context, escaping, empty/missing fields, and data-wp-text.
+        '<!-- wp:playlist {"waveformStyle":"mirror","showPlayButtonArtwork":true,"waveformColor":"#112233","waveformGradient":"linear-gradient(red,blue)","waveformBackgroundColor":"#eee","waveformBackgroundGradient":"linear-gradient(#fff,#000)"} --><figure class="wp-block-playlist"><ol class="wp-block-playlist__tracklist"><!-- wp:playlist-track {"id":10,"src":"http://127.0.0.1:8081/a.mp3","title":"Song & <b>One</b>","artist":"Art & Co","album":"Alb <em>1</em>","image":"http://127.0.0.1:8081/a.jpg","imageAlt":"Cover \\"1\\"","length":"3:45"} /--><!-- wp:playlist-track {"id":11,"src":"http://127.0.0.1:8081/b.mp3","title":"","artist":"Solo"} /--><!-- wp:playlist-track {"id":0,"src":"http://127.0.0.1:8081/skip.mp3","title":"Skipped"} /--></ol></figure><!-- /wp:playlist -->',
+        '<!-- wp:playlist {"showImages":false} --><figure class="wp-block-playlist"><ol class="wp-block-playlist__tracklist"><!-- wp:playlist-track {"id":12,"src":"http://127.0.0.1:8081/c.mp3","title":"NoImg","image":"http://127.0.0.1:8081/c.jpg","imageAlt":"Hidden","length":"0:30"} /--></ol></figure><!-- /wp:playlist -->',
+        '<!-- wp:playlist --><figure class="wp-block-playlist"><ol class="wp-block-playlist__tracklist"><!-- wp:playlist-track {"id":0,"title":"None"} /--></ol></figure><!-- /wp:playlist -->',
+        '<!-- wp:playlist-track {"id":15,"title":"Standalone","artist":"Solo","image":"http://127.0.0.1:8081/s.jpg","imageAlt":"Alt","length":"1:00"} /-->',
+        '<!-- wp:file {"displayPreview":true} --><div class="wp-block-file" data-wp-context=\'{"label":"A & <b>B</b>","count":42,"flag":true}\'><object data="x.pdf" type="application/pdf"></object><span data-wp-text="context.label">Old</span><span data-wp-text="context.count">0</span><span data-wp-text="context.flag">Clear</span><span data-wp-text="context.missing">Gone</span></div><!-- /wp:file -->',
         # Click and always-open submenus, and hidden submenu icons.
         '<!-- wp:navigation {"overlayMenu":"never","openSubmenusOnClick":true} --><!-- wp:navigation-submenu {"label":"More","url":"http://127.0.0.1:8081/more/","description":"Extra"} --><!-- wp:navigation-link {"label":"A","url":"http://127.0.0.1:8081/a/"} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
         '<!-- wp:navigation {"openSubmenusOnClick":false,"submenuVisibility":"click"} --><!-- wp:navigation-submenu {"label":"More","url":"http://127.0.0.1:8081/more/","description":"Extra"} --><!-- wp:navigation-link {"label":"A","url":"http://127.0.0.1:8081/a/"} /--><!-- /wp:navigation-submenu --><!-- wp:page-list /--><!-- /wp:navigation -->',
@@ -205,7 +211,7 @@ def block_cases(native, root, local, binary, config, selected):
             inputs.unlink(missing_ok=True)
 
     def expected_for(block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or '"elements"' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(block, group) for group in groups]
 
