@@ -1015,7 +1015,7 @@ fn filter_comment(ctx: &mut Ctx, mut data: CommentData, kses: bool) -> Result<Co
 /// apply_filters( 'pre_comment_content', $content ): convert_invalid_entities,
 /// wp_filter_kses (kses_init), _wp_kses_sanitize_note_mention_classes (11),
 /// wp_rel_ugc (15), balanceTags (50).
-fn pre_comment_content(ctx: &mut Ctx, slashed: &[u8], kses: bool) -> Result<Vec<u8>> {
+pub(crate) fn pre_comment_content(ctx: &mut Ctx, slashed: &[u8], kses: bool) -> Result<Vec<u8>> {
     let mut text = convert_invalid_entities(slashed);
     if kses {
         text = wp_filter_kses(ctx, &text, b"pre_comment_content").map_err(escape)?;
