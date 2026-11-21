@@ -352,6 +352,16 @@ foreach ([
     'rest-plugins-context-delete-array' => ['DELETE', '/wprs-missing', ['context' => ['view']], $subscriber_cookie, $subscriber->ID],
     'rest-plugins-context-update-null' => ['PATCH', '/wprs-missing', ['context' => null], $logged_in_cookie, 1],
     'rest-plugins-context-create-ignored' => ['POST', '', ['slug' => 'wprs-missing', 'context' => ['view']], $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-install-offline' => ['POST', '', ['slug' => 'wprs-missing', 'status' => 'active'], $logged_in_cookie, 1],
+    'rest-plugins-install-missing-slug' => ['POST', '', ['status' => 'unknown'], $logged_in_cookie, 1],
+    'rest-plugins-install-invalid-args' => ['POST', '', ['status' => ['active'], 'slug' => '.!'], $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-install-null-status' => ['POST', '', ['slug' => 'wprs-missing', 'status' => null], $logged_in_cookie, 1],
+    'rest-plugins-update-missing' => ['PUT', '/wprs-missing/main', ['status' => 'active'], $logged_in_cookie, 1],
+    'rest-plugins-update-invalid-args' => ['PATCH', '/wprs-missing', ['status' => 'network-active', 'plugin' => 'C:invalid', 'context' => 'unknown'], $logged_in_cookie, 1],
+    'rest-plugins-update-index' => ['POST', '/index', ['status' => 'active'], $logged_in_cookie, 1],
+    'rest-plugins-delete-index' => ['DELETE', '/index', (object) [], $logged_in_cookie, 1],
+    'rest-plugins-delete-missing' => ['DELETE', '/wprs-missing', (object) [], $logged_in_cookie, 1],
+    'rest-plugins-delete-invalid-plugin' => ['DELETE', '/wprs-missing', ['plugin' => ['wprs-missing']], $subscriber_cookie, $subscriber->ID],
 ] as $case => [$method, $path, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=/wp/v2/plugins' . $path);
     $corpus[array_key_last($corpus)] += [
@@ -1407,6 +1417,11 @@ foreach ([
     'rest-user-update-username' => [$editor_id, $logged_in_cookie, 1, ['username' => 'renamed_editor']],
     'rest-user-update-slug-taken' => [$editor_id, $logged_in_cookie, 1, ['slug' => get_userdata(1)->user_nicename]],
     'rest-user-update-unknown-role' => [$editor_id, $logged_in_cookie, 1, ['roles' => ['author', 'nonexisting']]],
+    'rest-user-update-preferences-object-type' => [$editor_id, $logged_in_cookie, 1, ['meta' => ['persisted_preferences' => false]]],
+    'rest-user-update-preferences-modified-type' => [$editor_id, $logged_in_cookie, 1, ['meta' => ['persisted_preferences' => ['_modified' => null]]]],
+    'rest-user-update-preferences-editor-other' => [1, $editor_cookie, $editor_id, ['meta' => ['persisted_preferences' => ['_modified' => false]]]],
+    'rest-user-update-preferences-anonymous' => [$editor_id, null, 0, ['meta' => ['persisted_preferences' => false]]],
+    'rest-user-update-preferences-and-profile-schema' => [$editor_id, $logged_in_cookie, 1, ['name' => ['x'], 'meta' => false]],
     'rest-user-update-own-role' => [1, $logged_in_cookie, 1, ['roles' => ['subscriber']]],
 ] as $case => [$target, $cookie, $user, $body]) {
     $add($case, $base . '/?rest_route=/wp/v2/users/' . $target);
@@ -1415,5 +1430,53 @@ foreach ([
         $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
     }
 }
+$oembed_proxy = $base . '/?rest_route=/oembed/1.0/proxy';
+$oembed_post_url = '&url=' . rawurlencode($base . '/?p=' . $ids['published']);
+$oembed_page_url = '&url=' . rawurlencode($base . '/?page_id=' . $ids['page']);
+foreach ([
+    'rest-oembed-proxy-post' => [$oembed_post_url, $editor_cookie, $editor_id],
+    'rest-oembed-proxy-page-xml-format' => [$oembed_page_url . '&format=xml&maxwidth=-320&maxheight=50&discover=false', $logged_in_cookie, 1],
+    'rest-oembed-proxy-invalid-format' => [$oembed_post_url . '&format=unknown', $editor_cookie, $editor_id],
+    'rest-oembed-proxy-invalid-url-type' => ['&url%5B%5D=x', $editor_cookie, $editor_id],
+    'rest-oembed-proxy-missing-url' => ['', $logged_in_cookie, 1],
+    'rest-oembed-proxy-missing-url-before-format' => ['&format=unknown', null, 0],
+    'rest-oembed-proxy-subscriber' => [$oembed_post_url, $subscriber_cookie, $subscriber->ID],
+    'rest-oembed-proxy-anonymous' => [$oembed_post_url, null, 0],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $oembed_proxy . $query);
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
+$add('rest-oembed-embed-local-post', $base . '/?rest_route=/oembed/1.0/embed' . $oembed_post_url);
+$block_renderer = $base . '/?rest_route=/wp/v2/block-renderer/';
+foreach ([
+    'rest-block-renderer-search' => ['core/search&context=edit&attributes%5Blabel%5D=Find&attributes%5BshowLabel%5D=true', $editor_cookie, $editor_id],
+    'rest-block-renderer-post-title' => ['core/post-title&context=edit&post_id=' . $ids['published'] . '&attributes%5Blevel%5D=3', $editor_cookie, $editor_id],
+    'rest-block-renderer-fields' => ['core/search&context=edit&_fields=unavailable', $editor_cookie, $editor_id],
+    'rest-block-renderer-static' => ['core/paragraph&context=edit', $editor_cookie, $editor_id],
+    'rest-block-renderer-missing' => ['core/wprs-missing&context=edit&attributes=ignored', $editor_cookie, $editor_id],
+    'rest-block-renderer-missing-post' => ['core/search&context=edit&post_id=99999999', $editor_cookie, $editor_id],
+    'rest-block-renderer-invalid-attributes' => ['core/search&context=view&attributes%5BshowLabel%5D=wrong&post_id=bad', null, 0],
+    'rest-block-renderer-unknown-attribute' => ['core/search&context=edit&attributes%5Bunregistered%5D=ignored', $editor_cookie, $editor_id],
+    'rest-block-renderer-subscriber' => ['core/search&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-block-renderer-subscriber-post' => ['core/post-title&context=edit&post_id=' . $ids['published'], $subscriber_cookie, $subscriber->ID],
+    'rest-block-renderer-invalid-post-id' => ['core/search&context=edit&post_id=bad', $editor_cookie, $editor_id],
+    'rest-block-renderer-default-context' => ['core/search', $editor_cookie, $editor_id],
+    'rest-block-renderer-anonymous' => ['core/search&context=edit', null, 0],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $block_renderer . $route);
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
+$add('rest-block-renderer-post', $block_renderer . 'core/search');
+$corpus[array_key_last($corpus)] += [
+    'method' => 'POST',
+    'headers' => ['Cookie' => $editor_cookie],
+    'wp_nonce_user' => $editor_id,
+    'wp_nonce_user_action' => 'wp_rest',
+    'json' => ['context' => 'edit', 'attributes' => ['label' => 'Find', 'showLabel' => true]],
+];
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

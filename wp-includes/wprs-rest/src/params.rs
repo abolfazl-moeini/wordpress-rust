@@ -11,7 +11,7 @@ use crate::{RestError, RestResponse, assoc, text, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
 #[derive(Clone, Copy)]
-enum Arg {
+pub(crate) enum Arg {
     Int {
         min: Option<i64>,
         max: Option<i64>,
@@ -72,6 +72,9 @@ enum Arg {
     /// The icons controller's `collection`: a string with the pattern
     /// `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`.
     IconSlug,
+    PluginPath,
+    PluginSlug,
+    PluginStatus,
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
@@ -95,7 +98,7 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     Some(match route {
         // url and format have a type but no callbacks (sanitize stage);
         // maxwidth and maxheight only sanitize through absint.
-        "/oembed/1.0/proxy" => vec![
+        crate::oembed::PROXY => vec![
             ("url", Arg::Text),
             ("format", Enum(&["json", "xml"])),
             ("maxwidth", Arg::Ignored),
@@ -112,6 +115,7 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         crate::application_passwords::COLLECTION
         | crate::application_passwords::INTROSPECT
         | crate::application_passwords::ITEM => vec![("context", Context)],
+        crate::block_renderer::ROUTE => crate::block_renderer::ARGS.to_vec(),
         crate::block_types::COLLECTION | crate::block_types::NAMESPACE => {
             vec![("context", Context), ("namespace", Arg::Text)]
         }
@@ -132,13 +136,6 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         crate::icons::ICON => vec![("context", Context), ("name", Arg::Text)],
         crate::icons::COLLECTIONS => vec![("context", Context), PAGE, PER_PAGE, ("search", Search)],
         crate::icons::COLLECTION => vec![("context", Context), ("slug", Arg::Text)],
-        // page and per_page are unset; status is an array of the two states.
-        "/wp/v2/plugins" => vec![
-            ("context", Context),
-            ("search", Arg::Text),
-            ("status", Arg::EnumList(&["inactive", "active"])),
-        ],
-        r"/wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?)" => vec![("context", Context)],
         "/wp/v2/block-directory/search" => {
             vec![
                 ("context", Arg::ContextView),
@@ -856,7 +853,7 @@ pub(crate) fn sprintf_l(items: &[&str]) -> String {
     }
 }
 
-fn invalid_string(name: &'static str) -> Invalid {
+pub(crate) fn invalid_string(name: &'static str) -> Invalid {
     Invalid {
         name,
         code: "rest_invalid_type",
@@ -866,19 +863,27 @@ fn invalid_string(name: &'static str) -> Invalid {
 }
 
 /// rest_validate_value_from_schema checks the string type before the enum.
-fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
+pub(crate) fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
+    string_enum_error("context", value, contexts)
+}
+
+pub(crate) fn string_enum_error(
+    name: &'static str,
+    value: &Value,
+    choices: &[&str],
+) -> Option<Invalid> {
     let Value::String(value) = value else {
-        return Some(invalid_string("context"));
+        return Some(invalid_string(name));
     };
-    if contexts.iter().any(|allowed| value == allowed.as_bytes()) {
+    if choices.iter().any(|allowed| value == allowed.as_bytes()) {
         return None;
     }
     Some(Invalid {
-        name: "context",
+        name,
         code: "rest_not_in_enum",
-        message: match contexts {
-            [only] => format!("context is not {only}."),
-            _ => format!("context is not one of {}.", sprintf_l(contexts)),
+        message: match choices {
+            [only] => format!("{name} is not {only}."),
+            _ => format!("{name} is not one of {}.", sprintf_l(choices)),
         },
         data: Value::Null,
     })
@@ -938,8 +943,22 @@ fn term_object(name: &str, object: &PhpArray) -> Option<(Vec<i64>, bool, bool)> 
     Some((terms, children, and))
 }
 
+pub(crate) fn boolean(value: &Value) -> Option<bool> {
+    match value {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match s.to_ascii_lowercase().as_slice() {
+            b"true" | b"1" => Some(true),
+            b"false" | b"0" => Some(false),
+            _ => None,
+        },
+        Value::Int(0) => Some(false),
+        Value::Int(1) => Some(true),
+        _ => None,
+    }
+}
+
 /// rest_is_integer and the numeric value used for bounds checks.
-fn integer(value: &Value) -> Option<f64> {
+pub(crate) fn integer(value: &Value) -> Option<f64> {
     let number = match value {
         Value::Int(n) => *n as f64,
         Value::Float(f) => *f,
@@ -983,6 +1002,18 @@ pub(crate) struct Invalid {
     pub code: &'static str,
     pub message: String,
     pub data: Value,
+}
+
+impl Invalid {
+    // A validation callback returning false supplies a message with no WP_Error details.
+    pub(crate) fn plain(name: &'static str, message: &str) -> Self {
+        Self {
+            name,
+            code: "",
+            message: message.into(),
+            data: Value::Null,
+        }
+    }
 }
 
 /// rest_validate_value_from_schema for the ported integer schemas.
@@ -1089,6 +1120,7 @@ pub(crate) fn validate<C: crate::RestContext>(
     route: &str,
     method: &str,
     get: &PhpArray,
+    matched: &crate::Matched,
 ) -> Result<Result<Query, RestResponse>, RestError> {
     for special in ["_method", "_pretty"] {
         if get.get(&key(special)).is_some() {
@@ -1100,12 +1132,16 @@ pub(crate) fn validate<C: crate::RestContext>(
     {
         user_locale_is_site_locale(ctx)?;
     }
+    let creating_plugin = route == crate::plugins::COLLECTION && method == "POST";
+    if creating_plugin && matches!(get.get(&key("slug")), None | Some(Value::Null)) {
+        return Ok(Err(crate::handlers::missing_params_response(&["slug"])));
+    }
     // The application password endpoints other than GET register the item
     // schema's arguments, which their validator checks (no context).
     let args = if method != "GET" && crate::application_passwords::is_route(route) {
         Some(Vec::new())
     } else {
-        route_args(route)
+        crate::plugins::args(route, method).or_else(|| route_args(route))
     };
     let Some(args) = args else {
         return unsupported(format!("REST parameters for {route}"));
@@ -1129,6 +1165,15 @@ pub(crate) fn validate<C: crate::RestContext>(
         // $query_params['per_page']['default'] = 100.
         query.per_page = 100;
     }
+    // The proxy's required URL check runs before its schema sanitizers.
+    if route == crate::oembed::PROXY && crate::oembed::missing_proxy_url(get) {
+        return Ok(Ok(query));
+    }
+    if route == crate::block_renderer::ROUTE
+        && let Some(error) = crate::block_renderer::validate_args(matched, get)
+    {
+        return Ok(Err(error));
+    }
     let mut invalid = Vec::new();
     for (name, arg) in args {
         let Some(value) = get.get(&key(name)) else {
@@ -1136,8 +1181,6 @@ pub(crate) fn validate<C: crate::RestContext>(
         };
         match arg {
             Unported => return unsupported(format!("REST query parameter {name} on {route}")),
-            // Plugin creation registers slug and status, with no context.
-            Context if route == "/wp/v2/plugins" && method == "POST" => {}
             Context if matches!(value, Value::Null) => {}
             Context
                 if let Some(contexts) = crate::index::context_enum(route, method)
@@ -1486,6 +1529,10 @@ pub(crate) fn validate<C: crate::RestContext>(
             },
             Arg::ContextView if matches!(value, Value::Null) => {}
             Arg::ContextView => invalid.extend(context_error(value, &["view"])),
+            Arg::PluginPath => invalid.extend(crate::plugins::path_error(value)),
+            Arg::PluginSlug => invalid.extend(crate::plugins::slug_error(value)),
+            Arg::PluginStatus if !creating_plugin && matches!(value, Value::Null) => {}
+            Arg::PluginStatus => invalid.extend(crate::plugins::status_error(value)),
             Arg::Text | Arg::TextMin1 | Arg::IconSlug => match value {
                 Value::String(s) => {
                     if matches!(arg, Arg::TextMin1) && s.is_empty() {
@@ -1508,7 +1555,13 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }
                 _ if matches!(value, Value::Array(_))
                     || matches!(arg, Arg::IconSlug)
-                    || matches!(route, crate::icons::ICON | crate::icons::COLLECTION) =>
+                    || matches!(
+                        route,
+                        crate::icons::ICON
+                            | crate::icons::COLLECTION
+                            | crate::oembed::PROXY
+                            | crate::block_renderer::ROUTE
+                    ) =>
                 {
                     invalid.push(invalid_string(name));
                 }
@@ -1694,18 +1747,7 @@ pub(crate) fn validate<C: crate::RestContext>(
             },
             Arg::Bool => {
                 // rest_is_boolean, then rest_sanitize_boolean.
-                let parsed = match value {
-                    Value::Bool(b) => Some(*b),
-                    Value::String(s) => match s.to_ascii_lowercase().as_slice() {
-                        b"true" | b"1" => Some(true),
-                        b"false" | b"0" => Some(false),
-                        _ => None,
-                    },
-                    Value::Int(0) => Some(false),
-                    Value::Int(1) => Some(true),
-                    _ => None,
-                };
-                match parsed {
+                match boolean(value) {
                     Some(b) => {
                         query.raw.insert(key(name), Value::Bool(b));
                         query.bools.push((name, b));
@@ -1880,11 +1922,11 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
                 | crate::block_types::ITEM,
             "namespace"
         ) | (crate::block_types::ITEM, "name")
-            | ("/oembed/1.0/proxy", "url" | "format" | "discover")
+            | (crate::oembed::PROXY, "url" | "format" | "discover")
             | (crate::icons::ICONS | crate::icons::SCOPED, "collection")
             | (crate::icons::ICON, "name")
             | (crate::icons::COLLECTION, "slug")
-            | ("/wp/v2/plugins", "status")
+            | (crate::plugins::COLLECTION, "slug" | "status")
             | ("/wp/v2/block-directory/search", "term")
             | ("/wp-abilities/v1/abilities", "page" | "per_page" | "meta")
             | (
@@ -1900,14 +1942,16 @@ pub(crate) fn invalid_response(invalid: Vec<Invalid>) -> RestResponse {
     let mut details = PhpArray::new();
     for item in invalid {
         params.insert(key(item.name), text(item.message.as_bytes()));
-        details.insert(
-            key(item.name),
-            assoc(vec![
-                ("code", text(item.code.as_bytes())),
-                ("message", text(item.message.as_bytes())),
-                ("data", item.data),
-            ]),
-        );
+        if !item.code.is_empty() {
+            details.insert(
+                key(item.name),
+                assoc(vec![
+                    ("code", text(item.code.as_bytes())),
+                    ("message", text(item.message.as_bytes())),
+                    ("data", item.data),
+                ]),
+            );
+        }
     }
     let message = format!("Invalid parameter(s): {}", names.join(", "));
     let mut response = RestResponse::new(assoc(vec![

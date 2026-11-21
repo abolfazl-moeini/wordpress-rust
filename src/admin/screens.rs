@@ -1074,7 +1074,7 @@ fn theme_feature_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Re
         if !admin.can(ctx, "edit_theme_options")? {
             return die(ctx, &admin, permission, None, 403);
         }
-        return super::nav_menus::serve(ctx, admin, query);
+        return super::nav_menus::serve(ctx, admin, query, menus);
     }
     if !admin.can(ctx, "edit_theme_options")? {
         return die(ctx, &admin, permission, None, 403);
