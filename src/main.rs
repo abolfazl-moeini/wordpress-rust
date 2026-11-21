@@ -31,6 +31,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod vectors;
+mod wxr;
 mod xmlrpc;
 
 use axum::{
