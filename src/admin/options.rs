@@ -371,12 +371,8 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
             "page_on_front" => {
                 // update_home_siteurl() flushes the rewrite rules whenever
                 // update_option() reports a change (absint() against the
-                // stored string almost always does); only the plain
-                // permalink flush is ported.
-                if option(ctx, "permalink_structure")?.to_bool() {
-                    return unsupported("flushing rewrite rules for pretty permalinks");
-                }
-                require_unhooked(ctx, "flush_rewrite_rules_hard")?;
+                // stored string almost always does).
+                super::permalink::require_flush_unhooked(ctx)?;
             }
             "siteurl" | "home" => {
                 if let Value::String(new) = &value
@@ -416,16 +412,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         let changed =
             wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
         if changed && name == "page_on_front" {
-            // flush_rewrite_rules(): WP_Rewrite::refresh_rewrite_rules() with
-            // no permalink structure stores empty rules; no .htaccess or
-            // web.config is written without mod_rewrite permalinks.
-            wprs_options::update(
-                ctx,
-                "rewrite_rules",
-                Value::String(Vec::new()),
-                &Value::Null,
-            )
-            .map_err(|e| e.to_string())?;
+            super::permalink::flush_rewrite_rules(ctx)?;
         }
         if changed && name == "new_admin_email" {
             // The add_/update_option_new_admin_email action's default callback.
