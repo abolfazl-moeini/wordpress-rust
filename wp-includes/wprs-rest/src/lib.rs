@@ -39,7 +39,7 @@ pub use post_deletes::{
     wp_untrash_post,
 };
 pub use post_save::{
-    gmt_from_date, wp_insert_draft_page, wp_set_object_terms, wp_unique_post_slug,
+    gmt_from_date, set_post_format, wp_insert_draft_page, wp_set_object_terms, wp_unique_post_slug,
     wp_update_post_fields,
 };
 pub use users_delete::wp_delete_user;
