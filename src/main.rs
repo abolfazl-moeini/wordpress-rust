@@ -167,6 +167,29 @@ enum Command {
     },
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
+    /// Import content from a WordPress eXtended RSS (WXR) file (SPEC §6.19).
+    Import {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// Path to the WXR (.xml) file to import.
+        file: PathBuf,
+        /// Acting WordPress user ID (fallback author for unmapped posts).
+        #[arg(long, default_value_t = 1)]
+        user: u64,
+        /// Author handling: `skip`, `create`, or `map:<json-array-of-mappings>`.
+        #[arg(long, default_value = "skip")]
+        authors: String,
+        /// Import attachment post rows and `_wp_attached_file` /
+        /// `_wp_attachment_metadata` locally without remote file downloads.
+        #[arg(long)]
+        import_attachment_metadata: bool,
+        /// Request remote attachment fetching (refused by wprs).
+        #[arg(long)]
+        fetch_attachments: bool,
+        /// Include detailed error messages in import notices (IMPORT_DEBUG).
+        #[arg(long)]
+        debug: bool,
+    },
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
         #[arg(long, default_value = "harness/.local/inventory.json")]
@@ -949,6 +972,23 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             cap_check::run(&config::Config::read(&config)?)?;
         }
         Command::Vectors { function } => vectors::run(&function)?,
+        Command::Import {
+            config,
+            file,
+            user,
+            authors,
+            import_attachment_metadata,
+            fetch_attachments,
+            debug,
+        } => tooling::import_wxr(
+            &config,
+            &file,
+            user,
+            &authors,
+            import_attachment_metadata,
+            fetch_attachments,
+            debug,
+        )?,
         Command::Parity {
             inventory,
             ports,

@@ -158,6 +158,12 @@ pub struct NewUser<'a> {
     pub description: Option<&'a [u8]>,
     pub locale: Option<&'a [u8]>,
     pub skip_default_role: bool,
+    /// Create the user with an empty `user_pass` hash (SPEC §6.19 WXR import:
+    /// imported users get no password and must use the reset flow).
+    pub no_password: bool,
+    /// Equivalent to `WP_IMPORTING`: skip the `email_exists` uniqueness check
+    /// (wp-includes/user.php::wp_insert_user).
+    pub importing: bool,
 }
 
 pub fn insert_new_user<C: UserContext>(
@@ -165,13 +171,16 @@ pub fn insert_new_user<C: UserContext>(
     input: &NewUser<'_>,
 ) -> Result<u64, ModelError> {
     let (login, password, email) = (input.login, input.password, input.email);
-    if password.is_empty() {
-        return Err(ModelError::Unsupported(
-            "creating a user without a password (reset-flow warning)",
-        ));
-    }
-    let user_pass =
-        wprs_auth::pluggable::hash_password(password).map_err(|_| ModelError::Password)?;
+    let user_pass = if input.no_password {
+        Vec::new()
+    } else {
+        if password.is_empty() {
+            return Err(ModelError::Unsupported(
+                "creating a user without a password (reset-flow warning)",
+            ));
+        }
+        wprs_auth::pluggable::hash_password(password).map_err(|_| ModelError::Password)?
+    };
     let sanitized =
         wprs_formatting::slug::sanitize_user::<_, std::convert::Infallible>(ctx, login, true)?;
     let user_login = string(
@@ -251,7 +260,7 @@ pub fn insert_new_user<C: UserContext>(
     let nicename = unique_nicename(ctx, nicename, &user_login)?;
 
     let user_email = pre_user_email(ctx, email)?;
-    if email_exists(ctx, &user_email)?.is_some() {
+    if !input.importing && email_exists(ctx, &user_email)?.is_some() {
         return Err(ModelError::Invalid(
             "existing_user_email",
             "Sorry, that email address is already used!",
