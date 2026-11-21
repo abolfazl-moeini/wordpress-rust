@@ -187,6 +187,31 @@ BLOCKS = {
         IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
         IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption"><!-- c --><b>x</b></figcaption></figure>'),
     ],
+    'post-featured-image': [
+        block('post-featured-image', {'useFirstImageFromPost': True}),
+        block('post-featured-image', {'useFirstImageFromPost': True, 'scale': ''}),
+        block('post-featured-image', {
+            'useFirstImageFromPost': True,
+            'aspectRatio': '16/9',
+            'width': '300px',
+            'height': '200px',
+            'scale': 'contain',
+            'style': {'border': {'radius': '8px', 'width': '2px'}, 'shadow': 'var:preset|shadow|natural'},
+            'borderColor': 'contrast',
+        }),
+        block('post-featured-image', {
+            'useFirstImageFromPost': True,
+            'isLink': True,
+            'linkTarget': '_blank',
+            'rel': 'noopener',
+            'dimRatio': 50,
+            'overlayColor': 'contrast',
+        }),
+        block('post-featured-image', {'useFirstImageFromPost': True, 'style': {'color': {'duotone': ['#000', '#fff']}}}),
+        block('post-featured-image', {'useFirstImageFromPost': False}),
+        block('post-featured-image', {'useFirstImageFromPost': 1}),
+        block('post-featured-image', {'useFirstImageFromPost': 'false'}),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -206,6 +231,7 @@ PATHS = {
     'navigation-overlay-close': ['/'],
     'icon': ['/'],
     'term-template': ['/', '/?cat=1', '/?tag=wprs-tag', '/?p=1'],
+    'post-featured-image': ['/', '/?p=90201', '/?p=90202', '/?p=90203', '/?p=90204', '/?p=90205', '/?p=90206', '/?p=90207'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -216,6 +242,7 @@ UNIT_PATHS = {
     # Posts with featured images (image attachments, alt text) and without.
     'term-template': ['/?cat=39', '/?cat=64', '/?cat=68', '/?tag=8bit', '/'],
     'media-text': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/', '/?cat=7'],
+    'post-featured-image': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
 # this instance's reference database only for the probe run (and copied to
@@ -237,6 +264,16 @@ VIDEOS = {
     90104: ['attachment', 'inherit', '', ''],
 }
 SETUP['video'] = VIDEOS
+FEATURED_IMAGE_POSTS = {
+    90201: ['post', 'publish', '', '<p>Intro</p><img SRC=\'http://127.0.0.1:8081/img.jpg?a=1&amp;b=2\' alt="Hello &hellip;" width=400 width=999 class=\'hero\' style="color:red;;" ismap><img src="http://127.0.0.1:8081/second.jpg" alt="Second">'],
+    90202: ['post', 'publish', '', '<p><img src="http://127.0.0.1:8081/a.png" style="border:1px solid red; " data-x="1"></p>'],
+    90203: ['post', 'publish', '', '<p><img style alt="bool-style"></p>'],
+    90204: ['post', 'publish', '', '<!-- <img src="http://127.0.0.1:8081/comment.jpg"> --><img>'],
+    90205: ['post', 'publish', '', '<p>No image here.</p>'],
+    90206: ['post', 'publish', '', '<p><img src="http://127.0.0.1:8081/fallback.jpg" alt="Missing thumb"></p>', {'_thumbnail_id': '999999'}],
+    90207: ['post', 'publish', '', '<p><img src="javascript:alert(1)" alt="Bad URI"></p>'],
+}
+SETUP['post-featured-image'] = FEATURED_IMAGE_POSTS
 
 
 class Mismatch(Exception):
