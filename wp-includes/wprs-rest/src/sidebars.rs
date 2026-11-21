@@ -827,12 +827,13 @@ pub(crate) fn update_item<C: RestContext>(
         };
         for (i, widget_id) in widgets.iter() {
             let listed = matches!(widget_id, Value::String(s) if requested.contains(s));
-            if sidebar_id != id && listed {
-                if let Some(Value::Array(list)) = sidebars.get(sidebar_key) {
-                    let mut list = list.clone();
-                    list.remove(i);
-                    sidebars.insert(sidebar_key.clone(), Value::Array(list));
-                }
+            if sidebar_id != id
+                && listed
+                && let Some(Value::Array(list)) = sidebars.get(sidebar_key)
+            {
+                let mut list = list.clone();
+                list.remove(i);
+                sidebars.insert(sidebar_key.clone(), Value::Array(list));
             }
             if sidebar_id == id && !listed {
                 let mut list = match sidebars.get(&Key::from_bytes(inactive.to_vec())) {
