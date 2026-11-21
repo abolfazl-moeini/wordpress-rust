@@ -289,3 +289,40 @@ stack order rotated between runs.
 
 Both routes improved in all three paired runs and produced byte-identical
 responses across builds (all timed requests HTTP 200).
+
+### Slice 12 — `convert_smilies` and `wptexturize` zero-PCRE fast paths (November 21, 2026)
+
+Eliminated per-block/per-post PCRE split, match, and regex-construction
+overhead in `wprs_formatting::smilies::convert_smilies` and
+`wprs_formatting::texturize::wptexturize`:
+- `Smilies` precomputes a 256-bit first-byte bitmap and per-byte bucket ranges
+  into its sorted smiley table (`may_match`); `convert_smilies` skips PCRE
+  splitting and matching entirely when no smiley substring appears in non-ignored
+  text chunks, replaces `<[^>]*>` splitting and ignored-tag matching with a
+  zero-copy Rust scanner, lazily allocates output only on the first match, and
+  runs a single `preg_match_all` pass instead of two `preg_replace_callback`
+  passes when smilies do match.
+- `wptexturize` caches `Spaces` (`Default` vs `Custom(Arc<[u8]>)`) without
+  per-call `Vec<u8>` clones or unobserved `wp_spaces_regexp` filter allocations,
+  skips shortcode PCRE scanning when `[` is absent, replaces `HTML_SPLIT` PCRE
+  with a zero-copy `HtmlSplitIter` when no shortcodes match, replaces
+  `AMP_PATTERN` PCRE with a pure-Rust `replace_amp`, precomputes `primes()`
+  patterns in `DEFAULT_PATTERNS`, gates static/quote/dash/multiplication passes
+  on a single byte-class scan, and allocates output lazily only when a chunk
+  changes.
+
+Release builds (`CARGO_PROFILE_RELEASE_DEBUG=true`) paired against `11aaeb74`
+on the isolated scale fixture (`--workers 10`, `pool_max = 10`), M1 Pro.
+Medians of three 3-second `oha` 1.17.0 runs at c=10 after a 1-second warm-up;
+stack order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | Delta | PHP-FPM ref (req/s) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 190.1 | 401.1 | +111.0% | 212.0 |
+| home | `/` | 143.5 | 274.4 | +91.2% | 162.9 |
+
+Both routes improved in all three paired runs and produced byte-identical
+responses across builds (all timed requests HTTP 200; page 116,151 B, home
+138,854 B). Removing the per-chunk PCRE calls eliminated both CPU time and
+10-worker PCRE cache contention, putting `wprs` ahead of the PHP-FPM reference
+on both routes.
