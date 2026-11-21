@@ -5305,5 +5305,57 @@
     "cases": [
       "cli:post:delete"
     ]
+  },
+  "cli-command:WP-CLI:wp user meta": {
+    "rust": "src/cli/user_meta.rs (User_Meta_Command table; src/cli/user.rs Fetchers\\User)",
+    "cases": [
+      "cli:user:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta add": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::add)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta delete": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::delete)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta get": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::get)",
+    "cases": [
+      "cli:user:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta list": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::list_)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta patch": {
+    "rust": "src/cli/user_meta.rs (CommandWithMeta::patch, identity check_object_id)",
+    "cases": [
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta pluck": {
+    "rust": "src/cli/user_meta.rs (CommandWithMeta::pluck, identity check_object_id)",
+    "cases": [
+      "cli:user:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta update": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::update)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
   }
 }

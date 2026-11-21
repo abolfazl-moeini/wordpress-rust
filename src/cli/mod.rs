@@ -11,6 +11,8 @@ mod meta;
 mod option;
 mod post;
 mod post_meta;
+mod user;
+mod user_meta;
 
 use crate::Ctx;
 use std::io::{Read, Write};
@@ -18,7 +20,13 @@ use std::path::{Path, PathBuf};
 use wprs_php::{Key, Value};
 
 /// The command modules' tables.
-static TABLES: &[&[Command]] = &[option::COMMANDS, post::COMMANDS, post_meta::COMMANDS];
+static TABLES: &[&[Command]] = &[
+    option::COMMANDS,
+    post::COMMANDS,
+    post_meta::COMMANDS,
+    user::COMMANDS,
+    user_meta::COMMANDS,
+];
 
 /// WP-CLI's global parameters, in its config-spec order (used for
 /// "Did you mean" suggestions of unknown parameters).

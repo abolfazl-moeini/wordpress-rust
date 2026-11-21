@@ -75,8 +75,12 @@ fn rows(cli: &mut Cli, meta: &Meta, id: i64) -> Result<Vec<Stored>, Halt> {
 }
 
 /// get_metadata( $type, $id, $key, true ): the first value, or the ''
-/// default when there is none or it is null.
+/// default when there is none or it is null; false for an ID absint()
+/// makes 0.
 fn single(cli: &mut Cli, meta: &Meta, id: i64, key: &str) -> Result<Value, Halt> {
+    if id <= 0 {
+        return Ok(Value::Bool(false));
+    }
     let wanted = Key::from_bytes(key.as_bytes().to_vec());
     Ok(rows(cli, meta, id)?
         .into_iter()
