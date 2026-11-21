@@ -61,6 +61,42 @@ pub(crate) const CORE_WIDGETS: &[(&str, &str, Option<&str>)] = &[
 pub(crate) fn registered_widget_ids<C: RestContext>(
     ctx: &mut C,
 ) -> Result<Vec<Vec<u8>>, RestError> {
+    // $wp_registered_widgets is built once, at widgets_init: later option
+    // writes of the request register nothing (see `PendingWidgets`).
+    let snapshot = ctx
+        .theme_state()
+        .features
+        .get_mut::<WidgetsSnapshot>()
+        .0
+        .clone();
+    let mut ids = match snapshot {
+        Some(ids) => ids,
+        None => {
+            let ids = stored_widget_ids(ctx)?;
+            ctx.theme_state().features.get_mut::<WidgetsSnapshot>().0 = Some(ids.clone());
+            ids
+        }
+    };
+    // Widgets registered by this request's saves.
+    for id in ctx
+        .theme_state()
+        .features
+        .get_mut::<crate::widget_writes::PendingWidgets>()
+        .0
+        .clone()
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+/// The registered widget ids at the request's first lookup.
+#[derive(Debug, Default)]
+struct WidgetsSnapshot(Option<Vec<Vec<u8>>>);
+
+fn stored_widget_ids<C: RestContext>(ctx: &mut C) -> Result<Vec<Vec<u8>>, RestError> {
     if wprs_options::get(ctx, "link_manager_enabled", None)?.to_bool() {
         return unsupported("the Links widget");
     }

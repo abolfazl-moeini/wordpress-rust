@@ -203,6 +203,10 @@ fn next_widget_id_number<C: RestContext>(ctx: &mut C, id_base: &[u8]) -> Result<
     Ok(number + 1)
 }
 
+/// Widget ids registered by `_register_one()` without being saved.
+#[derive(Debug, Default)]
+pub(crate) struct PendingWidgets(pub(crate) Vec<Vec<u8>>);
+
 /// What save_widget() does with the request arguments.
 enum Saved {
     /// A WP_Error.
@@ -256,6 +260,9 @@ fn save_widget<C: RestContext>(
     let Some(number) = number else {
         return unsupported("saving a block widget without a number");
     };
+    // The number the instance is saved under: the widget's own, except for
+    // form_data, which names its own (WP_Widget::update_callback()).
+    let mut save_number = number;
     let new_instance = if let Some(instance) = arg(args, "instance") {
         let instance = match instance {
             Value::Array(instance) => instance,
@@ -324,8 +331,11 @@ fn save_widget<C: RestContext>(
         };
         let mut first = posted.iter();
         match first.next() {
-            Some((Key::Int(n), Value::Array(instance))) if *n == number => instance.clone(),
-            _ => return unsupported("block widget form_data for another number"),
+            Some((Key::Int(n), Value::Array(instance))) => {
+                save_number = *n;
+                instance.clone()
+            }
+            _ => return unsupported("block widget form_data with a non-integer number"),
         }
     } else {
         return unsupported("saving a block widget without an instance or form_data");
@@ -341,7 +351,7 @@ fn save_widget<C: RestContext>(
     }
     let content = content.clone();
     let mut settings = load_settings(ctx, "widget_block")?;
-    let old_instance = match settings.get(&Key::Int(number)) {
+    let old_instance = match settings.get(&Key::Int(save_number)) {
         None => PhpArray::new(),
         Some(Value::Array(old)) => old.clone(),
         Some(_) => return unsupported("a non-array block widget instance"),
@@ -355,10 +365,16 @@ fn save_widget<C: RestContext>(
         instance.insert(name.clone(), value.clone());
     }
     instance.insert(key("content"), Value::String(content));
-    settings.insert(Key::Int(number), Value::Array(instance));
+    settings.insert(Key::Int(save_number), Value::Array(instance));
     // save_settings(): _multiwidget goes last.
     settings.insert(key("_multiwidget"), Value::Int(1));
     wprs_options::update(ctx, "widget_block", Value::Array(settings), &Value::Null)?;
+    // $widget_object->_register_one( $number ): registers for the rest of
+    // the request, saved or not.
+    let pending = &mut ctx.theme_state().features.get_mut::<PendingWidgets>().0;
+    if !pending.contains(&id) {
+        pending.push(id.clone());
+    }
     require_unhooked(ctx, "rest_after_save_widget")?;
     Ok(Saved::Id(id))
 }

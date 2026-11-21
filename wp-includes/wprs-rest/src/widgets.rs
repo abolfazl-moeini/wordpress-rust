@@ -175,9 +175,16 @@ pub(crate) fn prepare<C: RestContext + 'static>(
     // The edit context's rendered_form and instance.
     if edit {
         let mut rendered_form = Value::Null;
+        // A registered number with no stored instance (`_register_one()`):
+        // $all_instances[ $number ] is undefined, so null.
+        let unsaved = id_base == b"block"
+            && wprs_theme::classic::widgets::widget_instance(ctx, widget_id)?.is_none();
         if included(b"rendered_form")
-            && let Some(form) =
+            && let Some(form) = if unsaved {
+                wprs_theme::classic::widgets::wp_render_unsaved_widget_control(ctx, widget_id)?
+            } else {
                 wprs_theme::classic::widgets::wp_render_widget_control(ctx, widget_id)?
+            }
         {
             rendered_form = text(wprs_formatting::protocols::trim(&form));
         }
@@ -200,6 +207,20 @@ pub(crate) fn prepare<C: RestContext + 'static>(
                 }
             } else {
                 value
+            };
+            instance = assoc(vec![
+                ("encoded", text(&base64(&serialized))),
+                ("hash", text(hash.as_bytes())),
+                ("raw", raw),
+            ]);
+        } else if included(b"instance") && unsaved && parse_widget_id(widget_id).1.is_some() {
+            let serialized = wprs_php::storage::php_serialize(&Value::Null)
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let hash = wprs_auth::cookie::wp_hash(ctx, &serialized, "auth")
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let raw = Value::Object {
+                class: "stdClass".into(),
+                properties: wprs_php::PhpArray::new(),
             };
             instance = assoc(vec![
                 ("encoded", text(&base64(&serialized))),
