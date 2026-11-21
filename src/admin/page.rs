@@ -766,12 +766,24 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         "pwsL10n",
         "{\"unknown\":\"Password strength unknown\",\"short\":\"Very weak\",\"bad\":\"Weak\",\"good\":\"Medium\",\"strong\":\"Strong\",\"mismatch\":\"Mismatch\"}",
     );
-    // `(int) $_GET['user_id']`: screens with query arguments are refused.
-    let reset = nonce(ctx, "reset-password-for-0")?;
+    // `(int) $_GET['user_id']`.
+    let query = ctx
+        .request_uri
+        .split(|b| *b == b'?')
+        .nth(1)
+        .unwrap_or_default()
+        .to_vec();
+    let get_user_id = wprs_php::functions::parse_str(&query)
+        .and_then(|get| {
+            get.get(&wprs_php::Key::from_bytes(b"user_id".to_vec()))
+                .cloned()
+        })
+        .map_or(0, |value| value.to_int());
+    let reset = nonce(ctx, &format!("reset-password-for-{get_user_id}"))?;
     admin.scripts.localize_raw(
         "user-profile",
         "userProfileL10n",
-        &format!("{{\"user_id\":\"0\",\"nonce\":\"{reset}\"}}"),
+        &format!("{{\"user_id\":\"{get_user_id}\",\"nonce\":\"{reset}\"}}"),
     );
     let rest_nonce = nonce(ctx, "wp_rest")?;
     // 'root' => sanitize_url( get_rest_url() ).

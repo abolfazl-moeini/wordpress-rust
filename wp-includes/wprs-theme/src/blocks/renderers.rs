@@ -42,6 +42,7 @@ fn all<C: ThemeContext>() -> Vec<Renderer<C>> {
         crate::gallery::renderers(),
         crate::latest_comments::renderers(),
         crate::latest_posts::renderers(),
+        crate::legacy_widget::renderers(),
         crate::loginout::renderers(),
         crate::media_text::renderers(),
         crate::navigation::renderers(),
