@@ -72,6 +72,9 @@ pub(crate) enum Arg {
     /// The icons controller's `collection`: a string with the pattern
     /// `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`.
     IconSlug,
+    PluginPath,
+    PluginSlug,
+    PluginStatus,
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
@@ -133,13 +136,6 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         crate::icons::ICON => vec![("context", Context), ("name", Arg::Text)],
         crate::icons::COLLECTIONS => vec![("context", Context), PAGE, PER_PAGE, ("search", Search)],
         crate::icons::COLLECTION => vec![("context", Context), ("slug", Arg::Text)],
-        // page and per_page are unset; status is an array of the two states.
-        "/wp/v2/plugins" => vec![
-            ("context", Context),
-            ("search", Arg::Text),
-            ("status", Arg::EnumList(&["inactive", "active"])),
-        ],
-        r"/wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?)" => vec![("context", Context)],
         "/wp/v2/block-directory/search" => {
             vec![
                 ("context", Arg::ContextView),
@@ -857,7 +853,7 @@ pub(crate) fn sprintf_l(items: &[&str]) -> String {
     }
 }
 
-fn invalid_string(name: &'static str) -> Invalid {
+pub(crate) fn invalid_string(name: &'static str) -> Invalid {
     Invalid {
         name,
         code: "rest_invalid_type",
@@ -868,18 +864,26 @@ fn invalid_string(name: &'static str) -> Invalid {
 
 /// rest_validate_value_from_schema checks the string type before the enum.
 pub(crate) fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
+    string_enum_error("context", value, contexts)
+}
+
+pub(crate) fn string_enum_error(
+    name: &'static str,
+    value: &Value,
+    choices: &[&str],
+) -> Option<Invalid> {
     let Value::String(value) = value else {
-        return Some(invalid_string("context"));
+        return Some(invalid_string(name));
     };
-    if contexts.iter().any(|allowed| value == allowed.as_bytes()) {
+    if choices.iter().any(|allowed| value == allowed.as_bytes()) {
         return None;
     }
     Some(Invalid {
-        name: "context",
+        name,
         code: "rest_not_in_enum",
-        message: match contexts {
-            [only] => format!("context is not {only}."),
-            _ => format!("context is not one of {}.", sprintf_l(contexts)),
+        message: match choices {
+            [only] => format!("{name} is not {only}."),
+            _ => format!("{name} is not one of {}.", sprintf_l(choices)),
         },
         data: Value::Null,
     })
@@ -1000,6 +1004,18 @@ pub(crate) struct Invalid {
     pub data: Value,
 }
 
+impl Invalid {
+    // A validation callback returning false supplies a message with no WP_Error details.
+    pub(crate) fn plain(name: &'static str, message: &str) -> Self {
+        Self {
+            name,
+            code: "",
+            message: message.into(),
+            data: Value::Null,
+        }
+    }
+}
+
 /// rest_validate_value_from_schema for the ported integer schemas.
 fn validate_int(
     name: &'static str,
@@ -1116,12 +1132,16 @@ pub(crate) fn validate<C: crate::RestContext>(
     {
         user_locale_is_site_locale(ctx)?;
     }
+    let creating_plugin = route == crate::plugins::COLLECTION && method == "POST";
+    if creating_plugin && matches!(get.get(&key("slug")), None | Some(Value::Null)) {
+        return Ok(Err(crate::handlers::missing_params_response(&["slug"])));
+    }
     // The application password endpoints other than GET register the item
     // schema's arguments, which their validator checks (no context).
     let args = if method != "GET" && crate::application_passwords::is_route(route) {
         Some(Vec::new())
     } else {
-        route_args(route)
+        crate::plugins::args(route, method).or_else(|| route_args(route))
     };
     let Some(args) = args else {
         return unsupported(format!("REST parameters for {route}"));
@@ -1161,8 +1181,6 @@ pub(crate) fn validate<C: crate::RestContext>(
         };
         match arg {
             Unported => return unsupported(format!("REST query parameter {name} on {route}")),
-            // Plugin creation registers slug and status, with no context.
-            Context if route == "/wp/v2/plugins" && method == "POST" => {}
             Context if matches!(value, Value::Null) => {}
             Context
                 if let Some(contexts) = crate::index::context_enum(route, method)
@@ -1511,6 +1529,10 @@ pub(crate) fn validate<C: crate::RestContext>(
             },
             Arg::ContextView if matches!(value, Value::Null) => {}
             Arg::ContextView => invalid.extend(context_error(value, &["view"])),
+            Arg::PluginPath => invalid.extend(crate::plugins::path_error(value)),
+            Arg::PluginSlug => invalid.extend(crate::plugins::slug_error(value)),
+            Arg::PluginStatus if !creating_plugin && matches!(value, Value::Null) => {}
+            Arg::PluginStatus => invalid.extend(crate::plugins::status_error(value)),
             Arg::Text | Arg::TextMin1 | Arg::IconSlug => match value {
                 Value::String(s) => {
                     if matches!(arg, Arg::TextMin1) && s.is_empty() {
@@ -1904,7 +1926,7 @@ fn is_sanitize_stage(route: &str, name: &str) -> bool {
             | (crate::icons::ICONS | crate::icons::SCOPED, "collection")
             | (crate::icons::ICON, "name")
             | (crate::icons::COLLECTION, "slug")
-            | ("/wp/v2/plugins", "status")
+            | (crate::plugins::COLLECTION, "slug" | "status")
             | ("/wp/v2/block-directory/search", "term")
             | ("/wp-abilities/v1/abilities", "page" | "per_page" | "meta")
             | (
@@ -1920,14 +1942,16 @@ pub(crate) fn invalid_response(invalid: Vec<Invalid>) -> RestResponse {
     let mut details = PhpArray::new();
     for item in invalid {
         params.insert(key(item.name), text(item.message.as_bytes()));
-        details.insert(
-            key(item.name),
-            assoc(vec![
-                ("code", text(item.code.as_bytes())),
-                ("message", text(item.message.as_bytes())),
-                ("data", item.data),
-            ]),
-        );
+        if !item.code.is_empty() {
+            details.insert(
+                key(item.name),
+                assoc(vec![
+                    ("code", text(item.code.as_bytes())),
+                    ("message", text(item.message.as_bytes())),
+                    ("data", item.data),
+                ]),
+            );
+        }
     }
     let message = format!("Invalid parameter(s): {}", names.join(", "));
     let mut response = RestResponse::new(assoc(vec![

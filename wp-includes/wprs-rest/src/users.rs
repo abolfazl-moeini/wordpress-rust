@@ -595,6 +595,20 @@ fn object_of(properties: PhpArray) -> Value {
     }
 }
 
+/// get_user_locale(): the user's locale meta, with a fallback to get_locale().
+pub(crate) fn user_locale<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, RestError> {
+    for hook in ["locale", "pre_determine_locale", "determine_locale"] {
+        require_unhooked(ctx, hook)?;
+    }
+    Ok(match user_meta(ctx, id, "locale")? {
+        Some(locale) if !locale.is_empty() => locale,
+        _ => match wprs_options::get(ctx, "WPLANG", None)? {
+            Value::String(site) if !site.is_empty() => site,
+            _ => b"en_US".to_vec(),
+        },
+    })
+}
+
 /// WP_REST_Users_Controller::prepare_item_for_response in the edit context.
 pub(crate) fn prepare_item_edit<C: RestContext>(
     ctx: &mut C,
@@ -606,17 +620,7 @@ pub(crate) fn prepare_item_edit<C: RestContext>(
     let first_name = user_meta(ctx, id, "first_name")?.unwrap_or_default();
     let last_name = user_meta(ctx, id, "last_name")?.unwrap_or_default();
     let nickname = user_meta(ctx, id, "nickname")?.unwrap_or_default();
-    // get_user_locale(): the user's locale meta, else get_locale().
-    for hook in ["locale", "pre_determine_locale", "determine_locale"] {
-        require_unhooked(ctx, hook)?;
-    }
-    let locale = match user_meta(ctx, id, "locale")? {
-        Some(locale) if !locale.is_empty() => locale,
-        _ => match wprs_options::get(ctx, "WPLANG", None)? {
-            Value::String(site) if !site.is_empty() => site,
-            _ => b"en_US".to_vec(),
-        },
-    };
+    let locale = user_locale(ctx, id)?;
     // gmdate( 'c', strtotime( $user->user_registered ) ) in UTC.
     let registered = field(user, "user_registered");
     let registered = std::str::from_utf8(&registered)

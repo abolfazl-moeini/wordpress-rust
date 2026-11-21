@@ -959,11 +959,13 @@ fn dispatch_with_query<C: RestContext + 'static>(
         ));
     }
     // has_valid_params and sanitize_params run before the permission check.
-    let mut validation_args = get.clone();
-    for name in handlers::handler_validated_args(routes::ROUTES[matched.index].0, method) {
-        validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
-    }
     let route_pattern = routes::ROUTES[matched.index].0;
+    let mut validation_args = get.clone();
+    if !plugins::is_route(route_pattern) {
+        for name in handlers::handler_validated_args(route_pattern, method) {
+            validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+    }
     // User writes validate their editable arguments like users/me.
     let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
     let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
@@ -1024,7 +1026,6 @@ fn dispatch_with_query<C: RestContext + 'static>(
     if let Some(check) = handlers::find_validator::<C>(route_pattern, method) {
         let request = handlers::Validate {
             route: route_pattern,
-            matched: &matched,
             method,
             query: &query,
             args: get,

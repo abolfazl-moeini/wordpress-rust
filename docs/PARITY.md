@@ -16736,7 +16736,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | DELETE /wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins (empty catalog; http:rest-plugins-delete-index, http:rest-plugins-delete-missing) |
 | rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
@@ -16829,8 +16829,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/pages/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/pattern-directory/patterns | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/plugins | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/plugins | wp-includes/rest-api/ | verified | wprs-rest::plugins (empty catalog; http:rest-plugins-active, http:rest-plugins-search) |
+| rest-route | GET /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins (empty catalog; http:rest-plugins-index, http:rest-plugins-missing) |
 | rest-route | GET /wp/v2/posts | wp-includes/rest-api/ | verified | wprs-rest::posts::get_items (default parameters, view context); http:rest-posts |
 | rest-route | GET /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::get_item (view context); http:rest-post |
 | rest-route | GET /wp/v2/posts/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
@@ -16889,7 +16889,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | PATCH /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
+| rest-route | PATCH /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins (missing plugins; http:rest-plugins-context-update-null, http:rest-plugins-update-invalid-args) |
 | rest-route | PATCH /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/settings | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
@@ -16930,8 +16930,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | POST /wp/v2/pages | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/pages/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/plugins | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/plugins | wp-includes/rest-api/ | verified | wprs-rest::plugins (offline directory; http:rest-plugins-install-offline, http:rest-plugins-install-invalid-args) |
+| rest-route | POST /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins (empty catalog; http:rest-plugins-update-index) |
 | rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/posts/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
@@ -16967,7 +16967,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | PUT /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins (missing plugins; http:rest-plugins-update-missing) |
 | rest-route | PUT /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/settings | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |

@@ -185,7 +185,6 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
 pub(crate) fn required_args(route: &str, method: &str) -> &'static [&'static str] {
     match (route, method) {
         ("/wp/v2/block-directory/search", "GET") => &["term"],
-        ("/wp/v2/plugins", "POST") => &["slug"],
         ("/batch/v1", "POST") => &["requests"],
         ("/wp/v2/template-parts/lookup", "GET") => &["slug"],
         ("/wp/v2/menus" | "/wp/v2/wp_pattern_category", "POST") => &["name"],

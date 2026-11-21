@@ -352,6 +352,16 @@ foreach ([
     'rest-plugins-context-delete-array' => ['DELETE', '/wprs-missing', ['context' => ['view']], $subscriber_cookie, $subscriber->ID],
     'rest-plugins-context-update-null' => ['PATCH', '/wprs-missing', ['context' => null], $logged_in_cookie, 1],
     'rest-plugins-context-create-ignored' => ['POST', '', ['slug' => 'wprs-missing', 'context' => ['view']], $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-install-offline' => ['POST', '', ['slug' => 'wprs-missing', 'status' => 'active'], $logged_in_cookie, 1],
+    'rest-plugins-install-missing-slug' => ['POST', '', ['status' => 'unknown'], $logged_in_cookie, 1],
+    'rest-plugins-install-invalid-args' => ['POST', '', ['status' => ['active'], 'slug' => '.!'], $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-install-null-status' => ['POST', '', ['slug' => 'wprs-missing', 'status' => null], $logged_in_cookie, 1],
+    'rest-plugins-update-missing' => ['PUT', '/wprs-missing/main', ['status' => 'active'], $logged_in_cookie, 1],
+    'rest-plugins-update-invalid-args' => ['PATCH', '/wprs-missing', ['status' => 'network-active', 'plugin' => 'C:invalid', 'context' => 'unknown'], $logged_in_cookie, 1],
+    'rest-plugins-update-index' => ['POST', '/index', ['status' => 'active'], $logged_in_cookie, 1],
+    'rest-plugins-delete-index' => ['DELETE', '/index', (object) [], $logged_in_cookie, 1],
+    'rest-plugins-delete-missing' => ['DELETE', '/wprs-missing', (object) [], $logged_in_cookie, 1],
+    'rest-plugins-delete-invalid-plugin' => ['DELETE', '/wprs-missing', ['plugin' => ['wprs-missing']], $subscriber_cookie, $subscriber->ID],
 ] as $case => [$method, $path, $body, $cookie, $user]) {
     $add($case, $base . '/?rest_route=/wp/v2/plugins' . $path);
     $corpus[array_key_last($corpus)] += [

@@ -6,7 +6,7 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
-Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
+Updated: 2026-11-22 (query/REST: plugin reads, missing-plugin writes and offline install errors match the pinned reference for the empty catalog. Next in REST content: user preferences and batch validation).
 
 ## Scope and priority
 
