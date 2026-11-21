@@ -7,6 +7,7 @@
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
 mod comment;
+mod comment_list;
 mod comment_meta;
 mod format;
 mod meta;
@@ -203,6 +204,8 @@ struct Globals {
     config: Option<PathBuf>,
     path: Option<PathBuf>,
     quiet: bool,
+    /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
+    url: bool,
 }
 
 fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
@@ -210,6 +213,7 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         config: None,
         path: None,
         quiet: false,
+        url: false,
     };
     if let Some(value) = assoc.remove("config") {
         match value {
@@ -223,7 +227,8 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         };
         match (*name, value) {
             ("path", Arg::Str(path)) => globals.path = Some(path.into()),
-            ("url", Arg::Str(_)) | ("color", _) => {}
+            ("url", Arg::Str(_)) => globals.url = true,
+            ("color", _) => {}
             ("quiet", Arg::Bool(quiet)) => globals.quiet = quiet,
             _ => {
                 return Err(unsupported(format_args!("the global parameter --{name}")));
@@ -328,8 +333,14 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .database
         .connection()
         .map_err(|e| error(&format!("wprs: database connection failed: {e}")))?;
+    // Without --url WP-CLI leaves $_SERVER['REQUEST_URI'] unset, so
+    // wp_fix_server_vars makes it ''.
     let mut ctx = Ctx {
-        request_uri: b"/".to_vec(),
+        request_uri: if globals.url {
+            b"/".to_vec()
+        } else {
+            Vec::new()
+        },
         ..Ctx::booted(&boot, "GET", connection)
     };
     // Runner::load_wordpress: without --user, kses_remove_filters on init.

@@ -5640,5 +5640,11 @@
     "cases": [
       "cli:comment:status"
     ]
+  },
+  "cli-command:WP-CLI:wp comment list": {
+    "rust": "src/cli/comment_list.rs (Comment_Command::list_; WP_Comment_Query::get_comment_ids without meta query or hierarchy)",
+    "cases": [
+      "cli:comment:list"
+    ]
   }
 }

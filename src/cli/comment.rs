@@ -1,7 +1,7 @@
 //! `wp comment` (wp-cli/entity-command Comment_Command, WP-CLI 2.11.0).
 //!
-//! get, exists, status, count, recount, delete and the status changes.
-//! create, update, generate and list are listed so usage stays exact and
+//! get, exists, status, count, list, recount, delete and the status
+//! changes. create, update and generate are listed so usage stays exact and
 //! fail explicitly.
 
 use super::format::{Formatter, arg_string, truthy};
@@ -73,10 +73,18 @@ pub(super) static COMMANDS: &[Command] = &[
         }],
         run: Some(get),
     },
-    stub(
-        "comment list",
-        "[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-    ),
+    Command {
+        path: "comment list",
+        alias: None,
+        synopsis: "[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
+        params: &[Param {
+            name: "format",
+            desc: "Render output in a particular format.",
+            options: &["table", "ids", "csv", "json", "count", "yaml"],
+            default: Some("table"),
+        }],
+        run: Some(super::comment_list::list),
+    },
     Command {
         path: "comment meta",
         alias: None,
@@ -137,7 +145,7 @@ pub(super) static COMMANDS: &[Command] = &[
 ];
 
 /// WP_Comment's public properties in declaration order.
-const COMMENT_VARS: &[&str] = &[
+pub(super) const COMMENT_VARS: &[&str] = &[
     "comment_ID",
     "comment_post_ID",
     "comment_author",
@@ -180,7 +188,7 @@ const POST_FIELDS: &[&str] = &[
     "comment_count",
 ];
 
-fn query_error(e: wprs_query::QueryError) -> Halt {
+pub(super) fn query_error(e: wprs_query::QueryError) -> Halt {
     match e {
         wprs_query::QueryError::Unsupported(what) => unsupported(format_args!("{what}")),
         e => super::error(&format!("wprs: the comment query failed: {e}")),
@@ -201,15 +209,13 @@ pub(super) fn get_comment(cli: &mut Cli, id: i64) -> Result<Option<Row>, Halt> {
     wprs_query::cache::get_comment(&mut cli.ctx, id).map_err(query_error)
 }
 
-fn get(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
-    let Some(row) = get_comment(cli, int_arg(&args[0]))? else {
-        return Err(cli.error("Invalid comment ID."));
-    };
+/// A WP_Comment with the `url` property WP-CLI adds, as the formatter sees it.
+pub(super) fn comment_item(cli: &mut Cli, row: &Row) -> Result<PhpArray, Halt> {
     let mut item = PhpArray::new();
     for name in COMMENT_VARS {
         item.insert(
             Key::from_bytes(name.as_bytes().to_vec()),
-            Value::String(text(&row, name)),
+            Value::String(text(row, name)),
         );
     }
     // The protected properties of a fresh WP_Comment, seen by YAML output.
@@ -229,9 +235,17 @@ fn get(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         Key::from_bytes(b"\0*\0post_fields".to_vec()),
         Value::Array(post_fields),
     );
-    let url = wprs_theme::comments::comment_link(&mut cli.ctx, &row)
+    let url = wprs_theme::comments::comment_link(&mut cli.ctx, row)
         .map_err(|e| unsupported(format_args!("get_comment_link here ({e:?})")))?;
     item.insert(Key::from_bytes(b"url".to_vec()), Value::String(url));
+    Ok(item)
+}
+
+fn get(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let Some(row) = get_comment(cli, int_arg(&args[0]))? else {
+        return Err(cli.error("Invalid comment ID."));
+    };
+    let item = comment_item(cli, &row)?;
     let mut assoc = assoc.clone();
     // `empty( $assoc_args['fields'] )`: every property of the comment.
     if assoc
