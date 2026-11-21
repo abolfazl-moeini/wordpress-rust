@@ -824,6 +824,29 @@ def requests(data):
     out.append(('administrator:batch-delete-widgets', 'administrator', 'POST', batch,
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/widgets/block-{n}?force=true'} for n in (2, 5, 6)],
                  'validation': 'require-all-validate'}))
+    # Settings writes (WP_REST_Settings_Controller::update_item): valid
+    # updates, schema validation errors, null resets and the permission.
+    settings = '/?rest_route=/wp/v2/settings'
+    for role in ['administrator', 'editor', 'anonymous']:
+        out.append((f'{role}:settings-update', role, 'POST', settings,
+                    {'title': 'Saved title', 'posts_per_page': 7, 'use_smilies': False,
+                     'default_comment_status': 'closed', 'default_post_format': 'aside',
+                     'email': 'new-admin@example.org'}))
+    out.append(('administrator:settings-update-strings', 'administrator', 'PUT', settings,
+                {'posts_per_page': '12', 'use_smilies': 'false', 'start_of_week': '2.0'}))
+    out.append(('administrator:settings-update-invalid-types', 'administrator', 'POST', settings,
+                {'title': 5, 'posts_per_page': 'ten', 'use_smilies': '', 'start_of_week': 1.5,
+                 'date_format': ['a'], 'page_on_front': True}))
+    out.append(('administrator:settings-update-invalid-enum', 'administrator', 'POST', settings,
+                {'default_ping_status': 'maybe', 'default_comment_status': 5}))
+    out.append(('administrator:settings-update-invalid-email', 'administrator', 'POST', settings,
+                {'email': 'not-an-email'}))
+    out.append(('administrator:settings-update-null', 'administrator', 'POST', settings,
+                {'title': None, 'posts_per_page': None, 'use_smilies': None}))
+    out.append(('administrator:settings-update-null-unset', 'administrator', 'POST', settings,
+                {'timezone': None}))
+    out.append(('administrator:settings-update-fields', 'administrator', 'POST',
+                settings + '&_fields=title,posts_per_page', {'description': 'Fields tagline'}))
     # Pattern category items (WP_REST_Terms_Controller).
     category = '/?rest_route=/wp/v2/wp_pattern_category/990101'
     for role in ['administrator', 'subscriber']:
