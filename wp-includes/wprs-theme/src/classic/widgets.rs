@@ -600,7 +600,9 @@ pub fn wp_render_widget_control<C: ThemeContext>(
     };
     crate::comments::require_unhooked(ctx, &["widget_form_callback", "in_widget_form"])?;
     if base != "block" {
-        return unsupported(format!("the {base} widget form"));
+        return Ok(Some(super::widget_forms::form(
+            ctx, &base, number, &instance,
+        )?));
     }
     // WP_Widget_Block::form(): wp_parse_args( $instance, $default_instance ).
     let content = bytes(instance.get(&key("content")));

@@ -808,6 +808,52 @@ def requests(data):
     out.append(('administrator:widget-update-empty', 'administrator', 'PUT', widget + 'block-6', {}))
     out.append(('editor:widget-update-raw', 'editor', 'PUT', widget + 'block-6',
                 {'instance': {'raw': {'content': content}}}))
+    # Core widget classes with plain fields (WP_Widget::form() and update()
+    # through the widgets controller), seeded in wp_inactive_widgets.
+    legacy_widgets = (
+        "update_option('widget_search', array(2 => array('title' => 'Find <b>it</b>'), '_multiwidget' => 1)); "
+        "update_option('widget_meta', array(2 => array('title' => 'Meta'), '_multiwidget' => 1)); "
+        "update_option('widget_calendar', array(2 => array('title' => ''), '_multiwidget' => 1)); "
+        "update_option('widget_archives', array(2 => array('title' => 'Arch', 'count' => 1, 'dropdown' => 0), "
+        "'_multiwidget' => 1)); "
+        "update_option('widget_categories', array(2 => array('title' => 'Cats', 'count' => 0, 'hierarchical' => 1, "
+        "'dropdown' => 1), '_multiwidget' => 1)); "
+        "update_option('widget_recent-posts', array(2 => array('title' => 'Recent \"q\"', 'number' => 3, "
+        "'show_date' => true), '_multiwidget' => 1)); "
+        "update_option('widget_recent-comments', array(2 => array('title' => 'Rc', 'number' => 4), "
+        "'_multiwidget' => 1)); "
+        "update_option('widget_pages', array(2 => array('title' => 'Pgs', 'sortby' => 'ID', 'exclude' => '1,2'), "
+        "'_multiwidget' => 1)); "
+        "$s = wp_get_sidebars_widgets(); "
+        "$s['wp_inactive_widgets'] = array_merge((array) ($s['wp_inactive_widgets'] ?? array()), "
+        "array('search-2', 'meta-2', 'calendar-2', 'archives-2', 'categories-2', 'recent-posts-2', "
+        "'recent-comments-2', 'pages-2')); "
+        "wp_set_sidebars_widgets($s);")
+    lw = [['eval', legacy_widgets]]
+    for base in ['search', 'meta', 'calendar', 'archives', 'categories', 'recent-posts', 'recent-comments', 'pages']:
+        out.append((f'administrator:widget-legacy-get-{base}', 'administrator', 'GET', f'{widget}{base}-2&context=edit',
+                    None, None, None, lw))
+    out.append(('administrator:widget-legacy-get-view', 'administrator', 'GET', widget + 'pages-2', None, None, None, lw))
+    for name, id, body in [
+            ('search', 'search-2', {'instance': {'raw': {'title': '  New <i>t</i> '}}}),
+            ('meta', 'meta-2', {'instance': {'raw': {'title': "O'Reilly"}}}),
+            ('archives', 'archives-2', {'instance': {'raw': {'title': 'A', 'count': 0, 'dropdown': 1}}}),
+            ('categories', 'categories-2', {'instance': {'raw': {'title': 'C', 'count': '1'}}}),
+            ('recent-posts', 'recent-posts-2', {'instance': {'raw': {'title': 'R', 'number': '7'}}}),
+            ('recent-comments', 'recent-comments-2', {'instance': {'raw': {'title': 'R', 'number': -9}}}),
+            ('pages-bad-sortby', 'pages-2', {'instance': {'raw': {'title': 'P', 'sortby': 'bad', 'exclude': ' 3, 4 '}}}),
+            ('pages-sortby', 'pages-2', {'instance': {'raw': {'title': 'P', 'sortby': 'post_title', 'exclude': ''}}}),
+            ('form-data', 'categories-2', {'form_data': 'widget-categories[2][title]=Posted&widget-categories[2][count]=on'}),
+            ('form-data-other-number', 'archives-2', {'form_data': 'widget-archives[7][title]=Seven'}),
+            ('sidebar', 'search-2', {'sidebar': 'wp_inactive_widgets', 'instance': {'raw': {'title': 'Moved'}}})]:
+        out.append((f'administrator:widget-legacy-update-{name}', 'administrator', 'PUT', widget + id, body,
+                    None, None, lw))
+    out.append(('editor:widget-legacy-update-search', 'editor', 'PUT', widget + 'search-2',
+                {'instance': {'raw': {'title': 'Nope'}}}, None, None, lw))
+    for base, raw in [('search', {'title': 'Created'}), ('recent-posts', {'title': 'RP', 'number': 2, 'show_date': False}),
+                      ('pages', {'title': 'Pg'})]:
+        out.append((f'administrator:widget-legacy-create-{base}', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                    {'id_base': base, 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': raw}}, None, None, lw))
     # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
     # moved into a sidebar leave the others; omitted ones go inactive.
     sidebar = '/?rest_route=/wp/v2/sidebars/'

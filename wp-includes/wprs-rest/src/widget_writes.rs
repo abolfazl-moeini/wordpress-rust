@@ -118,57 +118,11 @@ fn base64_decode(data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// unserialize() of an array of string keys and string values, the shape a
-/// block widget's instance serializes to. Anything else raises Unsupported.
+/// unserialize() of a signed widget instance: an array, or Unsupported.
 fn unserialize_strings(data: &[u8]) -> Result<PhpArray, RestError> {
-    fn number(data: &[u8], pos: &mut usize, end: u8) -> Option<usize> {
-        let len = data[*pos..].iter().position(|b| *b == end)?;
-        let n = std::str::from_utf8(&data[*pos..*pos + len])
-            .ok()?
-            .parse()
-            .ok()?;
-        *pos += len + 1;
-        Some(n)
-    }
-    fn string(data: &[u8], pos: &mut usize) -> Option<Vec<u8>> {
-        if !data[*pos..].starts_with(b"s:") {
-            return None;
-        }
-        *pos += 2;
-        let len = number(data, pos, b':')?;
-        if data.get(*pos) != Some(&b'"') {
-            return None;
-        }
-        *pos += 1;
-        let value = data.get(*pos..*pos + len)?.to_vec();
-        *pos += len;
-        if !data[*pos..].starts_with(b"\";") {
-            return None;
-        }
-        *pos += 2;
-        Some(value)
-    }
-    let parse = || {
-        if !data.starts_with(b"a:") {
-            return None;
-        }
-        let mut pos = 2;
-        let count = number(data, &mut pos, b':')?;
-        if data.get(pos) != Some(&b'{') {
-            return None;
-        }
-        pos += 1;
-        let mut out = PhpArray::new();
-        for _ in 0..count {
-            let name = string(data, &mut pos)?;
-            let value = string(data, &mut pos)?;
-            out.insert(Key::from_bytes(name), Value::String(value));
-        }
-        (data.get(pos..) == Some(b"}")).then_some(out)
-    };
-    match parse() {
-        Some(instance) => Ok(instance),
-        None => unsupported("an encoded widget instance that is not an array of strings"),
+    match wprs_php::storage::php_unserialize(data) {
+        Ok(Value::Array(instance)) => Ok(instance),
+        _ => unsupported("an encoded widget instance that is not an array"),
     }
 }
 
@@ -254,8 +208,8 @@ fn save_widget<C: RestContext>(
             400,
         )));
     }
-    if id_base != b"block" {
-        return unsupported("saving widgets of core classes other than the block widget");
+    if id_base != b"block" && !crate::widget_update::ported(&id_base) {
+        return unsupported("saving widgets of this core class");
     }
     let Some(number) = number else {
         return unsupported("saving a block widget without a number");
@@ -324,10 +278,11 @@ fn save_widget<C: RestContext>(
                 return unsupported(format!("form_data carrying {name}"));
             }
         }
-        // update_callback() runs only for `widget-block`, once, for the
+        // update_callback() runs only for `widget-<id_base>`, once, for the
         // first instance; its key must be the widget's number.
-        let Some(Value::Array(posted)) = form.get(&key("widget-block")) else {
-            return unsupported("block widget form_data without a widget-block array");
+        let posted_key = format!("widget-{}", String::from_utf8_lossy(&id_base));
+        let Some(Value::Array(posted)) = form.get(&key(&posted_key)) else {
+            return unsupported("widget form_data without its widget-<id_base> array");
         };
         let mut first = posted.iter();
         match first.next() {
@@ -335,40 +290,46 @@ fn save_widget<C: RestContext>(
                 save_number = *n;
                 instance.clone()
             }
-            _ => return unsupported("block widget form_data with a non-integer number"),
+            _ => return unsupported("widget form_data with a non-integer number"),
         }
     } else {
         return unsupported("saving a block widget without an instance or form_data");
     };
     let _ = sidebar_id;
     require_unhooked(ctx, "widget_update_callback")?;
-    // WP_Widget_Block::update().
-    let Some(Value::String(content)) = new_instance.get(&key("content")) else {
-        return unsupported("a block widget instance without a string content");
-    };
-    if !crate::can(ctx, b"unfiltered_html", &[])? {
-        return unsupported("wp_kses_post() on block widget content");
-    }
-    let content = content.clone();
-    let mut settings = load_settings(ctx, "widget_block")?;
+    let option = format!("widget_{}", String::from_utf8_lossy(&id_base));
+    let mut settings = load_settings(ctx, &option)?;
     let old_instance = match settings.get(&Key::Int(save_number)) {
         None => PhpArray::new(),
         Some(Value::Array(old)) => old.clone(),
-        Some(_) => return unsupported("a non-array block widget instance"),
+        Some(_) => return unsupported("a non-array widget instance"),
     };
-    let mut instance = PhpArray::new();
-    instance.insert(key("content"), Value::String(Vec::new()));
-    for (name, value) in old_instance.iter() {
-        if matches!(name, Key::Int(_)) {
-            return unsupported("integer keys in a block widget instance");
+    let instance = if id_base == b"block" {
+        // WP_Widget_Block::update().
+        let Some(Value::String(content)) = new_instance.get(&key("content")) else {
+            return unsupported("a block widget instance without a string content");
+        };
+        if !crate::can(ctx, b"unfiltered_html", &[])? {
+            return unsupported("wp_kses_post() on block widget content");
         }
-        instance.insert(name.clone(), value.clone());
-    }
-    instance.insert(key("content"), Value::String(content));
+        let content = content.clone();
+        let mut instance = PhpArray::new();
+        instance.insert(key("content"), Value::String(Vec::new()));
+        for (name, value) in old_instance.iter() {
+            if matches!(name, Key::Int(_)) {
+                return unsupported("integer keys in a block widget instance");
+            }
+            instance.insert(name.clone(), value.clone());
+        }
+        instance.insert(key("content"), Value::String(content));
+        instance
+    } else {
+        crate::widget_update::update(ctx, &id_base, &new_instance, old_instance)?
+    };
     settings.insert(Key::Int(save_number), Value::Array(instance));
     // save_settings(): _multiwidget goes last.
     settings.insert(key("_multiwidget"), Value::Int(1));
-    wprs_options::update(ctx, "widget_block", Value::Array(settings), &Value::Null)?;
+    wprs_options::update(ctx, &option, Value::Array(settings), &Value::Null)?;
     // $widget_object->_register_one( $number ): registers for the rest of
     // the request, saved or not.
     let pending = &mut ctx.theme_state().features.get_mut::<PendingWidgets>().0;
