@@ -169,6 +169,20 @@ impl<C> Hooks<C> {
     pub fn resume(&mut self) {
         self.aborted = false;
     }
+    /// Whether a named filter or the global `all` hook can observe a filter call.
+    pub fn observes_filter(&self, name: &str) -> bool {
+        !self.aborted && (self.exists("all") || self.exists(name))
+    }
+    /// Preserve `did_filter` when an unobserved value need not be materialized.
+    pub fn record_unobserved_filter(&mut self, name: &str) {
+        debug_assert!(!self.observes_filter(name));
+        if !self.aborted {
+            self.count_filter(name);
+        }
+    }
+    fn count_filter(&mut self, name: &str) {
+        *self.filter_counts.entry(name.into()).or_default() += 1;
+    }
     fn exists(&self, name: &str) -> bool {
         match self.overlay.get(name) {
             Some(id) => id.is_some(),
@@ -323,7 +337,7 @@ pub fn apply_filters<C: HookContext>(
     if ctx.hooks().is_aborted() {
         return value;
     }
-    *ctx.hooks().filter_counts.entry(name.into()).or_default() += 1;
+    ctx.hooks().count_filter(name);
     let mut args = Vec::with_capacity(extra.len() + 1);
     args.push(value.clone());
     args.extend_from_slice(extra);
