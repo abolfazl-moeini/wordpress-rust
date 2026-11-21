@@ -27,6 +27,10 @@
 //   state spacing-scale-string-styles ... and a spacingScale of numeric
 //                           strings and a negative "*" increment, with an
 //                           explicit spacing size (merge_spacing_sizes)
+//   state preset-names-styles ... and presets and custom properties with
+//                           non-ASCII and ordinal names (_wp_to_kebab_case),
+//                           and a core/calendar palette (its legacy
+//                           color.__experimentalSelector feature selector)
 //   state <state> <id-file> also writes the global styles post's ID to
 //                           id-file (site-editor and private-styles), so the
 //                           check needs no WP-CLI call of its own for `{gs}`
@@ -136,6 +140,7 @@ switch ($state) {
     case 'unversioned-styles':
     case 'spacing-scale-styles':
     case 'spacing-scale-string-styles':
+    case 'preset-names-styles':
     case 'other-theme-template':
     case 'site-editor':
         wp_set_current_user(1);
@@ -171,6 +176,15 @@ switch ($state) {
             'spacing-scale-string-styles' => ['version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'settings' => ['spacing' => [
                 'spacingScale' => ['steps' => '9', 'mediumStep' => '1.50', 'increment' => -2, 'operator' => '*', 'unit' => 'rem'],
                 'spacingSizes' => [['slug' => '55', 'size' => '9px', 'name' => 'Extra']]]]],
+            'preset-names-styles' => ['version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'settings' => [
+                'color' => ['palette' => [['slug' => 'Grün Äpfel', 'color' => '#0a0b0c', 'name' => 'Grün'],
+                    ['slug' => 'item1st', 'color' => '#0d0e0f', 'name' => 'First'],
+                    ['slug' => 'naïveCafé', 'color' => '#101112', 'name' => 'Café']]],
+                'custom' => ['Größe' => ['ÜnterX' => '1px'], 'lineHeight1st' => '2', 'XMLHttpRequest' => '3'],
+                'blocks' => ['core/calendar' => [
+                    'color' => ['palette' => [['slug' => 'wprs-cal', 'color' => '#112233', 'name' => 'Cal']]],
+                    'typography' => ['fontSizes' => [['slug' => 'Klein', 'size' => '11px', 'name' => 'Klein']]]]]],
+                'styles' => ['color' => ['background' => 'var:preset|color|item-1st']]],
         ];
         if (isset($contents[$state])) {
             $updated = $wpdb->update($wpdb->posts, ['post_content' => wp_json_encode($contents[$state])], ['ID' => $id]);
