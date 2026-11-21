@@ -33,10 +33,14 @@ fn scheme<C: FeedContext>(
         return unsupported("configured URL scheme");
     }
     let url = [effective, b"://", &url[end + 3..]].concat();
+    if !ctx.hooks().observes_filter("set_url_scheme") {
+        ctx.hooks().record_unobserved_filter("set_url_scheme");
+        return Ok(url);
+    }
     bytes(apply_filters(
         ctx,
         "set_url_scheme",
-        text(&url),
+        Value::String(url),
         &[text(effective), original],
     ))
 }
@@ -60,10 +64,14 @@ pub fn home_url<C: FeedContext>(
                 .map_or(&[][..], |start| &path[start..]),
         );
     }
+    if !ctx.hooks().observes_filter("home_url") {
+        ctx.hooks().record_unobserved_filter("home_url");
+        return Ok(url);
+    }
     bytes(apply_filters(
         ctx,
         "home_url",
-        text(&url),
+        Value::String(url),
         &[text(path), original, Value::Null],
     ))
 }
