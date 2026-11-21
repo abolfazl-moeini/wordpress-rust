@@ -3,10 +3,10 @@
 //! and wp-admin/user-new.php up to its writes.
 //!
 //! The edit and add forms print a random initial password (`data-pw`), so
-//! their screens refuse until the comparison has a rule for it; so does an
-//! update that fails edit_user()'s checks, which re-renders the form.
-//! A changed email sends wp_update_user's "Email Changed" notice; password
-//! changes still refuse.
+//! their screens refuse until the comparison has a rule for it. An update that
+//! fails edit_user()'s checks re-renders profile.php's form under the errors
+//! (user-edit.php's form is not ported). A changed email sends
+//! wp_update_user's "Email Changed" notice.
 use super::options::{Request, unslash};
 use super::page::{self, Admin, lossy};
 use super::routes::Screen;
@@ -142,16 +142,26 @@ struct Edit {
     use_ssl: bool,
 }
 
-/// edit_user( $user_id ) for an existing user: Ok(true) when the update ran.
-/// Every branch that would return errors, or that mails, refuses before the
-/// first write. Err(response) is a wp_die() page.
+const MSG_INVALID_EMAIL: &str = "<strong>Error:</strong> The email address is not correct.";
+
+/// What edit_user() produced instead of an update.
+enum Failure {
+    /// A wp_die() page.
+    Die(Response),
+    /// The WP_Error messages user-edit.php prints above the form.
+    Errors(Vec<&'static str>),
+}
+
+/// edit_user( $user_id ) for an existing user: the auth cookies to set when
+/// the update ran. The branches that mail in a user locale refuse before the
+/// first write.
 fn edit_user(
     ctx: &mut Ctx,
     admin: &mut Admin,
     request: &Request,
     user_id: i64,
     old: &Row,
-) -> Result<std::result::Result<Vec<String>, Response>> {
+) -> Result<std::result::Result<Vec<String>, Failure>> {
     for hook in [
         "check_passwords",
         "illegal_user_logins",
@@ -181,6 +191,8 @@ fn edit_user(
         require_unhooked(ctx, hook)?;
     }
     let mut edit = Edit::default();
+    // edit_user()'s WP_Error messages, in the order they are added.
+    let mut errors: Vec<&'static str> = Vec::new();
     // $_POST is slashed in WordPress: pass1 and pass2 are hashed and compared slashed.
     let pass1 = post(request, "pass1")?
         .map(|p| addslashes(&trim(&p)))
@@ -188,27 +200,6 @@ fn edit_user(
     let pass2 = post(request, "pass2")?
         .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
-    if !pass1.is_empty() || !pass2.is_empty() {
-        if unslash(&pass1).contains(&b'\\') {
-            return unsupported("the backslash password error of the user edit form");
-        }
-        if pass1 != pass2 {
-            return unsupported("the password mismatch error of the user edit form");
-        }
-        require_unhooked(ctx, "password_change_email")?;
-        let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
-        let locale = meta_text(ctx, uid, "locale")?;
-        if !locale.is_empty() && locale != b"en_US" {
-            return unsupported("password change notices in a user locale");
-        }
-        // profile_update's default_password_nag_edit_user clears the nag
-        // through the user settings; only users without it are ported.
-        if Value::String(meta_text(ctx, uid, "default_password_nag")?).to_bool() {
-            return unsupported("changing the password of a user with the default password nag");
-        }
-        // $user->user_pass = $pass1 (the trimmed, slashed $_POST value).
-        edit.user_pass = Some(pass1.clone());
-    }
     if let Some(role) = post(request, "role")?
         && admin.can(ctx, "promote_users")?
         && can(ctx, "promote_user", &[Value::Int(user_id)])?
@@ -219,13 +210,13 @@ fn edit_user(
             .iter()
             .find(|(r, _, _)| r.as_bytes() == new_role.as_slice());
         if !empty(&new_role) && known.is_none() {
-            return Ok(Err(super::screens::die(
+            return Ok(Err(Failure::Die(super::screens::die(
                 ctx,
                 admin,
                 "Sorry, you are not allowed to give users that role.",
                 None,
                 403,
-            )?));
+            )?)));
         }
         let promotes = known.is_some_and(|(_, _, caps)| {
             caps.get(&Key::from_bytes(b"promote_users".to_vec()))
@@ -238,10 +229,11 @@ fn edit_user(
     }
     if let Some(email) = post(request, "email")? {
         let email = unslash(&email);
-        if !wprs_formatting::email::is_email(ctx, &email).to_bool() {
-            return unsupported("the invalid email error of the user edit form");
+        if wprs_formatting::email::is_email(ctx, &email).to_bool() {
+            edit.user_email = Some(email);
+        } else {
+            errors.push(MSG_INVALID_EMAIL);
         }
-        edit.user_email = Some(email);
     }
     if let Some(url) = post(request, "url")? {
         edit.user_url = Some(if empty(&url) || url == b"http://" {
@@ -336,22 +328,52 @@ fn edit_user(
     }
     // The nickname check.
     if edit.nickname.as_ref().is_none_or(|n| empty(n)) {
-        return unsupported("the empty nickname error of the user edit form");
+        errors.push("<strong>Error:</strong> Please enter a nickname.");
     }
-    // The email checks.
+    // The password checks: a backslash, then the two fields differing.
+    if unslash(&pass1).contains(&b'\\') {
+        errors.push("<strong>Error:</strong> Passwords may not contain the character \"\\\".");
+    }
+    if pass1 != pass2 {
+        errors.push("<strong>Error:</strong> Passwords do not match. Please enter the same password in both password fields.");
+    }
+    if !empty(&pass1) {
+        // $user->user_pass = $pass1 (the trimmed, slashed $_POST value).
+        edit.user_pass = Some(pass1.clone());
+    }
+    // The email checks: only a valid address was copied from $_POST.
     let old_email = field(old, "user_email");
+    match &edit.user_email {
+        None => errors.push("<strong>Error:</strong> Please enter an email address."),
+        Some(email) => {
+            if let Some(owner) =
+                wprs_model::user::email_exists(ctx, email).map_err(|e| e.to_string())?
+                && owner as i64 != user_id
+            {
+                errors.push("<strong>Error:</strong> This email is already registered. Please choose another one.");
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Ok(Err(Failure::Errors(errors)));
+    }
+    if edit.user_pass.is_some() {
+        require_unhooked(ctx, "password_change_email")?;
+        let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
+        let locale = meta_text(ctx, uid, "locale")?;
+        if !locale.is_empty() && locale != b"en_US" {
+            return unsupported("password change notices in a user locale");
+        }
+        // profile_update's default_password_nag_edit_user clears the nag
+        // through the user settings; only users without it are ported.
+        if Value::String(meta_text(ctx, uid, "default_password_nag")?).to_bool() {
+            return unsupported("changing the password of a user with the default password nag");
+        }
+    }
     let email = edit
         .user_email
         .clone()
-        .unwrap_or_else(|| addslashes(&old_email));
-    if empty(&email) {
-        return unsupported("the empty email error of the user edit form");
-    }
-    if let Some(owner) = wprs_model::user::email_exists(ctx, &email).map_err(|e| e.to_string())?
-        && owner as i64 != user_id
-    {
-        return unsupported("the email exists error of the user edit form");
-    }
+        .ok_or("edit_user() without an email after its checks")?;
     // pre_user_email (trim, sanitize_email, wp_filter_kses) must keep the
     // stored address.
     match wprs_formatting::email::sanitize_email(ctx, &trim(&old_email)) {
@@ -578,14 +600,17 @@ fn update_user(
 /// address (`email` is the slashed $_POST value, as the source uses it).
 fn send_confirmation_on_profile_email(ctx: &mut Ctx, old: &Row, email: &[u8]) -> Result<()> {
     use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    // The errors land in the global $errors, which edit_user()'s return
+    // value replaces: the profile saves with its current email, silently.
     if !wprs_formatting::email::is_email(ctx, email).to_bool() {
-        return unsupported("the invalid email error of a profile email change");
+        return Ok(());
     }
     if wprs_model::user::email_exists(ctx, email)
         .map_err(|e| e.to_string())?
         .is_some()
     {
-        return unsupported("the email in use error of a profile email change");
+        delete_new_email_meta(ctx, int(&field(old, "ID")))?;
+        return Ok(());
     }
     for hook in [
         "new_user_email_content",
@@ -1119,7 +1144,17 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
         }
         let cookies = match edit_user(ctx, &mut admin, &request, user_id, &old)? {
             Ok(cookies) => cookies,
-            Err(response) => return Ok(response),
+            Err(Failure::Die(response)) => return Ok(response),
+            // The fall-through to the form, which prints the errors; only
+            // profile.php's form is ported.
+            Err(Failure::Errors(errors)) => {
+                if pagenow != "profile.php" {
+                    return unsupported(
+                        "edit_user() errors on user-edit.php (its form is not ported)",
+                    );
+                }
+                return super::screens::profile_with_errors(ctx, admin, &errors);
+            }
         };
         // add_query_arg( 'updated', true, get_edit_user_link( $user_id ) ).
         require_unhooked(ctx, "get_edit_user_link")?;

@@ -198,3 +198,33 @@ Preflight attempts that crossed a one-second boundary in admin's
 was nearly unchanged; home, REST and search rose, and RSS and admin dipped.
 Host load varied between runs, so these small differences do not establish a
 consistent gain or regression. Rust remains ahead of PHP only on REST.
+
+### Slice 9 — Reuse compiled rewrite rules (November 21, 2026)
+
+Each worker reuses compiled rules by exact pattern, including failed
+compilations. The cache clears when a new entry would exceed 128 patterns;
+patterns longer than 1 KiB are still matched but aren't retained. The
+current request still reads the rewrite option, walks rules in order, tries
+raw and decoded paths, and validates verbose page matches as before.
+
+Release builds paired against `65480ed` on the same scale fixture and host
+as Slice 8. Medians of three 3-second runs at c=10 after a 1-second warm-up;
+stack order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | PHP (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 113.2 | 121.2 | 212.0 |
+| home | `/` | 78.8 | 78.6 | 162.9 |
+| REST | `/wp-json/wp/v2/posts` | 358.8 | 357.6 | 278.3 |
+| single | `/scale-post-00001/` | 26.8 | 27.5 | 34.6 |
+| category | `/category/scale-category-0001/` | 77.8 | 77.8 | 160.0 |
+| search | `/search/alpha/` | 58.1 | 61.0 | 93.0 |
+| RSS | `/feed/` | 262.8 | 285.1 | 290.7 |
+| admin (authenticated) | `/wp-admin/edit.php` | 19.6 | 19.4 | 44.7 |
+
+All eight URLs passed PHP parity on both builds; all measured requests
+returned HTTP 200. Public responses were byte-identical across Rust builds.
+Page and RSS medians rose 7% and 8%, respectively; home, category, REST and
+admin changed little. Host load varied across runs. The highest observed Rust
+RSS across all timed runs rose from 156.4 to 173.9 MiB; neither build met
+the memory target. Rust throughput remains ahead of PHP only on REST.

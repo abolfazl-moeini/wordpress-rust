@@ -3,6 +3,7 @@
 //! permastructs, the REST and sitemap rules). Custom post types, extra
 //! endpoints and plugin rules do not exist in this port.
 use crate::{QueryContext, QueryError};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use wprs_php::{Key, PhpArray, Value};
@@ -791,7 +792,18 @@ pub fn wp_rewrite_rules<C: QueryContext>(ctx: &mut C, rw: &Rewrite) -> Result<Ru
     Ok(rules)
 }
 
-/// Compiled-rule cache for one request.
+const MATCHER_CAPACITY: usize = 128;
+const MAX_CACHED_RULE_BYTES: usize = 1024;
+
+thread_local! {
+    static MATCHER: RefCell<Matcher> = RefCell::new(Matcher::new());
+}
+
+pub(crate) fn match_rule(rule: &str, subject: &[u8]) -> Option<Vec<Vec<u8>>> {
+    MATCHER.with_borrow_mut(|matcher| matcher.matches(rule, subject))
+}
+
+/// Bounded cache of compiled rules, independent of their order and query values.
 pub struct Matcher {
     cache: HashMap<String, Option<regex::bytes::Regex>>,
 }
@@ -811,12 +823,24 @@ impl Matcher {
 
     /// preg_match("#^$match#", $subject, $matches).
     pub fn matches(&mut self, rule: &str, subject: &[u8]) -> Option<Vec<Vec<u8>>> {
-        let re = self.cache.entry(rule.to_string()).or_insert_with(|| {
+        let compile = || {
             regex::bytes::RegexBuilder::new(&format!("^(?:{rule})"))
                 .unicode(false)
                 .build()
                 .ok()
-        });
+        };
+        let uncached;
+        let re = if let Some(cached) = self.cache.get(rule) {
+            cached
+        } else if rule.len() > MAX_CACHED_RULE_BYTES {
+            uncached = compile();
+            &uncached
+        } else {
+            if self.cache.len() == MATCHER_CAPACITY {
+                self.cache.clear();
+            }
+            self.cache.entry(rule.to_owned()).or_insert_with(compile)
+        };
         let caps = re.as_ref()?.captures(subject)?;
         // PHP drops trailing unmatched groups and gives '' to inner ones.
         let mut out: Vec<Vec<u8>> = (0..caps.len())
@@ -832,6 +856,40 @@ impl Matcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matcher_reuses_patterns_without_caching_subjects_or_growth() {
+        let mut matcher = Matcher::new();
+        assert_eq!(
+            matcher.matches("post/([a-z]+)(/edit)?$", b"post/one"),
+            Some(vec![b"post/one".to_vec(), b"one".to_vec()])
+        );
+        assert_eq!(
+            matcher.matches("post/([a-z]+)(/edit)?$", b"post/two/edit"),
+            Some(vec![
+                b"post/two/edit".to_vec(),
+                b"two".to_vec(),
+                b"/edit".to_vec()
+            ])
+        );
+        assert_eq!(matcher.matches("post/([0-9]+)$", b"post/two"), None);
+        assert_eq!(matcher.matches("[", b"anything"), None);
+        assert!(matches!(matcher.cache.get("["), Some(None)));
+        let long_rule = "a".repeat(MAX_CACHED_RULE_BYTES + 1);
+        assert!(matcher.matches(&long_rule, long_rule.as_bytes()).is_some());
+        assert!(!matcher.cache.contains_key(&long_rule));
+
+        for index in 0..MATCHER_CAPACITY {
+            let rule = format!("rule-{index}$");
+            assert!(
+                matcher
+                    .matches(&rule, rule.trim_end_matches('$').as_bytes())
+                    .is_some()
+            );
+            assert!(matcher.cache.len() <= MATCHER_CAPACITY);
+        }
+        assert!(!matcher.cache.contains_key("["));
+    }
 
     #[test]
     fn rewrite_cache_reuses_only_matching_settings() {
