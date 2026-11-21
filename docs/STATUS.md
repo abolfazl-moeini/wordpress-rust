@@ -253,9 +253,9 @@ Still refused: global-styles duotone presets on the front end, nested
 variations, root styles in variation stylesheets.
 
 WP-CLI (2026-11-21, ADR 0016): `wprs wp ...` with WP-CLI's argument
-validation and output; `wp option` add/delete/get/get-autoload/set-autoload/
-update ported (`cli_check` 6 cases). Next: option list/pluck/patch with the
-table/csv/json/yaml formatter, then post, user, term, comment.
+validation and output; `wp option` (all), `wp post` get/exists/list and
+`wp post meta` (all, nested composites) ported (`cli_check` 13 cases).
+Next: post create/update/delete, then user (+meta), term, comment.
 
 ## Next tasks
 

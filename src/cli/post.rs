@@ -100,7 +100,7 @@ const UPDATE_SYNOPSIS: &str = "<id>... [--post_author=<post_author>] [--post_dat
 
 /// WP_CLI\Fetchers\Post::get: get_post( $arg ), which takes only an
 /// is_numeric() string, as `WP_Post::get_instance( (int) $arg )`.
-fn fetch(cli: &mut Cli, arg: &str) -> Result<Option<Row>, Halt> {
+pub(super) fn fetch(cli: &mut Cli, arg: &str) -> Result<Option<Row>, Halt> {
     let arg = Value::String(arg.as_bytes().to_vec());
     if arg.numeric_value().is_none() {
         return Ok(None);
@@ -110,7 +110,7 @@ fn fetch(cli: &mut Cli, arg: &str) -> Result<Option<Row>, Halt> {
 }
 
 /// Fetchers\Base::get_check: `sprintf( $msg, $arg )` with `%d`.
-fn fetch_check(cli: &mut Cli, arg: &str) -> Result<Row, Halt> {
+pub(super) fn fetch_check(cli: &mut Cli, arg: &str) -> Result<Row, Halt> {
     match fetch(cli, arg)? {
         Some(row) => Ok(row),
         None => {
@@ -127,6 +127,19 @@ fn exists(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
     } else {
         Err(Halt(1))
     }
+}
+
+/// A post row's field as text.
+pub(super) fn row_text<'a>(row: &'a Row, name: &str) -> &'a [u8] {
+    row.iter()
+        .find(|(n, _)| n == name)
+        .and_then(|(_, v)| v.as_deref())
+        .unwrap_or_default()
+}
+
+/// A post row's field as `(int)`.
+pub(super) fn row_int(row: &Row, name: &str) -> i64 {
+    Value::String(row_text(row, name).to_vec()).to_int()
 }
 
 /// get_object_vars( WP_Post ) without `filter`: sanitize_post( 'raw' )

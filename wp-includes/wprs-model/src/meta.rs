@@ -253,12 +253,28 @@ pub fn delete<C: MetaContext>(
     object_id: u64,
     key: &[u8],
 ) -> Result<bool, ModelError> {
+    delete_matching(ctx, ty, object_id, key, None)
+}
+
+/// meta.php::delete_metadata without `delete_all`. `value` is the already
+/// unslashed `meta_value`; None (or '', null, false in the source) removes
+/// every row of the key. Rows match on the stored text, compared by MySQL.
+pub fn delete_matching<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+    value: Option<&Value>,
+) -> Result<bool, ModelError> {
     if key.is_empty() || object_id == 0 {
         return Ok(false);
     }
+    let value = value.filter(|v| {
+        !matches!(v, Value::Null | Value::Bool(false)) && **v != Value::String(Vec::new())
+    });
     let id = Value::Int(object_id as i64);
     let name = Value::String(key.to_vec());
-    let empty = Value::String(Vec::new());
+    let empty = value.cloned().unwrap_or(Value::String(Vec::new()));
     let check = apply_filters(
         ctx,
         &format!("delete_{}_metadata", ty.name()),
@@ -268,7 +284,14 @@ pub fn delete<C: MetaContext>(
     if !matches!(check, Value::Null) {
         return Ok(check.to_bool());
     }
-    let ids = existing(ctx, ty, object_id, key)?;
+    let mut filter = vec![
+        ("meta_key", Field::text(key)),
+        (ty.object_column(), Field::Int(object_id as i64)),
+    ];
+    if let Some(value) = value {
+        filter.push(("meta_value", Field::Text(stored(value)?)));
+    }
+    let ids = ctx.select_column(ty.table(), ty.id_column(), &filter, ty.id_column())?;
     if ids.is_empty() {
         return Ok(false);
     }
@@ -283,13 +306,7 @@ pub fn delete<C: MetaContext>(
         do_action(ctx, "delete_postmeta", std::slice::from_ref(&meta_ids));
     }
     take_deferred(ctx)?;
-    let count = ctx.delete_rows(
-        ty.table(),
-        &[
-            ("meta_key", Field::text(key)),
-            (ty.object_column(), Field::Int(object_id as i64)),
-        ],
-    )?;
+    let count = ctx.delete_rows(ty.table(), &filter)?;
     if count == 0 {
         return Ok(false);
     }
@@ -298,4 +315,67 @@ pub fn delete<C: MetaContext>(
         do_action(ctx, "deleted_postmeta", std::slice::from_ref(&meta_ids));
     }
     Ok(true)
+}
+
+/// meta.php::delete_metadata_by_mid. A `get_{type}_metadata_by_mid`
+/// short-circuit is not ported.
+pub fn delete_by_mid<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    meta_id: i64,
+) -> Result<bool, ModelError> {
+    if meta_id <= 0 {
+        return Ok(false);
+    }
+    let check = apply_filters(
+        ctx,
+        &format!("delete_{}_metadata_by_mid", ty.name()),
+        Value::Null,
+        &[Value::Int(meta_id)],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(check.to_bool());
+    }
+    if ctx
+        .hooks()
+        .has(&format!("get_{}_metadata_by_mid", ty.name()), None, None)
+        .to_bool()
+    {
+        return Err(ModelError::Unsupported("a get_metadata_by_mid filter"));
+    }
+    let condition = [(ty.id_column(), Field::Int(meta_id))];
+    let fetch = |ctx: &mut C, column: &str| -> Result<Option<Vec<u8>>, ModelError> {
+        Ok(ctx
+            .select_column(ty.table(), column, &condition, ty.id_column())?
+            .into_iter()
+            .next())
+    };
+    let Some(object_id) = fetch(ctx, ty.object_column())? else {
+        return Ok(false);
+    };
+    let key = fetch(ctx, "meta_key")?.unwrap_or_default();
+    let value = decode_stored(&fetch(ctx, "meta_value")?.unwrap_or_default());
+    let object_id = std::str::from_utf8(&object_id)
+        .ok()
+        .and_then(|id| id.parse::<i64>().ok())
+        .ok_or(ModelError::Database)?;
+    let mut ids = PhpArray::new();
+    ids.insert(Key::Int(0), Value::Int(meta_id));
+    let args = [
+        Value::Array(ids),
+        Value::Int(object_id),
+        Value::String(key),
+        value,
+    ];
+    do_action(ctx, &format!("delete_{}_meta", ty.name()), &args);
+    if ty == MetaType::Post {
+        do_action(ctx, "delete_postmeta", &[Value::Int(meta_id)]);
+    }
+    take_deferred(ctx)?;
+    let deleted = ctx.delete_rows(ty.table(), &condition)? > 0;
+    do_action(ctx, &format!("deleted_{}_meta", ty.name()), &args);
+    if ty == MetaType::Post {
+        do_action(ctx, "deleted_postmeta", &[Value::Int(meta_id)]);
+    }
+    Ok(deleted)
 }

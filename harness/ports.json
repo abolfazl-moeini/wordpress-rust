@@ -5231,5 +5231,61 @@
     "cases": [
       "cli:post:list"
     ]
+  },
+  "cli-command:WP-CLI:wp post meta": {
+    "rust": "src/cli/mod.rs (nested composite dispatch and usage)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta add": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::add, wprs_model::meta::add)",
+    "cases": [
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta clean-duplicates": {
+    "rust": "src/cli/post_meta.rs (clean_duplicates, WP_CLI::confirm, wprs_model::meta::delete_by_mid)",
+    "cases": [
+      "cli:post:meta",
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta delete": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::delete, wprs_model::meta::delete_matching)",
+    "cases": [
+      "cli:post:meta",
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta get": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::get)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta list": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::list_, Formatter with the post prefix)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta patch": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::patch, RecursiveDataStructureTraverser)",
+    "cases": [
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta pluck": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::pluck)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta update": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::update, revision meta to the parent)",
+    "cases": [
+      "cli:post:meta-write"
+    ]
   }
 }
