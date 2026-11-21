@@ -578,7 +578,7 @@ pub(crate) fn target_hints<C: RestContext>(
         return Ok(None);
     };
     // from_url keeps the other query arguments; invalid ones give no hints.
-    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, &parsed)? else {
+    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, "GET", &parsed)? else {
         return Ok(None);
     };
     let allowed = allowed_methods(ctx, &matched, &q, &PhpArray::new())?;
@@ -963,7 +963,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
     } else {
         route_pattern
     };
-    let mut query = match params::validate(ctx, validation_route, &validation_args)? {
+    let mut query = match params::validate(ctx, validation_route, method, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
@@ -973,7 +973,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
     // sanitize_params sanitizes each parameter type on its own; links read
     // the GET type only.
     if let Some(url) = query_params {
-        match params::validate(ctx, routes::ROUTES[matched.index].0, url)? {
+        match params::validate(ctx, routes::ROUTES[matched.index].0, method, url)? {
             Ok(url_query) => query.raw = url_query.raw,
             Err(_) => return unsupported("invalid URL parameters under a GET JSON body"),
         }
@@ -1224,7 +1224,7 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
         } else {
             route_pattern
         };
-        let q = match params::validate(ctx, validate_route, &allow_get)? {
+        let q = match params::validate(ctx, validate_route, method, &allow_get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(&allow_get),
