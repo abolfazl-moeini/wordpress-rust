@@ -186,10 +186,6 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
         email_changed,
         field("locale"),
     )?;
-    let preferences = match args.get(&key("meta")) {
-        Some(Value::Array(meta)) if !meta.is_empty() => crate::users::persisted_preferences(meta)?,
-        _ => None,
-    };
     for hook in [
         "rest_pre_insert_user",
         "rest_insert_user",
@@ -225,20 +221,20 @@ pub(crate) fn update_for<C: RestContext>(ctx: &mut C, id: i64, args: &PhpArray) 
     for role in assigned_roles {
         add_role(ctx, id as u64, &role).map_err(format_error)?;
     }
-    if let Some(preferences) = preferences
-        && let Some(error) = crate::users::write_persisted_preferences(ctx, id, preferences)?
-    {
-        return Ok(Err(error));
-    }
-    let prefix = ctx.table_prefix();
-    let user = ctx
-        .query_rows(&format!(
-            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next()
-        .ok_or(RestError::Database)?;
-    let mut response = crate::users::prepare_item_edit(ctx, &user)?;
+    let mut response = match crate::users::write_persisted_preferences(ctx, id, args)? {
+        Some(error) => error,
+        None => {
+            let prefix = ctx.table_prefix();
+            let user = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(RestError::Database)?;
+            crate::users::prepare_item_edit(ctx, &user)?
+        }
+    };
     // wp_update_user(): a changed password of the signed-in user re-issues
     // their auth cookies.
     if password.is_some() && current == id {

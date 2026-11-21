@@ -13,6 +13,7 @@ mod application_passwords;
 pub mod auth_cookies;
 mod batch;
 mod block_patterns;
+mod block_renderer;
 mod block_types;
 mod comment_deletes;
 pub use comment_deletes::{
@@ -586,7 +587,14 @@ pub(crate) fn target_hints<C: RestContext>(
         return Ok(None);
     };
     // from_url keeps the other query arguments; invalid ones give no hints.
-    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, "GET", &parsed)? else {
+    let Ok(q) = params::validate(
+        ctx,
+        routes::ROUTES[matched.index].0,
+        "GET",
+        &parsed,
+        &matched,
+    )?
+    else {
         return Ok(None);
     };
     let allowed = allowed_methods(ctx, &matched, &q, &PhpArray::new())?;
@@ -955,11 +963,13 @@ fn dispatch_with_query<C: RestContext + 'static>(
         ));
     }
     // has_valid_params and sanitize_params run before the permission check.
-    let mut validation_args = get.clone();
-    for name in handlers::handler_validated_args(routes::ROUTES[matched.index].0, method) {
-        validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
-    }
     let route_pattern = routes::ROUTES[matched.index].0;
+    let mut validation_args = get.clone();
+    if !plugins::is_route(route_pattern) {
+        for name in handlers::handler_validated_args(route_pattern, method) {
+            validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+    }
     // User writes validate their editable arguments like users/me.
     let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
     let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
@@ -973,17 +983,18 @@ fn dispatch_with_query<C: RestContext + 'static>(
     } else {
         route_pattern
     };
-    let mut query = match params::validate(ctx, validation_route, method, &validation_args)? {
-        Ok(query) => query,
-        Err(mut response) => {
-            response.matched_route = Some(matched.index);
-            return Ok(Some(response));
-        }
-    };
+    let mut query =
+        match params::validate(ctx, validation_route, method, &validation_args, &matched)? {
+            Ok(query) => query,
+            Err(mut response) => {
+                response.matched_route = Some(matched.index);
+                return Ok(Some(response));
+            }
+        };
     // sanitize_params sanitizes each parameter type on its own; links read
     // the GET type only.
     if let Some(url) = query_params {
-        match params::validate(ctx, routes::ROUTES[matched.index].0, method, url)? {
+        match params::validate(ctx, routes::ROUTES[matched.index].0, method, url, &matched)? {
             Ok(url_query) => query.raw = url_query.raw,
             Err(_) => return unsupported("invalid URL parameters under a GET JSON body"),
         }
@@ -1019,7 +1030,6 @@ fn dispatch_with_query<C: RestContext + 'static>(
     if let Some(check) = handlers::find_validator::<C>(route_pattern, method) {
         let request = handlers::Validate {
             route: route_pattern,
-            matched: &matched,
             method,
             query: &query,
             args: get,
@@ -1042,6 +1052,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
             if method != "GET"
+                && route != block_renderer::ROUTE
                 && let Some(name) = ctx.unported_write_constant()
             {
                 return unsupported(format!("REST writes with {name} configured"));
@@ -1235,7 +1246,7 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
         } else {
             route_pattern
         };
-        let q = match params::validate(ctx, validate_route, method, &allow_get)? {
+        let q = match params::validate(ctx, validate_route, method, &allow_get, &matched)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(&allow_get),
