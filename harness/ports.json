@@ -5225,5 +5225,11 @@
     "cases": [
       "cli:post:get"
     ]
+  },
+  "cli-command:WP-CLI:wp post list": {
+    "rust": "src/cli/post.rs (wp post list, WP_Query with Formatter::display_items)",
+    "cases": [
+      "cli:post:list"
+    ]
   }
 }

@@ -164,6 +164,22 @@ CASES = [
                   ['post', 'get', '3', '--format=yaml'], ['post', 'get', '34', '--format=json'],
                   ['post', 'exists', '5'], ['post', 'exists', '5abc'], ['post', 'exists', '9999'],
                   ['post', 'exists', 'abc'], ['post', 'exists'], ['post', 'bogus'], ['post', 'gett', '5']]),
+    ('post:list', [['post', 'list'], ['post', 'list', '--format=json'], ['post', 'list', '--format=csv'],
+                   ['post', 'list', '--format=yaml', '--posts_per_page=3'], ['post', 'list', '--format=ids'],
+                   ['post', 'list', '--format=count'], ['post', 'list', '--field=ID'],
+                   ['post', 'list', '--post_type=page', '--fields=title,status,url'],
+                   ['post', 'list', '--post_type=page,post', '--format=ids'],
+                   ['post', 'list', '--post_type=any', '--format=count'],
+                   ['post', 'list', '--post_type=attachment', '--fields=ID,guid,mime_type,parent', '--format=json'],
+                   ['post', 'list', '--post__in=1,3,5', '--format=json'],
+                   ['post', 'list', '--post__not_in=1,2', '--format=ids', '--orderby=ID', '--order=ASC'],
+                   ['post', 'list', '--post_status=draft', '--fields=ID,post_status,filter'],
+                   ['post', 'list', '--post_status=publish', '--format=count'],
+                   ['post', 'list', '--author=1', '--posts_per_page=2', '--fields=ID,post_author,comment_count'],
+                   ['post', 'list', '--s=hello', '--format=csv'], ['post', 'list', '--name=hello-world', '--field=url'],
+                   ['post', 'list', '--post_type=nope', '--format=json'], ['post', 'list', '--post_type=nope'],
+                   ['post', 'list', '--fields=ID,bogus'], ['post', 'list', '--format=xml'],
+                   ['post', 'list', '--posts_per_page=2', '--paged=2', '--fields=ID,title', '--format=yaml']]),
 ]
 
 

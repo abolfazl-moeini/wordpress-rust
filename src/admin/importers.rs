@@ -65,8 +65,12 @@ const POPULAR: [(&str, &str, &str, &str, &str); 7] = [
 ];
 
 /// The screens this module serves.
-pub(crate) const SCREENS: &[Screen] =
-    &[Screen::get("import.php", |ctx, _, query| serve(ctx, query))];
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get("import.php", |ctx, _, query| serve(ctx, query)),
+    Screen::get_post("admin.php", |ctx, _, query| {
+        super::wxr_import::serve_admin(ctx, query)
+    }),
+];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
