@@ -38,7 +38,7 @@ OPTIONS = {
                                 'recent-comments-15', 'text-17', 'block-18', 'archives-19'],
         'sidebar-1': ['search-3'], 'array_version': 3},
 }
-PATHS = ['/', '/?p=1', '/?cat=1', '/?s=Harness']
+PATHS = ['/', '/?p=1', '/?cat=1', '/?s=Harness', '/?s=%22q%22+%26+%3Cb%3E+%27x%27']
 
 
 def php_serialize(value):
@@ -89,6 +89,9 @@ def markups():
                 block({'idBase': 'recent-posts', 'instance': signed({'number': 1, 'show_date': True})}),
                 block({'idBase': 'recent-comments', 'instance': signed({'number': 1})}),
                 block({'idBase': 'meta', 'instance': signed({})}),
+                block({'idBase': 'search', 'instance': signed({'title': 'Find'})}),
+                block({'idBase': 'search', 'instance': signed({})}),
+                block({'idBase': 'search', 'instance': signed({'title': '<b>Q</b> & "x"'})}),
                 block({'idBase': 'meta', 'instance': {'encoded': 'eA==', 'hash': 'nope'}}),
                 block({'idBase': 'meta', 'instance': 'plain'}),
                 block({'idBase': 'meta'}) + block({'idBase': 'meta'})]
