@@ -415,6 +415,20 @@ DUOTONE_UNREGISTERED_CONTENT = ''.join([
     _DUOTONE_IMAGE.replace('{attrs}', ''),
 ])
 
+# A custom duotone preset whose colors are a CSS string: the global styles
+# custom property takes the string, and get_filter_svg() warns on its
+# foreach and prints a filter with empty tables.
+DUOTONE_CSS_SETTINGS = {
+    'color': {'duotone': [{'slug': 'no-filter', 'name': 'No filter', 'colors': 'unset'},
+                          {'slug': 'Two Tone', 'name': 'Two tone', 'colors': ['#000', '#fff']}]},
+}
+DUOTONE_CSS_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'var:preset|duotone|no-filter'}},
+        'core/cover': {'filter': {'duotone': 'var(--wp--preset--duotone--two-tone)'}},
+    },
+}
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -675,6 +689,12 @@ SAVES = [
     ('save-duotone-unregistered-preset', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_UNREGISTERED_STYLES}),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_UNREGISTERED_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-duotone-css-preset', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': DUOTONE_CSS_SETTINGS, 'styles': DUOTONE_CSS_STYLES}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
 ]
