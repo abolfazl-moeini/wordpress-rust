@@ -5107,5 +5107,123 @@
     "cases": [
       "http:rest-admin-pattern-categories"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/icons": {
+    "rust": "wprs-rest::icons::get_icons (bundled core registry, en_US)",
+    "cases": [
+      "http:rest-icons-all",
+      "http:rest-icons-search",
+      "http:rest-icons-null-list-arguments"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)": {
+    "rust": "wprs-rest::icons::get_icons (bundled core registry, en_US)",
+    "cases": [
+      "http:rest-icons-collection-override",
+      "http:rest-icons-collection-missing",
+      "http:rest-icons-invalid-collection",
+      "http:rest-icons-invalid-search"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)": {
+    "rust": "wprs-rest::icons::get_icon (bundled core registry, en_US)",
+    "cases": [
+      "http:rest-icons-item",
+      "http:rest-icons-item-override",
+      "http:rest-icons-item-missing",
+      "http:rest-icons-subscriber"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/icon-collections": {
+    "rust": "wprs-rest::icons::collection_data (bundled core registry, en_US)",
+    "cases": [
+      "http:rest-icons-collections"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)": {
+    "rust": "wprs-rest::icons::get_collection (bundled core registry, en_US)",
+    "cases": [
+      "http:rest-icons-collection-item",
+      "http:rest-icons-collection-item-missing"
+    ]
+  },
+  "cli-command:WP-CLI:wp option": {
+    "rust": "src/cli/mod.rs (wp option usage and subcommand suggestions)",
+    "cases": [
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option add": {
+    "rust": "src/cli/option.rs (wp option add; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:add",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option delete": {
+    "rust": "src/cli/option.rs (wp option delete; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:delete",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option get": {
+    "rust": "src/cli/option.rs (wp option get; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:get",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option get-autoload": {
+    "rust": "src/cli/option.rs (wp option get-autoload; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:autoload",
+      "cli:option:add",
+      "cli:option:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp option set-autoload": {
+    "rust": "src/cli/option.rs (wp option set-autoload; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:autoload",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option update": {
+    "rust": "src/cli/option.rs (wp option update; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:update",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option list": {
+    "rust": "src/cli/option.rs, src/cli/format.rs (wp option list, WP_CLI\\Formatter, Spyc YAML; an empty --search, zend_sort order for non-transitive comparisons and ASCII tables wider than the terminal refuse)",
+    "cases": [
+      "cli:option:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp option pluck": {
+    "rust": "src/cli/option.rs (wp option pluck, RecursiveDataStructureTraverser::get)",
+    "cases": [
+      "cli:option:pluck"
+    ]
+  },
+  "cli-command:WP-CLI:wp option patch": {
+    "rust": "src/cli/option.rs (wp option patch, RecursiveDataStructureTraverser insert/update/delete)",
+    "cases": [
+      "cli:option:patch"
+    ]
+  },
+  "cli-command:WP-CLI:wp post get": {
+    "rust": "src/cli/post.rs (wp post get, Formatter::display_item with the post prefix)",
+    "cases": [
+      "cli:post:get"
+    ]
+  },
+  "cli-command:WP-CLI:wp post exists": {
+    "rust": "src/cli/post.rs (wp post exists, Fetchers\\Post)",
+    "cases": [
+      "cli:post:get"
+    ]
   }
 }

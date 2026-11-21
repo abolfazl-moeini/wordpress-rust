@@ -277,3 +277,13 @@ Personal data export archives (owner delegated to the integrator, approved
   before comparison. Only that one element of that one entry point moves;
   headers, the rest of the body and every other case stay exact
   (owner-delegated 2026-11-19).
+- `antispambot()` in `<wp_ajax>` XML responses: `WP_Comments_List_Table::column_author()`
+  encodes comment author email links with `antispambot()`, which randomly turns
+  ASCII characters into decimal HTML entities (`&#NNN;`). In `text/html` pages,
+  `html5lib` decodes those entities automatically; in `text/xml` `<wp_ajax>`
+  responses, the row HTML sits inside `<response_data><![CDATA[...]]></response_data>`
+  where XML canonicalisation preserves them literally. For `text/xml` responses
+  containing `<wp_ajax>`, printable ASCII decimal entities (`&#32;`–`&#126;`)
+  inside `<a href="mailto:...">...</a>` are decoded before canonicalisation.
+  Every other element, attribute, entity and response stays exact
+  (owner-delegated 2026-11-19).

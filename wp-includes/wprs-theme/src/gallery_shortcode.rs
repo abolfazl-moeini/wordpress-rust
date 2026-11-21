@@ -1,7 +1,7 @@
-//! media.php::gallery_shortcode for the html5 gallery markup of block
-//! themes, with post-template.php::wp_get_attachment_link.
+//! media.php::gallery_shortcode (HTML5 and legacy markup) with
+//! post-template.php::wp_get_attachment_link.
 //!
-//! Array sizes, feeds without links and the filters below refuse.
+//! Hooked filters listed below and postpass cookies on protected parents refuse.
 use crate::widgets::unsupported;
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::content;
@@ -34,6 +34,47 @@ fn trim(value: &[u8]) -> &[u8] {
 }
 fn field(row: &Row, name: &str) -> Vec<u8> {
     content::field(row, name)
+}
+
+/// PHP `pathinfo( $path, PATHINFO_FILENAME )` on POSIX paths.
+fn pathinfo_filename(path: &[u8]) -> &[u8] {
+    let mut trimmed = path;
+    while let Some(rest) = trimmed.strip_suffix(b"/") {
+        trimmed = rest;
+    }
+    let base = match trimmed.iter().rposition(|&b| b == b'/') {
+        Some(pos) => &trimmed[pos + 1..],
+        None => trimmed,
+    };
+    match base.iter().rposition(|&b| b == b'.') {
+        Some(dot) => &base[..dot],
+        None => base,
+    }
+}
+
+fn has_postpass_cookie<C: ThemeContext>(ctx: &C) -> bool {
+    ctx.request_cookies()
+        .iter()
+        .any(|(name, _)| name.starts_with(b"wp-postpass_"))
+}
+
+/// Whether the parent post passes gallery_shortcode()'s visibility and
+/// password gate: `( is_post_publicly_viewable || read_post ) && !post_password_required`.
+fn parent_readable<C: ThemeContext>(
+    ctx: &mut C,
+    parent: &Row,
+    parent_id: i64,
+) -> Result<bool, ThemeError> {
+    let status = wprs_feeds::permalinks::get_post_status(ctx, parent)?;
+    let viewable = crate::redirect::publicly_viewable(ctx, parent, &status)?
+        || ctx.theme_can("read_post", &[Value::Int(parent_id)])?;
+    if !viewable {
+        return Ok(false);
+    }
+    if !field(parent, "post_password").is_empty() && has_postpass_cookie(ctx) {
+        return unsupported("gallery shortcode with postpass cookies");
+    }
+    Ok(!content::post_password_required(ctx, parent))
 }
 
 /// wp_parse_id_list(): unique absint IDs from a comma/space list.
@@ -98,7 +139,18 @@ pub fn render<C: ThemeContext>(
         }
         attr.insert(key("include"), text(&ids));
     }
-    // current_theme_supports( 'html5', 'gallery' ): every bundled block theme.
+    let html5 = if crate::classic::loaded(ctx).is_some() {
+        crate::classic::supports::current_theme_supports(ctx, "html5", &[text(b"gallery")])?
+    } else {
+        if ctx
+            .hooks()
+            .has("current_theme_supports-html5", None, None)
+            .to_bool()
+        {
+            return unsupported("current_theme_supports-html5 callbacks");
+        }
+        true
+    };
     let post_id = post
         .as_ref()
         .map_or(0, |p| Value::String(field(p, "ID")).to_int());
@@ -107,9 +159,12 @@ pub fn render<C: ThemeContext>(
         ("order", text(b"ASC")),
         ("orderby", text(b"menu_order ID")),
         ("id", Value::Int(post_id)),
-        ("itemtag", text(b"figure")),
-        ("icontag", text(b"div")),
-        ("captiontag", text(b"figcaption")),
+        ("itemtag", text(if html5 { b"figure" } else { b"dl" })),
+        ("icontag", text(if html5 { b"div" } else { b"dt" })),
+        (
+            "captiontag",
+            text(if html5 { b"figcaption" } else { b"dd" }),
+        ),
         ("columns", Value::Int(3)),
         ("size", text(b"thumbnail")),
         ("include", text(b"")),
@@ -121,9 +176,10 @@ pub fn render<C: ThemeContext>(
     let atts = wprs_feeds::content::shortcodes::shortcode_atts(ctx, defaults, &attr, "gallery")?;
     let get = |name: &str| bytes(atts.get(&key(name)));
     let id = Value::String(get("id")).to_int();
-    if matches!(atts.get(&key("size")), Some(Value::Array(_))) {
-        return unsupported("gallery shortcode array sizes");
-    }
+    let size_val = atts
+        .get(&key("size"))
+        .cloned()
+        .unwrap_or_else(|| text(b"thumbnail"));
     let include = get("include");
     let exclude = get("exclude");
     // get_posts( $args ) / get_children( $args ): WP_Query with get_posts'
@@ -154,14 +210,13 @@ pub fn render<C: ThemeContext>(
         id
     };
     if parent_check != 0 {
-        // is_post_publicly_viewable() or read_post, and no password.
+        // Terminate if the parent is unreadable or password-protected.
+        // A missing parent causes PHP to emit a warning on `$post_parent->ID`.
         let Some(parent) = crate::comments::get_post(ctx, parent_check)? else {
             return unsupported("gallery shortcode for a missing parent");
         };
-        if field(&parent, "post_status") != b"publish"
-            || !field(&parent, "post_password").is_empty()
-        {
-            return unsupported("gallery shortcode for non-public or protected parents");
+        if !parent_readable(ctx, &parent, parent_check)? {
+            return Ok(Vec::new());
         }
     }
     let mut query = wprs_query::wp_query::WpQuery::default();
@@ -178,17 +233,41 @@ pub fn render<C: ThemeContext>(
     {
         // is_feed(): one attachment link (or image) per line.
         let link = get("link");
+        let feed_attr: Vec<(Vec<u8>, Value)> = attr
+            .iter()
+            .map(|(k, v)| {
+                let name = match k {
+                    Key::String(s) => s.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                (name, v.clone())
+            })
+            .collect();
         let mut output = b"\n".to_vec();
         for attachment in &attachments {
+            let att_id = Value::String(field(attachment, "ID")).to_int();
             if !empty(&link) {
                 if link == b"none" {
-                    // wp_get_attachment_image( ..., $attr ) with the shortcode's
-                    // own attributes as image attributes.
-                    return unsupported("feed galleries without links");
+                    output.extend(crate::attachment::wp_get_attachment_image_value(
+                        ctx, att_id, &size_val, &feed_attr, false,
+                    )?);
+                } else {
+                    output.extend(attachment_link_value(
+                        ctx,
+                        attachment,
+                        &size_val,
+                        false,
+                        &[],
+                    )?);
                 }
-                output.extend(attachment_link(ctx, attachment, &get("size"), false, &[])?);
             } else {
-                output.extend(attachment_link(ctx, attachment, &get("size"), true, &[])?);
+                output.extend(attachment_link_value(
+                    ctx,
+                    attachment,
+                    &size_val,
+                    true,
+                    &[],
+                )?);
             }
             output.push(b'\n');
         }
@@ -211,32 +290,53 @@ pub fn render<C: ThemeContext>(
     let captiontag = tag_for("captiontag", "dd");
     let icontag = tag_for("icontag", "dt");
     let columns = Value::String(get("columns")).to_int();
-    let size = get("size");
-    let size_class = crate::query_loop::sanitize_html_class(ctx, &size, b"")?;
+    let size_class_raw = match &size_val {
+        Value::Array(arr) => crate::attachment::implode_size(arr)?,
+        other => bytes(Some(other)),
+    };
+    let size_class = crate::query_loop::sanitize_html_class(ctx, &size_class_raw, b"")?;
     let selector = format!("gallery-{instance}");
-    let mut out = format!(
-        "<div id='{selector}' class='gallery galleryid-{id} gallery-columns-{columns} gallery-size-{}'>",
-        String::from_utf8_lossy(&size_class)
-    )
-    .into_bytes();
+    let mut out = Vec::new();
+    if !html5 {
+        let itemwidth = if columns > 0 { 100 / columns } else { 100 };
+        let float = if crate::classic::general::is_rtl(ctx)? {
+            "right"
+        } else {
+            "left"
+        };
+        out.extend(
+            format!(
+                "\n\t\t<style>\n\t\t\t#{selector} {{\n\t\t\t\tmargin: auto;\n\t\t\t}}\n\t\t\t#{selector} .gallery-item {{\n\t\t\t\tfloat: {float};\n\t\t\t\tmargin-top: 10px;\n\t\t\t\ttext-align: center;\n\t\t\t\twidth: {itemwidth}%;\n\t\t\t}}\n\t\t\t#{selector} img {{\n\t\t\t\tborder: 2px solid #cfcfcf;\n\t\t\t}}\n\t\t\t#{selector} .gallery-caption {{\n\t\t\t\tmargin-left: 0;\n\t\t\t}}\n\t\t\t/* see gallery_shortcode() in wp-includes/media.php */\n\t\t</style>\n\t\t"
+            )
+            .as_bytes(),
+        );
+    }
+    out.extend(
+        format!(
+            "<div id='{selector}' class='gallery galleryid-{id} gallery-columns-{columns} gallery-size-{}'>",
+            String::from_utf8_lossy(&size_class)
+        )
+        .as_bytes(),
+    );
     let link = get("link");
+    let mut i: i64 = 0;
     for attachment in &attachments {
         let att_id = Value::String(field(attachment, "ID")).to_int();
         let excerpt = field(attachment, "post_excerpt");
-        let attr: Vec<(Vec<u8>, Vec<u8>)> = if trim(&excerpt).is_empty() {
+        let attr: Vec<(Vec<u8>, Value)> = if trim(&excerpt).is_empty() {
             Vec::new()
         } else {
             vec![(
                 b"aria-describedby".to_vec(),
-                format!("{selector}-{att_id}").into_bytes(),
+                text(format!("{selector}-{att_id}").as_bytes()),
             )]
         };
         let image_output = if !empty(&link) && link == b"file" {
-            attachment_link(ctx, attachment, &size, false, &attr)?
+            attachment_link_value(ctx, attachment, &size_val, false, &attr)?
         } else if !empty(&link) && link == b"none" {
-            crate::attachment::wp_get_attachment_image(ctx, att_id, &size, &attr, false)?
+            crate::attachment::wp_get_attachment_image_value(ctx, att_id, &size_val, &attr, false)?
         } else {
-            attachment_link(ctx, attachment, &size, true, &attr)?
+            attachment_link_value(ctx, attachment, &size_val, true, &attr)?
         };
         let meta = crate::attachment::wp_get_attachment_metadata(ctx, att_id)?;
         let orientation = match meta
@@ -271,6 +371,13 @@ pub fn render<C: ThemeContext>(
             out.extend(format!("\n\t\t\t\t</{captiontag}>").as_bytes());
         }
         out.extend(format!("</{itemtag}>").as_bytes());
+        i += 1;
+        if !html5 && columns > 0 && i % columns == 0 {
+            out.extend(b"<br style=\"clear: both\" />");
+        }
+    }
+    if !html5 && columns > 0 && i % columns != 0 {
+        out.extend(b"\n\t\t\t<br style='clear: both' />");
     }
     out.extend(b"\n\t\t</div>\n");
     Ok(out)
@@ -284,6 +391,17 @@ pub(crate) fn attachment_link<C: ThemeContext>(
     permalink: bool,
     attr: &[(Vec<u8>, Vec<u8>)],
 ) -> Result<Vec<u8>, ThemeError> {
+    let attr: Vec<(Vec<u8>, Value)> = attr.iter().map(|(k, v)| (k.clone(), text(v))).collect();
+    attachment_link_value(ctx, attachment, &text(size), permalink, &attr)
+}
+
+fn attachment_link_value<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Row,
+    size: &Value,
+    permalink: bool,
+    attr: &[(Vec<u8>, Value)],
+) -> Result<Vec<u8>, ThemeError> {
     let id = Value::String(field(attachment, "ID")).to_int();
     let Some(file_url) = crate::attachment::wp_get_attachment_url(ctx, id)? else {
         return Ok(b"Missing Attachment".to_vec());
@@ -293,8 +411,8 @@ pub(crate) fn attachment_link<C: ThemeContext>(
     } else {
         file_url
     };
-    let mut link_text = if !size.is_empty() && size != b"none" {
-        crate::attachment::wp_get_attachment_image(ctx, id, size, attr, false)?
+    let mut link_text = if size.to_bool() && !matches!(size, Value::String(s) if s == b"none") {
+        crate::attachment::wp_get_attachment_image_value(ctx, id, size, attr, false)?
     } else {
         Vec::new()
     };
@@ -302,7 +420,9 @@ pub(crate) fn attachment_link<C: ThemeContext>(
         link_text = field(attachment, "post_title");
     }
     if trim(&link_text).is_empty() {
-        return unsupported("attachment links named after the file");
+        let file = crate::attachment::attached_file(ctx, id)?.unwrap_or_default();
+        let stem = pathinfo_filename(&file);
+        link_text = crate::comments::esc_html(ctx, stem)?;
     }
     let href = content::esc_url(ctx, &url)?;
     let mut out = b"<a href='".to_vec();
@@ -311,4 +431,50 @@ pub(crate) fn attachment_link<C: ThemeContext>(
     out.extend(&link_text);
     out.extend(b"</a>");
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pathinfo_filename;
+    use crate::attachment::implode_size;
+    use wprs_php::{Key, PhpArray, Value};
+
+    #[test]
+    fn pathinfo_filename_matches_php() {
+        let cases: &[(&[u8], &[u8])] = &[
+            (b"2026/05/photo.jpg", b"photo"),
+            (b"2026/05/photo.tar.gz", b"photo.tar"),
+            (b"2026/05/.hidden", b""),
+            (b"2026/05/.foo.bar", b".foo"),
+            (b"2026/05/noext", b"noext"),
+            (b"2026/05/dot.", b"dot"),
+            (b"", b""),
+            (b"a/b/c/", b"c"),
+            (b"a/b/c///", b"c"),
+            (b"///", b""),
+            (b"foo.bar/", b"foo"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(pathinfo_filename(input), *expected);
+        }
+    }
+
+    #[test]
+    fn implode_size_matches_php() {
+        let empty = PhpArray::new();
+        assert_eq!(implode_size(&empty).unwrap(), b"");
+
+        let mut pair = PhpArray::new();
+        pair.insert(Key::Int(0), Value::Int(200));
+        pair.insert(Key::Int(1), Value::Int(150));
+        assert_eq!(implode_size(&pair).unwrap(), b"200x150");
+
+        let mut mixed = PhpArray::new();
+        mixed.insert(Key::Int(0), Value::String(b"200".to_vec()));
+        mixed.insert(Key::Int(1), Value::Int(150));
+        mixed.insert(Key::Int(2), Value::Bool(true));
+        mixed.insert(Key::Int(3), Value::Bool(false));
+        mixed.insert(Key::Int(4), Value::Null);
+        assert_eq!(implode_size(&mixed).unwrap(), b"200x150x1xx");
+    }
 }

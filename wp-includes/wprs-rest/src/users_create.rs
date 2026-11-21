@@ -332,6 +332,7 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
             description: field("description"),
             locale: field("locale"),
             skip_default_role: roles.is_some(),
+            ..NewUser::default()
         },
     ) {
         Ok(id) => id,

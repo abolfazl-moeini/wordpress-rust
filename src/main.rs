@@ -6,6 +6,7 @@ mod autoload_vectors;
 mod block_vectors;
 mod cache_vectors;
 mod cap_check;
+mod cli;
 mod comment_notify;
 mod comment_post;
 pub mod config;
@@ -30,6 +31,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod vectors;
+mod wxr;
 mod xmlrpc;
 
 use axum::{
@@ -52,6 +54,13 @@ struct Args {
 
 #[derive(Subcommand)]
 enum Command {
+    /// WP-CLI 2.11.0-compatible commands: `wprs wp [--config=<file>] [--path=<dir>] <command> ...`
+    /// (ADR 0016).
+    #[command(disable_help_flag = true)]
+    Wp {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Start the HTTP front end. WordPress entry points are not implemented yet.
     Serve {
         #[arg(long, default_value = "wprs.toml")]
@@ -158,6 +167,29 @@ enum Command {
     },
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
+    /// Import content from a WordPress eXtended RSS (WXR) file (SPEC §6.19).
+    Import {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// Path to the WXR (.xml) file to import.
+        file: PathBuf,
+        /// Acting WordPress user ID (fallback author for unmapped posts).
+        #[arg(long, default_value_t = 1)]
+        user: u64,
+        /// Author handling: `skip`, `create`, or `map:<json-array-of-mappings>`.
+        #[arg(long, default_value = "skip")]
+        authors: String,
+        /// Import attachment post rows and `_wp_attached_file` /
+        /// `_wp_attachment_metadata` locally without remote file downloads.
+        #[arg(long)]
+        import_attachment_metadata: bool,
+        /// Request remote attachment fetching (refused by wprs).
+        #[arg(long)]
+        fetch_attachments: bool,
+        /// Include detailed error messages in import notices (IMPORT_DEBUG).
+        #[arg(long)]
+        debug: bool,
+    },
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
         #[arg(long, default_value = "harness/.local/inventory.json")]
@@ -689,6 +721,22 @@ fn start(
     asset_root: &std::path::Path,
     workers: u16,
 ) -> Result<Arc<Boot>, Box<dyn std::error::Error + Send + Sync>> {
+    let boot = boot(config_path, asset_root, workers)?;
+    // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
+    // off spawn_cron(); wp-cron.php still answers. In setup mode it
+    // starts once install.php has installed the site.
+    if !boot.disable_wp_cron && boot.setup.is_none() {
+        cron::spawn_scheduler(Arc::clone(&boot));
+    }
+    Ok(boot)
+}
+
+/// [`start`] without the in-process cron scheduler (`wprs wp`).
+fn boot(
+    config_path: &std::path::Path,
+    asset_root: &std::path::Path,
+    workers: u16,
+) -> Result<Arc<Boot>, Box<dyn std::error::Error + Send + Sync>> {
     let config = config::Config::read(config_path)?;
     for name in &config.themes.installed {
         if !CLASSIC_THEMES
@@ -764,12 +812,6 @@ fn start(
             .build()?,
         setup,
     });
-    // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
-    // off spawn_cron(); wp-cron.php still answers. In setup mode it
-    // starts once install.php has installed the site.
-    if !disable_cron && boot.setup.is_none() {
-        cron::spawn_scheduler(Arc::clone(&boot));
-    }
     Ok(boot)
 }
 
@@ -863,6 +905,11 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Args::parse();
+    // WP-CLI output is compared byte for byte: no log lines on stdout.
+    if let Command::Wp { args } = args.command {
+        std::process::exit(cli::main(args));
+    }
     tracing_subscriber::fmt()
         .json()
         .with_env_filter(
@@ -870,7 +917,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or_else(|_| "wprs=info".into()),
         )
         .init();
-    match Args::parse().command {
+    match args.command {
+        Command::Wp { .. } => unreachable!("handled before logging starts"),
         Command::Serve {
             config,
             listen,
@@ -924,6 +972,23 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             cap_check::run(&config::Config::read(&config)?)?;
         }
         Command::Vectors { function } => vectors::run(&function)?,
+        Command::Import {
+            config,
+            file,
+            user,
+            authors,
+            import_attachment_metadata,
+            fetch_attachments,
+            debug,
+        } => tooling::import_wxr(
+            &config,
+            &file,
+            user,
+            &authors,
+            import_attachment_metadata,
+            fetch_attachments,
+            debug,
+        )?,
         Command::Parity {
             inventory,
             ports,

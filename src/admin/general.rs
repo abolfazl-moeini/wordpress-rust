@@ -209,7 +209,7 @@ fn next_transition(tz: Tz, now: i64) -> Option<(i64, bool)> {
 
 /// date_i18n( $format, false, $gmt ) and wp_date( $format, $timestamp ) for
 /// the default locale, in the site timezone or UTC.
-fn date_i18n(ctx: &mut Ctx, format: &str, timestamp: i64, gmt: bool) -> Result<String> {
+pub(crate) fn date_i18n(ctx: &mut Ctx, format: &str, timestamp: i64, gmt: bool) -> Result<String> {
     for hook in ["pre_wp_date", "wp_date", "date_i18n"] {
         require_unhooked(ctx, hook)?;
     }

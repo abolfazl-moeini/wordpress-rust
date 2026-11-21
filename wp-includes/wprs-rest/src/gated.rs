@@ -25,15 +25,11 @@ fn require<C: RestContext>(
     Ok(Ok(()))
 }
 
-/// The edit_posts check shared by the pattern directory and icon controllers.
+/// The edit_posts check shared by the pattern directory controller.
 /// Only logged-out requests reach these controllers, so they lack the edit
 /// capability of every REST post type unless a capability filter adds it.
 fn edit_posts<C: RestContext>(ctx: &mut C, code: &'static str, message: &'static str) -> Check {
     require(ctx, &[b"edit_posts"], code, message)
-}
-
-fn is_icons(route: &str) -> bool {
-    route.starts_with("/wp/v2/icons/")
 }
 
 /// The permission_callback of a gated route, or None when the route is not in this module.
@@ -42,22 +38,6 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
         ("/wp/v2/pattern-directory/patterns", "GET") => Rule::EditPosts(
             "rest_pattern_directory_cannot_view",
             "Sorry, you are not allowed to browse the local block pattern directory.",
-        ),
-        ("/wp/v2/icons", "GET") => Rule::EditPosts(
-            "rest_cannot_view",
-            "Sorry, you are not allowed to view the registered icons.",
-        ),
-        (r, "GET") if is_icons(r) => Rule::EditPosts(
-            "rest_cannot_view",
-            "Sorry, you are not allowed to view the registered icons.",
-        ),
-        ("/wp/v2/icon-collections", "GET") => Rule::EditPosts(
-            "rest_cannot_view",
-            "Sorry, you are not allowed to view the registered icon collections.",
-        ),
-        (r, "GET") if r.starts_with("/wp/v2/icon-collections/") => Rule::EditPosts(
-            "rest_cannot_view",
-            "Sorry, you are not allowed to view the registered icon collections.",
         ),
         ("/wp/v2/block-directory/search", "GET") => Rule::Require(
             &[b"install_plugins", b"activate_plugins"],
@@ -181,15 +161,12 @@ pub(crate) fn run_permission(name: &[u8]) -> Result<Result<(), RestErrorResponse
 pub(crate) fn edit_context(route: &str) -> bool {
     matches!(
         route,
-        "/wp/v2/icons"
-            | "/wp/v2/icon-collections"
-            | "/wp/v2/plugins"
+        "/wp/v2/plugins"
             | "/wp-abilities/v1/categories"
             | "/wp-abilities/v1/abilities"
             | "/wp/v2/pattern-directory/patterns"
-    ) || route.starts_with("/wp/v2/icons/")
-        || route.starts_with("/wp/v2/icon-collections/")
-        || route.starts_with("/wp/v2/plugins/")
+    ) || route.starts_with("/wp/v2/plugins/")
+        || crate::application_passwords::is_route(route)
 }
 
 /// The registered argument names of a gated route whose validation is not
@@ -218,6 +195,7 @@ pub(crate) fn required_args(route: &str, method: &str) -> &'static [&'static str
         ("/batch/v1", "POST") => &["requests"],
         ("/wp/v2/template-parts/lookup", "GET") => &["slug"],
         ("/wp/v2/menus" | "/wp/v2/wp_pattern_category", "POST") => &["name"],
+        (crate::application_passwords::COLLECTION, "POST") => &["name"],
         (r"/wp/v2/media/(?P<id>[\d]+)/edit", "POST") => &["src"],
         _ => &[],
     }

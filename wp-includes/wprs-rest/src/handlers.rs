@@ -208,6 +208,7 @@ pub(crate) fn missing_params_response(names: &[&str]) -> RestResponse {
 /// has at most one handler.
 fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
     [
+        crate::application_passwords::handlers(),
         crate::batch::handlers(),
         crate::block_patterns::handlers(),
         crate::block_types::handlers(),
@@ -216,6 +217,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
         crate::discovery::handlers(),
         crate::font_families::handlers(),
         crate::global_styles::handlers(),
+        crate::icons::handlers(),
         crate::index::handlers(),
         crate::media_edit::handlers(),
         crate::media_sideload::handlers(),
@@ -271,6 +273,7 @@ pub(crate) fn logged_in_ported<C: RestContext + 'static>(route: &str) -> bool {
 /// method pair has at most one.
 fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
     [
+        crate::application_passwords::permissions(),
         crate::batch::permissions(),
         crate::block_patterns::permissions(),
         crate::block_types::permissions(),
@@ -280,6 +283,7 @@ fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
         crate::font_families::permissions(),
         crate::gated::permissions(),
         crate::global_styles::permissions(),
+        crate::icons::permissions(),
         crate::media_edit::permissions(),
         crate::media_sideload::permissions(),
         crate::media_writes::permissions(),
@@ -331,6 +335,7 @@ pub(crate) fn find_permission<C: RestContext>(
 /// pair has at most one.
 fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
     [
+        crate::application_passwords::validators(),
         crate::font_families::validators(),
         crate::media_sideload::validators(),
         crate::menu_items::validators(),

@@ -995,7 +995,20 @@ fn comment_reply(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
 }
 
 /// _wp_dashboard_recent_comments_row().
+pub(crate) fn dashboard_comment_row(ctx: &mut Ctx, comment: &Row, index: usize) -> Result<String> {
+    comment_row_inner(ctx, comment, index, false)
+}
+
 fn comment_row(ctx: &mut Ctx, _admin: &mut Admin, comment: &Row, index: usize) -> Result<String> {
+    comment_row_inner(ctx, comment, index, true)
+}
+
+fn comment_row_inner(
+    ctx: &mut Ctx,
+    comment: &Row,
+    index: usize,
+    include_bypostauthor: bool,
+) -> Result<String> {
     let id = int(&field(comment, "comment_ID"));
     let post_id = int(&field(comment, "comment_post_ID"));
     let kind = field(comment, "comment_type");
@@ -1111,7 +1124,8 @@ fn comment_row(ctx: &mut Ctx, _admin: &mut Admin, comment: &Row, index: usize) -
             classes.push("byuser".into());
             let class = super::page::sanitize_html_class(ctx, &nicename, &user_id.to_string())?;
             classes.push(format!("comment-author-{class}"));
-            if let Some(post) = &post
+            if include_bypostauthor
+                && let Some(post) = &post
                 && int(&field(post, "post_author")) == user_id
             {
                 classes.push("bypostauthor".into());

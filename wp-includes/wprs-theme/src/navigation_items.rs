@@ -160,13 +160,57 @@ pub fn submenu<C: ThemeContext>(
     let show = context(ctx, "showSubmenuIcon").is_some_and(|v| v.to_bool());
     let open_on_hover_and_click = visibility == b"hover" && show;
     // The callback re-renders its inner blocks and discards inter-block text,
-    // just like the parent navigation callback.
+    // just like the parent navigation callback, providing core/isInsideSubmenu
+    // from block.json providesContext (with rest_is_boolean schema validation
+    // for isParentSubmenu, reverting invalid values to the default true).
+    let saved_context = ctx.render_state().context.clone();
+    if let Some(submenu_type) = wprs_blocks::registry::get_registered(b"core/navigation-submenu") {
+        for (name, attr) in &submenu_type.provides_context {
+            let valid = |v: &Value| {
+                if attr == "isParentSubmenu" {
+                    matches!(v, Value::Bool(_) | Value::Int(0 | 1))
+                        || matches!(
+                            v,
+                            Value::String(s)
+                                if s == b"0"
+                                    || s == b"1"
+                                    || s.eq_ignore_ascii_case(b"true")
+                                    || s.eq_ignore_ascii_case(b"false")
+                        )
+                } else {
+                    true
+                }
+            };
+            if let Some(value) = attribute(block, &[attr])
+                .filter(|v| valid(v))
+                .cloned()
+                .or_else(|| {
+                    submenu_type
+                        .attribute_defaults
+                        .get(&Key::from_bytes(attr.as_bytes().to_vec()))
+                        .cloned()
+                })
+            {
+                ctx.render_state()
+                    .context
+                    .insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            }
+        }
+    }
     let mut inner = Vec::new();
+    let mut failure = None;
     for child in &block.inner_blocks {
-        inner.extend(
-            wprs_blocks::render::render(ctx, child)
-                .map_err(|e| ThemeError::Unsupported(e.to_string()))?,
-        );
+        match wprs_blocks::render::render(ctx, child) {
+            Ok(rendered) => inner.extend(rendered),
+            Err(e) => {
+                failure = Some(ThemeError::Unsupported(e.to_string()));
+                break;
+            }
+        }
+    }
+    ctx.render_state().context = saved_context;
+    if let Some(err) = failure {
+        return Err(err);
     }
     let trimmed = wprs_php::functions::trim_default(&inner);
     let has_children = !trimmed.is_empty() && trimmed != b"0";
