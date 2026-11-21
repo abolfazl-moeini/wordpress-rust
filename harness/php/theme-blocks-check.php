@@ -11,16 +11,20 @@ $flags = ['is_single', 'is_preview', 'is_page', 'is_archive', 'is_date', 'is_yea
 // the booted global WP object; each simulated request starts from those.
 $booted = $GLOBALS['wp'];
 $out = [];
+$user_id = isset($args[2]) ? (int) $args[2] : 0;
+$site_parts = parse_url((string) get_option('siteurl'));
+$site_host = ($site_parts['host'] ?? '') . (isset($site_parts['port']) ? ':' . $site_parts['port'] : '');
 foreach ($paths as $path) {
     $parts = parse_url($path);
     $_GET = [];
     parse_str($parts['query'] ?? '', $_GET);
     $_POST = [];
     $_SERVER['REQUEST_METHOD'] = 'GET';
+    $_SERVER['HTTP_HOST'] = $site_host;
     $_SERVER['REQUEST_URI'] = $path;
     $_SERVER['PHP_SELF'] = '/index.php';
     wp_cache_flush();
-    wp_set_current_user(0);
+    wp_set_current_user($user_id);
     // Comment-template globals start unset in every request.
     foreach (['comment_alt', 'comment_thread_alt', 'comment_depth', 'comment'] as $global) {
         unset($GLOBALS[$global]);

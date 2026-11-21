@@ -194,7 +194,21 @@ def block_cases(native, root, local, binary, config, selected):
         full_latest_posts,
         full_latest_posts * 2,
         '<!-- wp:latest-posts {"displayPostContent":true,"displayPostContentRadio":"full_post","categories":[{"id":999}]} /-->',
+        # core/loginout: anonymous default, redirectToCurrent, login form, supports and bool edge cases.
+        '<!-- wp:loginout /-->',
+        '<!-- wp:loginout {"redirectToCurrent":false} /-->',
+        '<!-- wp:loginout {"displayLoginAsForm":true} /-->',
+        '<!-- wp:loginout {"displayLoginAsForm":true,"redirectToCurrent":false,"className":"custom","anchor":"auth-box","fontSize":"small"} /-->',
+        '<!-- wp:loginout {"redirectToCurrent":null,"displayLoginAsForm":"false"} /-->',
+        '<!-- wp:loginout {"redirectToCurrent":0,"displayLoginAsForm":1} /-->',
     ])
+    # (user_id, block) pairs: anonymous blocks plus logged-in core/loginout probes.
+    block_runs = [(0, block) for block in blocks] + [
+        (1, '<!-- wp:loginout /-->'),
+        (1, '<!-- wp:loginout {"redirectToCurrent":false} /-->'),
+        (1, '<!-- wp:loginout {"displayLoginAsForm":true} /-->'),
+        (1, '<!-- wp:loginout {"displayLoginAsForm":true,"redirectToCurrent":false,"className":"custom","anchor":"auth-box","fontSize":"small"} /-->'),
+    ]
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
     # call: concurrent harness runs share harness/.local). Results keep order.
@@ -202,46 +216,53 @@ def block_cases(native, root, local, binary, config, selected):
     workers = max(1, int(os.environ.get('WPRS_ORACLE_WORKERS', '8')))
     counter = iter(range(10**9))
 
-    def reference(block, block_paths):
+    def reference(user_id, block, block_paths):
         inputs = local / f'theme-block-inputs-{os.getpid()}-{next(counter)}.json'
         inputs.write_text(json.dumps(block_paths))
         try:
-            return json.loads(native.wp('eval-file', str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block))
+            args = [str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block]
+            if user_id:
+                args.append(str(user_id))
+            return json.loads(native.wp('eval-file', *args))
         finally:
             inputs.unlink(missing_ok=True)
 
-    def expected_for(block):
+    def expected_for(user_id, block):
         fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
-        return [(block, group) for group in groups]
+        return [(user_id, block, group) for group in groups]
 
     inputs = local / f'theme-block-inputs-{os.getpid()}.json'
     inputs.write_text(json.dumps(paths))
 
-    def actual_for(block):
-        result = subprocess.run([str(binary), 'query-check', '--block', block, '--config', str(config), str(inputs)],
-                                text=True, capture_output=True, timeout=60)
+    def actual_for(run):
+        user_id, block = run
+        cmd = [str(binary), 'query-check', '--block', block, '--config', str(config)]
+        if user_id:
+            cmd.extend(['--user', str(user_id)])
+        cmd.append(str(inputs))
+        result = subprocess.run(cmd, text=True, capture_output=True, timeout=60)
         if result.returncode:
             raise RuntimeError('Dynamic block probe failed: ' + result.stderr)
         return json.loads(result.stdout)
 
-    tasks = [task for block in blocks for task in expected_for(block)]
+    tasks = [task for user_id, block in block_runs for task in expected_for(user_id, block)]
     with ThreadPoolExecutor(workers) as pool:
         outputs = list(pool.map(lambda task: reference(*task), tasks))
-        actuals = list(pool.map(actual_for, blocks))
-    expected_by_block = {}
-    for (block, _), output in zip(tasks, outputs):
-        expected_by_block.setdefault(block, []).extend(output)
+        actuals = list(pool.map(actual_for, block_runs))
+    expected_by_run = {}
+    for (user_id, block, _), output in zip(tasks, outputs):
+        expected_by_run.setdefault((user_id, block), []).extend(output)
     differences = []
-    for block, actual in zip(blocks, actuals):
-        expected = expected_by_block.get(block, [])
+    for (user_id, block), actual in zip(block_runs, actuals):
+        expected = expected_by_run.get((user_id, block), [])
         if len(actual) != len(expected):
-            differences.append({'block': block, 'count': [len(expected), len(actual)]})
-        differences.extend({'block': block, 'reference': want, 'wprs': got}
+            differences.append({'user': user_id, 'block': block, 'count': [len(expected), len(actual)]})
+        differences.extend({'user': user_id, 'block': block, 'reference': want, 'wprs': got}
                            for want, got in zip(expected, actual) if want != got)
     inputs.unlink(missing_ok=True)
     return [{'id': suite, 'kind': 'theme', 'passed': not differences,
-             'programs': len(paths) * len(blocks), 'differences': differences}]
+             'programs': len(paths) * len(block_runs), 'differences': differences}]
 
 
 def pattern_cases(native, root, local, binary, selected):
