@@ -359,6 +359,51 @@ pub fn parse_str_lists(query: &[u8]) -> Option<crate::PhpArray> {
     Some(out)
 }
 
+/// PHP 8.3 round( $value, $places ) for a float (PHP_ROUND_HALF_UP),
+/// ext/standard/math.c::_php_math_round with its pre-rounding to the 15
+/// significant digits a double guarantees: round( 1.005, 2 ) is 1.01 and
+/// round( 0.49999999999999994 ) is 1.0.
+pub fn round(value: f64, places: i32) -> f64 {
+    fn intpow10(power: i32) -> f64 {
+        // Exact for the table PHP keeps (1e0..1e22); pow() beyond it.
+        if (0..=22).contains(&power) {
+            10f64.powi(power)
+        } else {
+            10f64.powf(f64::from(power))
+        }
+    }
+    fn helper(value: f64) -> f64 {
+        if value >= 0.0 {
+            (value + 0.5).floor()
+        } else {
+            (value - 0.5).ceil()
+        }
+    }
+    fn basic(value: f64, places: i32) -> f64 {
+        let f1 = intpow10(places.abs());
+        if places >= 0 { value * f1 } else { value / f1 }
+    }
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    let precision_places = 14 - value.abs().log10().floor() as i32;
+    let f1 = intpow10(places.abs());
+    let mut tmp = if precision_places > places && precision_places - 15 < places {
+        let pre = helper(basic(value, precision_places));
+        // Because places < precision_places.
+        pre / intpow10((places - precision_places).abs())
+    } else {
+        let tmp = basic(value, places);
+        // Beyond the double's precision rounding is pointless.
+        if tmp.abs() >= 1e15 {
+            return value;
+        }
+        tmp
+    };
+    tmp = helper(tmp);
+    if places > 0 { tmp / f1 } else { tmp * f1 }
+}
+
 /// PHP md5() as lowercase hex.
 pub fn md5_hex(data: &[u8]) -> String {
     use md5::Digest;
@@ -408,6 +453,47 @@ mod tests {
             panic!()
         };
         assert_eq!(get(g, "h"), &Value::String(b"4".to_vec()));
+    }
+
+    #[test]
+    fn round_matches_php_8_3() {
+        // php83 -r 'echo (string) round( $value, $places );'
+        for (value, places, expected) in [
+            (1.005, 2, "1.01"),
+            (2.675, 2, "2.68"),
+            (0.285, 2, "0.29"),
+            (1.234, 2, "1.23"),
+            (-0.745, 2, "-0.75"),
+            (1e20 / 3.0, 2, "3.3333333333333E+19"),
+            (1.5f64.powi(100), 2, "4.0656117753522E+17"),
+            (0.0049999, 2, "0"),
+            (0.005, 2, "0.01"),
+            (1234567.125, 2, "1234567.13"),
+            (0.1 + 0.2, 2, "0.3"),
+            (5.555, 2, "5.56"),
+            (-2.5, 2, "-2.5"),
+            (1.0 / 3.0, 2, "0.33"),
+            (2.0 / 3.0 * 7.0, 2, "4.67"),
+            (99999999999999.995, 2, "1.0E+14"),
+            (0.045, 2, "0.05"),
+            (1.0000000000000002, 2, "1"),
+            (5.0625, 2, "5.06"),
+            (4.35, 2, "4.35"),
+            (1e-9, 2, "0"),
+            (123.455, 2, "123.46"),
+            (8.325, 2, "8.33"),
+            (4.5, 0, "5"),
+            (3.5, 0, "4"),
+            (-0.5, 0, "-1"),
+            (2.4999999999999996, 0, "3"),
+            (0.49999999999999994, 0, "1"),
+        ] {
+            assert_eq!(
+                crate::storage::php_float_string(round(value, places)),
+                expected,
+                "round({value:?}, {places})"
+            );
+        }
     }
 
     #[test]

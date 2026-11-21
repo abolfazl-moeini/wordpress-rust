@@ -204,6 +204,9 @@ def block_cases(native, root, local, binary, config, selected):
         # core/post-featured-image: first-image fallback with style/link/overlay options.
         '<!-- wp:post-featured-image {"useFirstImageFromPost":true,"aspectRatio":"3/2"} /-->',
         '<!-- wp:post-featured-image {"useFirstImageFromPost":true,"isLink":true,"dimRatio":50,"overlayColor":"contrast"} /-->',
+        # core/post-author: linked name, empty linkTarget, and post-KSES byline.
+        '<!-- wp:post-author {"isLink":true,"linkTarget":"_blank","byline":"Written <strong>by</strong> <script>x</script>"} /-->',
+        '<!-- wp:post-author {"isLink":true,"linkTarget":"","showBio":true,"avatarSize":0} /-->',
     ])
     # (user_id, block) pairs: anonymous blocks plus logged-in core/loginout probes.
     block_runs = [(0, block) for block in blocks] + [

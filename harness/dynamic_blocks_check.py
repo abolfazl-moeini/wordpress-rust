@@ -212,6 +212,28 @@ BLOCKS = {
         block('post-featured-image', {'useFirstImageFromPost': 1}),
         block('post-featured-image', {'useFirstImageFromPost': 'false'}),
     ],
+    'post-author': [
+        block('post-author'),
+        block('post-author', {'isLink': True}),
+        block('post-author', {'isLink': True, 'linkTarget': '_blank'}),
+        block('post-author', {'isLink': True, 'linkTarget': ''}),
+        block('post-author', {'isLink': True, 'linkTarget': '0'}),
+        block('post-author', {'isLink': True, 'linkTarget': None}),
+        block('post-author', {'isLink': 'false'}),
+        block('post-author', {'isLink': 1, 'linkTarget': 'a"b<c'}),
+        block('post-author', {'byline': 'Written <strong>by</strong> <a href="https://example.com" onclick="evil()">team</a> <script>alert(1)</script> &amp; friends'}),
+        block('post-author', {'byline': '<script>x</script>'}),
+        block('post-author', {'byline': '0', 'showBio': True, 'showAvatar': False}),
+        block('post-author', {'showAvatar': True, 'avatarSize': 0}),
+        block('post-author', {'avatarSize': -24, 'itemsJustification': 'right', 'textAlign': 'center', 'style': {'elements': {'link': {'color': {'text': '#ff0000'}}}}}),
+        block('post-author', {'avatarSize': 0.5, 'showAvatar': 'false', 'showBio': 'false'}),
+        block('post-author', {'avatarSize': 'bad', 'byline': 123, 'textAlign': ''}),
+        block('post-author-name', {'isLink': True, 'linkTarget': ''}),
+        block('post-author-name', {'isLink': 'false', 'linkTarget': None, 'textAlign': 'right'}),
+        block('post-author-biography', {'textAlign': 'left'}),
+        block('post-author-biography', {'textAlign': ''}),
+        block('post-author-biography', {'textAlign': '0'}),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -232,6 +254,7 @@ PATHS = {
     'icon': ['/'],
     'term-template': ['/', '/?cat=1', '/?tag=wprs-tag', '/?p=1'],
     'post-featured-image': ['/', '/?p=90201', '/?p=90202', '/?p=90203', '/?p=90204', '/?p=90205', '/?p=90206', '/?p=90207'],
+    'post-author': ['/', '/?p=1', '/?page_id=2', '/?author=1', '/?p=999'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -243,6 +266,7 @@ UNIT_PATHS = {
     'term-template': ['/?cat=39', '/?cat=64', '/?cat=68', '/?tag=8bit', '/'],
     'media-text': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/', '/?cat=7'],
     'post-featured-image': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/'],
+    'post-author': ['/?p=1152', '/?page_id=172', '/?author=6', '/'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
 # this instance's reference database only for the probe run (and copied to
