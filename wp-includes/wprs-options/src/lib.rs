@@ -55,9 +55,23 @@ fn lookup(array: &Value, name: &[u8]) -> Option<Value> {
         return None;
     };
     array
-        .get(&Key::from_bytes(name.to_vec()))
+        .get_bytes(name)
         .filter(|value| !matches!(value, Value::Null))
         .cloned()
+}
+fn with_prefixed_hook<R>(prefix: &str, name: &str, f: impl FnOnce(&str) -> R) -> R {
+    let total = prefix.len() + name.len();
+    if total <= 128 {
+        let mut buf = [0u8; 128];
+        buf[..prefix.len()].copy_from_slice(prefix.as_bytes());
+        buf[prefix.len()..total].copy_from_slice(name.as_bytes());
+        // Both `prefix` and `name` are valid UTF-8 `&str`.
+        let hook = std::str::from_utf8(&buf[..total]).expect("valid UTF-8 hook name");
+        f(hook)
+    } else {
+        let hook = format!("{prefix}{name}");
+        f(&hook)
+    }
 }
 fn cached<C: OptionsContext>(ctx: &mut C, name: &[u8], force: bool) -> Value {
     ctx.cache()
@@ -114,14 +128,19 @@ fn load_all_projected<C: OptionsContext, Output>(
     force: bool,
     project: impl FnOnce(Cow<'_, Value>) -> Output,
 ) -> Result<Output, OptionError> {
-    let pre = apply_filters(
-        ctx,
-        "pre_wp_load_alloptions",
-        Value::Null,
-        &[Value::Bool(force)],
-    );
-    if matches!(pre, Value::Array(_)) {
-        return Ok(project(Cow::Owned(pre)));
+    if ctx.hooks().observes_filter("pre_wp_load_alloptions") {
+        let pre = apply_filters(
+            ctx,
+            "pre_wp_load_alloptions",
+            Value::Null,
+            &[Value::Bool(force)],
+        );
+        if matches!(pre, Value::Array(_)) {
+            return Ok(project(Cow::Owned(pre)));
+        }
+    } else {
+        ctx.hooks()
+            .record_unobserved_filter("pre_wp_load_alloptions");
     }
     let flags = ctx.option_flags();
     let use_cache = !flags.installing || !flags.multisite;
@@ -129,8 +148,7 @@ fn load_all_projected<C: OptionsContext, Output>(
         let observed = ctx.hooks().observes_filter("alloptions");
         if let Some(all) = ctx
             .cache()
-            .get_ref(&string(b"alloptions"), b"options", force)
-            .expect("internal nonempty cache key")
+            .get_alloptions_ref(force)
             .filter(|value| value.to_bool())
         {
             if observed {
@@ -199,14 +217,19 @@ pub fn get<C: OptionsContext>(
     }
     let passed = fallback.is_some();
     let fallback = fallback.unwrap_or(Value::Bool(false));
-    let args = [string(name.as_bytes()), fallback.clone()];
-    let pre = apply_filters(
-        ctx,
-        &format!("pre_option_{name}"),
-        Value::Bool(false),
-        &args,
-    );
-    let pre = apply_filters(ctx, "pre_option", pre, &args);
+    let pre = with_prefixed_hook("pre_option_", name, |pre_hook| {
+        let pre_named = ctx.hooks().observes_filter(pre_hook);
+        let pre_global = ctx.hooks().observes_filter("pre_option");
+        if !pre_named && !pre_global {
+            ctx.hooks().record_unobserved_filter(pre_hook);
+            ctx.hooks().record_unobserved_filter("pre_option");
+            Value::Bool(false)
+        } else {
+            let args = [string(name.as_bytes()), fallback.clone()];
+            let pre = apply_filters(ctx, pre_hook, Value::Bool(false), &args);
+            apply_filters(ctx, "pre_option", pre, &args)
+        }
+    });
     if pre != Value::Bool(false) {
         return Ok(pre);
     }
@@ -264,12 +287,14 @@ pub fn get<C: OptionsContext>(
     } else {
         value
     };
-    Ok(apply_filters(
-        ctx,
-        &format!("option_{name}"),
-        decoded,
-        &[string(name.as_bytes())],
-    ))
+    Ok(with_prefixed_hook("option_", name, |option_hook| {
+        if ctx.hooks().observes_filter(option_hook) {
+            apply_filters(ctx, option_hook, decoded, &[string(name.as_bytes())])
+        } else {
+            ctx.hooks().record_unobserved_filter(option_hook);
+            decoded
+        }
+    }))
 }
 
 /// wp-includes/option.php::wp_determine_option_autoload_value. Explicit legacy

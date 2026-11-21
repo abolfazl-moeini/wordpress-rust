@@ -853,6 +853,30 @@ pub(crate) fn sprintf_l(items: &[&str]) -> String {
     }
 }
 
+/// rest_validate_value_from_schema checks the string type before the enum.
+fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
+    let Value::String(value) = value else {
+        return Some(Invalid {
+            name: "context",
+            code: "rest_invalid_type",
+            message: "context is not of type string.".into(),
+            data: assoc(vec![("param", text(b"context"))]),
+        });
+    };
+    if contexts.iter().any(|allowed| value == allowed.as_bytes()) {
+        return None;
+    }
+    Some(Invalid {
+        name: "context",
+        code: "rest_not_in_enum",
+        message: match contexts {
+            [only] => format!("context is not {only}."),
+            _ => format!("context is not one of {}.", sprintf_l(contexts)),
+        },
+        data: Value::Null,
+    })
+}
+
 /// A taxonomy filter object that matches only the object schema of the
 /// oneOf (validated, then sanitized): None when it would fail validation.
 fn term_object(name: &str, object: &PhpArray) -> Option<(Vec<i64>, bool, bool)> {
@@ -1056,6 +1080,7 @@ fn enum_list(
 pub(crate) fn validate<C: crate::RestContext>(
     ctx: &mut C,
     route: &str,
+    method: &str,
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
     for special in ["_method", "_pretty"] {
@@ -1179,6 +1204,15 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }
                 Value::String(s) if s == b"edit" && crate::gated::edit_context(route) => {
                     query.edit = true
+                }
+                Value::Null if method == "GET" => {}
+                _ if method == "GET" => {
+                    let Some(error) = crate::index::read_context_enum(route)
+                        .and_then(|contexts| context_error(value, &contexts))
+                    else {
+                        return unsupported("REST contexts other than view and embed");
+                    };
+                    invalid.push(error);
                 }
                 // rest_validate_request_arg: the enum of the schema contexts.
                 Value::String(_) if crate::gated::edit_context(route) => invalid.push(Invalid {
@@ -1435,16 +1469,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
-            Arg::ContextView => match value {
-                Value::String(s) if s == b"view" => {}
-                Value::String(_) => invalid.push(Invalid {
-                    name,
-                    code: "rest_not_in_enum",
-                    message: "context is not view.".into(),
-                    data: Value::Null,
-                }),
-                _ => return unsupported("non-string context arguments"),
-            },
+            Arg::ContextView if matches!(value, Value::Null) => {}
+            Arg::ContextView => invalid.extend(context_error(value, &["view"])),
             Arg::Text | Arg::TextMin1 | Arg::IconSlug => match value {
                 Value::Array(_) => invalid.push(Invalid {
                     name,

@@ -330,7 +330,7 @@ pub(crate) struct Profile {
     pub(crate) user: EditUser,
     /// The wp_admin_notice() markup of edit_user()'s errors, if any.
     pub(crate) errors: String,
-    /// IS_PROFILE_PAGE: the current user's own profile (profile.php).
+    /// IS_PROFILE_PAGE: the current user's own profile on either screen.
     own: bool,
     /// The signed-in user (get_current_user_id()).
     current_id: u64,
@@ -427,16 +427,19 @@ pub(crate) fn query_notices(ctx: &mut Ctx, query: &str) -> Result<String> {
     notices(ctx, query, true, b"", &[])
 }
 
-/// The `updated` and `error` notices for user-edit.php GET requests of
-/// another user. `user_id` and `wp_http_referer` are read by the screen
-/// file itself; `referer` is the cleaned wp_http_referer.
-pub(crate) fn user_notices(ctx: &mut Ctx, query: &str, referer: &[u8]) -> Result<String> {
+/// The `updated` and `error` notices for user-edit.php.
+pub(crate) fn user_notices(
+    ctx: &mut Ctx,
+    query: &str,
+    own: bool,
+    referer: &[u8],
+) -> Result<String> {
     notices(
         ctx,
         query,
-        false,
+        own,
         referer,
-        &[b"user_id", b"wp_http_referer"],
+        &[b"action", b"user_id", b"wp_http_referer", b"_wpnonce"],
     )
 }
 

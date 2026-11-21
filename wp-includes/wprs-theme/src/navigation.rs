@@ -281,16 +281,20 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     // get_pages() hierarchical: only pages reachable from a top-level page.
     let parent_of =
         |post: &wprs_query::Row| Value::String(content::field(post, "post_parent")).to_int();
-    let mut items = Vec::new();
+    let mut items = Vec::with_capacity(query.posts.len());
+    let mut parent_by_id = std::collections::HashMap::with_capacity(query.posts.len());
     for post in &query.posts {
         let mut title = content::field(post, "post_title");
         if title.is_empty() || title == b"0" {
             title = b"(no title)".to_vec();
         }
         let link = content::get_permalink(ctx, post)?;
+        let id = post_id(post);
+        let parent = parent_of(post);
+        parent_by_id.entry(id).or_insert(parent);
         items.push(PageItem {
-            id: post_id(post),
-            parent: parent_of(post),
+            id,
+            parent,
             title,
             link,
         });
@@ -299,20 +303,28 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         let mut parent = item.parent;
         let mut hops = 0;
         while parent != 0 && hops <= items.len() {
-            match items.iter().find(|i| i.id == parent) {
-                Some(p) => parent = p.parent,
+            match parent_by_id.get(&parent) {
+                Some(&next) => parent = next,
                 None => return false,
             }
             hops += 1;
         }
         parent == 0
     };
-    let visible: Vec<&PageItem> = items.iter().filter(|i| reachable(i)).collect();
+    let mut children_by_parent: std::collections::HashMap<i64, Vec<&PageItem>> =
+        std::collections::HashMap::new();
+    let mut active_parent: Option<i64> = None;
+    for item in items.iter().filter(|i| reachable(i)) {
+        if active_id != 0 && item.id == active_id {
+            active_parent = Some(item.parent);
+        }
+        children_by_parent
+            .entry(item.parent)
+            .or_default()
+            .push(item);
+    }
     let mut ancestors: Vec<i64> = Vec::new();
-    if active_id != 0
-        && let Some(active) = visible.iter().find(|p| p.id == active_id)
-    {
-        let mut parent = active.parent;
+    if let Some(mut parent) = active_parent {
         while parent != 0 && !ancestors.contains(&parent) && parent != active_id {
             ancestors.push(parent);
             let p = ctx.table_prefix();
@@ -329,19 +341,18 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         ParentPageFilter::Subtree(id) => id,
         ParentPageFilter::Empty => return Ok(Vec::new()),
     };
-    let top: Vec<&PageItem> = visible
-        .iter()
-        .copied()
-        .filter(|i| i.parent == root_parent)
-        .collect();
+    let top = children_by_parent
+        .get(&root_parent)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
     if root_parent != 0 && top.is_empty() {
         return Ok(Vec::new());
     }
     let mut html = Vec::new();
     render_pages(
         ctx,
-        &visible,
-        &top,
+        &children_by_parent,
+        top,
         &PageListState {
             active_id,
             ancestors: &ancestors,
@@ -583,112 +594,109 @@ pub(crate) const SUBMENU_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg
 /// block_core_page_list_render_nested_page_list.
 fn render_pages<C: ThemeContext>(
     ctx: &mut C,
-    all: &[&PageItem],
+    children_by_parent: &std::collections::HashMap<i64, Vec<&PageItem>>,
     level: &[&PageItem],
     state: &PageListState<'_>,
     depth: usize,
     out: &mut Vec<u8>,
 ) -> Result<(), ThemeError> {
     for page in level {
-        let children: Vec<&PageItem> = all
-            .iter()
-            .copied()
-            .filter(|i| i.parent == page.id)
-            .collect();
+        let children = children_by_parent
+            .get(&page.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let active = page.id == state.active_id;
         let mut classes = Vec::new();
         let mut style_attr = Vec::new();
         if active {
-            classes.extend(b" current-menu-item");
+            classes.extend_from_slice(b" current-menu-item");
         }
         if state.ancestors.contains(&page.id) {
-            classes.extend(b" current-menu-ancestor");
+            classes.extend_from_slice(b" current-menu-ancestor");
         }
         if !children.is_empty() {
-            classes.extend(b" has-child");
+            classes.extend_from_slice(b" has-child");
         }
         let open_on_click = state.visibility == b"click";
         if state.navigation {
-            classes.extend(b" wp-block-navigation-item");
+            classes.extend_from_slice(b" wp-block-navigation-item");
             if open_on_click {
-                classes.extend(b" open-on-click");
+                classes.extend_from_slice(b" open-on-click");
             } else if state.visibility == b"hover" && state.show_icons {
-                classes.extend(b" open-on-hover-click");
+                classes.extend_from_slice(b" open-on-hover-click");
             } else if state.visibility == b"always" {
-                classes.extend(b" open-always");
+                classes.extend_from_slice(b" open-always");
             }
         }
         if depth > 0 || state.is_nested {
             classes.push(b' ');
-            classes.extend(state.overlay_classes.trim_ascii());
+            classes.extend_from_slice(state.overlay_classes.trim_ascii());
             if !state.overlay_inline_styles.is_empty() {
-                style_attr.extend(b" style=\"");
-                style_attr.extend(escaped(ctx, state.overlay_inline_styles)?);
+                style_attr.extend_from_slice(b" style=\"");
+                style_attr.extend_from_slice(&escaped(ctx, state.overlay_inline_styles)?);
                 style_attr.push(b'"');
             }
         }
         if page.id == state.front_page {
-            classes.extend(b" menu-item-home");
+            classes.extend_from_slice(b" menu-item-home");
         }
-        // sprintf( '%s submenu', wp_strip_all_tags( $title ) ).
-        let stripped =
-            wprs_formatting::text::strip_all_tags::<()>(&Value::String(page.title.clone()), false)
+        let aria_label =
+            if !children.is_empty() && state.navigation && (open_on_click || state.show_icons) {
+                // sprintf( '%s submenu', wp_strip_all_tags( $title ) ).
+                let stripped = wprs_formatting::text::strip_all_tags::<()>(
+                    &Value::String(page.title.clone()),
+                    false,
+                )
                 .map_err(|_| ThemeError::Unsupported("page-list aria label".into()))?;
-        let aria_label = [stripped.as_slice(), b" submenu"].concat();
+                Some([stripped.as_slice(), b" submenu"].concat())
+            } else {
+                None
+            };
         let rendered_title =
             wprs_formatting::kses::kses_context(ctx, &page.title, &Value::String(b"post".to_vec()))
                 .map_err(|e| ThemeError::Unsupported(format!("page-list title post KSES: {e}")))?;
-        out.extend(b"<li class=\"wp-block-pages-list__item");
-        out.extend(escaped(ctx, &classes)?);
+        out.extend_from_slice(b"<li class=\"wp-block-pages-list__item");
+        out.extend_from_slice(&escaped(ctx, &classes)?);
         out.push(b'"');
-        out.extend(&style_attr);
+        out.extend_from_slice(&style_attr);
         out.push(b'>');
         let link = content::esc_url(ctx, &page.link)?;
         if !children.is_empty() && state.navigation && open_on_click {
-            out.extend(b"<button aria-label=\"");
-            out.extend(escaped(ctx, &aria_label)?);
-            out.extend(b"\" class=\" wp-block-navigation-item__content wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
-            out.extend(&rendered_title);
-            out.extend(b"</button><span class=\"wp-block-page-list__submenu-icon wp-block-navigation__submenu-icon\">");
-            out.extend(SUBMENU_ICON);
-            out.extend(b"</span>");
+            out.extend_from_slice(b"<button aria-label=\"");
+            out.extend_from_slice(&escaped(ctx, aria_label.as_deref().unwrap_or(b""))?);
+            out.extend_from_slice(b"\" class=\" wp-block-navigation-item__content wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
+            out.extend_from_slice(&rendered_title);
+            out.extend_from_slice(b"</button><span class=\"wp-block-page-list__submenu-icon wp-block-navigation__submenu-icon\">");
+            out.extend_from_slice(SUBMENU_ICON);
+            out.extend_from_slice(b"</span>");
         } else {
-            out.extend(
-                [
-                    b"<a class=\"wp-block-pages-list__item__link".as_slice(),
-                    if state.navigation {
-                        b" wp-block-navigation-item__content"
-                    } else {
-                        b""
-                    },
-                    b"\" href=\"",
-                    &link,
-                    b"\"",
-                    if active {
-                        b" aria-current=\"page\""
-                    } else {
-                        b""
-                    },
-                    b">",
-                    &rendered_title,
-                    b"</a>",
-                ]
-                .concat(),
-            );
+            out.extend_from_slice(b"<a class=\"wp-block-pages-list__item__link");
+            if state.navigation {
+                out.extend_from_slice(b" wp-block-navigation-item__content");
+            }
+            out.extend_from_slice(b"\" href=\"");
+            out.extend_from_slice(&link);
+            out.push(b'"');
+            if active {
+                out.extend_from_slice(b" aria-current=\"page\"");
+            }
+            out.push(b'>');
+            out.extend_from_slice(&rendered_title);
+            out.extend_from_slice(b"</a>");
         }
         if !children.is_empty() {
             if state.navigation && state.show_icons && !open_on_click {
-                out.extend(b"<button aria-label=\"");
-                out.extend(escaped(ctx, &aria_label)?);
-                out.extend(b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
-                out.extend(SUBMENU_ICON);
-                out.extend(b"</button>");
+                out.extend_from_slice(b"<button aria-label=\"");
+                out.extend_from_slice(&escaped(ctx, aria_label.as_deref().unwrap_or(b""))?);
+                out.extend_from_slice(b"\" class=\"wp-block-navigation__submenu-icon wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
+                out.extend_from_slice(SUBMENU_ICON);
+                out.extend_from_slice(b"</button>");
             }
-            out.extend(b"<ul class=\"wp-block-navigation__submenu-container\">");
-            render_pages(ctx, all, &children, state, depth + 1, out)?;
-            out.extend(b"</ul>");
+            out.extend_from_slice(b"<ul class=\"wp-block-navigation__submenu-container\">");
+            render_pages(ctx, children_by_parent, children, state, depth + 1, out)?;
+            out.extend_from_slice(b"</ul>");
         }
-        out.extend(b"</li>");
+        out.extend_from_slice(b"</li>");
     }
     Ok(())
 }
