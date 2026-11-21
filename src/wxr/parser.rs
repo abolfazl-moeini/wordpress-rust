@@ -90,6 +90,12 @@ impl WxrParseError {
             Self::InvalidWxrVersion(_) => "WXR_parse_error",
         }
     }
+
+    pub fn message(&self) -> &str {
+        match self {
+            Self::SimpleXmlError(msg) | Self::InvalidWxrVersion(msg) => msg,
+        }
+    }
 }
 
 impl fmt::Display for WxrParseError {

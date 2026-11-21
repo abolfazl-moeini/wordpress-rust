@@ -1605,7 +1605,7 @@ fn post_ancestors(ctx: &mut Ctx, id: i64, parent: i64) -> Result<Vec<i64>> {
 /// One WP_Posts_List_Table::single_row().
 fn row(
     ctx: &mut Ctx,
-    admin: &Admin,
+    uid: u64,
     table: &ListTable,
     post: &Row,
     level: i64,
@@ -1613,7 +1613,6 @@ fn row(
     now: chrono::NaiveDateTime,
 ) -> Result<String> {
     let id = wprs_query::wp_query::post_id(post);
-    let uid = admin.user_id;
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let status = lossy(&field(post, "post_status"));
     let author = int(&field(post, "post_author"));
@@ -2156,6 +2155,51 @@ fn row(
     Ok(out)
 }
 
+/// One WP_Posts_List_Table::single_row() for `wp_ajax_inline_save`.
+pub(crate) fn single_row_ajax(
+    ctx: &mut Ctx,
+    post_type: &str,
+    post: &Row,
+    level: i64,
+) -> Result<String> {
+    let id = wprs_query::wp_query::post_id(post);
+    let p = ctx.table_prefix();
+    let pending = ctx
+        .query_rows(&format!(
+            "SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM {p}comments WHERE comment_post_ID IN ( '{id}' ) AND comment_approved = '0' AND comment_type != 'note' GROUP BY comment_post_ID"
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |r| int(&field(r, "num_comments")));
+    let local = chrono::DateTime::from_timestamp(ctx.now(), 0).ok_or("timestamp out of range")?;
+    let now = wprs_theme::date::site_datetime(ctx, &local.to_rfc3339())
+        .map_err(|e| e.to_string())?
+        .naive_local();
+    let table = ListTable {
+        post_type: post_type.to_string(),
+        hierarchical: post_type == "page",
+        hierarchical_display: false,
+        posts: Vec::new(),
+        first_post: None,
+        has_items: true,
+        total_items: 1,
+        total_pages: 1,
+        pagenum: 1,
+        per_page: 20,
+        user_posts_count: 0,
+        sticky_posts_count: 0,
+        sticky: sticky_posts(ctx)?,
+        is_trash: false,
+        args: Args::default(),
+        cat: Value::Null,
+        search: Vec::new(),
+        selected_author: 0,
+        request_author: None,
+        redirect: None,
+    };
+    row(ctx, ctx.current_user, &table, post, level, pending, now)
+}
+
 /// edit.php between admin-header.php and admin-footer.php.
 pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<String> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
@@ -2249,7 +2293,7 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
             if table.hierarchical_display {
                 out.push('\t');
             }
-            out.push_str(&row(ctx, admin, table, &post, level, pending, now)?);
+            out.push_str(&row(ctx, admin.user_id, table, &post, level, pending, now)?);
         }
     } else {
         let colspan = columns(table).len();
