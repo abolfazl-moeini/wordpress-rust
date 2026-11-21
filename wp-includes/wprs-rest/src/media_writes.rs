@@ -36,10 +36,13 @@ pub struct UploadedFile {
     pub data: Vec<u8>,
 }
 
+/// Ordered multipart form field names and values.
+pub type MultipartFields = Vec<(Vec<u8>, Vec<u8>)>;
+
 /// The parsed request body of an upload.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Multipart {
-    pub fields: Vec<(Vec<u8>, Vec<u8>)>,
+    pub fields: MultipartFields,
     /// The `file` field; other file fields refuse.
     pub file: Option<UploadedFile>,
     /// Every file field ( $_FILES ), when parsed without a named file field.
@@ -79,6 +82,22 @@ pub fn parse_multipart_files(
     body: &[u8],
     content_type: &[u8],
     file_field: &[u8],
+) -> Result<Multipart, RestError> {
+    parse_multipart_parts(body, content_type, Some(file_field))
+}
+
+/// Parse a multipart form with PHP array field names and no uploads.
+pub fn parse_multipart_fields(
+    body: &[u8],
+    content_type: &[u8],
+) -> Result<MultipartFields, RestError> {
+    Ok(parse_multipart_parts(body, content_type, None)?.fields)
+}
+
+fn parse_multipart_parts(
+    body: &[u8],
+    content_type: &[u8],
+    file_field: Option<&[u8]>,
 ) -> Result<Multipart, RestError> {
     let Some(boundary) = header_param(content_type, "boundary") else {
         return unsupported("multipart bodies without a boundary");
@@ -126,6 +145,12 @@ pub fn parse_multipart_files(
         };
         let Some(name) = header_param(&disposition, "name") else {
             return unsupported("multipart parts without a name");
+        };
+        let Some(file_field) = file_field else {
+            if header_param(&disposition, "filename").is_none() {
+                out.fields.push((name, value.to_vec()));
+            }
+            continue;
         };
         // A plain identifier, or `name[N]` (FormData's flattened arrays,
         // which PHP parses into $_POST['name'][N]) for non-file fields.
