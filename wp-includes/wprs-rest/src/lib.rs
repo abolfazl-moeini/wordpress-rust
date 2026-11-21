@@ -72,6 +72,7 @@ mod site_terms;
 mod templates;
 mod term_writes;
 mod widget_types;
+mod widget_writes;
 mod widgets;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, delete_menu_item_post, wp_delete_nav_menu, wp_delete_term,
@@ -239,6 +240,11 @@ pub trait RestContext:
     /// do_action( 'wp_set_comment_status', $comment_id, $status ) with the
     /// callback above when it was added.
     fn comment_status_set(&mut self, _comment_id: i64) -> Result<(), String> {
+        Ok(())
+    }
+    /// do_action( 'rest_insert_comment', $comment, $request, $creating )
+    /// core callbacks (wp_new_comment_via_rest_notify_postauthor).
+    fn rest_insert_comment(&mut self, _comment_id: i64, _creating: bool) -> Result<(), String> {
         Ok(())
     }
 }

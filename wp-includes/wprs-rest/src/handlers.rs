@@ -243,6 +243,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
         crate::users::handlers(),
         crate::view_config::handlers(),
         crate::widget_types::handlers(),
+        crate::widget_writes::handlers(),
         crate::widgets::handlers(),
     ]
     .into_iter()
@@ -348,6 +349,9 @@ fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
         crate::url_details::validators(),
         crate::users::validators(),
         crate::view_config::validators(),
+        crate::widget_writes::validators(),
+        crate::sidebars::validators(),
+        crate::settings::validators(),
     ]
     .into_iter()
     .flatten()
@@ -379,6 +383,7 @@ const HANDLER_VALIDATED_ARGS: &[(&str, &[&str])] = &[
         "/wp/v2/comments",
         &crate::comment_writes::HANDLER_VALIDATED_ARGS,
     ),
+    (crate::widget_writes::COLLECTION, &["sidebar"]),
     (
         crate::menu_items::COLLECTION,
         &crate::menu_items::HANDLER_VALIDATED_ARGS,

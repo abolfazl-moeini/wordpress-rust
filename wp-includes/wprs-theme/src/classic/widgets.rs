@@ -604,9 +604,13 @@ pub fn wp_render_widget_control<C: ThemeContext>(
     }
     // WP_Widget_Block::form(): wp_parse_args( $instance, $default_instance ).
     let content = bytes(instance.get(&key("content")));
-    let Ok(content) = std::str::from_utf8(&content) else {
-        return unsupported("block widget content that is not UTF-8");
-    };
+    Ok(Some(block_widget_form(number, &content)))
+}
+
+/// WP_Widget_Block::form() for `widget-block-<number>`.
+fn block_widget_form(number: i64, content: &[u8]) -> Vec<u8> {
+    let base = "block";
+    let content = String::from_utf8_lossy(content).into_owned();
     // esc_textarea(): htmlspecialchars( ENT_QUOTES ).
     let mut escaped = String::with_capacity(content.len());
     for c in content.chars() {
@@ -621,12 +625,30 @@ pub fn wp_render_widget_control<C: ThemeContext>(
     }
     let field_id = format!("widget-{base}-{number}-content");
     let field_name = format!("widget-{base}[{number}][content]");
-    Ok(Some(
-        format!(
+    format!(
             "\t\t<p>\n\t\t\t<label for=\"{field_id}\">\n\t\t\t\tBlock HTML:\t\t\t</label>\n\t\t\t<textarea id=\"{field_id}\" name=\"{field_name}\" rows=\"6\" cols=\"50\" class=\"widefat code\">{escaped}</textarea>\n\t\t</p>\n\t\t"
         )
-        .into_bytes(),
-    ))
+        .into_bytes()
+}
+
+/// wp_render_widget_control() for a registered block widget whose number has
+/// no stored instance: form_callback() falls back to an empty instance.
+pub fn wp_render_unsaved_widget_control<C: ThemeContext>(
+    ctx: &mut C,
+    widget_id: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let id = String::from_utf8_lossy(widget_id).into_owned();
+    let Some((base, number)) = id.rsplit_once('-') else {
+        return Ok(None);
+    };
+    let Ok(number) = number.parse::<i64>() else {
+        return Ok(None);
+    };
+    if base != "block" {
+        return unsupported(format!("the {base} widget form"));
+    }
+    crate::comments::require_unhooked(ctx, &["widget_form_callback", "in_widget_form"])?;
+    Ok(Some(block_widget_form(number, b"")))
 }
 
 /// The settings instance of a registered widget ( $all_instances[ $number ] ).

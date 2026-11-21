@@ -484,6 +484,8 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     if let Some(Value::String(status)) = arg(args, "status") {
         handle_status_param(ctx, &sanitize_key(status), id)?;
     }
+    ctx.rest_insert_comment(id, true)
+        .map_err(RestError::Unsupported)?;
     if let Some(error) = comment_note_meta::update(ctx, id, note_status)? {
         return Ok(Ok(error));
     }
@@ -624,6 +626,8 @@ pub(crate) fn update<C: RestContext>(
     if let Some(Value::String(status)) = arg(args, "status") {
         handle_status_param(ctx, &sanitize_key(status), id)?;
     }
+    ctx.rest_insert_comment(id, false)
+        .map_err(RestError::Unsupported)?;
     if let Some(error) = comment_note_meta::update(ctx, id, note_status)? {
         return Ok(Ok(error));
     }

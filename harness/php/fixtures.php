@@ -1358,6 +1358,7 @@ foreach ([
 }
 foreach ([
     'rest-comment-note-resolve-parent' => [$private_note, ['status' => 'approved']],
+    'rest-comment-note-approve-parent' => [$private_note, ['status' => 'approve']],
     'rest-comment-note-reopen-parent' => [$private_note, ['status' => 'hold']],
     'rest-comment-note-resolved-reply' => [0, ['status' => 'approved', 'content' => ' ', 'meta' => ['_wp_note_status' => 'resolved']]],
     'rest-comment-note-reopen-reply' => [0, ['status' => 'hold', 'content' => 'Reopening this thread.', 'meta' => ['_wp_note_status' => 'reopen']]],
@@ -1376,6 +1377,15 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp/v2/comments' . ($note_id ? '/' . $note_id : ''));
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $logged_in_cookie], 'wp_nonce_user' => 1, 'wp_nonce_user_action' => 'wp_rest'];
 }
+foreach ([
+    'rest-comment-note-editor-create' => [['post' => $ids['private'], 'type' => 'note', 'content' => 'Editor note for post author.']],
+    'rest-comment-note-editor-empty-reply' => [['post' => $ids['private'], 'parent' => $private_note, 'type' => 'note', 'content' => '', 'meta' => ['_wp_note_status' => 'resolved']]],
+] as $case => [$body]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $editor_cookie], 'wp_nonce_user' => $editor_id, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-comment-note-delete-trash', $base . '/?rest_route=/wp/v2/comments/' . $private_note);
+$corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'headers' => ['Cookie' => $logged_in_cookie], 'wp_nonce_user' => 1, 'wp_nonce_user_action' => 'wp_rest'];
 $new_user = ['username' => 'rest_new_user', 'email' => 'rest-new@example.test', 'password' => 'Test-only password 2026!'];
 foreach ([
     'rest-user-create-missing' => [null, 0, []],

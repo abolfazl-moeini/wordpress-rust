@@ -98,7 +98,7 @@ pub(crate) fn get_items_permission<C: RestContext>(
 }
 
 /// wp_find_widgets_sidebar( $widget_id ).
-fn find_widgets_sidebar<C: RestContext>(
+pub(crate) fn find_widgets_sidebar<C: RestContext>(
     ctx: &mut C,
     widget_id: &[u8],
 ) -> Result<Option<Vec<u8>>, RestError> {
@@ -130,7 +130,7 @@ pub(crate) fn get_item_permission<C: RestContext>(
 }
 
 /// wp_parse_widget_id(): ( id_base, number ).
-fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
+pub(crate) fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
     if let Some(at) = id.iter().rposition(|c| *c == b'-')
         && at > 0
         && at + 1 < id.len()
@@ -144,7 +144,7 @@ fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
 
 /// prepare_item_for_response() for the view context; Err for
 /// rest_invalid_widget.
-fn prepare<C: RestContext + 'static>(
+pub(crate) fn prepare<C: RestContext + 'static>(
     ctx: &mut C,
     widget_id: &[u8],
     sidebar_id: &[u8],
@@ -175,9 +175,16 @@ fn prepare<C: RestContext + 'static>(
     // The edit context's rendered_form and instance.
     if edit {
         let mut rendered_form = Value::Null;
+        // A registered number with no stored instance (`_register_one()`):
+        // $all_instances[ $number ] is undefined, so null.
+        let unsaved = id_base == b"block"
+            && wprs_theme::classic::widgets::widget_instance(ctx, widget_id)?.is_none();
         if included(b"rendered_form")
-            && let Some(form) =
+            && let Some(form) = if unsaved {
+                wprs_theme::classic::widgets::wp_render_unsaved_widget_control(ctx, widget_id)?
+            } else {
                 wprs_theme::classic::widgets::wp_render_widget_control(ctx, widget_id)?
+            }
         {
             rendered_form = text(wprs_formatting::protocols::trim(&form));
         }
@@ -200,6 +207,20 @@ fn prepare<C: RestContext + 'static>(
                 }
             } else {
                 value
+            };
+            instance = assoc(vec![
+                ("encoded", text(&base64(&serialized))),
+                ("hash", text(hash.as_bytes())),
+                ("raw", raw),
+            ]);
+        } else if included(b"instance") && unsaved && parse_widget_id(widget_id).1.is_some() {
+            let serialized = wprs_php::storage::php_serialize(&Value::Null)
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let hash = wprs_auth::cookie::wp_hash(ctx, &serialized, "auth")
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let raw = Value::Object {
+                class: "stdClass".into(),
+                properties: wprs_php::PhpArray::new(),
             };
             instance = assoc(vec![
                 ("encoded", text(&base64(&serialized))),
@@ -362,7 +383,7 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
 
 /// wp_assign_widget_to_sidebar( $widget_id, $sidebar_id ), then
 /// wp_set_sidebars_widgets().
-fn assign_widget_to_sidebar<C: RestContext>(
+pub(crate) fn assign_widget_to_sidebar<C: RestContext>(
     ctx: &mut C,
     widget_id: &[u8],
     sidebar_id: &[u8],
