@@ -5357,5 +5357,23 @@
       "cli:user:meta",
       "cli:user:meta-write"
     ]
+  },
+  "cli-command:WP-CLI:wp user get": {
+    "rust": "src/cli/user.rs (User_Command::get over WP_User::to_array and WP_User::$roles)",
+    "cases": [
+      "cli:user:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp user list": {
+    "rust": "src/cli/user.rs (User_Command::list_ over wprs_query::user_query and wp_get_users_with_no_role)",
+    "cases": [
+      "cli:user:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp user exists": {
+    "rust": "src/cli/user.rs (User_Command::exists, Fetchers\\User)",
+    "cases": [
+      "cli:user:read"
+    ]
   }
 }

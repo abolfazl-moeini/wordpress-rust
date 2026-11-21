@@ -358,8 +358,29 @@ CASES = [
                          ['user', 'meta', 'delete', '3', 'harness_cli_new'],
                          ['user', 'meta', 'list', '3', '--keys=harness_cli_meta,harness_cli_new,nickname',
                           '--format=csv']]),
+    ('user:read', [['user', 'get', '1', '--format=json'], ['user', 'get', '3'],
+                   ['user', 'get', 'wprs_cap_multi', '--format=yaml'],
+                   ['user', 'get', '8', '--fields=user_pass,user_url,roles', '--format=csv'],
+                   ['user', 'get', '3', '--field=roles'], ['user', 'get', '3', '--field=login'],
+                   ['user', 'get', 'wprs_editor@example.test', '--fields=ID,login', '--format=json'],
+                   ['user', 'get', '3', '--fields=nickname'], ['user', 'get', 'nobody'], ['user', 'get'],
+                   ['user', 'exists', '3'], ['user', 'exists', '99'], ['user', 'exists', 'wprs_editor'],
+                   ['user', 'list'], ['user', 'list', '--format=json'], ['user', 'list', '--format=ids'],
+                   ['user', 'list', '--format=count'], ['user', 'list', '--format=yaml'],
+                   ['user', 'list', '--format=xml'], ['user', 'list', '--network'],
+                   ['user', 'list', '--role=editor', '--format=csv'], ['user', 'list', '--role=nonexistent'],
+                   ['user', 'list', '--role=none'], ['user', 'list', '--role=none', '--orderby=ID', '--format=ids'],
+                   ['user', 'list', '--role__in=author,editor', '--fields=ID,roles'],
+                   ['user', 'list', '--field=user_email'], ['user', 'list', '--field=login'],
+                   ['user', 'list', '--field=url', '--format=json'],
+                   ['user', 'list', '--role=author', '--field=ID', '--format=json'],
+                   ['user', 'list', '--fields=ID,user_url,user_status'],
+                   ['user', 'list', '--orderby=ID', '--order=DESC', '--format=ids'],
+                   ['user', 'list', '--include=3,1', '--orderby=include', '--format=ids'],
+                   ['user', 'list', '--login__in=wprs_editor,wprs_admin', '--fields=ID', '--format=json'],
+                   ['user', 'list', '--search=wprs_e*', '--format=csv'],
+                   ['user', 'list', '--number=2', '--offset=1', '--format=csv']]),
 ]
-
 
 def cases(native, root, local, binary, config, selected, fetch):
     prefix = 'cli:'
