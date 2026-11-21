@@ -1472,7 +1472,7 @@ fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 }
 
 fn wp_print_footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    if ctx.theme_state().playlist_templates {
+    if crate::playlist_shortcode::templates_loaded(ctx) {
         return unsupported("playlist templates in classic themes");
     }
     do_action(ctx, "wp_print_footer_scripts", &[]);

@@ -232,6 +232,8 @@ PROGRAMS = [
     ('profile-author-bad-nonce', 'author', 'POST', '/wp-admin/profile.php', profile(nonce='0123456789')),
     ('profile-email-change', 'author', 'POST', '/wp-admin/profile.php',
      profile([('email', 'wprs-author-new@example.test')])),
+    ('profile-password-self', 'author', 'POST', '/wp-admin/profile.php',
+     profile([('pass1', NEW_PASSWORD), ('pass2', NEW_PASSWORD)])),
     ('profile-email-confirm', 'author', 'GET', '/wp-admin/profile.php?newuseremail=' + PENDING_HASH, None),
     ('profile-pending-email', 'author', 'GET', '/wp-admin/profile.php', None),
     ('new-user-notify-both', 'administrator', 'POST', '/wp-admin/user-new.php',
@@ -248,15 +250,35 @@ PROGRAMS = [
 # Captured mail per write program (users.php's resetpassword sends one
 # retrieve_password() email per user but the current one); others send none.
 MAIL = {'resetpassword-one': 1, 'resetpassword-many': 2, 'edit-user-email': 1, 'profile-email-change': 1,
-        'profile-email-confirm': 1, 'edit-user-password': 1, 'new-user-notify-both': 2, 'new-user-admin-only': 1}
+        'profile-email-confirm': 1, 'edit-user-password': 1, 'profile-password-self': 1, 'new-user-notify-both': 2, 'new-user-admin-only': 1}
 # Programs that store a fresh salted hash of NEW_PASSWORD for this login.
-PASSWORD_LOGINS = {'edit-user-password': 'wprs_subscriber', 'new-user-notify-both': 'wprs_newbie',
+PASSWORD_LOGINS = {'edit-user-password': 'wprs_subscriber', 'profile-password-self': 'wprs_author', 'new-user-notify-both': 'wprs_newbie',
                    'new-user-admin-only': 'wprs_newbie2'}
 DATA_PW = re.compile(r'data-pw="([^"]*)"')
 PASSWORD_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()')
 # Programs whose response is the profile form: its data-pw suggestion is
 # wp_generate_password( 24 ), validated and then masked (as login_mail_check).
 FORM_PROGRAMS = {'profile-pending-email'}
+# Programs that re-issue the signed-in user's auth cookies: the signed payload
+# holds an HMAC over the (randomly salted) password hash fragment, so it differs
+# by design; names, paths and expirations stay exact (as rest_user_create_check).
+COOKIE_PROGRAMS = {'profile-password-self'}
+
+
+def masked_cookies(fetch):
+    def wrapped(*args, **kwargs):
+        response = fetch(*args, **kwargs)
+        headers = []
+        for name, value in response['headers']:
+            if name.lower() == 'set-cookie':
+                pair, separator, attrs = value.partition(';')
+                key, _, payload = pair.partition('=')
+                if key.startswith('wordpress_') and payload != '%20':
+                    payload = payload.rsplit('%7C', 1)[0] + '%7C{hmac}'
+                value = key + '=' + payload + separator + attrs
+            headers.append((name, value))
+        return {**response, 'headers': headers}
+    return wrapped
 
 
 def validated_fetch(fetch, problems):
@@ -573,6 +595,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         mail_capture.reset()
                         problems = []
                         requester = validated_fetch(fetch, problems) if case in FORM_PROGRAMS else fetch
+                        if case in COOKIE_PROGRAMS:
+                            requester = masked_cookies(requester)
                         errors, stable = send(requester, base, resolve(path, nonces), headers, method, body,
                                               dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None,
                                               same_second=options.get('same_second', True))

@@ -9,7 +9,7 @@
 use crate::Block;
 use crate::registry::{self, BlockType, block_has_support, should_skip_serialization};
 use std::fmt;
-use wprs_hooks::{Callback, HookContext, Registry, apply_filters};
+use wprs_hooks::{Callback, HookContext, Registry, StateMap, apply_filters};
 use wprs_html::tag_processor::TagProcessor;
 use wprs_php::{Key, PhpArray, Value};
 
@@ -48,6 +48,9 @@ pub struct RenderState {
     /// WP_Block::render's static $root_interactive_block is set: only the
     /// outermost interactive block processes directives.
     pub interactive_root: bool,
+    /// Request state owned by one feature module (see [`StateMap`]): add
+    /// new block-rendering state there, not as a field here.
+    pub features: StateMap,
 }
 
 pub trait RenderContext: HookContext {
@@ -77,6 +80,20 @@ pub trait RenderContext: HookContext {
     /// bindings source (core's four are registered by core).
     fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
         unsupported("block bindings sources of the active theme")
+    }
+    /// The get_value_callback of a source the active theme registers
+    /// (`theme_block_bindings_source` returned true for `name`), called with
+    /// the binding's args and the bound attribute. None is a null value.
+    fn theme_block_bindings_value(
+        &mut self,
+        name: &[u8],
+        _args: &PhpArray,
+        _attribute: &str,
+    ) -> Result<Option<Value>, RenderError> {
+        unsupported(format!(
+            "block bindings: {} values",
+            String::from_utf8_lossy(name)
+        ))
     }
     /// _block_bindings_post_data_get_value after its field and post ID
     /// checks: the date, modified date or permalink of `post_id`, or None
@@ -126,9 +143,9 @@ pub trait RenderContext: HookContext {
     fn current_post(&self) -> Option<(i64, Vec<u8>)> {
         None
     }
-    /// Whether the active theme/user global styles define duotone filters.
-    /// None means the theme integration has not ported this query.
-    fn global_duotone_enabled(&mut self) -> Result<Option<bool>, RenderError> {
+    /// Whether WP_Duotone::get_all_global_style_block_names() holds the
+    /// block. None means the theme integration has not ported this query.
+    fn global_duotone_enabled(&mut self, _block_name: &[u8]) -> Result<Option<bool>, RenderError> {
         Ok(None)
     }
     /// WP_Duotone::render_duotone_support for a block with a duotone
@@ -149,6 +166,24 @@ pub trait RenderContext: HookContext {
         Ok(None)
     }
     fn render_states_support(
+        &mut self,
+        _block: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// wp_render_block_visibility_support for a non-empty
+    /// `metadata.blockVisibility.viewport` array. None keeps it explicit.
+    fn render_block_visibility(
+        &mut self,
+        _viewport: &Value,
+        _content: &[u8],
+    ) -> Result<Option<Vec<u8>>, RenderError> {
+        Ok(None)
+    }
+    /// navigation.php::block_core_navigation_add_support_classes_to_container
+    /// for a non-empty core/navigation block. None keeps it explicit.
+    fn navigation_container_classes(
         &mut self,
         _block: &Value,
         _content: &[u8],
@@ -540,12 +575,18 @@ fn render_inner<C: RenderContext>(
         computed = Some(crate::bindings::process(ctx, block_type, attrs, &context)?);
         let computed = computed.as_ref().expect("just set");
         // The expanded metadata only reaches $this->attributes, which a
-        // static block's markup never reads, nor do the render callbacks of
-        // core/paragraph, core/heading and core/button.
+        // static block's markup never reads; of the dynamic blocks, the
+        // core/paragraph, core/heading and core/button callbacks read no
+        // bindings and render_block_core_image reads the expanded `id`
+        // binding.
         if computed.metadata.is_some()
             && dynamic
             && block_type.is_some_and(|t| {
-                t.dynamic && !matches!(t.name, "core/paragraph" | "core/heading" | "core/button")
+                t.dynamic
+                    && !matches!(
+                        t.name,
+                        "core/paragraph" | "core/heading" | "core/button" | "core/image"
+                    )
             })
         {
             return unsupported(
@@ -619,12 +660,17 @@ fn render_rest<C: RenderContext>(
     }
     let mut content = children?;
     // WP_Block::render: $this->attributes = array_merge( $this->attributes,
-    // $computed_attributes ), which only the render callback reads.
+    // $computed_attributes ) (the expanded `metadata` first, then the
+    // values), which only the render callback reads.
     let mut callback_block = None;
-    if let Some(computed) = computed.as_ref().filter(|c| !c.values.is_empty())
-        && let Value::Array(attrs) = &block.attrs
-    {
-        let mut merged = attrs.clone();
+    if let Some(computed) = computed.as_ref().filter(|c| !c.is_empty()) {
+        let mut merged = match &block.attrs {
+            Value::Array(attrs) => attrs.clone(),
+            _ => PhpArray::new(),
+        };
+        if let Some(metadata) = &computed.metadata {
+            merged.insert(key("metadata"), metadata.clone());
+        }
         for (attribute, value) in &computed.values {
             merged.insert(key(attribute), value.clone());
         }
@@ -1145,7 +1191,8 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             }
             let has_attribute = attr(block, &["style", "color", "duotone"])
                 .is_some_and(|v| !matches!(v, Value::Null));
-            if !has_attribute && ctx.global_duotone_enabled()? == Some(false) {
+            let name = block_name(block).unwrap_or_default();
+            if !has_attribute && ctx.global_duotone_enabled(&name)? == Some(false) {
                 return Ok(Value::String(content_of(a)));
             }
             if has_attribute
@@ -1219,7 +1266,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_block_visibility_support",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let content = content_of(a);
             let block = block_of(a);
             let Some(t) = block_type_of(block) else {
@@ -1236,7 +1283,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 && !config.is_empty()
             {
                 let viewport = registry::array_get(config, &["viewport"]);
-                if !matches!(viewport, Some(Value::Array(v)) if !v.is_empty()) {
+                let Some(viewport @ Value::Array(v)) = viewport else {
+                    return Ok(Value::String(content));
+                };
+                if v.is_empty() {
+                    return Ok(Value::String(content));
+                }
+                if let Some(content) = ctx.render_block_visibility(viewport, &content)? {
                     return Ok(Value::String(content));
                 }
                 return unsupported("viewport block visibility");
@@ -1295,12 +1348,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "block_core_navigation_add_support_classes_to_container",
         11,
         2,
-        |_, a| {
+        |ctx, a| {
             if block_name(block_of(a)).as_deref() != Some(b"core/navigation") || empty(a.first()) {
                 return Ok(Value::String(content_of(a)));
             }
             let block = block_of(a);
-            if class_with_prefix(block, b"wp-states-").is_none()
+            let content = content_of(a);
+            if let Some(content) = ctx.navigation_container_classes(block, &content)? {
+                return Ok(Value::String(content));
+            }
+            if !content.windows(10).any(|w| w == b"wp-states-")
                 && empty(attr(block, &["style", "@mobile", "layout"]))
                 && empty(attr(block, &["style", "@tablet", "layout"]))
             {

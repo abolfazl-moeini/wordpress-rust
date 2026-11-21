@@ -13,6 +13,19 @@ use wprs_query::Row;
 /// wp_underscore_playlist_templates() output.
 pub const TEMPLATES: &str = include_str!("playlist_templates.html");
 
+/// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran.
+#[derive(Debug, Default)]
+struct ScriptsLoaded(bool);
+
+/// The first playlist ran wp_playlist_scripts, so wp_footer prints
+/// wp_underscore_playlist_templates.
+pub(crate) fn templates_loaded<C: ThemeContext>(ctx: &mut C) -> bool {
+    ctx.theme_state()
+        .features
+        .get::<ScriptsLoaded>()
+        .is_some_and(|loaded| loaded.0)
+}
+
 fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
 }
@@ -312,8 +325,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     }
     data.push_str("]}");
     // The first playlist runs do_action( 'wp_playlist_scripts' ).
-    if !ctx.theme_state().playlist_templates {
-        ctx.theme_state().playlist_templates = true;
+    if !templates_loaded(ctx) {
+        ctx.theme_state().features.get_mut::<ScriptsLoaded>().0 = true;
         let styles = &mut ctx.render_state().enqueued_styles;
         if !styles.iter().any(|h| h == "wp-mediaelement") {
             styles.push("wp-mediaelement".into());

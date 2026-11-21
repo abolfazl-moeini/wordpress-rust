@@ -189,6 +189,162 @@ FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
 FOOTNOTES = '[{"content":"A note","id":"f1a2b3c4-0000-4000-8000-000000000001"}]'
 # Saves, each with the reads that show their effect (`steps`).
+VIEWPORT_CONTENT = (
+    '<!-- wp:group {"style":{"@mobile":{"layout":{"type":"flex","orientation":"vertical"},"spacing":{"blockGap":"3px"}},'
+    '"@tablet":{"color":{"background":"#00ff00"}}},"layout":{"type":"flex"}} --><div class="wp-block-group">'
+    '<!-- wp:paragraph {"style":{"@mobile":{"color":{"text":"#ff0000"}},"@tablet":{"layout":{"selfStretch":"fixed","flexSize":"10px"}}}} -->'
+    '<p>Responsive</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+    '<!-- wp:navigation {"style":{"@mobile":{"layout":{"orientation":"vertical"}},"@tablet":{"layout":{"justifyContent":"right"}}}} -->'
+    '<!-- wp:navigation-link {"label":"A","url":"#a"} /--><!-- /wp:navigation -->'
+    '<!-- wp:gallery {"linkTo":"none","style":{"@mobile":{"spacing":{"blockGap":"2px"}},"@tablet":{"spacing":{"blockGap":"5px"}}}} -->'
+    '<figure class="wp-block-gallery has-nested-images columns-default is-cropped"><!-- wp:image {"linkDestination":"none"} -->'
+    '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->'
+)
+
+RESPONSIVE_CONTENT = (
+    '<!-- wp:paragraph --><p>Text <a href="#a">link</a></p><!-- /wp:paragraph -->'
+    '<!-- wp:heading --><h2 class="wp-block-heading">Head <a href="#h">link</a></h2><!-- /wp:heading -->'
+    '<!-- wp:group {"layout":{"type":"flex"}} --><div class="wp-block-group">'
+    '<!-- wp:paragraph --><p>Inner</p><!-- /wp:paragraph --></div><!-- /wp:group -->'
+)
+RESPONSIVE_STYLES = {
+    'elements': {'link': {'color': {'text': '#111111'}, '@mobile': {'color': {'text': '#222222'}}}},
+    'blocks': {
+        'core/paragraph': {
+            'color': {'text': '#333333'},
+            '@mobile': {'color': {'text': '#ff0000'}, 'typography': {'fontSize': '12px'}, 'css': 'opacity:.9',
+                        'elements': {'link': {'color': {'text': '#0000ff'}, ':hover': {'color': {'text': '#00ff00'}}}}},
+            '@tablet': {'spacing': {'padding': {'top': '4px'}}, 'bogus': 1},
+            '@desktop': {'color': {'text': '#000000'}},
+        },
+        'core/group': {'@mobile': {'spacing': {'blockGap': '3px'}, 'color': {'background': '#eeeeee'}}},
+        'core/heading': {
+            'elements': {'link': {'color': {'text': '#123456'}}},
+            '@tablet': {'elements': {'link': {'color': {'text': '#654321'}}}},
+        },
+    },
+}
+
+PSEUDO_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-link {"label":"Home","url":"/"} /-->'
+    '<!-- /wp:navigation -->'
+)
+PSEUDO_STYLES = {
+    'blocks': {
+        'core/button': {
+            'color': {'background': '#111111'},
+            ':hover': {'color': {'background': '#222222', 'text': '#ffffff'},
+                       'typography': {'writingMode': 'vertical-rl'}, 'css': 'outline:1px solid red'},
+            ':focus-visible': {'border': {'color': '#333333', 'width': '2px', 'style': 'solid'}},
+            ':visited': {'color': {'text': '#444444'}},
+            '@mobile': {'color': {'background': '#555555'}, ':active': {'color': {'background': '#666666'}}},
+            '@tablet': {':hover': {'typography': {'fontSize': '20px'}}},
+        },
+        'core/navigation-link': {
+            ':focus': {'color': {'text': '#777777'}},
+            '-current': {'color': {'text': '#888888'}, ':hover': {'color': {'text': '#999999'}}},
+        },
+    },
+}
+
+VARIATION_STATE_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"className":"is-style-outline"} -->'
+    '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button">Go</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:quote {"className":"is-style-plain"} --><blockquote class="wp-block-quote is-style-plain">'
+    '<!-- wp:paragraph --><p>Said <a href="/">here</a></p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->'
+)
+VARIATION_STATE_STYLES = {
+    'blocks': {
+        'core/button': {
+            'variations': {
+                'outline': {
+                    'color': {'text': '#101010'},
+                    ':hover': {'color': {'background': '#202020', 'text': '#fefefe'},
+                               'border': {'color': '#212121', 'width': '1px', 'style': 'solid'}},
+                    ':focus': {'color': {'text': '#303030'}},
+                    '@mobile': {'color': {'background': '#404040'}, 'css': 'outline:2px dashed blue',
+                                ':hover': {'color': {'text': '#505050'}}},
+                    '@tablet': {'border': {'radius': '9px'}, ':active': {'color': {'background': '#606060'}}},
+                },
+            },
+        },
+        'core/quote': {
+            'variations': {
+                'plain': {
+                    'color': {'background': '#707070'},
+                    '@tablet': {'typography': {'fontSize': '13px'},
+                                'elements': {'link': {'color': {'text': '#808080'},
+                                                      ':hover': {'color': {'text': '#909090'}}}}},
+                },
+            },
+        },
+    },
+}
+
+BUTTON_WIDTH_SETTINGS = {
+    'typography': {'textIndent': 'all'},
+    'dimensions': {'dimensionSizes': [{'slug': 'half', 'name': 'Half', 'size': '50%'},
+                                      {'slug': 'wide', 'name': 'Wide', 'size': '20rem'}]},
+}
+BUTTON_WIDTH_STYLES = {
+    'blocks': {
+        'core/button': {
+            'dimensions': {'width': '25%'},
+            ':hover': {'dimensions': {'width': '33.5%'}},
+            '@mobile': {'dimensions': {'width': 'var:preset|dimension|half'}},
+            'variations': {
+                'outline': {
+                    'dimensions': {'width': 'var:preset|dimension|half'},
+                    ':hover': {'dimensions': {'width': 'var:preset|dimension|wide'}},
+                    '@tablet': {'dimensions': {'width': '12.5%'}},
+                },
+            },
+        },
+        'core/paragraph': {'typography': {'textIndent': '2em', 'fontSize': '15px'}},
+    },
+}
+# Styles > block duotone filters that are not presets: 'unset' renders no
+# rule, other values go to the block's duotone selector (not the general
+# selector), and blocks outside the preset map render untouched.
+DUOTONE_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'unset'}, 'color': {'background': '#eeeeee'}},
+        'core/cover': {'filter': {'duotone': 'grayscale(1)'}},
+        'core/post-featured-image': {'filter': {'duotone': 'url(#wp-duotone-custom)'}, 'border': {'radius': '4px'}},
+    },
+}
+DUOTONE_CONTENT = (
+    '<!-- wp:image --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt=""/></figure>'
+    '<!-- /wp:image -->'
+)
+
+BUTTON_WIDTH_CONTENT = (
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button -->'
+    '<div class="wp-block-button"><a class="wp-block-button__link wp-element-button">One</a></div><!-- /wp:button -->'
+    '<!-- wp:button {"className":"is-style-outline"} -->'
+    '<div class="wp-block-button is-style-outline"><a class="wp-block-button__link wp-element-button">Two</a></div>'
+    '<!-- /wp:button --></div><!-- /wp:buttons -->'
+    '<!-- wp:paragraph --><p>First</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Second</p><!-- /wp:paragraph -->'
+)
+
+VISIBILITY_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"tablet":false,"mobile":false,"desktop":true}}}} -->'
+    '<p class="lead">Hidden on small screens</p><!-- /wp:paragraph -->'
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"desktop":false,"wide":false}}}} -->'
+    '<p>Hidden on desktop</p><!-- /wp:paragraph -->'
+    '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":true,"tablet":0}}}} -->'
+    '<p>Visible everywhere</p><!-- /wp:paragraph -->'
+    '<!-- wp:image {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} -->'
+    '<figure class="wp-block-image"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image -->'
+    '<!-- wp:group {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}},"layout":{"type":"constrained"}} -->'
+    '<div class="wp-block-group"><!-- wp:image --><figure class="wp-block-image"><img src="http://127.0.0.1:8081/b.png" alt=""/></figure>'
+    '<!-- /wp:image --></div><!-- /wp:group -->'
+)
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -305,6 +461,88 @@ SAVES = [
         }),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('GET', '/', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > custom settings.viewport breakpoints (sanitized: trimmed,
+    # px/em/rem only, tablet dropped unless wider than mobile) and the
+    # responsive layout, state, navigation and gallery styles they scope.
+    ('save-viewport', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': ' 37.5em ', 'tablet': '1024px', 'desktop': '2000px'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VIEWPORT_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '900px', 'tablet': '50rem'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': 'calc(10px)', 'tablet': '.5em'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '40%', 'tablet': 700}}}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Viewport block visibility (block-supports/block-visibility.php):
+    # wp-block-hidden-<viewport> classes, their `display:none !important`
+    # rules in each breakpoint's media query (desktop included) and
+    # fetchpriority=auto on the hidden block's images.
+    ('save-viewport-visibility', [
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VISIBILITY_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px', 'tablet': '900px'}}}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '600px', 'tablet': '10px'}}}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > per-breakpoint block styles: theme.json sanitize keeps the
+    # @mobile/@tablet states of blocks and elements (not @desktop), and the
+    # responsive block and block element nodes render in media queries.
+    ('save-responsive-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': RESPONSIVE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': RESPONSIVE_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': {'viewport': {'mobile': '500px'}}, 'styles': RESPONSIVE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block states: core/button and core/navigation-link pseudo
+    # selector nodes (with pseudo-scoped feature selectors), their
+    # responsive @media nodes, and the navigation-link -current custom state.
+    ('save-pseudo-styles', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': PSEUDO_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': PSEUDO_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block style variation states: :hover/:focus pseudo states and
+    # @mobile/@tablet breakpoints inside a variation (base, feature, pseudo,
+    # custom CSS and nested element rules in media queries).
+    ('save-variation-states', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_STATE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_STATE_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > button width: percentage widths (direct and dimension
+    # presets) become the block-gap calc() in block, pseudo, responsive and
+    # variation rules; paragraph textIndent "all" retargets its selector.
+    ('save-button-width', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': BUTTON_WIDTH_SETTINGS, 'styles': BUTTON_WIDTH_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': BUTTON_WIDTH_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > block duotone filters with non-preset values: the stylesheet
+    # moves them to each block's duotone selector and drops 'unset'.
+    ('save-duotone-filters', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_STYLES}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
     ('save-site-identity', [
@@ -633,6 +871,46 @@ TERM_BINDINGS = [
     ('GET', '/?page_id={termbound}', None),
 ]
 
+# Navigation link and submenu `url` bindings: the post-data and term-data
+# sources read the entity from the block's own `id`/`type` attributes (`tag`
+# maps to post_tag), and the computed `url` reaches the render callback's
+# href through esc_url. Sample Page (2) and Uncategorized (1) exist on every
+# instance; the bogus field and the missing id leave the saved url.
+NAV_BOUND_CONTENT = (
+    '<!-- wp:navigation {"overlayMenu":"never"} -->\n'
+    '<!-- wp:navigation-link {"label":"Bound page","type":"page","id":2,"url":"https://example.com/stale","kind":"post-type","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"Bound category","type":"category","id":1,"url":"https://example.com/old-cat","kind":"taxonomy","metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"Bogus field","type":"page","id":2,"url":"https://example.com/kept","kind":"post-type","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"title"}}}}} /-->\n'
+    '<!-- wp:navigation-link {"label":"No id","url":"https://example.com/no-id","kind":"custom","metadata":{"bindings":{"url":{"source":"core/post-data","args":{"field":"link"}}}}} /-->\n'
+    '<!-- wp:navigation-submenu {"label":"Bound submenu","type":"category","id":1,"url":"https://example.com/sub","kind":"taxonomy","metadata":{"bindings":{"url":{"source":"core/term-data","args":{"field":"link"}}}}} -->'
+    '<!-- wp:navigation-link {"label":"Child","url":"https://example.org/","kind":"custom"} /-->'
+    '<!-- /wp:navigation-submenu -->\n'
+    '<!-- /wp:navigation -->'
+)
+
+NAV_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Nav bound page', 'slug': 'wprs-nav-bound-page', 'status': 'publish',
+      'content': NAV_BOUND_CONTENT}),
+    ('GET', '/?page_id={navbound}', None),
+]
+
+# A source the active theme registers: Twenty Twenty-Five's
+# twentytwentyfive/format (twentytwentyfive_format_binding) prints the
+# global post's format name, and nothing for a standard post. (No wprs
+# write path sets a post format yet: REST `format` refuses.)
+FORMAT_BOUND_CONTENT = (
+    '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"twentytwentyfive/format"}}},"fontSize":"small"} -->\n'
+    '<p class="has-small-font-size">Stale</p>\n<!-- /wp:paragraph -->'
+)
+
+FORMAT_BINDINGS = [
+    ('POST', '/?rest_route=/wp/v2/posts&_locale=user',
+     {'title': 'Format bound standard', 'slug': 'wprs-format-bound-standard', 'status': 'publish',
+      'content': FORMAT_BOUND_CONTENT}),
+    ('GET', '/?p={formatstandard}', None),
+]
+
 # Pattern overrides: a synced pattern whose named blocks bind every
 # supported attribute (`__default`), placed on a page by a core/block whose
 # `content` overrides some of them. WP_Block::replace_html splices the values
@@ -680,6 +958,57 @@ PATTERN_OVERRIDES = [
       'content': '<!-- wp:block {"ref":{synced},"content":' + serialized_attributes(OVERRIDES) + '} /-->'}),
     ('GET', '/?rest_route=/wp/v2/pages/{card}&context=edit', None),
     ('GET', '/?page_id={card}', None),
+]
+
+# Image pattern overrides: core/image binds id, url, title, alt and caption.
+# url/title/alt reach the img through the tag processor (src with esc_url),
+# caption through replace_rich_text into the figcaption, and a bound id makes
+# render_block_core_image rewrite the mismatched wp-image-N class. The second
+# image has no override, so it keeps its markup.
+IMAGE_SYNCED_CONTENT = (
+    '<!-- wp:image {"id":5,"sizeSlug":"large","metadata":{"name":"Photo","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<figure class="wp-block-image size-large"><img src="https://example.com/old.jpg" alt="Old alt" class="wp-image-5 extra wp-image-7"/>'
+    '<figcaption class="wp-element-caption">Old caption</figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image {"id":9,"metadata":{"name":"Plain","bindings":{"__default":{"source":"core/pattern-overrides"}}}} -->\n'
+    '<figure class="wp-block-image"><img src="https://example.com/plain.jpg" alt="" class="wp-image-9"/>'
+    '<figcaption class="wp-element-caption">Plain caption</figcaption></figure>\n<!-- /wp:image -->'
+)
+IMAGE_OVERRIDES = {
+    'Photo': {'id': 42, 'url': 'https://example.org/new.jpg?a=1&b=<2>', 'alt': 'New "alt" & more',
+              'title': 'A title', 'caption': 'New <em>caption</em><script>x()</script>'},
+}
+IMAGE_PATTERN_OVERRIDES = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable image', 'content': IMAGE_SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Image page', 'slug': 'wprs-image-card-page', 'status': 'publish',
+      'content': '<!-- wp:block {"ref":{syncedimage},"content":' + serialized_attributes(IMAGE_OVERRIDES) + '} /-->'}),
+    ('GET', '/?page_id={imagecard}', None),
+]
+
+# block_core_image_extract_empty_figcaption_element: an empty <figcaption>
+# (comments allowed) is cut when the caption attribute is empty. The span is
+# measured before the <img> updates apply, so a bound id that rewrites the
+# wp-image-N class shifts the cut.
+IMAGE_EMPTY_CAPTION_CONTENT = (
+    '<!-- wp:image {"id":3} -->\n<figure class="wp-block-image"><img src="https://example.com/a.jpg" alt="" class="wp-image-3"/>'
+    '<figcaption class="wp-element-caption"></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/b.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"><!-- note --><!----></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image -->\n<figure class="wp-block-image"><img src="https://example.com/c.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"> </figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:image {"caption":"Kept"} -->\n<figure class="wp-block-image"><img src="https://example.com/d.jpg" alt=""/>'
+    '<figcaption class="wp-element-caption"></figcaption></figure>\n<!-- /wp:image -->\n\n'
+    '<!-- wp:block {"ref":{syncedimage},"content":' + serialized_attributes(
+        {'Photo': {'id': 42, 'caption': ''}, 'Plain': {'caption': ''}}) + '} /-->'
+)
+IMAGE_EMPTY_CAPTION = [
+    ('POST', '/?rest_route=/wp/v2/blocks&_locale=user',
+     {'title': 'Overridable image', 'content': IMAGE_SYNCED_CONTENT, 'status': 'publish'}),
+    ('POST', '/?rest_route=/wp/v2/pages&_locale=user',
+     {'title': 'Empty captions', 'slug': 'wprs-image-caption-page', 'status': 'publish',
+      'content': IMAGE_EMPTY_CAPTION_CONTENT}),
+    ('GET', '/?page_id={imagecaption}', None),
 ]
 
 # The editors after a preferences save: the screens inline the stored
@@ -761,6 +1090,10 @@ PLACEHOLDERS = {
     '{databound}': 'echo (int) ( get_page_by_path( "wprs-data-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{metabound}': 'echo (int) ( get_page_by_path( "wprs-meta-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{termbound}': 'echo (int) ( get_page_by_path( "wprs-term-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{navbound}': 'echo (int) ( get_page_by_path( "wprs-nav-bound-page", OBJECT, "page" )->ID ?? 0 );',
+    '{imagecard}': 'echo (int) ( get_page_by_path( "wprs-image-card-page", OBJECT, "page" )->ID ?? 0 );',
+    '{imagecaption}': 'echo (int) ( get_page_by_path( "wprs-image-caption-page", OBJECT, "page" )->ID ?? 0 );',
+    '{formatstandard}': 'echo (int) ( get_page_by_path( "wprs-format-bound-standard", OBJECT, "post" )->ID ?? 0 );',
     '{face}': 'echo (int) get_posts( array( "post_type" => "wp_font_face", "post_parent" => get_page_by_path( "wprs-sans", OBJECT, "wp_font_family" )->ID, "orderby" => "ID", "order" => "ASC", "numberposts" => 1, "fields" => "ids" ) )[0];',
 }
 
@@ -768,6 +1101,7 @@ PLACEHOLDERS = {
 # inside post content), resolved on the reference like PLACEHOLDERS.
 INLINE_PLACEHOLDERS = {
     '{synced}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable card", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{syncedimage}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Overridable image", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
 }
 
 
@@ -885,6 +1219,10 @@ def site_editor_requests():
     out.append(('administrator:post-data-bindings', 'administrator', 'STEPS', '', DATA_BINDINGS, 'site-editor'))
     out.append(('administrator:post-meta-bindings', 'administrator', 'STEPS', '', META_BINDINGS, 'site-editor'))
     out.append(('administrator:term-data-bindings', 'administrator', 'STEPS', '', TERM_BINDINGS, 'site-editor'))
+    out.append(('administrator:navigation-bindings', 'administrator', 'STEPS', '', NAV_BINDINGS, 'site-editor'))
+    out.append(('administrator:format-bindings', 'administrator', 'STEPS', '', FORMAT_BINDINGS, 'site-editor'))
+    out.append(('administrator:image-pattern-overrides', 'administrator', 'STEPS', '', IMAGE_PATTERN_OVERRIDES, 'site-editor'))
+    out.append(('administrator:image-empty-caption', 'administrator', 'STEPS', '', IMAGE_EMPTY_CAPTION, 'site-editor'))
     # HEAD requests (the Patterns screen's counts): the GET handler, no body.
     for name, route in [('blocks', '/wp/v2/blocks&per_page=1&_locale=user'), ('templates', '/wp/v2/templates'),
                         ('pages', '/wp/v2/pages&per_page=2&page=2'), ('missing-route', '/wp/v2/nowhere'),

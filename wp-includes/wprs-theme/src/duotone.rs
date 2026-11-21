@@ -2,7 +2,7 @@
 //! `style.color.duotone` attribute: custom color pairs (an SVG filter in the
 //! footer plus block-supports CSS) and plain CSS values such as `unset`.
 //!
-//! Preset references (`var:preset|duotone|…`), global-styles block duotone
+//! Preset references (`var:preset|duotone|…`), global-styles block duotone presets
 //! and non-hex colors refuse.
 use crate::{ThemeContext, ThemeError};
 use wprs_html::tag_processor::TagProcessor;

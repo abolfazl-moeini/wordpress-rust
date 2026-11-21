@@ -10,6 +10,7 @@
 use super::list_table::{self, Column};
 use super::options::{Request, unslash};
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -614,6 +615,11 @@ const COLUMNS: [Column; 3] = [
         sort: None,
     },
 ];
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("plugins.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse_with_lists(ctx, query, &["checked"])?;

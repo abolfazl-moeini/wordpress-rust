@@ -84,45 +84,90 @@ fn variation_names(block: &str, partials: &[Value]) -> Vec<String> {
     names
 }
 
+/// The element part of the WP_Theme_JSON::sanitize schema for the elements
+/// present in `input`: each element's styles, its pseudo selectors and its
+/// responsive breakpoint states.
+fn element_schemas(c: &Value, input: &Value, states: &[&str]) -> Option<Value> {
+    let base = &c["VALID_STYLES"];
+    let elements = input["elements"].as_object()?;
+    let mut schemas = serde_json::Map::new();
+    for element in elements
+        .keys()
+        .filter(|name| c["ELEMENTS"].get(*name).is_some())
+    {
+        let mut element_schema = base.clone();
+        if let Some(pseudos) = c["VALID_ELEMENT_PSEUDO_SELECTORS"][element].as_array() {
+            for pseudo in pseudos {
+                element_schema[pseudo.as_str().unwrap()] = base.clone();
+            }
+        }
+        for state in states {
+            element_schema[*state] = base.clone();
+        }
+        schemas.insert(element.clone(), element_schema);
+    }
+    Some(Value::Object(schemas))
+}
+
+/// The style part of the WP_Theme_JSON::sanitize schema, built for the keys
+/// present in `input`. `states` are the responsive breakpoint states
+/// (get_viewport_media_queries keys) for the input's viewport settings.
 fn style_schema(
     c: &Value,
     input: &Value,
     block: Option<&str>,
     nested: bool,
     partials: &[Value],
+    states: &[&str],
 ) -> Value {
     let base = &c["VALID_STYLES"];
     let mut schema = base.clone();
-    if let Some(elements) = input["elements"].as_object() {
-        for element in elements
-            .keys()
-            .filter(|name| c["ELEMENTS"].get(*name).is_some())
-        {
-            let mut element_schema = base.clone();
-            if let Some(pseudos) = c["VALID_ELEMENT_PSEUDO_SELECTORS"][element].as_array() {
-                for pseudo in pseudos {
-                    element_schema[pseudo.as_str().unwrap()] = base.clone();
-                }
-            }
-            set(&mut schema, &["elements", element], element_schema);
-        }
+    if let Some(elements) = element_schemas(c, input, states) {
+        schema["elements"] = elements;
     }
     if let Some(block) = block {
-        if let Some(pseudos) = c["VALID_BLOCK_PSEUDO_SELECTORS"][block].as_array() {
-            for pseudo in pseudos {
-                schema[pseudo.as_str().unwrap()] = base.clone();
+        let pseudos: Vec<&str> = c["VALID_BLOCK_PSEUDO_SELECTORS"][block]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        // Responsive breakpoint states hold styles, elements and the
+        // block's pseudo selectors.
+        for state in states {
+            let mut state_schema = base.clone();
+            if let Some(elements) = element_schemas(c, &input[*state], states) {
+                state_schema["elements"] = elements;
             }
+            for pseudo in &pseudos {
+                state_schema[*pseudo] = base.clone();
+            }
+            schema[*state] = state_schema;
         }
-        if let Some(states) = c["VALID_BLOCK_CUSTOM_STATES"][block].as_array() {
-            let state_schema = schema.clone();
-            for state in states {
+        for pseudo in &pseudos {
+            schema[*pseudo] = base.clone();
+        }
+        // Custom states hold styles and the block's pseudo selectors.
+        if let Some(custom) = c["VALID_BLOCK_CUSTOM_STATES"][block].as_array() {
+            let mut state_schema = base.clone();
+            for pseudo in &pseudos {
+                state_schema[*pseudo] = base.clone();
+            }
+            for state in custom {
                 schema[state.as_str().unwrap()] = state_schema.clone();
             }
         }
         if !nested && let Some(variations) = input["variations"].as_object() {
             let valid = variation_names(block, partials);
             for (name, styles) in variations.iter().filter(|(name, _)| valid.contains(name)) {
-                let variation = style_schema(c, styles, Some(block), true, partials);
+                let mut variation = style_schema(c, styles, Some(block), true, partials, states);
+                // A variation's breakpoint states also hold inner block styles.
+                for state in states {
+                    if let Some(blocks) = inner_block_schemas(c, &styles[*state], partials, states)
+                    {
+                        variation[*state]["blocks"] = blocks;
+                    }
+                }
                 set(&mut schema, &["variations", name], variation);
             }
         }
@@ -132,11 +177,33 @@ fn style_schema(
             .iter()
             .filter(|(name, _)| registry::get_registered(name.as_bytes()).is_some())
         {
-            let child = style_schema(c, styles, Some(name), nested, partials);
+            let child = style_schema(c, styles, Some(name), nested, partials, states);
             set(&mut schema, &["blocks", name], child);
         }
     }
     schema
+}
+
+/// Schemas for the registered blocks in `input["blocks"]`, as nested inside
+/// a block style variation (no variations of their own).
+fn inner_block_schemas(
+    c: &Value,
+    input: &Value,
+    partials: &[Value],
+    states: &[&str],
+) -> Option<Value> {
+    let blocks = input["blocks"].as_object()?;
+    let mut out = serde_json::Map::new();
+    for (name, styles) in blocks
+        .iter()
+        .filter(|(name, _)| registry::get_registered(name.as_bytes()).is_some())
+    {
+        out.insert(
+            name.clone(),
+            style_schema(c, styles, Some(name), true, partials, states),
+        );
+    }
+    Some(Value::Object(out))
 }
 
 fn prune(tree: &mut Value, schema: &Value) {
@@ -244,11 +311,6 @@ fn normalize(
             "theme.json schema migration before version 2".into(),
         ));
     }
-    if !tree["settings"]["viewport"].is_null() {
-        return Err(ThemeError::Unsupported(
-            "theme.json viewport settings".into(),
-        ));
-    }
     if let Some(shared) = tree
         .pointer("/styles/variations")
         .and_then(Value::as_object)
@@ -283,9 +345,17 @@ fn normalize(
             .iter()
             .any(|v| v == key)
     });
+    let queries = viewport_media_queries(&tree["settings"]["viewport"], false);
+    let states: Vec<&str> = queries.iter().map(|(state, _)| *state).collect();
     let mut settings = c["VALID_SETTINGS"].clone();
     for block in registry::all() {
-        settings["blocks"][block.name] = c["VALID_SETTINGS"].clone();
+        let mut block_settings = c["VALID_SETTINGS"].clone();
+        // `viewport` and `blockVisibility` are global-only settings.
+        if let Some(map) = block_settings.as_object_mut() {
+            map.shift_remove("viewport");
+            map.shift_remove("blockVisibility");
+        }
+        settings["blocks"][block.name] = block_settings;
     }
     let font_schema = &c["FONT_FAMILY_SCHEMA"];
     let mut family = json!({"default":font_schema,"blocks":font_schema,"theme":font_schema,"custom":font_schema});
@@ -295,7 +365,7 @@ fn normalize(
     for (key, schema) in [
         (
             "styles",
-            style_schema(c, &tree["styles"], None, false, partials),
+            style_schema(c, &tree["styles"], None, false, partials, &states),
         ),
         ("settings", settings),
     ] {
@@ -304,7 +374,15 @@ fn normalize(
                 tree.as_object_mut().unwrap().shift_remove(key);
                 continue;
             }
+            let viewport = (key == "settings")
+                .then(|| subtree.as_object().and_then(|s| s.get("viewport")).cloned())
+                .flatten();
             prune(subtree, &schema);
+            if let Some(viewport) = viewport
+                && let Some(map) = subtree.as_object_mut()
+            {
+                map.insert("viewport".into(), sanitize_viewport_settings(&viewport));
+            }
             css_variables(subtree);
         }
     }
@@ -893,6 +971,109 @@ fn compute_style_variations(
     Ok(out)
 }
 
+/// WP_Theme_JSON::DEFAULT_VIEWPORT_BREAKPOINTS.
+const DEFAULT_VIEWPORT_BREAKPOINTS: [(&str, &str); 2] = [("mobile", "480px"), ("tablet", "782px")];
+
+/// PHP trim()'s default character list.
+fn php_trim(value: &str) -> &str {
+    value.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+}
+
+/// WP_Theme_JSON::get_viewport_breakpoint_value_in_pixels(): a numeric
+/// `px`/`em`/`rem` length (em and rem on a 16px base), else None.
+fn viewport_breakpoint_px(value: &Value) -> Option<f64> {
+    let value = php_trim(value.as_str()?);
+    let (number, unit) = if let Some(number) = value.strip_suffix("rem") {
+        (number, "rem")
+    } else if let Some(number) = value.strip_suffix("px") {
+        (number, "px")
+    } else {
+        (value.strip_suffix("em")?, "em")
+    };
+    // /^(?:\d+|\d*\.\d+)$/ on the number.
+    let (whole, fraction) = match number.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (number, None),
+    };
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let valid = match fraction {
+        None => !whole.is_empty() && digits(whole),
+        Some(fraction) => digits(whole) && !fraction.is_empty() && digits(fraction),
+    };
+    if !valid {
+        return None;
+    }
+    let number: f64 = number.parse().ok()?;
+    Some(if unit == "px" { number } else { number * 16.0 })
+}
+
+/// WP_Theme_JSON::sanitize_viewport_settings().
+pub(crate) fn sanitize_viewport_settings(settings: &Value) -> Value {
+    let defaults = || {
+        Value::Object(
+            DEFAULT_VIEWPORT_BREAKPOINTS
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), Value::String((*v).to_owned())))
+                .collect(),
+        )
+    };
+    // A PHP array: a JSON object or list (a list has no named breakpoints).
+    let Some(map) = settings.as_object() else {
+        return defaults();
+    };
+    let mut breakpoints = Vec::new();
+    for (name, _) in DEFAULT_VIEWPORT_BREAKPOINTS {
+        let value = map.get(name).unwrap_or(&Value::Null);
+        if let Some(px) = viewport_breakpoint_px(value) {
+            let trimmed = php_trim(value.as_str().unwrap_or_default()).to_owned();
+            breakpoints.push((name, trimmed, px));
+        }
+    }
+    let mut sanitized = serde_json::Map::new();
+    match breakpoints.as_slice() {
+        [] => return defaults(),
+        [(name, value, _)] => {
+            sanitized.insert((*name).to_owned(), Value::String(value.clone()));
+        }
+        [(_, mobile, mobile_px), (_, tablet, tablet_px), ..] => {
+            sanitized.insert("mobile".into(), Value::String(mobile.clone()));
+            if mobile_px < tablet_px {
+                sanitized.insert("tablet".into(), Value::String(tablet.clone()));
+            }
+        }
+    }
+    Value::Object(sanitized)
+}
+
+/// WP_Theme_JSON::get_viewport_media_queries( $viewport_settings, $options ):
+/// the `@mobile`/`@tablet` (and with `include_desktop`, `@desktop`) media
+/// queries for the sanitized breakpoints, in that order.
+pub fn viewport_media_queries(
+    settings: &Value,
+    include_desktop: bool,
+) -> Vec<(&'static str, String)> {
+    let breakpoints = sanitize_viewport_settings(settings);
+    let mobile = breakpoints["mobile"].as_str();
+    let tablet = breakpoints["tablet"].as_str();
+    let mut queries = Vec::new();
+    if let Some(mobile) = mobile {
+        queries.push(("@mobile", format!("@media (width <= {mobile})")));
+    }
+    if let Some(tablet) = tablet {
+        queries.push((
+            "@tablet",
+            match mobile {
+                Some(mobile) => format!("@media ({mobile} < width <= {tablet})"),
+                None => format!("@media (width <= {tablet})"),
+            },
+        ));
+    }
+    if include_desktop && let Some(desktop) = tablet.or(mobile) {
+        queries.push(("@desktop", format!("@media (width > {desktop})")));
+    }
+    queries
+}
+
 #[cfg(test)]
 mod cache_tests {
     use super::*;
@@ -937,6 +1118,52 @@ mod cache_tests {
         assert_eq!(
             serde_json::to_string(&*second).unwrap(),
             serde_json::to_string(&resolve(reordered).unwrap()["merged"]).unwrap()
+        );
+    }
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::{sanitize_viewport_settings, viewport_media_queries};
+    use serde_json::json;
+
+    #[test]
+    fn sanitizes_like_wp_theme_json() {
+        let defaults = json!({"mobile": "480px", "tablet": "782px"});
+        assert_eq!(sanitize_viewport_settings(&json!(null)), defaults);
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"mobile": "40%", "tablet": 700})),
+            defaults
+        );
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"tablet": " 50rem\n", "mobile": "calc(1px)"})),
+            json!({"tablet": "50rem"})
+        );
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"mobile": "900px", "tablet": "50rem"})),
+            json!({"mobile": "900px"})
+        );
+        assert_eq!(
+            sanitize_viewport_settings(&json!({"mobile": ".5em", "tablet": "1.", "x": "1px"})),
+            json!({"mobile": ".5em"})
+        );
+    }
+
+    #[test]
+    fn media_queries() {
+        let queries =
+            viewport_media_queries(&json!({"mobile": "37.5em", "tablet": "1024px"}), true);
+        assert_eq!(
+            queries,
+            vec![
+                ("@mobile", "@media (width <= 37.5em)".to_owned()),
+                ("@tablet", "@media (37.5em < width <= 1024px)".to_owned()),
+                ("@desktop", "@media (width > 1024px)".to_owned()),
+            ]
+        );
+        assert_eq!(
+            viewport_media_queries(&json!({"tablet": "50rem"}), false),
+            vec![("@tablet", "@media (width <= 50rem)".to_owned())]
         );
     }
 }

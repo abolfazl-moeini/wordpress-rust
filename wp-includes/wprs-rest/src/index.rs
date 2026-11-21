@@ -493,3 +493,17 @@ pub(crate) fn route_entry(route: &str) -> Option<&'static serde_json::Value> {
 pub(crate) fn require_english_descriptions<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
     require_english(ctx)
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    let mut handlers = vec![Handler::new("/", READABLE, |ctx, c| {
+        get_index(ctx, c.query)
+    })];
+    for route in NAMESPACE_ROUTES {
+        handlers.push(Handler::new(route, READABLE, |ctx, c| {
+            get_namespace_index(ctx, c.route, c.query)
+        }));
+    }
+    handlers
+}

@@ -495,7 +495,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         let p = ctx.table_prefix();
         let count = ctx
             .query_column(&format!(
-                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0'"
+                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0' AND comment_type != 'note'"
             ))?
             .first()
             .map_or(0, |s| Value::String(s.clone()).to_int());
@@ -766,7 +766,7 @@ pub fn render_admin<C: ThemeContext>(
         let p = ctx.table_prefix();
         let count = ctx
             .query_column(&format!(
-                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0'"
+                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0' AND comment_type != 'note'"
             ))?
             .first()
             .map_or(0, |s| Value::String(s.clone()).to_int());

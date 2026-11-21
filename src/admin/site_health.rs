@@ -7,6 +7,7 @@
 //! requests in-process ("Site Health loopback requests").
 use super::options::Request;
 use super::page::{self, Admin, esc_url, lossy, nonce, option};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use serde_json::{Map, Value as Json};
@@ -797,6 +798,11 @@ fn get_text(request: &Request, name: &str) -> Result<Option<Vec<u8>>> {
         Some(_) => unsupported("array site-health.php arguments"),
     }
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get("site-health.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

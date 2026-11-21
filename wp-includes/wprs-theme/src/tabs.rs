@@ -178,6 +178,10 @@ pub fn tab_list<C: ThemeContext>(
     Ok(p.get_updated_html())
 }
 
+/// block_core_tab_panel_render's static $tab_counters.
+#[derive(Debug, Default)]
+struct TabCounters(Vec<(Vec<u8>, i64)>);
+
 /// block_core_tab_panel_render, with its static $tab_counters.
 pub fn tab_panel<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, ThemeError> {
     let tabs_id = match context(ctx, "core/tabs-id") {
@@ -185,7 +189,7 @@ pub fn tab_panel<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>
         Some(Value::String(s)) => s,
         Some(_) => return unsupported("non-string tabs id"),
     };
-    let counters = &mut ctx.theme_state().tab_counters;
+    let counters = &mut ctx.theme_state().features.get_mut::<TabCounters>().0;
     let index = match counters.iter_mut().find(|(id, _)| *id == tabs_id) {
         Some((_, n)) => {
             *n += 1;
@@ -217,4 +221,14 @@ pub fn tab_panel<C: ThemeContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>
     );
     p.set_attribute(b"data-wp-bind--hidden", text(b"!state.isActiveTab"));
     Ok(p.get_updated_html())
+}
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/tabs", tabs),
+        Renderer::new(b"core/tab-list", tab_list),
+        Renderer::new(b"core/tab-panel", |ctx, _, inner| tab_panel(ctx, inner)),
+    ]
 }

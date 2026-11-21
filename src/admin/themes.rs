@@ -5,6 +5,7 @@
 //! request is treated as failed, as it is offline).
 use super::options::Request;
 use super::page::{self, Admin, esc_attr, esc_url, lossy, nonce, option_bytes};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -943,6 +944,10 @@ fn action_request(
         _ => Ok(None),
     }
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] =
+    &[Screen::get("themes.php", |ctx, _, query| serve(ctx, query))];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

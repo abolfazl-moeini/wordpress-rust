@@ -1,14 +1,27 @@
 //! WP_REST_Comments_Controller::create_item_permissions_check, create_item
 //! and update_item for ordinary comments: `post`, `parent`, `content`,
-//! `author`, `author_name`, `author_email`, `author_url` and `status`.
-//! Notes, `author_ip`, `author_user_agent`, dates and `meta` refuse, as do
-//! password-protected posts and arguments that would fail validation.
+//! `author`, `author_name`, `author_email`, `author_url`, `author_ip`,
+//! `author_user_agent`, `date`, `date_gmt` and `status`, and note resolution
+//! metadata. Password-protected posts still refuse.
 use crate::{
     CommentInsert, NewRestComment, Outcome, RestContext, RestError, RestErrorResponse,
-    RestResponse, require_unhooked, unsupported,
+    RestResponse, comment_note_meta, require_unhooked, unsupported,
 };
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
+
+/// The comment write arguments validated by their handlers, not as the
+/// collection's GET filters of the same names (dispatch leaves them out of
+/// the generic parameter validation of a write).
+pub(crate) const HANDLER_VALIDATED_ARGS: [&str; 7] = [
+    "author_email",
+    "author_name",
+    "author_url",
+    "author_ip",
+    "author_user_agent",
+    "post",
+    "type",
+];
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
     row.iter()
@@ -23,14 +36,14 @@ fn arg<'a>(args: &'a PhpArray, name: &str) -> Option<&'a Value> {
 
 /// The ported arguments; anything else this controller reads refuses.
 fn check_args(args: &PhpArray) -> Result<(), RestError> {
-    for name in ["id", "author_ip", "author_user_agent", "meta", "password"] {
+    for name in ["id", "password"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment creation with `{name}`"));
         }
     }
     match arg(args, "type") {
         None => {}
-        Some(Value::String(t)) if t == b"comment" => {}
+        Some(Value::String(t)) if t == b"comment" || t == b"note" => {}
         Some(_) => return unsupported("REST comment creation with a `type`"),
     }
     for name in [
@@ -38,6 +51,8 @@ fn check_args(args: &PhpArray) -> Result<(), RestError> {
         "author_name",
         "author_email",
         "author_url",
+        "author_ip",
+        "author_user_agent",
         "status",
     ] {
         match arg(args, name) {
@@ -45,6 +60,7 @@ fn check_args(args: &PhpArray) -> Result<(), RestError> {
             Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
         }
     }
+    ip_arg(args)?;
     for name in ["post", "parent", "author"] {
         int_arg(args, name)?;
     }
@@ -105,6 +121,36 @@ fn dates_arg<C: RestContext>(
         }
     }
     Ok(None)
+}
+
+/// `author_ip`, whose schema format is `ip`. Dotted-quad IPv4 addresses
+/// pass rest_is_ip_address; other values refuse rather than mirror its
+/// IPv6 checker or the rest_invalid_param details.
+fn ip_arg(args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(ip)) = arg(args, "author_ip") else {
+        return Ok(None);
+    };
+    let ipv4 = std::str::from_utf8(ip)
+        .ok()
+        .is_some_and(|ip| ip.parse::<std::net::Ipv4Addr>().is_ok());
+    if !ipv4 {
+        return unsupported("REST comment author_ip values other than IPv4 addresses");
+    }
+    Ok(Some(ip.clone()))
+}
+
+/// `author_user_agent` through its sanitize_text_field callback; an empty()
+/// result falls back to the User-Agent header.
+fn agent_arg<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Result<Option<Vec<u8>>, RestError> {
+    let Some(Value::String(agent)) = arg(args, "author_user_agent") else {
+        return Ok(None);
+    };
+    match wprs_formatting::text::sanitize_text_field(ctx, Value::String(agent.clone())) {
+        Ok(Value::String(agent)) if !agent.is_empty() && agent != b"0" => Ok(Some(agent)),
+        Ok(Value::String(_)) => Ok(None),
+        Ok(_) => unsupported("non-string sanitize_text_field result"),
+        Err(e) => unsupported(format!("author_user_agent sanitization: {e:?}")),
+    }
 }
 
 /// `author_name` through its sanitize_text_field callback.
@@ -170,6 +216,11 @@ fn int_arg(args: &PhpArray, name: &str) -> Result<i64, RestError> {
     }
 }
 
+/// 'note' === $request['type'].
+fn is_note(args: &PhpArray) -> bool {
+    matches!(arg(args, "type"), Some(Value::String(t)) if t == b"note")
+}
+
 /// create_item_permissions_check for a logged-in user.
 pub(crate) fn create_permission<C: RestContext>(
     ctx: &mut C,
@@ -185,14 +236,24 @@ pub(crate) fn create_permission<C: RestContext>(
             "Sorry, you are not allowed to edit 'author' for comments.",
         ),
         (
-            "status",
-            "rest_comment_invalid_status",
-            "Sorry, you are not allowed to edit 'status' for comments.",
+            "author_ip",
+            "rest_comment_invalid_author_ip",
+            "Sorry, you are not allowed to edit 'author_ip' for comments.",
         ),
     ] {
         let forbidden = arg(args, name).is_some()
             && !moderator
-            && (name != "author" || int_arg(args, "author")? != user);
+            && match name {
+                "author" => int_arg(args, "author")? != user,
+                // empty( $_SERVER['REMOTE_ADDR'] ) or a different string.
+                "author_ip" => {
+                    let remote = ctx.remote_addr().unwrap_or_default();
+                    remote.is_empty()
+                        || remote == b"0"
+                        || ip_arg(args)?.is_some_and(|ip| ip != remote)
+                }
+                _ => true,
+            };
         if forbidden {
             return Ok(Err(RestErrorResponse {
                 code,
@@ -202,6 +263,25 @@ pub(crate) fn create_permission<C: RestContext>(
         }
     }
     let post_id = int_arg(args, "post")?;
+    let note = is_note(args);
+    if note
+        && post_id != 0
+        && let Err(error) = crate::comments::check_target_post_permission(ctx, post_id, true)?
+    {
+        return Ok(Err(error));
+    }
+    let can_status = if note {
+        crate::can(ctx, b"edit_post", &[Value::Int(post_id)])?
+    } else {
+        moderator
+    };
+    if arg(args, "status").is_some() && !can_status {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_status",
+            message: "Sorry, you are not allowed to edit 'status' for comments.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
     let invalid_post = RestErrorResponse {
         code: "rest_comment_invalid_post_id",
         message: "Sorry, you are not allowed to create this comment without a post.",
@@ -209,6 +289,11 @@ pub(crate) fn create_permission<C: RestContext>(
     };
     if post_id == 0 {
         return Ok(Err(invalid_post));
+    }
+    // A note's target post was checked above; drafts and closed
+    // discussion do not apply to notes.
+    if note {
+        return Ok(Ok(()));
     }
     let Some(post) = crate::posts::get_post(ctx, post_id)? else {
         return Ok(Err(invalid_post));
@@ -264,6 +349,8 @@ fn trim(bytes: &[u8]) -> Vec<u8> {
 /// create_item (permission already checked).
 pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     check_args(args)?;
+    let note_status = comment_note_meta::value(args);
+    comment_note_meta::check_hooks(ctx, note_status)?;
     for hook in [
         "rest_preprocess_comment",
         "allow_empty_comment",
@@ -283,6 +370,7 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         post_id: int_arg(args, "post")?,
         parent: int_arg(args, "parent")?,
         content,
+        note: is_note(args),
         ..Default::default()
     };
     match author_arg(ctx, args)? {
@@ -298,6 +386,12 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     if let Some(name) = name_arg(ctx, args)? {
         comment.author = name;
     }
+    if crate::can(ctx, b"moderate_comments", &[])? {
+        comment.ip = ip_arg(args)?;
+    }
+    if let Some(agent) = agent_arg(ctx, args)? {
+        comment.agent = agent;
+    }
     if let Some(email) = email_arg(ctx, args)? {
         comment.email = email;
     }
@@ -312,7 +406,9 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         && empty(&comment.email)
         && empty(&comment.url);
     // check_is_comment_content_allowed (allow_empty_comment is unhooked).
-    if comment.content.is_empty() {
+    if comment.content.is_empty()
+        && !(comment.note && note_status.is_some_and(comment_note_meta::is_resolution))
+    {
         return bad_request("rest_comment_content_invalid", "Invalid comment content.");
     }
     match dates {
@@ -388,6 +484,9 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     if let Some(Value::String(status)) = arg(args, "status") {
         handle_status_param(ctx, &sanitize_key(status), id)?;
     }
+    if let Some(error) = comment_note_meta::update(ctx, id, note_status)? {
+        return Ok(Ok(error));
+    }
     let Some(row) = crate::comments::get_comment(ctx, id)? else {
         return Ok(Err(RestErrorResponse {
             code: "rest_comment_failed_create",
@@ -414,24 +513,21 @@ pub(crate) fn update<C: RestContext>(
     matched: &crate::Matched,
     args: &PhpArray,
 ) -> Outcome {
-    for name in [
-        "author_ip",
-        "author_user_agent",
-        "meta",
-        "post",
-        "password",
-        "type",
-    ] {
+    for name in ["password", "type"] {
         if arg(args, name).is_some() {
             return unsupported(format!("REST comment updates with `{name}`"));
         }
     }
+    let note_status = comment_note_meta::value(args);
+    comment_note_meta::check_hooks(ctx, note_status)?;
     int_arg(args, "author")?;
     for name in [
         "content",
         "author_name",
         "author_email",
         "author_url",
+        "author_ip",
+        "author_user_agent",
         "status",
     ] {
         match arg(args, name) {
@@ -439,6 +535,7 @@ pub(crate) fn update<C: RestContext>(
             Some(_) => return unsupported(format!("REST comment `{name}` outside strings")),
         }
     }
+    ip_arg(args)?;
     for hook in [
         "rest_preprocess_comment",
         "allow_empty_comment",
@@ -462,6 +559,19 @@ pub(crate) fn update<C: RestContext>(
     if arg(args, "parent").is_some() {
         update.parent = Some(int_arg(args, "parent")?);
     }
+    if arg(args, "post").is_some() {
+        // The permission check found the post when it differs; the same
+        // post exists already. empty( comment_post_ID ) skips the check.
+        let post = int_arg(args, "post")?;
+        if post != 0 && crate::posts::get_post(ctx, post)?.is_none() {
+            return Ok(Err(RestErrorResponse {
+                code: "rest_comment_invalid_post_id",
+                message: "Invalid post ID.",
+                status: 403,
+            }));
+        }
+        update.post_id = Some(post);
+    }
     match author_arg(ctx, args)? {
         Err(error) => return Ok(Err(error)),
         Ok(Some((user_id, name, email, url))) => {
@@ -475,6 +585,10 @@ pub(crate) fn update<C: RestContext>(
     if let Some(name) = name_arg(ctx, args)? {
         update.author = Some(name);
     }
+    if crate::can(ctx, b"moderate_comments", &[])? {
+        update.ip = ip_arg(args)?;
+    }
+    update.agent = agent_arg(ctx, args)?;
     if let Some(email) = email_arg(ctx, args)? {
         update.email = Some(email);
     }
@@ -509,6 +623,9 @@ pub(crate) fn update<C: RestContext>(
     }
     if let Some(Value::String(status)) = arg(args, "status") {
         handle_status_param(ctx, &sanitize_key(status), id)?;
+    }
+    if let Some(error) = comment_note_meta::update(ctx, id, note_status)? {
+        return Ok(Ok(error));
     }
     let Some(row) = crate::comments::get_comment(ctx, id)? else {
         return unsupported("an updated comment that disappeared");
@@ -571,4 +688,35 @@ pub(crate) fn anonymous_create_permission<C: RestContext>(
     }
     require_unhooked(ctx, "rest_allow_anonymous_comments")?;
     Ok(Err(login))
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Handler};
+    vec![
+        Handler::new("/wp/v2/comments", CREATABLE, |ctx, c| {
+            crate::comment_writes::create(ctx, c.args)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            crate::comment_writes::update(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, Permission};
+    vec![
+        // An anonymous comment is refused unless rest_allow_anonymous_comments
+        // is filtered to true.
+        Permission::new("/wp/v2/comments", CREATABLE, |ctx, c| {
+            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) == 0 {
+                anonymous_create_permission(ctx)
+            } else if ctx.request_method() == "POST" {
+                create_permission(ctx, c.args)
+            } else {
+                crate::comments::create_permission_for_get(ctx, c.query)
+            }
+        }),
+    ]
 }

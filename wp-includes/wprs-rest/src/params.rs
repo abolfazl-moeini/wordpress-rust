@@ -63,12 +63,151 @@ enum Arg {
     /// A `string` argument with `format: email`: is_email validation, then
     /// sanitize_text_field.
     Email,
+    /// The block directory's `context`: the only enum value is `view`.
+    ContextView,
+    /// A `string` schema argument: an array value is rest_invalid_type.
+    Text,
+    /// A `string` schema argument with `minLength: 1`.
+    TextMin1,
+    /// The icons controller's `collection`: a string with the pattern
+    /// `^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$`.
+    IconSlug,
     /// An argument registered without a type or validation callback
     /// (the index routes' `context` and `namespace`): any string.
     Free,
+    /// An argument whose only callback is a total sanitizer (absint): no
+    /// value is ever invalid.
+    Ignored,
+    /// A `type: object` schema argument (rest_is_object): '' or an array.
+    Object,
+    /// The abilities list `meta`: an object whose `annotations` object holds
+    /// the nullable booleans readonly, destructive and idempotent.
+    AbilityMeta,
     Unported,
 }
 use Arg::{Context, Enum, Int, IntArray, PostId, PostIds, Search, Unported};
+
+const ICON_SLUG_PATTERN: &str = "^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$";
+
+/// The GET arguments of the gated controllers whose validation is ported.
+/// Path parameters are not listed: a URL parameter replaces the query one.
+fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
+    let collection = |extra: &[(&'static str, Arg)]| {
+        let mut args = vec![("context", Context), PAGE, PER_PAGE, ("search", Arg::Text)];
+        args.extend_from_slice(extra);
+        args
+    };
+    Some(match route {
+        // url and format have a type but no callbacks (sanitize stage);
+        // maxwidth and maxheight only sanitize through absint.
+        "/oembed/1.0/proxy" => vec![
+            ("url", Arg::Text),
+            ("format", Enum(&["json", "xml"])),
+            ("maxwidth", Arg::Ignored),
+            ("maxheight", Arg::Ignored),
+            ("discover", Arg::Bool),
+        ],
+        // The widget type id is the URL's (required string). instance is an
+        // object schema; form_data only sanitizes through wp_parse_str, which
+        // casts any value to string, so no value is ever invalid.
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode"# => {
+            vec![("instance", Arg::Object), ("form_data", Arg::Ignored)]
+        }
+        r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"# => vec![("instance", Arg::Object)],
+        "/wp/v2/block-types" => vec![("context", Context), ("namespace", Arg::Text)],
+        r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"# => vec![("context", Context)],
+        r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"# => {
+            vec![("context", Context)]
+        }
+        "/wp/v2/icons" => collection(&[("collection", Arg::IconSlug)]),
+        r#"/wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# => collection(&[]),
+        r#"/wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# =>
+        {
+            vec![("context", Context)]
+        }
+        "/wp/v2/icon-collections" => collection(&[]),
+        r#"/wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# => {
+            vec![("context", Context)]
+        }
+        // page and per_page are unset; status is an array of the two states.
+        "/wp/v2/plugins" => vec![
+            ("context", Context),
+            ("search", Arg::Text),
+            ("status", Arg::EnumList(&["inactive", "active"])),
+        ],
+        r"/wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?)" => vec![("context", Context)],
+        "/wp/v2/block-directory/search" => {
+            vec![
+                ("context", Arg::ContextView),
+                PAGE,
+                PER_PAGE,
+                ("term", Arg::TextMin1),
+            ]
+        }
+        // per_page keeps its 1..100 bounds; search has minLength 1; the added
+        // arguments carry a type only (sanitize stage).
+        "/wp/v2/pattern-directory/patterns" => vec![
+            ("context", Context),
+            PAGE,
+            PER_PAGE,
+            ("search", Arg::TextMin1),
+            (
+                "category",
+                Int {
+                    min: Some(1),
+                    max: None,
+                },
+            ),
+            (
+                "keyword",
+                Int {
+                    min: Some(1),
+                    max: None,
+                },
+            ),
+            ("slug", Arg::Strings),
+            (
+                "offset",
+                Int {
+                    min: None,
+                    max: None,
+                },
+            ),
+            ("order", Enum(&["asc", "desc"])),
+            (
+                "orderby",
+                Enum(&[
+                    "author",
+                    "date",
+                    "id",
+                    "include",
+                    "modified",
+                    "parent",
+                    "relevance",
+                    "slug",
+                    "include_slugs",
+                    "title",
+                    "favorite_count",
+                ]),
+            ),
+        ],
+        // page and per_page carry no callbacks (sanitize stage); category and
+        // namespace validate as strings then sanitize_key. meta is an object
+        // schema (sanitize stage); a malformed nested value is Unsupported.
+        "/wp-abilities/v1/abilities" => vec![
+            ("context", Context),
+            PAGE,
+            PER_PAGE,
+            ("category", Arg::Key),
+            ("namespace", Arg::Key),
+            ("meta", Arg::AbilityMeta),
+        ],
+        "/wp-abilities/v1/categories" => vec![("context", Context), PAGE, PER_PAGE],
+        // The item route registers the slug only (a URL parameter).
+        r#"/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)"# => vec![],
+        _ => return None,
+    })
+}
 
 const POST_ORDERBY: &[&str] = &[
     "author",
@@ -115,6 +254,12 @@ const PER_PAGE: (&str, Arg) = (
 fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
     let unported =
         |names: &[&'static str]| names.iter().map(|n| (*n, Unported)).collect::<Vec<_>>();
+    if let Some(args) = gated_args(route) {
+        return Some(args);
+    }
+    if let Some(names) = crate::gated::unported_args(route) {
+        return Some(unported(names));
+    }
     if route == crate::oembed::EMBED {
         // url (required, format uri), format (json/xml), maxwidth (absint).
         return Some(vec![
@@ -504,6 +649,10 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         r"/wp/v2/media/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
+        r"/wp/v2/menu-items/(?P<id>[\d]+)" => {
+            args.insert(0, ("id", Unported));
+            args.push(("password", Arg::Str));
+        }
         r"/wp/v2/comments/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
             args.push(("password", Arg::Str));
@@ -512,8 +661,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         | r"/wp/v2/categories/(?P<id>[\d]+)"
         | r"/wp/v2/tags/(?P<id>[\d]+)"
         | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
-        | r"/wp/v2/menus/(?P<id>[\d]+)"
-        | crate::menu_items::ITEM => {
+        | r"/wp/v2/menus/(?P<id>[\d]+)" => {
             args.insert(0, ("id", Unported));
         }
         "/wp/v2/search" => {
@@ -524,7 +672,9 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         "/wp/v2/types" | "/wp/v2/statuses" | "/wp/v2/users/me" => {}
         r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
-        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
+        | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions"
+        | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions" => {
             args.insert(0, ("parent", Unported));
             args.extend([PAGE, PER_PAGE, ("search", Search)]);
             args.extend([("exclude", IntArray), ("include", IntArray)]);
@@ -549,14 +699,24 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
                 ]),
             ));
         }
-        r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
+        r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves"
+        | r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves" => {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
         r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
         | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
         | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
-        | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
+        | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+        | r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+        | r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)" => {
             args.insert(0, ("parent", Unported));
             args.insert(1, ("id", Unported));
         }
@@ -684,7 +844,7 @@ fn parse_list_values(value: &Value) -> Result<Vec<Value>, RestError> {
 }
 
 /// wp_sprintf's `%l` list formatting (en_US).
-fn sprintf_l(items: &[&str]) -> String {
+pub(crate) fn sprintf_l(items: &[&str]) -> String {
     match items {
         [] => String::new(),
         [one] => (*one).to_string(),
@@ -770,11 +930,28 @@ fn int_value(value: &Value) -> i64 {
     }
 }
 
-struct Invalid {
-    name: &'static str,
-    code: &'static str,
-    message: String,
-    data: Value,
+/// preg_match of ICON_SLUG_PATTERN with the `u` flag; `$` also matches before
+/// one trailing newline.
+fn icon_slug_matches(value: &[u8]) -> bool {
+    if std::str::from_utf8(value).is_err() {
+        return false;
+    }
+    let value = value.strip_suffix(b"\n").unwrap_or(value);
+    let edge = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    match value {
+        [] => false,
+        [only] => edge(only),
+        [first, middle @ .., last] => {
+            edge(first) && edge(last) && middle.iter().all(|c| edge(c) || matches!(c, b'_' | b'-'))
+        }
+    }
+}
+
+pub(crate) struct Invalid {
+    pub name: &'static str,
+    pub code: &'static str,
+    pub message: String,
+    pub data: Value,
 }
 
 /// rest_validate_value_from_schema for the ported integer schemas.
@@ -881,7 +1058,7 @@ pub(crate) fn validate<C: crate::RestContext>(
     route: &str,
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
-    for special in ["_envelope", "_jsonp", "_method", "_wpnonce", "_pretty"] {
+    for special in ["_method", "_pretty"] {
         if get.get(&key(special)).is_some() {
             return unsupported(format!("REST query parameter {special}"));
         }
@@ -971,6 +1148,17 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | "/wp/v2/template-parts"
                                 | "/wp/v2/navigation"
                                 | r"/wp/v2/navigation/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions"
+                                | r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                                | r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves"
+                                | r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
+                                | r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
                                 | crate::templates::TEMPLATES_ITEM
                                 | crate::templates::PARTS_ITEM
                                 | crate::templates::TEMPLATE_REVISIONS
@@ -989,6 +1177,16 @@ pub(crate) fn validate<C: crate::RestContext>(
                 {
                     query.edit = true
                 }
+                Value::String(s) if s == b"edit" && crate::gated::edit_context(route) => {
+                    query.edit = true
+                }
+                // rest_validate_request_arg: the enum of the schema contexts.
+                Value::String(_) if crate::gated::edit_context(route) => invalid.push(Invalid {
+                    name,
+                    code: "rest_not_in_enum",
+                    message: "context is not one of view, embed, and edit.".into(),
+                    data: Value::Null,
+                }),
                 _ => return unsupported("REST contexts other than view and embed"),
             },
             PostId => match validate_int(name, value, None, None) {
@@ -1037,6 +1235,13 @@ pub(crate) fn validate<C: crate::RestContext>(
                         data: Value::Null,
                     });
                 }
+                // A string schema rejects an array before it checks the enum.
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
                 _ => return unsupported("non-scalar enum arguments"),
             },
             Arg::Key => match value {
@@ -1053,6 +1258,12 @@ pub(crate) fn validate<C: crate::RestContext>(
                     query.raw.insert(key(name), text(&clean));
                     query.strings.push((name, clean));
                 }
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
             Arg::DateTime => match value {
@@ -1223,6 +1434,122 @@ pub(crate) fn validate<C: crate::RestContext>(
                     data: assoc(vec![("param", text(name.as_bytes()))]),
                 }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
+            },
+            Arg::ContextView => match value {
+                Value::String(s) if s == b"view" => {}
+                Value::String(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_not_in_enum",
+                    message: "context is not view.".into(),
+                    data: Value::Null,
+                }),
+                _ => return unsupported("non-string context arguments"),
+            },
+            Arg::Text | Arg::TextMin1 | Arg::IconSlug => match value {
+                Value::Array(_) => invalid.push(Invalid {
+                    name,
+                    code: "rest_invalid_type",
+                    message: format!("{name} is not of type string."),
+                    data: assoc(vec![("param", text(name.as_bytes()))]),
+                }),
+                Value::String(s) => {
+                    if matches!(arg, Arg::TextMin1) && s.is_empty() {
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_too_short",
+                            message: format!("{name} must be at least 1 character long."),
+                            data: Value::Null,
+                        });
+                    } else if matches!(arg, Arg::IconSlug) && !icon_slug_matches(s) {
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_invalid_pattern",
+                            message: format!("{name} does not match pattern {ICON_SLUG_PATTERN}."),
+                            data: Value::Null,
+                        });
+                    } else {
+                        query.strings.push((name, s.clone()));
+                    }
+                }
+                _ => return unsupported(format!("non-string {name} on {route}")),
+            },
+            Arg::Ignored => {}
+            Arg::Object => match value {
+                Value::Array(_) | Value::Object { .. } => {}
+                Value::String(s) if s.is_empty() => {}
+                Value::String(_) | Value::Bool(_) | Value::Int(_) | Value::Float(_) => invalid
+                    .push(Invalid {
+                        name,
+                        code: "rest_invalid_type",
+                        message: format!("{name} is not of type object."),
+                        data: assoc(vec![("param", text(name.as_bytes()))]),
+                    }),
+                Value::Null => return unsupported(format!("null {name} on {route}")),
+            },
+            Arg::AbilityMeta => match value {
+                Value::Array(meta) => {
+                    // rest_validate_object_value_from_schema visits the value's
+                    // own keys in order and stops at the first error.
+                    let mut path: Option<String> = None;
+                    for (k, annotations) in meta.iter() {
+                        if *k != key("annotations") {
+                            continue;
+                        }
+                        match annotations {
+                            Value::Array(annotations) => {
+                                for (flag, v) in annotations.iter() {
+                                    let Key::String(flag) = flag else { continue };
+                                    let flag = String::from_utf8_lossy(flag).into_owned();
+                                    if !matches!(
+                                        flag.as_str(),
+                                        "readonly" | "destructive" | "idempotent"
+                                    ) {
+                                        continue;
+                                    }
+                                    match v {
+                                        Value::Null | Value::Bool(_) | Value::Int(0 | 1) => {}
+                                        Value::String(s)
+                                            if matches!(
+                                                s.as_slice(),
+                                                b"true" | b"false" | b"0" | b"1"
+                                            ) => {}
+                                        Value::Float(_) => {
+                                            return unsupported(format!("float {name} flag"));
+                                        }
+                                        _ => {
+                                            path = Some(format!("meta[annotations][{flag}]"));
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            Value::String(s) if s.is_empty() => {}
+                            _ => path = Some("meta[annotations]".to_string()),
+                        }
+                    }
+                    if let Some(path) = path {
+                        let ty = if path == "meta[annotations]" {
+                            "object"
+                        } else {
+                            "boolean,null"
+                        };
+                        invalid.push(Invalid {
+                            name,
+                            code: "rest_invalid_type",
+                            message: format!("{path} is not of type {ty}."),
+                            data: assoc(vec![("param", text(path.as_bytes()))]),
+                        });
+                    }
+                }
+                Value::String(s) if s.is_empty() => {}
+                Value::String(_) | Value::Bool(_) | Value::Int(_) | Value::Float(_) => invalid
+                    .push(Invalid {
+                        name,
+                        code: "rest_invalid_type",
+                        message: format!("{name} is not of type object."),
+                        data: assoc(vec![("param", text(name.as_bytes()))]),
+                    }),
+                _ => return unsupported(format!("non-array {name} on {route}")),
             },
             Arg::Free => match value {
                 Value::String(s) => query.strings.push((name, s.clone())),
@@ -1478,9 +1805,43 @@ pub(crate) fn validate<C: crate::RestContext>(
             }
         }
     }
+    // An argument with a type but no validate_callback is checked by
+    // sanitize_params (rest_parse_request_arg), which runs only after
+    // has_valid_params found nothing, and visits the query in its own order.
+    let (mut late, early): (Vec<Invalid>, Vec<Invalid>) = invalid
+        .into_iter()
+        .partition(|item| is_sanitize_stage(route, item.name));
+    let invalid = if early.is_empty() {
+        late.sort_by_key(|item| get.iter().position(|(k, _)| *k == key(item.name)));
+        late
+    } else {
+        early
+    };
     if invalid.is_empty() {
         return Ok(Ok(query));
     }
+    Ok(Err(invalid_response(invalid)))
+}
+
+/// Arguments of the gated controllers that have a `type` but neither a
+/// validate nor a sanitize callback.
+fn is_sanitize_stage(route: &str, name: &str) -> bool {
+    matches!(
+        (route, name),
+        ("/wp/v2/block-types", "namespace")
+            | ("/oembed/1.0/proxy", "url" | "format" | "discover")
+            | ("/wp/v2/icons", "collection")
+            | ("/wp/v2/plugins", "status")
+            | ("/wp/v2/block-directory/search", "term")
+            | ("/wp-abilities/v1/abilities", "page" | "per_page" | "meta")
+            | (
+                "/wp/v2/pattern-directory/patterns",
+                "category" | "keyword" | "slug" | "offset" | "order" | "orderby"
+            )
+    )
+}
+
+pub(crate) fn invalid_response(invalid: Vec<Invalid>) -> RestResponse {
     let names: Vec<&str> = invalid.iter().map(|i| i.name).collect();
     let mut params = PhpArray::new();
     let mut details = PhpArray::new();
@@ -1509,7 +1870,7 @@ pub(crate) fn validate<C: crate::RestContext>(
         ),
     ]));
     response.status = 400;
-    Ok(Err(response))
+    response
 }
 
 /// wp_parse_list for a `_fields` value.
@@ -1657,4 +2018,22 @@ pub(crate) fn filter_fields(get: &PhpArray, data: Value) -> Result<Value, RestEr
         }
         other => intersect(other, &keep),
     })
+}
+
+#[cfg(test)]
+mod icon_slug_tests {
+    use super::icon_slug_matches;
+
+    #[test]
+    fn matches_the_pattern() {
+        for ok in ["a", "core", "my-icons_2", "a\n"] {
+            assert!(icon_slug_matches(ok.as_bytes()), "{ok:?}");
+        }
+        for bad in [
+            "", "\n", "-a", "a-", "A", "a b", "a\n\n", "core/x", "\u{e9}",
+        ] {
+            assert!(!icon_slug_matches(bad.as_bytes()), "{bad:?}");
+        }
+        assert!(!icon_slug_matches(b"a\xff"));
+    }
 }

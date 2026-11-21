@@ -1036,7 +1036,10 @@ pub(crate) fn type_cap(ty: &PostType, name: &str) -> Result<&'static str, RestEr
 }
 
 /// WP_REST_Posts_Controller::get_available_actions in the edit context.
-fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<String>, RestError> {
+pub(crate) fn available_actions<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+) -> Result<Vec<String>, RestError> {
     let mut rels = Vec::new();
     if !ty.media && crate::can(ctx, type_cap(ty, "publish_posts")?.as_bytes(), &[])? {
         rels.push("https://api.w.org/action-publish".to_string());
@@ -1064,6 +1067,8 @@ fn available_actions<C: RestContext>(ctx: &mut C, ty: &PostType) -> Result<Vec<S
             "post_tag" => (b"edit_post_tags", b"assign_post_tags"),
             // The default taxonomy capabilities.
             "wp_pattern_category" => (b"manage_categories", b"edit_posts"),
+            // Every nav_menu term capability is edit_theme_options.
+            "nav_menu" => (b"edit_theme_options", b"edit_theme_options"),
             _ => return unsupported("action links for other taxonomies"),
         };
         let create = if *taxonomy == "category" {
@@ -1137,7 +1142,7 @@ pub(crate) fn latest_revision<C: RestContext>(
 }
 
 /// WP_REST_Posts_Controller::prepare_links for the post type.
-fn prepare_links<C: RestContext>(
+pub(crate) fn prepare_links<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
     post: &Row,
@@ -1172,12 +1177,14 @@ fn prepare_links<C: RestContext>(
             vec![("embeddable".into(), Value::Bool(true))],
         );
     }
-    let (latest, count) = if ty.media {
+    // post_type_supports( 'revisions' ): nav_menu_item posts have none.
+    let revisions = !ty.media && ty.name != "nav_menu_item";
+    let (latest, count) = if !revisions {
         (0, 0)
     } else {
         latest_revision(ctx, id)?
     };
-    if !ty.media {
+    if revisions {
         let history = rest_url(ctx, format!("{base}/{id}/revisions").as_bytes())?;
         add_link(
             &mut links,
@@ -1233,7 +1240,7 @@ fn prepare_links<C: RestContext>(
     }
     if ty.media {
         crate::media::attached_to_link(ctx, post, &mut links)?;
-    } else {
+    } else if ty.name != "nav_menu_item" {
         let media = rest_url(ctx, b"/wp/v2/media")?;
         let attachments = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &media)?;
         add_link(
@@ -1796,4 +1803,129 @@ fn date_query(q: &crate::params::Query) -> Value {
         }
     }
     list(clauses)
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/posts", READABLE, |ctx, c| {
+            get_items(ctx, &POST, c.query)
+        }),
+        Handler::new(r"/wp/v2/posts/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &POST, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/pages", READABLE, |ctx, c| {
+            get_items(ctx, &PAGE, c.query)
+        }),
+        Handler::new(r"/wp/v2/pages/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &PAGE, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/media", READABLE, |ctx, c| {
+            get_items(ctx, &ATTACHMENT, c.query)
+        }),
+        Handler::new(r"/wp/v2/media/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &ATTACHMENT, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/blocks", READABLE, |ctx, c| {
+            get_items(ctx, &WP_BLOCK, c.query)
+        }),
+        Handler::new(r"/wp/v2/blocks/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &WP_BLOCK, c.matched, c.query)
+        }),
+        Handler::new("/wp/v2/navigation", READABLE, |ctx, c| {
+            get_items(ctx, &WP_NAVIGATION, c.query)
+        }),
+        Handler::new(r"/wp/v2/navigation/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, &WP_NAVIGATION, c.matched, c.query)
+        }),
+    ]
+}
+
+/// The GET collection check: the `status` collection parameter's
+/// sanitize_callback, which may refuse statuses the user cannot read.
+pub(crate) fn status_validator<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    v: &crate::handlers::Validate<'_>,
+) -> Result<Option<RestResponse>, RestError> {
+    let Err(error) = sanitize_statuses(ctx, ty, v.query)? else {
+        return Ok(None);
+    };
+    let mut response = RestResponse::new(assoc(vec![
+        ("code", text(b"rest_invalid_param")),
+        ("message", text(b"Invalid parameter(s): status")),
+        (
+            "data",
+            assoc(vec![
+                ("status", Value::Int(400)),
+                (
+                    "params",
+                    assoc(vec![("status", text(error.message.as_bytes()))]),
+                ),
+                (
+                    "details",
+                    assoc(vec![("status", error.into_response().data)]),
+                ),
+            ]),
+        ),
+    ]));
+    response.status = 400;
+    Ok(Some(response))
+}
+
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator};
+    vec![
+        Validator::new("/wp/v2/posts", READABLE, |ctx, v| {
+            status_validator(ctx, &POST, v)
+        }),
+        Validator::new("/wp/v2/pages", READABLE, |ctx, v| {
+            status_validator(ctx, &PAGE, v)
+        }),
+        Validator::new("/wp/v2/media", READABLE, |ctx, v| {
+            status_validator(ctx, &ATTACHMENT, v)
+        }),
+        Validator::new("/wp/v2/navigation", READABLE, |ctx, v| {
+            status_validator(ctx, &WP_NAVIGATION, v)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/posts", READABLE, |ctx, c| {
+            get_items_permission(ctx, &POST, c.query)
+        }),
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &POST, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/pages", READABLE, |ctx, c| {
+            get_items_permission(ctx, &PAGE, c.query)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &PAGE, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/media", READABLE, |ctx, c| {
+            get_items_permission(ctx, &ATTACHMENT, c.query)
+        }),
+        Permission::new(r"/wp/v2/media/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &ATTACHMENT, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/blocks", READABLE, |ctx, c| {
+            get_items_permission(ctx, &WP_BLOCK, c.query)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &WP_BLOCK, c.matched, c.query)
+        }),
+        Permission::new("/wp/v2/navigation", READABLE, |ctx, c| {
+            get_items_permission(ctx, &WP_NAVIGATION, c.query)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, &WP_NAVIGATION, c.matched, c.query)
+        }),
+    ]
 }

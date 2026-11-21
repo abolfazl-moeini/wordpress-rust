@@ -1169,6 +1169,134 @@ pub(crate) fn delete<C: RestContext>(
     Ok(Ok(response))
 }
 
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler};
+    use crate::terms;
+    vec![
+        Handler::new("/wp/v2/categories", CREATABLE, |ctx, c| {
+            create(ctx, &terms::CATEGORY, c.args)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &terms::CATEGORY, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/categories/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &terms::CATEGORY, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/tags", CREATABLE, |ctx, c| {
+            create(ctx, &terms::POST_TAG, c.args)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update(ctx, &terms::POST_TAG, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/tags/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &terms::POST_TAG, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, c| {
+            create(ctx, &terms::WP_PATTERN_CATEGORY, c.args)
+        }),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| update(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, c.args),
+        ),
+        Handler::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, c.args),
+        ),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete_menu(ctx, c.matched, c.args)
+        }),
+        Handler::new("/wp/v2/menus", CREATABLE, |ctx, c| create_menu(ctx, c.args)),
+        Handler::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            update_menu(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The argument check of each endpoint: `name` is required on create.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, EDITABLE, Validator, missing_params_response};
+    fn check<C>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(v.args
+            .get(&Key::from_bytes(b"name".to_vec()))
+            .is_none()
+            .then(|| missing_params_response(&["name"])))
+    }
+    // The menus `name` requirement comes first, then the `locations` and
+    // `auto_add` validate_callbacks.
+    fn menu_check<C: RestContext>(
+        ctx: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        if v.method == "POST"
+            && v.route == "/wp/v2/menus"
+            && let Some(response) = check(ctx, v)?
+        {
+            return Ok(Some(response));
+        }
+        validate_menu_params(ctx, v.args)
+    }
+    vec![
+        Validator::new("/wp/v2/categories", CREATABLE, check),
+        Validator::new("/wp/v2/tags", CREATABLE, check),
+        Validator::new("/wp/v2/menus", CREATABLE, menu_check),
+        Validator::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, menu_check),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission};
+    use crate::terms;
+    vec![
+        Permission::new("/wp/v2/categories", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::CATEGORY)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::CATEGORY, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/categories/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::CATEGORY, c.matched, true)
+        }),
+        Permission::new("/wp/v2/tags", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::POST_TAG)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::POST_TAG, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/tags/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::POST_TAG, c.matched, true)
+        }),
+        Permission::new("/wp/v2/menus", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::NAV_MENU)
+        }),
+        Permission::new(r"/wp/v2/menus/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, &terms::NAV_MENU, c.matched, false)
+        }),
+        Permission::new(r"/wp/v2/menus/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, &terms::NAV_MENU, c.matched, true)
+        }),
+        Permission::new("/wp/v2/wp_pattern_category", CREATABLE, |ctx, _| {
+            create_permission(ctx, &terms::WP_PATTERN_CATEGORY)
+        }),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, false),
+        ),
+        Permission::new(
+            r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| write_permission(ctx, &terms::WP_PATTERN_CATEGORY, c.matched, true),
+        ),
+    ]
+}
+
 /// WP_REST_Menus_Controller::delete_item: wp_delete_nav_menu() deletes the
 /// menu's items, the term, and resets the locations that held the menu.
 pub(crate) fn delete_menu<C: RestContext>(

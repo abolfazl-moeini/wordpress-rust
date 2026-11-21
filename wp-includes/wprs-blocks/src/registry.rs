@@ -19,6 +19,9 @@ pub struct BlockType {
     pub provides_context: Vec<(String, String)>,
     /// block.json attribute defaults (attribute name => default).
     pub attribute_defaults: PhpArray,
+    /// block.json `selectors` (WP_Block_Type::$selectors; empty object when
+    /// absent), in source order.
+    pub selectors: serde_json::Map<String, serde_json::Value>,
 }
 
 fn registry() -> &'static Vec<BlockType> {
@@ -71,9 +74,11 @@ fn registry() -> &'static Vec<BlockType> {
                         }
                     }
                 }
+                let selectors = json["selectors"].as_object().cloned().unwrap_or_default();
                 BlockType {
                     name,
                     supports,
+                    selectors,
                     dynamic: DYNAMIC.contains(name),
                     style_handles,
                     provides_context,
@@ -98,6 +103,7 @@ fn registry() -> &'static Vec<BlockType> {
                 dynamic: DYNAMIC.contains(name),
                 provides_context: Vec::new(),
                 attribute_defaults: PhpArray::new(),
+                selectors: serde_json::Map::new(),
                 style_handles: vec![
                     "wp-block-post-comments".into(),
                     "wp-block-buttons".into(),

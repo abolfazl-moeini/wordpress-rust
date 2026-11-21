@@ -16,6 +16,10 @@ fn reference(block: &Block) -> Value {
     }
 }
 
+/// render_block_core_block's static $seen_refs.
+#[derive(Debug, Default)]
+struct SeenRefs(Vec<i64>);
+
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     let reference = reference(block);
     if !reference.to_bool() {
@@ -29,7 +33,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         return Ok(Vec::new());
     }
     // static $seen_refs; WP_DEBUG is off, so a recursive reference renders ''.
-    if ctx.theme_state().seen_block_refs.contains(&id) {
+    if ctx
+        .theme_state()
+        .features
+        .get_mut::<SeenRefs>()
+        .0
+        .contains(&id)
+    {
         return Ok(Vec::new());
     }
     if content::field(&post, "post_status") != b"publish"
@@ -37,11 +47,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     {
         return Ok(Vec::new());
     }
-    ctx.theme_state().seen_block_refs.push(id);
+    ctx.theme_state().features.get_mut::<SeenRefs>().0.push(id);
     let result = render_pattern(ctx, block, &post);
-    let state = ctx.theme_state();
-    if let Some(at) = state.seen_block_refs.iter().rposition(|seen| *seen == id) {
-        state.seen_block_refs.remove(at);
+    let seen = &mut ctx.theme_state().features.get_mut::<SeenRefs>().0;
+    if let Some(at) = seen.iter().rposition(|seen| *seen == id) {
+        seen.remove(at);
     }
     result
 }
@@ -68,4 +78,12 @@ fn render_pattern<C: ThemeContext>(
     };
     wprs_blocks::render::render_static(ctx, &instance)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))
+}
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/block", |ctx, block, _| {
+        render(ctx, block)
+    })]
 }

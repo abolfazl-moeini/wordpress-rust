@@ -382,14 +382,20 @@ fn sidebars_widgets_global<C: RestContext>(ctx: &mut C) -> Result<PhpArray, Rest
     }
 }
 
+/// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets() ran
+/// for this request.
+#[derive(Debug, Default)]
+struct WidgetsRetrieved(bool);
+
 /// retrieve_widgets(): reconcile the stored widget assignments with the
 /// registered sidebars and widgets, saving them (update_option() writes
 /// only a changed value).
 pub fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    if ctx.theme_state().widgets_retrieved {
+    let retrieved = &mut ctx.theme_state().features.get_mut::<WidgetsRetrieved>().0;
+    if *retrieved {
         return Ok(());
     }
-    ctx.theme_state().widgets_retrieved = true;
+    *retrieved = true;
     let registered: Vec<Vec<u8>> = registered_sidebars(ctx)?
         .into_iter()
         .map(|(id, _)| id)
@@ -699,4 +705,34 @@ pub(crate) fn get_item<C: RestContext>(
         }));
     };
     Ok(Ok(prepare(ctx, &sidebar)?))
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/sidebars", READABLE, |ctx, c| {
+            get_items(ctx, c.query)
+        }),
+        Handler::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/sidebars", READABLE, |ctx, _| {
+            get_items_permission(ctx)
+        }),
+        Permission::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        // update_item_permissions_check() (the Allow header's other methods).
+        Permission::new(r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, EDITABLE, |ctx, _| {
+            manage_permission(ctx)
+        }),
+    ]
 }

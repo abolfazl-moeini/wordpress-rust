@@ -267,6 +267,11 @@ pub fn init<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     take_hook_error(ctx)
 }
 
+/// WP_Privacy_Policy_Content::$policy_content beyond core's own section:
+/// (plugin_name, policy_text) added by wp_add_privacy_policy_content().
+#[derive(Debug, Default)]
+pub struct PrivacyPolicyContent(pub Vec<(Vec<u8>, Vec<u8>)>);
+
 /// wp_add_privacy_policy_content( $plugin_name, $policy_text ) during
 /// admin_init: WP_Privacy_Policy_Content::add().
 pub fn wp_add_privacy_policy_content<C: ThemeContext>(
@@ -285,7 +290,11 @@ pub fn wp_add_privacy_policy_content<C: ThemeContext>(
         return Ok(());
     }
     let entry = (plugin_name.to_vec(), policy_text.to_vec());
-    let content = &mut ctx.theme_state().privacy_policy_content;
+    let content = &mut ctx
+        .theme_state()
+        .features
+        .get_mut::<PrivacyPolicyContent>()
+        .0;
     if !content.contains(&entry) {
         content.push(entry);
     }

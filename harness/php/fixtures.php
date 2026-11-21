@@ -1198,5 +1198,156 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// REST comment author_ip and author_user_agent.
+foreach ([
+    'rest-comment-create-admin-ip-agent' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'With IP', 'author_ip' => '10.1.2.3', 'author_user_agent' => ' Agent <b>X</b> 1.0 '], $logged_in_cookie, 1],
+    'rest-comment-create-admin-agent-zero' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Zero agent', 'author_user_agent' => '0'], $logged_in_cookie, 1],
+    'rest-comment-create-subscriber-other-ip' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Other IP', 'author_ip' => '10.1.2.3'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-subscriber-own-ip' => ['/wp/v2/comments', 'POST', ['post' => $ids['published'], 'content' => 'Own IP', 'author_ip' => '127.0.0.1', 'author_user_agent' => 'Subscriber agent'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-update-ip-agent' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['author_ip' => '192.168.0.9', 'author_user_agent' => 'Updated <i>agent</i>'], $logged_in_cookie, 1],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// The Allow header's create check with author_ip on comment collections.
+foreach ([
+    'rest-comments-subscriber-author-ip' => ['/wp/v2/comments&author_ip=127.0.0.1', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-author-note-own-ip' => ['/wp/v2/comments&type=note&status=all&post=' . $ids['published'] . '&author_ip=127.0.0.1', $author_cookie, $author_id],
+    'rest-comments-author-note-other-ip' => ['/wp/v2/comments&type=note&status=all&post=' . $ids['published'] . '&author_ip=10.0.0.1', $author_cookie, $author_id],
+    'rest-comments-admin-note-other-ip' => ['/wp/v2/comments&type=note&status=all&post=' . $ids['published'] . '&author_ip=10.0.0.1', $logged_in_cookie, 1],
+] as $case => [$route, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
+    $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
+    $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
+}
+// REST comment updates that move a comment onto another post.
+foreach ([
+    'rest-comment-update-move-page' => ['/wp/v2/comments/' . $fixture_comments[3], 'POST', ['post' => $ids['page']], $logged_in_cookie, 1],
+    'rest-comment-update-move-same' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['post' => (string)$ids['published'], 'content' => 'Same post'], $logged_in_cookie, 1],
+    'rest-comment-update-move-missing' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['post' => 999999], $logged_in_cookie, 1],
+    'rest-comment-update-move-zero' => ['/wp/v2/comments/' . $fixture_comments[2], 'POST', ['post' => 0], $logged_in_cookie, 1],
+    'rest-comment-update-move-author' => ['/wp/v2/comments/' . $fixture_comments[1], 'POST', ['post' => $ids['page']], $author_cookie, $author_id],
+] as $case => [$route, $method, $body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=' . $route);
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// REST note creation (no notification email is due in these cases).
+foreach ([
+    'rest-comment-create-note-admin' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'An editorial <b>note</b>.'], $logged_in_cookie, 1],
+    'rest-comment-create-note-admin-draft' => [['post' => $ids['draft'], 'type' => 'note', 'content' => 'Note on a draft'], $logged_in_cookie, 1],
+    'rest-comment-create-note-admin-hold' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Held note', 'status' => 'hold'], $logged_in_cookie, 1],
+    'rest-comment-create-note-admin-reply' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Note reply', 'parent' => $fixture_comments[0]], $logged_in_cookie, 1],
+    'rest-comment-create-note-empty' => [['post' => $ids['published'], 'type' => 'note', 'content' => ' '], $logged_in_cookie, 1],
+    'rest-comment-create-note-no-post' => [['type' => 'note', 'content' => 'Orphan note'], $logged_in_cookie, 1],
+    'rest-comment-create-note-missing-post' => [['post' => 999999, 'type' => 'note', 'content' => 'Missing'], $logged_in_cookie, 1],
+    'rest-comment-create-note-subscriber' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Sub note'], $subscriber_cookie, $subscriber->ID],
+    'rest-comment-create-note-author-other' => [['post' => $ids['published'], 'type' => 'note', 'content' => 'Not mine', 'status' => 'hold'], $author_cookie, $author_id],
+] as $case => [$body, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// Comment collection filters and a thread on the private post in the editor.
+$private_note = get_comments(['post_id' => $ids['private'], 'type' => 'note', 'parent' => 0, 'meta_key' => 'wprs_fixture_note', 'number' => 1, 'fields' => 'ids']);
+if (!$private_note) {
+    $private_note = wp_insert_comment([
+        'comment_post_ID' => $ids['private'],
+        'comment_type' => 'note',
+        'comment_content' => 'Editorial note',
+        'comment_approved' => '1',
+        'comment_date' => '2024-03-04 12:00:00',
+        'comment_date_gmt' => '2024-03-04 04:00:00',
+        'user_id' => 1,
+    ]);
+    add_comment_meta($private_note, 'wprs_fixture_note', '1');
+    wp_insert_comment([
+        'comment_post_ID' => $ids['private'],
+        'comment_type' => 'note',
+        'comment_parent' => $private_note,
+        'comment_content' => 'Pending reply',
+        'comment_approved' => '0',
+        'comment_date' => '2024-03-05 12:00:00',
+        'comment_date_gmt' => '2024-03-05 04:00:00',
+        'user_id' => $editor_id,
+    ]);
+} else {
+    $private_note = (int)$private_note[0];
+}
+foreach ([
+    'rest-comments-list-admin-edit' => ['&context=edit&status=hold&post=' . $ids['published'], $logged_in_cookie, 1],
+    'rest-comments-list-admin-email' => ['&author_email=reader0%40example.test', $logged_in_cookie, 1],
+    'rest-comments-list-admin-author' => ['&type=all&status=all&post=' . $ids['private'] . '&author=1', $logged_in_cookie, 1],
+    'rest-comments-list-admin-author-exclude' => ['&type=all&status=all&post=' . $ids['private'] . '&author_exclude=1,' . $editor_id, $logged_in_cookie, 1],
+    'rest-comments-list-admin-ping' => ['&type=pings&status=hold&post=' . $ids['private'], $logged_in_cookie, 1],
+    'rest-comments-list-admin-notes' => ['&type=note&status=all&context=edit&post=' . $ids['private'], $logged_in_cookie, 1],
+    'rest-comments-list-admin-notes-page' => ['&type=note&status=all&context=edit&post=' . $ids['private'] . '&per_page=1&page=2', $logged_in_cookie, 1],
+    'rest-comments-list-editor-note-reply' => ['&type=note&status=all&parent=' . $private_note, $editor_cookie, $editor_id],
+    'rest-comments-list-author-note-forbidden' => ['&type=note&status=all&context=edit&post=' . $ids['private'], $author_cookie, $author_id],
+    'rest-comments-list-subscriber-email-forbidden' => ['&author_email=reader0%40example.test', $subscriber_cookie, $subscriber->ID],
+    'rest-comments-list-admin-negative-offset' => ['&offset=-1&per_page=2&_fields=id', $logged_in_cookie, 1],
+    'rest-comments-list-admin-negative-post' => ['&post=-' . $ids['published'] . '&_fields=id', $logged_in_cookie, 1],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/comments' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+foreach ([
+    'rest-comment-note-resolve-parent' => [$private_note, ['status' => 'approved']],
+    'rest-comment-note-reopen-parent' => [$private_note, ['status' => 'hold']],
+    'rest-comment-note-resolved-reply' => [0, ['status' => 'approved', 'content' => ' ', 'meta' => ['_wp_note_status' => 'resolved']]],
+    'rest-comment-note-reopen-reply' => [0, ['status' => 'hold', 'content' => 'Reopening this thread.', 'meta' => ['_wp_note_status' => 'reopen']]],
+    'rest-comment-note-reopen-empty' => [0, ['meta' => ['_wp_note_status' => 'reopen']]],
+    'rest-comment-note-update-meta' => [$private_note, ['meta' => ['_wp_note_status' => 'resolved']]],
+    'rest-comment-note-update-empty-content' => [$private_note, ['content' => '', 'meta' => ['_wp_note_status' => 'resolved']]],
+    'rest-comment-note-clear-unset-meta' => [$private_note, ['meta' => ['_wp_note_status' => null]]],
+    'rest-comment-note-invalid-empty-reply' => [0, ['content' => '', 'meta' => ['_wp_note_status' => 'invalid']]],
+    'rest-comment-note-invalid-meta' => [0, ['content' => 'Valid note content.', 'meta' => ['_wp_note_status' => 'invalid']]],
+    'rest-comment-note-invalid-meta-type' => [$private_note, ['meta' => ['_wp_note_status' => 1]]],
+    'rest-comment-note-invalid-meta-container' => [$private_note, ['meta' => 'resolved']],
+] as $case => [$note_id, $body]) {
+    if (!$note_id) {
+        $body += ['post' => $ids['private'], 'parent' => $private_note, 'type' => 'note'];
+    }
+    $add($case, $base . '/?rest_route=/wp/v2/comments' . ($note_id ? '/' . $note_id : ''));
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body, 'headers' => ['Cookie' => $logged_in_cookie], 'wp_nonce_user' => 1, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$new_user = ['username' => 'rest_new_user', 'email' => 'rest-new@example.test', 'password' => 'Test-only password 2026!'];
+foreach ([
+    'rest-user-create-missing' => [null, 0, []],
+    'rest-user-create-anonymous' => [null, 0, $new_user],
+    'rest-user-create-editor' => [$editor_cookie, $editor_id, $new_user],
+    'rest-user-create-invalid-username-password' => [$logged_in_cookie, 1, ['username' => '<bad>', 'password' => 'back\\slash'] + $new_user],
+    'rest-user-create-empty-password' => [$logged_in_cookie, 1, ['password' => '0'] + $new_user],
+    'rest-user-create-email-schema' => [$logged_in_cookie, 1, ['email' => 'invalid', 'password' => ''] + $new_user],
+    'rest-user-create-roles-schema' => [$logged_in_cookie, 1, ['roles' => ['editor', 2]] + $new_user],
+    'rest-user-create-unknown-role' => [$logged_in_cookie, 1, ['roles' => 'editor, nonexisting'] + $new_user],
+    'rest-user-create-locale' => [$logged_in_cookie, 1, ['locale' => 'unknown_LOCALE'] + $new_user],
+    'rest-user-create-duplicate-login' => [$logged_in_cookie, 1, ['username' => get_userdata(1)->user_login] + $new_user],
+    'rest-user-create-duplicate-email' => [$logged_in_cookie, 1, ['email' => get_userdata(1)->user_email] + $new_user],
+    'rest-user-create-existing-id' => [$logged_in_cookie, 1, ['id' => 1] + $new_user],
+] as $case => [$cookie, $user, $body]) {
+    $add($case, $base . '/?rest_route=/wp/v2/users');
+    $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => (object)$body];
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
+foreach ([
+    'rest-user-update-missing-user' => [99999, null, 0, ['name' => 'Nobody']],
+    'rest-user-update-anonymous' => [$editor_id, null, 0, ['name' => 'Anonymous']],
+    'rest-user-update-editor-other' => [1, $editor_cookie, $editor_id, ['name' => 'Editor on admin']],
+    'rest-user-update-editor-roles' => [$editor_id, $editor_cookie, $editor_id, ['roles' => ['administrator']]],
+    'rest-user-update-schema' => [$editor_id, $logged_in_cookie, 1, ['email' => 'invalid', 'password' => '', 'name' => ['x'], 'username' => '<bad>']],
+    'rest-user-update-email-taken' => [$editor_id, $logged_in_cookie, 1, ['email' => get_userdata(1)->user_email]],
+    'rest-user-update-username' => [$editor_id, $logged_in_cookie, 1, ['username' => 'renamed_editor']],
+    'rest-user-update-slug-taken' => [$editor_id, $logged_in_cookie, 1, ['slug' => get_userdata(1)->user_nicename]],
+    'rest-user-update-unknown-role' => [$editor_id, $logged_in_cookie, 1, ['roles' => ['author', 'nonexisting']]],
+    'rest-user-update-own-role' => [1, $logged_in_cookie, 1, ['roles' => ['subscriber']]],
+] as $case => [$target, $cookie, $user, $body]) {
+    $add($case, $base . '/?rest_route=/wp/v2/users/' . $target);
+    $corpus[array_key_last($corpus)] += ['method' => 'PUT', 'json' => (object)$body];
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

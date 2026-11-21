@@ -9,6 +9,7 @@ serde_json.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
 indexmap = "2"
+httpdate = "1"
 sha2 = "0.10"
 wprs-php = { path = "../wprs-php" }
 wprs-auth = { path = "../wprs-auth" }
@@ -22,3 +23,4 @@ wprs-blocks = { path = "../wprs-blocks" }
 wprs-db = { path = "../wprs-db" }
 wprs-theme = { path = "../wprs-theme" }
 wprs-media = { path = "../wprs-media" }
+wprs-mail = { path = "../wprs-mail" }

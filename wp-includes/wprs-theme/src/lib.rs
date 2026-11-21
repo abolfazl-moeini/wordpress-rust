@@ -10,6 +10,7 @@ mod archives;
 mod assets;
 pub mod attachment;
 pub mod block_templates;
+pub mod block_visibility;
 pub mod blocks;
 mod breadcrumbs;
 pub mod bundled;
@@ -50,6 +51,7 @@ mod reusable_block;
 pub mod script_modules;
 mod search;
 mod site_logo;
+pub mod states;
 pub mod style_engine;
 mod styles;
 pub mod stylesheet;
@@ -126,22 +128,15 @@ pub struct ThemeState {
     /// The User-Agent matches /Macintosh|Mac OS X|Mac_PowerPC/i.
     pub apple_os: bool,
     pub rendering_content: Vec<i64>,
-    pub(crate) rendering_latest_posts: Vec<i64>,
     pub rendering_patterns: Vec<String>,
     pub rendering_parts: Vec<String>,
-    pub duotone_enabled: Option<bool>,
+    /// WP_Duotone::$global_styles_block_names (block name, preset slug).
+    pub duotone_block_names: Option<std::sync::Arc<Vec<(String, String)>>>,
     pub global_data: Option<std::sync::Arc<serde_json::Value>>,
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
     pub inside_navigation: usize,
-    /// block_core_page_list_build_css_colors overlay classes from the
-    /// enclosing navigation block's context.
-    pub navigation_overlay_classes: Vec<u8>,
     pub unique_id: usize,
-    /// block_core_tab_panel_render's static $tab_counters.
-    pub tab_counters: Vec<(Vec<u8>, i64)>,
-    /// render_block_core_categories' static $block_id.
-    pub categories_block_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
     /// WP_Script_Modules::$queue.
@@ -162,22 +157,17 @@ pub struct ThemeState {
     pub comments: comments::CommentState,
     /// wp_enqueue_script() requests from rendered blocks, in order.
     pub enqueued_scripts: Vec<String>,
-    /// render_block_core_block's static $seen_refs.
-    pub seen_block_refs: Vec<i64>,
     /// WP_Duotone's static filter and CSS state.
     pub duotone: duotone::DuotoneState,
     /// Classic-style theme state (output buffers, included templates, supports).
     pub classic: classic::ClassicState,
-    /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran,
-    /// so wp_footer prints wp_underscore_playlist_templates.
-    pub playlist_templates: bool,
-    /// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets()
-    /// ran for this request.
-    pub widgets_retrieved: bool,
-    /// WP_Privacy_Policy_Content::$policy_content beyond core's own section:
-    /// (plugin_name, policy_text) added by wp_add_privacy_policy_content().
-    pub privacy_policy_content: Vec<(Vec<u8>, Vec<u8>)>,
+    /// Request state owned by one feature module (see [`StateMap`]).
+    pub features: StateMap,
 }
+
+/// Per-request feature state; see [`StateMap`].
+pub use wprs_hooks::StateMap;
+
 pub trait ThemeContext:
     FeedContext + wprs_formatting::kses::KsesContext + wprs_options::transients::TransientContext
 {

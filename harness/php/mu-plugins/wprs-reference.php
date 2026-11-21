@@ -51,6 +51,10 @@ add_filter( 'show_advanced_plugins', static fn( $show, $type ) => 'mustuse' === 
 add_filter(
 	'pre_http_request',
 	static function ( $response, $args, $url ) {
+		if ( false !== getenv( 'WPRS_FIXTURE_SETUP' ) ) {
+			// Fixture setup only (harness/families.py downloads language packs).
+			return $response;
+		}
 		$host      = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
 		$site_host = strtolower( (string) wp_parse_url( get_option( 'siteurl' ), PHP_URL_HOST ) );
 		if ( '' !== $host && 'localhost' !== $host && $host !== $site_host ) {

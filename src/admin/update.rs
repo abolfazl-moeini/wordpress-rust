@@ -4,6 +4,7 @@
 //! call, which is what WordPress shows with the directory unreachable.
 use super::options::Request;
 use super::page;
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -18,6 +19,11 @@ fn text(value: Option<Value>) -> Result<Vec<u8>> {
         Some(_) => unsupported("array update.php arguments"),
     }
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("update.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

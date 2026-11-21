@@ -523,3 +523,43 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
     }
     Ok(())
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{DELETABLE, Handler};
+    use crate::posts;
+    vec![
+        Handler::new(r"/wp/v2/posts/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::POST, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/pages/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::PAGE, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/blocks/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::WP_BLOCK, c.matched, c.args)
+        }),
+        Handler::new(r"/wp/v2/navigation/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            delete(ctx, &posts::WP_NAVIGATION, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{DELETABLE, Permission};
+    use crate::posts;
+    vec![
+        Permission::new(r"/wp/v2/posts/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::POST, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/pages/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::PAGE, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/blocks/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::WP_BLOCK, c.matched, true)
+        }),
+        Permission::new(r"/wp/v2/navigation/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::WP_NAVIGATION, c.matched, true)
+        }),
+    ]
+}

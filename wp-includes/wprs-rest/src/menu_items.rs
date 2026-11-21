@@ -1198,3 +1198,71 @@ pub(crate) fn delete_item<C: RestContext + 'static>(
         ("previous", previous),
     ]))))
 }
+
+/// The handlers of each endpoint (register_routes).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new(COLLECTION, READABLE, |ctx, c| {
+            posts::get_items(ctx, &posts::NAV_MENU_ITEM, c.query)
+        }),
+        Handler::new(COLLECTION, CREATABLE, |ctx, c| create_item(ctx, c.args)),
+        Handler::new(ITEM, READABLE, |ctx, c| {
+            posts::get_item(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
+        }),
+        Handler::new(ITEM, EDITABLE, |ctx, c| update_item(ctx, c.matched, c.args)),
+        Handler::new(ITEM, DELETABLE, |ctx, c| {
+            delete_item(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new(COLLECTION, READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new(COLLECTION, CREATABLE, |ctx, c| {
+            create_permission(ctx, c.args)
+        }),
+        Permission::new(ITEM, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, c.query)
+        }),
+        Permission::new(ITEM, EDITABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::NAV_MENU_ITEM, c.matched, false)
+        }),
+        Permission::new(ITEM, DELETABLE, |ctx, c| {
+            posts::write_permission(ctx, &posts::NAV_MENU_ITEM, c.matched, true)
+        }),
+        Permission::new(
+            r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| crate::revisions::permission(ctx, &posts::NAV_MENU_ITEM, c.matched, true),
+        ),
+        Permission::new(
+            r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| post_save::update_permission(ctx, &posts::NAV_MENU_ITEM, c.matched, c.args),
+        ),
+        Permission::new(
+            r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| crate::revisions::permission(ctx, &posts::NAV_MENU_ITEM, c.matched, false),
+        ),
+    ]
+}
+
+/// The collection's GET status check (sanitize_post_statuses), as for the
+/// other post collections.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{READABLE, Validator};
+    vec![Validator::new(COLLECTION, READABLE, |ctx, v| {
+        posts::status_validator(ctx, &posts::NAV_MENU_ITEM, v)
+    })]
+}
+
+/// Write arguments create_item validates itself: `menus` is not the
+/// collection's GET taxonomy filter here.
+pub(crate) const HANDLER_VALIDATED_ARGS: [&str; 1] = ["menus"];

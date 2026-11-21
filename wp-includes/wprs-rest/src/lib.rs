@@ -9,6 +9,7 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+pub mod auth_cookies;
 mod batch;
 mod block_patterns;
 mod comment_deletes;
@@ -16,6 +17,7 @@ pub use comment_deletes::{
     delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
     untrash_comment,
 };
+mod comment_note_meta;
 mod comment_writes;
 mod comments;
 mod cron;
@@ -23,11 +25,14 @@ pub use cron::wp_cron;
 mod cron_core_hooks;
 mod discovery;
 mod font_families;
+mod gated;
 mod global_styles;
+mod handlers;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
 pub use post_save::{gmt_from_date, wp_insert_draft_page, wp_update_post_fields};
+pub use users_delete::wp_delete_user;
 pub mod json;
 mod media;
 mod media_edit;
@@ -73,6 +78,9 @@ pub use user_requests::{
     wp_privacy_completed_request,
 };
 mod users;
+mod users_create;
+mod users_delete;
+mod users_update;
 mod view_config;
 
 use indexmap::IndexMap;
@@ -132,6 +140,8 @@ pub trait RestContext:
     + wprs_auth::cookie::SessionStore
     + wprs_auth::capabilities::CapabilityContext
     + wprs_model::RowContext
+    + wprs_model::user::UserContext
+    + wprs_mail::MailContext
     + wprs_options::OptionsWriteContext
 {
     /// wp_set_current_user.
@@ -152,6 +162,10 @@ pub trait RestContext:
     fn has_authorization(&self) -> bool;
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&[], None)
+    }
+    /// `$_SERVER['REMOTE_ADDR']`.
+    fn remote_addr(&self) -> Option<Vec<u8>> {
+        None
     }
     /// A request header by lower-case name (`$_SERVER['HTTP_*']`).
     fn request_header(&self, _name: &str) -> Option<Vec<u8>> {
@@ -227,8 +241,14 @@ pub struct RestCommentUpdate {
     pub url: Option<Vec<u8>>,
     pub user_id: Option<i64>,
     pub parent: Option<i64>,
+    /// comment_post_ID (only the new post's comment count is updated).
+    pub post_id: Option<i64>,
     /// comment_date (wp_update_comment recomputes the GMT date from it).
     pub date: Option<Vec<u8>>,
+    /// A moderator's `author_ip` (else REMOTE_ADDR or 127.0.0.1).
+    pub ip: Option<Vec<u8>>,
+    /// The sanitized `author_user_agent` (else the User-Agent header).
+    pub agent: Option<Vec<u8>>,
 }
 
 /// A REST comment ready for wp_allow_comment (unslashed values).
@@ -242,6 +262,10 @@ pub struct NewRestComment {
     pub url: Vec<u8>,
     pub content: Vec<u8>,
     pub agent: Vec<u8>,
+    /// A moderator's `author_ip` (else REMOTE_ADDR or 127.0.0.1).
+    pub ip: Option<Vec<u8>>,
+    /// comment_type 'note': approved without wp_allow_comment.
+    pub note: bool,
     /// comment_date when the request set one (else the current local time).
     pub date: Option<Vec<u8>>,
     pub date_gmt: Vec<u8>,
@@ -396,98 +420,6 @@ pub(crate) fn can<C: RestContext>(
     })
 }
 
-/// Routes whose handlers and permission callbacks are ported for logged-in users.
-fn logged_in_ported(route: &str) -> bool {
-    route == "/"
-        || index::NAMESPACE_ROUTES.contains(&route)
-        || matches!(
-            route,
-            "/wp/v2/users/me"
-                | url_details::ROUTE
-                | "/wp-site-health/v1/tests/background-updates"
-                | "/wp-site-health/v1/tests/loopback-requests"
-                | "/wp-site-health/v1/tests/https-status"
-                | "/wp-site-health/v1/tests/dotorg-communication"
-                | "/wp-site-health/v1/tests/authorization-header"
-                | "/wp-site-health/v1/tests/page-cache"
-                | "/wp-site-health/v1/directory-sizes"
-                | "/wp/v2/settings"
-                | "/wp/v2/menu-locations"
-                | r"/wp/v2/menu-locations/(?P<location>[\w-]+)"
-                | "/wp/v2/block-patterns/categories"
-                | "/wp/v2/block-patterns/patterns"
-                | "/wp/v2/media"
-                | r"/wp/v2/media/(?P<id>[\d]+)"
-                | r"/wp/v2/media/(?P<id>[\d]+)/sideload"
-                | r"/wp/v2/media/(?P<id>[\d]+)/finalize"
-                | r"/wp/v2/media/(?P<id>[\d]+)/post-process"
-                | r"/wp/v2/media/(?P<id>[\d]+)/edit"
-                | "/wp/v2/posts"
-                | "/wp/v2/pages"
-                | "/wp/v2/blocks"
-                | r"/wp/v2/blocks/(?P<id>[\d]+)"
-                | r"/wp/v2/users/(?P<id>[\d]+)"
-                | r"/wp/v2/posts/(?P<id>[\d]+)"
-                | r"/wp/v2/pages/(?P<id>[\d]+)"
-                | "/wp/v2/categories"
-                | "/wp/v2/tags"
-                | "/wp/v2/wp_pattern_category"
-                | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
-                | "/batch/v1"
-                | "/wp/v2/menus"
-                | menu_items::COLLECTION
-                | menu_items::ITEM
-                | font_families::FAMILIES
-                | font_families::FAMILY
-                | font_families::FACES
-                | font_families::FACE
-                | font_families::COLLECTIONS
-                | font_families::COLLECTION
-                | r"/wp/v2/menus/(?P<id>[\d]+)"
-                | "/wp/v2/comments"
-                | r"/wp/v2/categories/(?P<id>[\d]+)"
-                | r"/wp/v2/tags/(?P<id>[\d]+)"
-                | "/wp/v2/types"
-                | "/wp/v2/search"
-                | "/wp/v2/themes"
-                | "/wp/v2/templates/lookup"
-                | "/wp/v2/templates"
-                | "/wp/v2/template-parts"
-                | "/wp/v2/navigation"
-                | r"/wp/v2/navigation/(?P<id>[\d]+)"
-                | "/wp-block-editor/v1/navigation-fallback"
-                | "/wp/v2/view-config"
-                | "/wp/v2/widget-types"
-                | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#
-                | "/wp/v2/widgets"
-                | r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#
-                | "/wp/v2/sidebars"
-                | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
-                | oembed::EMBED
-                | "/wp/v2/users"
-                | templates::TEMPLATES_ITEM
-                | templates::PARTS_ITEM
-                | templates::TEMPLATE_REVISIONS
-                | templates::TEMPLATE_REVISION
-                | templates::PART_REVISIONS
-                | templates::PART_REVISION
-                | r"/wp/v2/types/(?P<type>[\w-]+)"
-                | "/wp/v2/taxonomies"
-                | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
-                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
-                | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
-                | r"/wp/v2/posts/(?P<id>[\d]+)/autosaves"
-                | r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
-                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
-                | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
-                | r"/wp/v2/pages/(?P<id>[\d]+)/autosaves"
-                | r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)"
-                | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
-                | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#
-                | r"/wp/v2/global-styles/(?P<id>[\/\d+]+)"
-                | global_styles::REVISIONS
-        )
-}
 pub(crate) fn forbidden() -> RestErrorResponse {
     RestErrorResponse {
         code: "rest_forbidden",
@@ -558,311 +490,17 @@ fn permission<C: RestContext>(
         // The index routes register no permission_callback.
         return Ok(Ok(()));
     }
-    match (route, method) {
-        ("/wp/v2/users", "GET") => users::get_items_permission(ctx, q),
-        (
-            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
-            | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
-            "GET",
-        ) => revisions::permission(ctx, &posts::POST, matched, false),
-        (r"/wp/v2/posts/(?P<id>[\d]+)/autosaves", "GET") => {
-            revisions::permission(ctx, &posts::POST, matched, true)
-        }
-        (
-            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions"
-            | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
-            "GET",
-        ) => revisions::permission(ctx, &posts::PAGE, matched, false),
-        (r"/wp/v2/pages/(?P<id>[\d]+)/autosaves", "GET") => {
-            revisions::permission(ctx, &posts::PAGE, matched, true)
-        }
-        (r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)", "GET") => {
-            revisions::permission(ctx, &posts::POST, matched, false)
-        }
-        (r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)", "GET") => {
-            revisions::permission(ctx, &posts::PAGE, matched, false)
-        }
-        (r"/wp/v2/posts/(?P<id>[\d]+)/autosaves", "POST") => {
-            post_save::update_permission(ctx, &posts::POST, matched, args)
-        }
-        (r"/wp/v2/pages/(?P<id>[\d]+)/autosaves", "POST") => {
-            post_save::update_permission(ctx, &posts::PAGE, matched, args)
-        }
-        (r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
-            revisions::delete_permission(ctx, &posts::POST, matched)
-        }
-        (r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)", "DELETE") => {
-            revisions::delete_permission(ctx, &posts::PAGE, matched)
-        }
-        (
-            r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"#
-            | r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
-            "GET",
-        ) => global_styles::theme_permission(ctx),
-        (global_styles::REVISIONS, "GET") => global_styles::revisions_permission(ctx, matched),
-        (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "GET") => {
-            global_styles::item_permission(ctx, matched, q)
-        }
-        (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
-            global_styles::update_permission(ctx, matched)
-        }
-        ("/wp/v2/themes", "GET") => themes::items_permission(ctx, q),
-        ("/wp/v2/blocks", "GET") => posts::get_items_permission(ctx, &posts::WP_BLOCK, q),
-        ("/wp/v2/view-config", "GET") => view_config::permission(ctx, q),
-        // WP_oEmbed_Controller: permission_callback __return_true.
-        (oembed::EMBED, "GET") => Ok(Ok(())),
-        (site_health::SIZES, "GET") => site_health::permission(ctx, "directory_sizes"),
-        (url_details::ROUTE, "GET") => url_details::permission(ctx),
-        (route, "GET") if site_health::test_name(route).is_some() => {
-            site_health::permission(ctx, site_health::test_name(route).unwrap_or_default())
-        }
-        ("/wp-block-editor/v1/navigation-fallback", "GET") => {
-            navigation_fallback::permission(ctx, q)
-        }
-        ("/wp/v2/navigation", "GET") => posts::get_items_permission(ctx, &posts::WP_NAVIGATION, q),
-        ("/wp/v2/navigation", "POST") => {
-            post_save::create_permission(ctx, &posts::WP_NAVIGATION, args)
-        }
-        (r"/wp/v2/navigation/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::WP_NAVIGATION, matched, q)
-        }
-        (r"/wp/v2/navigation/(?P<id>[\d]+)", "DELETE") => {
-            posts::write_permission(ctx, &posts::WP_NAVIGATION, matched, true)
-        }
-        (r"/wp/v2/navigation/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-            post_save::update_permission(ctx, &posts::WP_NAVIGATION, matched, args)
-        }
-        ("/wp/v2/blocks", "POST") => post_save::create_permission(ctx, &posts::WP_BLOCK, args),
-        ("/wp/v2/templates" | "/wp/v2/template-parts", "GET") => templates::read_permission(ctx),
-        ("/wp/v2/templates" | "/wp/v2/template-parts", "POST") => templates::manage_permission(ctx),
-        (templates::PARTS_ITEM, "GET") => templates::read_permission(ctx),
-        (templates::TEMPLATE_REVISIONS | templates::TEMPLATE_REVISION, "GET") => {
-            templates::revisions_permission(ctx, &templates::WP_TEMPLATE, matched)
-        }
-        (templates::PART_REVISIONS | templates::PART_REVISION, "GET") => {
-            templates::revisions_permission(ctx, &templates::WP_TEMPLATE_PART, matched)
-        }
-        (templates::TEMPLATE_REVISION, "DELETE") => {
-            templates::revision_delete_permission(ctx, &templates::WP_TEMPLATE, matched)
-        }
-        (templates::PART_REVISION, "DELETE") => {
-            templates::revision_delete_permission(ctx, &templates::WP_TEMPLATE_PART, matched)
-        }
-        (templates::PARTS_ITEM, "POST" | "PUT" | "PATCH" | "DELETE") => {
-            templates::manage_permission(ctx)
-        }
-        ("/wp/v2/templates/lookup", "GET")
-        | (
-            r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#,
-            "GET",
-        ) => templates::read_permission(ctx),
-        (
-            r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)"#,
-            "POST" | "PUT" | "PATCH" | "DELETE",
-        ) => templates::manage_permission(ctx),
-        (r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#, "GET") => {
-            themes::item_permission(ctx, matched)
-        }
-        ("/wp/v2/types", "GET") => discovery::types_permission(ctx, q),
-        ("/wp/v2/taxonomies", "GET") => discovery::taxonomies_permission(ctx, q),
-        (r"/wp/v2/types/(?P<type>[\w-]+)" | "/wp/v2/statuses" | "/wp/v2/search", "GET") => {
-            Ok(Ok(()))
-        }
-        ("/wp/v2/settings", "GET" | "POST" | "PUT" | "PATCH") => settings::permission(ctx),
-        ("/wp/v2/menu-locations" | r"/wp/v2/menu-locations/(?P<location>[\w-]+)", "GET") => {
-            registries::menu_locations_permission(ctx)
-        }
-        ("/wp/v2/block-patterns/patterns", "GET") => block_patterns::permission(ctx),
-        ("/wp/v2/block-patterns/categories", "GET") => {
-            registries::pattern_categories_permission(ctx)
-        }
-        ("/wp/v2/posts", "GET") => posts::get_items_permission(ctx, &posts::POST, q),
-        ("/wp/v2/pages", "GET") => posts::get_items_permission(ctx, &posts::PAGE, q),
-        ("/wp/v2/media", "GET") => posts::get_items_permission(ctx, &posts::ATTACHMENT, q),
-        (r"/wp/v2/media/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::ATTACHMENT, matched, q)
-        }
-        (r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)", "GET") => {
-            discovery::taxonomy_permission(ctx, matched, q)
-        }
-        (r"/wp/v2/statuses/(?P<status>[\w-]+)", "GET") => Ok(discovery::status_permission(matched)),
-        ("/wp/v2/comments", "GET") => comments::get_items_permission(ctx, q),
-        ("/wp/v2/categories", "GET") => terms::get_items_permission(ctx, &terms::CATEGORY, q),
-        (font_families::FAMILIES, "GET") => font_families::get_items_permission(ctx, false),
-        (font_families::FACES, "GET") => font_families::get_items_permission(ctx, true),
-        (font_families::FAMILY, "GET") => font_families::get_item_permission(ctx, matched, false),
-        (font_families::FACE, "GET") => font_families::get_item_permission(ctx, matched, true),
-        (font_families::COLLECTIONS | font_families::COLLECTION, "GET") => {
-            font_families::collections_permission(ctx)
-        }
-        (font_families::FAMILIES | font_families::FACES, "POST") => {
-            font_families::create_permission(ctx)
-        }
-        (font_families::FAMILY, "POST" | "PUT" | "PATCH" | "DELETE") => {
-            font_families::write_permission(ctx, matched, false, method == "DELETE")
-        }
-        (font_families::FACE, "DELETE") => {
-            font_families::write_permission(ctx, matched, true, true)
-        }
-        // WP_REST_Menus_Controller: the terms checks, then read-only access.
-        // WP_REST_Widget_Types_Controller.
-        ("/wp/v2/widget-types", "GET") => widget_types::read_permission(ctx),
-        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#, "GET") => {
-            widget_types::get_item_permission(ctx, matched)
-        }
-        // WP_REST_Widgets_Controller.
-        ("/wp/v2/widgets", "GET") => widgets::get_items_permission(ctx, q),
-        ("/wp/v2/widgets", "POST") => widgets::manage_permission(ctx),
-        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "GET") => widgets::get_item_permission(ctx, matched),
-        (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "POST" | "PUT" | "PATCH" | "DELETE") => {
-            widgets::manage_permission(ctx)
-        }
-        // WP_REST_Sidebars_Controller.
-        ("/wp/v2/sidebars", "GET") => sidebars::get_items_permission(ctx),
-        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "GET") => sidebars::get_item_permission(ctx, matched),
-        // update_item_permissions_check() (the Allow header's other methods).
-        (r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#, "POST" | "PUT" | "PATCH") => {
-            sidebars::manage_permission(ctx)
-        }
-        ("/wp/v2/menus", "GET") => match terms::get_items_permission(ctx, &terms::NAV_MENU, q)? {
-            Ok(()) => terms::check_menu_read_access(ctx),
-            denied => Ok(denied),
-        },
-        (r"/wp/v2/menus/(?P<id>[\d]+)", "GET") => {
-            match terms::get_item_permission(ctx, &terms::NAV_MENU, matched, q)? {
-                Ok(()) => terms::check_menu_read_access(ctx),
-                denied => Ok(denied),
-            }
-        }
-        ("/wp/v2/menus", "POST") => term_writes::create_permission(ctx, &terms::NAV_MENU),
-        (menu_items::COLLECTION, "GET") => menu_items::get_items_permission(ctx, q),
-        (menu_items::ITEM, "GET") => menu_items::get_item_permission(ctx, matched, q),
-        (menu_items::ITEM, "POST" | "PUT" | "PATCH" | "DELETE") => {
-            posts::write_permission(ctx, &posts::NAV_MENU_ITEM, matched, method == "DELETE")
-        }
-        (menu_items::COLLECTION, "POST") => menu_items::create_permission(ctx, args),
-        (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            term_writes::write_permission(ctx, &terms::NAV_MENU, matched, method == "DELETE")
-        }
-        ("/wp/v2/tags", "GET") => terms::get_items_permission(ctx, &terms::POST_TAG, q),
-        ("/wp/v2/wp_pattern_category", "GET") => {
-            terms::get_items_permission(ctx, &terms::WP_PATTERN_CATEGORY, q)
-        }
-        (r"/wp/v2/comments/(?P<id>[\d]+)", "GET") => comments::get_item_permission(ctx, matched, q),
-        (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "GET") => {
-            terms::get_item_permission(ctx, &terms::WP_PATTERN_CATEGORY, matched, q)
-        }
-        (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            term_writes::write_permission(
-                ctx,
-                &terms::WP_PATTERN_CATEGORY,
-                matched,
-                method == "DELETE",
-            )
-        }
-        (r"/wp/v2/categories/(?P<id>[\d]+)", "GET") => {
-            terms::get_item_permission(ctx, &terms::CATEGORY, matched, q)
-        }
-        (r"/wp/v2/tags/(?P<id>[\d]+)", "GET") => {
-            terms::get_item_permission(ctx, &terms::POST_TAG, matched, q)
-        }
-        (r"/wp/v2/posts/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::POST, matched, q)
-        }
-        (r"/wp/v2/pages/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::PAGE, matched, q)
-        }
-        (r"/wp/v2/blocks/(?P<id>[\d]+)", "GET") => {
-            posts::get_item_permission(ctx, &posts::WP_BLOCK, matched, q)
-        }
-        (r"/wp/v2/blocks/(?P<id>[\d]+)", "DELETE") => {
-            posts::write_permission(ctx, &posts::WP_BLOCK, matched, true)
-        }
-        (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-            post_save::update_permission(ctx, &posts::WP_BLOCK, matched, args)
-        }
-        (r"/wp/v2/users/(?P<id>[\d]+)", "GET") => users::get_item_permission(ctx, matched),
-        ("/wp/v2/users/me", "GET") => Ok(Ok(())),
-        ("/wp/v2/users/me", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
-            users::write_permission(ctx, id, method == "DELETE")
-        }
-        (r"/wp/v2/users/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
-            users::write_permission(ctx, id, method == "DELETE")
-        }
-        ("/wp/v2/users", "POST") => {
-            if can(ctx, b"create_users", &[])? {
-                Ok(Ok(()))
-            } else {
-                Ok(Err(RestErrorResponse {
-                    code: "rest_cannot_create_user",
-                    message: "Sorry, you are not allowed to create new users.",
-                    status: auth_required_code(ctx),
-                }))
-            }
-        }
-        // Every write permission check requires a capability (create_posts,
-        // edit_post, delete_post, create_users, edit_user, delete_user and the
-        // taxonomy edit/assign/delete term caps, edit_comment); a logged-out
-        // user has none, so each returns a WP_Error. Anonymous comment creation
-        // is refused unless rest_allow_anonymous_comments is filtered to true.
-        ("/wp/v2/posts", "POST") => post_save::create_permission(ctx, &posts::POST, args),
-        ("/wp/v2/pages", "POST") => post_save::create_permission(ctx, &posts::PAGE, args),
-        ("/wp/v2/media", "POST") => media_writes::create_permission(ctx, args, upload_type),
-        (media_sideload::SIDELOAD_ROUTE | media_sideload::FINALIZE_ROUTE, "POST") => {
-            media_sideload::permission(ctx, matched)
-        }
-        // post_process_item_permissions_check(): update_item_permissions_check().
-        (media_sideload::POST_PROCESS_ROUTE, "POST") => {
-            posts::write_permission(ctx, &posts::ATTACHMENT, matched, false)
-        }
-        (media_edit::EDIT_ROUTE, "POST") => media_sideload::permission(ctx, matched),
-        (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            posts::write_permission(ctx, &posts::ATTACHMENT, matched, method == "DELETE")
-        }
-        (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
-            posts::write_permission(ctx, &posts::POST, matched, true)
-        }
-        (r"/wp/v2/pages/(?P<id>[\d]+)", "DELETE") => {
-            posts::write_permission(ctx, &posts::PAGE, matched, true)
-        }
-        (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-            post_save::update_permission(ctx, &posts::POST, matched, args)
-        }
-        (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-            post_save::update_permission(ctx, &posts::PAGE, matched, args)
-        }
-        ("/wp/v2/categories", "POST") => term_writes::create_permission(ctx, &terms::CATEGORY),
-        ("/wp/v2/tags", "POST") => term_writes::create_permission(ctx, &terms::POST_TAG),
-        ("/wp/v2/wp_pattern_category", "POST") => {
-            term_writes::create_permission(ctx, &terms::WP_PATTERN_CATEGORY)
-        }
-        (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            term_writes::write_permission(ctx, &terms::CATEGORY, matched, method == "DELETE")
-        }
-        (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            term_writes::write_permission(ctx, &terms::POST_TAG, matched, method == "DELETE")
-        }
-        ("/wp/v2/comments", "POST")
-            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
-                && ctx.request_method() == "POST" =>
-        {
-            comment_writes::create_permission(ctx, args)
-        }
-        ("/wp/v2/comments", "POST")
-            if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 =>
-        {
-            comments::create_permission_for_get(ctx, q)
-        }
-        (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH" | "DELETE") => {
-            comments::write_permission(ctx, matched, q, method == "DELETE")
-        }
-        ("/wp/v2/comments", "POST") => comment_writes::anonymous_create_permission(ctx),
-        // WP_REST_Server's batch route registers no permission_callback.
-        ("/batch/v1", "POST") => Ok(Ok(())),
-        _ => unsupported(format!("REST route {method} {route}")),
-    }
+    let Some(callback) = handlers::find_permission::<C>(route, method) else {
+        return unsupported(format!("REST route {method} {route}"));
+    };
+    let check = handlers::Check {
+        route,
+        matched,
+        query: q,
+        args,
+        upload_type,
+    };
+    callback(ctx, &check)
 }
 
 /// rest_send_allow_header's method list for a matched route.
@@ -1298,8 +936,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
         ));
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
-        && !logged_in_ported(routes::ROUTES[matched.index].0)
-        && routes::ROUTES[matched.index].0 != r"/wp/v2/comments/(?P<id>[\d]+)"
+        && !handlers::logged_in_ported::<C>(routes::ROUTES[matched.index].0)
     {
         return unsupported(format!(
             "logged-in REST requests to {}",
@@ -1308,60 +945,24 @@ fn dispatch_with_query<C: RestContext + 'static>(
     }
     // has_valid_params and sanitize_params run before the permission check.
     let mut validation_args = get.clone();
-    if method != "GET" {
-        for name in [
-            "id",
-            "title",
-            "content",
-            "excerpt",
-            "status",
-            "slug",
-            "date",
-            "date_gmt",
-            "password",
-            "author",
-            "sticky",
-            "categories",
-            "tags",
-            "wp_pattern_category",
-            "meta",
-            "featured_media",
-            "format",
-            "template",
-            "parent",
-            "menu_order",
-            "comment_status",
-            "ping_status",
-            "force",
-        ] {
-            validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
-        }
-        // The menu item write argument `menus` is validated by create_item,
-        // not as the collection's GET taxonomy filter.
-        if routes::ROUTES[matched.index].0 == menu_items::COLLECTION {
-            validation_args.remove(&Key::from_bytes(b"menus".to_vec()));
-        }
-        // The comment write arguments are validated by their handlers, not
-        // as the collection's GET filters of the same names.
-        if routes::ROUTES[matched.index]
-            .0
-            .starts_with("/wp/v2/comments")
-        {
-            for name in [
-                "author_email",
-                "author_name",
-                "author_url",
-                "author_ip",
-                "author_user_agent",
-                "post",
-                "type",
-            ] {
-                validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
-            }
-        }
+    for name in handlers::handler_validated_args(routes::ROUTES[matched.index].0, method) {
+        validation_args.remove(&Key::from_bytes(name.as_bytes().to_vec()));
     }
-    let mut query = match params::validate(ctx, routes::ROUTES[matched.index].0, &validation_args)?
-    {
+    let route_pattern = routes::ROUTES[matched.index].0;
+    // User writes validate their editable arguments like users/me.
+    let creating_user = method == "POST" && route_pattern == "/wp/v2/users";
+    let updating_user = matches!(method, "POST" | "PUT" | "PATCH")
+        && matches!(
+            route_pattern,
+            r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+        );
+    let validation_route = if creating_user || updating_user {
+        validation_args.remove(&Key::from_bytes(b"context".to_vec()));
+        "/wp/v2/users/me"
+    } else {
+        route_pattern
+    };
+    let mut query = match params::validate(ctx, validation_route, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
@@ -1376,162 +977,46 @@ fn dispatch_with_query<C: RestContext + 'static>(
             Err(_) => return unsupported("invalid URL parameters under a GET JSON body"),
         }
     }
-    let route_pattern = routes::ROUTES[matched.index].0;
-    if method == "GET"
-        && matches!(
-            route_pattern,
-            "/wp/v2/posts"
-                | "/wp/v2/pages"
-                | "/wp/v2/media"
-                | "/wp/v2/navigation"
-                | menu_items::COLLECTION
-        )
-    {
-        let ty = match route_pattern {
-            menu_items::COLLECTION => &posts::NAV_MENU_ITEM,
-            "/wp/v2/posts" => &posts::POST,
-            "/wp/v2/pages" => &posts::PAGE,
-            "/wp/v2/navigation" => &posts::WP_NAVIGATION,
-            _ => &posts::ATTACHMENT,
-        };
-        if let Err(error) = posts::sanitize_statuses(ctx, ty, &query)? {
-            let mut response = RestResponse::new(assoc(vec![
-                ("code", text(b"rest_invalid_param")),
-                ("message", text(b"Invalid parameter(s): status")),
-                (
-                    "data",
-                    assoc(vec![
-                        ("status", Value::Int(400)),
-                        (
-                            "params",
-                            assoc(vec![("status", text(error.message.as_bytes()))]),
-                        ),
-                        (
-                            "details",
-                            assoc(vec![("status", error.into_response().data)]),
-                        ),
-                    ]),
-                ),
-            ]));
-            response.status = 400;
-            response.matched_route = Some(matched.index);
-            return Ok(Some(response));
-        }
-    }
-    if method == "GET"
-        && route_pattern == url_details::ROUTE
-        && let Some(mut response) = url_details::validate_params(ctx, get)?
-    {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if method == "GET"
-        && route_pattern == oembed::EMBED
-        && get.get(&Key::from_bytes(b"url".to_vec())).is_none()
-    {
-        let mut response = RestResponse::new(assoc(vec![
-            ("code", text(b"rest_missing_callback_param")),
-            ("message", text(b"Missing parameter(s): url")),
-            (
-                "data",
-                assoc(vec![
-                    ("status", Value::Int(400)),
-                    ("params", list(vec![text(b"url")])),
-                ]),
-            ),
-        ]));
-        response.status = 400;
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if method == "GET" && route_pattern == "/wp/v2/view-config" {
-        // WP_REST_Request::has_valid_params: required arguments come first.
-        let missing: Vec<&str> = ["kind", "name"]
-            .into_iter()
+    // WP_REST_Request::has_valid_params: required arguments come first.
+    if let missing @ [_, ..] = gated::required_args(route_pattern, method)
+        && let missing = missing
+            .iter()
+            .copied()
             .filter(|name| {
                 get.get(&Key::from_bytes(name.as_bytes().to_vec()))
                     .is_none()
             })
-            .collect();
-        if !missing.is_empty() {
-            let mut response = RestResponse::new(assoc(vec![
-                ("code", text(b"rest_missing_callback_param")),
-                (
-                    "message",
-                    text(format!("Missing parameter(s): {}", missing.join(", ")).as_bytes()),
-                ),
-                (
-                    "data",
-                    assoc(vec![
-                        ("status", Value::Int(400)),
-                        (
-                            "params",
-                            list(missing.iter().map(|m| text(m.as_bytes())).collect()),
-                        ),
-                    ]),
-                ),
-            ]));
-            response.status = 400;
-            response.matched_route = Some(matched.index);
-            return Ok(Some(response));
-        }
-    }
-    if method == "POST"
-        && matches!(
-            route_pattern,
-            "/wp/v2/categories" | "/wp/v2/tags" | "/wp/v2/menus"
-        )
-        && get.get(&Key::from_bytes(b"name".to_vec())).is_none()
+            .collect::<Vec<_>>()
+        && !missing.is_empty()
     {
-        // WP_REST_Request::has_valid_params: required arguments come first.
-        let mut response = RestResponse::new(assoc(vec![
-            ("code", text(b"rest_missing_callback_param")),
-            ("message", text(b"Missing parameter(s): name")),
-            (
-                "data",
-                assoc(vec![
-                    ("status", Value::Int(400)),
-                    ("params", list(vec![text(b"name")])),
-                ]),
-            ),
-        ]));
-        response.status = 400;
+        let mut response = handlers::missing_params_response(&missing);
         response.matched_route = Some(matched.index);
         return Ok(Some(response));
     }
     if matches!(method, "POST" | "PUT" | "PATCH")
         && matches!(
             route_pattern,
-            "/wp/v2/menus" | r"/wp/v2/menus/(?P<id>[\d]+)"
+            "/wp/v2/comments" | r"/wp/v2/comments/(?P<id>[\d]+)"
         )
-        && let Some(mut response) = term_writes::validate_menu_params(ctx, get)?
-    {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if method == "POST"
-        && matches!(
-            route_pattern,
-            media_sideload::SIDELOAD_ROUTE
-                | media_sideload::FINALIZE_ROUTE
-                | media_sideload::POST_PROCESS_ROUTE
-        )
-        && let Some(mut response) = media_sideload::validate_params(ctx, route_pattern, get)?
+        && let Some(mut response) = comment_note_meta::validate_params(get)
     {
         response.matched_route = Some(matched.index);
         return Ok(Some(response));
     }
     let files: &[(Vec<u8>, media_writes::UploadedFile)] =
         multipart.map_or(&[], |m| m.files.as_slice());
-    if let Some(mut response) = templates::validate_params(route_pattern, method, get)? {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
-    }
-    if let Some(mut response) =
-        font_families::validate_params(ctx, route_pattern, method, get, files)?
-    {
-        response.matched_route = Some(matched.index);
-        return Ok(Some(response));
+    if let Some(check) = handlers::find_validator::<C>(route_pattern, method) {
+        let request = handlers::Validate {
+            route: route_pattern,
+            method,
+            query: &query,
+            args: get,
+            files,
+        };
+        if let Some(mut response) = check(ctx, &request)? {
+            response.matched_route = Some(matched.index);
+            return Ok(Some(response));
+        }
     }
     if validate_only {
         return Ok(None);
@@ -1544,349 +1029,24 @@ fn dispatch_with_query<C: RestContext + 'static>(
         Err(error) => Ok(Err(error)),
         Ok(()) => {
             let route = routes::ROUTES[matched.index].0;
-            if method != "GET" {
-                if let Some(name) = ctx.unported_write_constant() {
-                    return unsupported(format!("REST writes with {name} configured"));
-                }
-                match (route, method) {
-                    ("/wp/v2/media", "POST") => {
-                        let (body, content_type) = ctx.request_body();
-                        // php://input is empty for multipart/form-data requests.
-                        let body = if multipart.is_some() {
-                            Vec::new()
-                        } else {
-                            body.to_vec()
-                        };
-                        let content_type = content_type.map(<[u8]>::to_vec);
-                        let raw = media_writes::RawUpload {
-                            body: &body,
-                            content_type: content_type.as_deref(),
-                            disposition: ctx.request_header("content-disposition"),
-                            md5: ctx.request_header("content-md5"),
-                        };
-                        let file = multipart.and_then(|m| m.file.as_ref());
-                        media_writes::create(ctx, get, raw, file)
-                    }
-                    (media_sideload::SIDELOAD_ROUTE, "POST") => {
-                        let (body, content_type) = ctx.request_body();
-                        let body = if multipart.is_some() {
-                            Vec::new()
-                        } else {
-                            body.to_vec()
-                        };
-                        let content_type = content_type.map(<[u8]>::to_vec);
-                        let raw = media_writes::RawUpload {
-                            body: &body,
-                            content_type: content_type.as_deref(),
-                            disposition: ctx.request_header("content-disposition"),
-                            md5: ctx.request_header("content-md5"),
-                        };
-                        let file = multipart.and_then(|m| m.file.as_ref());
-                        media_sideload::sideload(ctx, &matched, get, raw, file)
-                    }
-                    (media_sideload::FINALIZE_ROUTE, "POST") => {
-                        media_sideload::finalize(ctx, &matched, get)
-                    }
-                    (media_sideload::POST_PROCESS_ROUTE, "POST") => {
-                        media_sideload::post_process(ctx, &matched)
-                    }
-                    (media_edit::EDIT_ROUTE, "POST") => media_edit::edit(ctx, &matched, get),
-                    (r"/wp/v2/media/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        media_writes::update(ctx, &matched, get)
-                    }
-                    (r"/wp/v2/media/(?P<id>[\d]+)", "DELETE") => {
-                        media_writes::delete(ctx, &matched, get)
-                    }
-                    ("/wp/v2/blocks", "POST") => post_save::create(ctx, &posts::WP_BLOCK, get),
-                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        post_save::update(ctx, &posts::WP_BLOCK, &matched, get)
-                    }
-                    (r"/wp/v2/blocks/(?P<id>[\d]+)", "DELETE") => {
-                        post_deletes::delete(ctx, &posts::WP_BLOCK, &matched, get)
-                    }
-                    ("/wp/v2/wp_pattern_category", "POST") => {
-                        term_writes::create(ctx, &terms::WP_PATTERN_CATEGORY, get)
-                    }
-                    ("/wp/v2/posts", "POST") => post_save::create(ctx, &posts::POST, get),
-                    ("/wp/v2/pages", "POST") => post_save::create(ctx, &posts::PAGE, get),
-                    ("/wp/v2/templates", "POST") => {
-                        templates::create_item(ctx, &templates::WP_TEMPLATE, get)
-                    }
-                    ("/wp/v2/template-parts", "POST") => {
-                        templates::create_item(ctx, &templates::WP_TEMPLATE_PART, get)
-                    }
-                    (templates::TEMPLATES_ITEM, "POST" | "PUT" | "PATCH") => {
-                        templates::update_item(ctx, &templates::WP_TEMPLATE, &matched, get)
-                    }
-                    (templates::PARTS_ITEM, "POST" | "PUT" | "PATCH") => {
-                        templates::update_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
-                    }
-                    (templates::TEMPLATES_ITEM, "DELETE") => {
-                        templates::delete_item(ctx, &templates::WP_TEMPLATE, &matched, get)
-                    }
-                    (templates::PARTS_ITEM, "DELETE") => {
-                        templates::delete_item(ctx, &templates::WP_TEMPLATE_PART, &matched, get)
-                    }
-                    (font_families::FAMILIES, "POST") => font_families::create_family(ctx, get),
-                    (font_families::FAMILY, "POST" | "PUT" | "PATCH") => {
-                        font_families::update_family(ctx, &matched, get)
-                    }
-                    (font_families::FAMILY, "DELETE") => {
-                        font_families::delete_family(ctx, &matched, get)
-                    }
-                    (font_families::FACES, "POST") => {
-                        font_families::create_face(ctx, &matched, get, files)
-                    }
-                    (font_families::FACE, "DELETE") => {
-                        font_families::delete_face(ctx, &matched, get)
-                    }
-                    (r"/wp/v2/global-styles/(?P<id>[\/\d+]+)", "POST" | "PUT" | "PATCH") => {
-                        global_styles::update_item(ctx, &matched, get)
-                    }
-                    ("/wp/v2/navigation", "POST") => {
-                        post_save::create(ctx, &posts::WP_NAVIGATION, get)
-                    }
-                    (r"/wp/v2/navigation/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        post_save::update(ctx, &posts::WP_NAVIGATION, &matched, get)
-                    }
-                    (r"/wp/v2/navigation/(?P<id>[\d]+)", "DELETE") => {
-                        post_deletes::delete(ctx, &posts::WP_NAVIGATION, &matched, get)
-                    }
-                    (r"/wp/v2/posts/(?P<id>[\d]+)", "DELETE") => {
-                        post_deletes::delete(ctx, &posts::POST, &matched, get)
-                    }
-                    (r"/wp/v2/pages/(?P<id>[\d]+)", "DELETE") => {
-                        post_deletes::delete(ctx, &posts::PAGE, &matched, get)
-                    }
-                    (r"/wp/v2/posts/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        post_save::update(ctx, &posts::POST, &matched, get)
-                    }
-                    (r"/wp/v2/posts/(?P<id>[\d]+)/autosaves", "POST") => {
-                        revisions::create_autosave(ctx, &posts::POST, &matched, get, &query)
-                    }
-                    (r"/wp/v2/pages/(?P<id>[\d]+)/autosaves", "POST") => {
-                        revisions::create_autosave(ctx, &posts::PAGE, &matched, get, &query)
-                    }
-                    (r"/wp/v2/pages/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        post_save::update(ctx, &posts::PAGE, &matched, get)
-                    }
-                    ("/wp/v2/users/me", "POST" | "PUT" | "PATCH") => {
-                        users::update_current_item(ctx, get)
-                    }
-                    ("/wp/v2/settings", "POST" | "PUT" | "PATCH") => {
-                        settings::update_item(ctx, get)
-                    }
-                    ("/wp/v2/categories", "POST") => {
-                        term_writes::create(ctx, &terms::CATEGORY, get)
-                    }
-                    ("/wp/v2/tags", "POST") => term_writes::create(ctx, &terms::POST_TAG, get),
-                    (r"/wp/v2/categories/(?P<id>[\d]+)", "DELETE") => {
-                        term_writes::delete(ctx, &terms::CATEGORY, &matched, get)
-                    }
-                    (r"/wp/v2/tags/(?P<id>[\d]+)", "DELETE") => {
-                        term_writes::delete(ctx, &terms::POST_TAG, &matched, get)
-                    }
-                    (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "DELETE") => {
-                        term_writes::delete(ctx, &terms::WP_PATTERN_CATEGORY, &matched, get)
-                    }
-                    (r"/wp/v2/menus/(?P<id>[\d]+)", "DELETE") => {
-                        term_writes::delete_menu(ctx, &matched, get)
-                    }
-                    ("/wp/v2/menus", "POST") => term_writes::create_menu(ctx, get),
-                    (menu_items::COLLECTION, "POST") => menu_items::create_item(ctx, get),
-                    (menu_items::ITEM, "DELETE") => menu_items::delete_item(ctx, &matched, get),
-                    (menu_items::ITEM, "POST" | "PUT" | "PATCH") => {
-                        menu_items::update_item(ctx, &matched, get)
-                    }
-                    (r"/wp/v2/menus/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        term_writes::update_menu(ctx, &matched, get)
-                    }
-                    (r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, "DELETE") => {
-                        widgets::delete_item(ctx, &matched, get)
-                    }
-                    (r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        term_writes::update(ctx, &terms::WP_PATTERN_CATEGORY, &matched, get)
-                    }
-                    ("/batch/v1", "POST") => batch::serve_batch_request_v1(ctx, get),
-                    (r"/wp/v2/comments/(?P<id>[\d]+)", "DELETE") => {
-                        comments::delete_item(ctx, &matched, get)
-                    }
-                    ("/wp/v2/comments", "POST") => comment_writes::create(ctx, get),
-                    (r"/wp/v2/comments/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        comment_writes::update(ctx, &matched, get)
-                    }
-                    (r"/wp/v2/categories/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        term_writes::update(ctx, &terms::CATEGORY, &matched, get)
-                    }
-                    (r"/wp/v2/tags/(?P<id>[\d]+)", "POST" | "PUT" | "PATCH") => {
-                        term_writes::update(ctx, &terms::POST_TAG, &matched, get)
-                    }
-                    _ => unsupported(format!("REST handler {method} {route}")),
-                }
-            } else {
-                match route {
-                    "/" => index::get_index(ctx, &query),
-                    _ if index::NAMESPACE_ROUTES.contains(&route) => {
-                        index::get_namespace_index(ctx, route, &query)
-                    }
-                    "/wp/v2/posts" => posts::get_items(ctx, &posts::POST, &query),
-                    "/wp/v2/pages" => posts::get_items(ctx, &posts::PAGE, &query),
-                    "/wp/v2/blocks" => posts::get_items(ctx, &posts::WP_BLOCK, &query),
-                    "/wp/v2/navigation" => posts::get_items(ctx, &posts::WP_NAVIGATION, &query),
-                    menu_items::COLLECTION => posts::get_items(ctx, &posts::NAV_MENU_ITEM, &query),
-                    menu_items::ITEM => {
-                        posts::get_item(ctx, &posts::NAV_MENU_ITEM, &matched, &query)
-                    }
-                    "/wp-block-editor/v1/navigation-fallback" => navigation_fallback::get_item(ctx),
-                    "/wp/v2/view-config" => view_config::get_items(ctx, &query),
-                    oembed::EMBED => oembed::get_item(ctx, get),
-                    site_health::SIZES => site_health::sizes(ctx),
-                    url_details::ROUTE => url_details::parse_url_details(ctx, get),
-                    route if site_health::test_name(route).is_some() => {
-                        site_health::test(ctx, site_health::test_name(route).unwrap_or_default())
-                    }
-                    r"/wp/v2/navigation/(?P<id>[\d]+)" => {
-                        posts::get_item(ctx, &posts::WP_NAVIGATION, &matched, &query)
-                    }
-                    "/wp/v2/media" => posts::get_items(ctx, &posts::ATTACHMENT, &query),
-                    r"/wp/v2/media/(?P<id>[\d]+)" => {
-                        posts::get_item(ctx, &posts::ATTACHMENT, &matched, &query)
-                    }
-                    r"/wp/v2/posts/(?P<id>[\d]+)" => {
-                        posts::get_item(ctx, &posts::POST, &matched, &query)
-                    }
-                    r"/wp/v2/pages/(?P<id>[\d]+)" => {
-                        posts::get_item(ctx, &posts::PAGE, &matched, &query)
-                    }
-                    r"/wp/v2/blocks/(?P<id>[\d]+)" => {
-                        posts::get_item(ctx, &posts::WP_BLOCK, &matched, &query)
-                    }
-                    "/wp/v2/users" => users::get_items(ctx, &query),
-                    "/wp/v2/search" => search::get_items(ctx, &query),
-                    "/wp/v2/settings" => settings::get_item(ctx),
-                    "/wp/v2/menu-locations" => registries::menu_locations(ctx, &query),
-                    r"/wp/v2/menu-locations/(?P<location>[\w-]+)" => {
-                        registries::menu_location(ctx, &matched, &query)
-                    }
-                    "/wp/v2/block-patterns/categories" => registries::pattern_categories(ctx),
-                    "/wp/v2/block-patterns/patterns" => block_patterns::get_items(ctx),
-                    "/wp/v2/comments" => comments::get_items(ctx, &query),
-                    "/wp/v2/types" => discovery::get_types(ctx, &query),
-                    r"/wp/v2/types/(?P<type>[\w-]+)" => discovery::get_type(ctx, &matched, &query),
-                    "/wp/v2/taxonomies" => discovery::get_taxonomies(ctx, &query),
-                    r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => {
-                        discovery::get_taxonomy(ctx, &matched, &query)
-                    }
-                    "/wp/v2/statuses" => discovery::get_statuses(ctx, &query),
-                    r"/wp/v2/statuses/(?P<status>[\w-]+)" => {
-                        discovery::get_status(ctx, &matched, &query)
-                    }
-                    r"/wp/v2/comments/(?P<id>[\d]+)" => comments::get_item(ctx, &matched, &query),
-                    "/wp/v2/categories" => terms::get_items(ctx, &terms::CATEGORY, &query),
-                    "/wp/v2/widget-types" => widget_types::get_items(ctx, &query),
-                    r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"# => {
-                        widget_types::get_item(ctx, &matched, &query)
-                    }
-                    "/wp/v2/widgets" => widgets::get_items(ctx, &query),
-                    r#"/wp/v2/widgets/(?P<id>[\w\-]+)"# => widgets::get_item(ctx, &matched, &query),
-                    "/wp/v2/sidebars" => sidebars::get_items(ctx, &query),
-                    r#"/wp/v2/sidebars/(?P<id>[\w-]+)"# => {
-                        sidebars::get_item(ctx, &matched, &query)
-                    }
-                    "/wp/v2/menus" => terms::get_items(ctx, &terms::NAV_MENU, &query),
-                    font_families::FAMILIES => font_families::get_families(ctx, &query),
-                    font_families::FAMILY => font_families::get_family(ctx, &matched, &query),
-                    font_families::FACES => font_families::get_faces(ctx, &matched, &query),
-                    font_families::FACE => font_families::get_face(ctx, &matched, &query),
-                    font_families::COLLECTIONS => font_families::get_collections(ctx, &query),
-                    font_families::COLLECTION => font_families::get_collection(ctx),
-                    r"/wp/v2/menus/(?P<id>[\d]+)" => {
-                        terms::get_item(ctx, &terms::NAV_MENU, &matched, &query)
-                    }
-                    "/wp/v2/tags" => terms::get_items(ctx, &terms::POST_TAG, &query),
-                    "/wp/v2/wp_pattern_category" => {
-                        terms::get_items(ctx, &terms::WP_PATTERN_CATEGORY, &query)
-                    }
-                    r"/wp/v2/categories/(?P<id>[\d]+)" => {
-                        terms::get_item(ctx, &terms::CATEGORY, &matched, &query)
-                    }
-                    r"/wp/v2/tags/(?P<id>[\d]+)" => {
-                        terms::get_item(ctx, &terms::POST_TAG, &matched, &query)
-                    }
-                    r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)" => {
-                        terms::get_item(ctx, &terms::WP_PATTERN_CATEGORY, &matched, &query)
-                    }
-                    r"/wp/v2/users/(?P<id>[\d]+)" => users::get_item(ctx, &matched, &query),
-                    "/wp/v2/users/me" => users::get_current_item(ctx, &query),
-                    "/wp/v2/themes" => {
-                        let admin = ctx.is_admin();
-                        themes::get_items(ctx, &query, admin)
-                    }
-                    "/wp/v2/templates/lookup" => templates::lookup(ctx, &query),
-                    "/wp/v2/templates" => {
-                        templates::get_items(ctx, &templates::WP_TEMPLATE, &query)
-                    }
-                    "/wp/v2/template-parts" => {
-                        templates::get_items(ctx, &templates::WP_TEMPLATE_PART, &query)
-                    }
-                    templates::TEMPLATES_ITEM => {
-                        templates::get_item(ctx, &templates::WP_TEMPLATE, &matched, &query)
-                    }
-                    templates::TEMPLATE_REVISIONS => {
-                        templates::get_revisions(ctx, &templates::WP_TEMPLATE, &matched, &query)
-                    }
-                    templates::PART_REVISIONS => templates::get_revisions(
-                        ctx,
-                        &templates::WP_TEMPLATE_PART,
-                        &matched,
-                        &query,
-                    ),
-                    templates::TEMPLATE_REVISION => {
-                        templates::get_revision(ctx, &templates::WP_TEMPLATE, &matched, &query)
-                    }
-                    templates::PART_REVISION => {
-                        templates::get_revision(ctx, &templates::WP_TEMPLATE_PART, &matched, &query)
-                    }
-                    templates::PARTS_ITEM => {
-                        templates::get_item(ctx, &templates::WP_TEMPLATE_PART, &matched, &query)
-                    }
-                    r#"/wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations"# => {
-                        global_styles::get_theme_items(ctx, &matched)
-                    }
-                    r#"/wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# => {
-                        global_styles::get_theme_item(ctx, &matched, &query)
-                    }
-                    r"/wp/v2/global-styles/(?P<id>[\/\d+]+)" => {
-                        global_styles::get_item(ctx, &matched, &query)
-                    }
-                    global_styles::REVISIONS => global_styles::get_revisions(ctx, &matched, &query),
-                    r"/wp/v2/posts/(?P<parent>[\d]+)/revisions" => {
-                        revisions::get_items(ctx, &posts::POST, &matched, &query)
-                    }
-                    r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)" => {
-                        revisions::get_item(ctx, &posts::POST, &matched, &query)
-                    }
-                    r"/wp/v2/posts/(?P<id>[\d]+)/autosaves" => {
-                        revisions::get_autosaves(ctx, &posts::POST, &matched, &query)
-                    }
-                    r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
-                        revisions::get_autosave(ctx, &posts::POST, &matched, &query)
-                    }
-                    r"/wp/v2/pages/(?P<parent>[\d]+)/revisions" => {
-                        revisions::get_items(ctx, &posts::PAGE, &matched, &query)
-                    }
-                    r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)" => {
-                        revisions::get_item(ctx, &posts::PAGE, &matched, &query)
-                    }
-                    r"/wp/v2/pages/(?P<id>[\d]+)/autosaves" => {
-                        revisions::get_autosaves(ctx, &posts::PAGE, &matched, &query)
-                    }
-                    r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)" => {
-                        revisions::get_autosave(ctx, &posts::PAGE, &matched, &query)
-                    }
-
-                    _ => unsupported(format!("REST handler {method} {route}")),
-                }
+            if method != "GET"
+                && let Some(name) = ctx.unported_write_constant()
+            {
+                return unsupported(format!("REST writes with {name} configured"));
+            }
+            match handlers::find::<C>(route, method) {
+                Some(callback) => callback(
+                    ctx,
+                    &handlers::Call {
+                        route,
+                        matched: &matched,
+                        query: &query,
+                        args: get,
+                        multipart,
+                        files,
+                    },
+                ),
+                None => unsupported(format!("REST handler {method} {route}")),
             }
         }
     };
@@ -2043,13 +1203,26 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
         if !matches!(method, "GET" | "OPTIONS")
             && result.status < 300
             && !(term_route && method == "DELETE")
+            && !(method == "DELETE"
+                && matches!(
+                    route_pattern,
+                    r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+                ))
         {
             allow_get.insert(
                 Key::from_bytes(b"context".to_vec()),
                 text(if comment_view { b"view" } else { b"edit" }),
             );
         }
-        let q = match params::validate(ctx, route_pattern, &allow_get)? {
+        // User updates validate their editable arguments like users/me.
+        let validate_route = if route_pattern == r"/wp/v2/users/(?P<id>[\d]+)"
+            && matches!(method, "POST" | "PUT" | "PATCH")
+        {
+            "/wp/v2/users/me"
+        } else {
+            route_pattern
+        };
+        let q = match params::validate(ctx, validate_route, &allow_get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(&allow_get),
@@ -2185,10 +1358,11 @@ pub fn serve<C: RestContext + 'static>(
         return unsupported("post-password and commenter cookies on REST requests");
     }
     let jsonp_enabled = apply_filters(ctx, "rest_jsonp_enabled", Value::Bool(true), &[]).to_bool();
-    let _ = jsonp_enabled;
-    if get.get(&Key::from_bytes(b"_jsonp".to_vec())).is_some() {
-        return unsupported("REST query parameter _jsonp");
-    }
+    // $_GET['_jsonp'] is a callback only when truthy.
+    let jsonp_callback: Option<Value> = get
+        .get(&Key::from_bytes(b"_jsonp".to_vec()))
+        .filter(|callback| callback.to_bool())
+        .cloned();
     // HTTP method override for clients that can't use PUT/PATCH/DELETE:
     // $_GET['_method'] first, then X-HTTP-Method-Override
     // (WP_REST_Request::set_method upper-cases it).
@@ -2219,11 +1393,16 @@ pub fn serve<C: RestContext + 'static>(
         wprs_options::get(ctx, "blog_charset", None)?,
         "blog_charset",
     )?;
+    let content_type = if jsonp_callback.is_some() && jsonp_enabled {
+        "application/javascript"
+    } else {
+        "application/json"
+    };
     send_header(
         &mut headers,
         "Content-Type",
         format!(
-            "application/json; charset={}",
+            "{content_type}; charset={}",
             String::from_utf8_lossy(&charset)
         ),
     );
@@ -2233,6 +1412,33 @@ pub fn serve<C: RestContext + 'static>(
     }
     send_header(&mut headers, "X-Content-Type-Options", "nosniff".into());
     require_unhooked(ctx, "rest_enabled")?;
+    if let Some(callback) = &jsonp_callback {
+        // wp_check_jsonp_callback: a string of word characters and dots.
+        let failure = if !jsonp_enabled {
+            Some((
+                "rest_callback_disabled",
+                "JSONP support is disabled on this site.",
+            ))
+        } else if !matches!(callback, Value::String(c)
+            if c.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.')))
+        {
+            Some(("rest_callback_invalid", "Invalid JSONP callback function."))
+        } else {
+            None
+        };
+        if let Some((code, message)) = failure {
+            // json_error(): status 400 and an echoed {code, message}.
+            let body = json::encode(&assoc(vec![
+                ("code", text(code.as_bytes())),
+                ("message", text(message.as_bytes())),
+            ]))?;
+            return Ok(Response {
+                status: 400,
+                headers,
+                body,
+            });
+        }
+    }
     let request = Value::Object {
         class: "WP_REST_Request".into(),
         properties: PhpArray::new(),
@@ -2273,7 +1479,13 @@ pub fn serve<C: RestContext + 'static>(
     let mut logged_in = auth.user_id != 0;
     let mut force_nocache = false;
     let mut auth_error = None;
-    match ctx.wp_nonce_header().map(<[u8]>::to_vec) {
+    // rest_cookie_check_errors: $_REQUEST['_wpnonce'] before X-WP-Nonce.
+    let nonce = match get.get(&Key::from_bytes(b"_wpnonce".to_vec())) {
+        Some(Value::String(nonce)) => Some(nonce.clone()),
+        Some(_) => return unsupported("non-string _wpnonce"),
+        None => ctx.wp_nonce_header().map(<[u8]>::to_vec),
+    };
+    match nonce {
         None => logged_in = false,
         Some(nonce) => {
             let action = text(b"wp_rest");
@@ -2318,8 +1530,40 @@ pub fn serve<C: RestContext + 'static>(
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
     send_allow_header(ctx, &route, &method, get, None, &mut result)?;
+    let enveloped = get.get(&Key::from_bytes(b"_envelope".to_vec())).is_some();
+    if enveloped {
+        if route == oembed::EMBED.as_bytes() {
+            return unsupported("REST _envelope on the oEmbed route");
+        }
+        // envelope_response, then rest_ensure_response: a fresh 200
+        // response whose data is the envelope and which has no headers.
+        require_unhooked(ctx, "rest_envelope_response")?;
+        let envelope_status = result.status;
+        let mut envelope_headers = PhpArray::new();
+        for (name, value) in &result.headers {
+            // The collections pass (int) totals to WP_REST_Response::header.
+            let value = match (name.as_str(), value.parse::<i64>()) {
+                ("X-WP-Total" | "X-WP-TotalPages", Ok(n)) => Value::Int(n),
+                _ => text(value.as_bytes()),
+            };
+            envelope_headers.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+        let body = response_to_data(ctx, get, result)?;
+        result = RestResponse::new(assoc(vec![
+            ("body", body),
+            ("status", Value::Int(i64::from(envelope_status))),
+            ("headers", Value::Array(envelope_headers)),
+        ]));
+        result.links_checked = true;
+    }
     for (name, value) in &result.headers {
-        send_header(&mut headers, name, value.clone());
+        if name == "Set-Cookie" {
+            // PHP's setcookie() queues one header per cookie: a handler joins
+            // them with newlines, which no header value can contain.
+            headers.extend(value.split('\n').map(|c| (name.clone(), c.to_string())));
+        } else {
+            send_header(&mut headers, name, value.clone());
+        }
     }
     let nocache = apply_filters(
         ctx,
@@ -2391,7 +1635,12 @@ pub fn serve<C: RestContext + 'static>(
             body: Vec::new(),
         });
     }
-    let data = response_to_data(ctx, get, result)?;
+    let data = if enveloped {
+        // The envelope has no links and `_fields` already applied.
+        result.data
+    } else {
+        response_to_data(ctx, get, result)?
+    };
     // _oembed_rest_pre_serve_request: the oEmbed route's XML format.
     if route == oembed::EMBED.as_bytes()
         && method == "GET"
@@ -2415,7 +1664,16 @@ pub fn serve<C: RestContext + 'static>(
         });
     }
     require_unhooked(ctx, "rest_pre_echo_response")?;
-    let body = json::encode(&data)?;
+    let mut body = json::encode(&data)?;
+    if let Some(Value::String(callback)) = &jsonp_callback {
+        // Prepend '/**/' to mitigate possible JSONP Flash attacks.
+        let mut wrapped = b"/**/".to_vec();
+        wrapped.extend_from_slice(callback);
+        wrapped.push(b'(');
+        wrapped.append(&mut body);
+        wrapped.push(b')');
+        body = wrapped;
+    }
     Ok(Response {
         status,
         headers,

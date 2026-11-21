@@ -5,6 +5,7 @@ use super::list_table::{self, Column, Sort, number};
 use super::options::{Request, unslash};
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, option};
 use super::profile::nonce_field;
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -685,6 +686,11 @@ const KNOWN: &[&str] = &[
     "submit",
     "bulk_action",
 ];
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("users.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 /// users.php.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
@@ -1862,86 +1868,9 @@ fn row(ctx: &mut Ctx, table: &UsersTable, user: &Row, numposts: i64) -> Result<S
 }
 
 /// wp-admin/includes/user.php::wp_delete_user( $id, $reassign ), single
-/// site. Deleting the user's content (no reassignment) is ported for draft,
-/// pending and trashed posts and pages (wp_delete_post without force).
+/// site; shared with the REST controller (wprs_rest::wp_delete_user).
 fn delete_user(ctx: &mut Ctx, id: i64, reassign: Option<i64>) -> Result<()> {
-    for hook in [
-        "delete_user",
-        "deleted_user",
-        "post_types_to_delete_with_user",
-        "delete_user_metadata_by_mid",
-        "delete_user_meta",
-        "deleted_user_meta",
-        "clean_user_cache",
-        "clean_post_cache",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let p = ctx.table_prefix();
-    let owns = |ctx: &mut Ctx, sql: String| -> Result<bool> {
-        Ok(!ctx
-            .query_column(&sql)
-            .map_err(|e| e.to_string())?
-            .is_empty())
-    };
-    match reassign {
-        None => {
-            // The post types deleted with a user (delete_with_user, or
-            // author support): only posts and pages are ported.
-            if owns(
-                ctx,
-                format!(
-                    "SELECT ID FROM {p}posts WHERE post_author = {id} AND post_type NOT IN ('post', 'page') LIMIT 1"
-                ),
-            )? || owns(
-                ctx,
-                format!("SELECT link_id FROM {p}links WHERE link_owner = {id} LIMIT 1"),
-            )? {
-                return unsupported("deleting a user's content other than posts and pages");
-            }
-            // The query has no ORDER BY; the post_author index returns IDs
-            // in order.
-            let posts: Vec<i64> = ctx
-                .query_column(&format!(
-                    "SELECT ID FROM {p}posts WHERE post_author = {id} ORDER BY ID"
-                ))
-                .map_err(|e| e.to_string())?
-                .iter()
-                .map(|v| int(v))
-                .collect();
-            for post in &posts {
-                wprs_rest::wp_delete_post_unforced_check(ctx, *post).map_err(|e| e.to_string())?;
-            }
-            for post in posts {
-                wprs_rest::wp_delete_post_unforced(ctx, post).map_err(|e| e.to_string())?;
-            }
-        }
-        Some(target) => {
-            ctx.query_rows(&format!(
-                "UPDATE `{p}posts` SET `post_author` = {target} WHERE `post_author` = {id}"
-            ))
-            .map_err(|e| e.to_string())?;
-            ctx.query_rows(&format!(
-                "UPDATE `{p}links` SET `link_owner` = {target} WHERE `link_owner` = {id}"
-            ))
-            .map_err(|e| e.to_string())?;
-        }
-    }
-    // delete_metadata_by_mid() for each meta row, in umeta_id order.
-    let mids = ctx
-        .query_column(&format!(
-            "SELECT umeta_id FROM {p}usermeta WHERE user_id = {id}"
-        ))
-        .map_err(|e| e.to_string())?;
-    for mid in mids {
-        let mid = int(&mid);
-        ctx.query_rows(&format!(
-            "DELETE FROM `{p}usermeta` WHERE `umeta_id` = {mid}"
-        ))
-        .map_err(|e| e.to_string())?;
-    }
-    ctx.query_rows(&format!("DELETE FROM `{p}users` WHERE `ID` = {id}"))
-        .map_err(|e| e.to_string())?;
-    // deleted_user: wp_maybe_update_user_counts (10).
-    wprs_model::user::maybe_update_user_counts(ctx).map_err(|e| e.to_string())
+    wprs_rest::wp_delete_user(ctx, id, reassign)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }

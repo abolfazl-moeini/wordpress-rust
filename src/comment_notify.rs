@@ -182,6 +182,63 @@ pub(crate) fn status_check(ctx: &mut Ctx, comment_id: i64, status: &[u8]) -> Res
     Ok(())
 }
 
+/// Before a REST note by `user_id` on `post_id` is inserted: the
+/// rest_insert_comment callbacks wp_new_comment_via_rest_notify_postauthor
+/// and wp_notify_note_mentions would email the post author (unless
+/// wp_notify_postauthor drops them) and mentioned users. Those emails are
+/// not ported, so a note that would send one refuses.
+pub(crate) fn note_check(ctx: &mut Ctx, user_id: i64, post_id: i64, content: &[u8]) -> Result<()> {
+    for hook in HOOKS.iter().chain(STATUS_HOOKS) {
+        if wprs_hooks::HookContext::hooks(ctx)
+            .has(hook, None, None)
+            .to_bool()
+        {
+            return unsupported(&format!("callbacks on {hook}"));
+        }
+    }
+    let notify = wprs_options::get(ctx, "wp_notes_notify", Some(Value::Int(1)))
+        .map_err(|e| e.to_string())?
+        .to_bool();
+    if !notify {
+        return Ok(());
+    }
+    if content
+        .windows(b"wp-note-mention".len())
+        .any(|w| w == b"wp-note-mention")
+    {
+        return unsupported("note mention notifications");
+    }
+    if post_id == 0 {
+        return Ok(());
+    }
+    let prefix = ctx.table_prefix();
+    let Some(post) = row(
+        ctx,
+        &format!("SELECT post_author FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    let author = int(&field(&post, "post_author"));
+    let Some(user) = row(
+        ctx,
+        &format!("SELECT user_email FROM {prefix}users WHERE ID = {author} LIMIT 1"),
+    )?
+    else {
+        return Ok(());
+    };
+    let email = field(&user, "user_email");
+    if email.is_empty()
+        || email == b"0"
+        || user_id == author
+        || ctx.current_user as i64 == author
+        || !can(ctx, author, b"read_post", &[Value::Int(post_id)])?
+    {
+        return Ok(());
+    }
+    unsupported("post author notifications for notes")
+}
+
 /// comment.php::wp_new_comment_notify_postauthor( $comment_id ), the
 /// wp_set_comment_status action callback added by an approval.
 pub(crate) fn new_comment_notify_postauthor(ctx: &mut Ctx, comment_id: i64) -> Result<()> {

@@ -326,6 +326,40 @@ pub(crate) fn get_item<C: RestContext + 'static>(
     prepare(ctx, &widget_id, &sidebar_id, requested.as_deref(), q.edit)
 }
 
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{DELETABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/widgets", READABLE, |ctx, c| get_items(ctx, c.query)),
+        Handler::new(r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new(r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, DELETABLE, |ctx, c| {
+            delete_item(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/widgets", READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new("/wp/v2/widgets", CREATABLE, |ctx, _| manage_permission(ctx)),
+        Permission::new(r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        Permission::new(r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, EDITABLE, |ctx, _| {
+            manage_permission(ctx)
+        }),
+        Permission::new(r#"/wp/v2/widgets/(?P<id>[\w\-]+)"#, DELETABLE, |ctx, _| {
+            manage_permission(ctx)
+        }),
+    ]
+}
+
 /// wp_assign_widget_to_sidebar( $widget_id, $sidebar_id ), then
 /// wp_set_sidebars_widgets().
 fn assign_widget_to_sidebar<C: RestContext>(

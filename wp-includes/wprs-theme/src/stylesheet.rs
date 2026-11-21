@@ -1086,9 +1086,13 @@ struct StyleNode {
     variations: Vec<VariationNode>,
     /// The unscoped block selector (`css` in the PHP node metadata).
     css: String,
+    /// The block's duotone selector (`duotone` in the PHP node metadata):
+    /// set on block, pseudo and custom-state nodes, not on responsive ones.
+    duotone: Option<String>,
 }
 
 /// A get_block_nodes `variations` entry.
+#[derive(Clone)]
 struct VariationNode {
     name: String,
     path: Vec<String>,
@@ -1109,6 +1113,7 @@ fn style_nodes_with(
     let mut nodes = Vec::new();
     let styles = &data["styles"];
     let element_pseudo = &c["VALID_ELEMENT_PSEUDO_SELECTORS"];
+    let queries = theme_json::viewport_media_queries(&data["settings"]["viewport"], false);
     let node = |path: Vec<&str>, selector: String| StyleNode {
         path: path.into_iter().map(str::to_owned).collect(),
         css: selector.clone(),
@@ -1117,6 +1122,7 @@ fn style_nodes_with(
         selectors: Value::Null,
         media_query: None,
         variations: Vec::new(),
+        duotone: None,
     };
     if styles["elements"].is_object() {
         for (element, selector) in c["ELEMENTS"].as_object().unwrap() {
@@ -1147,19 +1153,31 @@ fn style_nodes_with(
         return Ok(nodes);
     };
     for (name, block) in blocks {
+        let pseudos: Vec<&str> = c["VALID_BLOCK_PSEUDO_SELECTORS"][name.as_str()]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let custom_states: Vec<&str> = c["VALID_BLOCK_CUSTOM_STATES"][name.as_str()]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         for key in block.as_object().into_iter().flatten().map(|(k, _)| k) {
-            if key.starts_with('@') {
+            if (key.starts_with(':') && !pseudos.contains(&key.as_str()))
+                || (key.starts_with('-') && !custom_states.contains(&key.as_str()))
+            {
                 return Err(ThemeError::Unsupported(
-                    "responsive block style nodes".into(),
-                ));
-            }
-            if key.starts_with(':') || key.starts_with('-') {
-                return Err(ThemeError::Unsupported(
-                    "block pseudo-selector and state style nodes".into(),
+                    "block pseudo-selector or state not valid for the block".into(),
                 ));
             }
         }
         let meta = block_meta(name);
+        let duotone = duotone_selector(name, &meta.selector)
+            .as_str()
+            .map(str::to_owned);
         let mut variations = Vec::new();
         if let Some(registered) = registered
             && let Some(names) = block["variations"].as_object()
@@ -1191,29 +1209,170 @@ fn style_nodes_with(
             name: Some(name.clone()),
             selectors: meta.selectors.clone(),
             media_query: None,
-            variations,
+            variations: variations.clone(),
             css: meta.selector.clone(),
+            duotone: duotone.clone(),
         });
-        if let Some(elements) = block["elements"].as_object() {
+        // Responsive block nodes: one per breakpoint that has styles, right
+        // after the base node (.block{} then @media{.block{}}).
+        for (breakpoint, query) in &queries {
+            let Some(state) = block.get(*breakpoint) else {
+                continue;
+            };
+            if state.as_object().is_some_and(|m| {
+                m.keys()
+                    .any(|k| k.starts_with(':') && !pseudos.contains(&k.as_str()))
+            }) {
+                return Err(ThemeError::Unsupported(
+                    "responsive block pseudo-selector not valid for the block".into(),
+                ));
+            }
+            nodes.push(StyleNode {
+                path: vec![
+                    "styles".into(),
+                    "blocks".into(),
+                    name.clone(),
+                    (*breakpoint).into(),
+                ],
+                selector: meta.selector.clone(),
+                name: Some(name.clone()),
+                selectors: meta.selectors.clone(),
+                media_query: Some(query.clone()),
+                variations: variations.clone(),
+                css: meta.selector.clone(),
+                duotone: None,
+            });
+        }
+        // Pseudo selector nodes (.block:hover{} then @media{.block:hover{}}),
+        // with the pseudo appended to every feature selector.
+        for pseudo in &pseudos {
+            let has_pseudo = block.get(*pseudo).is_some();
+            let has_responsive = queries
+                .iter()
+                .any(|(breakpoint, _)| block[*breakpoint].get(*pseudo).is_some());
+            if !has_pseudo && !has_responsive {
+                continue;
+            }
+            let selectors = pseudo_feature_selectors(&meta.selectors, pseudo);
+            let selector = append_to_selector(&meta.selector, pseudo);
+            let pseudo_node = |path: Vec<String>, media_query: Option<String>| StyleNode {
+                path,
+                selector: selector.clone(),
+                name: Some(name.clone()),
+                selectors: selectors.clone(),
+                // Only the default pseudo node carries the duotone selector.
+                duotone: media_query.is_none().then(|| duotone.clone()).flatten(),
+                media_query,
+                variations: variations.clone(),
+                css: selector.clone(),
+            };
+            let block_path = |rest: &[&str]| {
+                ["styles", "blocks", name.as_str()]
+                    .iter()
+                    .chain(rest)
+                    .map(|p| (*p).to_owned())
+                    .collect::<Vec<_>>()
+            };
+            if has_pseudo {
+                nodes.push(pseudo_node(block_path(&[pseudo]), None));
+            }
+            for (breakpoint, query) in &queries {
+                if block[*breakpoint].get(*pseudo).is_some() {
+                    nodes.push(pseudo_node(
+                        block_path(&[breakpoint, pseudo]),
+                        Some(query.clone()),
+                    ));
+                }
+            }
+        }
+        // Custom states (navigation-link -current) map to the block.json
+        // `selectors.states` class selector, then their own pseudo states.
+        for state in &custom_states {
+            let Some(state_selector) = block
+                .get(*state)
+                .and(meta.selectors["states"][*state].as_str())
+            else {
+                continue;
+            };
+            let state_node = |path: Vec<&str>, selector: String| StyleNode {
+                path: path.into_iter().map(str::to_owned).collect(),
+                css: selector.clone(),
+                selector,
+                name: Some(name.clone()),
+                selectors: meta.selectors.clone(),
+                media_query: None,
+                variations: variations.clone(),
+                duotone: duotone.clone(),
+            };
+            nodes.push(state_node(
+                vec!["styles", "blocks", name, state],
+                state_selector.to_owned(),
+            ));
+            for pseudo in &pseudos {
+                if block[*state].get(*pseudo).is_some() {
+                    nodes.push(state_node(
+                        vec!["styles", "blocks", name, state, pseudo],
+                        append_to_selector(state_selector, pseudo),
+                    ));
+                }
+            }
+        }
+        // Elements styled outside any breakpoint, inside one, or both.
+        let mut element_names: Vec<&String> = Vec::new();
+        for elements in std::iter::once(&block["elements"])
+            .chain(queries.iter().map(|(b, _)| &block[*b]["elements"]))
+            .filter_map(Value::as_object)
+        {
             for element in elements.keys() {
-                let Some(element_selector) = meta.elements.get(element).and_then(Value::as_str)
-                else {
-                    continue;
-                };
+                if !element_names.contains(&element) {
+                    element_names.push(element);
+                }
+            }
+        }
+        for element in element_names {
+            let Some(element_selector) = meta.elements.get(element).and_then(Value::as_str) else {
+                continue;
+            };
+            let responsive = |path: Vec<&str>, selector: String, query: &str| StyleNode {
+                media_query: Some(query.to_owned()),
+                ..node(path, selector)
+            };
+            if block["elements"].get(element).is_some() {
                 nodes.push(node(
                     vec!["styles", "blocks", name, "elements", element],
                     element_selector.to_owned(),
                 ));
-                for pseudo in element_pseudo[element.as_str()]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
-                    let pseudo = pseudo.as_str().unwrap();
-                    if block["elements"][element.as_str()].get(pseudo).is_some() {
-                        nodes.push(node(
-                            vec!["styles", "blocks", name, "elements", element],
+            }
+            for (breakpoint, query) in &queries {
+                if block[*breakpoint]["elements"].get(element).is_some() {
+                    nodes.push(responsive(
+                        vec!["styles", "blocks", name, breakpoint, "elements", element],
+                        element_selector.to_owned(),
+                        query,
+                    ));
+                }
+            }
+            for pseudo in element_pseudo[element.as_str()]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                let pseudo = pseudo.as_str().unwrap();
+                if block["elements"][element.as_str()].get(pseudo).is_some() {
+                    nodes.push(node(
+                        vec!["styles", "blocks", name, "elements", element],
+                        append_to_selector(element_selector, pseudo),
+                    ));
+                }
+                for (breakpoint, query) in &queries {
+                    if block[*breakpoint]["elements"][element.as_str()]
+                        .get(pseudo)
+                        .is_some()
+                    {
+                        nodes.push(responsive(
+                            vec!["styles", "blocks", name, breakpoint, "elements", element],
                             append_to_selector(element_selector, pseudo),
+                            query,
                         ));
                     }
                 }
@@ -1223,34 +1382,43 @@ fn style_nodes_with(
     Ok(nodes)
 }
 
+/// get_block_nodes: a block's feature selectors with a pseudo selector
+/// appended to each (sub)feature selector.
+fn pseudo_feature_selectors(selectors: &Value, pseudo: &str) -> Value {
+    let Some(features) = selectors.as_object() else {
+        return Value::Array(Vec::new());
+    };
+    let append = |v: &Value| match v {
+        Value::String(s) => Value::String(append_to_selector(s, pseudo)),
+        other => other.clone(),
+    };
+    let mut out = serde_json::Map::new();
+    for (feature, selector) in features {
+        let value = match selector {
+            Value::Object(subs) => Value::Object(
+                subs.iter()
+                    .map(|(sub, s)| (sub.clone(), append(s)))
+                    .collect(),
+            ),
+            other => append(other),
+        };
+        out.insert(feature.clone(), value);
+    }
+    if out.is_empty() {
+        Value::Array(Vec::new())
+    } else {
+        Value::Object(out)
+    }
+}
+
 /// WP_Theme_JSON::get_styles_for_block for a non-root node.
 fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError> {
     let c = theme_json::constants();
     let mut node = path_get(data, &meta.path).clone();
     let selector = meta.selector.as_str();
-    let features = feature_declarations(&meta.selectors, &mut node, data)?;
-    let mut features = features;
-    if meta.name.as_deref() == Some("core/paragraph") {
-        let indent = data["settings"]["blocks"]["core/paragraph"]["typography"]["textIndent"]
-            .as_str()
-            .or(data["settings"]["typography"]["textIndent"].as_str())
-            .unwrap_or("subsequent");
-        if indent == "all" {
-            for (feature_selector, _) in features.iter_mut() {
-                if feature_selector == ".wp-block-paragraph + .wp-block-paragraph" {
-                    *feature_selector = ".wp-block-paragraph".into();
-                }
-            }
-        }
-    }
-    if features
-        .iter()
-        .any(|(s, d)| s == ".wp-block-button" && d.iter().any(|(n, _)| n == "width"))
-    {
-        return Err(ThemeError::Unsupported(
-            "button width feature declarations".into(),
-        ));
-    }
+    let mut features = feature_declarations(&meta.selectors, &mut node, data)?;
+    update_paragraph_text_indent_selector(&mut features, data, meta.name.as_deref());
+    update_button_width_declarations(&mut features, data)?;
     let is_element = meta.path.iter().any(|p| p == "elements");
     let current_element = is_element.then(|| meta.path.last().cloned()).flatten();
     let allowed: Vec<String> = current_element
@@ -1275,11 +1443,18 @@ fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
         }
         _ => compute_style_properties(&node, data)?,
     };
-    if declarations.iter().any(|(n, _)| n == "filter") {
-        return Err(ThemeError::Unsupported(
-            "duotone filter declarations".into(),
-        ));
-    }
+    // 'filter' declarations use the duotone selector; an 'unset' filter
+    // (the site editor clearing a theme filter) renders nothing.
+    let mut declarations_duotone = Vec::new();
+    declarations.retain(|(name, value)| {
+        if name != "filter" {
+            return true;
+        }
+        if value != "unset" {
+            declarations_duotone.push((name.clone(), value.clone()));
+        }
+        false
+    });
     if selector == ".wp-block-separator" {
         let background = declarations
             .iter()
@@ -1306,6 +1481,11 @@ fn styles_for_node(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
         format!(":root :where({selector})")
     };
     let mut rules = owned_ruleset(&general, &declarations);
+    if let Some(duotone) = &meta.duotone
+        && !declarations_duotone.is_empty()
+    {
+        rules.push_str(&owned_ruleset(duotone, &declarations_duotone));
+    }
     if let Some(name) = &meta.name {
         rules.push_str(&block_layout_styles(name, selector, &node, data)?);
     }
@@ -1445,10 +1625,280 @@ fn variation_feature_selector(variation: &VariationNode, feature_selector: &str)
     block_style_variation_selector(&variation.name, &parts.join(", "))
 }
 
+/// Feature declarations for a variation (or one of its states), after the
+/// paragraph text-indent and button width updates of get_styles_for_block.
+fn variation_features(
+    meta: &StyleNode,
+    node: &mut Value,
+    data: &Value,
+) -> Result<FeatureDeclarations, ThemeError> {
+    let mut features = feature_declarations(&meta.selectors, node, data)?;
+    update_paragraph_text_indent_selector(&mut features, data, meta.name.as_deref());
+    update_button_width_declarations(&mut features, data)?;
+    Ok(features)
+}
+
+/// WP_Theme_JSON::update_paragraph_text_indent_selector: with textIndent
+/// "all", the subsequent-paragraph selector becomes `.wp-block-paragraph`
+/// (unset and re-set, so it moves to the end unless that key exists).
+fn update_paragraph_text_indent_selector(
+    features: &mut FeatureDeclarations,
+    data: &Value,
+    block_name: Option<&str>,
+) {
+    if block_name != Some("core/paragraph") {
+        return;
+    }
+    let settings = &data["settings"];
+    let block_indent = &settings["blocks"]["core/paragraph"]["typography"]["textIndent"];
+    let indent = if block_indent.is_null() {
+        &settings["typography"]["textIndent"]
+    } else {
+        block_indent
+    };
+    if indent.as_str() != Some("all") {
+        return;
+    }
+    let old_selector = ".wp-block-paragraph + .wp-block-paragraph";
+    let new_selector = ".wp-block-paragraph";
+    let Some(at) = features.iter().position(|(s, _)| s == old_selector) else {
+        return;
+    };
+    let (_, declarations) = features.remove(at);
+    if let Some(slot) = features.iter_mut().find(|(s, _)| s == new_selector) {
+        slot.1 = declarations;
+    } else {
+        features.push((new_selector.into(), declarations));
+    }
+}
+
+/// WP_Theme_JSON::update_button_width_declarations: a percentage width on
+/// `.wp-block-button` (direct, or a percentage dimension preset) becomes the
+/// block-gap aware calc() of the button block stylesheet.
+fn update_button_width_declarations(
+    features: &mut FeatureDeclarations,
+    data: &Value,
+) -> Result<(), ThemeError> {
+    let Some((_, declarations)) = features.iter_mut().find(|(s, _)| s == ".wp-block-button") else {
+        return Ok(());
+    };
+    let settings = &data["settings"];
+    for (name, value) in declarations.iter_mut() {
+        if name != "width" {
+            continue;
+        }
+        let mut percentage = None;
+        if value.ends_with('%') {
+            percentage = Some(crate::layout::php_floatval(Some(&Value::String(
+                value.clone(),
+            )))?);
+        }
+        let prefix = "var(--wp--preset--dimension--";
+        if percentage.is_none() && value.starts_with(prefix) {
+            // substr( $value, strlen( $prefix ), -1 ).
+            let rest = &value[prefix.len()..];
+            let slug = rest
+                .char_indices()
+                .last()
+                .map_or("", |(i, _)| &rest[..i])
+                .to_owned();
+            // Block-level origins first, then top-level origins not already
+            // present (PHP array union).
+            let mut origins: Vec<(String, &Value)> = Vec::new();
+            for sizes in [
+                &settings["blocks"]["core/button"]["dimensions"]["dimensionSizes"],
+                &settings["dimensions"]["dimensionSizes"],
+            ] {
+                let entries: Vec<(String, &Value)> = match sizes {
+                    Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
+                    Value::Array(list) => list
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| (i.to_string(), v))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for (key, sizes) in entries {
+                    if !origins.iter().any(|(k, _)| *k == key) {
+                        origins.push((key, sizes));
+                    }
+                }
+            }
+            'origins: for (_, origin_sizes) in origins {
+                let presets: Vec<&Value> = match origin_sizes {
+                    Value::Object(map) => map.values().collect(),
+                    Value::Array(list) => list.iter().collect(),
+                    _ => continue,
+                };
+                for preset in presets {
+                    if preset["slug"].as_str() == Some(slug.as_str()) && !preset["size"].is_null() {
+                        if let Some(size) = preset["size"].as_str().filter(|s| s.ends_with('%')) {
+                            percentage = Some(crate::layout::php_floatval(Some(&Value::String(
+                                size.to_owned(),
+                            )))?);
+                        }
+                        break 'origins;
+                    }
+                }
+            }
+        }
+        let Some(percentage) = percentage else {
+            continue;
+        };
+        let number = wprs_php::storage::php_float_string(percentage);
+        *value = format!(
+            "calc({number} * 1% - (var(--wp--style--block-gap, 0.5em) * (1 - {number} / 100)))"
+        );
+    }
+    Ok(())
+}
+
+/// WP_Theme_JSON::process_pseudo_selectors for a block style variation node.
+fn variation_pseudo_declarations(
+    meta: &StyleNode,
+    node: &Value,
+    variation: &VariationNode,
+    data: &Value,
+) -> Result<FeatureDeclarations, ThemeError> {
+    let mut out: FeatureDeclarations = Vec::new();
+    let Some(pseudos) = meta
+        .name
+        .as_deref()
+        .and_then(|name| theme_json::constants()["VALID_BLOCK_PSEUDO_SELECTORS"][name].as_array())
+    else {
+        return Ok(out);
+    };
+    // compute_style_properties( $pseudo_node, $settings, null, null ): refs
+    // stay unresolved, settings still apply.
+    let unresolved = serde_json::json!({ "settings": data["settings"].clone() });
+    let mut add = |selector: String, declarations: Declarations| {
+        if declarations.is_empty() {
+            return;
+        }
+        match out.iter_mut().find(|(s, _)| *s == selector) {
+            Some(slot) => slot.1.extend(declarations),
+            None => out.push((selector, declarations)),
+        }
+    };
+    for pseudo in pseudos.iter().filter_map(Value::as_str) {
+        let Some(pseudo_node) = node.get(pseudo).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let mut pseudo_node = pseudo_node.clone();
+        for (feature_selector, declarations) in variation_features(meta, &mut pseudo_node, data)? {
+            add(
+                append_to_selector(
+                    &variation_feature_selector(variation, &feature_selector),
+                    pseudo,
+                ),
+                declarations,
+            );
+        }
+        add(
+            append_to_selector(&variation.selector, pseudo),
+            compute_style_properties(&pseudo_node, &unresolved)?,
+        );
+    }
+    Ok(out)
+}
+
+/// The responsive part of a variation in WP_Theme_JSON::get_styles_for_block:
+/// (breakpoint CSS, breakpoint pseudo-state CSS).
+fn variation_responsive_css(
+    meta: &StyleNode,
+    node: &Value,
+    variation: &VariationNode,
+    data: &Value,
+) -> Result<(String, String), ThemeError> {
+    let c = theme_json::constants();
+    let queries = theme_json::viewport_media_queries(&data["settings"]["viewport"], false);
+    let block_elements = meta
+        .name
+        .as_deref()
+        .map(|name| block_meta(name).elements)
+        .unwrap_or_default();
+    let wrap = |query: &str, css: &str| format!("{query}{{{css}}}");
+    let ruleset = |selector: &str, declarations: &Declarations| {
+        owned_ruleset(&format!(":root :where({selector})"), declarations)
+    };
+    let mut css = String::new();
+    let mut pseudo_css = String::new();
+    for (breakpoint, query) in &queries {
+        let Some(breakpoint_node) = node.get(*breakpoint).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let mut breakpoint_node = breakpoint_node.clone();
+        for (feature_selector, declarations) in
+            variation_features(meta, &mut breakpoint_node, data)?
+        {
+            let selector = variation_feature_selector(variation, &feature_selector);
+            css.push_str(&wrap(query, &ruleset(&selector, &declarations)));
+        }
+        let declarations = compute_style_properties(&breakpoint_node, data)?;
+        if !declarations.is_empty() {
+            css.push_str(&wrap(query, &ruleset(&variation.selector, &declarations)));
+        }
+        for (selector, declarations) in
+            variation_pseudo_declarations(meta, &breakpoint_node, variation, data)?
+        {
+            pseudo_css.push_str(&wrap(query, &ruleset(&selector, &declarations)));
+        }
+        if let Some(custom) = breakpoint_node["css"].as_str() {
+            css.push_str(&wrap(
+                query,
+                &blocks_custom_css(custom, &variation.selector)?,
+            ));
+        }
+        if !breakpoint_node["spacing"]["blockGap"].is_null()
+            && let Some(name) = &meta.name
+        {
+            let selector = format!("{}{}", variation.selector, meta.css);
+            let layout = block_layout_styles(name, &selector, &breakpoint_node, data)?;
+            if !layout.is_empty() {
+                css.push_str(&wrap(query, &layout));
+            }
+        }
+        let Some(elements) = breakpoint_node["elements"].as_object() else {
+            continue;
+        };
+        for (element, element_node) in elements {
+            let Some(element_selector) = block_elements.get(element).and_then(Value::as_str) else {
+                continue;
+            };
+            let selector = variation_feature_selector(variation, element_selector);
+            let declarations = compute_style_properties(element_node, data)?;
+            if !declarations.is_empty() {
+                css.push_str(&wrap(query, &ruleset(&selector, &declarations)));
+            }
+            if let Some(custom) = element_node["css"].as_str() {
+                css.push_str(&wrap(query, &blocks_custom_css(custom, &selector)?));
+            }
+            for pseudo in c["VALID_ELEMENT_PSEUDO_SELECTORS"][element.as_str()]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                let Some(pseudo_node) = element_node.get(pseudo).filter(|v| !v.is_null()) else {
+                    continue;
+                };
+                let declarations = compute_style_properties(pseudo_node, data)?;
+                if !declarations.is_empty() {
+                    pseudo_css.push_str(&wrap(
+                        query,
+                        &ruleset(&append_to_selector(&selector, pseudo), &declarations),
+                    ));
+                }
+            }
+        }
+    }
+    Ok((css, pseudo_css))
+}
+
 /// The style-variation portion of WP_Theme_JSON::get_styles_for_block.
 fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError> {
-    let mut declarations: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    let mut set = |selector: String, value: Vec<(String, String)>| match declarations
+    let mut declarations: FeatureDeclarations = Vec::new();
+    let mut set = |selector: String, value: Declarations| match declarations
         .iter_mut()
         .find(|(s, _)| *s == selector)
     {
@@ -1457,30 +1907,11 @@ fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
     };
     let mut layouts: Vec<(String, String)> = Vec::new();
     let mut custom: Vec<(String, String)> = Vec::new();
+    let mut responsive: Vec<(String, String)> = Vec::new();
+    let mut responsive_pseudo: Vec<(String, String)> = Vec::new();
     for variation in &meta.variations {
         let mut node = path_get(data, &variation.path).clone();
-        if let Some(map) = node.as_object()
-            && map.keys().any(|k| k.starts_with('@') || k.starts_with(':'))
-        {
-            return Err(ThemeError::Unsupported(
-                "responsive or pseudo-selector block style variation styles".into(),
-            ));
-        }
-        let features = feature_declarations(&meta.selectors, &mut node, data)?;
-        if features
-            .iter()
-            .any(|(s, d)| s == ".wp-block-button" && d.iter().any(|(n, _)| n == "width"))
-        {
-            return Err(ThemeError::Unsupported(
-                "button width feature declarations".into(),
-            ));
-        }
-        if meta.name.as_deref() == Some("core/paragraph") && !features.is_empty() {
-            return Err(ThemeError::Unsupported(
-                "paragraph feature declarations in block style variations".into(),
-            ));
-        }
-        for (feature_selector, value) in features {
+        for (feature_selector, value) in variation_features(meta, &mut node, data)? {
             set(
                 variation_feature_selector(variation, &feature_selector),
                 value,
@@ -1490,6 +1921,9 @@ fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
             variation.selector.clone(),
             compute_style_properties(&node, data)?,
         );
+        for (selector, value) in variation_pseudo_declarations(meta, &node, variation, data)? {
+            set(selector, value);
+        }
         if let Some(css) = node["css"].as_str() {
             custom.push((
                 variation.selector.clone(),
@@ -1505,16 +1939,32 @@ fn variation_rules(meta: &StyleNode, data: &Value) -> Result<String, ThemeError>
                 block_layout_styles(name, &selector, &node, data)?,
             ));
         }
+        let (css, pseudo_css) = variation_responsive_css(meta, &node, variation, data)?;
+        if !css.is_empty() {
+            responsive.push((variation.selector.clone(), css));
+        }
+        if !pseudo_css.is_empty() {
+            match responsive_pseudo
+                .iter_mut()
+                .find(|(s, _)| *s == variation.selector)
+            {
+                Some(slot) => slot.1 = pseudo_css,
+                None => responsive_pseudo.push((variation.selector.clone(), pseudo_css)),
+            }
+        }
     }
     let mut rules = String::new();
     for (selector, value) in &declarations {
         rules.push_str(&owned_ruleset(&format!(":root :where({selector})"), value));
-        if let Some((_, css)) = layouts.iter().find(|(s, _)| s == selector) {
-            rules.push_str(css);
+        for extra in [&layouts, &custom, &responsive] {
+            if let Some((_, css)) = extra.iter().find(|(s, _)| s == selector) {
+                rules.push_str(css);
+            }
         }
-        if let Some((_, css)) = custom.iter().find(|(s, _)| s == selector) {
-            rules.push_str(css);
-        }
+    }
+    // Responsive pseudo styles follow every default pseudo style.
+    for (_, css) in &responsive_pseudo {
+        rules.push_str(css);
     }
     Ok(rules)
 }
@@ -1607,15 +2057,14 @@ pub fn variation_instance_styles(
             }
         }
     }
-    if !theme_json["settings"]["viewport"].is_null() {
-        return Err(ThemeError::Unsupported(
-            "block style variations with custom viewports".into(),
-        ));
-    }
-    let data = serde_json::json!({
+    let mut data = serde_json::json!({
         "settings": {"spacing": {"blockGap": true}},
         "styles": {"elements": elements, "blocks": blocks},
     });
+    // Variation state styles know about any custom viewport breakpoints.
+    if !theme_json["settings"]["viewport"].is_null() {
+        data["settings"]["viewport"] = theme_json["settings"]["viewport"].clone();
+    }
     if !body(&data)?.is_empty() {
         return Err(ThemeError::Unsupported(
             "root styles in block style variation stylesheets".into(),
@@ -1666,6 +2115,20 @@ fn duotone_selector(name: &str, root: &str) -> Value {
     }
 }
 
+/// get_styles_block_nodes() entries with a duotone selector, as
+/// (block name, node path).
+pub(crate) fn duotone_block_nodes(data: &Value) -> Result<Vec<(String, Vec<String>)>, ThemeError> {
+    Ok(style_nodes(data)?
+        .into_iter()
+        .filter(|node| {
+            node.duotone
+                .as_deref()
+                .is_some_and(|d| !d.is_empty() && d != "0")
+        })
+        .filter_map(|node| node.name.map(|name| (name, node.path)))
+        .collect())
+}
+
 /// wp_add_global_styles_for_blocks' transient cache entries: for each
 /// get_styles_block_nodes() node, md5( wp_json_encode( $metadata ) ) and
 /// get_styles_for_block( $metadata ). None when a metadata value has no
@@ -1687,23 +2150,44 @@ pub fn block_style_cache_entries(
                 } else {
                     Value::Object(meta.elements.clone())
                 };
-                if node.media_query.is_some() || !node.variations.is_empty() {
+                if !node.variations.is_empty() {
                     return Err(ThemeError::Unsupported(
-                        "styles cache keys of responsive or variation block nodes".into(),
+                        "styles cache keys of variation block nodes".into(),
                     ));
                 }
-                serde_json::json!({
-                    "name": name,
+                if let Some(query) = &node.media_query {
+                    // Responsive nodes carry no duotone entry.
+                    serde_json::json!({
+                        "name": name,
+                        "path": path,
+                        "media_query": query,
+                        "selector": node.selector,
+                        "selectors": node.selectors,
+                        "elements": elements,
+                        "variations": [],
+                        "css": node.css,
+                    })
+                } else {
+                    serde_json::json!({
+                        "name": name,
+                        "path": path,
+                        "selector": node.selector,
+                        "selectors": node.selectors,
+                        "elements": elements,
+                        "duotone": duotone_selector(name, &meta.selector),
+                        "variations": [],
+                        "css": node.css,
+                    })
+                }
+            }
+            None => match &node.media_query {
+                Some(query) => serde_json::json!({
                     "path": path,
                     "selector": node.selector,
-                    "selectors": node.selectors,
-                    "elements": elements,
-                    "duotone": duotone_selector(name, &meta.selector),
-                    "variations": [],
-                    "css": node.css,
-                })
-            }
-            None => serde_json::json!({"path": path, "selector": node.selector}),
+                    "media_query": query,
+                }),
+                None => serde_json::json!({"path": path, "selector": node.selector}),
+            },
         };
         let Some(encoded) = wprs_php::functions::json_encode_decoded(&metadata) else {
             return Ok(None);

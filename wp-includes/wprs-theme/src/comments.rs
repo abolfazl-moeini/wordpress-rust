@@ -703,12 +703,16 @@ fn approval_clause<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
     ))
 }
 
+/// WP_Comment_Query (6.9) excludes the 'note' comment type unless 'all' or
+/// 'note' is requested; build_comment_query_vars_from_block requests neither.
+const EXCLUDE_NOTES: &str = " AND comment_type NOT IN ('note')";
+
 /// WP_Comment_Query found_comments for the top-level query.
 fn found_comments<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64, ThemeError> {
     require_unhooked(ctx, &QUERY_HOOKS)?;
     let prefix = ctx.table_prefix();
     let approved = approval_clause(ctx)?;
-    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE {approved}");
+    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE {approved}{EXCLUDE_NOTES}");
     if vars.post != 0 {
         sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
     }
@@ -793,7 +797,7 @@ pub(crate) fn query_comments<C: ThemeContext>(
     require_unhooked(ctx, &QUERY_HOOKS)?;
     let prefix = ctx.table_prefix();
     let approved = approval_clause(ctx)?;
-    let mut sql = format!("SELECT * FROM {prefix}comments WHERE {approved}");
+    let mut sql = format!("SELECT * FROM {prefix}comments WHERE {approved}{EXCLUDE_NOTES}");
     if vars.post != 0 {
         sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
     }
@@ -3119,4 +3123,42 @@ pub fn footer_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErro
         }
     }
     Ok(out)
+}
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![
+        Renderer::new(b"core/comments", |ctx, block, _| comments(ctx, block)),
+        Renderer::new(b"core/post-comments", |ctx, block, _| comments(ctx, block)),
+        Renderer::new(b"core/comments-title", |ctx, block, _| title(ctx, block)),
+        Renderer::new(b"core/comment-template", |ctx, block, _| {
+            template(ctx, block)
+        }),
+        Renderer::new(b"core/avatar", |ctx, block, _| avatar(ctx, block)),
+        Renderer::new(b"core/comment-date", |ctx, block, _| date(ctx, block)),
+        Renderer::new(b"core/comment-author-name", |ctx, block, _| {
+            author_name(ctx, block)
+        }),
+        Renderer::new(b"core/comment-content", |ctx, block, _| {
+            comment_content(ctx, block)
+        }),
+        Renderer::new(b"core/comment-edit-link", |ctx, block, _| {
+            edit_link(ctx, block)
+        }),
+        Renderer::new(b"core/comment-reply-link", |ctx, block, _| {
+            reply(ctx, block)
+        }),
+        Renderer::new(b"core/comments-pagination", pagination),
+        Renderer::new(b"core/comments-pagination-previous", |ctx, block, _| {
+            previous(ctx, block)
+        }),
+        Renderer::new(b"core/comments-pagination-next", |ctx, block, _| {
+            next(ctx, block)
+        }),
+        Renderer::new(b"core/comments-pagination-numbers", |ctx, block, _| {
+            numbers(ctx, block)
+        }),
+        Renderer::new(b"core/post-comments-form", |ctx, block, _| form(ctx, block)),
+    ]
 }

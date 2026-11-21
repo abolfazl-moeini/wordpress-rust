@@ -455,7 +455,7 @@ fn strings_of(items: &[&str]) -> Value {
 }
 
 /// WP_REST_Users_Controller::get_user: Some(id) when the user exists.
-fn user_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+pub(crate) fn user_exists<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
     if id <= 0 {
         return Ok(false);
     }
@@ -588,16 +588,18 @@ fn user_meta<C: RestContext>(
     Ok(rows.into_iter().next())
 }
 
-/// A non-empty PHP array as `(object)`; an empty one would encode as `{}`.
-fn object_of(array: PhpArray, what: &str) -> Result<Value, RestError> {
-    if array.is_empty() {
-        return crate::unsupported(format!("users with empty {what}"));
+fn object_of(properties: PhpArray) -> Value {
+    Value::Object {
+        class: "stdClass".into(),
+        properties,
     }
-    Ok(Value::Array(array))
 }
 
 /// WP_REST_Users_Controller::prepare_item_for_response in the edit context.
-fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResponse, RestError> {
+pub(crate) fn prepare_item_edit<C: RestContext>(
+    ctx: &mut C,
+    user: &Row,
+) -> Result<RestResponse, RestError> {
     require_unhooked(ctx, "rest_prepare_user")?;
     let id = id_of(user);
     let nicename = field(user, "user_nicename");
@@ -660,14 +662,8 @@ fn prepare_item_edit<C: RestContext>(ctx: &mut C, user: &Row) -> Result<RestResp
         ("slug", text(&nicename)),
         ("roles", roles),
         ("registered_date", text(registered.as_bytes())),
-        (
-            "capabilities",
-            object_of(caps_user.allcaps, "capabilities")?,
-        ),
-        (
-            "extra_capabilities",
-            object_of(caps_user.caps, "extra capabilities")?,
-        ),
+        ("capabilities", object_of(caps_user.allcaps)),
+        ("extra_capabilities", object_of(caps_user.caps)),
         ("avatar_urls", avatar_urls(ctx, &field(user, "user_email"))?),
         ("meta", assoc(vec![("persisted_preferences", preferences)])),
     ]);
@@ -866,6 +862,30 @@ fn update_user_noop<C: RestContext>(ctx: &mut C, user: &Row) -> Result<(), RestE
     Ok(())
 }
 
+/// True when a users/me update carries none of the editable user fields,
+/// only (at most) `meta`: the persisted-preferences request of the editors.
+pub(crate) fn preferences_only(args: &PhpArray) -> bool {
+    ![
+        "username",
+        "name",
+        "first_name",
+        "last_name",
+        "email",
+        "url",
+        "description",
+        "locale",
+        "nickname",
+        "slug",
+        "roles",
+        "password",
+    ]
+    .iter()
+    .any(|name| {
+        args.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .is_some_and(|value| !matches!(value, Value::Null))
+    })
+}
+
 /// WP_REST_Users_Controller::update_current_item for the request the
 /// editors' preferences persistence sends: `meta.persisted_preferences`.
 pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
@@ -884,29 +904,7 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
     let Some(Value::Array(meta)) = args.get(&Key::from_bytes(b"meta".to_vec())) else {
         return unsupported("REST user updates without a meta object");
     };
-    if meta
-        .iter()
-        .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
-    {
-        return unsupported("REST user meta updates other than persisted preferences");
-    }
-    let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
-        None => None,
-        Some(Value::Array(p)) => Some(p.clone()),
-        Some(_) => return unsupported("persisted preferences outside objects"),
-    };
-    if let Some(preferences) = &preferences {
-        match preferences.get(&Key::from_bytes(b"_modified".to_vec())) {
-            None => {}
-            Some(Value::String(date)) if is_rest_date(date) => {
-                // rest_sanitize_value_from_schema: date-time is sanitize_text_field.
-                if !date.iter().all(|c| c.is_ascii_graphic()) {
-                    return unsupported("persisted preference dates sanitize_text_field changes");
-                }
-            }
-            Some(_) => return unsupported("persisted preference dates the schema rejects"),
-        }
-    }
+    let preferences = persisted_preferences(meta)?;
     for hook in [
         "rest_insert_user",
         "rest_after_insert_user",
@@ -926,39 +924,294 @@ pub(crate) fn update_current_item<C: RestContext>(ctx: &mut C, args: &PhpArray) 
         return unsupported("a current user without a users row");
     };
     update_user_noop(ctx, &user)?;
-    if let Some(preferences) = preferences {
-        let key = format!("{prefix}persisted_preferences");
-        let value = Value::Array(preferences);
-        let stored = ctx.query_column(&format!(
-            "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
-        ))?;
-        let same = stored.len() == 1 && wprs_php::storage::decode_stored(&stored[0]) == value;
-        if !same {
-            require_unhooked(ctx, &format!("sanitize_user_meta_{key}"))?;
-            // register_meta()'s default auth callback (__return_true) sits on
-            // auth_user_meta_{key}; map_meta_cap( 'edit_user_meta' ) applies it.
-            if !crate::can(
-                ctx,
-                b"edit_user_meta",
-                &[Value::Int(id), text(key.as_bytes())],
-            )? {
-                return Ok(Err(RestErrorResponse {
-                    code: "rest_cannot_update",
-                    message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
-                    status: crate::auth_required_code(ctx),
-                }));
-            }
-            wprs_model::meta::update(
-                ctx,
-                wprs_model::meta::MetaType::User,
-                id as u64,
-                key.as_bytes(),
-                value,
-            )
-            .map_err(|e| RestError::Unsupported(format!("user meta update: {e:?}")))?;
-        }
-    } else {
-        return unsupported("deleting persisted preferences");
+    if let Some(preferences) = preferences
+        && let Some(error) = write_persisted_preferences(ctx, id, preferences)?
+    {
+        return Ok(Err(error));
     }
     Ok(Ok(prepare_item_edit(ctx, &user)?))
+}
+
+/// What a user write does to the `persisted_preferences` meta.
+pub(crate) enum PreferencesWrite {
+    Set(PhpArray),
+    /// A null value: WP_Rest_Meta_Fields::update_value() resets the field.
+    Delete,
+}
+
+/// Checks the `meta` object of a user write: only `persisted_preferences` (the
+/// one registered user meta) is ported, as an object with an optional
+/// `_modified` date, or null to delete it. `Ok(None)` is a `meta` object
+/// without it.
+pub(crate) fn persisted_preferences(
+    meta: &PhpArray,
+) -> Result<Option<PreferencesWrite>, RestError> {
+    if meta
+        .iter()
+        .any(|(k, _)| *k != Key::from_bytes(b"persisted_preferences".to_vec()))
+    {
+        return Err(RestError::Unsupported(
+            "REST user meta updates other than persisted preferences".into(),
+        ));
+    }
+    let preferences = match meta.get(&Key::from_bytes(b"persisted_preferences".to_vec())) {
+        None => None,
+        Some(Value::Null) => return Ok(Some(PreferencesWrite::Delete)),
+        Some(Value::Array(p)) => Some(p.clone()),
+        Some(_) => {
+            return Err(RestError::Unsupported(
+                "persisted preferences outside objects".into(),
+            ));
+        }
+    };
+    if let Some(preferences) = &preferences {
+        match preferences.get(&Key::from_bytes(b"_modified".to_vec())) {
+            None => {}
+            Some(Value::String(date)) if is_rest_date(date) => {
+                // rest_sanitize_value_from_schema: date-time is sanitize_text_field.
+                if !date.iter().all(|c| c.is_ascii_graphic()) {
+                    return Err(RestError::Unsupported(
+                        "persisted preference dates sanitize_text_field changes".into(),
+                    ));
+                }
+            }
+            Some(_) => {
+                return Err(RestError::Unsupported(
+                    "persisted preference dates the schema rejects".into(),
+                ));
+            }
+        }
+    }
+    Ok(preferences.map(PreferencesWrite::Set))
+}
+
+/// WP_REST_Meta_Fields::update_value() for `persisted_preferences`.
+pub(crate) fn write_persisted_preferences<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    write: PreferencesWrite,
+) -> Result<Option<RestErrorResponse>, RestError> {
+    let preferences = match write {
+        PreferencesWrite::Set(preferences) => preferences,
+        PreferencesWrite::Delete => return delete_persisted_preferences(ctx, id),
+    };
+    let prefix = ctx.table_prefix();
+    let key = format!("{prefix}persisted_preferences");
+    let value = Value::Array(preferences);
+    let stored = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
+    ))?;
+    if stored.len() == 1 && wprs_php::storage::decode_stored(&stored[0]) == value {
+        return Ok(None);
+    }
+    require_unhooked(ctx, &format!("sanitize_user_meta_{key}"))?;
+    // register_meta()'s default auth callback (__return_true) sits on
+    // auth_user_meta_{key}; map_meta_cap( 'edit_user_meta' ) applies it.
+    if !crate::can(
+        ctx,
+        b"edit_user_meta",
+        &[Value::Int(id), text(key.as_bytes())],
+    )? {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_cannot_update",
+            message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    wprs_model::meta::update(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        id as u64,
+        key.as_bytes(),
+        value,
+    )
+    .map_err(|e| RestError::Unsupported(format!("user meta update: {e:?}")))?;
+    Ok(None)
+}
+
+/// WP_REST_Meta_Fields::update_value() for a null `persisted_preferences`,
+/// then delete_meta_value().
+fn delete_persisted_preferences<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<RestErrorResponse>, RestError> {
+    let prefix = ctx.table_prefix();
+    let key = format!("{prefix}persisted_preferences");
+    let stored = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id"
+    ))?;
+    // get_metadata( ..., true ) is validated against the object schema: an
+    // empty string (no row) and objects pass.
+    if let Some(first) = stored.first() {
+        match wprs_php::storage::decode_stored(first) {
+            Value::Array(_) => {}
+            Value::String(s) if s.is_empty() => {}
+            _ => {
+                return Ok(Some(RestErrorResponse {
+                    code: "rest_invalid_stored_value",
+                    message: "The persisted_preferences property has an invalid stored value, and cannot be updated to null.",
+                    status: 500,
+                }));
+            }
+        }
+    }
+    if !crate::can(
+        ctx,
+        b"delete_user_meta",
+        &[Value::Int(id), text(key.as_bytes())],
+    )? {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "Sorry, you are not allowed to edit the persisted_preferences custom field.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    if stored.is_empty() {
+        return Ok(None);
+    }
+    if !wprs_model::meta::delete(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        id as u64,
+        key.as_bytes(),
+    )
+    .map_err(|e| RestError::Unsupported(format!("user meta delete: {e:?}")))?
+    {
+        return Ok(Some(RestErrorResponse {
+            code: "rest_meta_database_error",
+            message: "Could not delete meta value from database.",
+            status: 500,
+        }));
+    }
+    Ok(None)
+}
+
+/// The current user's ID, for the users/me routes.
+fn current_id<C: RestContext>(ctx: &C) -> i64 {
+    wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64
+}
+
+/// The arguments of a user create or update: users_create::validate, which
+/// the validators() pass already ran on the same request.
+fn user_args<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    creating: bool,
+) -> Result<Result<PhpArray, RestResponse>, RestError> {
+    crate::users_create::validate(ctx, args, creating)
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/users", READABLE, |ctx, c| get_items(ctx, c.query)),
+        Handler::new("/wp/v2/users", CREATABLE, |ctx, c| {
+            match user_args(ctx, c.args, true)? {
+                Ok(args) => crate::users_create::create(ctx, &args),
+                Err(response) => Ok(Ok(response)),
+            }
+        }),
+        Handler::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new(
+            r"/wp/v2/users/(?P<id>[\d]+)",
+            EDITABLE,
+            |ctx, c| match user_args(ctx, c.args, false)? {
+                Ok(args) => crate::users_update::update(ctx, c.matched, &args),
+                Err(response) => Ok(Ok(response)),
+            },
+        ),
+        Handler::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            crate::users_delete::delete(ctx, matched_id(c.matched), c.args)
+        }),
+        Handler::new("/wp/v2/users/me", READABLE, |ctx, c| {
+            get_current_item(ctx, c.query)
+        }),
+        Handler::new("/wp/v2/users/me", EDITABLE, |ctx, c| {
+            match user_args(ctx, c.args, false)? {
+                Ok(args) if preferences_only(&args) => update_current_item(ctx, c.args),
+                Ok(args) => crate::users_update::update_for(ctx, current_id(ctx), &args),
+                Err(response) => Ok(Ok(response)),
+            }
+        }),
+        Handler::new("/wp/v2/users/me", DELETABLE, |ctx, c| {
+            crate::users_delete::delete(ctx, current_id(ctx), c.args)
+        }),
+    ]
+}
+
+/// has_valid_params for the user writes: users_create::validate for create
+/// and update, and the required `reassign` of both DELETE routes.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Validator, missing_params_response};
+    fn reassign<C: RestContext>(
+        _: &mut C,
+        v: &crate::handlers::Validate<'_>,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(crate::users_delete::missing_reassign(v.args)
+            .then(|| missing_params_response(&["reassign"])))
+    }
+    fn write<C: RestContext>(
+        ctx: &mut C,
+        v: &crate::handlers::Validate<'_>,
+        creating: bool,
+    ) -> Result<Option<RestResponse>, RestError> {
+        Ok(user_args(ctx, v.args, creating)?.err())
+    }
+    vec![
+        Validator::new("/wp/v2/users", CREATABLE, |ctx, v| write(ctx, v, true)),
+        Validator::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, v| {
+            write(ctx, v, false)
+        }),
+        Validator::new("/wp/v2/users/me", EDITABLE, |ctx, v| write(ctx, v, false)),
+        Validator::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, reassign),
+        Validator::new("/wp/v2/users/me", DELETABLE, reassign),
+    ]
+}
+
+/// create_item_permissions_check().
+fn create_permission<C: RestContext>(ctx: &mut C) -> crate::handlers::Verdict {
+    if crate::can(ctx, b"create_users", &[])? {
+        Ok(Ok(()))
+    } else {
+        Ok(Err(RestErrorResponse {
+            code: "rest_cannot_create_user",
+            message: "Sorry, you are not allowed to create new users.",
+            status: crate::auth_required_code(ctx),
+        }))
+    }
+}
+
+/// The route's `id` parameter as (int) $request['id'].
+fn matched_id(matched: &Matched) -> i64 {
+    Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int()
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/users", READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new("/wp/v2/users", CREATABLE, |ctx, _| create_permission(ctx)),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            crate::users_update::permission(ctx, c.matched, c.args)
+        }),
+        Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, matched_id(c.matched), true)
+        }),
+        Permission::new("/wp/v2/users/me", READABLE, |_, _| Ok(Ok(()))),
+        Permission::new("/wp/v2/users/me", EDITABLE, |ctx, c| {
+            crate::users_update::permission_for(ctx, current_id(ctx), c.args)
+        }),
+        Permission::new("/wp/v2/users/me", DELETABLE, |ctx, _| {
+            write_permission(ctx, current_id(ctx), true)
+        }),
+    ]
 }

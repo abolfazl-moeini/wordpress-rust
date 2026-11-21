@@ -7,6 +7,7 @@ use super::edit_form_blocks::{
     json, template_part_areas, user_global_styles_post_id,
 };
 use super::page::{self, Admin, lossy, option};
+use super::routes::Screen;
 use super::{Result, menu, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -147,6 +148,11 @@ fn load_post(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
         .into_iter()
         .next())
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get("site-editor.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let get = wprs_php::functions::parse_str(query.as_bytes())

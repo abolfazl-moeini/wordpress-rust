@@ -3,6 +3,7 @@
 //! does when the request is blocked, so each tab shows that error state.
 use super::options::Request;
 use super::page::{self, esc_attr, esc_url, lossy, nonce};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
@@ -42,6 +43,11 @@ fn referer_field(ctx: &mut Ctx) -> Result<String> {
         "<input type=\"hidden\" name=\"_wp_http_referer\" value=\"{uri}\" />"
     ))
 }
+
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[Screen::get("plugin-install.php", |ctx, _, query| {
+    serve(ctx, query)
+})];
 
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;

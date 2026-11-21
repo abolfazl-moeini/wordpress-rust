@@ -59,6 +59,38 @@ pub(crate) fn test<C: RestContext>(ctx: &mut C, check: &str) -> Outcome {
     Ok(Ok(RestResponse::new(Value::from_json(result))))
 }
 
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    let mut handlers: Vec<Handler<C>> = TESTS
+        .iter()
+        .map(|(route, _)| {
+            Handler::new(route, READABLE, |ctx, c| {
+                test(ctx, test_name(c.route).unwrap_or_default())
+            })
+        })
+        .collect();
+    handlers.push(Handler::new(SIZES, READABLE, |ctx, _| sizes(ctx)));
+    handlers
+}
+
+/// The permission callback of each route.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    let mut permissions: Vec<Permission<C>> = TESTS
+        .iter()
+        .map(|(route, _)| {
+            Permission::new(route, READABLE, |ctx, c| {
+                permission(ctx, test_name(c.route).unwrap_or_default())
+            })
+        })
+        .collect();
+    permissions.push(Permission::new(SIZES, READABLE, |ctx, _| {
+        permission(ctx, "directory_sizes")
+    }));
+    permissions
+}
+
 /// get_directory_sizes(): WP_Error( 'not_available', 500 ) when the total
 /// size is not available.
 pub(crate) fn sizes<C: RestContext>(ctx: &mut C) -> Outcome {

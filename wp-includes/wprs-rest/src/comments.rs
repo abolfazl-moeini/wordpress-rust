@@ -1,7 +1,5 @@
-//! WP_REST_Comments_Controller view-context reads for a logged-out request
-//! (and, logged in, the block editor's empty notes listing)
-//! with default collection parameters, plus get_comment_link and
-//! get_page_of_comment on plain permalinks.
+//! WP_REST_Comments_Controller read permissions and responses, plus
+//! get_comment_link and get_page_of_comment.
 use crate::posts::{check_read_permission as check_post_read, get_post, row_object};
 use crate::url::{add_query_arg, rest_url};
 use crate::{
@@ -10,7 +8,7 @@ use crate::{
 };
 use wprs_feeds::content;
 use wprs_hooks::apply_filters;
-use wprs_php::Value;
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 use wprs_query::wp_query::post_field;
 
@@ -362,11 +360,6 @@ fn status(approved: &[u8]) -> Vec<u8> {
     }
 }
 
-/// WP_REST_Comments_Controller::prepare_item_for_response in view context.
-fn prepare_item<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<RestResponse, RestError> {
-    prepare_item_in(ctx, comment, false)
-}
-
 /// prepare_item_for_response in the view or edit context (the edit context
 /// adds the author email, IP and user agent and the raw content).
 pub(crate) fn prepare_item_in<C: RestContext>(
@@ -382,19 +375,23 @@ pub(crate) fn prepare_item_in<C: RestContext>(
     let kind = comment_type(ctx, comment)?;
     let avatars = match avatar_email(ctx, comment, &kind)? {
         Some(email) => crate::users::avatar_urls(ctx, &email)?,
-        None => return unsupported("avatars for non-avatar comment types"),
-    };
-    let note_status = {
-        let prefix = ctx.table_prefix();
-        let rows = ctx.query_column(&format!(
-            "SELECT meta_value FROM {prefix}commentmeta WHERE comment_id = {id} AND meta_key = '_wp_note_status' ORDER BY meta_id ASC LIMIT 1"
-        ))?;
-        match rows.into_iter().next() {
-            None => Value::Null,
-            Some(v) if v == b"resolved" || v == b"reopen" => Value::String(v),
-            Some(_) => return unsupported("invalid _wp_note_status values"),
+        None => {
+            for name in [
+                "rest_avatar_sizes",
+                "pre_get_avatar_data",
+                "get_avatar_data",
+                "get_avatar_url",
+            ] {
+                require_unhooked(ctx, name)?;
+            }
+            let mut urls = PhpArray::new();
+            for size in [24, 48, 96] {
+                urls.insert(Key::Int(size), Value::Bool(false));
+            }
+            Value::Array(urls)
         }
     };
+    let meta = crate::comment_note_meta::response(ctx, id)?;
     let mut fields = vec![
         ("id", Value::Int(id)),
         ("post", Value::Int(int(&field(comment, "comment_post_ID")))),
@@ -435,7 +432,7 @@ pub(crate) fn prepare_item_in<C: RestContext>(
         ("status", text(&status(&field(comment, "comment_approved")))),
         ("type", text(&kind)),
         ("author_avatar_urls", avatars),
-        ("meta", assoc(vec![("_wp_note_status", note_status)])),
+        ("meta", meta),
     ]);
     let data = assoc(fields);
     let mut response = RestResponse::new(data);
@@ -488,11 +485,15 @@ fn prepare_links<C: RestContext>(ctx: &mut C, comment: &Row) -> Result<Links, Re
         .first()
         .map_or(0, |n| int(n));
     if children != 0 {
+        let mut args = vec![(b"parent".to_vec(), Value::Int(id))];
         if field(comment, "comment_type") == b"note" {
-            return unsupported("note children links");
+            args.extend([
+                (b"type".to_vec(), text(b"note")),
+                (b"status".to_vec(), text(b"all")),
+            ]);
         }
         let base = rest_url(ctx, b"wp/v2/comments")?;
-        let href = add_query_arg(ctx, &[(b"parent".to_vec(), Value::Int(id))], &base)?;
+        let href = add_query_arg(ctx, &args, &base)?;
         add_link(&mut links, "children", href, vec![embeddable()]);
     }
     Ok(links)
@@ -659,7 +660,7 @@ pub(crate) fn get_item<C: RestContext>(
 pub(crate) fn write_permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
-    q: &crate::params::Query,
+    args: &wprs_php::PhpArray,
     delete: bool,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let comment = match controller_comment(ctx, matched)? {
@@ -691,12 +692,87 @@ pub(crate) fn write_permission<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
-    if !delete
-        && q.raw
-            .get(&wprs_php::Key::from_bytes(b"post".to_vec()))
-            .is_some()
-    {
-        return unsupported("comment update permissions with a target post");
+    if !delete && let Some(target) = args.get(&wprs_php::Key::from_bytes(b"post".to_vec())) {
+        let target = match target {
+            Value::Int(n) => *n,
+            Value::String(s)
+                if !s.is_empty()
+                    && s.iter().enumerate().all(|(i, c)| {
+                        c.is_ascii_digit() || (i == 0 && *c == b'-' && s.len() > 1)
+                    }) =>
+            {
+                Value::String(s.clone()).to_int()
+            }
+            _ => return unsupported("comment update permissions with a non-integer target post"),
+        };
+        if target != int(&field(&comment, "comment_post_ID")) {
+            let note = field(&comment, "comment_type") == b"note";
+            return check_target_post_permission(ctx, target, note);
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// WP_REST_Comments_Controller::check_target_post_permission (7.1.1): the
+/// post a comment or note is moved onto must be editable by the user (or,
+/// for comments, the user must moderate), and a note's post must support
+/// notes, not be trashed and be readable.
+pub(crate) fn check_target_post_permission<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    note: bool,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let invalid_post = RestErrorResponse {
+        code: "rest_comment_invalid_post_id",
+        message: "Sorry, you are not allowed to create this comment without a post.",
+        status: 403,
+    };
+    if post_id == 0 {
+        return Ok(Err(invalid_post));
+    }
+    let can_target = if note {
+        crate::can(ctx, b"edit_post", &[Value::Int(post_id)])?
+    } else {
+        crate::can(ctx, b"moderate_comments", &[])?
+            || crate::can(ctx, b"edit_post", &[Value::Int(post_id)])?
+    };
+    if !can_target {
+        return Ok(Err(if note {
+            RestErrorResponse {
+                code: "rest_cannot_create_note",
+                message: "Sorry, you are not allowed to create notes for this post.",
+                status: crate::auth_required_code(ctx),
+            }
+        } else {
+            RestErrorResponse {
+                code: "rest_cannot_edit",
+                message: "Sorry, you are not allowed to edit this comment.",
+                status: crate::auth_required_code(ctx),
+            }
+        }));
+    }
+    let Some(post) = get_post(ctx, post_id)? else {
+        return Ok(Err(invalid_post));
+    };
+    if !note {
+        return Ok(Ok(()));
+    }
+    if !matches!(field(&post, "post_type").as_slice(), b"post" | b"page") {
+        return unsupported("note permissions for other post types");
+    }
+    if field(&post, "post_status") == b"trash" {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_trash_post",
+            message: "Sorry, you are not allowed to create a comment on this post.",
+            status: 403,
+        }));
+    }
+    if !check_read_post_permission_for(ctx, &post, false)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read_post",
+            message: "Sorry, you are not allowed to read the post for this comment.",
+            status: crate::auth_required_code(ctx),
+        }));
     }
     Ok(Ok(()))
 }
@@ -732,8 +808,12 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
             status: crate::auth_required_code(ctx),
         }));
     }
-    if has("author_ip") && !moderator {
-        return unsupported("comment author_ip permission checks");
+    if has("author_ip") && !moderator && foreign_author_ip(ctx, q) {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_comment_invalid_author_ip",
+            message: "Sorry, you are not allowed to edit 'author_ip' for comments.",
+            status: crate::auth_required_code(ctx),
+        }));
     }
     let post_id = match &q.post {
         Some(ids) if !ids.is_empty() => 1,
@@ -793,6 +873,18 @@ pub(crate) fn create_permission_for_get<C: RestContext>(
     Ok(Ok(()))
 }
 
+/// empty( $_SERVER['REMOTE_ADDR'] ) || $request['author_ip'] !== REMOTE_ADDR.
+fn foreign_author_ip<C: RestContext>(ctx: &C, q: &crate::params::Query) -> bool {
+    let remote = ctx.remote_addr().unwrap_or_default();
+    if remote.is_empty() || remote == b"0" {
+        return true;
+    }
+    !matches!(
+        q.raw.get(&wprs_php::Key::from_bytes(b"author_ip".to_vec())),
+        Some(Value::String(ip)) if *ip == remote
+    )
+}
+
 /// create_item_permissions_check for a logged-in user on a GET request that
 /// is not for notes. Only allowed or denied matters (the Allow header).
 fn create_permission_for_get_comment<C: RestContext>(
@@ -816,8 +908,8 @@ fn create_permission_for_get_comment<C: RestContext>(
     if has("author") && !moderator {
         return denied();
     }
-    if has("author_ip") && !moderator {
-        return unsupported("comment author_ip permission checks");
+    if has("author_ip") && !moderator && foreign_author_ip(ctx, q) {
+        return denied();
     }
     // `status` defaults to 'approve', so it is always set.
     if !moderator {
@@ -844,64 +936,6 @@ fn create_permission_for_get_comment<C: RestContext>(
         return denied();
     }
     Ok(Ok(()))
-}
-
-/// A logged-in user's notes listing for one post, as the block editor sends
-/// it (`type=note&status=all&context=edit&post=<id>`), with default ordering
-/// and paging. Only an empty result is ported; preparing notes is not.
-fn post_notes<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
-    let posts: Vec<i64> = q.post.iter().flatten().copied().collect();
-    let plain = !posts.is_empty()
-        && posts.iter().all(|id| *id > 0)
-        && q.string("type") == Some(b"note".as_slice());
-    // WP_Comment_Query's status: 'all' is approved or pending.
-    let approved = match q.string("status").unwrap_or(b"approve") {
-        b"approve" => "comment_approved = '1'",
-        b"all" => "( comment_approved = '0' OR comment_approved = '1' )",
-        _ => return unsupported("note listings with other statuses"),
-    };
-    let others = [
-        "search",
-        "after",
-        "before",
-        "author",
-        "author_exclude",
-        "exclude",
-        "include",
-        "offset",
-        "order",
-        "orderby",
-        "parent",
-        "parent_exclude",
-    ];
-    if !plain
-        || others.iter().any(|name| {
-            q.raw
-                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
-                .is_some()
-        })
-    {
-        return unsupported("logged-in comment listings other than a post's notes");
-    }
-    // WP_Comment_Query: comment_type 'note', status 'all' (approved or
-    // pending), the posts (post__in).
-    let prefix = ctx.table_prefix();
-    let ids = posts
-        .iter()
-        .map(i64::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
-    let count = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID IN ({ids}) AND comment_type IN ('note')"
-    ))?;
-    if count.first().is_none_or(|n| int(n) != 0) {
-        return unsupported("listing existing notes in the edit context");
-    }
-    let mut response = RestResponse::new(list(Vec::new()));
-    response.header("X-WP-Total", "0".to_string(), true);
-    response.header("X-WP-TotalPages", "0".to_string(), true);
-    crate::pagination_links(ctx, &mut response, q, b"wp/v2/comments", q.page, 0)?;
-    Ok(Ok(response))
 }
 
 pub(crate) fn interned(message: String) -> &'static str {
@@ -957,35 +991,15 @@ fn comment_orderby(prefix: &str, orderby: &[u8], order: &str, include: &[i64]) -
     format!("{parsed}, {comments}.comment_ID {id_order}")
 }
 
-/// WP_REST_Comments_Controller::get_items through WP_Comment_Query for a
-/// logged-out request (approved comments, the comment type).
+/// WP_REST_Comments_Controller::get_items through WP_Comment_Query.
 pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
     require_unhooked(ctx, "rest_comment_query")?;
     require_comment_filters_unhooked(ctx)?;
-    if q.string("author_email").is_some_and(|e| !e.is_empty()) {
-        return unsupported("author_email comment queries");
-    }
-    // Logged-in listings with the default status and type run the same
-    // WP_Comment_Query; other shapes are only ported for a post's notes.
-    if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0 {
-        let raw = |name: &str| {
-            q.raw
-                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
-                .is_some()
-        };
-        let default_shape = q.string("type").is_none_or(|t| t == b"comment")
-            && !q.edit
-            && !raw("author")
-            && !raw("author_exclude");
-        if !default_shape {
-            return post_notes(ctx, q);
-        }
-    }
     let prefix = ctx.table_prefix();
     let per_page = q.per_page;
     let offset = match q.ints("offset") {
-        Some([offset]) if *offset != 0 => *offset,
-        _ => per_page * (q.page - 1),
+        Some([offset]) if *offset != 0 => offset.unsigned_abs(),
+        _ => per_page.saturating_mul(q.page - 1) as u64,
     };
     let ids_sql = |ids: &[i64]| {
         ids.iter()
@@ -1019,18 +1033,37 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
         where_ += &format!(" AND comment_ID NOT IN ( {} )", ids_sql(exclude));
     }
     if let Some(ids) = q.post.as_ref().filter(|ids| !ids.is_empty()) {
-        where_ += &format!(
-            " AND comment_post_ID IN ({})",
-            ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
-        );
+        where_ += &format!(" AND comment_post_ID IN ({})", ids_sql(ids));
     }
-    if let Some(parents) = q.ints("parent").filter(|p| !p.is_empty()) {
-        where_ += &format!(" AND comment_parent IN ( {} )", ids_sql(parents));
+    let kind = q.string("type").unwrap_or(b"comment");
+    match kind {
+        b"all" | b"" => {}
+        b"comment" | b"comments" => where_ += " AND comment_type IN ('', 'comment')",
+        b"pings" => where_ += " AND comment_type IN ('pingback', 'trackback')",
+        other => {
+            let kind = String::from_utf8(wprs_db::esc_sql(other))
+                .map_err(|_| RestError::Unsupported("non-UTF-8 comment type".into()))?;
+            where_ += &format!(" AND comment_type IN ('{kind}')");
+        }
     }
-    if let Some(parents) = q.ints("parent_exclude").filter(|p| !p.is_empty()) {
-        where_ += &format!(" AND comment_parent NOT IN ( {} )", ids_sql(parents));
+    if !matches!(kind, b"all" | b"note") {
+        where_ += " AND comment_type NOT IN ('note')";
     }
-    where_ += " AND comment_type IN ('', 'comment') AND comment_type NOT IN ('note')";
+    for (param, column, operator) in [
+        ("parent", "comment_parent", "IN"),
+        ("parent_exclude", "comment_parent", "NOT IN"),
+        ("author", "user_id", "IN"),
+        ("author_exclude", "user_id", "NOT IN"),
+    ] {
+        if let Some(ids) = q.ints(param).filter(|ids| !ids.is_empty()) {
+            where_ += &format!(" AND {column} {operator} ( {} )", ids_sql(ids));
+        }
+    }
+    if let Some(email) = q.string("author_email").filter(|e| !e.is_empty()) {
+        let email = String::from_utf8(wprs_db::esc_sql(email))
+            .map_err(|_| RestError::Unsupported("non-UTF-8 comment author email".into()))?;
+        where_ += &format!(" AND comment_author_email = '{email}'");
+    }
     if let Some(search) = q.string("search").filter(|s| !s.is_empty()) {
         let mut like = Vec::new();
         for c in search {
@@ -1118,7 +1151,7 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
             if !check_read_permission(ctx, comment, q, requested)? {
                 continue;
             }
-            let mut response = prepare_item(ctx, comment)?;
+            let mut response = prepare_item_in(ctx, comment, q.edit)?;
             if q.embed {
                 response.data = crate::embed_view(response.data, EMBED);
             }
@@ -1191,4 +1224,39 @@ fn cannot_delete() -> RestErrorResponse {
         message: "The comment cannot be deleted.",
         status: 500,
     }
+}
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{DELETABLE, Handler, READABLE};
+    vec![
+        Handler::new("/wp/v2/comments", READABLE, |ctx, c| {
+            crate::comments::get_items(ctx, c.query)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            crate::comments::get_item(ctx, c.matched, c.query)
+        }),
+        Handler::new(r"/wp/v2/comments/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            crate::comments::delete_item(ctx, c.matched, c.args)
+        }),
+    ]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{DELETABLE, EDITABLE, Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/comments", READABLE, |ctx, c| {
+            get_items_permission(ctx, c.query)
+        }),
+        Permission::new(r"/wp/v2/comments/(?P<id>[\d]+)", READABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched, c.query)
+        }),
+        Permission::new(r"/wp/v2/comments/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
+            write_permission(ctx, c.matched, c.args, false)
+        }),
+        Permission::new(r"/wp/v2/comments/(?P<id>[\d]+)", DELETABLE, |ctx, c| {
+            write_permission(ctx, c.matched, c.args, true)
+        }),
+    ]
 }

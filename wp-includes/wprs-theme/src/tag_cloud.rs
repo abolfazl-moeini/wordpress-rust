@@ -351,6 +351,14 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     Ok(crate::blocks::wrap("p", &wrapper_attributes, &tag_cloud))
 }
 
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    use crate::blocks::Renderer;
+    vec![Renderer::new(b"core/tag-cloud", |ctx, block, _| {
+        render(ctx, block)
+    })]
+}
+
 #[cfg(test)]
 mod tests {
     use super::php_float;

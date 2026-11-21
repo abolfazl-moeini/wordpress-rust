@@ -56,6 +56,9 @@ pub trait RowContext {
         set: &[(&str, Field)],
         conditions: &[(&str, Field)],
     ) -> Result<u64, ModelError>;
+    /// wpdb::delete on AND-joined equality conditions; returns the affected rows.
+    fn delete_rows(&mut self, table: &str, conditions: &[(&str, Field)])
+    -> Result<u64, ModelError>;
     fn select_column(
         &mut self,
         table: &str,

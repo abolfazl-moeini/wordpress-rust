@@ -92,3 +92,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let attrs = crate::blocks::wrapper(ctx, block, classes)?;
     Ok([b"<div ".as_slice(), &attrs, b">", &logo, b"</div>"].concat())
 }
+
+/// The dynamic blocks this module renders (their render_callback).
+pub(crate) fn renderers<C: ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
+    vec![crate::blocks::Renderer::new(
+        b"core/site-logo",
+        |ctx, block, _| render(ctx, block),
+    )]
+}

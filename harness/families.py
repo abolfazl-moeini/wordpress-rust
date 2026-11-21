@@ -107,12 +107,21 @@ def prepare(runner):
                 shutil.rmtree(plugin, ignore_errors=True)
             native.wp('option', 'update', 'wprs_unit_wxr', '1', '--autoload=no')
         locales = sorted({v['locale'] for v in VARIANTS['unit'] if v['locale']})
-        installed = native.wp('language', 'core', 'list', '--status=installed', '--field=language').split()
-        missing = [locale for locale in locales if locale not in installed]
-        if missing:
-            # Language packs come from wordpress.org. Only the test reference
-            # downloads them; the product never contacts that service.
-            print(native.wp('language', 'core', 'install', *missing))
+        # The reference blocks external hosts (ADR 0015). Listing and
+        # installing language packs are the one setup step that may reach the
+        # language-pack hosts: the mu-plugin stands down for WPRS_FIXTURE_SETUP
+        # and WP_ACCESSIBLE_HOSTS lets WP_Http through.
+        allow = '--exec=define("WP_ACCESSIBLE_HOSTS", "api.wordpress.org,downloads.wordpress.org");'
+        os.environ['WPRS_FIXTURE_SETUP'] = '1'
+        try:
+            installed = native.wp(allow, 'language', 'core', 'list', '--status=installed', '--field=language').split()
+            missing = [locale for locale in locales if locale not in installed]
+            if missing:
+                # Language packs come from wordpress.org. Only the test reference
+                # downloads them; the product never contacts that service.
+                print(native.wp(allow, 'language', 'core', 'install', *missing))
+        finally:
+            del os.environ['WPRS_FIXTURE_SETUP']
     if instance.FAMILY == 'unit':
         # Pinned classic themes are unpacked into the reference only; switch_theme
         # in variant.php activates them per variant.
@@ -256,7 +265,9 @@ def run(runner, command, selected):
             if not selected or selected == f'state:{name}:fixture-transfer':
                 snapshot = json.loads((runner.LOCAL / 'snapshot.json').read_text())
                 report['cases'].append({'id': f'state:{name}:fixture-transfer', 'kind': 'state', **snapshot})
-            cases = [c for c in json.loads(corpus_path.read_text())['cases'] if not selected or c['id'] == selected]
+            # A selection ending in ':' is an ID prefix (http:custom:feed:).
+            cases = [c for c in json.loads(corpus_path.read_text())['cases']
+                     if not selected or c['id'] == selected or (selected.endswith(':') and c['id'].startswith(selected))]
             if not cases:
                 continue
             with rust_server(runner):

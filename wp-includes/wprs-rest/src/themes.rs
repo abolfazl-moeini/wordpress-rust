@@ -844,3 +844,27 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     response.header("X-WP-TotalPages", "1".into(), true);
     Ok(Ok(response))
 }
+
+/// This module's REST handlers (see `crate::handlers`).
+pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
+    use crate::handlers::{Handler, READABLE};
+    vec![Handler::new("/wp/v2/themes", READABLE, |ctx, c| {
+        let admin = ctx.is_admin();
+        get_items(ctx, c.query, admin)
+    })]
+}
+
+/// The permission_callback of each endpoint.
+pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
+    use crate::handlers::{Permission, READABLE};
+    vec![
+        Permission::new("/wp/v2/themes", READABLE, |ctx, c| {
+            items_permission(ctx, c.query)
+        }),
+        Permission::new(
+            r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"#,
+            READABLE,
+            |ctx, c| item_permission(ctx, c.matched),
+        ),
+    ]
+}

@@ -2,9 +2,9 @@
 //! post meta.
 //! The metadata object cache, `prev_value` matching and registered-meta
 //! defaults are not ported; reads go to the database on each call.
-use crate::{Field, ModelError, RowContext};
+use crate::{Field, ModelError, RowContext, take_deferred};
 use wprs_hooks::{HookContext, apply_filters, do_action};
-use wprs_php::{Value, decode_stored, encode_stored};
+use wprs_php::{Key, PhpArray, Value, decode_stored, encode_stored};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MetaType {
@@ -240,6 +240,62 @@ pub fn update<C: MetaContext>(
                 value.clone(),
             ],
         );
+    }
+    Ok(true)
+}
+
+/// meta.php::delete_metadata without `meta_value` or `delete_all`: removes
+/// every row of the key for the object. Returns false where the source does
+/// (nothing to delete, or a short-circuit that says no).
+pub fn delete<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+) -> Result<bool, ModelError> {
+    if key.is_empty() || object_id == 0 {
+        return Ok(false);
+    }
+    let id = Value::Int(object_id as i64);
+    let name = Value::String(key.to_vec());
+    let empty = Value::String(Vec::new());
+    let check = apply_filters(
+        ctx,
+        &format!("delete_{}_metadata", ty.name()),
+        Value::Null,
+        &[id.clone(), name.clone(), empty.clone(), Value::Bool(false)],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(check.to_bool());
+    }
+    let ids = existing(ctx, ty, object_id, key)?;
+    if ids.is_empty() {
+        return Ok(false);
+    }
+    let mut meta_ids = PhpArray::new();
+    for (index, meta_id) in ids.iter().enumerate() {
+        meta_ids.insert(Key::Int(index as i64), Value::String(meta_id.clone()));
+    }
+    let meta_ids = Value::Array(meta_ids);
+    let args = [meta_ids.clone(), id.clone(), name.clone(), empty.clone()];
+    do_action(ctx, &format!("delete_{}_meta", ty.name()), &args);
+    if ty == MetaType::Post {
+        do_action(ctx, "delete_postmeta", std::slice::from_ref(&meta_ids));
+    }
+    take_deferred(ctx)?;
+    let count = ctx.delete_rows(
+        ty.table(),
+        &[
+            ("meta_key", Field::text(key)),
+            (ty.object_column(), Field::Int(object_id as i64)),
+        ],
+    )?;
+    if count == 0 {
+        return Ok(false);
+    }
+    do_action(ctx, &format!("deleted_{}_meta", ty.name()), &args);
+    if ty == MetaType::Post {
+        do_action(ctx, "deleted_postmeta", std::slice::from_ref(&meta_ids));
     }
     Ok(true)
 }

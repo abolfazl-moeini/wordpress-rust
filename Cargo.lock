@@ -2377,6 +2377,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "httpdate",
  "indexmap",
  "serde_json",
  "sha2",
@@ -2386,6 +2387,7 @@ dependencies = [
  "wprs-feeds",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-mail",
  "wprs-media",
  "wprs-model",
  "wprs-options",

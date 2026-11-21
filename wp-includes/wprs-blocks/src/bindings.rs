@@ -180,46 +180,40 @@ pub(crate) fn process<C: RenderContext>(
                 }
                 None => None,
             },
-            Source::Theme => Some(Value::Null),
+            Source::Theme => ctx.theme_block_bindings_value(name, &args, attribute)?,
         };
         // WP_Block_Bindings_Source::get_value filters every value.
         require_unhooked(ctx, "block_bindings_source_value")?;
         let Some(value) = value else {
             continue;
         };
-        if matches!(source, Source::PostData | Source::TermData) && is_navigation(block_type) {
-            // navigation-link and navigation-submenu `url` has no HTML
-            // source: only the render callback reads the value.
-            if let Some(slot) = computed.values.iter_mut().find(|(a, _)| a == attribute) {
-                slot.1 = value;
-            } else {
-                computed.values.push((attribute, value));
-            }
-            continue;
-        }
-        if !matches!(
-            source,
-            Source::PatternOverrides | Source::PostData | Source::PostMeta | Source::TermData
-        ) {
-            return unsupported(format!(
-                "block bindings: {} values for {}",
-                String::from_utf8_lossy(name),
-                block_type.name
-            ));
-        }
         // The render callbacks of the static-markup blocks read no bound
         // attribute, so the value only reaches the markup through
-        // replace_html; render_block_core_post_date reads `datetime`.
+        // replace_html; render_block_core_post_date reads `datetime`, the
+        // navigation link and submenu callbacks read `url` and
+        // render_block_core_image reads `id` (the wp-image class) and
+        // `caption` (the empty figcaption check).
         if !matches!(
             (block_type.name, *attribute),
             (
                 "core/paragraph" | "core/heading" | "core/list-item",
                 "content"
             ) | ("core/button", "text" | "url" | "linkTarget" | "rel")
+                | ("core/image", "id" | "url" | "title" | "alt" | "caption")
                 | ("core/post-date", "datetime")
+                | ("core/navigation-link" | "core/navigation-submenu", "url")
         ) {
             return unsupported(format!(
                 "block bindings: {} {attribute} values for {}",
+                String::from_utf8_lossy(name),
+                block_type.name
+            ));
+        }
+        // The navigation render callbacks print `url` through esc_url, which
+        // casts a non-string value; only strings are ported.
+        if is_navigation(block_type) && !matches!(value, Value::String(_)) {
+            return unsupported(format!(
+                "block bindings: non-string {} url values for {}",
                 String::from_utf8_lossy(name),
                 block_type.name
             ));
@@ -427,6 +421,10 @@ fn html_source(block_name: &str, attribute: &str) -> Option<HtmlSource> {
         ("core/button", "url") => HtmlSource::Attribute("a", "href"),
         ("core/button", "linkTarget") => HtmlSource::Attribute("a", "target"),
         ("core/button", "rel") => HtmlSource::Attribute("a", "rel"),
+        ("core/image", "url") => HtmlSource::Attribute("img", "src"),
+        ("core/image", "title") => HtmlSource::Attribute("img", "title"),
+        ("core/image", "alt") => HtmlSource::Attribute("img", "alt"),
+        ("core/image", "caption") => HtmlSource::RichText("figcaption"),
         _ => return None,
     })
 }

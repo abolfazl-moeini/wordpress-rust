@@ -9,6 +9,7 @@
 //! changes still refuse.
 use super::options::{Request, unslash};
 use super::page::{self, Admin, lossy};
+use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
@@ -150,7 +151,7 @@ fn edit_user(
     request: &Request,
     user_id: i64,
     old: &Row,
-) -> Result<std::result::Result<(), Response>> {
+) -> Result<std::result::Result<Vec<String>, Response>> {
     for hook in [
         "check_passwords",
         "illegal_user_logins",
@@ -180,19 +181,14 @@ fn edit_user(
         require_unhooked(ctx, hook)?;
     }
     let mut edit = Edit::default();
+    // $_POST is slashed in WordPress: pass1 and pass2 are hashed and compared slashed.
     let pass1 = post(request, "pass1")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     let pass2 = post(request, "pass2")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     if !pass1.is_empty() || !pass2.is_empty() {
-        let current = i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?;
-        if user_id == current {
-            // wp_update_user() re-issues the auth cookies, whose HMAC covers a
-            // fragment of the new (randomly salted) hash.
-            return unsupported("changing your own password from the profile form");
-        }
         if unslash(&pass1).contains(&b'\\') {
             return unsupported("the backslash password error of the user edit form");
         }
@@ -386,7 +382,16 @@ fn edit_user(
     if let Some(new_email) = new_email {
         send_email_change_email(ctx, old, &new_email)?;
     }
-    Ok(Ok(()))
+    // wp_update_user(): a changed password of the signed-in user re-issues
+    // their auth cookies (clear, then set with the current session token).
+    let mut cookies = Vec::new();
+    if edit.user_pass.is_some()
+        && user_id == i64::try_from(admin.user_id).map_err(|_| "user IDs past i64")?
+    {
+        let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
+        cookies = wprs_rest::auth_cookies::refresh(ctx, uid).map_err(|e| e.to_string())?;
+    }
+    Ok(Ok(cookies))
 }
 
 /// wp_update_user() then wp_insert_user()'s update branch, for the fields
@@ -801,11 +806,12 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
     {
         return unsupported("the email errors of the Add User form");
     }
+    // $_POST is slashed in WordPress: pass1 and pass2 are hashed and compared slashed.
     let pass1 = post(request, "pass1")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     let pass2 = post(request, "pass2")?
-        .map(|p| trim(&p))
+        .map(|p| addslashes(&trim(&p)))
         .unwrap_or_default();
     if pass1.is_empty() || unslash(&pass1).contains(&b'\\') || pass1 != pass2 {
         return unsupported("the password errors of the Add User form");
@@ -962,6 +968,12 @@ fn str_replace(text: &[u8], needle: &[u8], with: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The screens this module serves.
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get_post("user-edit.php", serve),
+    Screen::get_post("user-new.php", |ctx, _, query| user_new(ctx, query)),
+];
+
 /// user-edit.php (and profile.php through it): the update action, and the
 /// die pages a GET reaches before the form.
 pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
@@ -1105,9 +1117,10 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
                 );
             }
         }
-        if let Err(response) = edit_user(ctx, &mut admin, &request, user_id, &old)? {
-            return Ok(response);
-        }
+        let cookies = match edit_user(ctx, &mut admin, &request, user_id, &old)? {
+            Ok(cookies) => cookies,
+            Err(response) => return Ok(response),
+        };
         // add_query_arg( 'updated', true, get_edit_user_link( $user_id ) ).
         require_unhooked(ctx, "get_edit_user_link")?;
         require_unhooked(ctx, "edit_profile_url")?;
@@ -1126,7 +1139,8 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
                 &location,
             )?;
         }
-        let headers = page::response_headers(ctx, &admin)?;
+        let mut headers = page::response_headers(ctx, &admin)?;
+        headers.extend(cookies.into_iter().map(|c| ("Set-Cookie".to_string(), c)));
         return login::redirect(ctx, headers, location, 302);
     }
     if !can(ctx, "edit_user", &[Value::Int(user_id)])? {
