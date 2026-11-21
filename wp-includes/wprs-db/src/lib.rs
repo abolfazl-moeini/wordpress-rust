@@ -1383,6 +1383,18 @@ impl Database {
             .collect()
     }
 
+    /// wpdb::query() for a write statement built from core SQL; returns
+    /// MySQL's affected-row count.
+    pub fn execute(&self, connection: &mut Connection, sql: &str) -> Result<u64, DbError> {
+        if sql.contains('\0') {
+            return Err(DbError::Query("Refusing SQL with a NUL byte"));
+        }
+        connection
+            .query_drop(sql)
+            .map_err(|_| DbError::Query("Could not run core statement"))?;
+        Ok(connection.affected_rows())
+    }
+
     /// wpdb::get_results(ARRAY_A) for core query SQL. NULL columns are None.
     #[allow(clippy::type_complexity)]
     pub fn query_rows(

@@ -5700,5 +5700,40 @@
     "cases": [
       "cli:comment:update"
     ]
+  },
+  "cli-command:WP-CLI:wp transient get": {
+    "rust": "src/cli/transient.rs (Transient_Command::get)",
+    "cases": [
+      "cli:transient:usage",
+      "cli:transient:get-set"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient set": {
+    "rust": "src/cli/transient.rs (Transient_Command::set)",
+    "cases": [
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient delete": {
+    "rust": "src/cli/transient.rs (Transient_Command::delete)",
+    "cases": [
+      "cli:transient:usage",
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient list": {
+    "rust": "src/cli/transient.rs (Transient_Command::list_)",
+    "cases": [
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient type": {
+    "rust": "src/cli/transient.rs (Transient_Command::type)",
+    "cases": [
+      "cli:transient:usage"
+    ]
   }
 }
