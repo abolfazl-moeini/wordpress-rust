@@ -198,3 +198,28 @@ Preflight attempts that crossed a one-second boundary in admin's
 was nearly unchanged; home, REST and search rose, and RSS and admin dipped.
 Host load varied between runs, so these small differences do not establish a
 consistent gain or regression. Rust remains ahead of PHP only on REST.
+
+### Slice 9 — Copy-on-write `PhpArray` (November 21, 2026)
+
+`wprs_php::PhpArray` now stores its ordered map in `Option<Arc<IndexMap<Key, Value>>>`
+instead of an inline `IndexMap`, matching PHP's refcounted copy-on-write array
+semantics. Empty arrays allocate nothing, cloning is O(1), missing-key
+`get_mut`/`remove` preserve sharing without detaching, and `Value` shrinks
+inline. IEEE `PartialEq` semantics (including `NaN != NaN`) are unchanged.
+
+Release builds (`CARGO_PROFILE_RELEASE_DEBUG=true`) paired against `c075e1c6`
+on the isolated scale fixture (`--workers 10`, `pool_max = 10`), M1 Pro.
+Medians of three 3-second `oha` 1.17.0 runs at c=10 after a 1-second warm-up;
+stack order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | Delta |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 163.2 | 175.2 | +7.4% |
+| home | `/` | 121.9 | 140.2 | +15.0% |
+
+Both routes improved in all three paired runs and produced byte-identical
+responses across builds (all timed requests HTTP 200). `Value::clone` and
+`drop_glue<Value>` disappeared from the top sampled CPU functions on both
+routes (`wprs_hooks::apply_filters` fell from 27.5% to 13.5% on page and from
+29.4% to 18.1% on home).
+
