@@ -84,6 +84,21 @@ fn user_raw_data(
     })
 }
 
+/// wp_register_block_style_variations_from_theme_json_partials() ran in
+/// this request (prepare_item_for_database with styles or settings).
+#[derive(Debug, Default)]
+struct PartialsRegistered(bool);
+
+/// Whether the theme's block style variation partials are registered in
+/// WP_Block_Styles_Registry: by a save in this request, or by
+/// WP_Theme_JSON_Resolver::get_theme_data() once the merged data loaded.
+/// Until then `new WP_Theme_JSON( $config, 'custom' )` drops their
+/// variations as unregistered.
+fn partials_registered<C: RestContext>(ctx: &mut C) -> bool {
+    let state = ctx.theme_state();
+    state.merged_data.is_some() || state.features.get_mut::<PartialsRegistered>().0
+}
+
 /// WP_Theme_JSON_Resolver::get_resolved_theme_uris: only `file:./`
 /// background images resolve to theme file links, which the bundled
 /// themes' data does not use.
@@ -386,7 +401,10 @@ pub(crate) fn get_item<C: RestContext + 'static>(
         .as_ref()
         .is_some_and(|raw| raw["isGlobalStylesUserThemeJSON"] == serde_json::Value::Bool(true));
     let config = match raw {
-        Some(raw) if is_user => Some(user_raw_data(theme, raw)?),
+        Some(raw) if is_user && partials_registered(ctx) => Some(user_raw_data(theme, raw)?),
+        Some(raw) if is_user => Some(wprs_theme::theme_json::user_raw_data_unregistered_partials(
+            raw,
+        )?),
         _ => None,
     };
     let request_context = context(q)?;
@@ -627,6 +645,7 @@ pub(crate) fn update_item<C: RestContext + 'static>(
     let styles = arg("styles").filter(|v| !matches!(v, Value::Null));
     let settings = arg("settings").filter(|v| !matches!(v, Value::Null));
     if styles.is_some() || settings.is_some() {
+        ctx.theme_state().features.get_mut::<PartialsRegistered>().0 = true;
         let mut config = PhpArray::new();
         let existing_part = |name: &str| {
             existing
