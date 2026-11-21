@@ -518,11 +518,16 @@ fn page_of_comment<C: ThemeContext>(
 
 /// get_comment_link with default arguments outside the comment loop.
 pub fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
-    let post = int(&field(comment, "comment_post_ID"));
-    let Some(post) = get_post(ctx, post)? else {
-        return unsupported("comment links without a post");
+    let post_id = int(&field(comment, "comment_post_ID"));
+    // get_permalink( $comment->comment_post_ID ) is false for a missing post
+    // (post 0 would fall back to the global post).
+    let (mut link, missing) = match get_post(ctx, post_id)? {
+        Some(post) => (content::get_permalink(ctx, &post)?, false),
+        None if post_id <= 0 && ctx.feed_state().post.is_some() => {
+            return unsupported("comment links for post 0 with a global post");
+        }
+        None => (Vec::new(), true),
     };
-    let mut link = content::get_permalink(ctx, &post)?;
     let page_comments = option(ctx, "page_comments")?.to_bool();
     let per_page = if page_comments {
         option(ctx, "comments_per_page")?
@@ -555,6 +560,10 @@ pub fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u
             ]
             .concat()
         } else {
+            // add_query_arg( 'cpage', $cpage, false ) works on REQUEST_URI.
+            if missing {
+                link = wprs_feeds::FeedContext::request_uri(ctx);
+            }
             add_query_arg(ctx, &[(b"cpage".to_vec(), Value::Int(cpage))], &link)?
         };
     }

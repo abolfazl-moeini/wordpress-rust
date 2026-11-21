@@ -37,6 +37,7 @@ SAVE_CASE = 'admin:nav-menus:save-existing-menu'
 CREATE_CASE = 'admin:nav-menus:create-menu'
 BULK_DELETE_CASE = 'admin:nav-menus:bulk-delete-menus'
 ADD_CASE = 'admin:nav-menus:add-menu-items-form'
+MOVE_CASE = 'admin:nav-menus:move-items-without-javascript'
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -51,7 +52,8 @@ def cases(native, root, local, binary, config, selected, fetch):
     create = selected is None or selected == CREATE_CASE
     bulk_delete = selected is None or selected == BULK_DELETE_CASE
     add = selected is None or selected == ADD_CASE
-    if not (wanted or item_writes or menu_writes or save or create or bulk_delete or add):
+    move = selected is None or selected == MOVE_CASE
+    if not (wanted or item_writes or menu_writes or save or create or bulk_delete or add or move):
         return []
 
     port = instance.ports()[1]
@@ -93,7 +95,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             native.wp('eval', 'foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu); }')
         write_menus = {}
         for name, enabled in [('Removal test menu', bool(item_writes)), ('Save test menu', save),
-                              ('Add test menu', add)]:
+                              ('Add test menu', add), ('Move test menu', move)]:
             if not enabled:
                 continue
             menu_id = int(native.wp('eval', f'$name = {json.dumps(name)};' + """
@@ -102,7 +104,11 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if ('Removal test menu' === $name) {
                     update_user_meta(1, 'nav_menu_recently_edited', $menu);
                 }
-                foreach (['First link', 'Second link'] as $title) {
+                $titles = ['First link', 'Second link'];
+                if ('Move test menu' === $name) {
+                    $titles[] = 'Third link';
+                }
+                foreach ($titles as $title) {
                     $item = wp_update_nav_menu_item($menu, 0, [
                         'menu-item-title' => $title, 'menu-item-url' => 'https://example.test/',
                         'menu-item-type' => 'custom', 'menu-item-status' => 'publish',
@@ -193,6 +199,13 @@ def cases(native, root, local, binary, config, selected, fetch):
                     snapshot_result = json.loads(state.read_text())
                     if not snapshot_result['passed']:
                         raise RuntimeError(f"Nav menu add state differs: {snapshot_result['differences']}")
+                if move:
+                    results.append(move_menu_items(fetch, base, local, cookie,
+                                                   write_menus['Move test menu']))
+                    native.wp('eval-file', str(snapshot), 'compare', str(state))
+                    snapshot_result = json.loads(state.read_text())
+                    if not snapshot_result['passed']:
+                        raise RuntimeError(f"Nav menu move state differs: {snapshot_result['differences']}")
                 for case_id, method in menu_writes:
                     target = menu_ids[case_id]
                     if case_id.endswith(':remove-last-menu'):
@@ -428,6 +441,39 @@ def add_menu_items(fetch, base, local, cookie, native, menu_id):
         'menu-locations[footer]': f'-{menu_id}',
     })
     return {'id': ADD_CASE, 'kind': 'admin', 'passed': not errors,
+            'path': SCREEN, 'differences': errors}
+
+
+def move_menu_items(fetch, base, local, cookie, menu_id):
+    headers = {'Cookie': cookie}
+    path = f'{SCREEN}?menu={menu_id}'
+    dump = local / 'nav-menus-move-form'
+    errors, _ = send(fetch, base, path, headers, dump=dump, same_second=False)
+    body = dump.with_suffix('.reference.html').read_text()
+    links = [html.unescape(query) for query in
+             re.findall(r'href="[^"]*nav-menus\.php\?(action=move-up-menu-item[^"]+)"', body)]
+    first, second, third = links
+    steps = [
+        ('first-up', first, 'GET', False),
+        ('nest-second', second, 'GET', False),
+        ('nest-third', third, 'GET', True),
+        ('promote-third-up', third, 'GET', False),
+        ('promote-third-down', third.replace('move-up', 'move-down'), 'GET', True),
+        ('nest-third-down', third.replace('move-up', 'move-down'), 'GET', True),
+        ('promote-last-down', third.replace('move-up', 'move-down'), 'GET', True),
+        ('nest-third-post', third, 'POST', True),
+    ]
+    for label, query, method, explicit_menu in steps:
+        if explicit_menu:
+            query += f'&menu={menu_id}'
+        target, form, request_headers = f'{SCREEN}?{query}', None, headers
+        if method == 'POST':
+            target, form = SCREEN + '?action=edit', query.encode()
+            request_headers = {**headers, 'Content-Type': 'application/x-www-form-urlencoded'}
+        diff, _ = send(fetch, base, target, request_headers, method, form,
+                       dump=local / f'nav-menus-move-{label}', same_second=False)
+        errors.extend({**error, 'diff': f"{label}: {error['diff']}"} for error in diff)
+    return {'id': MOVE_CASE, 'kind': 'admin', 'passed': not errors,
             'path': SCREEN, 'differences': errors}
 
 

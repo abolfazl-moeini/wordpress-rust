@@ -5316,5 +5316,389 @@
     "cases": [
       "cli:post:list"
     ]
+  },
+  "cli-command:WP-CLI:wp post meta": {
+    "rust": "src/cli/mod.rs (nested composite dispatch and usage)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta add": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::add, wprs_model::meta::add)",
+    "cases": [
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta clean-duplicates": {
+    "rust": "src/cli/post_meta.rs (clean_duplicates, WP_CLI::confirm, wprs_model::meta::delete_by_mid)",
+    "cases": [
+      "cli:post:meta",
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta delete": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::delete, wprs_model::meta::delete_matching)",
+    "cases": [
+      "cli:post:meta",
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta get": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::get)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta list": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::list_, Formatter with the post prefix)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta patch": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::patch, RecursiveDataStructureTraverser)",
+    "cases": [
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta pluck": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::pluck)",
+    "cases": [
+      "cli:post:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp post meta update": {
+    "rust": "src/cli/meta.rs (CommandWithMeta::update, revision meta to the parent)",
+    "cases": [
+      "cli:post:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp post create": {
+    "rust": "src/cli/post.rs (create over wprs_rest::wp_save_post_fields; kses filters removed without --user)",
+    "cases": [
+      "cli:post:create"
+    ]
+  },
+  "cli-command:WP-CLI:wp post update": {
+    "rust": "src/cli/post.rs (update over wp_update_post; last post's exit status)",
+    "cases": [
+      "cli:post:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp post delete": {
+    "rust": "src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post)",
+    "cases": [
+      "cli:post:delete"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta": {
+    "rust": "src/cli/user_meta.rs (User_Meta_Command table; src/cli/user.rs Fetchers\\User)",
+    "cases": [
+      "cli:user:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta add": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::add)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta delete": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::delete)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta get": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::get)",
+    "cases": [
+      "cli:user:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta list": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::list_)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta patch": {
+    "rust": "src/cli/user_meta.rs (CommandWithMeta::patch, identity check_object_id)",
+    "cases": [
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta pluck": {
+    "rust": "src/cli/user_meta.rs (CommandWithMeta::pluck, identity check_object_id)",
+    "cases": [
+      "cli:user:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp user meta update": {
+    "rust": "src/cli/user_meta.rs (replace_login_with_user_id, CommandWithMeta::update)",
+    "cases": [
+      "cli:user:meta",
+      "cli:user:meta-write"
+    ]
+  },
+  "cli-command:WP-CLI:wp user get": {
+    "rust": "src/cli/user.rs (User_Command::get over WP_User::to_array and WP_User::$roles)",
+    "cases": [
+      "cli:user:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp user list": {
+    "rust": "src/cli/user.rs (User_Command::list_ over wprs_query::user_query and wp_get_users_with_no_role)",
+    "cases": [
+      "cli:user:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp user exists": {
+    "rust": "src/cli/user.rs (User_Command::exists, Fetchers\\User)",
+    "cases": [
+      "cli:user:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp user set-role": {
+    "rust": "src/cli/user_caps.rs (User_Command::set_role over WP_User::set_role)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user add-role": {
+    "rust": "src/cli/user_caps.rs (User_Command::add_role over WP_User::add_role)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user remove-role": {
+    "rust": "src/cli/user_caps.rs (User_Command::remove_role over WP_User::remove_role and remove_all_caps)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user add-cap": {
+    "rust": "src/cli/user_caps.rs (User_Command::add_cap over WP_User::add_cap)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user remove-cap": {
+    "rust": "src/cli/user_caps.rs (User_Command::remove_cap over WP_User::remove_cap)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user list-caps": {
+    "rust": "src/cli/user_caps.rs (User_Command::list_caps over WP_User::get_role_caps)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp term list": {
+    "rust": "src/cli/term.rs (Term_Command::list_ over get_terms: include/exclude/parent/slug/number/offset/orderby/order/hide_empty for non-hierarchical taxonomies)",
+    "cases": [
+      "cli:term:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp term get": {
+    "rust": "src/cli/term.rs (Term_Command::get over get_term_by id/slug and get_term_link)",
+    "cases": [
+      "cli:term:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp term create": {
+    "rust": "src/cli/term.rs (Term_Command::create over wp_insert_term; ASCII slugs)",
+    "cases": [
+      "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term update": {
+    "rust": "src/cli/term.rs (Term_Command::update over wp_update_term)",
+    "cases": [
+      "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term delete": {
+    "rust": "src/cli/term.rs (Term_Command::delete over wp_delete_term and report_batch_operation_results)",
+    "cases": [
+      "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta list": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::list_; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta get": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::get; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta add": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::add over add_term_meta; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta update": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::update over update_term_meta; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta delete": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::delete over delete_term_meta; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta pluck": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::pluck; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta patch": {
+    "rust": "src/cli/term_meta.rs (CommandWithMeta::patch; Term_Meta_Command::check_object_id over get_term)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment get": {
+    "rust": "src/cli/comment.rs (Comment_Command::get; get_comment plus get_comment_link)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment exists": {
+    "rust": "src/cli/comment.rs (Comment_Command::exists over the Comment fetcher)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment status": {
+    "rust": "src/cli/comment.rs (Comment_Command::status; wp_get_comment_status)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment count": {
+    "rust": "src/cli/comment.rs (Comment_Command::count; wp_count_comments over get_comment_count)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta list": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::list_; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta get": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::get; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta add": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::add; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta update": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::update; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta delete": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::delete; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta pluck": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::pluck; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta patch": {
+    "rust": "src/cli/comment_meta.rs (CommandWithMeta::patch; Comment_Meta_Command::check_object_id over the Comment fetcher)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment approve": {
+    "rust": "src/cli/comment.rs (Comment_Command::approve/set_status; wp_set_comment_status( $id, 'approve', true ))",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment unapprove": {
+    "rust": "src/cli/comment.rs (Comment_Command::unapprove/set_status; wp_set_comment_status( $id, 'hold', true ))",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment spam": {
+    "rust": "src/cli/comment.rs (Comment_Command::spam/call; wp_spam_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment unspam": {
+    "rust": "src/cli/comment.rs (Comment_Command::unspam/call; wp_unspam_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment trash": {
+    "rust": "src/cli/comment.rs (Comment_Command::trash/call; wp_trash_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment untrash": {
+    "rust": "src/cli/comment.rs (Comment_Command::untrash/call; wp_untrash_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment delete": {
+    "rust": "src/cli/comment.rs (Comment_Command::delete over CommandWithDBObject::_delete; wp_delete_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment recount": {
+    "rust": "src/cli/comment.rs (Comment_Command::recount; wp_update_comment_count)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment list": {
+    "rust": "src/cli/comment_list.rs (Comment_Command::list_; WP_Comment_Query::get_comment_ids without meta query or hierarchy)",
+    "cases": [
+      "cli:comment:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment create": {
+    "rust": "src/cli/comment_write.rs (Comment_Command::create; wp_insert_comment)",
+    "cases": [
+      "cli:comment:create"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment update": {
+    "rust": "src/cli/comment_write.rs (Comment_Command::update; wp_update_comment)",
+    "cases": [
+      "cli:comment:update"
+    ]
   }
 }

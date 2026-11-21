@@ -1189,19 +1189,7 @@ fn check_write_nonce(
         b"update" => ("update-nav_menu".into(), "update-nav-menu-nonce"),
         _ => return Ok(None),
     };
-    if let Some(response) =
-        super::terms::check_admin_referer(ctx, admin, request, &nonce_action, field)?
-    {
-        return Ok(Some(response));
-    }
-    if matches!(
-        action.as_slice(),
-        b"add-menu-item" | b"delete-menu-item" | b"delete" | b"delete_menus" | b"update"
-    ) {
-        Ok(None)
-    } else {
-        unsupported("nav-menus.php write actions")
-    }
+    super::terms::check_admin_referer(ctx, admin, request, &nonce_action, field)
 }
 
 /// wp_get_nav_menu_object() resolves an ID first, then a slug, then a name.
@@ -1377,6 +1365,132 @@ fn add_menu_items(ctx: &mut Ctx, request: &super::options::Request, menu_id: i64
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn menu_item_posts(ctx: &mut Ctx, menu: &Row, published_only: bool) -> Result<Vec<Row>> {
+    let tt_id = int(&field(menu, "term_taxonomy_id"));
+    let p = ctx.table_prefix();
+    let status = if published_only {
+        "= 'publish'"
+    } else {
+        "NOT IN ('trash', 'auto-draft')"
+    };
+    query_posts(
+        ctx,
+        &format!(
+            "SELECT p.* FROM {p}posts p INNER JOIN {p}term_relationships tr ON p.ID = tr.object_id WHERE tr.term_taxonomy_id = {tt_id} AND p.post_type = 'nav_menu_item' AND p.post_status {status} GROUP BY p.ID ORDER BY p.menu_order ASC"
+        ),
+    )
+}
+
+fn move_menu_item(ctx: &mut Ctx, request: &super::options::Request, up: bool) -> Result<()> {
+    let id = request
+        .request_value("menu-item")
+        .unwrap_or(Value::Null)
+        .to_int();
+    let Some(post) = get_post(ctx, id)?.filter(|post| field(post, "post_type") == b"nav_menu_item")
+    else {
+        return Ok(());
+    };
+    let menu_id = match request.request_value("menu") {
+        Some(menu) => menu.to_int(),
+        None => {
+            for hook in [
+                "wp_get_object_terms_args",
+                "get_object_terms",
+                "wp_get_object_terms",
+            ] {
+                require_unhooked(ctx, hook)?;
+            }
+            wprs_rest::nav_menu_item_menu(ctx, id)
+                .map_err(|e| e.to_string())?
+                .unwrap_or(0)
+        }
+    };
+    if menu_id == 0 {
+        return Ok(());
+    }
+    require_unhooked(ctx, "wp_get_nav_menu_object")?;
+    let Some(menu) = term(ctx, menu_id, "nav_menu")? else {
+        return Ok(());
+    };
+    for hook in [
+        "pre_wp_setup_nav_menu_item",
+        "wp_setup_nav_menu_item",
+        "wp_get_nav_menu_items",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let ordered = if int(&field(&menu, "count")) > 0 {
+        menu_item_posts(ctx, &menu, true)?
+    } else {
+        Vec::new()
+    };
+    let ids: Vec<_> = ordered.iter().map(|row| int(&field(row, "ID"))).collect();
+    let position = ids.iter().position(|&item| item == id);
+    let order = int(&field(&post, "menu_order"));
+    let parent_of = |ctx: &mut Ctx, item| {
+        Ok::<_, String>(int(&meta_bytes(ctx, item, "_menu_item_menu_item_parent")?))
+    };
+    let parent = parent_of(ctx, id)?;
+    let mut updates = Vec::new();
+    let new_parent = if up {
+        let Some(previous) = position.and_then(|i| i.checked_sub(1)) else {
+            return Ok(());
+        };
+        let previous_id = ids[previous];
+        if parent == previous_id {
+            updates.push((&post, order - 1));
+            updates.push((
+                &ordered[previous],
+                int(&field(&ordered[previous], "menu_order")) + 1,
+            ));
+            if previous == 0 {
+                0
+            } else {
+                let grandparent = parent_of(ctx, parent)?;
+                if grandparent != 0 {
+                    grandparent
+                } else {
+                    let candidate = parent_of(ctx, ids[previous - 1])?;
+                    if ids.contains(&candidate) {
+                        candidate
+                    } else {
+                        0
+                    }
+                }
+            }
+        } else {
+            updates.push((&post, order));
+            previous_id
+        }
+    } else {
+        // PHP uses the first published item when the requested item has no
+        // entry in the menu's numbered order, including a draft item.
+        let next = position.map_or(0, |i| i + 1);
+        if let Some(&next_id) = ids.get(next)
+            && (parent == 0 || parent == parent_of(ctx, next_id)?)
+        {
+            updates.push((&post, order + 1));
+            updates.push((
+                &ordered[next],
+                int(&field(&ordered[next], "menu_order")) - 1,
+            ));
+            next_id
+        } else if ids.contains(&parent) {
+            parent_of(ctx, parent)?
+        } else {
+            return Ok(());
+        }
+    };
+    // Downward moves call _wp_reset_invalid_menu_item_parent(), including
+    // when a malformed hierarchy points back to the item being moved.
+    let new_parent = if !up && new_parent == id {
+        0
+    } else {
+        new_parent
+    };
+    wprs_rest::save_nav_menu_item_move(ctx, id, new_parent, &updates).map_err(|e| e.to_string())
 }
 
 fn save_menu_items(
@@ -1708,6 +1822,11 @@ pub(crate) fn serve(
         request.request_value("action"),
         Some(Value::String(action)) if action == b"add-menu-item"
     );
+    let move_up = match request.request_value("action") {
+        Some(Value::String(action)) if action == b"move-up-menu-item" => Some(true),
+        Some(Value::String(action)) if action == b"move-down-menu-item" => Some(false),
+        _ => None,
+    };
     let delete_item = matches!(
         request.request_value("action"),
         Some(Value::String(action)) if action == b"delete-menu-item"
@@ -1751,7 +1870,9 @@ pub(crate) fn serve(
                 requested_menu = (id != 0).then_some(id);
                 add_new_screen = id == 0;
             }
-            (b"menu", v) if add_item || delete_menu || bulk_delete || update => {
+            (b"menu", v)
+                if add_item || move_up.is_some() || delete_menu || bulk_delete || update =>
+            {
                 add_new_screen = int(v) == 0;
             }
             (b"use-location", value) => use_location = Some(value),
@@ -1762,6 +1883,9 @@ pub(crate) fn serve(
             (b"action", b"delete_menus") if bulk_delete => {}
             (b"action", b"add-menu-item") if add_item => {}
             (b"action", b"locations") => locations_screen = true,
+            (b"action", b"move-up-menu-item" | b"move-down-menu-item")
+            | (b"menu-item" | b"_wpnonce", _)
+                if move_up.is_some() => {}
             (b"action", b"delete-menu-item") | (b"menu-item" | b"_wpnonce", _) if delete_item => {}
             _ => {
                 return unsupported(&format!("nav-menus.php with the {} argument", lossy(key)));
@@ -1769,7 +1893,7 @@ pub(crate) fn serve(
         }
     }
     let mut saved_locations = None;
-    if add_item || delete_item || delete_menu || bulk_delete || update {
+    if add_item || move_up.is_some() || delete_item || delete_menu || bulk_delete || update {
         if let Some(menu) = request.request_value("menu") {
             requested_menu = Some(menu.to_int()).filter(|id| *id != 0);
         }
@@ -1833,6 +1957,9 @@ pub(crate) fn serve(
     let mut messages = Vec::new();
     if add_item {
         add_menu_items(ctx, &request, requested_menu.unwrap_or(0))?;
+    }
+    if let Some(up) = move_up {
+        move_menu_item(ctx, &request, up)?;
     }
     if delete_item {
         let id = request
@@ -1990,7 +2117,13 @@ pub(crate) fn serve(
     {
         selected = int(&field(first, "term_id"));
     }
-    if requested_menu.is_some() && !is_menu(selected) && !add_item && !delete_menu && !bulk_delete {
+    if requested_menu.is_some()
+        && !is_menu(selected)
+        && !add_item
+        && move_up.is_none()
+        && !delete_menu
+        && !bulk_delete
+    {
         return unsupported("nav-menus.php for a menu that does not exist");
     }
     if selected != recently && is_menu(selected) {
@@ -2006,17 +2139,10 @@ pub(crate) fn serve(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let p = ctx.table_prefix();
     let mut items = Vec::new();
     if let Some(selected_menu) = selected_menu {
-        let tt_id = int(&field(selected_menu, "term_taxonomy_id"));
-        let posts = ctx
-            .query_rows(&format!(
-                "SELECT p.* FROM {p}posts p INNER JOIN {p}term_relationships tr ON p.ID = tr.object_id WHERE tr.term_taxonomy_id = {tt_id} AND p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') GROUP BY p.ID ORDER BY p.menu_order ASC"
-            ))
-            .map_err(|e| e.to_string())?;
-        for post in &posts {
-            items.push(setup_menu_item(ctx, post)?);
+        for post in menu_item_posts(ctx, selected_menu, false)? {
+            items.push(setup_menu_item(ctx, &post)?);
         }
     }
     // wp_list_sort( menu_order ), then renumbered from 1.
