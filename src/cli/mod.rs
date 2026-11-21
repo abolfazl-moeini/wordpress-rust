@@ -12,6 +12,7 @@ mod option;
 mod post;
 mod post_meta;
 mod user;
+mod user_caps;
 mod user_meta;
 
 use crate::Ctx;

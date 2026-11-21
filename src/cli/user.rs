@@ -13,14 +13,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user> <cap>",
         params: &[],
-        run: None,
+        run: Some(super::user_caps::add_cap),
     },
     Command {
         path: "user add-role",
         alias: None,
         synopsis: "<user> [<role>...]",
         params: &[],
-        run: None,
+        run: Some(super::user_caps::add_role),
     },
     Command {
         path: "user application-password",
@@ -99,8 +99,21 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "user list-caps",
         alias: None,
         synopsis: "<user> [--format=<format>] [--origin=<origin>] [--exclude-role-names]",
-        params: &[],
-        run: None,
+        params: &[
+            Param {
+                name: "format",
+                desc: "Render output in a particular format.",
+                options: &["list", "table", "csv", "json", "count", "yaml"],
+                default: Some("list"),
+            },
+            Param {
+                name: "origin",
+                desc: "Render output in a particular format.",
+                options: &["all", "user", "role"],
+                default: Some("all"),
+            },
+        ],
+        run: Some(super::user_caps::list_caps),
     },
     Command {
         path: "user meta",
@@ -114,14 +127,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user> <cap>",
         params: &[],
-        run: None,
+        run: Some(super::user_caps::remove_cap),
     },
     Command {
         path: "user remove-role",
         alias: None,
         synopsis: "<user> [<role>...]",
         params: &[],
-        run: None,
+        run: Some(super::user_caps::remove_role),
     },
     Command {
         path: "user reset-password",
@@ -142,7 +155,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user> [<role>]",
         params: &[],
-        run: None,
+        run: Some(super::user_caps::set_role),
     },
     Command {
         path: "user signup",
@@ -296,7 +309,7 @@ fn row_error(e: impl std::fmt::Display) -> Halt {
 }
 
 /// The users row (WP_User::$data), in column order.
-fn user_row(cli: &mut Cli, id: i64) -> Result<Row, Halt> {
+pub(super) fn user_row(cli: &mut Cli, id: i64) -> Result<Row, Halt> {
     let prefix = cli.ctx.table_prefix();
     let rows = cli
         .ctx

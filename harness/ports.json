@@ -5375,5 +5375,41 @@
     "cases": [
       "cli:user:read"
     ]
+  },
+  "cli-command:WP-CLI:wp user set-role": {
+    "rust": "src/cli/user_caps.rs (User_Command::set_role over WP_User::set_role)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user add-role": {
+    "rust": "src/cli/user_caps.rs (User_Command::add_role over WP_User::add_role)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user remove-role": {
+    "rust": "src/cli/user_caps.rs (User_Command::remove_role over WP_User::remove_role and remove_all_caps)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user add-cap": {
+    "rust": "src/cli/user_caps.rs (User_Command::add_cap over WP_User::add_cap)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user remove-cap": {
+    "rust": "src/cli/user_caps.rs (User_Command::remove_cap over WP_User::remove_cap)",
+    "cases": [
+      "cli:user:roles"
+    ]
+  },
+  "cli-command:WP-CLI:wp user list-caps": {
+    "rust": "src/cli/user_caps.rs (User_Command::list_caps over WP_User::get_role_caps)",
+    "cases": [
+      "cli:user:roles"
+    ]
   }
 }
