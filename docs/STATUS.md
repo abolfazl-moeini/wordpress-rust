@@ -37,6 +37,9 @@ capabilities) and M5 (REST reads).
   WP_User_Query backs the REST users collection.
 - Auth: salts, password hashes, nonces, auth cookies, capabilities
   (`map_meta_cap`, `has_cap`, `user_can`).
+- REST application passwords (users/<id>/application-passwords): the plain-HTTP
+  case (501 `application_passwords_disabled` for every role and method) is
+  verified; the store, Basic auth and handlers are not ported (Unsupported).
 - REST reads cover posts, pages, users, terms, comments, types, taxonomies
   and statuses. Comment collections support authenticated edit context,
   author filters and threaded editor notes. Moderation counts exclude notes.
