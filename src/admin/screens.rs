@@ -196,6 +196,7 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         "options-reading.php" => super::settings::reading_render(ctx)?,
         "options-discussion.php" => super::settings::discussion_render(ctx)?,
         "options-media.php" => super::settings::media_render(ctx)?,
+        "options-writing.php" => super::settings::writing_render(ctx)?,
         "options-general.php" => super::general::render(ctx, &mut admin)?,
         "profile.php" => {
             let profile = profile.ok_or("profile.php without its prepared state")?;

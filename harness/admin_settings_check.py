@@ -21,6 +21,8 @@ SCREENS = [
     ('media', 'administrator', '/wp-admin/options-media.php'),
     ('media-author', 'author', '/wp-admin/options-media.php'),
     ('writing-subscriber', 'subscriber', '/wp-admin/options-writing.php'),
+    ('writing', 'administrator', '/wp-admin/options-writing.php'),
+    ('writing-updated', 'administrator', '/wp-admin/options-writing.php?settings-updated=true'),
     ('privacy', 'administrator', '/wp-admin/options-privacy.php'),
     ('privacy-editor', 'editor', '/wp-admin/options-privacy.php'),
     ('privacy-guide', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
@@ -38,6 +40,7 @@ OPTION_SCREENS = [
     ('media-changed', 'administrator', '/wp-admin/options-media.php'),
     ('privacy-missing-page', 'administrator', '/wp-admin/options-privacy.php'),
     ('general-changed', 'administrator', '/wp-admin/options-general.php'),
+    ('writing-changed', 'administrator', '/wp-admin/options-writing.php'),
 ]
 
 
@@ -51,7 +54,10 @@ def changed_options(native):
                         ('timezone_string', 'Australia/Sydney'), ('date_format', 'j M Y'), ('time_format', 'H:i'),
                         ('start_of_week', '3'), ('users_can_register', '1'), ('default_role', 'editor'),
                         ('blogname', 'Harness <b>"Site"</b> & Co'), ('blogdescription', 'A "tagline" & more'),
-                        ('new_admin_email', 'pending@example.test')]:
+                        ('new_admin_email', 'pending@example.test'),
+                        ('default_post_format', 'quote'), ('mailserver_url', 'pop.example.test'),
+                        ('mailserver_port', '110'), ('mailserver_login', 'login"<b>@example.test'),
+                        ('mailserver_pass', 'pa"ss<x>&'), ('blog_public', '0')]:
         native.wp('option', 'update', name, value)
     native.wp('option', 'update', 'wp_page_for_privacy_policy', '9999')
 
@@ -111,9 +117,11 @@ PROGRAMS = [
     ('save-discussion-editor', 'editor', 'POST', '/wp-admin/options.php', save('discussion', DISCUSSION)),
     ('save-media', 'administrator', 'POST', '/wp-admin/options.php', save('media', MEDIA)),
     ('save-writing', 'administrator', 'POST', '/wp-admin/options.php',
-     save('writing', WRITING + [('ping_sites', 'https://rpc.pingomatic.com/')])),
+     save('writing', WRITING + [('ping_sites', 'https://rpc.pingomatic.com/')]),
+     {'after': [('administrator', '/wp-admin/options-writing.php?settings-updated=true')]}),
     ('save-writing-ping-sites', 'administrator', 'POST', '/wp-admin/options.php',
-     save('writing', WRITING + [('ping_sites', 'http://rpc.example.test/\n\nhttps://other.example.test/ping ')])),
+     save('writing', WRITING + [('ping_sites', 'http://rpc.example.test/\n\nhttps://other.example.test/ping <b>&')]),
+     {'after': [('administrator', '/wp-admin/options-writing.php')]}),
     ('save-general-named-zone', 'administrator', 'POST', '/wp-admin/options.php',
      save('general', GENERAL + [('timezone_string', 'Australia/Adelaide')]),
      {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),

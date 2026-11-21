@@ -417,9 +417,7 @@ pub(crate) fn media_render(ctx: &mut Ctx) -> Result<String> {
     Ok(out)
 }
 
-/// options-writing.php up to admin-header.php. The screen prints three
-/// wp_generate_password( 8, false ) strings, so the form refuses until the
-/// comparison has a rule for random values; the denial is ported.
+/// options-writing.php up to admin-header.php.
 pub(crate) fn writing_prepare(
     ctx: &mut Ctx,
     admin: &mut Admin,
@@ -432,7 +430,151 @@ pub(crate) fn writing_prepare(
     )? {
         return Ok(Err(message));
     }
-    unsupported(
-        "the Writing Settings form (its random post-by-email strings need a comparison rule)",
-    )
+    for hook in [
+        "enable_post_by_email_configuration",
+        "enable_update_services_configuration",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    admin.screen.help_tabs.push((
+        "overview".into(),
+        "Overview".into(),
+        "<p>You can submit content in several different ways; this screen holds the settings for all of them. The top section controls the editor within the dashboard, while the rest control external publishing methods. For more information on any of these methods, use the documentation links.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
+    ));
+    admin.screen.help_tabs.push((
+        "options-postemail".into(),
+        "Post Via Email".into(),
+        "<p>Post via email settings allow you to send your WordPress installation an email with the content of your post. You must set up a secret email account with POP3 access to use this, and any mail received at this address will be posted, so it&#8217;s a good idea to keep this address very secret.</p>".into(),
+    ));
+    admin.screen.help_tabs.push((
+        "options-services".into(),
+        "Update Services".into(),
+        "<p>If desired, WordPress will automatically alert various services of your new posts.</p>"
+            .into(),
+    ));
+    // wp_enqueue_script( 'user-profile' ).
+    admin.enqueue_script("user-profile")?;
+    Ok(Ok(()))
+}
+
+/// wp_dropdown_categories( hide_empty 0, orderby name, hierarchical ) with
+/// `selected` and no "none" option.
+fn category_dropdown(ctx: &mut Ctx, taxonomy: &str, name: &str, selected: &[u8]) -> Result<String> {
+    let prefix = ctx.table_prefix();
+    let terms = ctx
+        .query_rows(&format!(
+            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('{taxonomy}') ORDER BY t.name ASC"
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut out = format!("<select  name='{name}' id='{name}' class='postform'>\n");
+    let mut lines = Vec::new();
+    super::terms::walk(&terms, &mut lines);
+    for (row, depth) in lines {
+        let id = wprs_feeds::content::field(&row, "term_id");
+        let label =
+            wprs_formatting::texturize::wptexturize(ctx, &wprs_feeds::content::field(&row, "name"))
+                .map_err(|e| format!("list_cats: {e:?}"))?;
+        // Walker_CategoryDropdown: $category->term_id == $args['selected'].
+        let sel = if Value::String(id.clone()).to_int() == Value::String(selected.to_vec()).to_int()
+            && !selected.is_empty()
+        {
+            " selected=\"selected\""
+        } else {
+            ""
+        };
+        let pad = "&nbsp;".repeat(usize::try_from(depth * 3).unwrap_or(0));
+        out.push_str(&format!(
+            "\t<option class=\"level-{depth}\" value=\"{}\"{sel}>{pad}{}</option>\n",
+            lossy(&id),
+            lossy(&label)
+        ));
+    }
+    out.push_str("</select>\n");
+    Ok(out)
+}
+
+/// get_post_format_strings() without 'standard', in registration order.
+const POST_FORMATS: [(&str, &str); 9] = [
+    ("aside", "Aside"),
+    ("chat", "Chat"),
+    ("gallery", "Gallery"),
+    ("link", "Link"),
+    ("image", "Image"),
+    ("quote", "Quote"),
+    ("status", "Status"),
+    ("video", "Video"),
+    ("audio", "Audio"),
+];
+
+/// options-writing.php after admin-header.php.
+pub(crate) fn writing_render(ctx: &mut Ctx) -> Result<String> {
+    require_no_settings_sections(ctx)?;
+    let mut out = String::from(
+        "<div class=\"wrap\">\n<h1>Writing Settings</h1>\n\n<form method=\"post\" action=\"options.php\">\n",
+    );
+    out.push_str(&settings_fields(ctx, "writing")?);
+    out.push_str("\n\n<table class=\"form-table\" role=\"presentation\">\n");
+    if option(ctx, "initial_db_version")?.to_int() < 32453 {
+        out.push_str(&format!("\t<tr>\n<th scope=\"row\">Formatting</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>Formatting</span></legend>\n<label for=\"use_smilies\">\n<input name=\"use_smilies\" type=\"checkbox\" id=\"use_smilies\" value=\"1\" {} />\n\tConvert emoticons like <code>:-)</code> and <code>:-P</code> to graphics on display</label><br />\n<label for=\"use_balanceTags\"><input name=\"use_balanceTags\" type=\"checkbox\" id=\"use_balanceTags\" value=\"1\" {} /> WordPress should correct invalidly nested XHTML automatically</label>\n</fieldset></td>\n</tr>\n", checked_option(ctx, "1", "use_smilies")?, checked_option(ctx, "1", "use_balanceTags")?));
+    }
+    let default_category = option_bytes(ctx, "default_category")?;
+    out.push_str("<tr>\n<th scope=\"row\"><label for=\"default_category\">Default Post Category</label></th>\n<td>\n");
+    out.push_str(&category_dropdown(
+        ctx,
+        "category",
+        "default_category",
+        &default_category,
+    )?);
+    out.push_str("</td>\n</tr>\n<tr>\n<th scope=\"row\"><label for=\"default_post_format\">Default Post Format</label></th>\n<td>\n\t<select name=\"default_post_format\" id=\"default_post_format\">\n\t\t<option value=\"0\">Standard</option>\n");
+    let current_format = option(ctx, "default_post_format")?;
+    for (slug, label) in POST_FORMATS {
+        out.push_str(&format!(
+            "\t\t<option{} value=\"{slug}\">{label}</option>\n",
+            match checked(slug, &current_format) {
+                "" => "",
+                _ => " selected='selected'",
+            }
+        ));
+    }
+    out.push_str("\t</select>\n</td>\n</tr>\n");
+    if option(ctx, "link_manager_enabled")?.to_bool() {
+        let link_category = option_bytes(ctx, "default_link_category")?;
+        out.push_str("<tr>\n<th scope=\"row\"><label for=\"default_link_category\">Default Link Category</label></th>\n<td>\n\t");
+        out.push_str(&category_dropdown(
+            ctx,
+            "link_category",
+            "default_link_category",
+            &link_category,
+        )?);
+        out.push_str("</td>\n</tr>\n");
+    }
+    out.push_str("\n</table>\n\n");
+    // enable_post_by_email_configuration (unhooked, so true).
+    let mut strings = Vec::new();
+    for _ in 0..3 {
+        strings.push(wprs_auth::pluggable::generate_password(8).map_err(|e| e.to_string())?);
+    }
+    out.push_str(&format!("<h2 id=\"wp-settings-section-post-via-email\" class=\"title\">Post via email</h2>\n<p>\n\tTo post to WordPress by email, you must set up a secret email account with POP3 access. Any mail received at this address will be posted, so it&#8217;s a good idea to keep this address very secret. Here are three random strings you could use: <kbd>{}</kbd>, <kbd>{}</kbd>, <kbd>{}</kbd>.</p>\n\n<table class=\"form-table\" role=\"presentation\">\n", strings[0], strings[1], strings[2]));
+    let pass = form_option(ctx, "mailserver_pass")?;
+    let email_category = option_bytes(ctx, "default_email_category")?;
+    out.push_str(&format!("<tr>\n<th scope=\"row\"><label for=\"mailserver_url\">Mail Server</label></th>\n<td><input name=\"mailserver_url\" type=\"text\" id=\"mailserver_url\" value=\"{}\" class=\"regular-text code\" />\n<label for=\"mailserver_port\">Port</label>\n<input name=\"mailserver_port\" type=\"text\" id=\"mailserver_port\" value=\"{}\" class=\"small-text\" />\n</td>\n</tr>\n<tr>\n<th scope=\"row\"><label for=\"mailserver_login\">Login Name</label></th>\n<td><input name=\"mailserver_login\" type=\"text\" id=\"mailserver_login\" value=\"{}\" class=\"regular-text ltr\" /></td>\n</tr>\n<tr class=\"mailserver-pass-wrap\">\n\t<th scope=\"row\">\n\t\t<label for=\"mailserver_pass\">\n\t\t\tPassword\t\t</label>\n\t</th>\n\t<td>\n\t\t<input type=\"hidden\" value=\" \" /><!-- #24364 workaround -->\n\t\t<span class=\"wp-pwd\">\n\t\t\t<input type=\"text\" name=\"mailserver_pass\" id=\"mailserver_pass\" class=\"regular-text ltr\" autocomplete=\"off\" data-reveal=\"1\" data-pw=\"{pass}\" />\n\t\t\t<button type=\"button\" class=\"button wp-hide-pw hide-if-no-js\" data-toggle=\"0\" data-start-masked=\"1\" aria-label=\"Hide password\">\n\t\t\t\t<span class=\"dashicons dashicons-visibility\" aria-hidden=\"true\"></span>\n\t\t\t</button>\n\t\t</span>\n\t</td>\n</tr>\n<tr>\n<th scope=\"row\"><label for=\"default_email_category\">Default Mail Category</label></th>\n<td>\n\t", form_option(ctx, "mailserver_url")?, form_option(ctx, "mailserver_port")?, form_option(ctx, "mailserver_login")?));
+    out.push_str(&category_dropdown(
+        ctx,
+        "category",
+        "default_email_category",
+        &email_category,
+    )?);
+    out.push_str("</td>\n</tr>\n\t</table>\n\n");
+    // enable_update_services_configuration (unhooked, so true).
+    out.push_str(
+        "<h2 id=\"wp-settings-section-update-services\" class=\"title\">Update Services</h2>\n\n\t",
+    );
+    if option_bytes(ctx, "blog_public")? == b"1" {
+        let sites = super::edit::esc_textarea(&option_bytes(ctx, "ping_sites")?)?;
+        out.push_str(&format!("\n\t<p><label for=\"ping_sites\">\n\t\tWhen you publish a new post, WordPress automatically notifies the following site update services. For more about this, see the <a href=\"https://developer.wordpress.org/advanced-administration/wordpress/update-services/\">Update Services</a> documentation article. Separate multiple service URLs with line breaks.\t</label></p>\n\n\t<textarea name=\"ping_sites\" id=\"ping_sites\" class=\"large-text code\" rows=\"3\">{}</textarea>\n\n\t", lossy(&sites)));
+    } else {
+        out.push_str("\n\t<p>\n\t\tWordPress is not notifying any <a href=\"https://developer.wordpress.org/advanced-administration/wordpress/update-services/\">Update Services</a> because of your site&#8217;s <a href=\"options-reading.php\">visibility settings</a>.\t</p>\n\n\t");
+    }
+    out.push_str("\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p>\n</form>\n</div>\n\n");
+    Ok(out)
 }
