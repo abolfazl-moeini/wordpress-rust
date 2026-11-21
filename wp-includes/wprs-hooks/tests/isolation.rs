@@ -13,6 +13,60 @@ impl HookContext for Ctx {
 }
 
 #[test]
+fn all_receives_filter_arguments_and_can_register_the_named_callback() {
+    let mut ctx = Ctx {
+        hooks: Hooks::default(),
+        seen: 0,
+    };
+    let input = Value::String(b"input".to_vec());
+    let extra = [Value::Int(7)];
+    assert_eq!(
+        apply_filters(&mut ctx, "subject", input.clone(), &extra),
+        input
+    );
+    assert_eq!(ctx.hooks.did_filter("subject"), 1);
+    ctx.hooks.add(
+        "all",
+        "install",
+        10,
+        Callback {
+            accepted_args: 0,
+            function: Arc::new(|ctx: &mut Ctx, args| {
+                assert_eq!(ctx.hooks.current(), Some("subject"));
+                assert_eq!(ctx.hooks.did_filter("subject"), 2);
+                assert_eq!(
+                    args,
+                    [
+                        Value::String(b"subject".to_vec()),
+                        Value::String(b"input".to_vec()),
+                        Value::Int(7)
+                    ]
+                );
+                ctx.hooks.add(
+                    "subject",
+                    "named",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|ctx, args| {
+                            assert_eq!(ctx.hooks.current(), Some("subject"));
+                            assert_eq!(args, [Value::String(b"input".to_vec()), Value::Int(7)]);
+                            Value::Int(8)
+                        }),
+                    },
+                );
+                Value::Null
+            }),
+        },
+    );
+    assert_eq!(
+        apply_filters(&mut ctx, "subject", input, &extra),
+        Value::Int(8)
+    );
+    assert_eq!(ctx.hooks.current(), None);
+}
+
+#[test]
 fn shared_boot_registry_does_not_share_request_registrations_counts_or_state() {
     let mut registry = Registry::default();
     registry.add(

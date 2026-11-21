@@ -84,3 +84,26 @@ Both Rust builds passed the benchmark parity check against PHP on all three
 routes, and the Rust response bodies were byte-identical before and after.
 All timed requests returned HTTP 200. The REST median exceeds PHP in this
 run, but the per-run rates overlap (Rust 290–320, PHP 286–301 req/s).
+
+### Slice 5 — Defer filter arguments until dispatch (November 21, 2026)
+
+`apply_filters` now clones callback arguments only for a listener. The global
+`all` hook still sees the original arguments before the named hook is looked
+up, so it can register or remove named callbacks for the same invocation.
+Filter counts still advance without listeners, and repeated hook names no
+longer allocate a new count key.
+
+Paired against `5beef0c` using the same M1 Pro, scale fixture, release builds,
+PHP 8.3.20 FPM with OPcache tracing JIT, and rotating c=10 protocol as Slice 4.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | PHP (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 56.0 | 58.7 | 109.4 |
+| home | `/` | 55.2 | 61.3 | 90.2 |
+| REST | `/wp-json/wp/v2/posts` | 304.8 | 338.0 | 298.9 |
+
+All three responses passed the PHP parity probe and were byte-identical
+between Rust builds. All timed responses returned HTTP 200. The candidate
+was faster in each paired repetition, but shared-host load varied widely:
+PHP page throughput ranged from 106.8 to 229.9 req/s. Use this run's paired
+results, not comparisons to the absolute rates in Slice 4.
