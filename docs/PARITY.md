@@ -16945,7 +16945,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | POST /wp/v2/templates | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/users | wp-includes/rest-api/ | verified | wprs-rest::users_create::create (profiles, roles and preferences); rest:user-create:preferences, rest:user-create:preferences-ignore-unregistered, http:rest-user-create |
+| rest-route | POST /wp/v2/users | wp-includes/rest-api/ | verified | wprs-rest::users_create::create (profiles, roles and preferences); rest:user-create:preferences, rest:user-create:preferences-ignore-unregistered, http:rest-user-create-editor |
 | rest-route | POST /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
@@ -16974,7 +16974,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | PUT /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_update::update (profiles, roles and preferences); rest:user-create:update-preferences, rest:user-create:update-preferences-invalid-date-profile, http:rest-user-update |
+| rest-route | PUT /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_update::update (profiles, roles and preferences); rest:user-create:update-preferences, rest:user-create:update-preferences-invalid-date-profile, http:rest-user-update-preferences-modified-type |
 | rest-route | PUT /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::update_current_item (preference saves and resets); rest:user-create:update-me-preferences-sanitize-date, rest:user-create:update-me-preferences-delete, site-editor:editor:preferences |
 | rest-route | PUT /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
