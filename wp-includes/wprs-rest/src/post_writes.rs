@@ -111,6 +111,11 @@ pub(crate) fn sanitize_saved_row<C: RestContext>(
     Ok(())
 }
 
+/// kses_remove_filters() ran after kses_init(): WP-CLI hooks it on `init`
+/// (priority 11) when no --user is given, so its saves are unfiltered.
+#[derive(Debug, Default)]
+pub struct KsesFiltersRemoved(pub bool);
+
 /// sanitize_post( 'db' ) on title/content/excerpt with the save filters a
 /// user without unfiltered_html gets from kses_init_filters():
 /// title_save_pre runs wp_filter_kses (after trim), content_save_pre and
@@ -124,7 +129,9 @@ pub(crate) fn sanitize_saved<C: RestContext>(
     value: &[u8],
 ) -> Result<Vec<u8>, RestError> {
     let value = sanitize_saved_text(name, value);
-    if crate::can(ctx, b"unfiltered_html", &[])? {
+    if ctx.theme_state().features.get_mut::<KsesFiltersRemoved>().0
+        || crate::can(ctx, b"unfiltered_html", &[])?
+    {
         return Ok(value);
     }
     let context: &[u8] = match name {

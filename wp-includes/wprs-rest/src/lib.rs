@@ -33,8 +33,11 @@ mod handlers;
 mod icons;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
-pub use post_deletes::{wp_delete_post_unforced, wp_delete_post_unforced_check};
-pub use post_save::{gmt_from_date, wp_insert_draft_page, wp_update_post_fields};
+pub use post_deletes::{wp_delete_post, wp_delete_post_unforced, wp_delete_post_unforced_check};
+pub use post_save::{
+    gmt_from_date, wp_insert_draft_page, wp_save_post_fields, wp_update_post_fields,
+};
+pub use post_writes::KsesFiltersRemoved;
 pub use users_delete::wp_delete_user;
 pub mod json;
 mod media;

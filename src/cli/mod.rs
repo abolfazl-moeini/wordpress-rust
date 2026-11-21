@@ -308,10 +308,16 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .database
         .connection()
         .map_err(|e| error(&format!("wprs: database connection failed: {e}")))?;
-    Ok(Ctx {
+    let mut ctx = Ctx {
         request_uri: b"/".to_vec(),
         ..Ctx::booted(&boot, "GET", connection)
-    })
+    };
+    // Runner::load_wordpress: without --user, kses_remove_filters on init.
+    wprs_theme::ThemeContext::theme_state(&mut ctx)
+        .features
+        .get_mut::<wprs_rest::KsesFiltersRemoved>()
+        .0 = true;
+    Ok(ctx)
 }
 
 #[derive(Debug)]

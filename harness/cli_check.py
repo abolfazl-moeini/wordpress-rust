@@ -12,10 +12,17 @@ All mutation is restricted to the named disposable fixture databases.
 """
 
 import json
+import os
+from pathlib import Path
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fixed_clock  # noqa: E402
 
 # (case name, [invocation]); an invocation is an argv list or
-# {'argv': [...], 'stdin': text}.
+# {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
+# on the harness's fixed clock, for invocations that write the time.
 CASES = [
     ('option:usage', [['option'], ['option', 'get'], ['option', 'update'], ['option', 'delete'],
                       ['option', 'add'], ['option', 'set-autoload', 'blogname'], ['option', 'gte', 'x'],
@@ -263,6 +270,42 @@ CASES = [
                          {'argv': ['post', 'meta', 'clean-duplicates', '7abc', 'HARNESS_CLI_DUP'], 'stdin': 'Y\n'},
                          ['post', 'meta', 'clean-duplicates', '7', 'harness_cli_dup'],
                          ['post', 'meta', 'list', '7', '--format=csv']]),
+    ('post:create', [
+        {'argv': ['post', 'create', '--post_title=CLI <b>title</b>', '--post_content=<p>Body</p><script>x</script>', '--post_status=publish'], 'clock': True},
+        {'argv': ['post', 'create', '--post_title=CLI draft', '--porcelain'], 'clock': True},
+        {'argv': ['post', 'create', '--post_type=page', '--post_title=CLI page', '--post_status=publish', '--post_name=cli-custom-slug', '--menu_order=3', '--comment_status=open'], 'clock': True},
+        {'argv': ['post', 'create', '--post_title=CLI pending', '--post_status=pending', '--post_excerpt=Short'], 'clock': True},
+        {'argv': ['post', 'create', '--post_title=CLI dated', '--post_date=2020-01-02 03:04:05', '--post_status=publish', '--post_author=1'], 'clock': True},
+        {'argv': ['post', 'create', '--post_title=wprs-second', '--post_status=publish'], 'clock': True},
+        {'argv': ['post', 'create'], 'clock': True},
+        {'argv': ['post', 'create', '--post_content=0', '--post_title=0'], 'clock': True},
+        ['post', 'list', '--post_type=any', '--post_status=any', '--orderby=ID', '--order=DESC', '--posts_per_page=4', '--fields=ID,post_title,post_name,post_status,post_type,post_author,menu_order,comment_status,ping_status', '--format=csv'],
+    ]),
+    ('post:update', [
+        {'argv': ['post', 'update', '6', '--post_title=Updated title'], 'clock': True},
+        {'argv': ['post', 'update', '6', '7', '--post_excerpt=Shared excerpt', '--defer-term-counting'], 'clock': True},
+        {'argv': ['post', 'update', '9', '--post_status=publish'], 'clock': True},
+        {'argv': ['post', 'update', '9999', '--post_title=x'], 'clock': True},
+        {'argv': ['post', 'update', '9999', '6', '--post_title=Last wins'], 'clock': True},
+        {'argv': ['post', 'update', '6', '9999', '--post_title=Last fails'], 'clock': True},
+        ['post', 'update', '6'],
+        ['post', 'update'],
+        ['post', 'get', '6', '--fields=post_title,post_excerpt,post_name', '--format=json'],
+        ['post', 'get', '9', '--fields=post_status,post_name', '--format=json'],
+    ]),
+    ('post:delete', [
+        ['post', 'delete', '9999'],
+        ['post', 'delete', '9999', '--force'],
+        ['post', 'delete', '28'],
+        {'argv': ['post', 'delete', '7'], 'clock': True},
+        {'argv': ['post', 'delete', '7'], 'clock': True},
+        {'argv': ['post', 'delete', '25', '24'], 'clock': True},
+        {'argv': ['post', 'delete', '6', '--force'], 'clock': True},
+        {'argv': ['post', 'delete', '20', '9999'], 'clock': True},
+        ['post', 'delete'],
+        ['post', 'exists', '6'],
+        ['post', 'get', '25', '--field=post_name'],
+    ]),
 ]
 
 
@@ -287,9 +330,13 @@ def cases(native, root, local, binary, config, selected, fetch):
         return result
 
     def invoke(command, step):
-        argv, stdin = (step['argv'], step['stdin']) if isinstance(step, dict) else (step, '')
+        argv, stdin = (step['argv'], step.get('stdin', '')) if isinstance(step, dict) else (step, '')
+        dated = isinstance(step, dict) and step.get('clock')
+        if dated and command[0] == native.PHP:
+            command = [fixed_clock.php(native.PHP)] + command[1:]
+        env = {**os.environ, **fixed_clock.env()} if dated else None
         result = subprocess.run([str(x) for x in command + argv], input=stdin, text=True,
-                                capture_output=True, timeout=120, cwd=root)
+                                capture_output=True, timeout=120, cwd=root, env=env)
         return {'stdout': result.stdout, 'stderr': result.stderr, 'exit': result.returncode}
 
     reference = [native.PHP, '-d', 'opcache.enable_cli=1', '-d', f'opcache.file_cache={cache}',
@@ -302,6 +349,9 @@ def cases(native, root, local, binary, config, selected, fetch):
         for name, steps in wanted:
             differences = []
             for step in steps:
+                if isinstance(step, dict) and step.get('clock'):
+                    # Both programs stamp the same second (harness/fixed_clock.py).
+                    fixed_clock.step()
                 want, got = invoke(reference, step), invoke(target, step)
                 if want != got:
                     differences.append({'invocation': step, 'reference': want, 'wprs': got})

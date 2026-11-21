@@ -1784,6 +1784,41 @@ pub fn wp_update_post_fields<C: RestContext>(
     )
 }
 
+/// wp_insert_post( $postarr, true ) for a new post or page, or
+/// wp_update_post( $postarr, true ) when `id` names a stored one, with the
+/// given (unslashed) fields, as WP-CLI's `wp post create`/`update` call
+/// them. Ok(Err(message)) is the WP_Error message.
+pub fn wp_save_post_fields<C: RestContext>(
+    ctx: &mut C,
+    post_type: &[u8],
+    id: Option<i64>,
+    fields: Vec<(&'static str, Vec<u8>)>,
+) -> Result<Result<i64, &'static str>, RestError> {
+    let before = match id {
+        Some(id) => match posts::get_post(ctx, id)? {
+            Some(before) => Some(before),
+            None => return Ok(Err("Invalid post ID.")),
+        },
+        None => None,
+    };
+    let post_type = match &before {
+        Some(before) => field(before, "post_type"),
+        None => post_type.to_vec(),
+    };
+    let ty = match post_type.as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("wp_insert_post for other post types"),
+    };
+    let prepared: Prepared = fields;
+    Ok(
+        match insert_post_with(ctx, ty, before, &prepared, false, false)? {
+            Ok(id) => Ok(id),
+            Err(error) => Err(error.message),
+        },
+    )
+}
+
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{CREATABLE, EDITABLE, Handler};

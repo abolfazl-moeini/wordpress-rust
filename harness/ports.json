@@ -5287,5 +5287,23 @@
     "cases": [
       "cli:post:meta-write"
     ]
+  },
+  "cli-command:WP-CLI:wp post create": {
+    "rust": "src/cli/post.rs (create over wprs_rest::wp_save_post_fields; kses filters removed without --user)",
+    "cases": [
+      "cli:post:create"
+    ]
+  },
+  "cli-command:WP-CLI:wp post update": {
+    "rust": "src/cli/post.rs (update over wp_update_post; last post's exit status)",
+    "cases": [
+      "cli:post:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp post delete": {
+    "rust": "src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post)",
+    "cases": [
+      "cli:post:delete"
+    ]
   }
 }
