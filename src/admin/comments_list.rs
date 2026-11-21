@@ -922,6 +922,56 @@ fn status_name(approved: &[u8]) -> &'static str {
 }
 
 fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
+    row_inner(
+        ctx,
+        comment,
+        table.status,
+        table.post.is_some(),
+        false,
+        false,
+        &table.pending,
+    )
+}
+
+/// WP_Comments_List_Table::single_row() or WP_Post_Comments_List_Table::single_row()
+/// for admin-ajax.php (`get-comments`, `replyto-comment`, `edit-comment`).
+pub(crate) fn single_row_ajax(
+    ctx: &mut Ctx,
+    comment: &Row,
+    post_comments_table: bool,
+    status: &'static str,
+) -> Result<String> {
+    let pending = if post_comments_table {
+        Vec::new()
+    } else {
+        let post_id = int(&field(comment, "comment_post_ID"));
+        if post_id > 0 {
+            let (_, moderated, _, _, _) = super::dashboard::post_comment_counts(ctx, post_id)?;
+            vec![(post_id, moderated)]
+        } else {
+            Vec::new()
+        }
+    };
+    row_inner(
+        ctx,
+        comment,
+        status,
+        false,
+        post_comments_table,
+        true,
+        &pending,
+    )
+}
+
+fn row_inner(
+    ctx: &mut Ctx,
+    comment: &Row,
+    table_status: &'static str,
+    hide_response: bool,
+    post_comments_table: bool,
+    doing_ajax: bool,
+    pending: &[(i64, i64)],
+) -> Result<String> {
     let id = int(&field(comment, "comment_ID"));
     let post_id = int(&field(comment, "comment_post_ID"));
     let post = if post_id > 0 {
@@ -954,14 +1004,16 @@ fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
     let classes = lossy(&classes.join(&b' '));
     let user_can = can(ctx, "edit_comment", &[Value::Int(id)])?;
     let mut out = format!("<tr id='comment-{id}' class='{classes}'>");
-    // cb.
-    if !user_can {
-        out.push_str("<td class=\"check-column\"></td>");
-    } else {
-        out.push_str(&format!("<td class=\"check-column\">\t\t<input id=\"cb-select-{id}\" type=\"checkbox\" name=\"delete_comments[]\" value=\"{id}\" />\n\t\t<label for=\"cb-select-{id}\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\tSelect comment\t\t\t</span>\n\t\t</label>\n\t\t\t</td>"));
+    // cb (not in WP_Post_Comments_List_Table).
+    if !post_comments_table {
+        if !user_can {
+            out.push_str("<td class=\"check-column\"></td>");
+        } else {
+            out.push_str(&format!("<td class=\"check-column\">\t\t<input id=\"cb-select-{id}\" type=\"checkbox\" name=\"delete_comments[]\" value=\"{id}\" />\n\t\t<label for=\"cb-select-{id}\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\tSelect comment\t\t\t</span>\n\t\t</label>\n\t\t\t</td>"));
+        }
     }
     // author.
-    let author = author_column(ctx, table, comment, user_can)?;
+    let author = author_column(ctx, table_status, comment, user_can)?;
     out.push_str(&format!(
         "<td class='author column-author' data-colname=\"Author\">{author}</td>"
     ));
@@ -998,34 +1050,44 @@ fn row(ctx: &mut Ctx, table: &CommentsTable, comment: &Row) -> Result<String> {
         esc_url(ctx, &field(comment, "comment_author_url"))?,
         lossy(&field(comment, "comment_approved"))));
         // handle_row_actions() prints nothing without edit_comment.
-        out.push_str(&row_actions(ctx, table.status, id, post_id, status)?);
+        out.push_str(&row_actions(
+            ctx,
+            table_status,
+            id,
+            post_id,
+            status,
+            doing_ajax,
+        )?);
     }
     out.push_str("</th>");
-    // response, unless the list is for one post.
-    if table.post.is_none() {
-        out.push_str("<td class='response column-response' data-colname=\"In response to\">");
-        if let Some(post) = &post {
-            out.push_str(&response_column(ctx, table, post)?);
+    if !post_comments_table {
+        // response, unless the list is for one post.
+        if !hide_response {
+            out.push_str("<td class='response column-response' data-colname=\"In response to\">");
+            if let Some(post) = &post {
+                out.push_str(&response_column(ctx, pending, post)?);
+            }
+            out.push_str("</td>");
         }
-        out.push_str("</td>");
+        // date.
+        let date = wprs_theme::comments::comment_date(ctx, "Y/m/d", comment).map_err(theme)?;
+        let time = wprs_theme::comments::comment_date(ctx, "g:i a", comment).map_err(theme)?;
+        let submitted = format!("{} at {}", lossy(&date), lossy(&time));
+        out.push_str(
+            "<td class='date column-date' data-colname=\"Submitted on\"><div class=\"submitted-on\">",
+        );
+        if status == "approved" && post_id != 0 {
+            let link = wprs_theme::comments::comment_link(ctx, comment).map_err(theme)?;
+            out.push_str(&format!(
+                "<a href=\"{}\">{submitted}</a>",
+                esc_url(ctx, &link)?
+            ));
+        } else {
+            out.push_str(&submitted);
+        }
+        out.push_str("</div></td>");
     }
-    // date.
-    let date = wprs_theme::comments::comment_date(ctx, "Y/m/d", comment).map_err(theme)?;
-    let time = wprs_theme::comments::comment_date(ctx, "g:i a", comment).map_err(theme)?;
-    let submitted = format!("{} at {}", lossy(&date), lossy(&time));
-    out.push_str(
-        "<td class='date column-date' data-colname=\"Submitted on\"><div class=\"submitted-on\">",
-    );
-    if status == "approved" && post_id != 0 {
-        let link = wprs_theme::comments::comment_link(ctx, comment).map_err(theme)?;
-        out.push_str(&format!(
-            "<a href=\"{}\">{submitted}</a>",
-            esc_url(ctx, &link)?
-        ));
-    } else {
-        out.push_str(&submitted);
-    }
-    out.push_str("</div></td></tr>\n");
+    out.push_str("</tr>\n");
     Ok(out)
 }
 
@@ -1043,7 +1105,7 @@ fn comment_row(ctx: &mut Ctx, id: i64) -> Result<Option<Row>> {
 /// column_author(): the avatar and name, URL, email and IP.
 fn author_column(
     ctx: &mut Ctx,
-    table: &CommentsTable,
+    table_status: &str,
     comment: &Row,
     user_can: bool,
 ) -> Result<String> {
@@ -1104,7 +1166,7 @@ fn author_column(
             &base,
         )
         .map_err(|e| e.to_string())?;
-        if table.status == "spam" {
+        if table_status == "spam" {
             link = add(
                 ctx,
                 &[(b"comment_status".to_vec(), Value::String(b"spam".to_vec()))],
@@ -1135,7 +1197,14 @@ fn trash_meta_status(ctx: &mut Ctx, id: i64) -> Result<Vec<u8>> {
 }
 
 /// handle_row_actions() for the primary column.
-fn row_actions(ctx: &mut Ctx, view: &str, id: i64, post_id: i64, status: &str) -> Result<String> {
+fn row_actions(
+    ctx: &mut Ctx,
+    view: &str,
+    id: i64,
+    post_id: i64,
+    status: &str,
+    doing_ajax: bool,
+) -> Result<String> {
     let approve_nonce = nonce(ctx, &format!("approve-comment_{id}"))?;
     let del_nonce = nonce(ctx, &format!("delete-comment_{id}"))?;
     let url = |action: &str, nonce: &str| {
@@ -1223,7 +1292,7 @@ fn row_actions(ctx: &mut Ctx, view: &str, id: i64, post_id: i64, status: &str) -
         } else {
             " | "
         };
-        let class = if matches!(*action, "reply" | "quickedit") {
+        let class = if matches!(*action, "reply" | "quickedit") && !doing_ajax {
             format!("{action} hide-if-no-js")
         } else if (*action == "untrash" && status == "trash")
             || (*action == "unspam" && status == "spam")
@@ -1242,11 +1311,10 @@ fn row_actions(ctx: &mut Ctx, view: &str, id: i64, post_id: i64, status: &str) -
     Ok(out)
 }
 
-fn response_column(ctx: &mut Ctx, table: &CommentsTable, post: &Row) -> Result<String> {
+fn response_column(ctx: &mut Ctx, pending_list: &[(i64, i64)], post: &Row) -> Result<String> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let id = int(&field(post, "ID"));
-    let pending = table
-        .pending
+    let pending = pending_list
         .iter()
         .find(|(p, _)| *p == id)
         .map_or(0, |(_, n)| *n);
