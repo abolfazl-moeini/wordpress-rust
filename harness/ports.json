@@ -5147,6 +5147,85 @@
       "http:rest-icons-collection-item-missing"
     ]
   },
+  "cli-command:WP-CLI:wp option": {
+    "rust": "src/cli/mod.rs (wp option usage and subcommand suggestions)",
+    "cases": [
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option add": {
+    "rust": "src/cli/option.rs (wp option add; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:add",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option delete": {
+    "rust": "src/cli/option.rs (wp option delete; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:delete",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option get": {
+    "rust": "src/cli/option.rs (wp option get; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:get",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option get-autoload": {
+    "rust": "src/cli/option.rs (wp option get-autoload; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:autoload",
+      "cli:option:add",
+      "cli:option:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp option set-autoload": {
+    "rust": "src/cli/option.rs (wp option set-autoload; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:autoload",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option update": {
+    "rust": "src/cli/option.rs (wp option update; var_export of floats, a changed home and WPLANG refuse)",
+    "cases": [
+      "cli:option:update",
+      "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp option list": {
+    "rust": "src/cli/option.rs, src/cli/format.rs (wp option list, WP_CLI\\Formatter, Spyc YAML; an empty --search, zend_sort order for non-transitive comparisons and ASCII tables wider than the terminal refuse)",
+    "cases": [
+      "cli:option:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp option pluck": {
+    "rust": "src/cli/option.rs (wp option pluck, RecursiveDataStructureTraverser::get)",
+    "cases": [
+      "cli:option:pluck"
+    ]
+  },
+  "cli-command:WP-CLI:wp option patch": {
+    "rust": "src/cli/option.rs (wp option patch, RecursiveDataStructureTraverser insert/update/delete)",
+    "cases": [
+      "cli:option:patch"
+    ]
+  },
+  "cli-command:WP-CLI:wp post get": {
+    "rust": "src/cli/post.rs (wp post get, Formatter::display_item with the post prefix)",
+    "cases": [
+      "cli:post:get"
+    ]
+  },
+  "cli-command:WP-CLI:wp post exists": {
+    "rust": "src/cli/post.rs (wp post exists, Fetchers\\Post)",
+    "cases": [
+      "cli:post:get"
+    ]
+  },
   "rest-route:wp-includes/rest-api/:GET /oembed/1.0/proxy": {
     "rust": "wprs-rest::oembed::local_response (local posts and pages by query permalink)",
     "cases": [

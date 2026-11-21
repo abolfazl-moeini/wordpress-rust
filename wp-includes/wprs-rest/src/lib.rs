@@ -9,6 +9,7 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+mod application_passwords;
 pub mod auth_cookies;
 mod batch;
 mod block_patterns;
@@ -65,7 +66,8 @@ mod term_writes;
 mod widget_types;
 mod widgets;
 pub use term_writes::{
-    Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
+    Deleted, TermError, TermUpdate, delete_menu_item_post, wp_delete_term, wp_insert_term,
+    wp_update_term,
 };
 mod terms;
 mod themes;

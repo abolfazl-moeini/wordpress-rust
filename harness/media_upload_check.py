@@ -813,6 +813,36 @@ def programs(data):
                            f'[gallery include="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="title" order="ASC" itemtag="div"]\n\n'
                            f'[gallery ids="{ids["next_upload"]},{ids["next_upload"] + 1}" orderby="menu_order" order="x"]'}),
             page('/?p=' + str(ids['next_upload'] + 2))]),
+        # [gallery] parent visibility & password checks (draft, private, and
+        # password-protected parents for visitors and admins).
+        ('front-gallery-shortcode-parents', [
+            json_step('POST', '/wp/v2/posts', {'title': 'Gallery draft parent', 'status': 'draft'}),
+            {**raw('draft.png', png, 'image/png'), 'route': '/wp/v2/media&post={last}'},
+            json_step('POST', '/wp/v2/posts', {'title': 'Gallery private parent', 'status': 'private'}),
+            {**raw('private.png', png, 'image/png'), 'route': '/wp/v2/media&post={last}'},
+            json_step('POST', '/wp/v2/posts', {'title': 'Gallery secret parent', 'status': 'publish', 'password': 'secret'}),
+            {**raw('secret.png', png, 'image/png'), 'route': '/wp/v2/media&post={last}'},
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Gallery parent checks', 'status': 'publish',
+                'content': f'[gallery id="{ids["next_upload"]}"]\n\n'
+                           f'[gallery id="{ids["next_upload"] + 2}"]\n\n'
+                           f'[gallery id="{ids["next_upload"] + 4}"]'}),
+            page('/?p=' + str(ids['next_upload'] + 6)),
+            page('/?p=' + str(ids['next_upload'] + 6), user='administrator')]),
+        # [gallery] in feeds (including link="none" passing shortcode attrs)
+        # and wp_get_attachment_link's filename fallback when title is empty.
+        ('front-gallery-shortcode-feed-and-file', [
+            {**raw('my.photo.png', image['png-800x600'], 'image/png')},
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}', {'title': ''}),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'Gallery feed and filename', 'status': 'publish',
+                'content': f'[gallery ids="{ids["next_upload"]}" size="none"]\n\n'
+                           f'[gallery ids="{ids["next_upload"]}" size="none" link="file"]\n\n'
+                           f'[gallery ids="{ids["next_upload"]}" link="none"]\n\n'
+                           f'[gallery ids="{ids["next_upload"]}" link="file" size="medium"]\n\n'
+                           f'[gallery ids="{ids["next_upload"]}"]'}),
+            page('/?p=' + str(ids['next_upload'] + 1)),
+            page('/?feed=rss2')]),
         # The site-logo block: the site_logo option as the custom logo, the
         # width attribute resizing the image (srcset follows), isLink false
         # removing the anchor, and _blank adding target and aria-label.

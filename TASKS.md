@@ -20,12 +20,13 @@ and pinned WordPress sources. Keep this task list and STATUS current.
 
 ## Current owner-approved scope
 
-Recorded 2026-11-16: continue single-site core first. Defer multisite,
-XML-RPC and WXR import/export until the owner asks to resume them (SPEC §2.4;
-ADR 0011). Classic-style themes were reactivated on 2026-11-18 as compiled Rust
-crates (ADR 0014), after the block editor and media. Block themes and their shared core APIs,
-REST, auth/security, media, editor/admin and single-site CLI remain in scope.
-Do not expand multisite environments now.
+Recorded 2026-11-16: continue single-site core first. Defer multisite and
+XML-RPC until the owner asks to resume them (SPEC §2.4; ADR 0011). Classic-style
+themes were reactivated on 2026-11-18 as compiled Rust crates (ADR 0014), after
+the block editor and media. WXR export and import were reactivated by the
+integrator on 2026-11-21 (SPEC §6.19; no remote attachment fetching). Block
+themes and their shared core APIs, REST, auth/security, media, editor/admin and
+single-site CLI remain in scope. Do not expand multisite environments now.
 
 ## Implementation priority
 
@@ -167,7 +168,7 @@ Security and data integrity still apply to every implemented path.
 
 - Multisite/network provisioning, routing, admin, network-only APIs and fixtures.
 - XML-RPC and its legacy publishing/pingback integration.
-- Product WXR import/export and migration flows; direct PHP database opening stays unsupported.
+- Direct PHP database opening remains unsupported (migration uses WXR).
 
 Unverified multisite scripts are archived under docs/deferred/multisite. Private
 partial resources are ignored and inactive; no extra HTTP listener is running.

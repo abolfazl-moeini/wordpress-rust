@@ -12,6 +12,14 @@ impl wprs_theme::ThemeContext for Ctx {
             ),
         })
     }
+    fn install_root(&self) -> Option<Vec<u8>> {
+        let root = crate::login::INSTALL_ROOT.get()?;
+        let mut root = root.to_string_lossy().into_owned().into_bytes();
+        if !root.ends_with(b"/") {
+            root.push(b'/');
+        }
+        Some(root)
+    }
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.cookies.clone()
     }

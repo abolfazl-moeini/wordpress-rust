@@ -275,6 +275,14 @@ PROGRAMS = [
     ('profile-updated-notice', 'author', 'GET', '/wp-admin/profile.php?updated=true', None),
     ('profile-error-new-email', 'author', 'GET', '/wp-admin/profile.php?error=new-email', None),
     ('profile-error-unknown', 'administrator', 'GET', '/wp-admin/profile.php?updated=1&error=x', None),
+    ('profile-post-no-action', 'author', 'POST', '/wp-admin/profile.php',
+     [('nickname', 'Unsaved nickname'), ('updated', '1'), ('error', 'new-email')]),
+    ('profile-post-unknown-action', 'author', 'POST', '/wp-admin/profile.php?updated=1',
+     [('action', 'unknown'), ('wp_http_referer', '/wp-admin/users.php?role=author&update=1&user_id=4')]),
+    ('profile-post-other-user', 'administrator', 'POST', '/wp-admin/profile.php', [('user_id', '6')]),
+    ('profile-post-other-user-denied', 'author', 'POST', '/wp-admin/profile.php', [('user_id', '6')]),
+    ('profile-post-error-and-notice', 'author', 'POST', '/wp-admin/profile.php?updated=1',
+     profile([('nickname', ''), ('wp_http_referer', '/wp-admin/users.php?role=author')])),
     ('user-edit-form', 'administrator', 'GET', '/wp-admin/user-edit.php?user_id=6', None),
     ('user-edit-form-second', 'administrator', 'GET', '/wp-admin/user-edit.php?user_id=2', None),
     ('user-edit-form-third', 'administrator', 'GET', '/wp-admin/user-edit.php?user_id=4', None),
@@ -327,6 +335,8 @@ PASSWORD_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345
 # Programs whose response is the profile form: its data-pw suggestion is
 # wp_generate_password( 24 ), validated and then masked (as login_mail_check).
 FORM_PROGRAMS = {'profile-pending-email', 'profile-updated-notice', 'profile-error-new-email',
+                 'profile-post-no-action', 'profile-post-unknown-action', 'profile-post-other-user',
+                 'profile-post-error-and-notice',
                  'user-edit-form', 'user-edit-form-second', 'user-edit-form-third', 'user-edit-form-updated',
                  'user-edit-form-referer', 'user-edit-form-referer-new', 'user-edit-form-error',
                  'user-edit-self-admin', 'user-edit-self-author', 'user-edit-self-updated', 'user-edit-self-error',

@@ -1,48 +1,58 @@
-//! blocks/post-excerpt.php::render_block_core_post_excerpt. A `moreText`
-//! with markup or entities needs wp_kses_post and refuses explicitly.
-use crate::blocks::{attribute, wrapper};
+//! blocks/post-excerpt.php::render_block_core_post_excerpt.
+use crate::blocks::{attribute, string, wrapper};
+use crate::widgets::key;
 use crate::{ThemeContext, ThemeError};
 use std::sync::Arc;
 use wprs_blocks::Block;
 use wprs_feeds::content;
 use wprs_hooks::Callback;
 use wprs_php::Value;
+use wprs_query::wp_query::post_id;
 
 const LENGTH_CALLBACK: &str = "block_core_post_excerpt_excerpt_length";
 const MORE_CALLBACK: &str = "render_block_core_post_excerpt::filter_excerpt_more";
 
-/// render_block_core_post_excerpt; `$block->context['postId']` is the
-/// global post (render_block's default context and the post-template loop).
+/// Resolves `$block->context['postId']` from ancestor block context or the
+/// current global/loop post.
+fn context_post<C: ThemeContext>(ctx: &mut C) -> Result<Option<wprs_query::Row>, ThemeError> {
+    if let Some(value) = ctx.render_state().context.get(&key("postId")).cloned()
+        && !matches!(value, Value::Null)
+    {
+        let id = value.to_int();
+        if let Some(post) = ctx.feed_state().post.as_ref()
+            && post_id(post) == id
+        {
+            return Ok(Some(post.clone()));
+        }
+        return crate::comments::get_post(ctx, id);
+    }
+    Ok(ctx.feed_state().post.clone())
+}
+
+/// render_block_core_post_excerpt; `$block->context['postId']` is resolved from
+/// ancestor block context or the current global/loop post.
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    let Some(post) = ctx.feed_state().post.clone() else {
+    let Some(post) = context_post(ctx)? else {
         return Ok(Vec::new());
     };
-    let more_text = match attribute(block, &["moreText"]) {
-        Some(value) if value.to_bool() => {
-            let Value::String(text) = value else {
-                return Err(ThemeError::Unsupported("non-string moreText".into()));
-            };
-            // wp_kses_post leaves text without tags, entities, NUL bytes or
-            // backslashes (wp_kses_no_null) unchanged.
-            if text
-                .iter()
-                .any(|c| matches!(c, b'<' | b'>' | b'&' | b'\\' | 0))
-            {
-                return Err(ThemeError::Unsupported(
-                    "post-excerpt moreText markup (wp_kses_post)".into(),
-                ));
-            }
+    // `moreText` has schema `{"type": "string", "role": "content"}` (no
+    // default): `prepare_attributes_for_render()` drops non-strings, and PHP
+    // checks `! empty( $attributes['moreText'] )` before `wp_kses_post()`.
+    let more_text = match string(block, "moreText").filter(|t| !t.is_empty() && t != b"0") {
+        Some(text) => {
             let permalink = content::get_permalink(ctx, &post)?;
+            let href = content::esc_url(ctx, &permalink)?;
+            let label = crate::classic::general::wp_kses_post(ctx, &text)?;
             [
                 b"<a class=\"wp-block-post-excerpt__more-link\" href=\"".as_slice(),
-                &content::esc_url(ctx, &permalink)?,
+                &href,
                 b"\">",
-                text,
+                &label,
                 b"</a>",
             ]
             .concat()
         }
-        _ => Vec::new(),
+        None => Vec::new(),
     };
     // $filter_excerpt_more at the default priority while the excerpt is
     // retrieved: a non-empty more text suppresses the excerpt_more string.

@@ -1015,7 +1015,7 @@ fn filter_comment(ctx: &mut Ctx, mut data: CommentData, kses: bool) -> Result<Co
 /// apply_filters( 'pre_comment_content', $content ): convert_invalid_entities,
 /// wp_filter_kses (kses_init), _wp_kses_sanitize_note_mention_classes (11),
 /// wp_rel_ugc (15), balanceTags (50).
-fn pre_comment_content(ctx: &mut Ctx, slashed: &[u8], kses: bool) -> Result<Vec<u8>> {
+pub(crate) fn pre_comment_content(ctx: &mut Ctx, slashed: &[u8], kses: bool) -> Result<Vec<u8>> {
     let mut text = convert_invalid_entities(slashed);
     if kses {
         text = wp_filter_kses(ctx, &text, b"pre_comment_content").map_err(escape)?;
@@ -1420,6 +1420,170 @@ pub(crate) fn update_rest_comment(
     update_comment_count(ctx, data.post_id)?;
     // wp_transition_comment_status always fires comment_{status}_{type}.
     let status = match field(&old, "comment_approved").as_slice() {
+        b"1" => "approved",
+        b"0" => "unapproved",
+        b"spam" => "spam",
+        b"trash" => "trash",
+        _ => return unsupported("comments with a non-core comment_approved"),
+    };
+    let kind = lossy(&field(&old, "comment_type"));
+    require_unhooked(ctx, &[&format!("comment_{status}_{kind}")])?;
+    Ok(true)
+}
+
+/// wp_new_comment( $commentdata ) for wp_ajax_replyto_comment().
+/// Returns `Ok(Ok(id))` on insert, or `Ok(Err((message, status)))` on a
+/// WP_Error / wp_die failure (e.g. duplicate or flood).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn insert_admin_reply(
+    ctx: &mut Ctx,
+    post_id: i64,
+    author: Vec<u8>,
+    email: Vec<u8>,
+    url: Vec<u8>,
+    content: Vec<u8>,
+    kind: Vec<u8>,
+    parent: i64,
+    user_id: i64,
+    kses: bool,
+) -> Result<std::result::Result<i64, (Vec<u8>, u16)>> {
+    require_unhooked(ctx, OBJECT_HOOKS)?;
+    let data = CommentData {
+        post_id,
+        author: addslashes(&author),
+        email: addslashes(&email),
+        url: addslashes(&url),
+        content,
+        kind,
+        parent,
+        user_id,
+        ip: Vec::new(),
+        agent: Vec::new(),
+        date: Vec::new(),
+        date_gmt: Vec::new(),
+    };
+    match new_comment(ctx, data, kses)? {
+        Ok(id) => Ok(Ok(id)),
+        Err(f) => {
+            let status = u16::try_from(f.status).unwrap_or(200);
+            Ok(Err((f.message, status)))
+        }
+    }
+}
+
+/// Fields for `wp_update_comment()` from `edit_comment()` (already slashed as
+/// in `$_POST`).
+pub(crate) struct AdminCommentUpdate {
+    pub id: i64,
+    pub author: Option<Vec<u8>>,
+    pub email: Option<Vec<u8>>,
+    pub url: Option<Vec<u8>>,
+    pub content: Option<Vec<u8>>,
+    pub approved: Option<Vec<u8>>,
+    pub parent: Option<i64>,
+    pub date: Option<Vec<u8>>,
+}
+
+/// comment.php::wp_update_comment( $_POST, true ) for `edit_comment()`.
+pub(crate) fn update_admin_comment(ctx: &mut Ctx, update: &AdminCommentUpdate) -> Result<bool> {
+    require_unhooked(ctx, OBJECT_HOOKS)?;
+    require_unhooked(
+        ctx,
+        &[
+            "comment_save_pre",
+            "wp_update_comment_data",
+            "edit_comment",
+            "transition_comment_status",
+        ],
+    )?;
+    let Some(old) = get_comment(ctx, update.id)? else {
+        return Ok(false);
+    };
+    let stored_user = int(&field(&old, "user_id"));
+    let kses = !can(ctx, b"unfiltered_html", &[])?
+        || !user_can(ctx, stored_user, b"unfiltered_html", &[]).map_err(|e| e.to_string())?;
+    let slashed = |v: Vec<u8>| addslashes(&v);
+    let data = CommentData {
+        post_id: int(&field(&old, "comment_post_ID")),
+        author: update
+            .author
+            .clone()
+            .unwrap_or_else(|| slashed(field(&old, "comment_author"))),
+        email: update
+            .email
+            .clone()
+            .unwrap_or_else(|| slashed(field(&old, "comment_author_email"))),
+        url: update
+            .url
+            .clone()
+            .unwrap_or_else(|| slashed(field(&old, "comment_author_url"))),
+        content: update
+            .content
+            .clone()
+            .unwrap_or_else(|| slashed(field(&old, "comment_content"))),
+        kind: slashed(field(&old, "comment_type")),
+        parent: update
+            .parent
+            .unwrap_or_else(|| int(&field(&old, "comment_parent"))),
+        user_id: stored_user,
+        ip: slashed(field(&old, "comment_author_IP")),
+        agent: slashed(field(&old, "comment_agent")),
+        date: update
+            .date
+            .clone()
+            .unwrap_or_else(|| slashed(field(&old, "comment_date"))),
+        date_gmt: slashed(field(&old, "comment_date_gmt")),
+    };
+    let data = filter_comment(ctx, data, kses)?;
+    let mut content = convert_invalid_entities(&stripslashes(&data.content));
+    if option(ctx, "use_balanceTags")?.to_int() == 1 {
+        content =
+            wprs_formatting::balance::force_balance_tags(&content).map_err(|e| e.to_string())?;
+    }
+    let date = stripslashes(&data.date);
+    let date_gmt = wprs_rest::gmt_from_date(ctx, &date).map_err(|e| e.to_string())?;
+    let old_approved = field(&old, "comment_approved");
+    let new_approved = match &update.approved {
+        Some(raw) => {
+            let unslashed = stripslashes(raw);
+            match unslashed.as_slice() {
+                b"approve" | b"1" => b"1".to_vec(),
+                b"hold" | b"0" => b"0".to_vec(),
+                b"spam" => b"spam".to_vec(),
+                b"trash" => b"trash".to_vec(),
+                _ => old_approved.clone(),
+            }
+        }
+        None => old_approved.clone(),
+    };
+    let fields: Vec<(&str, Field)> = vec![
+        ("comment_post_ID", Field::Int(data.post_id)),
+        ("comment_author", Field::text(stripslashes(&data.author))),
+        (
+            "comment_author_email",
+            Field::text(stripslashes(&data.email)),
+        ),
+        ("comment_author_url", Field::text(stripslashes(&data.url))),
+        ("comment_author_IP", Field::text(stripslashes(&data.ip))),
+        ("comment_date", Field::text(date)),
+        ("comment_date_gmt", Field::text(date_gmt)),
+        ("comment_content", Field::text(content)),
+        ("comment_karma", Field::text(field(&old, "comment_karma"))),
+        ("comment_approved", Field::text(new_approved.clone())),
+        ("comment_agent", Field::text(stripslashes(&data.agent))),
+        ("comment_type", Field::text(stripslashes(&data.kind))),
+        ("comment_parent", Field::Int(data.parent)),
+        ("user_id", Field::Int(data.user_id)),
+    ];
+    ctx.update_rows(
+        "comments",
+        &fields,
+        &[("comment_ID", Field::Int(update.id))],
+    )
+    .map_err(|e| e.to_string())?;
+    ctx.cache.flush();
+    update_comment_count(ctx, data.post_id)?;
+    let status = match new_approved.as_slice() {
         b"1" => "approved",
         b"0" => "unapproved",
         b"spam" => "spam",

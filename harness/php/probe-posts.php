@@ -11,7 +11,8 @@ foreach ($rows as $id => $row) {
     if ('insert' === $args[0]) {
         $wpdb->insert($wpdb->posts, ['ID' => $id, 'post_author' => 1, 'post_date' => '2024-01-01 00:00:00',
             'post_date_gmt' => '2024-01-01 00:00:00', 'post_modified' => '2024-01-01 00:00:00',
-            'post_modified_gmt' => '2024-01-01 00:00:00', 'post_content' => $content, 'post_title' => "Probe $id",
+            'post_modified_gmt' => '2024-01-01 00:00:00', 'post_content' => $content,
+            'post_title' => $row[6] ?? "Probe $id", 'post_parent' => (int) ($row[5] ?? 0),
             'post_excerpt' => '', 'post_status' => $status, 'post_password' => $password, 'post_name' => "probe-$id",
             'to_ping' => '', 'pinged' => '', 'post_content_filtered' => '', 'post_type' => $type]);
         foreach ($row[4] ?? [] as $key => $value) {

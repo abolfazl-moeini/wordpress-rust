@@ -15,7 +15,9 @@ pub struct DuotoneState {
     /// self::$block_css_declarations: (selector, filter value).
     block_css: Vec<(String, Vec<u8>)>,
     /// self::$used_svg_filter_data: filter id => colors, in insertion order.
-    svg_filters: Vec<(String, Vec<Vec<u8>>)>,
+    /// self::$used_svg_filter_data: the filter id and its colors (None for
+    /// a CSS string, which get_filter_svg() cannot iterate).
+    svg_filters: Vec<(String, Option<Vec<Vec<u8>>>)>,
     /// self::$used_global_styles_presets: filter id => (slug, colors).
     used_presets: Vec<(String, Preset)>,
     /// self::$global_styles_presets: filter id => preset, once computed.
@@ -106,12 +108,16 @@ fn enqueue_global_styles_preset<C: ThemeContext>(
 ) -> Result<(), ThemeError> {
     let presets = all_presets(ctx)?;
     let Some((_, preset)) = presets.iter().find(|(id, _)| id == filter_id) else {
-        return unsupported("_doing_it_wrong for an unregistered duotone preset");
+        let message =
+            format!("The duotone id \"{filter_id}\" is not registered in theme.json settings");
+        doing_it_wrong(ctx, message.into_bytes());
+        return crate::classic::take_hook_error(ctx);
     };
+    // A CSS string preset (`"colors": "unset"`) reaches get_filter_svg()
+    // as a string: its foreach warns and yields no colors.
     let colors = match &preset.colors {
-        PresetColors::List(colors) => colors.clone(),
-        // get_filter_svg() iterates a string: a PHP warning.
-        PresetColors::Css(_) => return unsupported("duotone presets with CSS string colors"),
+        PresetColors::List(colors) => Some(colors.clone()),
+        PresetColors::Css(_) => None,
     };
     let state = &mut ctx.theme_state().duotone;
     match state
@@ -134,7 +140,7 @@ fn enqueue_custom_filter<C: ThemeContext>(
     filter_id: &str,
     duotone_selector: &str,
     filter_value: Vec<u8>,
-    colors: Vec<Vec<u8>>,
+    colors: Option<Vec<Vec<u8>>>,
 ) {
     let state = &mut ctx.theme_state().duotone.svg_filters;
     match state.iter_mut().find(|(id, _)| id == filter_id) {
@@ -164,6 +170,20 @@ fn enqueue_block_css<C: ThemeContext>(
         .duotone
         .block_css
         .push((scoped.join(", "), filter_value));
+}
+
+/// functions.php::_doing_it_wrong with WP_DEBUG off (the served
+/// configuration defines no WP_DEBUG): only the action runs.
+fn doing_it_wrong<C: ThemeContext>(ctx: &mut C, message: Vec<u8>) {
+    wprs_hooks::do_action(
+        ctx,
+        "doing_it_wrong_run",
+        &[
+            Value::String(b"WP_Duotone::enqueue_global_styles_preset".to_vec()),
+            Value::String(message),
+            Value::String(b"6.3.0".to_vec()),
+        ],
+    );
 }
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
@@ -372,7 +392,7 @@ pub fn render<C: ThemeContext>(
                 ctx.theme_state().unique_id
             );
             let url = format!("url(#{filter_id})").into_bytes();
-            enqueue_custom_filter(ctx, &filter_id, &duotone_selector, url, list);
+            enqueue_custom_filter(ctx, &filter_id, &duotone_selector, url, Some(list));
             filter_id
         }
         (Some(_), _) => return unsupported("non-string, non-array duotone attributes"),
@@ -404,10 +424,29 @@ pub fn output_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeErro
 /// theme: the SVG filter definitions.
 pub fn output_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let filters = std::mem::take(&mut ctx.theme_state().duotone.svg_filters);
+    // get_svg_definitions() builds every SVG before the echo, so the
+    // warnings print first.
     let mut out = Vec::new();
+    let mut svgs = Vec::new();
     for (id, colors) in &filters {
-        out.extend(filter_svg(ctx, id, colors)?);
+        let colors = match colors {
+            Some(colors) => colors.as_slice(),
+            None => {
+                // class-wp-duotone.php line 676, display_errors on.
+                let Some(root) = ctx.install_root() else {
+                    return unsupported("the duotone foreach warning without ABSPATH");
+                };
+                out.extend_from_slice(b"<br />\n<b>Warning</b>:  foreach() argument must be of type array|object, string given in <b>");
+                out.extend_from_slice(&root);
+                out.extend_from_slice(
+                    b"wp-includes/class-wp-duotone.php</b> on line <b>676</b><br />\n",
+                );
+                &[]
+            }
+        };
+        svgs.extend(filter_svg(ctx, id, colors)?);
     }
+    out.extend(svgs);
     Ok(out)
 }
 

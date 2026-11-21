@@ -109,6 +109,9 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             vec![("instance", Arg::Object), ("form_data", Arg::Ignored)]
         }
         r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"# => vec![("instance", Arg::Object)],
+        crate::application_passwords::COLLECTION
+        | crate::application_passwords::INTROSPECT
+        | crate::application_passwords::ITEM => vec![("context", Context)],
         crate::block_types::COLLECTION | crate::block_types::NAMESPACE => {
             vec![("context", Context), ("namespace", Arg::Text)]
         }
@@ -1097,7 +1100,14 @@ pub(crate) fn validate<C: crate::RestContext>(
     {
         user_locale_is_site_locale(ctx)?;
     }
-    let Some(args) = route_args(route) else {
+    // The application password endpoints other than GET register the item
+    // schema's arguments, which their validator checks (no context).
+    let args = if method != "GET" && crate::application_passwords::is_route(route) {
+        Some(Vec::new())
+    } else {
+        route_args(route)
+    };
+    let Some(args) = args else {
         return unsupported(format!("REST parameters for {route}"));
     };
     let mut query = Query {

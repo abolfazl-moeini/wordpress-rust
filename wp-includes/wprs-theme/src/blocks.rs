@@ -489,10 +489,8 @@ pub fn render<C: ThemeContext>(
             }
             let trimmed = wprs_php::functions::trim_default(&inner_html);
             let has_submenu = !trimmed.is_empty() && trimmed != b"0";
-            let plain_label = |value: &[u8]| !value.iter().any(|byte| b"<&\\\0".contains(byte));
-            if !plain_label(&label) {
-                return unsupported("navigation label post KSES");
-            }
+            // wp_kses_post( $attributes['label'] ).
+            let label = crate::classic::general::wp_kses_post(ctx, &label)?;
             let is_active = crate::navigation_items::is_active(ctx, block)?;
             let mut classes = b"wp-block-navigation-item".to_vec();
             if has_submenu {
@@ -539,9 +537,7 @@ pub fn render<C: ThemeContext>(
             if let Some(description) =
                 string(block, "description").filter(|value| !value.is_empty() && value != b"0")
             {
-                if !plain_label(&description) {
-                    return unsupported("navigation description post KSES");
-                }
+                let description = crate::classic::general::wp_kses_post(ctx, &description)?;
                 html.extend(
                     [
                         b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
@@ -624,10 +620,7 @@ pub fn render<C: ThemeContext>(
                 }
                 classes.extend(b"no-wrap");
             }
-            let has_submenus = block
-                .inner_blocks
-                .iter()
-                .any(|child| child.name.as_deref() == Some(b"core/navigation-submenu"));
+            let has_submenus = crate::navigation::has_submenus(ctx, &block.inner_blocks)?;
             let visibility = crate::navigation_items::submenu_visibility(
                 attribute(block, &["openSubmenusOnClick"]),
                 attribute(block, &["submenuVisibility"]),
@@ -635,7 +628,12 @@ pub fn render<C: ThemeContext>(
             for child in &block.inner_blocks {
                 if !matches!(
                     child.name.as_deref(),
-                    Some(b"core/navigation-link" | b"core/navigation-submenu" | b"core/home-link")
+                    Some(
+                        b"core/navigation-link"
+                            | b"core/navigation-submenu"
+                            | b"core/home-link"
+                            | b"core/page-list"
+                    )
                 ) {
                     return unsupported("non-list navigation children");
                 }
@@ -660,29 +658,23 @@ pub fn render<C: ThemeContext>(
                         .insert(wprs_php::Key::from_bytes(name.as_bytes().to_vec()), value);
                 }
             }
-            let rendered = (|| -> Result<Vec<u8>, ThemeError> {
-                let mut html = Vec::new();
+            let rendered = (|| -> Result<Vec<Vec<u8>>, ThemeError> {
+                let mut out = Vec::new();
                 for child in &block.inner_blocks {
-                    html.extend(
+                    out.push(
                         wprs_blocks::render::render(ctx, child)
                             .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
                     );
                 }
-                Ok(html)
+                Ok(out)
             })();
             ctx.render_state().context = saved_context;
-            let mut html = rendered?;
-            if !html.is_empty() {
-                html = wrap(
-                    "ul",
-                    &wrapper(
-                        ctx,
-                        block,
-                        &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
-                    )?,
-                    &html,
-                );
-            }
+            let container = wrapper(
+                ctx,
+                block,
+                &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
+            )?;
+            let mut html = crate::navigation::group_list_items(&container, rendered?);
             if interactive {
                 html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
                 crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
@@ -1176,43 +1168,6 @@ pub fn render<C: ThemeContext>(
             ]
             .concat();
             wrap("div", &wrapper(ctx, block, &classes.join(&b' '))?, &anchor)
-        }
-        Some(b"core/read-more") => {
-            // render_block_core_read_more.
-            let Some(post) = ctx.feed_state().post.clone() else {
-                return Ok(Some(Vec::new()));
-            };
-            let mut title = content::get_the_title(ctx, &post)?;
-            if title.is_empty() {
-                title = format!("untitled post {}", post_id(&post)).into_bytes();
-            }
-            let justify = string(block, "justifyContent")
-                .filter(|j| !j.is_empty() && j != b"0")
-                .map(|j| [b"is-justified-".as_slice(), &j].concat())
-                .unwrap_or_default();
-            let more = match string(block, "content").filter(|c| !c.is_empty() && c != b"0") {
-                Some(more) if more.iter().any(|c| b"<>&".contains(c)) => {
-                    return unsupported("read-more content KSES");
-                }
-                Some(more) => more,
-                None => b"Read more".to_vec(),
-            };
-            let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
-            let link = content::get_permalink(ctx, &post)?;
-            [
-                b"<a ".as_slice(),
-                &wrapper(ctx, block, &justify)?,
-                b" href=\"",
-                &content::esc_url(ctx, &link)?,
-                b"\" target=\"",
-                &escaped(ctx, &target)?,
-                b"\">",
-                &more,
-                b"<span class=\"screen-reader-text\">: ",
-                &title,
-                b"</span></a>",
-            ]
-            .concat()
         }
         Some(b"core/site-title") => {
             let mut title = match wprs_options::get(ctx, "blogname", None)? {

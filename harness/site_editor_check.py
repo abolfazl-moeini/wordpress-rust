@@ -48,7 +48,61 @@ def requests(data):
     for state in ['no-template-parts', 'custom-header']:
         out.append((f'administrator:{state}:post-new', 'administrator', 'GET', '/wp-admin/post-new.php', None, state))
         out.append((f'author:{state}:post-new', 'author', 'GET', '/wp-admin/post-new.php', None, state))
+    out.extend(application_password_requests(roles))
     out.extend(site_editor_requests())
+    return out
+
+
+APP_PASSWORDS = '/?rest_route=/wp/v2/users/{user}/application-passwords'
+APP_PASSWORD_UUID = '3c1e2d6a-1b0f-4f7e-9a53-7d0f1c2b4e88'
+
+
+def application_password_requests(roles):
+    """WP_REST_Application_Passwords_Controller. The harness serves plain HTTP
+    in a production environment, so wp_is_application_passwords_available()
+    is false and get_user() answers every permission check with a 501 for
+    every role; only argument validation (which runs first) differs."""
+    out = []
+    reads = [
+        ('list-me', 'me', ''),
+        ('list-id', '1', ''),
+        ('list-missing-user', '999999', ''),
+        ('list-edit', 'me', '&context=edit'),
+        ('list-embed', 'me', '&context=embed'),
+        ('list-bad-context', 'me', '&context=bogus'),
+        ('item', 'me', '/' + APP_PASSWORD_UUID),
+        ('item-id', '1', '/' + APP_PASSWORD_UUID),
+        ('item-edit', 'me', '/' + APP_PASSWORD_UUID + '&context=edit'),
+        ('introspect', 'me', '/introspect'),
+        ('introspect-id', '1', '/introspect'),
+    ]
+    for role in roles:
+        for name, user, suffix in reads:
+            out.append((f'{role}:app-passwords:{name}', role, 'GET',
+                        APP_PASSWORDS.format(user=user) + suffix, None, None))
+        out.append((f'{role}:app-passwords:create', role, 'POST',
+                    APP_PASSWORDS.format(user='me'), {'name': 'Test app'}, None))
+    writes = [
+        ('create-id', 'POST', '1', '', {'name': 'Test app'}),
+        ('create-app-id', 'POST', 'me', '', {'name': 'Test app', 'app_id': APP_PASSWORD_UUID}),
+        ('create-empty-app-id', 'POST', 'me', '', {'name': 'Test app', 'app_id': ''}),
+        ('create-missing-name', 'POST', 'me', '', {}),
+        ('create-empty-name', 'POST', 'me', '', {'name': ''}),
+        ('create-blank-name', 'POST', 'me', '', {'name': ' \t '}),
+        ('create-int-name', 'POST', 'me', '', {'name': 5}),
+        ('create-array-name', 'POST', 'me', '', {'name': ['a']}),
+        ('update', 'PUT', 'me', '/' + APP_PASSWORD_UUID, {'name': 'Renamed'}),
+        ('update-post', 'POST', 'me', '/' + APP_PASSWORD_UUID, {'name': 'Renamed'}),
+        ('update-patch-blank', 'PATCH', 'me', '/' + APP_PASSWORD_UUID, {'name': '  '}),
+        ('update-empty-body', 'PUT', 'me', '/' + APP_PASSWORD_UUID, {}),
+        ('delete-item', 'DELETE', 'me', '/' + APP_PASSWORD_UUID, None),
+        ('delete-all', 'DELETE', 'me', '', None),
+        ('delete-all-id', 'DELETE', '1', '', None),
+    ]
+    for role in ['administrator', 'anonymous']:
+        for name, method, user, suffix, body in writes:
+            out.append((f'{role}:app-passwords:{name}', role, method,
+                        APP_PASSWORDS.format(user=user) + suffix, body, None))
     return out
 
 
@@ -397,6 +451,38 @@ DUOTONE_PRESET_CONTENT = ''.join([
     _DUOTONE_IMAGE.replace('{attrs}', ''),
 ])
 
+# Styles > block duotone presets that settings do not register.
+DUOTONE_UNREGISTERED_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'var:preset|duotone|not-registered'}},
+        'core/cover': {'filter': {'duotone': 'var(--wp--preset--duotone--also-missing)'}},
+    },
+}
+DUOTONE_UNREGISTERED_CONTENT = ''.join([
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+    '<!-- wp:cover {"url":"https://example.com/c.jpg","dimRatio":50} --><div class="wp-block-cover">'
+    '<span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+    '<img class="wp-block-cover__image-background" alt="" src="https://example.com/c.jpg" data-object-fit="cover"/>'
+    '<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Cover</p><!-- /wp:paragraph -->'
+    '</div></div><!-- /wp:cover -->',
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|midnight"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+])
+
+# A custom duotone preset whose colors are a CSS string: the global styles
+# custom property takes the string, and get_filter_svg() warns on its
+# foreach and prints a filter with empty tables.
+DUOTONE_CSS_SETTINGS = {
+    'color': {'duotone': [{'slug': 'no-filter', 'name': 'No filter', 'colors': 'unset'},
+                          {'slug': 'Two Tone', 'name': 'Two tone', 'colors': ['#000', '#fff']}]},
+}
+DUOTONE_CSS_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'var:preset|duotone|no-filter'}},
+        'core/cover': {'filter': {'duotone': 'var(--wp--preset--duotone--two-tone)'}},
+    },
+}
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -622,6 +708,12 @@ SAVES = [
          {'title': 'Footnoted', 'status': 'publish', 'content': FOOTNOTE_CONTENT, 'meta': {'footnotes': FOOTNOTES}}),
         ('GET', '/?pagename=footnoted', None),
     ]),
+    ('footnotes-markup-page', [
+        ('POST', '/?rest_route=/wp/v2/pages',
+         {'title': 'Footnoted markup', 'status': 'publish', 'content': FOOTNOTE_CONTENT,
+          'meta': {'footnotes': FOOTNOTES.replace('A note', 'A <em>note</em> <script>x()</script> &amp; AT&T <a href=\\"javascript:x()\\" onclick=\\"y()\\">link</a>')}}),
+        ('GET', '/?pagename=footnoted-markup', None),
+    ]),
     ('create-navigation', [
         ('POST', '/?rest_route=/wp/v2/navigation',
          {'title': 'Main menu', 'status': 'publish', 'content': '<!-- wp:navigation-link {"label":"Home","url":"/","kind":"custom"} /-->'}),
@@ -648,6 +740,20 @@ SAVES = [
     ]),
     ('save-duotone-presets', [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_PRESET_STYLES}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # Styles > a block duotone preset that settings do not register:
+    # WP_Duotone::enqueue_global_styles_preset is _doing_it_wrong() and
+    # enqueues no filter, but the block still takes the filter class.
+    ('save-duotone-unregistered-preset', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_UNREGISTERED_STYLES}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_UNREGISTERED_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-duotone-css-preset', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
+         {'id': '{gs}', 'settings': DUOTONE_CSS_SETTINGS, 'styles': DUOTONE_CSS_STYLES}),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
         ('GET', '/?p=1', None),
     ]),

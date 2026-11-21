@@ -11,9 +11,11 @@ Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in cata
 ## Scope and priority
 
 - Single-site core first (SPEC §2.4, ADR 0011). Deferred until the owner
-  reactivates them: multisite, XML-RPC, WXR import/export. Classic-style
-  themes reactivated 2026-11-18 as compiled Rust crates (ADR 0014), after the
-  block editor and media. Enabled multisite configuration is refused at startup.
+  reactivates them: multisite, XML-RPC. Classic-style themes reactivated
+  2026-11-18 as compiled Rust crates (ADR 0014), after the block editor and
+  media. WXR export and import reactivated 2026-11-21 by the integrator
+  (SPEC §6.19, no remote attachment fetching). Enabled multisite configuration
+  is refused at startup.
 - Usable core before exhaustive helper parity (SPEC §2.5). Pick work by the
   user-visible behaviour it unlocks.
 - Owner requirement: launch is Rust-only, so wp-admin must reach parity too.
@@ -37,6 +39,9 @@ capabilities) and M5 (REST reads).
   WP_User_Query backs the REST users collection.
 - Auth: salts, password hashes, nonces, auth cookies, capabilities
   (`map_meta_cap`, `has_cap`, `user_can`).
+- REST application passwords (users/<id>/application-passwords): the plain-HTTP
+  case (501 `application_passwords_disabled` for every role and method) is
+  verified; the store, Basic auth and handlers are not ported (Unsupported).
 - REST reads cover posts, pages, users, terms, comments, types, taxonomies
   and statuses. Comment collections support authenticated edit context,
   author filters and threaded editor notes. Moderation counts exclude notes.
@@ -175,8 +180,13 @@ capabilities) and M5 (REST reads).
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
   after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
-  plugin-less site; WXR export (all permalink kinds; shared term IDs
-  refuse); import.php; About pages; moderation.php, admin-post.php,
+  plugin-less site; WXR export (all permalink kinds, non-exportable type
+  fallback, `rss2_site_icon()`, shared term IDs refuse), WXR 1.0/1.1/1.2
+  XML parser (`src/wxr/parser.rs`) + `php_unserialize` (`wprs-php`,
+  `harness/wxr_parse_check.py`), and WXR importer (`src/wxr/import.rs`,
+  `wprs import`, passwordless users, PHP-serialized->JSON meta, local
+  attachment metadata without remote fetch, `harness/wxr_import_check.py`;
+  Tools > Import WordPress admin steps next); import.php; About pages; moderation.php, admin-post.php,
   press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
   engine, restore and the get-revision-diffs Ajax (revisioned footnotes
   refuse); update-core.php offline (no offers, stored last-checked time,
@@ -241,6 +251,11 @@ image size/position defaults) go through the style engine, and nested
 custom CSS keeps pseudo elements outside `:where()`.
 Still refused: global-styles duotone presets on the front end, nested
 variations, root styles in variation stylesheets.
+
+WP-CLI (2026-11-21, ADR 0016): `wprs wp ...` with WP-CLI's argument
+validation and output; `wp option` add/delete/get/get-autoload/set-autoload/
+update ported (`cli_check` 6 cases). Next: option list/pluck/patch with the
+table/csv/json/yaml formatter, then post, user, term, comment.
 
 ## Next tasks
 

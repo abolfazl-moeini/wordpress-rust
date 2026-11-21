@@ -44,6 +44,14 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:template-part {"slug":"header"} /-->',
         '<!-- wp:site-logo /-->',
         '<!-- wp:navigation-link {"label":"Blog","url":"#"} /-->',
+        '<!-- wp:navigation-link {"label":"Home <em>page</em> <script>x()</script> &amp; AT&T","url":"#a"} /-->',
+        '<!-- wp:navigation-link {"label":"A <a href=\\"javascript:evil()\\" onclick=\\"x()\\">b</a> &copy;","url":"#a","description":"Desc <strong>bold</strong> <iframe src=\\"x\\"></iframe> &lt;"} /-->',
+        '<!-- wp:navigation-link {"label":"Plain","url":"#a","description":"5 < 6 & <i>it</i>"} /-->',
+        '<!-- wp:read-more {"content":"More <em>here</em> <script>x()</script> &amp; AT&T"} /-->',
+        '<!-- wp:read-more {"content":"Continue &raquo; <span style=\\"color:red\\" onclick=\\"x()\\">now</span>"} /-->',
+        '<!-- wp:post-excerpt {"moreText":"Read <em>on</em> <script>x()</script> &amp; AT&T"} /-->',
+        '<!-- wp:post-excerpt {"moreText":"Go &raquo; <b onclick=\\"x()\\">far</b>"} /-->',
+        '<!-- wp:navigation-overlay-close {"displayMode":"text","text":"Shut <strong>now</strong> <script>x()</script> &amp; AT&T"} /-->',
         '<!-- wp:navigation-link {"label":"Encoded query","url":"/?s=a%20b&x=1"} /-->',
         '<!-- wp:navigation-link {"label":"Encoded path only","url":"/a%20b/?s=plain"} /-->',
         '<!-- wp:navigation-link {"label":"Encoded array","url":"/?x[]=a%2Fb&y=c"} /-->',
@@ -114,8 +122,12 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:query-title {"type":"search","align":"wide","fontSize":"x-large"} /-->',
         '<!-- wp:query-title {"type":"search","showSearchTerm":false} /-->',
         '<!-- wp:search {"label":"Search","showLabel":false,"placeholder":"Type here...","buttonText":"Search"} /-->',
+        '<!-- wp:search {"label":"<strong>Find</strong> &amp; go","buttonText":"<em>Go</em> <script>x</script>now"} /-->',
         '<!-- wp:search {"buttonPosition":"button-inside","buttonUseIcon":true} /-->',
         '<!-- wp:search {"buttonPosition":"no-button","showLabel":true,"label":"Find"} /-->',
+        '<!-- wp:search {"showLabel":true,"label":"Find <em>it</em> <script>x()</script> &amp; AT&T"} /-->',
+        '<!-- wp:search {"buttonText":"Go <strong>now</strong> &amp; <script>x()</script> AT&T"} /-->',
+        '<!-- wp:search {"buttonPosition":"button-inside","buttonText":"Seek <i onclick=\\"x()\\">far</i> &raquo;"} /-->',
         '<!-- wp:image {"sizeSlug":"full"} --><figure class="wp-block-image size-full"><img src="http://127.0.0.1:8081/a.png" alt=""/></figure><!-- /wp:image -->',
         '<!-- wp:image --><figure class="wp-block-image"><img alt=""/></figure><!-- /wp:image -->',
         '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-title /--><!-- wp:post-terms {"term":"category"} /--><!-- /wp:post-template --><!-- wp:query-no-results --><!-- wp:paragraph --><p>None.</p><!-- /wp:paragraph --><!-- /wp:query-no-results --></div><!-- /wp:query -->',
@@ -133,6 +145,7 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:list {"ordered":true} --><ol><!-- wp:list-item --><li>One</li><!-- /wp:list-item --></ol><!-- /wp:list -->',
         '<!-- wp:post-excerpt {"fontSize":"medium"} /-->',
         '<!-- wp:post-excerpt {"excerptLength":3,"textAlign":"center"} /-->',
+        '<!-- wp:post-excerpt {"moreText":"<em>More</em> &amp; <script>x</script>go"} /-->',
         '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-excerpt {"moreText":"","showMoreOnNewLine":false} /--><!-- /wp:post-template --></div><!-- /wp:query -->',
         '<!-- wp:navigation {"overlayMenu":"never","fontSize":"medium","layout":{"type":"flex","orientation":"vertical"},"ariaLabel":"Stories"} --><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
         '<!-- wp:navigation {"fontSize":"small","layout":{"type":"flex","justifyContent":"right"}} /-->',
@@ -215,6 +228,13 @@ def block_cases(native, root, local, binary, config, selected):
         # core/post-author: linked name, empty linkTarget, and post-KSES byline.
         '<!-- wp:post-author {"isLink":true,"linkTarget":"_blank","byline":"Written <strong>by</strong> <script>x</script>"} /-->',
         '<!-- wp:post-author {"isLink":true,"linkTarget":"","showBio":true,"avatarSize":0} /-->',
+        # core/page-list: parentPageID, core/isInsideSubmenu via navigation-submenu, and non-responsive navigation.
+        '<!-- wp:page-list {"parentPageID":12} /-->',
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-submenu {"label":"Pages","url":"#"} --><!-- wp:page-list /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","overlayTextColor":"contrast","overlayBackgroundColor":"base"} --><!-- wp:page-list /--><!-- /wp:navigation -->',
+        # core/read-more: content KSES, empty-after-KSES, linkTarget and justifyContent edge cases.
+        '<!-- wp:read-more {"content":"Read <strong>more</strong> <script>x</script> &amp; go","linkTarget":"_blank","justifyContent":"center"} /-->',
+        '<!-- wp:read-more {"content":"<script>x</script>","linkTarget":""} /-->',
     ])
     # (user_id, block) pairs: anonymous blocks plus logged-in core/loginout probes.
     block_runs = [(0, block) for block in blocks] + [

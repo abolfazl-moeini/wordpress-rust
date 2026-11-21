@@ -31,10 +31,7 @@ pub fn close<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, The
         button.extend(CLOSE_ICON);
     }
     if show_text {
-        // wp_kses_post() leaves plain text unchanged.
-        if text.iter().any(|c| matches!(c, b'<' | b'>' | b'&' | b'\0')) {
-            return unsupported("overlay close text needing wp_kses_post");
-        }
+        let text = crate::classic::general::wp_kses_post(ctx, &text)?;
         button.extend(b"<span class=\"wp-block-navigation-overlay-close__text\">");
         button.extend(&text);
         button.extend(b"</span>");

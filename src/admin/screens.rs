@@ -87,18 +87,6 @@ fn profile(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response
     serve(ctx, pagenow, query)
 }
 
-/// profile.php after edit_user() returned errors: the form re-rendered from
-/// the stored user under a wp_admin_notice( implode( "</p>\n<p>" ), error ).
-pub(crate) fn profile_with_errors(
-    ctx: &mut Ctx,
-    mut admin: Admin,
-    errors: &[&str],
-) -> Result<Response> {
-    let mut profile = super::profile::prepare(ctx, &mut admin)?;
-    profile.errors = error_notice(errors);
-    form_response(ctx, admin, &profile)
-}
-
 fn error_notice(errors: &[&str]) -> String {
     format!(
         "<div class=\"notice error\"><p>{}</p></div>",
@@ -106,7 +94,7 @@ fn error_notice(errors: &[&str]) -> String {
     )
 }
 
-/// user-edit.php's form and notices, rendered from the stored user.
+/// The form and notices shared by user-edit.php and profile.php.
 pub(crate) fn user_edit_form(
     ctx: &mut Ctx,
     mut admin: Admin,
@@ -117,16 +105,18 @@ pub(crate) fn user_edit_form(
     errors: &[&str],
 ) -> Result<Response> {
     let mut profile = super::profile::prepare_user(ctx, &mut admin, user_id, own, referer)?;
-    // wp_admin_bar_edit_menu(): the author archive's View node on 'user-edit'.
-    let nicename = profile.user.raw_text(ctx, "user_nicename")?;
-    let link = wprs_feeds::permalinks::get_author_posts_url(ctx, user_id as i64, &nicename)
-        .map_err(|e| e.to_string())?;
-    admin.toolbar_edit_node = Some((
-        "view".into(),
-        "View User".into(),
-        page::lossy(&link),
-        String::new(),
-    ));
+    if admin.pagenow == "user-edit.php" {
+        // wp_admin_bar_edit_menu(): the author archive's View node on 'user-edit'.
+        let nicename = profile.user.raw_text(ctx, "user_nicename")?;
+        let link = wprs_feeds::permalinks::get_author_posts_url(ctx, user_id as i64, &nicename)
+            .map_err(|e| e.to_string())?;
+        admin.toolbar_edit_node = Some((
+            "view".into(),
+            "View User".into(),
+            page::lossy(&link),
+            String::new(),
+        ));
+    }
     profile.errors = super::profile::user_notices(ctx, query, own, referer)?;
     if !errors.is_empty() {
         profile.errors.push_str(&error_notice(errors));

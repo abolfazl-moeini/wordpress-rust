@@ -161,6 +161,7 @@ pub(crate) fn edit_context(route: &str) -> bool {
             | "/wp-abilities/v1/abilities"
             | "/wp/v2/pattern-directory/patterns"
     ) || route.starts_with("/wp/v2/plugins/")
+        || crate::application_passwords::is_route(route)
 }
 
 /// The registered argument names of a gated route whose validation is not
@@ -188,6 +189,7 @@ pub(crate) fn required_args(route: &str, method: &str) -> &'static [&'static str
         ("/batch/v1", "POST") => &["requests"],
         ("/wp/v2/template-parts/lookup", "GET") => &["slug"],
         ("/wp/v2/menus" | "/wp/v2/wp_pattern_category", "POST") => &["name"],
+        (crate::application_passwords::COLLECTION, "POST") => &["name"],
         (r"/wp/v2/media/(?P<id>[\d]+)/edit", "POST") => &["src"],
         _ => &[],
     }
