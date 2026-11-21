@@ -30,13 +30,7 @@ pub(crate) fn get_term<C: ThemeContext>(
         return Ok(None);
     }
     let taxonomy = String::from_utf8_lossy(taxonomy).into_owned();
-    let prefix = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!(
-            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id} AND tt.taxonomy = '{taxonomy}' LIMIT 1"
-        ))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_term(ctx, id, Some(&taxonomy))?)
 }
 
 /// get_term( termId, taxonomy ) from context, else a WP_Term queried object.

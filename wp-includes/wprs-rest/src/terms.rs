@@ -145,14 +145,7 @@ pub(crate) fn get_term<C: RestContext>(
         return Ok(None);
     }
     require_term_filters_unhooked(ctx, tax)?;
-    let prefix = ctx.table_prefix();
-    let row = ctx
-        .query_rows(&format!(
-            "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id}"
-        ))?
-        .into_iter()
-        .find(|row| field(row, "taxonomy") == tax.name.as_bytes());
-    Ok(row)
+    Ok(wprs_query::cache::get_term(ctx, id, Some(tax.name))?)
 }
 
 pub(crate) fn get_item_permission<C: RestContext>(

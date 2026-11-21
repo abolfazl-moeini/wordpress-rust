@@ -2591,10 +2591,12 @@ fn term_row<C: QueryContext>(
         "term_id" | "id" | "ID" => format!("t.term_id = {}", value.to_int()),
         _ => return Err(QueryError::Unsupported("get_term_by field")),
     };
-    let rows = ctx.query_rows(&format!(
+    let sql = format!(
         "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = {} AND {condition} LIMIT 1",
         quote(taxonomy.as_bytes())?
-    ))?;
+    );
+    let cache_key = format!("term_row:{sql}");
+    let rows = crate::cache::cached_term_query(ctx, &cache_key, &sql)?;
     Ok(rows.into_iter().next())
 }
 

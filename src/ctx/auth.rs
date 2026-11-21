@@ -77,7 +77,9 @@ impl wprs_auth::capabilities::CapabilityContext for Ctx {
         cap_check::sql_term_rows(&self.database, &mut self.connection, id)
     }
     fn cap_user_exists(&mut self, id: u64) -> Result<bool, wprs_auth::capabilities::CapError> {
-        cap_check::sql_user_exists(&self.database, &mut self.connection, id)
+        Ok(wprs_query::cache::get_user(self, id as i64)
+            .map_err(|_| wprs_auth::capabilities::CapError::Database)?
+            .is_some())
     }
     fn cap_meta(
         &mut self,

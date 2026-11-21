@@ -234,17 +234,9 @@ fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, Fee
         }
         let mut author = Vec::new();
         if tpl.contains("%author%") {
-            let p = prefix(ctx);
-            let rows = q(
-                ctx,
-                &format!(
-                    "SELECT user_nicename FROM {p}users WHERE ID = {}",
-                    int_of(&s(post, "post_author"))
-                ),
-            )?;
-            author = rows
-                .first()
-                .map(|r| s(r, "user_nicename"))
+            let author_id = int_of(&s(post, "post_author"));
+            author = wprs_query::cache::get_user_field(ctx, author_id, "user_nicename")
+                .map_err(|_| FeedError::Database)?
                 .unwrap_or_default();
         }
         let date = s(post, "post_date");
@@ -655,14 +647,8 @@ pub fn get_author_posts_url<C: FeedContext>(
         }
         Some(structure) => {
             if nicename.is_empty() {
-                let p = prefix(ctx);
-                let rows = q(
-                    ctx,
-                    &format!("SELECT user_nicename FROM {p}users WHERE ID = {author_id}"),
-                )?;
-                nicename = rows
-                    .first()
-                    .map(|r| s(r, "user_nicename"))
+                nicename = wprs_query::cache::get_user_field(ctx, author_id, "user_nicename")
+                    .map_err(|_| FeedError::Database)?
                     .unwrap_or_default();
             }
             let l = structure.replace("%author%", &String::from_utf8_lossy(&nicename));

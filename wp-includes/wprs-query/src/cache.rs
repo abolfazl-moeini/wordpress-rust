@@ -319,6 +319,173 @@ pub fn clean_meta_cache<C: QueryContext>(ctx: &mut C, group: MetaGroup, object_i
     ctx.cache().clean_meta_cache(group, object_id);
 }
 
+/// wp-includes/taxonomy.php::update_term_cache.
+pub fn update_term_cache<C: QueryContext>(ctx: &mut C, terms: &[Row]) {
+    let cache = ctx.cache();
+    for term in terms {
+        let id = field_i64(term, "term_id");
+        if id > 0 {
+            cache.add_term(id, term.clone());
+        }
+    }
+}
+
+/// wp-includes/taxonomy.php::get_term (WP_Term::get_instance) backed by the
+/// request-local `'terms'` object cache group.
+pub fn get_term<C: QueryContext>(
+    ctx: &mut C,
+    id: i64,
+    taxonomy: Option<&str>,
+) -> Result<Option<Row>, QueryError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    if let Some(row) = ctx.cache().get_term(id) {
+        if let Some(tax) = taxonomy {
+            if crate::wp_query::post_field(&row, "taxonomy") == Some(tax.as_bytes()) {
+                return Ok(Some(row));
+            }
+            return Ok(None);
+        }
+        return Ok(Some(row));
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id}"
+    ))?;
+    // Only cache non-shared single-taxonomy term_ids in 'terms' (matching WP 4.2+).
+    if rows.len() == 1 {
+        ctx.cache().add_term(id, rows[0].clone());
+    }
+    let found = match taxonomy {
+        Some(tax) => rows
+            .into_iter()
+            .find(|r| crate::wp_query::post_field(r, "taxonomy") == Some(tax.as_bytes())),
+        None => rows.into_iter().next(),
+    };
+    Ok(found)
+}
+
+/// wp-includes/class-wp-term-query.php query caching in `'term-queries'`
+/// salted by `wp_cache_get_last_changed('terms')`.
+pub fn cached_term_query<C: QueryContext>(
+    ctx: &mut C,
+    cache_key: &str,
+    sql: &str,
+) -> Result<Vec<Row>, QueryError> {
+    if let Some(rows) = ctx.cache().get_term_query(cache_key) {
+        return Ok(rows);
+    }
+    let rows = ctx.query_rows(sql)?;
+    update_term_cache(ctx, &rows);
+    ctx.cache()
+        .set_term_query(cache_key.to_owned(), rows.clone());
+    Ok(rows)
+}
+
+/// wp-includes/taxonomy.php::clean_term_cache.
+pub fn clean_term_cache<C: QueryContext>(ctx: &mut C, ids: &[i64]) {
+    ctx.cache().clean_term_cache(ids);
+}
+
+/// wp-includes/taxonomy.php::clean_object_term_cache.
+pub fn clean_object_term_cache<C: QueryContext>(
+    ctx: &mut C,
+    object_ids: &[i64],
+    taxonomy: Option<&str>,
+) {
+    ctx.cache().clean_object_term_cache(object_ids, taxonomy);
+}
+
+/// wp-includes/class-wp-user.php::get_data_by('id') backed by `'users'` cache.
+pub fn get_user<C: QueryContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, QueryError> {
+    if id <= 0 {
+        return Ok(None);
+    }
+    if let Some(row) = ctx.cache().get_user(id) {
+        return Ok(Some(row));
+    }
+    let prefix = ctx.table_prefix();
+    let found = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next();
+    if let Some(ref row) = found {
+        let login = crate::wp_query::post_field(row, "user_login").map(<[u8]>::to_vec);
+        ctx.cache().add_user(id, row.clone(), login);
+    }
+    Ok(found)
+}
+
+/// Single column from a cached user row (e.g. `display_name`, `user_nicename`, `user_email`).
+pub fn get_user_field<C: QueryContext>(
+    ctx: &mut C,
+    id: i64,
+    column: &str,
+) -> Result<Option<Vec<u8>>, QueryError> {
+    Ok(get_user(ctx, id)?.map(|row| {
+        crate::wp_query::post_field(&row, column)
+            .unwrap_or_default()
+            .to_vec()
+    }))
+}
+
+/// wp-includes/pluggable.php::cache_users: batch-load uncached user rows.
+pub fn cache_users<C: QueryContext>(ctx: &mut C, user_ids: &[i64]) -> Result<(), QueryError> {
+    let mut non_cached = Vec::new();
+    {
+        let cache = ctx.cache();
+        for &id in user_ids {
+            if id > 0 && !cache.has_user(id) && !non_cached.contains(&id) {
+                non_cached.push(id);
+            }
+        }
+    }
+    if non_cached.is_empty() {
+        return Ok(());
+    }
+    let prefix = ctx.table_prefix();
+    let joined = non_cached
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}users WHERE ID IN ({joined})"
+    ))?;
+    let cache = ctx.cache();
+    for row in rows {
+        let id = field_i64(&row, "ID");
+        if id > 0 {
+            let login = crate::wp_query::post_field(&row, "user_login").map(<[u8]>::to_vec);
+            cache.add_user(id, row, login);
+        }
+    }
+    Ok(())
+}
+
+/// wp-includes/post.php::update_post_author_caches.
+pub fn update_post_author_caches<C: QueryContext>(
+    ctx: &mut C,
+    posts: &[Row],
+) -> Result<(), QueryError> {
+    let mut author_ids = Vec::new();
+    for post in posts {
+        let author = field_i64(post, "post_author");
+        if author > 0 && !author_ids.contains(&author) {
+            author_ids.push(author);
+        }
+    }
+    cache_users(ctx, &author_ids)
+}
+
+/// wp-includes/user.php::clean_user_cache.
+pub fn clean_user_cache<C: QueryContext>(ctx: &mut C, ids: &[i64]) {
+    ctx.cache().clean_user_cache(ids);
+}
+
 /// Fail-safe cache invalidation for table writes through `RowContext`
 /// (insert_row / update_rows / delete_rows).
 pub fn invalidate_table_write(cache: &mut wprs_cache::ObjectCache, table: &str) {

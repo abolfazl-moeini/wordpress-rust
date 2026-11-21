@@ -187,16 +187,15 @@ fn get_the_date<C: ThemeContext>(
 /// get_the_author_meta( 'display_name' ) for the post's `$authordata`.
 fn author_display_name<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     let author = Value::String(content::field(post, "post_author")).to_int();
-    let prefix = ctx.table_prefix();
-    let names = if author > 0 {
-        ctx.query_column(&format!(
-            "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-        ))?
+    let found = if author > 0 {
+        wprs_query::cache::get_user_field(ctx, author, "display_name")?
     } else {
-        Vec::new()
+        None
     };
-    let user_id = if names.is_empty() { 0 } else { author };
-    let name = names.first().cloned().unwrap_or_default();
+    let (user_id, name) = match found {
+        Some(name) => (author, name),
+        None => (0, Vec::new()),
+    };
     match apply_filters(
         ctx,
         "get_the_author_display_name",

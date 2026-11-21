@@ -398,14 +398,7 @@ pub fn comment_author<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec
     if author.is_empty() || author == b"0" {
         let user = int(&field(comment, "user_id"));
         author = if user != 0 {
-            let prefix = ctx.table_prefix();
-            match ctx
-                .query_column(&format!(
-                    "SELECT display_name FROM {prefix}users WHERE ID = {user} LIMIT 1"
-                ))?
-                .into_iter()
-                .next()
-            {
+            match wprs_query::cache::get_user_field(ctx, user, "display_name")? {
                 Some(name) => name,
                 None => b"Anonymous".to_vec(),
             }
@@ -599,14 +592,7 @@ pub fn comment_classes<C: ThemeContext>(
     // bypostauthor when the (string) IDs match.
     let user_id = field(comment, "user_id");
     if !user_id.is_empty() && user_id != b"0" {
-        let prefix = ctx.table_prefix();
-        let nicename = ctx
-            .query_column(&format!(
-                "SELECT user_nicename FROM {prefix}users WHERE ID = {} LIMIT 1",
-                int(&user_id)
-            ))?
-            .into_iter()
-            .next();
+        let nicename = wprs_query::cache::get_user_field(ctx, int(&user_id), "user_nicename")?;
         if let Some(nicename) = nicename {
             classes.push(b"byuser".to_vec());
             let class = crate::query_loop::sanitize_html_class(ctx, &nicename, &user_id)?;
@@ -1048,14 +1034,7 @@ fn avatar_data<C: ThemeContext>(
     let mut email = Vec::new();
     let user = int(&field(comment, "user_id"));
     if user != 0 {
-        let prefix = ctx.table_prefix();
-        if let Some(found) = ctx
-            .query_column(&format!(
-                "SELECT user_email FROM {prefix}users WHERE ID = {user} LIMIT 1"
-            ))?
-            .into_iter()
-            .next()
-        {
+        if let Some(found) = wprs_query::cache::get_user_field(ctx, user, "user_email")? {
             email = found;
         } else {
             email = field(comment, "comment_author_email");
@@ -1086,14 +1065,7 @@ fn user_avatar_data<C: ThemeContext>(
     size: i64,
 ) -> Result<(Vec<u8>, bool), ThemeError> {
     require_avatar_data_unhooked(ctx)?;
-    let prefix = ctx.table_prefix();
-    let email = ctx
-        .query_column(&format!(
-            "SELECT user_email FROM {prefix}users WHERE ID = {user} LIMIT 1"
-        ))?
-        .into_iter()
-        .next()
-        .unwrap_or_default();
+    let email = wprs_query::cache::get_user_field(ctx, user, "user_email")?.unwrap_or_default();
     avatar_url(ctx, &email, size)
 }
 
@@ -1595,14 +1567,8 @@ fn author_avatar<C: ThemeContext>(
         return unsupported("non-canonical avatar author IDs");
     }
     // get_the_author_meta( 'display_name', $author_id ).
-    let prefix = ctx.table_prefix();
-    let name = ctx
-        .query_column(&format!(
-            "SELECT display_name FROM {prefix}users WHERE ID = {author_id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next()
-        .unwrap_or_default();
+    let name =
+        wprs_query::cache::get_user_field(ctx, author_id, "display_name")?.unwrap_or_default();
     let name = match apply_filters(
         ctx,
         "get_the_author_display_name",

@@ -28,6 +28,7 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         ("orderby", Value::String(b"menu_order title".to_vec())),
         ("order", Value::String(b"ASC".to_vec())),
         ("no_found_rows", Value::Bool(true)),
+        ("update_post_meta_cache", Value::Bool(false)),
     ] {
         args.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }

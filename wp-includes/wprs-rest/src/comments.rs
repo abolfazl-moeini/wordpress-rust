@@ -330,17 +330,10 @@ fn avatar_email<C: RestContext>(
         return Ok(None);
     }
     let user_id = int(&field(comment, "user_id"));
-    if user_id != 0 {
-        let prefix = ctx.table_prefix();
-        if let Some(email) = ctx
-            .query_column(&format!(
-                "SELECT user_email FROM {prefix}users WHERE ID = {user_id} LIMIT 1"
-            ))?
-            .into_iter()
-            .next()
-        {
-            return Ok(Some(email));
-        }
+    if user_id != 0
+        && let Some(email) = wprs_query::cache::get_user_field(ctx, user_id, "user_email")?
+    {
+        return Ok(Some(email));
     }
     Ok(Some(field(comment, "comment_author_email")))
 }

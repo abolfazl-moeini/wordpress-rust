@@ -1261,13 +1261,7 @@ pub(crate) fn archive_title<C: ThemeContext>(
         let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, main)?;
         let name = match queried {
             Some(wprs_query::wp_query::QueriedObject::User(author)) => {
-                let prefix = ctx.table_prefix();
-                ctx.query_column(&format!(
-                    "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-                ))?
-                .into_iter()
-                .next()
-                .unwrap_or_default()
+                wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default()
             }
             _ => Vec::new(),
         };
