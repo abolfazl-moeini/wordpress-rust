@@ -210,8 +210,8 @@ pub trait ThemeContext:
     {
         &[]
     }
-    /// The compiled classic themes `wprs.toml` names under `[themes] installed`.
-    fn installed_classic_themes(&self) -> &[String] {
+    /// Classic themes explicitly installed in site configuration.
+    fn installed_classic_theme_names(&self) -> &[String] {
         &[]
     }
     /// ABSPATH, with a trailing slash: the root of the notional paths that
