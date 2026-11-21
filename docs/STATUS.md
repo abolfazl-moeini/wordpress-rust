@@ -136,7 +136,10 @@ capabilities) and M5 (REST reads).
   import screen, About, moderation, authenticated admin-post, Press This,
   link lists, upgrade screen, revisions with diff and restore, offline
   update checks and installs, and Site Health Status/Info with REST and Ajax
-  (`admin:core` 57 screens, `admin:core-writes` 142 programs). Shared term
+  (`admin:core` 57 screens, `admin:core-writes` 142+ programs). Core `admin-ajax.php`
+  interactive actions are ported (Area 1 done); image-editor/crop/upload/subsizes,
+  oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
+  update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
   IDs, revisioned footnotes, directory sizes, update frames, upgrades and
   uploads, theme editor, link.php and logged-out admin-post.php refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
