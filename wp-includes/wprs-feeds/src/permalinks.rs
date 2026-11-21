@@ -31,7 +31,26 @@ fn filter<C: FeedContext>(
     url: Vec<u8>,
     args: &[Value],
 ) -> Result<Vec<u8>, FeedError> {
-    string_of(apply_filters(ctx, name, text(&url), args))
+    if ctx.hooks().observes_filter(name) {
+        string_of(apply_filters(ctx, name, Value::String(url), args))
+    } else {
+        ctx.hooks().record_unobserved_filter(name);
+        Ok(url)
+    }
+}
+fn filter_lazy<C: FeedContext, const N: usize>(
+    ctx: &mut C,
+    name: &str,
+    url: Vec<u8>,
+    make_args: impl FnOnce() -> [Value; N],
+) -> Result<Vec<u8>, FeedError> {
+    if ctx.hooks().observes_filter(name) {
+        let args = make_args();
+        string_of(apply_filters(ctx, name, Value::String(url), &args))
+    } else {
+        ctx.hooks().record_unobserved_filter(name);
+        Ok(url)
+    }
 }
 fn option_bytes<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, FeedError> {
     Ok(match wprs_options::get(ctx, name, None)? {
@@ -80,12 +99,21 @@ pub fn user_trailingslashit<C: FeedContext>(
     kind: &str,
 ) -> Result<Vec<u8>, FeedError> {
     let rw = rewrite(ctx)?;
-    let url = if rw.use_trailing_slashes {
+    user_trailingslashit_with(ctx, rw.use_trailing_slashes, url, kind)
+}
+
+fn user_trailingslashit_with<C: FeedContext>(
+    ctx: &mut C,
+    use_trailing_slashes: bool,
+    url: Vec<u8>,
+    kind: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let url = if use_trailing_slashes {
         trailingslashit(url)
     } else {
         untrailingslashit(url)
     };
-    filter(ctx, "user_trailingslashit", url, &[text(kind.as_bytes())])
+    filter_lazy(ctx, "user_trailingslashit", url, || [text(kind.as_bytes())])
 }
 
 fn home<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedError> {
@@ -153,6 +181,10 @@ fn get_post_status_depth<C: FeedContext>(
     {
         status = b"publish".to_vec();
     }
+    if !ctx.hooks().observes_filter("get_post_status") {
+        ctx.hooks().record_unobserved_filter("get_post_status");
+        return Ok(status);
+    }
     match apply_filters(
         ctx,
         "get_post_status",
@@ -196,12 +228,9 @@ pub fn get_page_uri<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, 
         }
         parent = int_of(&s(&row, "post_parent"));
     }
-    filter(
-        ctx,
-        "get_page_uri",
-        uri,
-        &[crate::content::post_value(post)],
-    )
+    filter_lazy(ctx, "get_page_uri", uri, || {
+        [crate::content::post_value(post)]
+    })
 }
 
 pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
@@ -220,12 +249,9 @@ pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
 fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let structure = option_bytes(ctx, "permalink_structure")?;
-    let structure = string_of(apply_filters(
-        ctx,
-        "pre_post_link",
-        text(&structure),
-        &[crate::content::post_value(post), Value::Bool(false)],
-    ))?;
+    let structure = filter_lazy(ctx, "pre_post_link", structure, || {
+        [crate::content::post_value(post), Value::Bool(false)]
+    })?;
     let link = if !structure.is_empty() && !force_plain(ctx, post)? {
         let tpl = String::from_utf8_lossy(&structure).into_owned();
         let mut category = Vec::new();
@@ -268,12 +294,9 @@ fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, Fee
     } else {
         home(ctx, format!("?p={id}").as_bytes())?
     };
-    filter(
-        ctx,
-        "post_link",
-        link,
-        &[crate::content::post_value(post), Value::Bool(false)],
-    )
+    filter_lazy(ctx, "post_link", link, || {
+        [crate::content::post_value(post), Value::Bool(false)]
+    })
 }
 
 /// The `%category%` replacement: lowest-ID category (with ancestors), else the default.
@@ -357,7 +380,7 @@ pub fn _get_page_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>
             let uri = get_page_uri(ctx, post)?;
             let link = struct_.replace("%pagename%", &String::from_utf8_lossy(&uri));
             let link = home(ctx, link.as_bytes())?;
-            user_trailingslashit(ctx, link, "page")?
+            user_trailingslashit_with(ctx, rw.use_trailing_slashes, link, "page")?
         }
         _ => home(ctx, format!("?page_id={id}").as_bytes())?,
     };
