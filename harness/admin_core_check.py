@@ -652,6 +652,16 @@ def link_fixture(native, users=None):
               "wp_set_link_cats(90210, [$cat['term_id']]);")
 
 
+def link_list_fixture(native, users=None):
+    link_fixture(native)
+    native.wp('eval',
+              "require_once ABSPATH . 'wp-admin/includes/bookmark.php'; "
+              "wp_insert_link(['link_name' => \"Editor's \\\"Private\\\" Link\", "
+              "'link_url' => 'https://www.example.com/abcdefghijklmnopqrstuvwxyz/path?a=1&b=2', "
+              "'link_rating' => 7, 'link_visible' => 'N', 'link_rel' => 'friend met', "
+              "'link_category' => [get_option('default_link_category')]]);")
+
+
 PROGRAMS = [
     ('closed-postboxes', 'administrator', 'POST', AJAX,
      ajax('closed-postboxes', 'administrator', [('closed', 'dashboard_activity,,0,dashboard_right_now'),
@@ -1584,6 +1594,22 @@ PROGRAMS = [
     ('link-move', 'administrator', 'POST', LINK,
      [('move', 'Move'), ('_wpnonce', '{nonce:bulkbookmarks}'), ('linkcheck[]', '90210'), ('cat_id', '1')],
      link_fixture),
+    ('link-manager-enabled', 'administrator', 'GET', '/wp-admin/link-manager.php', None, link_list_fixture),
+    ('link-manager-enabled-author', 'author', 'GET', '/wp-admin/link-manager.php', None, link_fixture),
+    ('link-manager-search', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?s=Link&orderby=rating&order=desc', None, link_list_fixture),
+    ('link-manager-category', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=999999', None, link_fixture),
+    ('link-manager-filter-redirect', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=1&filter_action=Filter&action=delete&linkcheck%5B%5D=90210'
+     '&_wp_http_referer=%2Fwp-admin%2Flink-manager.php&_wpnonce={nonce:bulkbookmarks}',
+     None, link_fixture),
+    ('link-manager-bulk-delete', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?action=delete&linkcheck%5B%5D=90210&linkcheck%5B%5D=999999'
+     '&_wpnonce={nonce:bulkbookmarks}', None,
+     {'setup': link_fixture, 'after': [('administrator', '/wp-admin/link-manager.php?deleted=2')]}),
+    ('link-manager-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/link-manager.php',
+     [('action', 'delete'), ('linkcheck[]', '90210'), ('_wpnonce', '0123456789')], link_fixture),
 ]
 
 

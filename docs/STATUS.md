@@ -203,8 +203,8 @@ capabilities) and M5 (REST reads).
   (the reactivation success and failure frames are ported with iframe_header/footer; the
   failure frame of installed plugins, bulk update frames and zip installs refuse). plugins.php
   delete-selected shows its confirmation page; verify-delete works for plugins in missing
-  folders (installed plugins and delete errors refuse). Link Manager form
-  actions work (`admin:core-writes`). The enabled list and add/edit forms refuse.
+  folders (installed plugins and delete errors refuse). Link Manager's list,
+  bulk delete and form actions work (`admin:core-writes`). Add/Edit Link forms refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 - Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021

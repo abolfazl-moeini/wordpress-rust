@@ -149,7 +149,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/install-helper.php | wp-admin/install-helper.php | not started |  |
 | admin-entry | wp-admin/install.php | wp-admin/install.php | not started |  |
 | admin-entry | wp-admin/link-add.php | wp-admin/link-add.php | not started |  |
-| admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | not started |  |
+| admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | verified | Enabled list, search and sort, category filtering, role denial, bulk delete and nonce errors (admin:core-writes); disabled responses (admin:core). |
 | admin-entry | wp-admin/link-parse-opml.php | wp-admin/link-parse-opml.php | not started |  |
 | admin-entry | wp-admin/link.php | wp-admin/link.php | verified | Add, save, delete, bulk delete, legacy Move redirect, disabled responses and missing-link error (admin:core-writes). Rendering an existing link's Edit Link form remains unsupported. |
 | admin-entry | wp-admin/load-scripts.php | wp-admin/load-scripts.php | not started |  |
