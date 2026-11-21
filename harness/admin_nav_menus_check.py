@@ -33,6 +33,7 @@ CASES = [
      {'action': 'update', 'menu': '31', 'update-nav-menu-nonce': BAD_NONCE}),
 ]
 ITEM_CASES = {'remove-item-link': 'GET', 'remove-item-form': 'POST'}
+SAVE_CASE = 'admin:nav-menus:save-existing-menu'
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -43,7 +44,8 @@ def cases(native, root, local, binary, config, selected, fetch):
     menu_writes = [(f'admin:nav-menus:{name}', method) for name, method in (
         ('remove-menu-link', 'GET'), ('remove-menu-form', 'POST'), ('remove-last-menu', 'GET'),
     ) if selected is None or selected == f'admin:nav-menus:{name}']
-    if not wanted and not item_writes and not menu_writes:
+    save = selected is None or selected == SAVE_CASE
+    if not wanted and not item_writes and not menu_writes and not save:
         return []
 
     port = instance.ports()[1]
@@ -80,11 +82,14 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('theme', 'activate', theme.name)
         native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(payload))
         cookie = json.loads(payload.read_text())['users']['administrator']['cookie']
-        if item_writes:
-            native.wp('eval', """
-                $menu = wp_create_nav_menu('Removal test menu');
+        save_id = None
+        for name in ['Removal test menu'] * bool(item_writes) + ['Save test menu'] * save:
+            menu_id = int(native.wp('eval', f'$name = {json.dumps(name)};' + """
+                $menu = wp_create_nav_menu($name);
                 if (is_wp_error($menu)) { throw new RuntimeException($menu->get_error_message()); }
-                update_user_meta(1, 'nav_menu_recently_edited', $menu);
+                if ('Removal test menu' === $name) {
+                    update_user_meta(1, 'nav_menu_recently_edited', $menu);
+                }
                 foreach (['First link', 'Second link'] as $title) {
                     $item = wp_update_nav_menu_item($menu, 0, [
                         'menu-item-title' => $title, 'menu-item-url' => 'https://example.test/',
@@ -92,7 +97,10 @@ def cases(native, root, local, binary, config, selected, fetch):
                     ]);
                     if (is_wp_error($item)) { throw new RuntimeException($item->get_error_message()); }
                 }
-            """)
+                echo $menu;
+            """))
+            if name == 'Save test menu':
+                save_id = menu_id
         menu_ids = {}
         for case_id, method in menu_writes:
             if case_id.endswith(':remove-last-menu'):
@@ -153,6 +161,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                     raise RuntimeError('Nav menus refusal state differs')
                 for case_id, method in item_writes:
                     results.append(remove_item(fetch, base, local, cookie, case_id, method))
+                if save:
+                    results.append(save_menu(fetch, base, local, cookie, save_id))
+                    native.wp('eval-file', str(snapshot), 'compare', str(state))
+                    snapshot_result = json.loads(state.read_text())
+                    if not snapshot_result['passed']:
+                        raise RuntimeError(f"Nav menu save state differs: {snapshot_result['differences']}")
                 for case_id, method in menu_writes:
                     target = menu_ids[case_id]
                     if case_id.endswith(':remove-last-menu'):
@@ -239,4 +253,53 @@ def remove_menus(fetch, base, local, cookie, case_id, method, ids):
                            distinct=False, same_second=False)
             errors.extend(diff)
     return {'id': case_id, 'kind': 'admin', 'passed': not errors,
+            'path': SCREEN, 'differences': errors}
+
+
+def save_menu(fetch, base, local, cookie, menu_id):
+    headers = {'Cookie': cookie}
+    dump = local / 'nav-menus-save'
+    path = f'{SCREEN}?action=edit&menu={menu_id}'
+    errors, _ = send(fetch, base, path, headers, dump=dump,
+                     distinct=False, same_second=False)
+    body = dump.with_suffix('.reference.html').read_text()
+    nonce = re.search(r'id="update-nav-menu-nonce" name="update-nav-menu-nonce" value="([^"]+)"', body)[1]
+    item_id = re.search(r'name="menu-item-db-id\[(\d+)\]"', body)[1]
+    fields = {
+        'menu': str(menu_id),
+        'action': 'update',
+        'update-nav-menu-nonce': nonce,
+    }
+    item = {
+        f'menu-item-db-id[{item_id}]': item_id,
+        f'menu-item-object-id[{item_id}]': item_id,
+        f'menu-item-object[{item_id}]': 'custom',
+        f'menu-item-parent-id[{item_id}]': '0',
+        f'menu-item-position[{item_id}]': '1',
+        f'menu-item-type[{item_id}]': 'custom',
+        f'menu-item-title[{item_id}]': "A visitor's link",
+        f'menu-item-url[{item_id}]': 'https://example.test/edited?a=1&b=2',
+    }
+    boundary = 'wprs-nav-menu-save'
+    headers['Content-Type'] = f'multipart/form-data; boundary={boundary}'
+
+    def submit(label, values):
+        payload = ''.join(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
+            for name, value in values.items()
+        ) + f'--{boundary}--\r\n'
+        step = local / f'{dump.name}-{label}'
+        diffs, stable = send(fetch, base, path, headers, 'POST', payload.encode(), dump=step)
+        if not stable:
+            raise RuntimeError('Nav menu save crossed a second boundary')
+        errors.extend({**error, 'diff': f"{label}: {error['diff']}"} for error in diffs)
+
+    # Exercise bracketed multipart fields, and discard the item missing from the form.
+    submit('multipart', {**fields, **item, 'menu-name': 'Renamed menu',
+                         'auto-add-pages': '1', 'menu-locations[primary]': menu_id})
+    # The client sends a serialized list to recover fields PHP did not parse.
+    data = [{'name': name, 'value': value} for name, value in item.items()]
+    data.append({'name': 'menu-name', 'value': 'Saved from JSON'})
+    submit('json', {**fields, 'nav-menu-data': json.dumps(data)})
+    return {'id': SAVE_CASE, 'kind': 'admin', 'passed': not errors,
             'path': SCREEN, 'differences': errors}

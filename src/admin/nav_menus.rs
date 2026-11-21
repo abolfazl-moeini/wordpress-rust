@@ -1177,11 +1177,288 @@ fn check_write_nonce(
     {
         return Ok(Some(response));
     }
-    if matches!(action.as_slice(), b"delete-menu-item" | b"delete") {
+    if matches!(
+        action.as_slice(),
+        b"delete-menu-item" | b"delete" | b"update"
+    ) {
         Ok(None)
     } else {
         unsupported("nav-menus.php write actions")
     }
+}
+
+fn form_fields(fields: impl IntoIterator<Item = (Vec<u8>, Vec<u8>)>) -> PhpArray {
+    let mut encoded = Vec::new();
+    for (name, value) in fields {
+        encoded.extend(wprs_formatting::query_arg::rawurlencode(&name));
+        encoded.push(b'=');
+        encoded.extend(wprs_formatting::query_arg::rawurlencode(&value));
+        encoded.push(b'&');
+    }
+    login::add_magic_quotes(wprs_php::functions::parse_str_arrays(&encoded))
+}
+
+fn post_value<'a>(post: &'a PhpArray, field: &str) -> Option<&'a Value> {
+    post.get_bytes(field.as_bytes())
+}
+
+fn replace_fields(post: &mut PhpArray, extra: PhpArray) {
+    for (key, value) in extra.iter() {
+        if let (Value::Array(extra), Some(Value::Array(existing))) = (value, post.get_mut(key)) {
+            replace_fields(existing, extra.clone());
+        } else {
+            post.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+fn expand_menu_post(post: &mut PhpArray) {
+    // nav-menu.js includes all successful form controls in this JSON field,
+    // including item fields beyond PHP's normal max_input_vars limit.
+    #[derive(serde::Deserialize)]
+    struct Input {
+        name: String,
+        value: String,
+    }
+    if let Some(Value::String(data)) = post_value(post, "nav-menu-data")
+        && let Ok(inputs) = serde_json::from_slice::<Vec<Input>>(&super::options::unslash(data))
+    {
+        replace_fields(
+            post,
+            form_fields(
+                inputs
+                    .into_iter()
+                    .map(|input| (input.name.into_bytes(), input.value.into_bytes())),
+            ),
+        );
+    }
+}
+
+fn update_notice(message: &str, class: &str, dismissible: bool) -> String {
+    let dismiss = if dismissible { " is-dismissible" } else { "" };
+    format!("<div id=\"message\" class=\"notice{dismiss} {class}\"><p>{message}</p></div>")
+}
+
+fn save_menu_items(
+    ctx: &mut Ctx,
+    post: &PhpArray,
+    menu_id: i64,
+    taxonomy_id: i64,
+    messages: &mut Vec<String>,
+) -> Result<()> {
+    require_unhooked(ctx, "wp_get_nav_menu_items")?;
+    require_unhooked(ctx, "pre_wp_setup_nav_menu_item")?;
+    require_unhooked(ctx, "wp_setup_nav_menu_item")?;
+    let p = ctx.table_prefix();
+    let mut remaining = query_posts(
+        ctx,
+        &format!(
+            "SELECT p.ID FROM {p}posts p JOIN {p}term_relationships tr ON p.ID = tr.object_id WHERE tr.term_taxonomy_id = {taxonomy_id} AND p.post_type = 'nav_menu_item' AND p.post_status IN ('draft', 'publish') ORDER BY p.ID"
+        ),
+    )?
+    .iter()
+    .map(|post| int(&field(post, "ID")))
+    .collect::<std::collections::BTreeSet<_>>();
+    if let Some(Value::Array(items)) = post_value(post, "menu-item-db-id") {
+        for (key, value) in items.iter() {
+            let indexed = |field| match post_value(post, field) {
+                Some(Value::Array(values)) => values.get(key),
+                _ => None,
+            };
+            if !matches!(indexed("menu-item-title"), Some(Value::String(title)) if !title.is_empty())
+            {
+                continue;
+            }
+            let id = match key {
+                Key::Int(id) if value.to_int() == *id => *id,
+                _ => 0,
+            };
+            let mut args = PhpArray::new();
+            for name in [
+                "menu-item-object-id",
+                "menu-item-object",
+                "menu-item-parent-id",
+                "menu-item-position",
+                "menu-item-type",
+                "menu-item-title",
+                "menu-item-url",
+                "menu-item-description",
+                "menu-item-attr-title",
+                "menu-item-target",
+                "menu-item-classes",
+                "menu-item-xfn",
+            ] {
+                if let Some(Value::String(bytes)) = indexed(name) {
+                    args.insert(
+                        Key::from_bytes(name.as_bytes().to_vec()),
+                        Value::String(super::options::unslash(bytes)),
+                    );
+                }
+            }
+            match wprs_rest::wp_update_nav_menu_item(ctx, menu_id, id, &args)
+                .map_err(|e| e.to_string())?
+            {
+                Ok(id) => {
+                    remaining.remove(&id);
+                }
+                Err(message) => messages.push(update_notice(&message, "error", false)),
+            }
+        }
+    }
+    for id in remaining {
+        wprs_rest::delete_menu_item_post(ctx, id).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn save_auto_add(ctx: &mut Ctx, menus: &[Row], menu_id: i64, enabled: bool) -> Result<()> {
+    let mut options =
+        match wprs_options::get(ctx, "nav_menu_options", None).map_err(|e| e.to_string())? {
+            Value::Array(options) => options,
+            Value::Null => PhpArray::new(),
+            Value::Object { .. } => return unsupported("object nav_menu_options"),
+            value => {
+                // A missing option returns false, and PHP casts a scalar to [0 => value].
+                let mut options = PhpArray::new();
+                options.insert(Key::Int(0), value);
+                options
+            }
+        };
+    let key = Key::from_bytes(b"auto_add".to_vec());
+    let mut ids = match options.get(&key) {
+        Some(Value::Array(ids)) => ids.clone(),
+        None | Some(Value::Null) => PhpArray::new(),
+        _ => return unsupported("non-array auto_add menus"),
+    };
+    let selected = Value::Int(menu_id);
+    let found = ids
+        .iter()
+        .find(|(_, id)| **id == selected)
+        .map(|(key, _)| key.clone());
+    if enabled && found.is_none() {
+        let next = ids
+            .iter()
+            .filter_map(|(key, _)| match key {
+                Key::Int(n) => Some(*n),
+                Key::String(_) => None,
+            })
+            .max()
+            .unwrap_or(-1)
+            .saturating_add(1)
+            .max(0);
+        ids.insert(Key::Int(next), selected);
+    } else if !enabled && let Some(found) = found {
+        ids.remove(&found);
+    }
+    let mut existing = PhpArray::new();
+    for (key, id) in ids.iter() {
+        if menus.iter().any(|menu| {
+            let term_id = int(&field(menu, "term_id"));
+            match id {
+                Value::Int(id) => term_id == *id,
+                Value::String(id) => term_id.to_string().as_bytes() == id,
+                _ => false,
+            }
+        }) {
+            existing.insert(key.clone(), id.clone());
+        }
+    }
+    options.insert(key, Value::Array(existing));
+    wprs_options::update(
+        ctx,
+        "nav_menu_options",
+        Value::Array(options),
+        &Value::Bool(false),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn save_existing_menu(
+    ctx: &mut Ctx,
+    post: &PhpArray,
+    menu_id: i64,
+    messages: &mut Vec<String>,
+) -> Result<()> {
+    let menus = nav_menus(ctx)?;
+    let Some(menu) = menus
+        .iter()
+        .find(|menu| int(&field(menu, "term_id")) == menu_id)
+    else {
+        return unsupported("creating a menu from nav-menus.php");
+    };
+    for hook in [
+        "wp_admin_notice_args",
+        "wp_admin_notice_markup",
+        "wp_update_nav_menu",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let posted = match post_value(post, "menu-locations") {
+        Some(Value::Array(posted)) => posted.clone(),
+        None => PhpArray::new(),
+        _ => return unsupported("non-array menu-locations"),
+    };
+    let mut assigned =
+        wprs_theme::classic::menus::get_nav_menu_locations(ctx).map_err(|e| e.to_string())?;
+    for (location, value) in posted.iter() {
+        assigned.insert(
+            location.clone(),
+            Value::Int(value.to_int().saturating_abs()),
+        );
+    }
+    for (location, _) in &wprs_theme::ThemeContext::theme_state(ctx).classic.nav_menus {
+        let key = Key::from_bytes(location.as_bytes().to_vec());
+        if posted.get(&key).is_none_or(|value| !value.to_bool())
+            && assigned.get(&key) == Some(&Value::Int(menu_id))
+        {
+            assigned.remove(&key);
+        }
+    }
+    super::theme_switch::set_theme_mod(ctx, "nav_menu_locations", Value::Array(assigned))?;
+
+    let name = match post_value(post, "menu-name") {
+        Some(Value::String(name)) => esc_html(ctx, name)?,
+        _ => String::new(),
+    };
+    let name = super::options::trim(name.as_bytes());
+    let name = if name.is_empty() || name == b"0" {
+        messages.push(update_notice(
+            "Please enter a valid menu name.",
+            "error",
+            true,
+        ));
+        field(menu, "name")
+    } else {
+        super::options::unslash(name)
+    };
+    match wprs_rest::wp_update_nav_menu_name(ctx, menu_id, &name).map_err(|e| e.to_string())? {
+        Ok(_) => {}
+        Err(error) => {
+            messages.push(update_notice(&error.message, "error", true));
+            return Ok(());
+        }
+    }
+    let title = term(ctx, menu_id, "nav_menu")?.map_or(name, |term| field(&term, "name"));
+    save_menu_items(
+        ctx,
+        post,
+        menu_id,
+        int(&field(menu, "term_taxonomy_id")),
+        messages,
+    )?;
+    save_auto_add(
+        ctx,
+        &menus,
+        menu_id,
+        post_value(post, "auto-add-pages").is_some_and(Value::to_bool),
+    )?;
+    messages.push(update_notice(
+        &format!("<strong>{}</strong> has been updated.", lossy(&title)),
+        "updated",
+        true,
+    ));
+    Ok(())
 }
 
 /// nav-menus.php's default Edit Menus screen.
@@ -1189,18 +1466,27 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     // $_GET and $_POST; the locations form posts menu-locations[...].
     let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
     let post = if ctx.method == "POST" {
-        if !ctx.rest_body.1.as_ref().is_some_and(|v| {
-            v.split(|b| *b == b';')
-                .next()
-                .is_some_and(|v| v.eq_ignore_ascii_case(b"application/x-www-form-urlencoded"))
-        }) {
+        let (body, content_type) = &ctx.rest_body;
+        let content_type = content_type.as_deref().unwrap_or_default();
+        let mime = content_type
+            .split(|b| *b == b';')
+            .next()
+            .unwrap_or_default()
+            .trim_ascii();
+        if mime.eq_ignore_ascii_case(b"multipart/form-data") {
+            form_fields(
+                wprs_rest::media_writes::parse_multipart_fields(body, content_type)
+                    .map_err(|e| e.to_string())?,
+            )
+        } else if mime.eq_ignore_ascii_case(b"application/x-www-form-urlencoded") {
+            login::add_magic_quotes(wprs_php::functions::parse_str_arrays(body))
+        } else {
             return unsupported("non-form nav-menus.php requests");
         }
-        login::add_magic_quotes(wprs_php::functions::parse_str_arrays(&ctx.rest_body.0))
     } else {
         PhpArray::new()
     };
-    let request = super::options::Request { get, post };
+    let mut request = super::options::Request { get, post };
     if let Some(response) = check_write_nonce(ctx, &admin, &request)? {
         return Ok(response);
     }
@@ -1211,6 +1497,10 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
     let delete_menu = matches!(
         request.request_value("action"),
         Some(Value::String(action)) if action == b"delete"
+    );
+    let update = matches!(
+        request.request_value("action"),
+        Some(Value::String(action)) if action == b"update"
     );
     let mut delete_query = false;
     let mut requested_menu = None;
@@ -1223,7 +1513,8 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
             (b"menu", v) if !v.is_empty() && v.iter().all(u8::is_ascii_digit) && v != b"0" => {
                 requested_menu = Some(int(v));
             }
-            (b"menu", _) if delete_menu => {}
+            (b"menu", _) if delete_menu || update => {}
+            (b"action", b"update") if update => {}
             (b"action", b"edit") => {}
             (b"action", b"delete") => delete_query = true,
             (b"_wpnonce", _) if delete_menu => {}
@@ -1235,7 +1526,7 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         }
     }
     let mut saved_locations = None;
-    if delete_item || delete_menu {
+    if delete_item || delete_menu || update {
         if let Some(menu) = request.request_value("menu") {
             requested_menu = Some(menu.to_int()).filter(|id| *id != 0);
         }
@@ -1321,6 +1612,15 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         } else {
             messages.push("<div id=\"message\" class=\"notice is-dismissible updated\"><p>The menu has been successfully deleted.</p></div>".to_string());
         }
+    }
+    if update {
+        expand_menu_post(&mut request.post);
+        save_existing_menu(
+            ctx,
+            &request.post,
+            requested_menu.unwrap_or(0),
+            &mut messages,
+        )?;
     }
     if let Some(posted) = saved_locations {
         // check_admin_referer( 'save-menu-locations' ).

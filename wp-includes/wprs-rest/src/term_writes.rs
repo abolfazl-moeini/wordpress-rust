@@ -1560,6 +1560,24 @@ fn update_nav_menu_object<C: RestContext>(
     })
 }
 
+/// Save the name and default term fields from the classic menu form.
+pub fn wp_update_nav_menu_name<C: RestContext>(
+    ctx: &mut C,
+    menu_id: i64,
+    name: &[u8],
+) -> Result<Result<i64, TermError>, RestError> {
+    require_term_write_hooks(ctx, &terms::NAV_MENU)?;
+    Ok(match update_nav_menu_object(ctx, menu_id, name, None, 0)? {
+        MenuWrite::Saved(id) => Ok(id),
+        MenuWrite::Exists(message, id) => Err(TermError {
+            code: "menu_exists",
+            message,
+            term_id: Some(id),
+        }),
+        MenuWrite::Failed(error) => Err(error),
+    })
+}
+
 /// WP_REST_Menus_Controller::handle_locations.
 fn handle_menu_locations<C: RestContext>(
     ctx: &mut C,
