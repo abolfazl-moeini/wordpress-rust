@@ -673,3 +673,43 @@ fn auth_check(secrets: Arc<wprs_auth::cookie::Secrets>) -> Result<()> {
     }
     Ok(())
 }
+
+pub fn import_wxr(
+    config: &Path,
+    file: &Path,
+    user: u64,
+    authors: &str,
+    import_attachment_metadata: bool,
+    fetch_attachments: bool,
+    debug: bool,
+) -> Result<()> {
+    use crate::wxr::import::{AuthorMappingInput, AuthorMode, ImportOptions, import_wxr_file};
+    let author_mode = if authors == "skip" {
+        AuthorMode::Skip
+    } else if authors == "create" {
+        AuthorMode::Create
+    } else if let Some(json_str) = authors.strip_prefix("map:") {
+        let entries: Vec<AuthorMappingInput> = serde_json::from_str(json_str)?;
+        AuthorMode::Map { entries }
+    } else {
+        return Err(format!(
+            "invalid --authors value {authors:?}: expected skip, create, or map:<json>"
+        )
+        .into());
+    };
+    let config = config::Config::read(config)?;
+    let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+    let mut ctx = Ctx::new("IMPORT", Arc::clone(&database), database.connection()?);
+    ctx.secrets = Arc::new(config.secrets());
+    let options = ImportOptions {
+        current_user_id: user,
+        authors: author_mode,
+        allow_create_users: true,
+        fetch_attachments,
+        import_attachment_metadata,
+        debug,
+    };
+    let report = import_wxr_file(&mut ctx, file, &options)?;
+    println!("{}", serde_json::to_string(&report)?);
+    Ok(())
+}

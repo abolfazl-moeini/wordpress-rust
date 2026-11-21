@@ -32,6 +32,14 @@ impl<V> OrderMap<V> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, (String, V)> {
+        self.0.iter()
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.0.len()

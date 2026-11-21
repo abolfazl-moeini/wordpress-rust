@@ -181,9 +181,12 @@ capabilities) and M5 (REST reads).
   Health, remind-later); themes.php with activation and the next load's
   after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
   plugin-less site; WXR export (all permalink kinds, non-exportable type
-  fallback, `rss2_site_icon()`, shared term IDs refuse) plus WXR 1.0/1.1/1.2
-  XML parser (`src/wxr/parser.rs`) and `php_unserialize` (`wprs-php`, verified
-  by `harness/wxr_parse_check.py`; importer next); import.php; About pages; moderation.php, admin-post.php,
+  fallback, `rss2_site_icon()`, shared term IDs refuse), WXR 1.0/1.1/1.2
+  XML parser (`src/wxr/parser.rs`) + `php_unserialize` (`wprs-php`,
+  `harness/wxr_parse_check.py`), and WXR importer (`src/wxr/import.rs`,
+  `wprs import`, passwordless users, PHP-serialized->JSON meta, local
+  attachment metadata without remote fetch, `harness/wxr_import_check.py`;
+  Tools > Import WordPress admin steps next); import.php; About pages; moderation.php, admin-post.php,
   press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
   engine, restore and the get-revision-diffs Ajax (revisioned footnotes
   refuse); update-core.php offline (no offers, stored last-checked time,
