@@ -53,6 +53,7 @@ mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;
 mod themes;
+pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
 mod upload;

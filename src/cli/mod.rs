@@ -11,12 +11,14 @@ mod comment_list;
 mod comment_meta;
 mod comment_write;
 mod format;
+mod init;
 mod meta;
 mod option;
 mod post;
 mod post_meta;
 mod term;
 mod term_meta;
+mod transient;
 mod user;
 mod user_caps;
 mod user_meta;
@@ -35,6 +37,7 @@ static TABLES: &[&[Command]] = &[
     post_meta::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
+    transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
 ];
@@ -349,6 +352,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .features
         .get_mut::<wprs_rest::KsesFiltersRemoved>()
         .0 = true;
+    init::core_block_css_files(&mut ctx, &root)?;
     Ok(ctx)
 }
 
@@ -430,6 +434,10 @@ fn validate(
     mut args: Vec<String>,
     mut assoc: Assoc,
 ) -> Result<(Vec<String>, Assoc), Halt> {
+    // `if ( ! $synopsis ) return array( $args, $assoc_args, $extra_args );`
+    if command.synopsis.is_empty() {
+        return Ok((args, assoc));
+    }
     let spec = parse_synopsis(command.synopsis);
     let param = |name: &str| command.params.iter().find(|p| p.name == name);
     let positional = || spec.iter().filter(|s| matches!(s.kind, Kind::Positional));
