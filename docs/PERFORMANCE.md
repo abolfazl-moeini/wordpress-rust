@@ -326,3 +326,38 @@ responses across builds (all timed requests HTTP 200; page 116,151 B, home
 138,854 B). Removing the per-chunk PCRE calls eliminated both CPU time and
 10-worker PCRE cache contention, putting `wprs` ahead of the PHP-FPM reference
 on both routes.
+
+### Slice 13 — Cache derived global-styles CSS and hashes per resolved theme.json (November 21, 2026)
+
+Eliminated per-request stylesheet generation, `serde_json` metadata
+construction, `json_encode_decoded` + MD5 hashing, and transient array cloning
+for resolved theme.json trees in `wprs-theme`:
+- `theme_json::ResolvedData` pairs the cached merged `Value` with lazy
+  `OnceLock` slots for pure stylesheet derivatives (`global_base`,
+  `classic_global`, `block_node_styles` with precomputed `wp-block-*` core
+  handles, `block_style_cache` hash + entries, and `duotone_block_names`) plus
+  `root_padding_aware`. Each request still reads the active theme, checks the
+  `wp_theme_json_data_*` hooks, and queries published `wp_global_styles` user
+  data so theme switches and saved-style edits select a fresh `ResolvedData`.
+- Upgraded the single-revision `resolve_merged_data` and `resolve_classic_data`
+  caches from `Mutex` to `RwLock`, with a zero-allocation fast path when user
+  global styles are `Null`.
+- `page::styles_for_blocks_cache` still reads `wp_styles_for_blocks` on every
+  request and updates it on any hash mismatch or missing block entry, but checks
+  warm hits via `PhpArray::get_bytes` without cloning the cached `blocks` map.
+
+Release builds (`CARGO_PROFILE_RELEASE_DEBUG=true`) paired against `71f8b3da`
+on the isolated scale fixture (`--workers 10`, `pool_max = 10`), M1 Pro.
+Medians of three 3-second `oha` 1.17.0 runs at c=10 after a 1-second warm-up;
+stack order rotated between runs (background host load rose between R1 and
+R2/R3, so all stacks slowed together; `after` led `before` in all three rounds).
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | Delta | PHP-FPM ref (req/s) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 210.9 | 284.1 | +34.7% | 80.2 |
+| home | `/` | 129.1 | 174.4 | +35.1% | 63.0 |
+
+Both routes improved in all three paired runs (R1: 359.1 -> 438.3 and 236.7 ->
+264.7; R2: 210.9 -> 284.1 and 129.1 -> 168.9; R3: 188.9 -> 272.3 and 128.5 ->
+174.4) and produced byte-identical responses across builds (all timed requests
+HTTP 200; page 116,151 B, home 138,854 B).
