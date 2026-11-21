@@ -3,8 +3,169 @@
 use crate::ThemeError;
 use crate::bundled::Bundled;
 use serde_json::{Value, json};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use wprs_blocks::registry;
+
+/// Cached `wp_add_global_styles_for_blocks` transient hash and entries for a
+/// resolved theme.json tree.
+pub(crate) enum BlockStyleCache {
+    Ready {
+        hash: String,
+        entries: Vec<(String, String)>,
+    },
+    NonCanonicalHash,
+    NonCanonicalKey,
+}
+
+/// Cached block-node stylesheet entry with its precomputed `wp-block-*`
+/// handle (for `core/` blocks) so requests avoid formatting handle names.
+pub(crate) struct BlockNodeStyle {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) name: String,
+    pub(crate) core_handle: Option<String>,
+    pub(crate) css: String,
+}
+
+/// Resolved theme.json data together with lazily computed pure stylesheet
+/// derivatives. Every field depends solely on `data` (and compiled-in schema /
+/// block metadata), so sharing an instance across requests with the same
+/// resolved theme.json tree is faithful and avoids recomputing CSS and hashes
+/// on every request.
+pub(crate) struct ResolvedData {
+    data: Arc<Value>,
+    root_padding_aware: bool,
+    global_base: OnceLock<String>,
+    classic_global: OnceLock<String>,
+    block_node_styles: OnceLock<Vec<BlockNodeStyle>>,
+    block_style_cache: OnceLock<BlockStyleCache>,
+    duotone_block_names: OnceLock<Arc<Vec<(String, String)>>>,
+}
+
+impl std::fmt::Debug for ResolvedData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResolvedData")
+            .field("root_padding_aware", &self.root_padding_aware)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ResolvedData {
+    fn new(data: Value) -> Self {
+        let root_padding_aware = data["settings"]["useRootPaddingAwareAlignments"]
+            .as_bool()
+            .unwrap_or(false);
+        Self {
+            data: Arc::new(data),
+            root_padding_aware,
+            global_base: OnceLock::new(),
+            classic_global: OnceLock::new(),
+            block_node_styles: OnceLock::new(),
+            block_style_cache: OnceLock::new(),
+            duotone_block_names: OnceLock::new(),
+        }
+    }
+
+    pub(crate) fn data(&self) -> &Arc<Value> {
+        &self.data
+    }
+
+    pub(crate) fn root_padding_aware(&self) -> bool {
+        self.root_padding_aware
+    }
+
+    pub(crate) fn global_base(&self) -> Result<&str, ThemeError> {
+        if let Some(css) = self.global_base.get() {
+            return Ok(css);
+        }
+        let css = crate::stylesheet::global_base(&self.data)?;
+        let _ = self.global_base.set(css);
+        Ok(self.global_base.get().expect("just initialized"))
+    }
+
+    pub(crate) fn classic_global(&self) -> Result<&str, ThemeError> {
+        if let Some(css) = self.classic_global.get() {
+            return Ok(css);
+        }
+        let css = crate::stylesheet::classic_global(&self.data)?;
+        let _ = self.classic_global.set(css);
+        Ok(self.classic_global.get().expect("just initialized"))
+    }
+
+    pub(crate) fn block_node_styles(&self) -> Result<&[BlockNodeStyle], ThemeError> {
+        if let Some(styles) = self.block_node_styles.get() {
+            return Ok(styles);
+        }
+        let styles = crate::stylesheet::block_node_styles(&self.data)?
+            .into_iter()
+            .map(|(name, css)| {
+                let core_handle = name
+                    .strip_prefix("core/")
+                    .map(|slug| format!("wp-block-{slug}"));
+                BlockNodeStyle {
+                    name,
+                    core_handle,
+                    css,
+                }
+            })
+            .collect();
+        let _ = self.block_node_styles.set(styles);
+        Ok(self.block_node_styles.get().expect("just initialized"))
+    }
+
+    pub(crate) fn block_style_cache(&self) -> Result<&BlockStyleCache, ThemeError> {
+        if let Some(cache) = self.block_style_cache.get() {
+            return Ok(cache);
+        }
+        let cache = match wprs_php::functions::json_encode_decoded(&self.data) {
+            None => BlockStyleCache::NonCanonicalHash,
+            Some(encoded) => {
+                let hash = wprs_php::functions::md5_hex(encoded.as_bytes());
+                match crate::stylesheet::block_style_cache_entries(&self.data)? {
+                    Some(entries) => BlockStyleCache::Ready { hash, entries },
+                    None => BlockStyleCache::NonCanonicalKey,
+                }
+            }
+        };
+        let _ = self.block_style_cache.set(cache);
+        Ok(self.block_style_cache.get().expect("just initialized"))
+    }
+
+    pub(crate) fn duotone_block_names(&self) -> Result<Arc<Vec<(String, String)>>, ThemeError> {
+        if let Some(names) = self.duotone_block_names.get() {
+            return Ok(Arc::clone(names));
+        }
+        let mut names: Vec<(String, String)> = Vec::new();
+        for (name, path) in crate::stylesheet::duotone_block_nodes(&self.data)? {
+            let mut value = &*self.data;
+            for key in path.iter().map(String::as_str).chain(["filter", "duotone"]) {
+                value = &value[key];
+            }
+            // Only a string (preset reference) counts, not custom colors.
+            let Some(attr) = value.as_str().filter(|v| !v.is_empty() && *v != "0") else {
+                continue;
+            };
+            let slug = wprs_php::pcre::preg_match(
+                br"/(?|var:preset\|duotone\|(\S+)|var\(--wp--preset--duotone--(\S+)\))/",
+                attr.as_bytes(),
+            )
+            .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?
+            .and_then(|groups| groups.get(1).copied().flatten())
+            .map(|(start, end)| attr[start..end].to_owned())
+            .unwrap_or_default();
+            if !slug.is_empty() && slug != "0" && slug != attr {
+                match names.iter_mut().find(|(n, _)| *n == name) {
+                    Some(entry) => entry.1 = slug,
+                    None => names.push((name, slug)),
+                }
+            }
+        }
+        let names = Arc::new(names);
+        let _ = self.duotone_block_names.set(names);
+        Ok(Arc::clone(
+            self.duotone_block_names.get().expect("just initialized"),
+        ))
+    }
+}
 
 /// The pinned WP_Theme_JSON constants, parsed once per process.
 pub fn constants() -> &'static Value {
@@ -725,15 +886,26 @@ fn core_and_blocks(c: &Value, partials: &[Value]) -> Result<(Value, Value), Them
 /// converted by WP_Theme_JSON::get_from_editor_settings() (`supports`, already
 /// in theme.json shape) merged with an empty theme.json, followed by the
 /// user origin.
-pub(crate) fn resolve_classic(supports: Value, user: Value) -> Result<Arc<Value>, ThemeError> {
-    static CACHE: Mutex<Option<(String, Arc<Value>)>> = Mutex::new(None);
+pub(crate) fn resolve_classic_data(
+    supports: Value,
+    user: Value,
+) -> Result<Arc<ResolvedData>, ThemeError> {
+    static CACHE: RwLock<Option<(String, Arc<ResolvedData>)>> = RwLock::new(None);
     static ORIGINS: OnceLock<(Value, Value)> = OnceLock::new();
     let input = format!(
         "{}\n{}",
         serde_json::to_string(&supports).expect("theme.json value serializes"),
         serde_json::to_string(&user).expect("theme.json value serializes")
     );
-    let mut cache = CACHE.lock().expect("classic theme.json cache");
+    {
+        let cache = CACHE.read().expect("classic theme.json cache");
+        if let Some((key, merged)) = cache.as_ref()
+            && key == &input
+        {
+            return Ok(Arc::clone(merged));
+        }
+    }
+    let mut cache = CACHE.write().expect("classic theme.json cache");
     if let Some((key, merged)) = cache.as_ref()
         && key == &input
     {
@@ -765,9 +937,13 @@ pub(crate) fn resolve_classic(supports: Value, user: Value) -> Result<Arc<Value>
         &[],
     )?;
     merge(&mut merged, &user, c)?;
-    let merged = Arc::new(merged);
+    let merged = Arc::new(ResolvedData::new(merged));
     *cache = Some((input, Arc::clone(&merged)));
     Ok(merged)
+}
+
+pub(crate) fn resolve_classic(supports: Value, user: Value) -> Result<Arc<Value>, ThemeError> {
+    Ok(resolve_classic_data(supports, user)?.data().clone())
 }
 
 fn bundled_data(theme: &'static Bundled) -> &'static Value {
@@ -800,21 +976,26 @@ pub fn resolve(user: Value) -> Result<Value, ThemeError> {
 /// the published user data on each request, so updates and deletions select a
 /// different entry without relying on the lifetime of a database row cache.
 #[derive(Default)]
-struct MergedCache(Option<(String, Arc<Value>)>);
+struct MergedCache(Option<(&'static str, Option<String>, Arc<ResolvedData>)>);
 
 impl MergedCache {
-    fn resolve(&mut self, theme: &'static Bundled, user: Value) -> Result<Arc<Value>, ThemeError> {
-        // Object order can affect generated CSS. Value equality ignores that
-        // order, so compare the ordered JSON representation instead.
-        let input = format!(
-            "{}\n{}",
-            theme.stylesheet,
-            serde_json::to_string(&user).expect("theme.json value serializes")
-        );
-        if let Some((key, merged)) = &self.0
-            && key == &input
-        {
-            return Ok(Arc::clone(merged));
+    fn hit(&self, stylesheet: &str, user_key: Option<&str>) -> Option<Arc<ResolvedData>> {
+        let (cached_sheet, cached_user, resolved) = self.0.as_ref()?;
+        if *cached_sheet == stylesheet && cached_user.as_deref() == user_key {
+            Some(Arc::clone(resolved))
+        } else {
+            None
+        }
+    }
+
+    fn resolve_entry(
+        &mut self,
+        theme: &'static Bundled,
+        user: Value,
+        user_key: Option<String>,
+    ) -> Result<Arc<ResolvedData>, ThemeError> {
+        if let Some(hit) = self.hit(theme.stylesheet, user_key.as_deref()) {
+            return Ok(hit);
         }
         // Resolve only the merged origin; cloning the other bundled origins
         // here would allocate trees which front-end rendering never reads.
@@ -824,28 +1005,40 @@ impl MergedCache {
             if user.is_null() {
                 json!({"version": 3})
             } else {
-                user.clone()
+                user
             },
             "custom",
             c,
             &partials(theme),
         )?;
         merge(&mut merged, &normalized, c)?;
-        let merged = Arc::new(merged);
-        self.0 = Some((input, Arc::clone(&merged)));
-        Ok(merged)
+        let resolved = Arc::new(ResolvedData::new(merged));
+        self.0 = Some((theme.stylesheet, user_key, Arc::clone(&resolved)));
+        Ok(resolved)
     }
 }
 
-pub(crate) fn resolve_merged(
+pub(crate) fn resolve_merged_data(
     theme: &'static Bundled,
     user: Value,
-) -> Result<Arc<Value>, ThemeError> {
-    static CACHE: Mutex<MergedCache> = Mutex::new(MergedCache(None));
-    CACHE
-        .lock()
+) -> Result<Arc<ResolvedData>, ThemeError> {
+    static CACHE: RwLock<MergedCache> = RwLock::new(MergedCache(None));
+    // Object order can affect generated CSS. Value equality ignores that
+    // order, so compare the ordered JSON representation instead; `Null` is the
+    // common no-user-styles case and skips serialization entirely.
+    let user_key = (!user.is_null())
+        .then(|| serde_json::to_string(&user).expect("theme.json value serializes"));
+    if let Some(hit) = CACHE
+        .read()
         .expect("merged theme.json cache")
-        .resolve(theme, user)
+        .hit(theme.stylesheet, user_key.as_deref())
+    {
+        return Ok(hit);
+    }
+    CACHE
+        .write()
+        .expect("merged theme.json cache")
+        .resolve_entry(theme, user, user_key)
 }
 
 /// WP_Theme_JSON::compute_spacing_sizes( $spacing_scale ). Values are
@@ -1309,30 +1502,73 @@ mod cache_tests {
     #[test]
     fn merged_cache_tracks_edits_deletion_and_rejected_updates() {
         let mut cache = MergedCache::default();
+        let resolve_cached = |cache: &mut MergedCache, theme: &'static Bundled, user: Value| {
+            let key = (!user.is_null())
+                .then(|| serde_json::to_string(&user).expect("theme.json value serializes"));
+            cache.resolve_entry(theme, user, key)
+        };
         let tt5 = &crate::bundled::TWENTY_TWENTY_FIVE;
-        let original = cache.resolve(tt5, Value::Null).unwrap();
-        assert_eq!(*original, resolve(Value::Null).unwrap()["merged"]);
+        let original = resolve_cached(&mut cache, tt5, Value::Null).unwrap();
+        assert_eq!(**original.data(), resolve(Value::Null).unwrap()["merged"]);
         assert!(Arc::ptr_eq(
             &original,
-            &cache.resolve(tt5, Value::Null).unwrap()
+            &resolve_cached(&mut cache, tt5, Value::Null).unwrap()
         ));
+        // Cached stylesheet derivatives match uncached computation.
+        assert_eq!(
+            original.global_base().unwrap(),
+            crate::stylesheet::global_base(original.data()).unwrap()
+        );
+        let uncached_blocks = crate::stylesheet::block_node_styles(original.data()).unwrap();
+        let cached_blocks: Vec<(String, String)> = original
+            .block_node_styles()
+            .unwrap()
+            .iter()
+            .map(|entry| (entry.name.clone(), entry.css.clone()))
+            .collect();
+        assert_eq!(cached_blocks, uncached_blocks);
+        let BlockStyleCache::Ready { hash, entries } = original.block_style_cache().unwrap() else {
+            panic!("expected ready block style cache");
+        };
+        let expected_hash = wprs_php::functions::md5_hex(
+            wprs_php::functions::json_encode_decoded(original.data())
+                .unwrap()
+                .as_bytes(),
+        );
+        assert_eq!(hash, &expected_hash);
+        assert_eq!(
+            entries,
+            &crate::stylesheet::block_style_cache_entries(original.data())
+                .unwrap()
+                .unwrap()
+        );
 
         for color in ["#123456", "#abcdef"] {
             let user = json!({"version": 3, "styles": {"color": {"text": color}}});
-            let edited = cache.resolve(tt5, user.clone()).unwrap();
-            assert_eq!(*edited, resolve(user.clone()).unwrap()["merged"]);
-            assert_eq!(edited["styles"]["color"]["text"], color);
+            let edited = resolve_cached(&mut cache, tt5, user.clone()).unwrap();
+            assert_eq!(**edited.data(), resolve(user.clone()).unwrap()["merged"]);
+            assert_eq!(edited.data()["styles"]["color"]["text"], color);
             assert!(Arc::ptr_eq(
                 &edited,
-                &cache.resolve(tt5, user.clone()).unwrap()
+                &resolve_cached(&mut cache, tt5, user.clone()).unwrap()
             ));
+            assert_ne!(
+                edited.global_base().unwrap(),
+                original.global_base().unwrap()
+            );
             // PHP 8 throws DivisionByZeroError for a "*" scale with increment 0.
             let refused = json!({"version":3,"settings":{"spacing":{"spacingScale":{"steps":3,"mediumStep":1.5,"increment":0,"unit":"rem","operator":"*"}}}});
-            assert!(cache.resolve(tt5, refused).is_err());
+            assert!(resolve_cached(&mut cache, tt5, refused).is_err());
             // Rejected edits must not replace the last valid cache entry.
-            assert!(Arc::ptr_eq(&edited, &cache.resolve(tt5, user).unwrap()));
+            assert!(Arc::ptr_eq(
+                &edited,
+                &resolve_cached(&mut cache, tt5, user).unwrap()
+            ));
         }
-        assert_eq!(*cache.resolve(tt5, Value::Null).unwrap(), *original);
+        assert_eq!(
+            **resolve_cached(&mut cache, tt5, Value::Null).unwrap().data(),
+            **original.data()
+        );
 
         let first: Value = serde_json::from_str(
             r##"{"version":3,"settings":{"custom":{"first":"a","second":"b"}}}"##,
@@ -1342,11 +1578,11 @@ mod cache_tests {
             r##"{"version":3,"settings":{"custom":{"second":"b","first":"a"}}}"##,
         )
         .unwrap();
-        let first = cache.resolve(tt5, first).unwrap();
-        let second = cache.resolve(tt5, reordered.clone()).unwrap();
+        let first = resolve_cached(&mut cache, tt5, first).unwrap();
+        let second = resolve_cached(&mut cache, tt5, reordered.clone()).unwrap();
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(
-            serde_json::to_string(&*second).unwrap(),
+            serde_json::to_string(&**second.data()).unwrap(),
             serde_json::to_string(&resolve(reordered).unwrap()["merged"]).unwrap()
         );
     }

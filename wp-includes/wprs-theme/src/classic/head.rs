@@ -1389,25 +1389,25 @@ fn enqueue_global_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError>
     ] {
         crate::comments::require_unhooked(ctx, &[hook])?;
     }
-    let merged = crate::global_styles::merged(ctx)?;
-    let stylesheet = crate::stylesheet::classic_global(&merged)?;
+    let resolved = crate::global_styles::merged_resolved(ctx)?;
+    let stylesheet = resolved.classic_global()?;
     if stylesheet.is_empty() {
         return Ok(());
     }
     wp_register_style(ctx, "global-styles", None, &[], None, "all");
-    wp_add_inline_style(ctx, "global-styles", &stylesheet);
+    wp_add_inline_style(ctx, "global-styles", stylesheet);
     enqueue_style(ctx, "global-styles")?;
     // wp_add_global_styles_for_blocks().
-    page::styles_for_blocks_cache(ctx, &merged)?;
+    page::styles_for_blocks_cache(ctx, &resolved)?;
     sync_block_styles(ctx)?;
-    for (name, css) in crate::stylesheet::block_node_styles(&merged)? {
-        if on_demand {
-            let handle = format!("wp-block-{}", name.trim_start_matches("core/"));
-            if name.starts_with("core/") && !assets(ctx).styles.queue.contains(&handle) {
-                continue;
-            }
+    for entry in resolved.block_node_styles()? {
+        if on_demand
+            && let Some(handle) = &entry.core_handle
+            && !assets(ctx).styles.queue.contains(handle)
+        {
+            continue;
         }
-        wp_add_inline_style(ctx, "global-styles", &css);
+        wp_add_inline_style(ctx, "global-styles", &entry.css);
     }
     Ok(())
 }
