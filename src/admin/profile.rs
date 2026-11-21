@@ -544,6 +544,7 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
     let uid = i64::try_from(user_id).map_err(|_| "user IDs past i64")?;
     let own = profile.own;
     let current_id = profile.current_id;
+    let is_current_user = user_id == current_id;
     let user_can_edit = admin.can(ctx, "edit_posts")? || admin.can(ctx, "edit_pages")?;
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let screen = if own { "profile.php" } else { "user-edit.php" };
@@ -703,18 +704,18 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
         ));
     }
     out.push_str("\t\t\t\t\t\t\t</select>\n\t\t\t\t\t\t</td>\n\t\t\t\t\t</tr>\n\t\t\t\t</table>\n\n\t\t\t\t<h2>Contact Info</h2>\n\n\t\t\t\t<table class=\"form-table\" role=\"presentation\">\n\t\t\t\t\t<tr class=\"user-email-wrap\">\n\t\t\t\t\t\t<th><label for=\"email\">Email <span class=\"description\">(required)</span></label></th>\n\t\t\t\t\t\t<td>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<input type=\"email\" name=\"email\" id=\"email\"");
-    if own {
+    if is_current_user {
         out.push_str(" aria-describedby=\"email-description\"");
     }
     out.push_str(" value=\"");
     let email = user.edit(ctx, "user_email")?;
     out.push_str(&esc_attr(ctx, email.as_bytes())?);
-    if !own {
+    if !is_current_user {
         out.push_str("\" class=\"regular-text ltr\" />\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t");
     } else {
         out.push_str("\" autocomplete=\"email\" class=\"regular-text ltr\" />\n\t\t\t\t\t\t\t\t<p class=\"description\" id=\"email-description\">\n\t\t\t\t\t\t\t\t\tIf you change this, an email will be sent at your new address to confirm it. <strong>The new address will not become active until confirmed.</strong>\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t");
     }
-    if own {
+    if is_current_user {
         let notice = pending_email_notice(ctx, user_id, email.as_bytes())?;
         out.push_str(&notice);
     }

@@ -1144,18 +1144,15 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             Err(Failure::Die(response)) => return Ok(response),
             // The update case falls through to the form on validation errors.
             Err(Failure::Errors(errors)) => {
-                if pagenow != "profile.php" {
-                    return super::screens::user_edit_form(
-                        ctx,
-                        admin,
-                        user_id as u64,
-                        profile,
-                        &referer,
-                        query,
-                        &errors,
-                    );
-                }
-                return super::screens::profile_with_errors(ctx, admin, &errors);
+                return super::screens::user_edit_form(
+                    ctx,
+                    admin,
+                    user_id as u64,
+                    profile,
+                    &referer,
+                    query,
+                    &errors,
+                );
             }
         };
         // add_query_arg( 'updated', true, get_edit_user_link( $user_id ) ).
@@ -1188,9 +1185,6 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             None,
             500,
         );
-    }
-    if pagenow == "profile.php" {
-        return unsupported("the profile form through a profile.php POST");
     }
     super::screens::user_edit_form(ctx, admin, user_id as u64, profile, &referer, query, &[])
 }
