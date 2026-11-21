@@ -971,6 +971,40 @@ fn restore_image_outer_container<C: RenderContext>(
     ))
 }
 
+/// class-wp-duotone.php::WP_Duotone::restore_image_outer_container: in a
+/// classic theme, moves the first wp-duotone class of the tag after the
+/// restored `div.wp-block-image` wrapper up to that wrapper.
+fn restore_duotone_image_outer_container<C: RenderContext>(
+    ctx: &mut C,
+    a: &[Value],
+) -> Result<Value, RenderError> {
+    let content = content_of(a);
+    if ctx.theme_has_theme_json() {
+        return Ok(Value::String(content));
+    }
+    let mut tags = TagProcessor::new(content.clone());
+    let wrapper_query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"div".to_vec()),
+        class_name: Some(b"wp-block-image".to_vec()),
+        match_offset: 1,
+        ..Default::default()
+    };
+    if !tags.next_tag(Some(&wrapper_query)) {
+        return Ok(Value::String(content));
+    }
+    tags.set_bookmark(b"wrapper-div");
+    tags.next_tag(None);
+    for class_name in tags.class_list() {
+        if class_name.starts_with(b"wp-duotone") {
+            tags.remove_class(&class_name);
+            tags.seek(b"wrapper-div");
+            tags.add_class(&class_name);
+            break;
+        }
+    }
+    Ok(Value::String(tags.get_updated_html()))
+}
+
 /// block-supports/layout.php::wp_restore_group_inner_container.
 fn restore_group_inner_container<C: RenderContext>(
     ctx: &mut C,
@@ -1101,6 +1135,15 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         restore_image_outer_container,
+    );
+    // block-supports/duotone.php, loaded after layout.php.
+    add(
+        registry,
+        "render_block_core/image",
+        "WP_Duotone::restore_image_outer_container",
+        10,
+        1,
+        restore_duotone_image_outer_container,
     );
     add(
         registry,
