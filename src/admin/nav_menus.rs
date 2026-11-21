@@ -1196,7 +1196,7 @@ fn check_write_nonce(
     }
     if matches!(
         action.as_slice(),
-        b"delete-menu-item" | b"delete" | b"delete_menus" | b"update"
+        b"add-menu-item" | b"delete-menu-item" | b"delete" | b"delete_menus" | b"update"
     ) {
         Ok(None)
     } else {
@@ -1304,6 +1304,81 @@ fn update_notice(message: &str, class: &str, dismissible: bool) -> String {
     format!("<div id=\"message\" class=\"notice{dismiss} {class}\"><p>{message}</p></div>")
 }
 
+const MENU_ITEM_FIELDS: &[&str] = &[
+    "menu-item-object-id",
+    "menu-item-object",
+    "menu-item-parent-id",
+    "menu-item-position",
+    "menu-item-type",
+    "menu-item-title",
+    "menu-item-url",
+    "menu-item-description",
+    "menu-item-attr-title",
+    "menu-item-target",
+    "menu-item-classes",
+    "menu-item-xfn",
+];
+
+/// wp_save_nav_menu_items(): save the selected meta-box items without removing
+/// items already in the menu.
+fn add_menu_items(ctx: &mut Ctx, request: &super::options::Request, menu_id: i64) -> Result<()> {
+    if request.request_value("nav-menu-locations").is_some() {
+        let Some(Value::Array(locations)) = request.request_value("menu-locations") else {
+            return unsupported("non-array menu-locations");
+        };
+        let mut assigned = PhpArray::new();
+        for (key, value) in locations.iter() {
+            assigned.insert(key.clone(), wprs_php::functions::absint(value));
+        }
+        return super::theme_switch::set_theme_mod(
+            ctx,
+            "nav_menu_locations",
+            Value::Array(assigned),
+        );
+    }
+    let Some(Value::Array(items)) = request.request_value_slashed("menu-item") else {
+        return Ok(());
+    };
+    if menu_id != 0 {
+        require_unhooked(ctx, "wp_get_nav_menu_object")?;
+        if term(ctx, menu_id, "nav_menu")?.is_none() {
+            return Ok(());
+        }
+    }
+    for (key, item) in items.iter() {
+        let Value::Array(item) = item else { continue };
+        let value = |field: &str| item.get_bytes(field.as_bytes());
+        let db_id = value("menu-item-db-id");
+        // Unchecked candidates have an empty object ID. A new custom link
+        // can still be submitted through its URL field.
+        if !value("menu-item-object-id").is_some_and(Value::to_bool)
+            && (db_id.is_some()
+                || !matches!(value("menu-item-type"), Some(Value::String(kind)) if kind == b"custom")
+                || matches!(value("menu-item-url"), Some(Value::String(url))
+                    if matches!(url.as_slice(), b"https://" | b"http://" | b"")))
+        {
+            continue;
+        }
+        let id = match key {
+            Key::Int(id) if *id > 0 && db_id.is_some_and(|value| value.to_int() == *id) => *id,
+            _ => 0,
+        };
+        let mut args = PhpArray::new();
+        for &name in MENU_ITEM_FIELDS {
+            if let Some(Value::String(bytes)) = value(name) {
+                args.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    Value::String(super::options::unslash(bytes)),
+                );
+            }
+        }
+        // The screen discards individual WP_Error results and continues.
+        let _ = wprs_rest::wp_update_nav_menu_item(ctx, menu_id, id, &args)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn save_menu_items(
     ctx: &mut Ctx,
     post: &PhpArray,
@@ -1339,20 +1414,7 @@ fn save_menu_items(
                 _ => 0,
             };
             let mut args = PhpArray::new();
-            for name in [
-                "menu-item-object-id",
-                "menu-item-object",
-                "menu-item-parent-id",
-                "menu-item-position",
-                "menu-item-type",
-                "menu-item-title",
-                "menu-item-url",
-                "menu-item-description",
-                "menu-item-attr-title",
-                "menu-item-target",
-                "menu-item-classes",
-                "menu-item-xfn",
-            ] {
+            for &name in MENU_ITEM_FIELDS {
                 if let Some(Value::String(bytes)) = indexed(name) {
                     args.insert(
                         Key::from_bytes(name.as_bytes().to_vec()),
@@ -1642,6 +1704,10 @@ pub(crate) fn serve(
     if let Some(response) = check_write_nonce(ctx, &admin, &request)? {
         return Ok(response);
     }
+    let add_item = matches!(
+        request.request_value("action"),
+        Some(Value::String(action)) if action == b"add-menu-item"
+    );
     let delete_item = matches!(
         request.request_value("action"),
         Some(Value::String(action)) if action == b"delete-menu-item"
@@ -1667,6 +1733,15 @@ pub(crate) fn serve(
         if bulk_delete && matches!(key, Key::String(key) if key == b"delete_menus") {
             continue;
         }
+        if add_item
+            && matches!(key, Key::String(key) if matches!(
+                key.as_slice(),
+                b"menu-item" | b"menu-locations" | b"nav-menu-locations"
+                    | b"menu-settings-column-nonce" | b"_wp_http_referer"
+            ))
+        {
+            continue;
+        }
         let (Key::String(key), Value::String(value)) = (key, value) else {
             return unsupported("nav-menus.php with array arguments");
         };
@@ -1676,13 +1751,16 @@ pub(crate) fn serve(
                 requested_menu = (id != 0).then_some(id);
                 add_new_screen = id == 0;
             }
-            (b"menu", v) if delete_menu || bulk_delete || update => add_new_screen = int(v) == 0,
+            (b"menu", v) if add_item || delete_menu || bulk_delete || update => {
+                add_new_screen = int(v) == 0;
+            }
             (b"use-location", value) => use_location = Some(value),
             (b"action", b"update") if update => {}
             (b"action", b"edit") => {}
             (b"action", b"delete") => delete_query = true,
             (b"_wpnonce", _) if delete_menu || bulk_delete => {}
             (b"action", b"delete_menus") if bulk_delete => {}
+            (b"action", b"add-menu-item") if add_item => {}
             (b"action", b"locations") => locations_screen = true,
             (b"action", b"delete-menu-item") | (b"menu-item" | b"_wpnonce", _) if delete_item => {}
             _ => {
@@ -1691,7 +1769,7 @@ pub(crate) fn serve(
         }
     }
     let mut saved_locations = None;
-    if delete_item || delete_menu || bulk_delete || update {
+    if add_item || delete_item || delete_menu || bulk_delete || update {
         if let Some(menu) = request.request_value("menu") {
             requested_menu = Some(menu.to_int()).filter(|id| *id != 0);
         }
@@ -1753,6 +1831,9 @@ pub(crate) fn serve(
     }
     let user = admin.user_id;
     let mut messages = Vec::new();
+    if add_item {
+        add_menu_items(ctx, &request, requested_menu.unwrap_or(0))?;
+    }
     if delete_item {
         let id = request
             .request_value("menu-item")
@@ -1909,7 +1990,7 @@ pub(crate) fn serve(
     {
         selected = int(&field(first, "term_id"));
     }
-    if requested_menu.is_some() && !is_menu(selected) && !delete_menu && !bulk_delete {
+    if requested_menu.is_some() && !is_menu(selected) && !add_item && !delete_menu && !bulk_delete {
         return unsupported("nav-menus.php for a menu that does not exist");
     }
     if selected != recently && is_menu(selected) {

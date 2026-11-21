@@ -131,7 +131,7 @@ pub fn add_query_arg<C: HookContext>(
         (Vec::new(), uri.clone())
     };
     let parsed = wprs_php::functions::parse_str_lists(&query)
-        .ok_or(QueryArgError("unparseable query string"))?;
+        .unwrap_or_else(|| wprs_php::functions::parse_str_arrays(&query));
     if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
         return Err(QueryArgError("wp_parse_str filter callbacks"));
     }
