@@ -601,6 +601,123 @@ pub fn set_role<C: UserContext>(ctx: &mut C, user_id: u64, role: &[u8]) -> Resul
     Ok(())
 }
 
+/// WP_User::$caps and WP_User::$roles as _init_caps loads them: the first
+/// capabilities meta value (an empty array when it is not an array) and its
+/// keys that name a role.
+pub fn caps<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+) -> Result<(PhpArray, Vec<Vec<u8>>), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    user_roles(ctx, user_id, &cap_key)
+}
+
+/// class-wp-user.php::WP_User::get_role_caps: the roles' capabilities
+/// array_merged in role order, then the user's own caps over them.
+pub fn all_caps<C: UserContext>(
+    ctx: &mut C,
+    caps: &PhpArray,
+    roles: &[Vec<u8>],
+) -> Result<PhpArray, ModelError> {
+    let mut all = PhpArray::new();
+    for role in roles {
+        if let Some(role_caps) = wprs_auth::roles::capabilities(ctx, role)? {
+            array_merge_into(&mut all, &role_caps);
+        }
+    }
+    array_merge_into(&mut all, caps);
+    Ok(all)
+}
+
+/// array_merge( $into, $from ): string keys overwrite in place, integer
+/// keys are renumbered after the existing ones.
+fn array_merge_into(into: &mut PhpArray, from: &PhpArray) {
+    let mut out = PhpArray::new();
+    let mut next = 0i64;
+    for (k, v) in into.iter().chain(from.iter()) {
+        let k = match k {
+            Key::Int(_) => {
+                next += 1;
+                Key::Int(next - 1)
+            }
+            Key::String(_) => k.clone(),
+        };
+        out.insert(k, v.clone());
+    }
+    *into = out;
+}
+
+/// class-wp-user.php::WP_User::remove_role.
+pub fn remove_role<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    role: &[u8],
+) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    let (mut caps, roles) = user_roles(ctx, user_id, &cap_key)?;
+    if !roles.iter().any(|existing| existing == role) {
+        return Ok(());
+    }
+    caps.remove(&Key::from_bytes(role.to_vec()));
+    let remaining: Vec<Vec<u8>> = roles.into_iter().filter(|r| r != role).collect();
+    save_user_roles(ctx, user_id, &cap_key, caps, &remaining)?;
+    do_action(
+        ctx,
+        "remove_user_role",
+        &[Value::Int(user_id as i64), text(role)],
+    );
+    take_deferred(ctx)
+}
+
+/// class-wp-user.php::WP_User::add_cap( $cap, $grant ).
+pub fn add_cap<C: UserContext>(
+    ctx: &mut C,
+    user_id: u64,
+    cap: &[u8],
+    grant: bool,
+) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    let (mut caps, _) = user_roles(ctx, user_id, &cap_key)?;
+    caps.insert(Key::from_bytes(cap.to_vec()), Value::Bool(grant));
+    let roles = role_names_in(ctx, &caps)?;
+    save_user_roles(ctx, user_id, &cap_key, caps, &roles)
+}
+
+/// class-wp-user.php::WP_User::remove_cap.
+pub fn remove_cap<C: UserContext>(ctx: &mut C, user_id: u64, cap: &[u8]) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    let (mut caps, _) = user_roles(ctx, user_id, &cap_key)?;
+    let key = Key::from_bytes(cap.to_vec());
+    if caps.get(&key).is_none_or(|v| matches!(v, Value::Null)) {
+        return Ok(());
+    }
+    caps.remove(&key);
+    let roles = role_names_in(ctx, &caps)?;
+    save_user_roles(ctx, user_id, &cap_key, caps, &roles)
+}
+
+/// class-wp-user.php::WP_User::remove_all_caps.
+pub fn remove_all_caps<C: UserContext>(ctx: &mut C, user_id: u64) -> Result<(), ModelError> {
+    let cap_key = capabilities_key(ctx);
+    meta::delete(ctx, MetaType::User, user_id, &cap_key)?;
+    let level_key = format!("{}user_level", ctx.blog_prefix()).into_bytes();
+    meta::delete(ctx, MetaType::User, user_id, &level_key)?;
+    Ok(())
+}
+
+/// WP_User::get_role_caps's role selection over an in-memory caps array.
+fn role_names_in<C: UserContext>(ctx: &mut C, caps: &PhpArray) -> Result<Vec<Vec<u8>>, ModelError> {
+    let mut roles = Vec::new();
+    for (name, _) in caps.iter() {
+        if let Key::String(name) = name
+            && wprs_auth::roles::capabilities(ctx, name)?.is_some()
+        {
+            roles.push(name.clone());
+        }
+    }
+    Ok(roles)
+}
+
 fn save_user_roles<C: UserContext>(
     ctx: &mut C,
     user_id: u64,

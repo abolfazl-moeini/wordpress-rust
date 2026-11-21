@@ -309,7 +309,7 @@ fn quoted(value: &[u8]) -> Vec<u8> {
 
 /// The option_value text WordPress stores, and the stored value: wprs keeps
 /// structured values as JSON (SPEC 5.3), WordPress as PHP serialization.
-fn wordpress_text(raw: &[u8]) -> Result<(Vec<u8>, Value), Halt> {
+pub(super) fn wordpress_text(raw: &[u8]) -> Result<(Vec<u8>, Value), Halt> {
     match wprs_php::decode_stored(raw) {
         Value::String(text) => Ok((text.clone(), Value::String(text))),
         value => Ok((
@@ -321,7 +321,7 @@ fn wordpress_text(raw: &[u8]) -> Result<(Vec<u8>, Value), Halt> {
 }
 
 /// PHP 8 `$a > $b` for two strings: numeric strings compare as numbers.
-fn php_compare(a: &[u8], b: &[u8]) -> Ordering {
+pub(super) fn php_compare(a: &[u8], b: &[u8]) -> Ordering {
     let number = |s: &[u8]| Value::String(s.to_vec()).numeric_value();
     match (number(a), number(b)) {
         (Some(Value::Int(x)), Some(Value::Int(y))) => x.cmp(&y),
@@ -503,7 +503,7 @@ fn maybe_unserialize(text: &[u8]) -> Result<Value, Halt> {
 }
 
 /// RecursiveDataStructureTraverser::traverse_to.
-fn traverse<'a>(value: &'a Value, path: &[Key]) -> Option<&'a Value> {
+pub(super) fn traverse<'a>(value: &'a Value, path: &[Key]) -> Option<&'a Value> {
     let Some((current, rest)) = path.split_first() else {
         return Some(value);
     };
@@ -551,20 +551,20 @@ fn key_text(key: &Key) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum PatchAction {
+pub(super) enum PatchAction {
     Insert,
     Update,
     Delete,
 }
 
 /// A traverser exception (its message) or a refusal already printed.
-enum PatchError {
+pub(super) enum PatchError {
     Message(String),
     Halt(Halt),
 }
 
 /// RecursiveDataStructureTraverser insert/update/delete on `data`.
-fn patch_value(
+pub(super) fn patch_value(
     data: &mut Value,
     path: &[Key],
     action: PatchAction,
