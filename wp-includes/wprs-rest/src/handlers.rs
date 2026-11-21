@@ -337,6 +337,7 @@ pub(crate) fn find_permission<C: RestContext>(
 fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
     [
         crate::application_passwords::validators(),
+        crate::batch::validators(),
         crate::font_families::validators(),
         crate::media_sideload::validators(),
         crate::menu_items::validators(),
