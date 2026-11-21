@@ -435,15 +435,22 @@ fn add_script_module_hooks<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(),
 /// definitions, then the block filter CSS as the core-block-supports-duotone
 /// style, which prints with the late styles.
 fn duotone_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let presets = crate::duotone::used_presets_css(ctx);
     let css = crate::duotone::block_stylesheet(ctx);
     let svg = crate::duotone::output_footer_assets(ctx)?;
     echo(ctx, svg);
-    if css.is_empty() {
+    // An empty registered style prints nothing.
+    if presets.is_none() && css.is_empty() {
         return Ok(());
     }
     let handle = "core-block-supports-duotone";
     wp_register_style(ctx, handle, None, &[], None, "all");
-    wp_add_inline_style(ctx, handle, &css);
+    if let Some(presets) = presets {
+        wp_add_inline_style(ctx, handle, &presets);
+    }
+    if !css.is_empty() {
+        wp_add_inline_style(ctx, handle, &css);
+    }
     enqueue_style(ctx, handle)
 }
 

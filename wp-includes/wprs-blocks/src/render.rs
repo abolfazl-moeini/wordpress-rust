@@ -149,7 +149,8 @@ pub trait RenderContext: HookContext {
         Ok(None)
     }
     /// WP_Duotone::render_duotone_support for a block with a duotone
-    /// attribute. None keeps the branch explicit.
+    /// attribute or a global-styles duotone preset. None keeps the branch
+    /// explicit.
     fn render_duotone_support(
         &mut self,
         _block: &Value,
@@ -1263,9 +1264,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             if !has_attribute && ctx.global_duotone_enabled(&name)? == Some(false) {
                 return Ok(Value::String(content_of(a)));
             }
-            if has_attribute
-                && let Some(output) = ctx.render_duotone_support(block, &content_of(a))?
-            {
+            if let Some(output) = ctx.render_duotone_support(block, &content_of(a))? {
                 return Ok(Value::String(output));
             }
             unsupported("duotone block support")

@@ -369,6 +369,34 @@ VISIBILITY_CONTENT = (
     '<!-- /wp:image --></div><!-- /wp:group -->'
 )
 
+# Styles > block duotone presets: blocks without a duotone attribute take the
+# global preset (its SVG filter, :root custom property and block CSS); block
+# attributes naming a preset, an unregistered preset, 'unset' or custom
+# colors take their own filters.
+DUOTONE_PRESET_STYLES = {
+    'blocks': {
+        'core/image': {'filter': {'duotone': 'var:preset|duotone|dark-grayscale'}},
+        'core/cover': {'filter': {'duotone': 'var(--wp--preset--duotone--blue-orange)'}},
+    },
+}
+_DUOTONE_IMAGE = ('<!-- wp:image{attrs} --><figure class="wp-block-image"><img src="https://example.com/a.jpg" alt=""/>'
+                  '</figure><!-- /wp:image -->')
+DUOTONE_PRESET_CONTENT = ''.join([
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+    '<!-- wp:cover {"url":"https://example.com/c.jpg","dimRatio":50} --><div class="wp-block-cover">'
+    '<span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+    '<img class="wp-block-cover__image-background" alt="" src="https://example.com/c.jpg" data-object-fit="cover"/>'
+    '<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Cover</p><!-- /wp:paragraph -->'
+    '</div></div><!-- /wp:cover -->',
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|purple-yellow"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|midnight"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|purple-yellow"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"var:preset|duotone|not-a-preset"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":"unset"}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ' {"style":{"color":{"duotone":["#000","#fff"]}}}'),
+    _DUOTONE_IMAGE.replace('{attrs}', ''),
+])
+
 SAVES = [
     ('save-header', [
         ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header', {'id': 'twentytwentyfive//header', 'content': HEADER}),
@@ -616,6 +644,11 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': VARIATION_LEGACY_STYLES}),
         ('GET', '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': VARIATION_LEGACY_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('save-duotone-presets', [
+        ('POST', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': DUOTONE_PRESET_STYLES}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
 ]
