@@ -1,17 +1,37 @@
 //! formatting.php::wptexturize, wptexturize_primes, _wptexturize_pushpop_element,
 //! wp_spaces_regexp and the split/shortcode regex builders, with the pinned
 //! English translations. `$wp_cockneyreplace` overrides are not ported.
-use std::sync::LazyLock;
+use std::borrow::Cow;
+use std::sync::{Arc, LazyLock};
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::pcre::{self, PcreError, SplitFlags};
 use wprs_php::{PhpArray, Value};
+
+#[derive(Debug, Clone)]
+enum Spaces {
+    Default,
+    Custom(Arc<[u8]>),
+}
+
+impl Spaces {
+    fn as_bytes(&self) -> &[u8] {
+        match self {
+            Self::Default => DEFAULT_SPACES,
+            Self::Custom(s) => s,
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        matches!(self, Self::Default)
+    }
+}
 
 /// PHP's per-request statics: the run_wptexturize decision and the
 /// wp_spaces_regexp value are computed on first use.
 #[derive(Debug, Default, Clone)]
 pub struct TexturizeState {
     run: Option<bool>,
-    spaces: Option<Vec<u8>>,
+    spaces: Option<Spaces>,
 }
 
 pub trait TexturizeContext: HookContext {
@@ -62,18 +82,24 @@ const COCKNEY_REPLACE: &[&str] = &[
     "&#8217;cause",
     "&#8217;em",
 ];
-const AMP_PATTERN: &[u8] = b"/&(?!#(?:\\d+|x[a-f0-9]+);|[a-z1-4]{1,8};)/i";
+const PRIME_FLAG: &[u8] = b"<!--wp-prime-or-quote-->";
+const PRIME_FLAG_DOTTED: &[u8] = b"<!--wp-prime-or-quote-->.";
+const PRIME_FLAG_AFTER_DIGIT: &[u8] = b"/(?<=\\d)<!--wp-prime-or-quote-->/";
+const PRIME_FLAG_NO_DIGIT: &[u8] = b"/(?<!\\d)<!--wp-prime-or-quote-->/";
 pub(crate) const DEFAULT_SPACES: &[u8] = b"[\\r\\n\\t ]|\\xC2\\xA0|&nbsp;";
-static HTML_SPLIT: LazyLock<Vec<u8>> = LazyLock::new(|| split_regex(b""));
 
 fn cat(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
 }
 
-/// formatting.php::wp_spaces_regexp.
-pub fn spaces_regexp<C: TexturizeContext>(ctx: &mut C) -> Vec<u8> {
+fn spaces_cached<C: TexturizeContext>(ctx: &mut C) -> Spaces {
     if let Some(spaces) = ctx.texturize_state().spaces.clone() {
         return spaces;
+    }
+    if !ctx.hooks().observes_filter("wp_spaces_regexp") {
+        ctx.hooks().record_unobserved_filter("wp_spaces_regexp");
+        ctx.texturize_state().spaces = Some(Spaces::Default);
+        return Spaces::Default;
     }
     let value = apply_filters(
         ctx,
@@ -85,10 +111,20 @@ pub fn spaces_regexp<C: TexturizeContext>(ctx: &mut C) -> Vec<u8> {
         Value::String(s) => s,
         _ => Vec::new(),
     };
-    if !spaces.is_empty() && spaces != b"0" {
-        ctx.texturize_state().spaces = Some(spaces.clone());
+    if spaces == DEFAULT_SPACES {
+        ctx.texturize_state().spaces = Some(Spaces::Default);
+        return Spaces::Default;
     }
-    spaces
+    let arc: Arc<[u8]> = Arc::from(spaces);
+    if !arc.is_empty() && &*arc != b"0" {
+        ctx.texturize_state().spaces = Some(Spaces::Custom(Arc::clone(&arc)));
+    }
+    Spaces::Custom(arc)
+}
+
+/// formatting.php::wp_spaces_regexp.
+pub fn spaces_regexp<C: TexturizeContext>(ctx: &mut C) -> Vec<u8> {
+    spaces_cached(ctx).as_bytes().to_vec()
 }
 
 enum Exclusions {
@@ -152,13 +188,27 @@ fn contains(text: &[u8], needle: &[u8]) -> bool {
 
 type Replacement = (Vec<u8>, Vec<u8>);
 
+struct PrimePatterns {
+    quote_pattern: Vec<u8>,
+    prime_pattern: Vec<u8>,
+}
+
 struct Patterns {
     apos: [Replacement; 6],
     quote: [Replacement; 2],
     dash: [Replacement; 4],
+    apos_prime: PrimePatterns,
+    quote_prime: PrimePatterns,
 }
 
 static DEFAULT_PATTERNS: LazyLock<Patterns> = LazyLock::new(|| patterns(DEFAULT_SPACES));
+
+fn prime_patterns(sp: &[u8], needle: &[u8]) -> PrimePatterns {
+    PrimePatterns {
+        quote_pattern: cat(&[b"/", needle, b"(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", sp, b")/"]),
+        prime_pattern: cat(&[b"/(?<=\\d)", needle, b"/"]),
+    }
+}
 
 fn patterns(sp: &[u8]) -> Patterns {
     let apos = [
@@ -215,7 +265,254 @@ fn patterns(sp: &[u8]) -> Patterns {
             EN_DASH.to_vec(),
         ),
     ];
-    Patterns { apos, quote, dash }
+    Patterns {
+        apos,
+        quote,
+        dash,
+        apos_prime: prime_patterns(sp, b"'"),
+        quote_prime: prime_patterns(sp, b"\""),
+    }
+}
+
+fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Zero-copy equivalent of `preg_split(&*HTML_SPLIT, text, SplitFlags { no_empty: true, delim_capture: true, limit: None })`.
+struct HtmlSplitIter<'a> {
+    text: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Iterator for HtmlSplitIter<'a> {
+    type Item = (usize, &'a [u8]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.pos >= self.text.len() {
+            return None;
+        }
+        let start = self.pos;
+        let rem = &self.text[start..];
+        let end = if rem[0] == b'<' {
+            if rem.starts_with(b"<!--") {
+                match find_subslice(&rem[2..], b"-->") {
+                    Some(rel) => 2 + rel + 3,
+                    None => rem.len(),
+                }
+            } else {
+                match rem[1..].iter().position(|&b| b == b'>') {
+                    Some(rel) => 1 + rel + 1,
+                    None => rem.len(),
+                }
+            }
+        } else {
+            rem.iter().position(|&b| b == b'<').unwrap_or(rem.len())
+        };
+        self.pos += end;
+        Some((start, &rem[..end]))
+    }
+}
+
+/// Equivalent to `preg_replace('/&(?!#(?:\d+|x[a-f0-9]+);|[a-z1-4]{1,8};)/i', '&#038;', $s)`.
+fn replace_amp(s: &[u8]) -> Cow<'_, [u8]> {
+    let Some(first) = s.iter().position(|&b| b == b'&') else {
+        return Cow::Borrowed(s);
+    };
+    let mut out: Option<Vec<u8>> = None;
+    let mut last = 0;
+    let mut i = first;
+    while i < s.len() {
+        if s[i] == b'&' {
+            let rest = &s[i + 1..];
+            let is_entity = if rest.first() == Some(&b'#') {
+                let after = &rest[1..];
+                if matches!(after.first(), Some(b'x' | b'X')) {
+                    let n = after[1..]
+                        .iter()
+                        .take_while(|b| b.is_ascii_hexdigit())
+                        .count();
+                    n >= 1 && after.get(1 + n) == Some(&b';')
+                } else {
+                    let n = after.iter().take_while(|b| b.is_ascii_digit()).count();
+                    n >= 1 && after.get(n) == Some(&b';')
+                }
+            } else {
+                let n = rest
+                    .iter()
+                    .take(8)
+                    .take_while(|&&b| b.is_ascii_alphabetic() || matches!(b, b'1'..=b'4'))
+                    .count();
+                n >= 1 && rest.get(n) == Some(&b';')
+            };
+            if !is_entity {
+                let buf = out.get_or_insert_with(|| Vec::with_capacity(s.len() + 8));
+                buf.extend_from_slice(&s[last..i]);
+                buf.extend_from_slice(b"&#038;");
+                last = i + 1;
+            }
+        }
+        i += 1;
+    }
+    match out {
+        Some(mut buf) => {
+            buf.extend_from_slice(&s[last..]);
+            Cow::Owned(buf)
+        }
+        None => Cow::Borrowed(s),
+    }
+}
+
+fn has_digit_x_digit(s: &[u8]) -> bool {
+    if s.len() < 3 {
+        return false;
+    }
+    for i in 1..s.len() - 1 {
+        if s[i] == b'x' && s[i - 1].is_ascii_digit() && s[i + 1].is_ascii_digit() {
+            return true;
+        }
+    }
+    false
+}
+
+fn is_default_space_before(s: &[u8], i: usize) -> bool {
+    i == 0
+        || matches!(s[i - 1], b'\r' | b'\n' | b'\t' | b' ')
+        || (i >= 2 && s[i - 2] == 0xC2 && s[i - 1] == 0xA0)
+        || (i >= 6 && &s[i - 6..i] == b"&nbsp;")
+}
+
+fn is_default_space_after(s: &[u8], i: usize) -> bool {
+    i == s.len()
+        || matches!(s[i], b'\r' | b'\n' | b'\t' | b' ')
+        || (i + 2 <= s.len() && s[i] == 0xC2 && s[i + 1] == 0xA0)
+        || (i + 6 <= s.len() && &s[i..i + 6] == b"&nbsp;")
+}
+
+fn may_match_dash(s: &[u8], is_default_spaces: bool) -> bool {
+    if !is_default_spaces {
+        return true;
+    }
+    for (i, &b) in s.iter().enumerate() {
+        if b == b'-'
+            && (s.get(i + 1) == Some(&b'-')
+                || (is_default_space_before(s, i) && is_default_space_after(s, i + 1)))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn texturize_text_chunk<'a>(
+    chunk: &'a [u8],
+    patterns: &Patterns,
+    is_default_spaces: bool,
+) -> Result<Cow<'a, [u8]>, PcreError> {
+    let mut has_dot = false;
+    let mut has_backtick = false;
+    let mut has_apos = false;
+    let mut has_quote = false;
+    let mut has_dash = false;
+    let mut has_lparen = false;
+    let mut has_x = false;
+    let mut has_amp = false;
+    for &b in chunk {
+        match b {
+            b'.' => has_dot = true,
+            b'`' => has_backtick = true,
+            b'\'' => has_apos = true,
+            b'"' => has_quote = true,
+            b'-' => has_dash = true,
+            b'(' => has_lparen = true,
+            b'x' => has_x = true,
+            b'&' => has_amp = true,
+            _ => {}
+        }
+    }
+    let needs_ellipsis = has_dot && contains(chunk, b"...");
+    let needs_backticks = has_backtick && contains(chunk, b"``");
+    let needs_tm = has_lparen && contains(chunk, b" (tm)");
+    let needs_dash = has_dash && may_match_dash(chunk, is_default_spaces);
+    let needs_mult = has_x && has_digit_x_digit(chunk);
+    if !needs_ellipsis
+        && !needs_backticks
+        && !has_apos
+        && !needs_tm
+        && !has_quote
+        && !needs_dash
+        && !needs_mult
+    {
+        return Ok(if has_amp {
+            replace_amp(chunk)
+        } else {
+            Cow::Borrowed(chunk)
+        });
+    }
+    let mut text = chunk.to_vec();
+    if needs_ellipsis {
+        text = replace_str(text, b"...", b"&#8230;");
+    }
+    if needs_backticks {
+        text = replace_str(text, b"``", OPENING_QUOTE);
+    }
+    if has_apos {
+        text = replace_str(text, b"''", CLOSING_QUOTE);
+    }
+    if needs_tm {
+        text = replace_str(text, b" (tm)", b" &#8482;");
+    }
+    if has_apos && text.contains(&b'\'') {
+        for (from, to) in COCKNEY.iter().zip(COCKNEY_REPLACE.iter()) {
+            text = replace_str(text, from.as_bytes(), to.as_bytes());
+        }
+        if text.contains(&b'\'') {
+            for (pattern, replacement) in &patterns.apos {
+                text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
+            }
+            text = primes(
+                &text,
+                b"'",
+                PRIME,
+                OPEN_SQ,
+                CLOSING_SINGLE,
+                &patterns.apos_prime,
+            )?;
+            text = replace_str(text, APOS_FLAG, APOS);
+            text = replace_str(text, OPEN_SQ, OPENING_SINGLE);
+        }
+    }
+    if has_quote && text.contains(&b'"') {
+        for (pattern, replacement) in &patterns.quote {
+            text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
+        }
+        text = primes(
+            &text,
+            b"\"",
+            DOUBLE_PRIME,
+            OPEN_Q,
+            CLOSING_QUOTE,
+            &patterns.quote_prime,
+        )?;
+        text = replace_str(text, OPEN_Q, OPENING_QUOTE);
+    }
+    if needs_dash {
+        for (pattern, replacement) in &patterns.dash {
+            text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
+        }
+    }
+    if needs_mult {
+        text = pcre::preg_replace(
+            b"/\\b(\\d(?(?<=0)[\\d\\.,]+|[\\d\\.,]*))x(\\d[\\d\\.,]*)\\b/",
+            b"$1&#215;$2",
+            &text,
+            None,
+        )?
+        .0;
+    }
+    if has_amp && let Cow::Owned(replaced) = replace_amp(&text) {
+        text = replaced;
+    }
+    Ok(Cow::Owned(text))
 }
 
 /// formatting.php::wptexturize (no `$reset`).
@@ -230,12 +527,13 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
             return Ok(text.to_vec());
         }
     }
-    let sp = spaces_regexp(ctx);
+    let sp = spaces_cached(ctx);
+    let is_default_spaces = sp.is_default();
     let custom;
-    let patterns = if sp == DEFAULT_SPACES {
+    let patterns = if is_default_spaces {
         &*DEFAULT_PATTERNS
     } else {
-        custom = patterns(&sp);
+        custom = patterns(sp.as_bytes());
         &custom
     };
     let no_tags = str_list(ctx, "no_texturize_tags", NO_TEXTURIZE_TAGS);
@@ -243,35 +541,74 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
     let mut tags_stack: Vec<Vec<u8>> = Vec::new();
     let mut shortcodes_stack: Vec<Vec<u8>> = Vec::new();
 
-    let names: Vec<Vec<u8>> = pcre::preg_match_all(b"@\\[/?([^<>&/\\[\\]\\x00-\\x20=]++)@", text)?
-        .into_iter()
-        .filter_map(|g| {
-            g.get(1)
-                .copied()
-                .flatten()
-                .map(|(s, e)| text[s..e].to_vec())
-        })
-        .collect();
-    let tagnames: Vec<Vec<u8>> = ctx
-        .shortcode_tags()
-        .into_iter()
-        .filter(|t| names.contains(t))
-        .collect();
-    let found_shortcodes = !tagnames.is_empty();
-    let shortcode_regex = if found_shortcodes {
-        shortcode_split_regex(&tagnames)
+    let tagnames: Vec<Vec<u8>> = if text.contains(&b'[') {
+        let names: Vec<Vec<u8>> =
+            pcre::preg_match_all(b"@\\[/?([^<>&/\\[\\]\\x00-\\x20=]++)@", text)?
+                .into_iter()
+                .filter_map(|g| {
+                    g.get(1)
+                        .copied()
+                        .flatten()
+                        .map(|(s, e)| text[s..e].to_vec())
+                })
+                .collect();
+        if names.is_empty() {
+            Vec::new()
+        } else {
+            ctx.shortcode_tags()
+                .into_iter()
+                .filter(|t| names.contains(t))
+                .collect()
+        }
     } else {
         Vec::new()
     };
-    let custom_split;
-    let regex = if found_shortcodes {
-        custom_split = split_regex(&shortcode_regex);
-        &custom_split
-    } else {
-        &*HTML_SPLIT
-    };
-    let mut parts = pcre::preg_split(
-        regex,
+    if tagnames.is_empty() {
+        let mut output: Option<Vec<u8>> = None;
+        for (start, curl) in (HtmlSplitIter { text, pos: 0 }) {
+            let first = curl[0];
+            let replaced: Cow<'_, [u8]> = if first == b'<' {
+                if curl.starts_with(b"<!--") {
+                    Cow::Borrowed(curl)
+                } else {
+                    let replaced = replace_amp(curl);
+                    pushpop(&replaced, &mut tags_stack, &no_tags);
+                    replaced
+                }
+            } else if curl
+                .iter()
+                .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b))
+            {
+                Cow::Borrowed(curl)
+            } else if tags_stack.is_empty() {
+                texturize_text_chunk(curl, patterns, is_default_spaces)?
+            } else {
+                Cow::Borrowed(curl)
+            };
+            match replaced {
+                Cow::Owned(changed) => {
+                    let buf = output.get_or_insert_with(|| {
+                        let mut b = Vec::with_capacity(text.len() + 32);
+                        b.extend_from_slice(&text[..start]);
+                        b
+                    });
+                    buf.extend_from_slice(&changed);
+                }
+                Cow::Borrowed(slice) => {
+                    if let Some(buf) = output.as_mut() {
+                        buf.extend_from_slice(slice);
+                    }
+                }
+            }
+        }
+        return Ok(output.unwrap_or_else(|| text.to_vec()));
+    }
+
+    let shortcode_regex = shortcode_split_regex(&tagnames);
+    let custom_split = split_regex(&shortcode_regex);
+    let shortcode_full = cat(&[b"/^", &shortcode_regex, b"$/"]);
+    let parts = pcre::preg_split(
+        &custom_split,
         text,
         SplitFlags {
             no_empty: true,
@@ -279,126 +616,82 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
             limit: None,
         },
     )?;
-    let static_from = [b"...".as_slice(), b"``", b"''", b" (tm)"]
-        .into_iter()
-        .chain(COCKNEY.iter().map(|s| s.as_bytes()));
-    let static_to = [
-        b"&#8230;".as_slice(),
-        OPENING_QUOTE,
-        CLOSING_QUOTE,
-        b" &#8482;",
-    ]
-    .into_iter()
-    .chain(COCKNEY_REPLACE.iter().map(|s| s.as_bytes()));
-    let static_replacements = static_from.zip(static_to);
-    for curl in parts.iter_mut() {
+    let mut output = Vec::with_capacity(text.len() + 32);
+    for curl in &parts {
         let first = curl[0];
         if first == b'<' {
             if curl.starts_with(b"<!--") {
+                output.extend_from_slice(curl);
                 continue;
             }
-            *curl = pcre::preg_replace(AMP_PATTERN, b"&#038;", curl, None)?.0;
-            pushpop(curl, &mut tags_stack, &no_tags);
+            let replaced = replace_amp(curl);
+            pushpop(&replaced, &mut tags_stack, &no_tags);
+            output.extend_from_slice(&replaced);
         } else if curl
             .iter()
             .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b))
         {
-            continue;
-        } else if first == b'['
-            && found_shortcodes
-            && pcre::preg_match(&cat(&[b"/^", &shortcode_regex, b"$/"]), curl)?.is_some()
-        {
+            output.extend_from_slice(curl);
+        } else if first == b'[' && pcre::preg_match(&shortcode_full, curl)?.is_some() {
             if !curl.starts_with(b"[[") && !curl.ends_with(b"]]") {
                 pushpop(curl, &mut shortcodes_stack, &no_shortcodes);
-            } else {
-                continue;
             }
+            output.extend_from_slice(curl);
         } else if shortcodes_stack.is_empty() && tags_stack.is_empty() {
-            let mut text = std::mem::take(curl);
-            for (from, to) in static_replacements.clone() {
-                text = replace_str(text, from, to);
-            }
-            if text.contains(&b'\'') {
-                for (pattern, replacement) in &patterns.apos {
-                    text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
-                }
-                text = primes(ctx, &text, b"'", PRIME, OPEN_SQ, CLOSING_SINGLE)?;
-                text = replace_str(text, APOS_FLAG, APOS);
-                text = replace_str(text, OPEN_SQ, OPENING_SINGLE);
-            }
-            if text.contains(&b'"') {
-                for (pattern, replacement) in &patterns.quote {
-                    text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
-                }
-                text = primes(ctx, &text, b"\"", DOUBLE_PRIME, OPEN_Q, CLOSING_QUOTE)?;
-                text = replace_str(text, OPEN_Q, OPENING_QUOTE);
-            }
-            if text.contains(&b'-') {
-                for (pattern, replacement) in &patterns.dash {
-                    text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
-                }
-            }
-            if pcre::preg_match(b"/(?<=\\d)x\\d/", &text)?.is_some() {
-                text = pcre::preg_replace(
-                    b"/\\b(\\d(?(?<=0)[\\d\\.,]+|[\\d\\.,]*))x(\\d[\\d\\.,]*)\\b/",
-                    b"$1&#215;$2",
-                    &text,
-                    None,
-                )?
-                .0;
-            }
-            *curl = pcre::preg_replace(AMP_PATTERN, b"&#038;", &text, None)?.0;
+            let replaced = texturize_text_chunk(curl, patterns, is_default_spaces)?;
+            output.extend_from_slice(&replaced);
+        } else {
+            output.extend_from_slice(curl);
         }
     }
-    Ok(parts.concat())
+    Ok(output)
 }
 
 /// formatting.php::wptexturize_primes.
-fn primes<C: TexturizeContext>(
-    ctx: &mut C,
+fn primes(
     haystack: &[u8],
     needle: &[u8],
     prime: &[u8],
     open_quote: &[u8],
     close_quote: &[u8],
+    prime_patterns: &PrimePatterns,
 ) -> Result<Vec<u8>, PcreError> {
-    let sp = spaces_regexp(ctx);
-    let flag: &[u8] = b"<!--wp-prime-or-quote-->";
-    let quote_pattern = cat(&[b"/", needle, b"(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", &sp, b")/"]);
-    let prime_pattern = cat(&[b"/(?<=\\d)", needle, b"/"]);
-    let flag_after_digit = cat(&[b"/(?<=\\d)", flag, b"/"]);
-    let flag_no_digit = cat(&[b"/(?<!\\d)", flag, b"/"]);
     let mut sentences = split_str(haystack, open_quote);
     for (key, sentence) in sentences.iter_mut().enumerate() {
         if !contains(sentence, needle) {
             continue;
         }
         if key != 0 && !contains(sentence, close_quote) {
-            let (replaced, count) = pcre::preg_replace(&quote_pattern, flag, sentence, None)?;
+            let (replaced, count) =
+                pcre::preg_replace(&prime_patterns.quote_pattern, PRIME_FLAG, sentence, None)?;
             *sentence = replaced;
             if count > 1 {
                 let (replaced, count2) =
-                    pcre::preg_replace(&flag_no_digit, close_quote, sentence, None)?;
+                    pcre::preg_replace(PRIME_FLAG_NO_DIGIT, close_quote, sentence, None)?;
                 *sentence = replaced;
                 if count2 == 0 {
-                    let dotted = cat(&[flag, b"."]);
-                    let pos = rfind(sentence, &dotted).or_else(|| rfind(sentence, flag));
+                    let pos =
+                        rfind(sentence, PRIME_FLAG_DOTTED).or_else(|| rfind(sentence, PRIME_FLAG));
                     if let Some(pos) = pos {
-                        sentence.splice(pos..pos + flag.len(), close_quote.iter().copied());
+                        sentence.splice(pos..pos + PRIME_FLAG.len(), close_quote.iter().copied());
                     }
                 }
-                *sentence = pcre::preg_replace(&prime_pattern, prime, sentence, None)?.0;
-                *sentence = pcre::preg_replace(&flag_after_digit, prime, sentence, None)?.0;
-                *sentence = replace_str(std::mem::take(sentence), flag, close_quote);
+                *sentence =
+                    pcre::preg_replace(&prime_patterns.prime_pattern, prime, sentence, None)?.0;
+                *sentence = pcre::preg_replace(PRIME_FLAG_AFTER_DIGIT, prime, sentence, None)?.0;
+                *sentence = replace_str(std::mem::take(sentence), PRIME_FLAG, close_quote);
             } else if count == 1 {
-                *sentence = replace_str(std::mem::take(sentence), flag, close_quote);
-                *sentence = pcre::preg_replace(&prime_pattern, prime, sentence, None)?.0;
+                *sentence = replace_str(std::mem::take(sentence), PRIME_FLAG, close_quote);
+                *sentence =
+                    pcre::preg_replace(&prime_patterns.prime_pattern, prime, sentence, None)?.0;
             } else {
-                *sentence = pcre::preg_replace(&prime_pattern, prime, sentence, None)?.0;
+                *sentence =
+                    pcre::preg_replace(&prime_patterns.prime_pattern, prime, sentence, None)?.0;
             }
         } else {
-            *sentence = pcre::preg_replace(&prime_pattern, prime, sentence, None)?.0;
-            *sentence = pcre::preg_replace(&quote_pattern, close_quote, sentence, None)?.0;
+            *sentence = pcre::preg_replace(&prime_patterns.prime_pattern, prime, sentence, None)?.0;
+            *sentence =
+                pcre::preg_replace(&prime_patterns.quote_pattern, close_quote, sentence, None)?.0;
         }
         if needle == b"\"" && sentence.contains(&b'"') {
             *sentence = replace_str(std::mem::take(sentence), b"\"", close_quote);
