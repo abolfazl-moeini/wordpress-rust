@@ -1316,7 +1316,7 @@ pub(crate) fn insert_rest_comment(
         }
     };
     if comment.note {
-        crate::comment_notify::note_check(ctx, data.user_id, data.post_id, &data.content)?;
+        crate::comment_notify::note_check(ctx, data.user_id, data.post_id, &data.content, true)?;
     }
     let kses = !can(ctx, b"unfiltered_html", &[])?;
     let slashed = CommentData {
@@ -1421,6 +1421,9 @@ pub(crate) fn update_rest_comment(
     }
     let date = stripslashes(&data.date);
     let date_gmt = wprs_rest::gmt_from_date(ctx, &date).map_err(|e| e.to_string())?;
+    if field(&old, "comment_type") == b"note" {
+        crate::comment_notify::note_check(ctx, data.user_id, data.post_id, &content, false)?;
+    }
     let fields: Vec<(&str, Field)> = vec![
         ("comment_post_ID", Field::Int(data.post_id)),
         ("comment_author", Field::text(stripslashes(&data.author))),

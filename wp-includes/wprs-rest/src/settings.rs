@@ -2,7 +2,11 @@
 //! class-wp-rest-settings-controller.php) over the core settings registered
 //! with show_in_rest: register_initial_settings (option.php) and the
 //! site-logo block's site_logo/site_icon registrations on rest_api_init.
-use crate::{Outcome, RestContext, RestError, RestErrorResponse, RestResponse, require_unhooked};
+use crate::params::{Invalid, invalid_response, sprintf_l};
+use crate::{
+    Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, require_unhooked, text,
+};
+use wprs_formatting::email;
 use wprs_php::{Key, PhpArray, Value};
 
 enum Type {
@@ -194,6 +198,8 @@ const WRITABLE: &[&str] = &[
     "start_of_week",
     "use_smilies",
     "default_category",
+    "default_post_format",
+    "email",
     "posts_per_page",
     "show_on_front",
     "page_on_front",
@@ -206,39 +212,94 @@ const WRITABLE: &[&str] = &[
     "site_icon",
 ];
 
-/// rest_parse_request_arg for a setting value: the schema type check, then
-/// rest_sanitize_value_from_schema. Invalid values refuse (the
-/// rest_invalid_param details are not ported).
-fn parse_arg(value: &Value, setting: &Setting) -> Result<Value, RestError> {
-    let invalid = || crate::unsupported(format!("invalid REST setting value for {}", setting.name));
+/// rest_is_boolean.
+fn is_boolean(value: &Value) -> bool {
+    match value {
+        Value::Bool(_) => true,
+        Value::Int(n) => matches!(n, 0 | 1),
+        Value::String(s) => matches!(
+            s.to_ascii_lowercase().as_slice(),
+            b"true" | b"1" | b"false" | b"0"
+        ),
+        _ => false,
+    }
+}
+
+/// rest_validate_value_from_schema for a setting value: the type check,
+/// then the enum, then the format. `None` when the value is valid.
+fn validate_value<C: RestContext>(
+    ctx: &mut C,
+    value: &Value,
+    setting: &Setting,
+) -> Option<Invalid> {
+    let name = setting.name;
+    let invalid_type = |expected: &str| Invalid {
+        name,
+        code: "rest_invalid_type",
+        message: format!("{name} is not of type {expected}."),
+        data: assoc(vec![("param", text(name.as_bytes()))]),
+    };
     match setting.ty {
-        Type::Integer => match integer(value) {
-            Some(n) => Ok(Value::Int(n)),
-            None => invalid(),
-        },
-        Type::Boolean => match value {
-            Value::Bool(b) => Ok(Value::Bool(*b)),
-            Value::Int(0) => Ok(Value::Bool(false)),
-            Value::Int(1) => Ok(Value::Bool(true)),
-            Value::String(s) => match s.to_ascii_lowercase().as_slice() {
-                b"true" | b"1" => Ok(Value::Bool(true)),
-                b"false" | b"0" | b"" => Ok(Value::Bool(false)),
-                _ => invalid(),
-            },
-            _ => invalid(),
-        },
-        Type::String => match value {
-            Value::String(text)
-                if setting.choices.is_empty()
-                    || setting
-                        .choices
-                        .iter()
-                        .any(|c| c.as_bytes() == text.as_slice()) =>
+        Type::Integer => integer(value).is_none().then(|| invalid_type("integer")),
+        Type::Boolean => (!is_boolean(value)).then(|| invalid_type("boolean")),
+        Type::String => {
+            let Value::String(string) = value else {
+                return Some(invalid_type("string"));
+            };
+            if !setting.choices.is_empty()
+                && !setting
+                    .choices
+                    .iter()
+                    .any(|c| c.as_bytes() == string.as_slice())
             {
-                Ok(Value::String(text.clone()))
+                return Some(Invalid {
+                    name,
+                    code: "rest_not_in_enum",
+                    message: format!("{name} is not one of {}.", sprintf_l(setting.choices)),
+                    data: Value::Null,
+                });
             }
-            _ => invalid(),
-        },
+            if setting.format == Some("email") && !email::is_email(ctx, string).to_bool() {
+                return Some(Invalid {
+                    name,
+                    code: "rest_invalid_email",
+                    message: "Invalid email address.".into(),
+                    data: Value::Null,
+                });
+            }
+            None
+        }
+    }
+}
+
+/// WP_REST_Request::has_valid_params for the settings arguments: every
+/// non-null value is validated (null skips validation), in schema order.
+fn validate_params<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    let mut invalid = Vec::new();
+    for setting in settings() {
+        match args.get(&Key::from_bytes(setting.name.as_bytes().to_vec())) {
+            None | Some(Value::Null) => {}
+            Some(value) => invalid.extend(validate_value(ctx, value, &setting)),
+        }
+    }
+    Ok((!invalid.is_empty()).then(|| invalid_response(invalid)))
+}
+
+/// rest_sanitize_value_from_schema for a validated setting value
+/// (rest_parse_request_arg's second half).
+fn parse_arg(value: &Value, setting: &Setting) -> Value {
+    match setting.ty {
+        Type::Integer => Value::Int(integer(value).unwrap_or(0)),
+        Type::Boolean => Value::Bool(match value {
+            Value::Bool(b) => *b,
+            Value::Int(n) => *n == 1,
+            Value::String(s) => matches!(s.to_ascii_lowercase().as_slice(), b"true" | b"1"),
+            _ => false,
+        }),
+        Type::String => value.clone(),
     }
 }
 
@@ -246,8 +307,7 @@ fn parse_arg(value: &Value, setting: &Setting) -> Result<Value, RestError> {
 pub(crate) fn update_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     require_unhooked(ctx, "rest_pre_update_setting")?;
     require_unhooked(ctx, "register_setting_args")?;
-    // The arguments are validated and sanitized before any option changes.
-    let mut updates = Vec::new();
+    // The arguments were validated and sanitized before the handler runs.
     for setting in settings() {
         let Some(value) = args.get(&Key::from_bytes(setting.name.as_bytes().to_vec())) else {
             continue;
@@ -256,12 +316,33 @@ pub(crate) fn update_item<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outco
             return crate::unsupported(format!("REST updates of the {} setting", setting.name));
         }
         if matches!(value, Value::Null) {
-            return crate::unsupported("REST setting resets to null (delete_option)");
+            // A stored value that fails the schema (an unset option reads
+            // as false) cannot be reset to null.
+            let stored = wprs_options::get(ctx, setting.option, Some(Value::Bool(false)))?;
+            let valid = match &stored {
+                Value::Bool(false) => matches!(setting.ty, Type::Boolean),
+                stored => validate_value(ctx, stored, &setting).is_none(),
+            };
+            if !valid {
+                return Ok(Ok(crate::users_create::error_response(
+                    500,
+                    "rest_invalid_stored_value",
+                    &format!(
+                        "The {} property has an invalid stored value, and cannot be updated to null.",
+                        setting.name
+                    ),
+                    vec![("status", Value::Int(500))],
+                )));
+            }
+            wprs_options::delete(ctx, setting.option)?;
+        } else {
+            wprs_options::update(
+                ctx,
+                setting.option,
+                parse_arg(value, &setting),
+                &Value::Null,
+            )?;
         }
-        updates.push((setting.option, parse_arg(value, &setting)?));
-    }
-    for (option, value) in updates {
-        wprs_options::update(ctx, option, value, &Value::Null)?;
     }
     get_item(ctx)
 }
@@ -275,6 +356,14 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             update_item(ctx, c.args)
         }),
     ]
+}
+
+/// The argument validation of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{EDITABLE, Validator};
+    vec![Validator::new("/wp/v2/settings", EDITABLE, |ctx, v| {
+        validate_params(ctx, v.args)
+    })]
 }
 
 /// The permission_callback of each endpoint.

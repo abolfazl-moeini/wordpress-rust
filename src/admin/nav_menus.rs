@@ -671,6 +671,12 @@ fn request_arg(ctx: &mut Ctx, args: &[(&str, &str)]) -> Result<String> {
     Ok(lossy(&login::add_query_arg(ctx, &values, &uri)?))
 }
 
+fn form_referer(ctx: &mut Ctx) -> Result<String> {
+    let uri = ctx.request_uri.clone();
+    let url = login::add_query_arg(ctx, &[("_wp_http_referer", Value::Bool(false))], &uri)?;
+    esc_url(ctx, &url)
+}
+
 /// The removed_args the box tab URLs drop (remove_query_arg()).
 fn tab_url(ctx: &mut Ctx, state: &State, tab: &str, value: &str) -> Result<String> {
     if state.ajax || state.selected == 0 {
@@ -1190,12 +1196,60 @@ fn check_write_nonce(
     }
     if matches!(
         action.as_slice(),
-        b"delete-menu-item" | b"delete" | b"update"
+        b"add-menu-item" | b"delete-menu-item" | b"delete" | b"delete_menus" | b"update"
     ) {
         Ok(None)
     } else {
         unsupported("nav-menus.php write actions")
     }
+}
+
+/// wp_get_nav_menu_object() resolves an ID first, then a slug, then a name.
+fn bulk_menu_id(ctx: &mut Ctx, value: &Value) -> Result<Option<i64>> {
+    if !value.to_bool() {
+        return Ok(None);
+    }
+    let id = value.to_int();
+    require_unhooked(ctx, "wp_get_nav_menu_object")?;
+    if id != 0 && term(ctx, id, "nav_menu")?.is_some() {
+        return Ok(Some(id));
+    }
+    let Value::String(value) = value else {
+        return Ok(None);
+    };
+    let slug = wprs_formatting::slug::sanitize_title::<_, String>(ctx, value, b"")
+        .map_err(|e| e.to_string())?;
+    let name = super::options::unslash(value);
+    for (column, value) in [("slug", slug), ("name", name)] {
+        let value = lossy(&wprs_db::esc_sql(&value));
+        let rows = terms(
+            ctx,
+            "nav_menu",
+            &format!(" AND t.{column} = '{value}'"),
+            "LIMIT 1",
+        )?;
+        if let Some(row) = rows.first() {
+            return Ok(Some(int(&field(row, "term_id"))));
+        }
+    }
+    Ok(None)
+}
+
+fn delete_menus(ctx: &mut Ctx, request: &super::options::Request) -> Result<String> {
+    require_unhooked(ctx, "wp_admin_notice_args")?;
+    require_unhooked(ctx, "wp_admin_notice_markup")?;
+    if let Some(Value::Array(menus)) = request.request_value_slashed("delete_menus") {
+        for (_, value) in menus.iter() {
+            if let Some(id) = bulk_menu_id(ctx, value)? {
+                wprs_rest::wp_delete_nav_menu(ctx, id).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(update_notice(
+        "Selected menus have been successfully deleted.",
+        "updated",
+        true,
+    ))
 }
 
 fn form_fields(fields: impl IntoIterator<Item = (Vec<u8>, Vec<u8>)>) -> PhpArray {
@@ -1250,6 +1304,81 @@ fn update_notice(message: &str, class: &str, dismissible: bool) -> String {
     format!("<div id=\"message\" class=\"notice{dismiss} {class}\"><p>{message}</p></div>")
 }
 
+const MENU_ITEM_FIELDS: &[&str] = &[
+    "menu-item-object-id",
+    "menu-item-object",
+    "menu-item-parent-id",
+    "menu-item-position",
+    "menu-item-type",
+    "menu-item-title",
+    "menu-item-url",
+    "menu-item-description",
+    "menu-item-attr-title",
+    "menu-item-target",
+    "menu-item-classes",
+    "menu-item-xfn",
+];
+
+/// wp_save_nav_menu_items(): save the selected meta-box items without removing
+/// items already in the menu.
+fn add_menu_items(ctx: &mut Ctx, request: &super::options::Request, menu_id: i64) -> Result<()> {
+    if request.request_value("nav-menu-locations").is_some() {
+        let Some(Value::Array(locations)) = request.request_value("menu-locations") else {
+            return unsupported("non-array menu-locations");
+        };
+        let mut assigned = PhpArray::new();
+        for (key, value) in locations.iter() {
+            assigned.insert(key.clone(), wprs_php::functions::absint(value));
+        }
+        return super::theme_switch::set_theme_mod(
+            ctx,
+            "nav_menu_locations",
+            Value::Array(assigned),
+        );
+    }
+    let Some(Value::Array(items)) = request.request_value_slashed("menu-item") else {
+        return Ok(());
+    };
+    if menu_id != 0 {
+        require_unhooked(ctx, "wp_get_nav_menu_object")?;
+        if term(ctx, menu_id, "nav_menu")?.is_none() {
+            return Ok(());
+        }
+    }
+    for (key, item) in items.iter() {
+        let Value::Array(item) = item else { continue };
+        let value = |field: &str| item.get_bytes(field.as_bytes());
+        let db_id = value("menu-item-db-id");
+        // Unchecked candidates have an empty object ID. A new custom link
+        // can still be submitted through its URL field.
+        if !value("menu-item-object-id").is_some_and(Value::to_bool)
+            && (db_id.is_some()
+                || !matches!(value("menu-item-type"), Some(Value::String(kind)) if kind == b"custom")
+                || matches!(value("menu-item-url"), Some(Value::String(url))
+                    if matches!(url.as_slice(), b"https://" | b"http://" | b"")))
+        {
+            continue;
+        }
+        let id = match key {
+            Key::Int(id) if *id > 0 && db_id.is_some_and(|value| value.to_int() == *id) => *id,
+            _ => 0,
+        };
+        let mut args = PhpArray::new();
+        for &name in MENU_ITEM_FIELDS {
+            if let Some(Value::String(bytes)) = value(name) {
+                args.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    Value::String(super::options::unslash(bytes)),
+                );
+            }
+        }
+        // The screen discards individual WP_Error results and continues.
+        let _ = wprs_rest::wp_update_nav_menu_item(ctx, menu_id, id, &args)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn save_menu_items(
     ctx: &mut Ctx,
     post: &PhpArray,
@@ -1285,20 +1414,7 @@ fn save_menu_items(
                 _ => 0,
             };
             let mut args = PhpArray::new();
-            for name in [
-                "menu-item-object-id",
-                "menu-item-object",
-                "menu-item-parent-id",
-                "menu-item-position",
-                "menu-item-type",
-                "menu-item-title",
-                "menu-item-url",
-                "menu-item-description",
-                "menu-item-attr-title",
-                "menu-item-target",
-                "menu-item-classes",
-                "menu-item-xfn",
-            ] {
+            for &name in MENU_ITEM_FIELDS {
                 if let Some(Value::String(bytes)) = indexed(name) {
                     args.insert(
                         Key::from_bytes(name.as_bytes().to_vec()),
@@ -1588,6 +1704,10 @@ pub(crate) fn serve(
     if let Some(response) = check_write_nonce(ctx, &admin, &request)? {
         return Ok(response);
     }
+    let add_item = matches!(
+        request.request_value("action"),
+        Some(Value::String(action)) if action == b"add-menu-item"
+    );
     let delete_item = matches!(
         request.request_value("action"),
         Some(Value::String(action)) if action == b"delete-menu-item"
@@ -1595,6 +1715,10 @@ pub(crate) fn serve(
     let delete_menu = matches!(
         request.request_value("action"),
         Some(Value::String(action)) if action == b"delete"
+    );
+    let bulk_delete = matches!(
+        request.request_value("action"),
+        Some(Value::String(action)) if action == b"delete_menus"
     );
     let update = matches!(
         request.request_value("action"),
@@ -1606,6 +1730,18 @@ pub(crate) fn serve(
     let mut use_location = None;
     let mut locations_screen = false;
     for (key, value) in request.get.iter() {
+        if bulk_delete && matches!(key, Key::String(key) if key == b"delete_menus") {
+            continue;
+        }
+        if add_item
+            && matches!(key, Key::String(key) if matches!(
+                key.as_slice(),
+                b"menu-item" | b"menu-locations" | b"nav-menu-locations"
+                    | b"menu-settings-column-nonce" | b"_wp_http_referer"
+            ))
+        {
+            continue;
+        }
         let (Key::String(key), Value::String(value)) = (key, value) else {
             return unsupported("nav-menus.php with array arguments");
         };
@@ -1615,12 +1751,16 @@ pub(crate) fn serve(
                 requested_menu = (id != 0).then_some(id);
                 add_new_screen = id == 0;
             }
-            (b"menu", v) if delete_menu || update => add_new_screen = int(v) == 0,
+            (b"menu", v) if add_item || delete_menu || bulk_delete || update => {
+                add_new_screen = int(v) == 0;
+            }
             (b"use-location", value) => use_location = Some(value),
             (b"action", b"update") if update => {}
             (b"action", b"edit") => {}
             (b"action", b"delete") => delete_query = true,
-            (b"_wpnonce", _) if delete_menu => {}
+            (b"_wpnonce", _) if delete_menu || bulk_delete => {}
+            (b"action", b"delete_menus") if bulk_delete => {}
+            (b"action", b"add-menu-item") if add_item => {}
             (b"action", b"locations") => locations_screen = true,
             (b"action", b"delete-menu-item") | (b"menu-item" | b"_wpnonce", _) if delete_item => {}
             _ => {
@@ -1629,7 +1769,7 @@ pub(crate) fn serve(
         }
     }
     let mut saved_locations = None;
-    if delete_item || delete_menu || update {
+    if add_item || delete_item || delete_menu || bulk_delete || update {
         if let Some(menu) = request.request_value("menu") {
             requested_menu = Some(menu.to_int()).filter(|id| *id != 0);
         }
@@ -1691,6 +1831,9 @@ pub(crate) fn serve(
     }
     let user = admin.user_id;
     let mut messages = Vec::new();
+    if add_item {
+        add_menu_items(ctx, &request, requested_menu.unwrap_or(0))?;
+    }
     if delete_item {
         let id = request
             .request_value("menu-item")
@@ -1715,6 +1858,9 @@ pub(crate) fn serve(
         } else {
             messages.push("<div id=\"message\" class=\"notice is-dismissible updated\"><p>The menu has been successfully deleted.</p></div>".to_string());
         }
+    }
+    if bulk_delete {
+        messages.push(delete_menus(ctx, &request)?);
     }
     if update {
         expand_menu_post(&mut request.post);
@@ -1844,7 +1990,7 @@ pub(crate) fn serve(
     {
         selected = int(&field(first, "term_id"));
     }
-    if requested_menu.is_some() && !is_menu(selected) && !delete_menu {
+    if requested_menu.is_some() && !is_menu(selected) && !add_item && !delete_menu && !bulk_delete {
         return unsupported("nav-menus.php for a menu that does not exist");
     }
     if selected != recently && is_menu(selected) {
@@ -2339,7 +2485,7 @@ fn locations_body(
         out.push_str(&format!("\t\t\t\t\t\t\t\t<span class=\"locations-add-menu-link\">\n\t\t\t\t\t\t\t\t\t<a href=\"{href}\">Use new menu</a>\t\t\t\t\t\t\t\t</span>\n\t\t\t\t\t\t\t</div><!-- .locations-row-links -->\n\t\t\t\t\t\t</td><!-- .menu-location-menus -->\n\t\t\t\t\t</tr><!-- .menu-locations-row -->\n\t\t\t\t"));
     }
     let save_nonce = nonce(ctx, "save-menu-locations")?;
-    let referer = esc_attr(ctx, &ctx.request_uri.clone())?;
+    let referer = form_referer(ctx)?;
     out.push_str(&format!("\t\t\t\t</tbody>\n\t\t\t</table>\n\t\t\t<p class=\"button-controls wp-clearfix\"><input type=\"submit\" name=\"nav-menu-locations\" id=\"nav-menu-locations\" class=\"button button-primary left\" value=\"Save Changes\"  /></p>\n\t\t\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{save_nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{referer}\" />\t\t\t<input type=\"hidden\" name=\"menu\" id=\"nav-menu-meta-object-id\" value=\"{selected}\" />\n\t\t</form>\n\t</div><!-- #menu-locations-wrap -->\n\t\t\t</div><!-- /.wrap-->\n"));
     Ok(out)
 }
@@ -2421,7 +2567,7 @@ fn page_body(
         }
         out.push_str(&format!("\t\t\t</select>\n\t\t\t<span class=\"submit-btn\"><input type=\"submit\" class=\"button\" value=\"Select\"></span>\n\t\t\t<span class=\"add-new-menu-action\">\n\t\t\t\tor <a href=\"{new_menu}\">create a new menu</a>. Do not forget to save your changes!\t\t\t\t<span class=\"screen-reader-text\">\n\t\t\t\t\tClick the Save Menu button to save your changes.\t\t\t\t</span>\n\t\t\t</span><!-- /add-new-menu-action -->\n\t\t</form>\n\t\t\t"));
     }
-    let referer = esc_attr(ctx, &ctx.request_uri.clone())?;
+    let referer = form_referer(ctx)?;
     let add_nonce = nonce(ctx, "add-menu_item")?;
     let disabled = if add_new_screen {
         " metabox-holder-disabled"
