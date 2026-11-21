@@ -35,6 +35,7 @@ pub(crate) fn boolean(block: &Block, name: &str, default: bool) -> bool {
 fn tag(block: &Block, default: i64) -> String {
     let n = match attribute(block, &["level"]) {
         Some(Value::Int(n)) => *n,
+        Some(value @ Value::Float(_)) => return format!("h{}", value.to_int()),
         _ => default,
     };
     if n == 0 { "p".into() } else { format!("h{n}") }

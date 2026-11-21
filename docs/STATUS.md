@@ -6,7 +6,7 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
-Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
+Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 
 ## Scope and priority
 
@@ -49,11 +49,10 @@ capabilities) and M5 (REST reads).
   cover create, update, trash and force-delete. When no mail is due, notes
   can be created too, including empty resolution and reopen replies with
   `_wp_note_status` metadata. REST user creation covers profiles, default and
-  explicit roles, validation and edit-context responses. Preference writes on
-  create are not ported. REST user updates (PUT/PATCH users/<id>) cover profile
-  fields, roles, slug, email and password (with the change notices to the old
-  address) and the error paths; meta changes and a signed-in user's own
-  password change stay unsupported. wp-links-opml.php supports sites without links.
+  explicit roles, validation and edit-context responses. REST user updates
+  cover profile fields, roles, slug, email and password, with change notices
+  to the old address. Creates and updates set or reset the registered
+  `persisted_preferences` user meta. wp-links-opml.php supports sites without links.
 - Pretty permalinks: WP_Rewrite rules, rewrite request matching, pretty link
   builders and canonical redirects (unit postname variant: 420 of 698 sampled
   HTTP cases pass); pretty comment links and speculative-loading scripts.
@@ -180,13 +179,13 @@ capabilities) and M5 (REST reads).
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
   after_switch_theme (deleting compiled-in themes refuses); plugins.php for a
-  plugin-less site; WXR export (all permalink kinds, non-exportable type
-  fallback, `rss2_site_icon()`, shared term IDs refuse), WXR 1.0/1.1/1.2
-  XML parser (`src/wxr/parser.rs`) + `php_unserialize` (`wprs-php`,
-  `harness/wxr_parse_check.py`), and WXR importer (`src/wxr/import.rs`,
-  `wprs import`, passwordless users, PHP-serialized->JSON meta, local
-  attachment metadata without remote fetch, `harness/wxr_import_check.py`;
-  Tools > Import WordPress admin steps next); import.php; About pages; moderation.php, admin-post.php,
+  plugin-less site; WXR export and import complete (SPEC §6.19: `export_wp()`
+  all permalink kinds/filters/`rss2_site_icon()`, WXR 1.0/1.1/1.2 XML parser +
+  `php_unserialize` in `wxr_parse_check.py`, `WP_Import` engine + `wprs import`
+  CLI + `admin.php?import=wordpress` steps 0/1/2 in `wxr_import_check.py`,
+  passwordless users, PHP-serialized->JSON meta, local attachment metadata;
+  remote attachment fetching, `rewrite_urls=1`, and shared term IDs refuse);
+  import.php; About pages; moderation.php, admin-post.php,
   press-this.php, link pages, upgrade.php; revision.php with the Text_Diff
   engine, restore and the get-revision-diffs Ajax (revisioned footnotes
   refuse); update-core.php offline (no offers, stored last-checked time,

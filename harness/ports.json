@@ -2066,6 +2066,36 @@
       "http:rest-user-no-posts"
     ]
   },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/users": {
+    "rust": "wprs-rest::users_create::create (profiles, roles and preferences)",
+    "cases": [
+      "rest:user-create:preferences",
+      "rest:user-create:preferences-ignore-unregistered",
+      "http:rest-user-create-editor"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:PUT /wp/v2/users/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::users_update::update (profiles, roles and preferences)",
+    "cases": [
+      "rest:user-create:update-preferences",
+      "rest:user-create:update-preferences-invalid-date-profile",
+      "http:rest-user-update-preferences-modified-type"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:PUT /wp/v2/users/me": {
+    "rust": "wprs-rest::users::update_current_item (preference saves and resets)",
+    "cases": [
+      "rest:user-create:update-me-preferences-sanitize-date",
+      "rest:user-create:update-me-preferences-delete",
+      "site-editor:editor:preferences"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/users/me": {
+    "rust": "wprs-rest::users::update_current_item (preference save)",
+    "cases": [
+      "site-editor:administrator:preferences"
+    ]
+  },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/pages/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::posts::get_item with PAGE (view context)",
     "cases": [
@@ -4527,6 +4557,19 @@
       "http:rest-namespace-wp",
       "http:rest-namespace-param",
       "http:rest-namespace-invalid"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /oembed/1.0/proxy": {
+    "rust": "wprs-rest::oembed::local_response (local posts and pages by query permalink)",
+    "cases": [
+      "http:rest-oembed-proxy-post",
+      "http:rest-oembed-proxy-page-xml-format",
+      "http:rest-oembed-proxy-invalid-format",
+      "http:rest-oembed-proxy-invalid-url-type",
+      "http:rest-oembed-proxy-missing-url",
+      "http:rest-oembed-proxy-missing-url-before-format",
+      "http:rest-oembed-proxy-subscriber",
+      "http:rest-oembed-proxy-anonymous"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /oembed/1.0": {

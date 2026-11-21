@@ -32,6 +32,12 @@ UPDATES = {
         ['author', 'editor']),
     'update-preferences-profile': ({'first_name': 'Pref', 'meta': {'persisted_preferences': {
         'core/edit-post': {'welcomeGuide': False}}}}, ['author', 'editor']),
+    'update-preferences-empty-string': ({'meta': {'persisted_preferences': ''}}, ['author', 'editor']),
+    'update-preferences-invalid-date-profile': ({'first_name': 'Saved before meta', 'meta': {
+        'persisted_preferences': {'_modified': 'bad date'}}}, ['author', 'editor']),
+    'update-me-preferences-sanitize-date': ({'meta': {'persisted_preferences': {
+        '_modified': '2026-11-20 10:00:00.12345678901234567890123456789Z\n', 'core': {'data': [True, None, 4]},
+    }}}, ['administrator']),
     # A null value resets the meta: with stored preferences (seeded first) and without any.
     'update-preferences-delete': ({'meta': {'persisted_preferences': None}}, ['author', 'editor']),
     'update-preferences-delete-absent': ({'meta': {'persisted_preferences': None}}, ['author', 'editor']),
@@ -56,6 +62,8 @@ UPDATE_SEED = {'update-preferences-delete': {'meta': {'persisted_preferences': {
                'update-me-preferences-delete': {'meta': {'persisted_preferences': {'core': {'a': 1}}}},
                'update-preferences-delete-profile': {'meta': {'persisted_preferences': {
                    'core/edit-post': {'welcomeGuide': True}}}}}
+# Invalid nested meta is reported after the user's profile is updated.
+UPDATE_ERRORS = {'update-preferences-invalid-date-profile': 400}
 # Notices wp_update_user() sends for each update (password, email).
 UPDATE_MAIL = {'update-me-email': 1, 'update-me-password': 1, 'update-email': 1, 'update-password': 1, 'update-credentials': 2}
 # DELETE /wp/v2/users/<editor> or /users/me: ((target, query), status). reassign=0
@@ -76,6 +84,8 @@ PROGRAMS = {
     'no-roles': ({'roles': []}, []),
     # wp_insert_user() hashes the wp_slash()ed password: quotes count (REST refuses backslashes).
     'password-quotes': ({'password': 'It\'s a "tricky" pass 2026!'}, ['subscriber']),
+    'preferences-ignore-unregistered': ({'meta': {'unregistered': 44,
+                                                    'persisted_preferences': ['visual']}}, ['subscriber']),
     'preferences': ({'meta': {'persisted_preferences': {'_modified': '2026-11-20T10:00:00.000Z',
                                                         'core': {'fixedToolbar': True}}}}, ['subscriber']),
     'profile-and-roles': ({
@@ -243,15 +253,21 @@ def update_case(native, fetch, wp_check, case, fields, roles, headers, reference
             for response in (expected, actual):
                 response['headers']['set-cookie'] = [mask_hmac(value) for value in response['headers']['set-cookie']]
         errors = differences(expected, actual)
+        status = UPDATE_ERRORS.get(case, 200)
         for side, response in [('reference', expected), ('wprs', actual)]:
-            if response['status'] != 200 or response['body'].get('roles') != roles:
+            if response['status'] != status or (status == 200 and response['body'].get('roles') != roles):
                 errors.append({'field': 'update', 'side': side, 'status': response['status'], 'roles': response['body'].get('roles')})
         if case == 'update-me-password':
             errors += cookie_replay(fetch, reference, target, headers, cookies)
-        if expected['status'] == actual['status'] == 200:
-            read_ref, read_target = [normalized(fetch(base, path, headers, 'GET'))
+        if expected['status'] == actual['status'] == status:
+            read_path = path if status == 200 else (
+                f'/?rest_route=/wp/v2/users&context=edit&slug={quote(listing["body"][0]["slug"])}')
+            read_ref, read_target = [normalized(fetch(base, read_path, headers, 'GET'))
                                      for base in (reference, target)]
             errors += differences(read_ref, read_target)
+            if status != 200 and (read_ref['status'] != 200 or len(read_ref['body']) != 1
+                                  or read_ref['body'][0]['first_name'] != fields['first_name']):
+                errors.append({'field': 'profile-saved-before-meta', 'status': read_ref['status']})
             errors += mail_capture.compare()
             if mail_capture.count() != UPDATE_MAIL.get(case, 0):
                 errors.append({'field': 'mail-count', 'expected': UPDATE_MAIL.get(case, 0),

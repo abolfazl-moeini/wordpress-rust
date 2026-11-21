@@ -674,6 +674,105 @@ pub(crate) fn move_upload<C: RestContext>(
     }))
 }
 
+/// `wp_import_handle_upload()`'s file save + private attachment insert:
+/// appends `.txt` to the filename, runs `wp_handle_upload` with
+/// `test_form => false, test_type => false` (so `post_mime_type` is `""`),
+/// and inserts a private attachment post with `_wp_attached_file`.
+pub fn handle_import_upload<C: RestContext>(
+    ctx: &mut C,
+    name: &[u8],
+    data: &[u8],
+) -> Result<Result<(i64, PathBuf), &'static str>, RestError> {
+    for hook in UPLOAD_HOOKS {
+        require_unhooked(ctx, hook)?;
+    }
+    if data.is_empty() {
+        return Ok(Err(
+            "File is empty. Please upload something more substantial. This error could also be caused by uploads being disabled in your php.ini file or by post_max_size being defined as smaller than upload_max_filesize in php.ini.",
+        ));
+    }
+    let dir = upload_dir(ctx, None)?;
+    std::fs::create_dir_all(&dir.path)
+        .map_err(|e| RestError::Unsupported(format!("upload directory creation failed: {e}")))?;
+    let mut name_with_txt = name.to_vec();
+    name_with_txt.extend_from_slice(b".txt");
+    let unfiltered = crate::can(ctx, b"unfiltered_html", &[])?;
+    let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
+    let filename = wprs_media::filename::unique_filename(
+        &dir.path,
+        &name_with_txt,
+        &dir.basedir,
+        &allowed,
+        &crate::post_writes::site_locale(ctx)?,
+    )?;
+    let filename_text = String::from_utf8(filename.clone())
+        .map_err(|_| RestError::Unsupported("non-UTF-8 upload file names".into()))?;
+    let new_file = PathBuf::from(format!("{}/{filename_text}", dir.path.display()));
+    std::fs::write(&new_file, data)
+        .map_err(|e| RestError::Unsupported(format!("upload move failed: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&dir.path)
+            .map(|m| m.permissions().mode())
+            .unwrap_or(0o755)
+            & 0o666;
+        let _ = std::fs::set_permissions(&new_file, std::fs::Permissions::from_mode(mode));
+    }
+    let url = [dir.url.as_slice(), b"/", &filename].concat();
+    let fields = AttachmentFields {
+        title: Some(filename),
+        excerpt: Some(Vec::new()),
+        content: Some(url.clone()),
+        parent: Some(0),
+    };
+    let id = insert_attachment_post_with_status(
+        ctx,
+        &fields,
+        "",
+        "private",
+        &url,
+        &new_file,
+        &dir.basedir,
+    )?;
+    // wp_insert_post(): `$postarr['context']` is saved as `_wp_attachment_context`.
+    update_meta(
+        ctx,
+        id,
+        "_wp_attachment_context",
+        &Value::String(b"import".to_vec()),
+    )?;
+    Ok(Ok((id, new_file)))
+}
+
+/// `get_attached_file( $attachment_id )` without filters.
+pub fn get_attached_file<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<Option<PathBuf>, RestError> {
+    require_unhooked(ctx, "get_attached_file")?;
+    if id <= 0 {
+        return Ok(None);
+    }
+    let Some(file) = meta_rows(ctx, id, "_wp_attached_file")?.into_iter().next() else {
+        return Ok(None);
+    };
+    if file.is_empty() {
+        return Ok(None);
+    }
+    let file_str = String::from_utf8(file)
+        .map_err(|_| RestError::Unsupported("non-UTF-8 _wp_attached_file path".into()))?;
+    let path = PathBuf::from(&file_str);
+    if path.is_absolute() {
+        Ok(Some(path))
+    } else {
+        let Some(basedir) = ctx.uploads_basedir() else {
+            return unsupported("uploads without a configured content directory");
+        };
+        Ok(Some(basedir.join(path)))
+    }
+}
+
 fn quoted(value: &[u8]) -> String {
     format!("'{}'", String::from_utf8_lossy(&wprs_db::esc_sql(value)))
 }
@@ -861,6 +960,18 @@ pub fn insert_attachment_post<C: RestContext>(
     file: &Path,
     basedir: &Path,
 ) -> Result<i64, RestError> {
+    insert_attachment_post_with_status(ctx, fields, mime, "inherit", guid, file, basedir)
+}
+
+fn insert_attachment_post_with_status<C: RestContext>(
+    ctx: &mut C,
+    fields: &AttachmentFields,
+    mime: &str,
+    status: &str,
+    guid: &[u8],
+    file: &Path,
+    basedir: &Path,
+) -> Result<i64, RestError> {
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let title = sanitize_saved_text("title", fields.title.as_deref().unwrap_or_default());
     let content = sanitize_saved_text("content", fields.content.as_deref().unwrap_or_default());
@@ -899,7 +1010,7 @@ pub fn insert_attachment_post<C: RestContext>(
         ("post_content_filtered", Field::Text(Vec::new())),
         ("post_title", Field::Text(title.clone())),
         ("post_excerpt", Field::Text(excerpt)),
-        ("post_status", Field::text("inherit")),
+        ("post_status", Field::text(status)),
         ("post_type", Field::text("attachment")),
         ("comment_status", Field::Text(comment_status)),
         ("ping_status", Field::text("closed")),

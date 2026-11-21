@@ -180,11 +180,13 @@ pub(crate) fn validate<C: RestContext>(
                 }
                 None => invalid.push(invalid_type(name, name, "array")),
             },
-            ("meta", _) => {
-                if let Some(response) = crate::comment_note_meta::validate_params(args) {
-                    return Ok(Err(response));
-                }
-            }
+            ("meta", Value::Array(_)) => {}
+            ("meta", _) => invalid.push(Invalid {
+                name,
+                code: "",
+                message: "Invalid parameter.".into(),
+                data: Value::Null,
+            }),
             ("email", Value::String(email)) if !email::is_email(ctx, email).to_bool() => invalid
                 .push(Invalid {
                     name,
@@ -298,10 +300,6 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
         }
     }
 
-    let preferences = match args.get(&key("meta")) {
-        Some(Value::Array(meta)) if !meta.is_empty() => crate::users::persisted_preferences(meta)?,
-        _ => None,
-    };
     for hook in [
         "rest_pre_insert_user",
         "rest_insert_user",
@@ -344,10 +342,8 @@ pub(crate) fn create<C: RestContext>(ctx: &mut C, args: &PhpArray) -> Outcome {
     for role in assigned_roles {
         add_role(ctx, id, role).map_err(format_error)?;
     }
-    if let Some(preferences) = preferences
-        && let Some(error) = crate::users::write_persisted_preferences(ctx, id as i64, preferences)?
-    {
-        return Ok(Err(error));
+    if let Some(error) = crate::users::write_persisted_preferences(ctx, id as i64, args)? {
+        return Ok(Ok(error));
     }
     let prefix = ctx.table_prefix();
     let user = ctx
