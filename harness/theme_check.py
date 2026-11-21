@@ -325,6 +325,13 @@ def json_cases(native, root, local, binary, selected):
             'core/image': {'background': {'backgroundImage': {'ref': 'styles.background.backgroundImage'}}}}}},
         {'version': 3, 'styles': {'background': {'gradient': 'linear-gradient(red,blue)'},
                                  'elements': {'button': {'background': {'backgroundImage': {'url': "o'q.png"}}}}}},
+        {'version': 3, 'styles': {'blocks': {
+            'core/group': {'css': 'color: red; &::before{content: "a"} & ::after{content: "b"} & > ::marker{color: blue}'
+                                  ' & .x::first-line{color: green} &:hover::before{color: teal}'},
+            'core/quote': {'css': '& .a ::before ::before{margin: 0} &::-webkit-scrollbar{display: none}'
+                                  ' & p::before, & p::after{padding: 1px} &::{color: red}'},
+            'core/heading': {'css': '&\t~::backdrop{opacity: 0}'},
+            'core/button': {'variations': {'outline': {'css': '&::after{content: "c"} & span ::before{color: red}'}}}}}},
     ]
     inputs = local / 'theme-json-inputs.json'
     inputs.write_text(json.dumps(documents))
