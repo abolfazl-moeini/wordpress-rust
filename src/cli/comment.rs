@@ -1,23 +1,13 @@
 //! `wp comment` (wp-cli/entity-command Comment_Command, WP-CLI 2.11.0).
 //!
-//! get, exists, status, count, list, recount, delete and the status
-//! changes. create, update and generate are listed so usage stays exact and
-//! fail explicitly.
+//! get, exists, status, count, list, recount, delete, create, update and
+//! the status changes. generate is listed so usage stays exact and fails
+//! explicitly.
 
 use super::format::{Formatter, arg_string, truthy};
 use super::{Assoc, Cli, Command, Halt, Param, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext, Row};
-
-const fn stub(path: &'static str, synopsis: &'static str) -> Command {
-    Command {
-        path,
-        alias: None,
-        synopsis,
-        params: &[],
-        run: None,
-    }
-}
 
 pub(super) static COMMANDS: &[Command] = &[
     Command {
@@ -34,7 +24,13 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(count),
     },
-    stub("comment create", "[--<field>=<value>] [--porcelain]"),
+    Command {
+        path: "comment create",
+        alias: None,
+        synopsis: "[--<field>=<value>] [--porcelain]",
+        params: &[],
+        run: Some(super::comment_write::create),
+    },
     Command {
         path: "comment delete",
         alias: None,
@@ -141,7 +137,13 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(untrash),
     },
-    stub("comment update", "<id>... --<field>=<value>"),
+    Command {
+        path: "comment update",
+        alias: None,
+        synopsis: "<id>... --<field>=<value>",
+        params: &[],
+        run: Some(super::comment_write::update),
+    },
 ];
 
 /// WP_Comment's public properties in declaration order.
@@ -521,7 +523,7 @@ fn recount(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
 }
 
 /// PHP is_numeric() on a command-line argument.
-fn is_numeric(arg: &str) -> bool {
+pub(super) fn is_numeric(arg: &str) -> bool {
     Value::String(arg.as_bytes().to_vec())
         .numeric_value()
         .is_some()

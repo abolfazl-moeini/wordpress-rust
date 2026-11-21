@@ -5646,5 +5646,17 @@
     "cases": [
       "cli:comment:list"
     ]
+  },
+  "cli-command:WP-CLI:wp comment create": {
+    "rust": "src/cli/comment_write.rs (Comment_Command::create; wp_insert_comment)",
+    "cases": [
+      "cli:comment:create"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment update": {
+    "rust": "src/cli/comment_write.rs (Comment_Command::update; wp_update_comment)",
+    "cases": [
+      "cli:comment:update"
+    ]
   }
 }

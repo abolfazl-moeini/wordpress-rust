@@ -1012,6 +1012,40 @@ fn filter_comment(ctx: &mut Ctx, mut data: CommentData, kses: bool) -> Result<Co
     Ok(data)
 }
 
+/// wp_filter_comment's core string filters for `wp comment update`: the
+/// slashed author, email, URL and content after their pre_comment_* filters.
+pub(crate) fn filter_comment_strings(
+    ctx: &mut Ctx,
+    author: Vec<u8>,
+    email: Vec<u8>,
+    url: Vec<u8>,
+    content: Vec<u8>,
+    kses: bool,
+) -> Result<[Vec<u8>; 4]> {
+    let data = CommentData {
+        post_id: 0,
+        author,
+        email,
+        url,
+        content,
+        kind: Vec::new(),
+        parent: 0,
+        user_id: 0,
+        ip: Vec::new(),
+        agent: Vec::new(),
+        date: Vec::new(),
+        date_gmt: Vec::new(),
+    };
+    let data = filter_comment(ctx, data, kses)?;
+    Ok([data.author, data.email, data.url, data.content])
+}
+
+/// Refuses extra callbacks on the comment object hooks (see OBJECT_HOOKS).
+pub(crate) fn require_object_hooks_unhooked(ctx: &mut Ctx, extra: &[&str]) -> Result<()> {
+    require_unhooked(ctx, OBJECT_HOOKS)?;
+    require_unhooked(ctx, extra)
+}
+
 /// apply_filters( 'pre_comment_content', $content ): convert_invalid_entities,
 /// wp_filter_kses (kses_init), _wp_kses_sanitize_note_mention_classes (11),
 /// wp_rel_ugc (15), balanceTags (50).

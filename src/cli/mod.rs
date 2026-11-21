@@ -9,6 +9,7 @@
 mod comment;
 mod comment_list;
 mod comment_meta;
+mod comment_write;
 mod format;
 mod meta;
 mod option;
