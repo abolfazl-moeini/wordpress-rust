@@ -1,7 +1,8 @@
 //! functions.php::smilies_init and formatting.php::convert_smilies and
 //! translate_smiley. The `$wpsmiliestrans`/`$wp_smiliessearch` globals are
 //! request state built on first use.
-use crate::texturize::{TexturizeContext, spaces_regexp};
+use crate::texturize::{DEFAULT_SPACES, TexturizeContext, spaces_regexp};
+use std::sync::{Arc, LazyLock};
 use wprs_hooks::apply_filters;
 use wprs_php::pcre::{self, PcreError, SplitFlags};
 use wprs_php::{Key, PhpArray, Value};
@@ -12,8 +13,23 @@ mod smilies_table;
 #[derive(Debug, Default, Clone)]
 pub struct SmiliesState {
     initialized: bool,
+    data: Option<Arc<Smilies>>,
+}
+
+#[derive(Debug)]
+struct Smilies {
     trans: Vec<(Vec<u8>, Vec<u8>)>,
-    search: Option<Vec<u8>>,
+    search: Vec<u8>,
+}
+
+static DEFAULT_SMILIES: LazyLock<Arc<Smilies>> =
+    LazyLock::new(|| Arc::new(build(default_trans(), DEFAULT_SPACES)));
+
+fn default_trans() -> Vec<(Vec<u8>, Vec<u8>)> {
+    smilies_table::SMILIES
+        .iter()
+        .map(|(key, value)| (key.as_bytes().to_vec(), value.as_bytes().to_vec()))
+        .collect()
 }
 
 pub trait SmiliesContext:
@@ -36,6 +52,16 @@ fn init<C: SmiliesContext>(ctx: &mut C) {
     if !ctx.use_smilies() {
         return;
     }
+    if !ctx.hooks().observes_filter("smilies") {
+        ctx.hooks().record_unobserved_filter("smilies");
+        let spaces = spaces_regexp(ctx);
+        ctx.smilies_state().data = Some(if spaces == DEFAULT_SPACES {
+            Arc::clone(&DEFAULT_SMILIES)
+        } else {
+            Arc::new(build(default_trans(), &spaces))
+        });
+        return;
+    }
     let mut table = PhpArray::new();
     for (k, v) in smilies_table::SMILIES {
         table.insert(
@@ -46,7 +72,7 @@ fn init<C: SmiliesContext>(ctx: &mut C) {
     let Value::Array(table) = apply_filters(ctx, "smilies", Value::Array(table), &[]) else {
         return;
     };
-    let mut trans: Vec<(Vec<u8>, Vec<u8>)> = table
+    let trans: Vec<(Vec<u8>, Vec<u8>)> = table
         .iter()
         .map(|(k, v)| {
             let k = match k {
@@ -63,18 +89,22 @@ fn init<C: SmiliesContext>(ctx: &mut C) {
     if trans.is_empty() {
         return;
     }
+    let spaces = spaces_regexp(ctx);
+    ctx.smilies_state().data = Some(Arc::new(build(trans, &spaces)));
+}
+
+fn build(mut trans: Vec<(Vec<u8>, Vec<u8>)>, sp: &[u8]) -> Smilies {
     // krsort with string keys: descending byte order.
     trans.sort_by(|a, b| b.0.cmp(&a.0));
-    let sp = spaces_regexp(ctx);
-    let mut search = [b"/(?<=".as_slice(), &sp, b"|^)"].concat();
+    let mut search = [b"/(?<=".as_slice(), sp, b"|^)"].concat();
     let mut subchar: Option<u8> = None;
     for (smiley, _) in &trans {
         let first = smiley.first().copied().unwrap_or_default();
         let rest = smiley.get(1..).unwrap_or_default();
         if subchar != Some(first) {
             if subchar.is_some() {
-                search.extend_from_slice(&[b")(?=".as_slice(), &sp, b"|$)"].concat());
-                search.extend_from_slice(&[b"|(?<=".as_slice(), &sp, b"|^)"].concat());
+                search.extend_from_slice(&[b")(?=".as_slice(), sp, b"|$)"].concat());
+                search.extend_from_slice(&[b"|(?<=".as_slice(), sp, b"|^)"].concat());
             }
             subchar = Some(first);
             search.extend(pcre::preg_quote(&[first], Some(b'/')));
@@ -84,10 +114,8 @@ fn init<C: SmiliesContext>(ctx: &mut C) {
         }
         search.extend(pcre::preg_quote(rest, Some(b'/')));
     }
-    search.extend_from_slice(&[b")(?=".as_slice(), &sp, b"|$)/m"].concat());
-    let state = ctx.smilies_state();
-    state.trans = trans;
-    state.search = Some(search);
+    search.extend_from_slice(&[b")(?=".as_slice(), sp, b"|$)/m"].concat());
+    Smilies { trans, search }
 }
 
 /// formatting.php::convert_smilies.
@@ -96,7 +124,7 @@ pub fn convert_smilies<C: SmiliesContext>(ctx: &mut C, text: &[u8]) -> Result<Ve
     if !ctx.use_smilies() {
         return Ok(text.to_vec());
     }
-    let Some(search) = ctx.smilies_state().search.clone() else {
+    let Some(data) = ctx.smilies_state().data.clone() else {
         return Ok(text.to_vec());
     };
     let parts = pcre::preg_split(
@@ -120,21 +148,24 @@ pub fn convert_smilies<C: SmiliesContext>(ctx: &mut C, text: &[u8]) -> Result<Ve
             ignore = content[*s..*e].to_vec();
         }
         if ignore.is_empty() && !content.is_empty() && content[0] != b'<' {
-            let trans = ctx.smilies_state().trans.clone();
             let mut replacements: Vec<Vec<u8>> = Vec::new();
-            let (_, _) =
-                pcre::preg_replace_callback(&search, &content, None, |subject, groups, out| {
+            let (_, _) = pcre::preg_replace_callback(
+                &data.search,
+                &content,
+                None,
+                |subject, groups, out| {
                     let (s, e) = groups[0].expect("whole match");
                     out.extend_from_slice(&subject[s..e]);
                     replacements.push(subject[s..e].to_vec());
-                })?;
+                },
+            )?;
             // translate_smiley needs the request context; rebuild with results.
             let mut index = 0;
             let mut translated = Vec::new();
             for matched in &replacements {
-                translated.push(translate(ctx, &trans, matched)?);
+                translated.push(translate(ctx, &data.trans, matched)?);
             }
-            content = pcre::preg_replace_callback(&search, &content, None, |_, _, out| {
+            content = pcre::preg_replace_callback(&data.search, &content, None, |_, _, out| {
                 out.extend_from_slice(&translated[index]);
                 index += 1;
             })?
