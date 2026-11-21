@@ -703,12 +703,16 @@ fn approval_clause<C: ThemeContext>(ctx: &mut C) -> Result<String, ThemeError> {
     ))
 }
 
+/// WP_Comment_Query (6.9) excludes the 'note' comment type unless 'all' or
+/// 'note' is requested; build_comment_query_vars_from_block requests neither.
+const EXCLUDE_NOTES: &str = " AND comment_type NOT IN ('note')";
+
 /// WP_Comment_Query found_comments for the top-level query.
 fn found_comments<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64, ThemeError> {
     require_unhooked(ctx, &QUERY_HOOKS)?;
     let prefix = ctx.table_prefix();
     let approved = approval_clause(ctx)?;
-    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE {approved}");
+    let mut sql = format!("SELECT COUNT(*) FROM {prefix}comments WHERE {approved}{EXCLUDE_NOTES}");
     if vars.post != 0 {
         sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
     }
@@ -793,7 +797,7 @@ pub(crate) fn query_comments<C: ThemeContext>(
     require_unhooked(ctx, &QUERY_HOOKS)?;
     let prefix = ctx.table_prefix();
     let approved = approval_clause(ctx)?;
-    let mut sql = format!("SELECT * FROM {prefix}comments WHERE {approved}");
+    let mut sql = format!("SELECT * FROM {prefix}comments WHERE {approved}{EXCLUDE_NOTES}");
     if vars.post != 0 {
         sql.push_str(&format!(" AND comment_post_ID = {}", vars.post));
     }
