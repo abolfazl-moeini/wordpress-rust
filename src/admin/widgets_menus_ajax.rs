@@ -17,9 +17,10 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const POST_ACTIONS: [&str; 7] = [
+const POST_ACTIONS: [&str; 8] = [
     "widgets-order",
     "save-widget",
+    "delete-inactive-widgets",
     "menu-locations-save",
     "add-menu-item",
     "menu-get-metabox",
@@ -73,6 +74,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     match action {
         "widgets-order" => widgets_order(ctx, &request).map(Some),
         "save-widget" => save_widget(ctx, &request).map(Some),
+        "delete-inactive-widgets" => delete_inactive_widgets(ctx, &request).map(Some),
         "menu-locations-save" => menu_locations_save(ctx, &request).map(Some),
         "add-menu-item" => add_menu_item(ctx, &request).map(Some),
         "menu-get-metabox" => menu_get_metabox(ctx, &request).map(Some),
@@ -234,6 +236,51 @@ fn widgets_order(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     }
     wp_set_sidebars_widgets(ctx, sidebars)?;
     ajax_die(ctx, 200, "1")
+}
+
+/// wp_ajax_delete_inactive_widgets().
+fn delete_inactive_widgets(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(
+        ctx,
+        request,
+        "remove-inactive-widgets",
+        "removeinactivewidgets",
+    )? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_theme_options", &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    for hook in ["load-widgets.php", "widgets.php", "sidebar_admin_setup"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut sidebars = wp_get_sidebars_widgets(ctx)?;
+    let inactive_ids: Vec<(Key, Vec<u8>)> = match sidebars.get(&key("wp_inactive_widgets")) {
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .map(|(k, v)| (k.clone(), value_bytes(v)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    for (item_key, widget_id) in inactive_ids {
+        let id_str = lossy(&widget_id);
+        if let Some((id_base, multi_number)) = id_str.rsplit_once('-') {
+            let opt_name = format!("widget_{id_base}");
+            if let Value::Array(mut widget) = option(ctx, &opt_name)? {
+                let k = multi_number
+                    .parse::<i64>()
+                    .map_or_else(|_| key(multi_number), Key::Int);
+                widget.remove(&k);
+                wprs_options::update(ctx, &opt_name, Value::Array(widget), &Value::Null)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        if let Some(Value::Array(inactive)) = sidebars.get_mut(&key("wp_inactive_widgets")) {
+            inactive.remove(&item_key);
+        }
+    }
+    wp_set_sidebars_widgets(ctx, sidebars)?;
+    ajax_die(ctx, 200, "")
 }
 
 fn wp_get_sidebars_widgets(ctx: &mut Ctx) -> Result<PhpArray> {

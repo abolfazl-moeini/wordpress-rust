@@ -3,7 +3,7 @@
 //!   `destroy-sessions`, `get-permalink`
 //! - GET: `ajax-tag-search`, `autocomplete-user`, `wp-compression-test`
 use super::options::{Request, unslash};
-use super::page::{lossy, wp_json_encode};
+use super::page::{esc_attr, esc_html, lossy, wp_json_encode};
 use super::terms::{ajax_die, ajax_nonce_ok, ajax_prelude, ajax_response};
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
@@ -11,21 +11,29 @@ use chrono::DateTime;
 use wprs_auth::cookie::SessionStore as _;
 use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
+use wprs_model::{Field, RowContext as _};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
-const POST_ACTIONS: [&str; 5] = [
+const POST_ACTIONS: [&str; 11] = [
     "date_format",
     "time_format",
     "wp-remove-post-lock",
     "destroy-sessions",
     "get-permalink",
+    "dismiss-wp-pointer",
+    "save-user-color-scheme",
+    "save-wporg-username",
+    "get-tagcloud",
+    "delete-link",
+    "send-password-reset",
 ];
 
-const GET_ACTIONS: [&str; 3] = [
+const GET_ACTIONS: [&str; 4] = [
     "ajax-tag-search",
     "autocomplete-user",
     "wp-compression-test",
+    "logged-in",
 ];
 
 /// `$_POST['action']` when it names one of these core POST actions.
@@ -66,6 +74,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             "ajax-tag-search" => ajax_tag_search(ctx, &request)?,
             "autocomplete-user" => autocomplete_user(ctx)?,
             "wp-compression-test" => wp_compression_test(ctx, &request)?,
+            "logged-in" => ajax_die(ctx, 200, "1")?,
             _ => unreachable!(),
         };
         return Ok(Some(response));
@@ -92,6 +101,12 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "wp-remove-post-lock" => remove_post_lock(ctx, &request)?,
         "destroy-sessions" => destroy_sessions(ctx, &request)?,
         "get-permalink" => get_permalink(ctx, &request)?,
+        "dismiss-wp-pointer" => dismiss_wp_pointer(ctx, &request)?,
+        "save-user-color-scheme" => save_user_color_scheme(ctx, &request)?,
+        "save-wporg-username" => save_wporg_username(ctx, &request)?,
+        "get-tagcloud" => get_tagcloud(ctx, &request)?,
+        "delete-link" => delete_link_ajax(ctx, &request)?,
+        "send-password-reset" => send_password_reset_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -516,4 +531,411 @@ fn wp_compression_test(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         }
         _ => js_headers(ctx, 200, b"0".to_vec(), true),
     }
+}
+
+/// wp_ajax_dismiss_wp_pointer().
+fn dismiss_wp_pointer(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let Some(pointer) = posted_text(request, "pointer")? else {
+        return ajax_die(ctx, 200, "0");
+    };
+    let sanitized = super::ajax::sanitize_key(ctx, &Value::String(pointer.clone()))?;
+    if sanitized.as_bytes() != pointer.as_slice() {
+        return ajax_die(ctx, 200, "0");
+    }
+    let uid = ctx.current_user;
+    let existing = match super::page::user_meta(ctx, uid, "dismissed_wp_pointers")? {
+        Some(Value::String(s)) => s,
+        _ => Vec::new(),
+    };
+    let mut dismissed: Vec<Vec<u8>> = existing
+        .split(|&b| b == b',')
+        .filter(|part| !part.is_empty() && *part != b"0")
+        .map(<[u8]>::to_vec)
+        .collect();
+    if dismissed.iter().any(|p| p == &pointer) {
+        return ajax_die(ctx, 200, "0");
+    }
+    dismissed.push(pointer);
+    let joined = dismissed.join(&b',');
+    meta::update(
+        ctx,
+        MetaType::User,
+        uid,
+        b"dismissed_wp_pointers",
+        Value::String(joined),
+    )
+    .map_err(|e| e.to_string())?;
+    ajax_die(ctx, 200, "1")
+}
+
+const ADMIN_COLOR_SCHEMES: [&str; 9] = [
+    "fresh",
+    "light",
+    "modern",
+    "blue",
+    "coffee",
+    "ectoplasm",
+    "midnight",
+    "ocean",
+    "sunrise",
+];
+
+/// wp_ajax_save_user_color_scheme().
+fn save_user_color_scheme(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "save-color-scheme", "nonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let raw = posted_text(request, "color_scheme")?.unwrap_or_default();
+    let scheme = super::ajax::sanitize_key(ctx, &Value::String(raw))?;
+    if !ADMIN_COLOR_SCHEMES.contains(&scheme.as_str()) {
+        return json(ctx, b"{\"success\":false}");
+    }
+    let uid = ctx.current_user;
+    let prev = match super::page::user_meta(ctx, uid, "admin_color")? {
+        Some(Value::String(s)) => lossy(&s),
+        _ => String::new(),
+    };
+    meta::update(
+        ctx,
+        MetaType::User,
+        uid,
+        b"admin_color",
+        Value::String(scheme.as_bytes().to_vec()),
+    )
+    .map_err(|e| e.to_string())?;
+    let mut data = serde_json::Map::new();
+    data.insert(
+        "previousScheme".into(),
+        serde_json::Value::String(format!("admin-color-{prev}")),
+    );
+    data.insert(
+        "currentScheme".into(),
+        serde_json::Value::String(format!("admin-color-{scheme}")),
+    );
+    let mut out = serde_json::Map::new();
+    out.insert("success".into(), serde_json::Value::Bool(true));
+    out.insert("data".into(), serde_json::Value::Object(data));
+    let body = wp_json_encode(&serde_json::Value::Object(out));
+    json(ctx, body.as_bytes())
+}
+
+/// wp_ajax_save_wporg_username().
+fn save_wporg_username(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !can(ctx, "install_themes", &[])? && !can(ctx, "install_plugins", &[])? {
+        return json(ctx, b"{\"success\":false}");
+    }
+    let uid = ctx.current_user;
+    if !ajax_nonce_ok(ctx, request, &format!("save_wporg_username_{uid}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let raw = match request.request_value("username") {
+        Some(Value::String(s)) => unslash(&s),
+        Some(_) => return unsupported("array username in save-wporg-username"),
+        None => Vec::new(),
+    };
+    if raw.is_empty() || raw == b"0" {
+        return json(ctx, b"{\"success\":false}");
+    }
+    let prefix = ctx.table_prefix();
+    let had_row = !ctx
+        .query_column(&format!(
+            "SELECT umeta_id FROM {prefix}usermeta WHERE user_id = {uid} AND meta_key = 'wporg_favorites' LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .is_empty();
+    let updated = meta::update(
+        ctx,
+        MetaType::User,
+        uid,
+        b"wporg_favorites",
+        Value::String(raw),
+    )
+    .map_err(|e| e.to_string())?;
+    let data = if updated && !had_row {
+        let new_id = ctx
+            .query_column(&format!(
+                "SELECT umeta_id FROM {prefix}usermeta WHERE user_id = {uid} AND meta_key = 'wporg_favorites' ORDER BY umeta_id DESC LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .map_or(0, |b| Value::String(b).to_int());
+        serde_json::Value::Number(new_id.into())
+    } else {
+        serde_json::Value::Bool(updated)
+    };
+    let mut out = serde_json::Map::new();
+    out.insert("success".into(), serde_json::Value::Bool(true));
+    out.insert("data".into(), data);
+    let body = wp_json_encode(&serde_json::Value::Object(out));
+    json(ctx, body.as_bytes())
+}
+
+/// wp_ajax_get_tagcloud().
+fn get_tagcloud(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let Some(raw_tax) = posted_text(request, "tax")? else {
+        return ajax_die(ctx, 200, "0");
+    };
+    let tax = super::ajax::sanitize_key(ctx, &Value::String(raw_tax))?;
+    let (assign_cap, not_found) = match tax.as_str() {
+        "post_tag" => ("assign_post_tags", "No tags found."),
+        "category" => ("assign_categories", "No categories found."),
+        "post_format" | "nav_menu" | "link_category" | "wp_theme" | "wp_template_part_area" => {
+            ("edit_posts", "No tags found.")
+        }
+        "wp_pattern_category" => ("edit_posts", "No pattern categories found."),
+        _ => return ajax_die(ctx, 200, "0"),
+    };
+    if !can(ctx, assign_cap, &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    for hook in [
+        "get_terms",
+        "tag_cloud_sort",
+        "wp_generate_tag_cloud_data",
+        "wp_generate_tag_cloud",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT t.term_id, t.name, tt.count \
+             FROM {prefix}terms AS t \
+             INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id \
+             WHERE tt.taxonomy = '{tax}' AND tt.count > 0 \
+             ORDER BY tt.count DESC, t.name ASC \
+             LIMIT 45"
+        ))
+        .map_err(|e| e.to_string())?;
+    if rows.is_empty() {
+        return ajax_die(ctx, 200, not_found);
+    }
+    let mut tags: Vec<(Vec<u8>, Vec<u8>, i64)> = rows
+        .into_iter()
+        .map(|row| {
+            let mut id = Vec::new();
+            let mut name = Vec::new();
+            let mut count = 0i64;
+            for (col, val) in row {
+                let bytes = val.unwrap_or_default();
+                match col.as_str() {
+                    "term_id" => id = bytes,
+                    "name" => name = bytes,
+                    "count" => count = Value::String(bytes).to_int(),
+                    _ => {}
+                }
+            }
+            (id, name, count)
+        })
+        .collect();
+    tags.sort_by(|a, b| strnatcasecmp(&a.1, &b.1));
+    let counts: Vec<i64> = tags
+        .iter()
+        .map(|(_, _, c)| ((*c as f64 + 1.0).log10() * 100.0).round() as i64)
+        .collect();
+    let min = counts.iter().copied().min().unwrap_or(0);
+    let mut spread = counts.iter().copied().max().unwrap_or(0) - min;
+    if spread <= 0 {
+        spread = 1;
+    }
+    let font_step = (22.0_f64 - 8.0_f64) / spread as f64;
+    let mut items = Vec::with_capacity(tags.len());
+    for (idx, ((id, name, real_count), count)) in tags.iter().zip(counts.iter()).enumerate() {
+        let font_size = 8.0_f64 + (*count - min) as f64 * font_step;
+        let size = format!("{}pt", format_php_float(font_size));
+        let class = format!(
+            "tag-cloud-link tag-link-{} tag-link-position-{}",
+            lossy(id),
+            idx + 1
+        );
+        let formatted_count = format!(
+            "{} {}",
+            super::edit::number(*real_count),
+            if *real_count == 1 { "item" } else { "items" }
+        );
+        let aria = format!("{} ({formatted_count})", lossy(name));
+        let item = format!(
+            "<a href=\"#\" role=\"button\" class=\"{}\" style=\"font-size: {};\" aria-label=\"{}\">{}</a>",
+            esc_attr(ctx, class.as_bytes())?,
+            esc_attr(ctx, size.as_bytes())?,
+            esc_attr(ctx, aria.as_bytes())?,
+            esc_html(ctx, name)?,
+        );
+        items.push(item);
+    }
+    let html = format!(
+        "<ul class='wp-tag-cloud' role='list'>\n\t<li>{}</li>\n</ul>\n",
+        items.join("</li>\n\t<li>")
+    );
+    ajax_die(ctx, 200, &html)
+}
+
+fn format_php_float(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-12 {
+        format!("{}", v.round() as i64)
+    } else {
+        let s = format!("{v:.12}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+fn strnatcasecmp(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i].is_ascii_digit() && b[j].is_ascii_digit() {
+            let (si, sj) = (i, j);
+            while i < a.len() && a[i].is_ascii_digit() {
+                i += 1;
+            }
+            while j < b.len() && b[j].is_ascii_digit() {
+                j += 1;
+            }
+            let na = std::str::from_utf8(&a[si..i])
+                .unwrap_or("")
+                .trim_start_matches('0');
+            let nb = std::str::from_utf8(&b[sj..j])
+                .unwrap_or("")
+                .trim_start_matches('0');
+            let ord = na.len().cmp(&nb.len()).then_with(|| na.cmp(nb));
+            if ord != std::cmp::Ordering::Equal {
+                return ord;
+            }
+        } else {
+            let ord = a[i].to_ascii_lowercase().cmp(&b[j].to_ascii_lowercase());
+            if ord != std::cmp::Ordering::Equal {
+                return ord;
+            }
+            i += 1;
+            j += 1;
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// wp_ajax_delete_link().
+fn delete_link_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let id = posted_text(request, "id")?.map_or(0, |b| Value::String(b).to_int());
+    if !ajax_nonce_ok(ctx, request, &format!("delete-bookmark_{id}"), "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "manage_links", &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let p = ctx.table_prefix();
+    let exists = !ctx
+        .query_column(&format!(
+            "SELECT link_id FROM {p}links WHERE link_id = {id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .is_empty();
+    if !exists {
+        return ajax_die(ctx, 200, "1");
+    }
+    for hook in [
+        "delete_link",
+        "deleted_link",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let tt_ids = ctx
+        .query_column(&format!(
+            "SELECT tt.term_taxonomy_id FROM {p}term_relationships tr \
+             INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id \
+             WHERE tr.object_id = {id} AND tt.taxonomy = 'link_category'"
+        ))
+        .map_err(|e| e.to_string())?;
+    for raw_tt in tt_ids {
+        let tt_id = Value::String(raw_tt).to_int();
+        ctx.delete_rows(
+            "term_relationships",
+            &[
+                ("object_id", Field::Int(id)),
+                ("term_taxonomy_id", Field::Int(tt_id)),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        let count = ctx
+            .query_column(&format!(
+                "SELECT COUNT(*) FROM {p}term_relationships WHERE term_taxonomy_id = {tt_id}"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .map_or(0, |b| Value::String(b).to_int());
+        ctx.update_rows(
+            "term_taxonomy",
+            &[("count", Field::Int(count))],
+            &[("term_taxonomy_id", Field::Int(tt_id))],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    ctx.delete_rows("links", &[("link_id", Field::Int(id))])
+        .map_err(|e| e.to_string())?;
+    let _ = ctx.cache.delete(&Value::Int(id), b"bookmark");
+    ajax_die(ctx, 200, "1")
+}
+
+/// wp_ajax_send_password_reset().
+fn send_password_reset_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let user_id = posted_text(request, "user_id")?.map_or(0, |b| Value::String(b).to_int());
+    if !ajax_nonce_ok(
+        ctx,
+        request,
+        &format!("reset-password-for-{user_id}"),
+        "nonce",
+    )? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_user", &[Value::Int(user_id)])? {
+        return send_json(
+            ctx,
+            false,
+            serde_json::Value::String("Cannot send password reset, permission denied.".into()),
+        );
+    }
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT user_login, display_name FROM {p}users WHERE ID = {user_id} LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    let (user_login, display_name) = match rows.first() {
+        Some(row) => {
+            let login = row
+                .iter()
+                .find(|(c, _)| c == "user_login")
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default();
+            let display = row
+                .iter()
+                .find(|(c, _)| c == "display_name")
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default();
+            (login, display)
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    match login::retrieve_password_error(ctx, &user_login)? {
+        None => send_json(
+            ctx,
+            true,
+            serde_json::Value::String(format!(
+                "A password reset link was emailed to {}.",
+                lossy(&display_name)
+            )),
+        ),
+        Some(err) => send_json(ctx, false, serde_json::Value::String(err)),
+    }
+}
+
+fn send_json(ctx: &mut Ctx, success: bool, data: serde_json::Value) -> Result<Response> {
+    require_unhooked(ctx, "wp_send_json")?;
+    let mut obj = serde_json::Map::new();
+    obj.insert("success".into(), serde_json::Value::Bool(success));
+    obj.insert("data".into(), data);
+    let body = wp_json_encode(&serde_json::Value::Object(obj)).into_bytes();
+    ajax_response(ctx, 200, "application/json", body)
 }
