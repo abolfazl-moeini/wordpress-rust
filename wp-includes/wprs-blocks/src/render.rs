@@ -444,9 +444,44 @@ fn take_error<C: RenderContext>(ctx: &mut C) -> Result<(), RenderError> {
     }
 }
 
+type ProvidedContext = Vec<(Key, Value)>;
+type InnerContexts = Vec<(usize, ProvidedContext)>;
+
+/// Per-parent stack of inner-block `render_block_context` additions captured
+/// during `render_children`, so a dynamic block callback that re-renders
+/// `$block->inner_blocks` (such as `core/widget-group`) preserves each inner
+/// block's filtered context without re-running `render_block_context`.
+#[derive(Debug, Default)]
+struct InnerContextStack(Vec<InnerContexts>);
+
 /// WP_Block::render with the default `dynamic => true` option.
 pub fn render<C: RenderContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, RenderError> {
     render_with_value(ctx, block, block_value(block))
+}
+
+/// Re-renders an inner block from a dynamic block's `render_callback` (e.g.
+/// `foreach ( $block->inner_blocks as $inner_block ) { $inner_block->render(); }`),
+/// preserving any context added for that child by `render_block_context` on the
+/// parent's first pass.
+pub fn render_inner_block<C: RenderContext>(
+    ctx: &mut C,
+    index: usize,
+    block: &Block,
+) -> Result<Vec<u8>, RenderError> {
+    let provided = ctx
+        .render_state()
+        .features
+        .get_mut::<InnerContextStack>()
+        .0
+        .last()
+        .and_then(|frame| {
+            frame
+                .iter()
+                .find(|(i, _)| *i == index)
+                .map(|(_, ctxs)| ctxs.clone())
+        })
+        .unwrap_or_default();
+    with_provided_context(ctx, provided, |ctx| render(ctx, block))
 }
 
 /// WP_Block::render( array( 'dynamic' => false ) ): inner blocks render
@@ -469,16 +504,23 @@ fn render_with_value<C: RenderContext>(
     })
 }
 
+type ChildrenResult = (Vec<u8>, Vec<(usize, Block)>, InnerContexts);
+
 /// The inner-block loop of WP_Block::render.
 /// Renders the inner content; `offsets` receives the byte offset in it at
-/// which each inner block's output begins ($inner_block_offsets).
+/// which each inner block's output begins ($inner_block_offsets). Also returns
+/// inner blocks modified by `render_block_data` and context additions from
+/// `render_block_context` so `$this->inner_blocks` mutations persist into
+/// `render_callback`.
 fn render_children<C: RenderContext>(
     ctx: &mut C,
     block: &Block,
     value: &Value,
     offsets: &mut Vec<usize>,
-) -> Result<Vec<u8>, RenderError> {
+) -> Result<ChildrenResult, RenderError> {
     let mut content = Vec::new();
+    let mut updated_blocks = Vec::new();
+    let mut inner_contexts = Vec::new();
     let mut index = 0;
     for chunk in &block.inner_content {
         match chunk {
@@ -515,10 +557,13 @@ fn render_children<C: RenderContext>(
                         ctx,
                         "render_block_data",
                         inner_value.clone(),
-                        &[inner_value, parent.clone()],
+                        &[inner_value.clone(), parent.clone()],
                     );
                     take_error(ctx)?;
                     let inner = block_from_value(&filtered)?;
+                    if filtered != inner_value {
+                        updated_blocks.push((index, inner.clone()));
+                    }
                     let context = apply_filters(
                         ctx,
                         "render_block_context",
@@ -530,6 +575,9 @@ fn render_children<C: RenderContext>(
                         return unsupported("block context providers");
                     };
                     let provided = provided_context(&context, &[])?;
+                    if !provided.is_empty() {
+                        inner_contexts.push((index, provided.clone()));
+                    }
                     content.extend(with_provided_context(ctx, provided, |ctx| {
                         render_with_value(ctx, &inner, filtered)
                     })?);
@@ -538,7 +586,7 @@ fn render_children<C: RenderContext>(
             }
         }
     }
-    Ok(content)
+    Ok((content, updated_blocks, inner_contexts))
 }
 
 fn render_inner<C: RenderContext>(
@@ -650,10 +698,13 @@ fn render_rest<C: RenderContext>(
                 )
         });
     let mut offsets = Vec::new();
-    let children = if skip_inner {
-        Ok(Vec::new())
+    let (children, updated_blocks, inner_contexts) = if skip_inner {
+        (Ok(Vec::new()), Vec::new(), Vec::new())
     } else {
-        render_children(ctx, block, &value, &mut offsets)
+        match render_children(ctx, block, &value, &mut offsets) {
+            Ok((html, updated, contexts)) => (Ok(html), updated, contexts),
+            Err(error) => (Err(error), Vec::new(), Vec::new()),
+        }
     };
     if let Some(saved) = saved_context {
         ctx.render_state().context = saved;
@@ -678,6 +729,14 @@ fn render_rest<C: RenderContext>(
         bound.attrs = Value::Array(merged);
         callback_block = Some(bound);
     }
+    if !updated_blocks.is_empty() {
+        let bound = callback_block.get_or_insert_with(|| block.clone());
+        for (index, updated) in updated_blocks {
+            if let Some(slot) = bound.inner_blocks.get_mut(index) {
+                *slot = updated;
+            }
+        }
+    }
     if let Some(t) = block_type
         && let Some(computed) = computed.as_ref().filter(|c| !c.is_empty())
         && !content.is_empty()
@@ -698,11 +757,20 @@ fn render_rest<C: RenderContext>(
         && t.dynamic
     {
         let callback_block = callback_block.as_ref().unwrap_or(block);
-        content = ctx
-            .render_dynamic_block(callback_block, &content)?
-            .ok_or_else(|| {
-                RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
-            })?;
+        ctx.render_state()
+            .features
+            .get_mut::<InnerContextStack>()
+            .0
+            .push(inner_contexts);
+        let rendered = ctx.render_dynamic_block(callback_block, &content);
+        ctx.render_state()
+            .features
+            .get_mut::<InnerContextStack>()
+            .0
+            .pop();
+        content = rendered?.ok_or_else(|| {
+            RenderError::Unsupported(format!("dynamic render callback for {}", t.name))
+        })?;
     }
     if let Some(t) = block_type {
         for handle in &t.style_handles {

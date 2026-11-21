@@ -165,6 +165,15 @@ Post embed template randoms (integrator decision 2026-11-20, owner delegated):
   print_embed_sharing_dialog() and get_post_embed_html(); everything else in
   the embed page must match.
 
+Post-by-email example strings (integrator decision 2026-11-21, owner delegated):
+
+- In HTML responses that contain `Here are three random strings you could
+  use:` (the Settings > Writing screen), the three `<kbd>` strings after it
+  are replaced with markers on both sides, but only when each is exactly 8
+  letters/digits. options-writing.php prints three
+  `wp_generate_password( 8, false )` values per request; everything else on
+  the screen must match.
+
 Upload error notice ids (integrator decision 2026-11-20, owner delegated):
 
 - `media:upload` replaces the 13 hex digits after `dismiss-` and
