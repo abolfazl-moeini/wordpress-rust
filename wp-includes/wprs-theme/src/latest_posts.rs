@@ -240,13 +240,20 @@ fn query_args(attrs: &PhpArray) -> PhpArray {
 }
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    let attrs = attributes(block);
+    let mut attrs = attributes(block);
     // block_core_latest_posts_migrate_categories (on render_block_data) migrates
     // non-empty string categories to `array( array( 'id' => absint( ... ) ) )`.
     // Empty strings ("", "0") are left untouched and ignored by `! empty()`.
-    if matches!(attrs.get(&key("categories")), Some(Value::String(s)) if !s.is_empty() && s != b"0")
+    if let Some(Value::String(s)) = attrs.get(&key("categories"))
+        && !s.is_empty()
+        && s != b"0"
     {
-        return unsupported("unmigrated latest-posts string categories");
+        let id = wprs_php::functions::absint(&Value::String(s.clone()));
+        let mut row = PhpArray::new();
+        row.insert(key("id"), id);
+        let mut migrated = PhpArray::new();
+        migrated.insert(Key::Int(0), Value::Array(row));
+        attrs.insert(key("categories"), Value::Array(migrated));
     }
     let excerpt_length = get(&attrs, "excerptLength");
     let length = match &excerpt_length {

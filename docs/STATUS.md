@@ -55,10 +55,10 @@ capabilities) and M5 (REST reads).
 - Twenty Twenty-Five renders complete plain-permalink documents for home,
   posts, pages, archives, search and 404, with query loops, comments,
   search, image, navigation and 46 patterns. Latest-posts passes 132 probes.
-  Full post content, featured thumbnails and string categories still refuse.
+  Latest-posts full post content, thumbnails and string categories are ported.
 - Logged-in TT5 covers role-visible private posts, toolbar, body classes,
   comment forms and edit links, and session nonces. All 31 cases pass.
-  Draft/future previews, custom toolbar hooks and commenter cookies refuse.
+  Draft/future previews and commenter cookies are ported; only hooked callbacks refuse.
 - Media covers uploads (EXIF/IPTC, rotation, non-ASCII names, CBR MP3 ID3v2
   text tags, H.264 MP4), REST edit/post-process/sideload, admin media screens,
   media shortcodes and offline embeds (`media:upload`, 230 programs).
@@ -77,18 +77,18 @@ capabilities) and M5 (REST reads).
   Hover submenus, home/social links: 108 exact PHP block probes pass.
   Latest-posts (excerpts, author, dates, category/author filters, legacy and
   grid layouts): 132 exact probes (`harness/latest_posts_check.py`). Featured
-  images with a thumbnail, `full_post` content and string categories refuse.
+  images with a thumbnail, `full_post` content and string categories pass.
 - Front end, final 2026-11-21: nested navigation-link submenus, site-logo block,
   custom-header support, toolbar updates node ported (navigation_items_check 144/144).
   Legacy widget block (id and idBase with signed instances; 200 probes,
-  `harness/legacy_widget_check.py`) is ported; the search widget still refuses
-  (get_search_form has no built-in form). Still refusing: playlist tracks,
+  `harness/legacy_widget_check.py`) is ported; the search widget
+  now renders (get_search_form built-in form). Still refusing: playlist tracks,
   responsive/pseudo block-style nodes in stylesheet.rs, gallery array sizes.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
   All 31 role/route, session, toolbar preference and mobile-hint cases pass.
-  Draft/future previews, custom toolbar hooks and commenter cookies still refuse.
+  Draft/future previews and commenter cookies are ported; only hooked callbacks refuse.
 - Media: uploads (EXIF/IPTC and rotation, non-ASCII names, CBR MP3 with ID3v2
   text and COMM frames in any encoding, genre references, Xing/Info VBR headers
   with or without a LAME tag (3.90+), TXXX/WXXX/URL/PRIV/UFID/PCNT/POPM/RBUF/POSS/ENCR/GRID/SEEK/AENC/OWNE/COMR/SIGN/ASPI/ETCO/SYTC/MLLT/RGAD/RVA2/EQU2/RVAD/EQUA/RVRB/GEOB/SYLT/CHAP frames, USER/USLT/LINK frames and ASCII MCDI, ID3v1/1.1 tags after CBR streams (Latin-1 bytes that are not UTF-8 save no metadata, as wpdb rejects them), H.264 MP4 with or without an AAC audio track), REST edit/post-process/sideload, upload.php, attachment post.php,
