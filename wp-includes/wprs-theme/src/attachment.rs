@@ -355,9 +355,13 @@ fn image_downsize<C: ThemeContext>(
     let url_basename = basename(&url).to_vec();
     let (mut width, mut height) = (0, 0);
     // image_get_intermediate_size for a string size.
-    let intermediate = array(meta.get(&key("sizes")))
-        .and_then(|sizes| array(sizes.get(&Key::from_bytes(size.to_vec()))))
-        .filter(|data| !data.is_empty());
+    let intermediate = if !size.is_empty() && size != b"0" {
+        array(meta.get(&key("sizes")))
+            .and_then(|sizes| array(sizes.get(&Key::from_bytes(size.to_vec()))))
+            .filter(|data| !data.is_empty())
+    } else {
+        None
+    };
     if let Some(data) = intermediate {
         let Some(file) = bytes(data.get(&key("file"))) else {
             return unsupported("intermediate size without a file");
@@ -374,6 +378,9 @@ fn image_downsize<C: ThemeContext>(
     {
         width = w.to_int();
         height = h.to_int();
+    }
+    if url.is_empty() {
+        return Ok(None);
     }
     let (width, height) = constrain_for_editor(ctx, width, height, size)?;
     Ok(Some((url, width, height)))
@@ -575,6 +582,101 @@ pub fn wp_get_attachment_image_resized<C: ThemeContext>(
     )
 }
 
+/// implode( 'x', $size ) for an array image size.
+pub(crate) fn implode_size(arr: &PhpArray) -> Result<Vec<u8>, ThemeError> {
+    let mut out = Vec::new();
+    for (i, (_, value)) in arr.iter().enumerate() {
+        if i > 0 {
+            out.push(b'x');
+        }
+        match value {
+            Value::String(s) => out.extend(s),
+            Value::Int(n) => out.extend(n.to_string().as_bytes()),
+            Value::Bool(true) => out.push(b'1'),
+            Value::Bool(false) | Value::Null => {}
+            Value::Float(_) => return unsupported("float image size array elements"),
+            _ => return unsupported("non-scalar image size array elements"),
+        }
+    }
+    Ok(out)
+}
+
+fn size_dim(value: Option<&Value>) -> Result<i64, ThemeError> {
+    match value {
+        None | Some(Value::Null | Value::Bool(false)) => Ok(0),
+        Some(Value::Int(n)) => Ok(*n),
+        Some(Value::Bool(true)) => Ok(1),
+        Some(v @ Value::String(_)) => Ok(v.to_int()),
+        Some(Value::Float(_)) => unsupported("float image size array dimensions"),
+        Some(_) => unsupported("non-scalar image size array dimensions"),
+    }
+}
+
+/// wp_get_attachment_image( $id, $size, false, $attr ) accepting either a
+/// registered size name or a PHP array size (width, height).
+pub fn wp_get_attachment_image_value<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+    attr: &[(Vec<u8>, Value)],
+    post_thumbnail: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "wp_get_attachment_image_src",
+            "wp_get_attachment_image_context",
+            "wp_img_tag_add_auto_sizes",
+            "wp_get_attachment_image",
+            "wp_calculate_image_sizes",
+        ],
+    )?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(Vec::new());
+    };
+    match size {
+        Value::Array(arr) => {
+            let size_class = implode_size(arr)?;
+            let Some(image) = image_downsize_array(ctx, &attachment, arr)? else {
+                return Ok(Vec::new());
+            };
+            image_tag(
+                ctx,
+                id,
+                &attachment,
+                image,
+                &size_class,
+                size.clone(),
+                attr,
+                post_thumbnail,
+            )
+        }
+        other => {
+            let size_bytes = match other {
+                Value::String(s) => s.clone(),
+                Value::Int(n) => n.to_string().into_bytes(),
+                Value::Bool(true) => b"1".to_vec(),
+                Value::Bool(false) | Value::Null => Vec::new(),
+                Value::Float(_) => return unsupported("float image sizes"),
+                _ => return unsupported("non-scalar image sizes"),
+            };
+            let Some(image) = image_downsize(ctx, &attachment, &size_bytes)? else {
+                return Ok(Vec::new());
+            };
+            image_tag(
+                ctx,
+                id,
+                &attachment,
+                image,
+                &size_bytes,
+                other.clone(),
+                attr,
+                post_thumbnail,
+            )
+        }
+    }
+}
+
 /// image_get_intermediate_size( $id, array( $width, $height ) ): the
 /// smallest generated size at least as large with the same ratio, else the
 /// thumbnail when it is large enough, as ( file, width, height ) constrained
@@ -583,6 +685,7 @@ fn intermediate_size_dims<C: ThemeContext>(
     ctx: &mut C,
     meta: &PhpArray,
     size: (i64, i64),
+    strict_zero: bool,
 ) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
     let Some(sizes) = array(meta.get(&key("sizes"))).filter(|s| !s.is_empty()) else {
         return Ok(None);
@@ -611,7 +714,7 @@ fn intermediate_size_dims<C: ThemeContext>(
             break;
         }
         if width >= size.0 && height >= size.1 {
-            let same_ratio = if size.0 == 0 || size.1 == 0 {
+            let same_ratio = if strict_zero {
                 matches_ratio(ctx, width, height, full_width, full_height)?
             } else {
                 matches_ratio(ctx, width, height, size.0, size.1)?
@@ -645,11 +748,66 @@ fn intermediate_size_dims<C: ThemeContext>(
     Ok(Some((file, width, height)))
 }
 
+/// image_downsize( $id, $size ) for a PHP array `$size`.
+fn image_downsize_array<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+    arr: &PhpArray,
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    if arr.is_empty() {
+        // ! $size makes image_get_intermediate_size() return false, and
+        // image_constrain_size_for_editor() constrains with (null, null) => (0, 0).
+        let image = is_image(attachment)?;
+        require_unhooked(
+            ctx,
+            &[
+                "image_downsize",
+                "image_get_intermediate_size",
+                "editor_max_image_size",
+            ],
+        )?;
+        let empty = PhpArray::new();
+        let meta = attachment.meta.as_ref().unwrap_or(&empty);
+        if !image {
+            let full = array(meta.get(&key("sizes")))
+                .and_then(|sizes| array(sizes.get(&key("full"))))
+                .is_some_and(|full| !full.is_empty());
+            if full {
+                return unsupported("downsizing non-image attachments with previews");
+            }
+            return Ok(None);
+        }
+        let url = attachment_url(ctx, attachment)?;
+        if url.is_empty() {
+            return Ok(None);
+        }
+        let (width, height) = match (meta.get(&key("width")), meta.get(&key("height"))) {
+            (Some(w), Some(h)) => (w.to_int(), h.to_int()),
+            _ => (0, 0),
+        };
+        return Ok(Some((url, width, height)));
+    }
+    let v0 = arr.get(&Key::Int(0));
+    let v1 = arr.get(&Key::Int(1));
+    let dims = (size_dim(v0)?, size_dim(v1)?);
+    let strict_zero = matches!(v0, Some(Value::Int(0))) || matches!(v1, Some(Value::Int(0)));
+    image_downsize_dims_inner(ctx, attachment, dims, strict_zero)
+}
+
 /// image_downsize( $id, array( $width, $height ) ).
 fn image_downsize_dims<C: ThemeContext>(
     ctx: &mut C,
     attachment: &Attachment,
     size: (i64, i64),
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    image_downsize_dims_inner(ctx, attachment, size, size.0 == 0 || size.1 == 0)
+}
+
+fn image_downsize_dims_inner<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+    size: (i64, i64),
+    strict_zero: bool,
 ) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
     let image = is_image(attachment)?;
     require_unhooked(
@@ -674,7 +832,7 @@ fn image_downsize_dims<C: ThemeContext>(
     let mut url = attachment_url(ctx, attachment)?;
     let url_basename = basename(&url).to_vec();
     let (mut width, mut height) = (0, 0);
-    if let Some((file, w, h)) = intermediate_size_dims(ctx, meta, size)? {
+    if let Some((file, w, h)) = intermediate_size_dims(ctx, meta, size, strict_zero)? {
         url = replace(&url, &url_basename, &file);
         width = w;
         height = h;
