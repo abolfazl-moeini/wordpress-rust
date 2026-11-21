@@ -51,13 +51,7 @@ pub(crate) fn get_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option
         return Ok(None);
     }
     require_comment_filters_unhooked(ctx)?;
-    let prefix = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!(
-            "SELECT * FROM {prefix}comments WHERE comment_ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_comment(ctx, id)?)
 }
 
 /// WP_REST_Posts_Controller::can_access_password_content, consulted only
@@ -239,12 +233,11 @@ fn page_of_comment<C: RestContext>(
         let prefix = ctx.table_prefix();
         let post_id = int(&field(&comment, "comment_post_ID"));
         let before = quote(&field(&comment, "comment_date_gmt"))?;
-        let older = ctx
-            .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_post_ID = {post_id} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} ) "
-            ))?
-            .first()
-            .map_or(0, |n| int(n));
+        let sql = format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE ( comment_approved = '1' ) AND comment_post_ID = {post_id} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} ) "
+        );
+        let cache_key = format!("rest_page_of_comment:{sql}");
+        let older = wprs_query::cache::cached_comment_count(ctx, &cache_key, &sql)?;
         page = Some(if older == 0 {
             1
         } else {
@@ -1138,20 +1131,17 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -
     let ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
     let mut items = Vec::new();
     if !ids.is_empty() {
-        let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-        let rows = ctx.query_rows(&format!(
-            "SELECT {prefix}comments.* FROM {prefix}comments WHERE comment_ID IN ({joined})"
-        ))?;
+        wprs_query::cache::prime_comment_caches(ctx, &ids)?;
         for id in &ids {
-            let Some(comment) = rows.iter().find(|r| int(&field(r, "comment_ID")) == *id) else {
+            let Some(comment) = ctx.cache().get_comment(*id) else {
                 continue;
             };
             // Only check password if a specific post was queried for.
             let requested = q.post.as_ref().is_some_and(|ids| ids.len() == 1);
-            if !check_read_permission(ctx, comment, q, requested)? {
+            if !check_read_permission(ctx, &comment, q, requested)? {
                 continue;
             }
-            let mut response = prepare_item_in(ctx, comment, q.edit)?;
+            let mut response = prepare_item_in(ctx, &comment, q.edit)?;
             if q.embed {
                 response.data = crate::embed_view(response.data, EMBED);
             }

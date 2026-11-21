@@ -74,6 +74,9 @@ pub(crate) fn delete_comment<C: RestContext>(
     ctx.query_column(&format!(
         "DELETE FROM {prefix}comments WHERE comment_ID = {id}"
     ))?;
+    wprs_query::cache::clean_comment_cache(ctx, &[id]);
+    ctx.cache()
+        .clean_meta_cache(wprs_cache::MetaGroup::Comment, id);
     let post_id = Value::String(field(&comment, "comment_post_ID")).to_int();
     if count && post_id != 0 && field(&comment, "comment_approved") == b"1" {
         update_comment_count_now(ctx, post_id)?;
@@ -215,6 +218,7 @@ pub fn set_comment_status<C: RestContext>(
     .map_err(model_error)?;
     // clean_comment_cache() clears this request's cache entry; then the
     // wp_set_comment_status action.
+    wprs_query::cache::clean_comment_cache(ctx, &[id]);
     ctx.comment_status_set(id).map_err(RestError::Unsupported)?;
     let post_id = Value::String(field(&old, "comment_post_ID")).to_int();
     if post_id != 0 {
