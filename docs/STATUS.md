@@ -165,9 +165,9 @@ capabilities) and M5 (REST reads).
   (`site-editor:administrator:*-bindings`, `*pattern-overrides`).
   Next: re-measure M6 (docs/M6-E2E.md) with TT4 active.
 - Block editor, 2026-11-21 (final): M6 setup now activates TT1 on wprs
-  (`[themes] installed`); navigation.spec.js 23/25. Left: classic-theme REST
-  routes (block-types/patterns) and the TT1 front-end wp_styles_for_blocks
-  transient differ from PHP.
+  (`[themes] installed`); navigation.spec.js 23/25. TT1 front-end
+  `wp_styles_for_blocks` transient now matches PHP (port/scale); left:
+  classic-theme REST routes (block-types/patterns).
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
