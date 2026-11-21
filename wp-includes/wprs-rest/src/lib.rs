@@ -17,8 +17,8 @@ mod block_renderer;
 mod block_types;
 mod comment_deletes;
 pub use comment_deletes::{
-    delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
-    untrash_comment,
+    delete_or_trash_comment, force_delete_comment, set_comment_status, spam_comment, trash_comment,
+    unspam_comment, untrash_comment, update_comment_count,
 };
 mod comment_note_meta;
 mod comment_writes;

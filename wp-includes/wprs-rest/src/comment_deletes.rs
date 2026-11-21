@@ -84,6 +84,21 @@ pub(crate) fn delete_comment<C: RestContext>(
     Ok(true)
 }
 
+/// wp_delete_comment( $comment, true ).
+pub fn force_delete_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    delete_comment(ctx, id, true)
+}
+
+/// wp_update_comment_count( $post_id ) outside deferred counting: false
+/// for a zero ID or a missing post.
+pub fn update_comment_count<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<bool, RestError> {
+    if post_id == 0 || crate::posts::get_post(ctx, post_id)?.is_none() {
+        return Ok(false);
+    }
+    update_comment_count_now(ctx, post_id)?;
+    Ok(true)
+}
+
 /// wp_update_comment_count_now( $post_id ).
 pub(crate) fn update_comment_count_now<C: RestContext>(
     ctx: &mut C,

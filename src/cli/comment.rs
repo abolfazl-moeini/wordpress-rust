@@ -1,8 +1,8 @@
 //! `wp comment` (wp-cli/entity-command Comment_Command, WP-CLI 2.11.0).
 //!
-//! get, exists, status and count. The write subcommands (create, update,
-//! delete, the status changes, generate, recount) and list are listed so
-//! usage stays exact and fail explicitly.
+//! get, exists, status, count, recount, delete and the status changes.
+//! create, update, generate and list are listed so usage stays exact and
+//! fail explicitly.
 
 use super::format::{Formatter, arg_string, truthy};
 use super::{Assoc, Cli, Command, Halt, Param, unsupported};
@@ -20,7 +20,13 @@ const fn stub(path: &'static str, synopsis: &'static str) -> Command {
 }
 
 pub(super) static COMMANDS: &[Command] = &[
-    stub("comment approve", "<id>..."),
+    Command {
+        path: "comment approve",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(approve),
+    },
     Command {
         path: "comment count",
         alias: None,
@@ -29,7 +35,13 @@ pub(super) static COMMANDS: &[Command] = &[
         run: Some(count),
     },
     stub("comment create", "[--<field>=<value>] [--porcelain]"),
-    stub("comment delete", "<id>... [--force]"),
+    Command {
+        path: "comment delete",
+        alias: None,
+        synopsis: "<id>... [--force]",
+        params: &[],
+        run: Some(delete),
+    },
     Command {
         path: "comment exists",
         alias: None,
@@ -72,8 +84,20 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: None,
     },
-    stub("comment recount", "<id>..."),
-    stub("comment spam", "<id>..."),
+    Command {
+        path: "comment recount",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(recount),
+    },
+    Command {
+        path: "comment spam",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(spam),
+    },
     Command {
         path: "comment status",
         alias: None,
@@ -81,10 +105,34 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(status),
     },
-    stub("comment trash", "<id>..."),
-    stub("comment unapprove", "<id>..."),
-    stub("comment unspam", "<id>..."),
-    stub("comment untrash", "<id>..."),
+    Command {
+        path: "comment trash",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(trash),
+    },
+    Command {
+        path: "comment unapprove",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(unapprove),
+    },
+    Command {
+        path: "comment unspam",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(unspam),
+    },
+    Command {
+        path: "comment untrash",
+        alias: None,
+        synopsis: "<id>...",
+        params: &[],
+        run: Some(untrash),
+    },
     stub("comment update", "<id>... --<field>=<value>"),
 ];
 
@@ -283,4 +331,184 @@ fn count(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
         cli.line(format!("{:<17}{count}", format!("{status}:")).as_bytes());
     }
     Ok(())
+}
+
+fn rest_error(e: wprs_rest::RestError) -> Halt {
+    match e {
+        wprs_rest::RestError::Unsupported(part) => unsupported(part),
+        e => super::error(&format!("wprs: the comment write failed: {e:?}")),
+    }
+}
+
+/// Comment_Command::check_server_name: WP-CLI runs without a URL here.
+fn check_server_name(cli: &mut Cli) {
+    if !cli.server_name_set {
+        cli.warning(
+            "Site url not set - defaulting to 'example.com'. Any notification emails sent to post author may appear to come from 'example.com'.",
+        );
+        cli.server_name_set = true;
+    }
+}
+
+/// Comment_Command::call: wp_{trash,untrash,spam,unspam}_comment( absint( $id ) ).
+fn call(
+    cli: &mut Cli,
+    args: &[String],
+    func: fn(&mut crate::Ctx, i64) -> Result<bool, wprs_rest::RestError>,
+    success: &str,
+    failure: &str,
+) -> Result<(), Halt> {
+    for arg in args {
+        let id = int_arg(arg).unsigned_abs() as i64;
+        if !func(&mut cli.ctx, id).map_err(rest_error)? {
+            return Err(cli.error(&failure.replace("%s", &format!("comment {id}"))));
+        }
+        cli.success(&success.replace("%s", &format!("comment {id}")));
+    }
+    Ok(())
+}
+
+fn trash(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    call(
+        cli,
+        args,
+        wprs_rest::trash_comment,
+        "Trashed %s.",
+        "Failed trashing %s.",
+    )
+}
+
+fn untrash(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    check_server_name(cli);
+    call(
+        cli,
+        args,
+        wprs_rest::untrash_comment,
+        "Untrashed %s.",
+        "Failed untrashing %s.",
+    )
+}
+
+fn spam(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    call(
+        cli,
+        args,
+        wprs_rest::spam_comment,
+        "Marked %s as spam.",
+        "Failed marking %s as spam.",
+    )
+}
+
+fn unspam(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    check_server_name(cli);
+    call(
+        cli,
+        args,
+        wprs_rest::unspam_comment,
+        "Unspammed %s.",
+        "Failed unspamming %s.",
+    )
+}
+
+/// Comment_Command::set_status: the fetcher's get_check, then
+/// wp_set_comment_status( $id, $status, true ), whose WP_Error is fatal.
+fn set_status(cli: &mut Cli, args: &[String], status: &[u8], verb: &str) -> Result<(), Halt> {
+    check_server_name(cli);
+    for arg in args {
+        let Some(row) = get_comment(cli, int_arg(arg))? else {
+            return Err(cli.error(&format!(
+                "Could not find the comment with ID {}.",
+                int_arg(arg)
+            )));
+        };
+        let id = int_arg(&String::from_utf8_lossy(&text(&row, "comment_ID")));
+        if !wprs_rest::set_comment_status(&mut cli.ctx, id, status).map_err(rest_error)? {
+            return Err(cli.error("Could not update comment status."));
+        }
+        cli.success(&format!("{verb} comment {id}."));
+    }
+    Ok(())
+}
+
+fn approve(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    set_status(cli, args, b"approve", "Approved")
+}
+
+fn unapprove(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    set_status(cli, args, b"hold", "Unapproved")
+}
+
+/// Comment_Command::delete through CommandWithDBObject::_delete: each
+/// failure is a warning and the exit status is the last comment's.
+fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let force = assoc.get("force").is_some_and(|v| truthy(&arg_string(v)));
+    let mut exit = 0;
+    for arg in args {
+        let id = int_arg(arg);
+        // wp_get_comment_status( $comment_id ) before the delete. Both it and
+        // wp_delete_comment() call get_comment() on the raw argument, which
+        // finds nothing for a non-numeric string.
+        let comment = if is_numeric(arg) {
+            get_comment(cli, id)?
+        } else {
+            None
+        };
+        let trashed = comment
+            .as_ref()
+            .is_some_and(|row| super::post::row_text(row, "comment_approved") == b"trash");
+        let deleted = if comment.is_none() {
+            Ok(false)
+        } else if force {
+            wprs_rest::force_delete_comment(&mut cli.ctx, id)
+        } else {
+            wprs_rest::delete_or_trash_comment(&mut cli.ctx, id)
+        }
+        .map_err(rest_error)?;
+        exit = if deleted {
+            let verb = if force || trashed {
+                "Deleted"
+            } else {
+                "Trashed"
+            };
+            cli.success(&format!("{verb} comment {arg}."));
+            0
+        } else {
+            cli.warning(&format!("Failed deleting comment {arg}."));
+            1
+        };
+    }
+    if exit == 0 { Ok(()) } else { Err(Halt(exit)) }
+}
+
+/// Comment_Command::recount: wp_update_comment_count( $id ), then the
+/// post's stored count.
+fn recount(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    for arg in args {
+        let id = int_arg(arg);
+        if Value::String(arg.as_bytes().to_vec()).to_bool() && id > 0 && !is_numeric(arg) {
+            // get_post( $id ) is null after the count update, and PHP warns
+            // about reading its properties.
+            return Err(unsupported("wp comment recount of a non-numeric post ID"));
+        }
+        let updated = Value::String(arg.as_bytes().to_vec()).to_bool()
+            && wprs_rest::update_comment_count(&mut cli.ctx, id).map_err(rest_error)?;
+        if !updated {
+            cli.warning(&format!("Post {arg} doesn't exist."));
+            continue;
+        }
+        let post = wprs_query::cache::get_post(&mut cli.ctx, id)
+            .map_err(query_error)?
+            .unwrap_or_default();
+        let count =
+            String::from_utf8_lossy(super::post::row_text(&post, "comment_count")).into_owned();
+        cli.log(format!("Updated post {id} comment count to {count}.").as_bytes());
+    }
+    Ok(())
+}
+
+/// PHP is_numeric() on a command-line argument.
+fn is_numeric(arg: &str) -> bool {
+    Value::String(arg.as_bytes().to_vec())
+        .numeric_value()
+        .is_some()
 }

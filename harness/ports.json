@@ -5592,5 +5592,53 @@
     "cases": [
       "cli:comment:meta"
     ]
+  },
+  "cli-command:WP-CLI:wp comment approve": {
+    "rust": "src/cli/comment.rs (Comment_Command::approve/set_status; wp_set_comment_status( $id, 'approve', true ))",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment unapprove": {
+    "rust": "src/cli/comment.rs (Comment_Command::unapprove/set_status; wp_set_comment_status( $id, 'hold', true ))",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment spam": {
+    "rust": "src/cli/comment.rs (Comment_Command::spam/call; wp_spam_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment unspam": {
+    "rust": "src/cli/comment.rs (Comment_Command::unspam/call; wp_unspam_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment trash": {
+    "rust": "src/cli/comment.rs (Comment_Command::trash/call; wp_trash_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment untrash": {
+    "rust": "src/cli/comment.rs (Comment_Command::untrash/call; wp_untrash_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment delete": {
+    "rust": "src/cli/comment.rs (Comment_Command::delete over CommandWithDBObject::_delete; wp_delete_comment)",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment recount": {
+    "rust": "src/cli/comment.rs (Comment_Command::recount; wp_update_comment_count)",
+    "cases": [
+      "cli:comment:status"
+    ]
   }
 }

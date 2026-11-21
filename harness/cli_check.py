@@ -507,6 +507,18 @@ CASES = [
                       ['comment', 'meta', 'list', '1', '--format=csv'],
                       ['comment', 'meta', 'delete', '1', '--all'],
                       ['comment', 'meta', 'list', '1', '--format=count']]),
+    ('comment:status', [['comment', 'approve'], ['comment', 'approve', '6'], ['comment', 'approve', '6'],
+                        ['comment', 'approve', '9999'], ['comment', 'unapprove', '6', '4'],
+                        ['comment', 'status', '4'], ['comment', 'spam', '4'], ['comment', 'spam', '4'],
+                        ['comment', 'unspam', '4', '9999'], ['comment', 'status', '4'],
+                        {'argv': ['comment', 'trash', '5', '-2'], 'clock': True},
+                        ['comment', 'meta', 'list', '5', '--format=csv'],
+                        ['comment', 'untrash', '5'], ['comment', 'status', '5'],
+                        {'argv': ['comment', 'delete', '3'], 'clock': True},
+                        ['comment', 'delete', '3', '9999', '10', '--force'],
+                        ['comment', 'delete', '10', '1abc'],
+                        ['comment', 'recount', '5', 'abc', '0', '999'],
+                        ['comment', 'count', '5']]),
 ]
 
 def cases(native, root, local, binary, config, selected, fetch):

@@ -122,6 +122,8 @@ impl Assoc {
 pub(crate) struct Cli {
     pub ctx: Ctx,
     quiet: bool,
+    /// `$_SERVER['SERVER_NAME']`, empty until a command defaults it.
+    pub server_name_set: bool,
 }
 
 impl Cli {
@@ -302,6 +304,7 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     let mut cli = Cli {
         ctx: boot(&globals)?,
         quiet: globals.quiet,
+        server_name_set: false,
     };
     run(&mut cli, &args, &assoc)
 }
