@@ -51,7 +51,7 @@ fn contains_object(value: &Value) -> bool {
     }
 }
 
-fn out(bytes: &[u8]) {
+pub(super) fn out(bytes: &[u8]) {
     let _ = std::io::stdout().lock().write_all(bytes);
 }
 
@@ -101,6 +101,16 @@ impl Formatter {
     }
 
     /// Formatter::display_items for an array of items.
+    /// The `format` argument.
+    pub fn format(&self) -> &str {
+        &self.format
+    }
+
+    /// Whether `--field` was given.
+    pub fn has_field(&self) -> bool {
+        self.field.is_some()
+    }
+
     pub fn display_items(&mut self, cli: &mut Cli, items: Vec<PhpArray>) -> Result<(), Halt> {
         if let Some(field) = self.field.clone().filter(|f| truthy(f)) {
             return self.show_single_field(&items, &field);
