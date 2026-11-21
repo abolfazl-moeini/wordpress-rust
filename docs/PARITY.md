@@ -169,7 +169,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/ms-upgrade-network.php | wp-admin/ms-upgrade-network.php | not started |  |
 | admin-entry | wp-admin/ms-users.php | wp-admin/ms-users.php | not started |  |
 | admin-entry | wp-admin/my-sites.php | wp-admin/my-sites.php | not started |  |
-| admin-entry | wp-admin/nav-menus.php | wp-admin/nav-menus.php | verified | Edit Menus and Manage Locations, creation, existing-menu saves and single deletes (including menu items). See `admin_nav_menus_check` for differential coverage. |
+| admin-entry | wp-admin/nav-menus.php | wp-admin/nav-menus.php | verified | Edit Menus and Manage Locations, creation, existing-menu saves, single deletes (including menu items), and bulk menu deletion. See `admin_nav_menus_check` for differential coverage. |
 | admin-entry | wp-admin/network.php | wp-admin/network.php | not started |  |
 | admin-entry | wp-admin/network/about.php | wp-admin/network/about.php | not started |  |
 | admin-entry | wp-admin/network/admin.php | wp-admin/network/admin.php | not started |  |
