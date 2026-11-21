@@ -45,6 +45,8 @@ def requests(data):
             out.append((f'{role}:{state}:post-new', role, 'GET', '/wp-admin/post-new.php', None, state))
         out.append((f'administrator:{state}:themes-active', 'administrator', 'GET',
                     '/?rest_route=/wp/v2/themes&context=edit&status=active', None, state))
+        out.append((f'administrator:{state}:themes-all', 'administrator', 'GET',
+                    '/?rest_route=/wp/v2/themes', None, state))
     for state in ['no-template-parts', 'custom-header']:
         out.append((f'administrator:{state}:post-new', 'administrator', 'GET', '/wp-admin/post-new.php', None, state))
         out.append((f'author:{state}:post-new', 'author', 'GET', '/wp-admin/post-new.php', None, state))
@@ -1418,6 +1420,7 @@ def site_editor_requests():
                            ('site-editor-styles', '/wp-admin/site-editor.php?p=%2Fstyles'),
                            ('site-editor-template-home',
                             f'/wp-admin/site-editor.php?p=%2Fwp_template%2F{theme}%2F%2Fhome&canvas=edit'),
+                           ('block-patterns', '/?rest_route=/wp/v2/block-patterns/patterns&_locale=user'),
                            ('post-new', '/wp-admin/post-new.php'),
                            ('page-new', '/wp-admin/post-new.php?post_type=page'),
                            ('post-edit', '/wp-admin/post.php?post=1&action=edit')]:
