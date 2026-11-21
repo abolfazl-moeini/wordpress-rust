@@ -336,6 +336,14 @@ foreach ([
     $corpus[array_key_last($corpus)]['wp_nonce_user'] = $user;
     $corpus[array_key_last($corpus)]['wp_nonce_user_action'] = 'wp_rest';
 }
+
+$add('rest-icons-null-list-arguments', $base . '/?rest_route=/wp/v2/icons&_fields=name');
+$corpus[array_key_last($corpus)] += [
+    'json' => ['search' => null, 'page' => null, 'per_page' => null],
+    'headers' => ['Cookie' => $logged_in_cookie],
+    'wp_nonce_user' => 1,
+    'wp_nonce_user_action' => 'wp_rest',
+];
 $add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
 $add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
 $add('rest-plugins-anonymous', $base . '/?rest_route=/wp/v2/plugins');

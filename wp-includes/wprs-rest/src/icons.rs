@@ -14,6 +14,10 @@ pub(crate) const COLLECTIONS: &str = "/wp/v2/icon-collections";
 pub(crate) const COLLECTION: &str =
     r"/wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)";
 
+pub(crate) fn is_listing(route: &str) -> bool {
+    matches!(route, ICONS | SCOPED | COLLECTIONS)
+}
+
 // icons.php::_wp_register_default_icon_collections().
 const CORE: &[u8] = b"core";
 

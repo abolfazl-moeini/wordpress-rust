@@ -1604,15 +1604,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                     query.raw.insert(key(name), text(&clean));
                     query.strings.push((name, clean));
                 }
-                _ if matches!(
-                    route,
-                    crate::icons::ICONS | crate::icons::SCOPED | crate::icons::COLLECTIONS
-                ) =>
-                {
-                    if !matches!(value, Value::Null) {
-                        invalid.push(invalid_string(name));
-                    }
-                }
+                Value::Null if crate::icons::is_listing(route) => {}
+                _ if crate::icons::is_listing(route) => invalid.push(invalid_string(name)),
                 _ => return unsupported("non-string search arguments"),
             },
             Arg::Statuses | Arg::MediaStatuses => {
@@ -1681,6 +1674,9 @@ pub(crate) fn validate<C: crate::RestContext>(
                 );
                 query.post = Some(ids);
             }
+            // has_valid_params skips null, and absint sanitizes it to zero.
+            // Neither icon controller uses the sanitized pagination values.
+            Int { .. } if matches!(value, Value::Null) && crate::icons::is_listing(route) => {}
             Int { min, max } => match validate_int(name, value, min, max) {
                 Some(error) => invalid.push(error),
                 None => {

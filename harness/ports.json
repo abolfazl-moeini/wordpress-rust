@@ -5112,7 +5112,8 @@
     "rust": "wprs-rest::icons::get_icons (bundled core registry, en_US)",
     "cases": [
       "http:rest-icons-all",
-      "http:rest-icons-search"
+      "http:rest-icons-search",
+      "http:rest-icons-null-list-arguments"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)": {
