@@ -226,6 +226,29 @@ pub fn is_active_sidebar<C: ThemeContext>(ctx: &mut C, index: &str) -> Result<bo
     Ok(filtered.to_bool())
 }
 
+/// The id_bases of the core widget classes in the widget factory.
+const CORE: &[&str] = &[
+    "pages",
+    "calendar",
+    "archives",
+    "links",
+    "media_audio",
+    "media_image",
+    "media_gallery",
+    "media_video",
+    "meta",
+    "search",
+    "text",
+    "categories",
+    "recent-posts",
+    "recent-comments",
+    "rss",
+    "tag_cloud",
+    "nav_menu",
+    "custom_html",
+    "block",
+];
+
 /// The registered widget for an id: (name, classname, instance) of a block
 /// widget, None when no registered widget has the id.
 fn registered_widget<C: ThemeContext>(
@@ -239,27 +262,6 @@ fn registered_widget<C: ThemeContext>(
     let Ok(number) = number.parse::<i64>() else {
         return Ok(None);
     };
-    const CORE: &[&str] = &[
-        "pages",
-        "calendar",
-        "archives",
-        "links",
-        "media_audio",
-        "media_image",
-        "media_gallery",
-        "media_video",
-        "meta",
-        "search",
-        "text",
-        "categories",
-        "recent-posts",
-        "recent-comments",
-        "rss",
-        "tag_cloud",
-        "nav_menu",
-        "custom_html",
-        "block",
-    ];
     if !CORE.contains(&base) {
         return Ok(None);
     }
@@ -464,17 +466,73 @@ fn display_widget<C: ThemeContext + 'static>(
         args.insert(key("before_widget"), Value::String(before_widget));
         return super::legacy_widgets::widget(ctx, base, number, &args, instance);
     }
-    // WP_Widget_Block::widget(): wp_parse_args( $instance, array( 'content' => '' ) ).
-    let content = bytes(instance.get(&key("content")));
-    let classname = dynamic_classname(ctx, &content)?;
     let before_widget = sprintf2(
         &bytes(sidebar.get(&key("before_widget"))),
         attr_id,
         b"widget_block",
     )?;
+    block_widget(
+        ctx,
+        &before_widget,
+        &bytes(sidebar.get(&key("after_widget"))),
+        instance,
+    )
+}
+
+/// the_widget( $widget, $instance, $args ) for a core widget class given by
+/// id_base, as render_block_core_legacy_widget calls it: the default args
+/// (`<div class="widget %s">` around the widget), instance number -1.
+pub(crate) fn the_widget<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    id_base: &str,
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    let classname = if id_base == "block" {
+        "widget_block"
+    } else {
+        match super::legacy_widgets::classname(id_base) {
+            Some(classname) => classname,
+            None => return unsupported(format!("the {id_base} widget")),
+        }
+    };
+    crate::comments::require_unhooked(ctx, &["widget_display_callback", "the_widget"])?;
+    let before_widget = format!("<div class=\"widget {classname}\">").into_bytes();
+    if id_base == "block" {
+        return block_widget(ctx, &before_widget, b"</div>", instance);
+    }
+    let mut args = PhpArray::new();
+    args.insert(key("before_widget"), Value::String(before_widget));
+    args.insert(key("after_widget"), text("</div>"));
+    args.insert(key("before_title"), text("<h2 class=\"widgettitle\">"));
+    args.insert(key("after_title"), text("</h2>"));
+    super::legacy_widgets::widget(ctx, id_base, -1, &args, instance)
+}
+
+/// The id_base of a core widget class registered in the widget factory and
+/// ported here; None when no registered widget class has it.
+pub(crate) fn factory_widget_base(id_base: &[u8]) -> Result<Option<&'static str>, ThemeError> {
+    let Some(base) = CORE.iter().find(|base| base.as_bytes() == id_base) else {
+        return Ok(None);
+    };
+    if *base != "block" && super::legacy_widgets::classname(base).is_none() {
+        return unsupported(format!("the {base} widget"));
+    }
+    Ok(Some(base))
+}
+
+/// WP_Widget_Block::widget() after before_widget substitution.
+fn block_widget<C: ThemeContext>(
+    ctx: &mut C,
+    before_widget: &[u8],
+    after_widget: &[u8],
+    instance: &PhpArray,
+) -> Result<(), ThemeError> {
+    // wp_parse_args( $instance, array( 'content' => '' ) ).
+    let content = bytes(instance.get(&key("content")));
+    let classname = dynamic_classname(ctx, &content)?;
     echo(
         ctx,
-        wprs_feeds::content::replace(&before_widget, b"widget_block", &classname),
+        wprs_feeds::content::replace(before_widget, b"widget_block", &classname),
     );
     let mut instance_value = PhpArray::new();
     instance_value.insert(key("content"), Value::String(content.clone()));
@@ -494,7 +552,7 @@ fn display_widget<C: ThemeContext + 'static>(
         Value::String(html) => echo(ctx, html),
         _ => return unsupported("non-string widget_block_content results"),
     }
-    echo(ctx, bytes(sidebar.get(&key("after_widget"))));
+    echo(ctx, after_widget);
     Ok(())
 }
 

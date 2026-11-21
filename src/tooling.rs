@@ -170,6 +170,7 @@ pub fn query_check_paths(
             ..Ctx::new("GET", Arc::clone(&database), database.connection()?)
         };
         ctx.request_uri = path.as_bytes().to_vec();
+        ctx.secrets = Arc::new(config.secrets());
         if block.is_some() || canvas {
             if let Ok(wprs_php::Value::String(site)) = wprs_options::get(&mut ctx, "siteurl", None)
                 && let Some(rest) = site

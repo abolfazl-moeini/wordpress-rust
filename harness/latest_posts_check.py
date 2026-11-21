@@ -36,6 +36,8 @@ BLOCKS = [
     block({'categories': '-1'}),
     block({'categories': 'abc'}),
     block({'categories': ' 1 '}),
+    block({'categories': '1abc'}),
+    block({'categories': '2', 'displayAuthor': True, 'displayPostDate': True}),
     block({'selectedAuthor': 1}),
     block({'selectedAuthor': 999}),
     block({'displayFeaturedImage': True}),
