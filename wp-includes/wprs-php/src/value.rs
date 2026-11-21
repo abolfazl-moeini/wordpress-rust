@@ -1,25 +1,88 @@
 //! PHP values use byte strings and insertion-ordered arrays. No request globals.
 
-use indexmap::IndexMap;
+use indexmap::{Equivalent, IndexMap};
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
     Int(i64),
     String(Vec<u8>),
+}
+
+impl Hash for Key {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Int(n) => {
+                0u8.hash(state);
+                n.hash(state);
+            }
+            Self::String(bytes) => {
+                1u8.hash(state);
+                bytes.hash(state);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyRef<'a> {
+    Int(i64),
+    String(&'a [u8]),
+}
+
+impl Hash for KeyRef<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Int(n) => {
+                0u8.hash(state);
+                n.hash(state);
+            }
+            Self::String(bytes) => {
+                1u8.hash(state);
+                bytes.hash(state);
+            }
+        }
+    }
+}
+
+impl Equivalent<Key> for KeyRef<'_> {
+    fn equivalent(&self, key: &Key) -> bool {
+        match (self, key) {
+            (Self::Int(a), Key::Int(b)) => a == b,
+            (Self::String(a), Key::String(b)) => *a == b.as_slice(),
+            _ => false,
+        }
+    }
+}
+
+fn parse_canonical_i64(bytes: &[u8]) -> Option<i64> {
+    let first = *bytes.first()?;
+    if !first.is_ascii_digit() && first != b'-' {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    let integer = text.parse::<i64>().ok()?;
+    (integer.to_string() == text).then_some(integer)
+}
+
+impl<'a> KeyRef<'a> {
+    fn from_bytes(bytes: &'a [u8]) -> Self {
+        match parse_canonical_i64(bytes) {
+            Some(integer) => Self::Int(integer),
+            None => Self::String(bytes),
+        }
+    }
 }
 
 impl Key {
     /// PHP array-key conversion: only canonical signed decimal integer strings
     /// within the host's 64-bit integer range become integer keys.
     pub fn from_bytes(bytes: Vec<u8>) -> Self {
-        if let Ok(text) = std::str::from_utf8(&bytes)
-            && let Ok(integer) = text.parse::<i64>()
-            && integer.to_string() == text
-        {
-            return Self::Int(integer);
+        match parse_canonical_i64(&bytes) {
+            Some(integer) => Self::Int(integer),
+            None => Self::String(bytes),
         }
-        Self::String(bytes)
     }
 }
 
@@ -64,6 +127,10 @@ impl PhpArray {
 
     pub fn get(&self, key: &Key) -> Option<&Value> {
         self.entries.as_deref()?.get(key)
+    }
+
+    pub fn get_bytes(&self, bytes: &[u8]) -> Option<&Value> {
+        self.entries.as_deref()?.get(&KeyRef::from_bytes(bytes))
     }
 
     pub fn get_mut(&mut self, key: &Key) -> Option<&mut Value> {
