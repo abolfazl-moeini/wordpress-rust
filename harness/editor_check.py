@@ -865,6 +865,27 @@ def requests(data):
                       ('pages', {'title': 'Pg'})]:
         out.append((f'administrator:widget-legacy-create-{base}', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
                     {'id_base': base, 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': raw}}, None, None, lw))
+    # WP_Widget_Custom_HTML form() and update().
+    lw2 = [['eval',
+            "update_option('widget_custom_html', array(2 => array('title' => 'Html \"t\"', "
+            "'content' => '<p class=\"a\">x & <b>y</b></textarea></p>'), '_multiwidget' => 1)); "
+            "$s = wp_get_sidebars_widgets(); "
+            "$s['wp_inactive_widgets'] = array_merge((array) ($s['wp_inactive_widgets'] ?? array()), "
+            "array('custom_html-2')); wp_set_sidebars_widgets($s);"]]
+    out.append(('administrator:widget-html-get', 'administrator', 'GET', widget + 'custom_html-2&context=edit',
+                None, None, None, lw2))
+    out.append(('administrator:widget-html-update', 'administrator', 'PUT', widget + 'custom_html-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'content': '<script>alert(1)</script>'}}},
+                None, None, lw2))
+    out.append(('administrator:widget-html-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'custom_html', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'content': '<div>n</div>'}}}, None, None, lw2))
+    out.append(('administrator:widget-html-form-data', 'administrator', 'PUT', widget + 'custom_html-2',
+                {'form_data': 'widget-custom_html[2][title]=Posted&widget-custom_html[2][content]=<em>p</em>'},
+                None, None, lw2))
+    out.append(('administrator:widget-type-encode-custom-html', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/custom_html/encode',
+                {'form_data': 'widget-custom_html[2][title]=Hi&widget-custom_html[2][content]=<p>"q"</p>'}))
     # WP_REST_Widget_Types_Controller::encode_form_data().
     encode = '/?rest_route=/wp/v2/widget-types/'
     for name, id, body in [
