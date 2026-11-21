@@ -237,6 +237,11 @@ pub trait RestContext:
     fn comment_status_set(&mut self, _comment_id: i64) -> Result<(), String> {
         Ok(())
     }
+    /// do_action( 'rest_insert_comment', $comment, $request, $creating )
+    /// core callbacks (wp_new_comment_via_rest_notify_postauthor).
+    fn rest_insert_comment(&mut self, _comment_id: i64, _creating: bool) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// update_item's prepared arguments (unslashed); `comment_author_IP` and

@@ -1419,6 +1419,9 @@ impl wprs_rest::RestContext for Ctx {
         }
         comment_notify::new_comment_notify_postauthor(self, comment_id)
     }
+    fn rest_insert_comment(&mut self, comment_id: i64, _creating: bool) -> Result<(), String> {
+        comment_notify::rest_insert_comment(self, comment_id)
+    }
 }
 
 /// wp-admin/admin-ajax.php: requests with auth cookies (src/admin), logged-out

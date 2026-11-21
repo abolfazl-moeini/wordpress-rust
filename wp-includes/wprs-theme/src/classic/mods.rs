@@ -26,7 +26,20 @@ pub fn get_theme_mods<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeErr
         let theme_name = match wprs_options::get(ctx, "current_theme", None)? {
             Value::String(s) => s,
             Value::Bool(false) => {
-                return unsupported("theme mods without the current_theme option");
+                // wp_get_theme()->get( 'Name' )
+                let slug_str = String::from_utf8_lossy(&slug);
+                if let Some(theme) = crate::bundled::by_stylesheet(&slug_str) {
+                    crate::theme_info::file_header(theme, "Name").into_bytes()
+                } else if let Some(theme) = ctx
+                    .classic_themes()
+                    .iter()
+                    .copied()
+                    .find(|t| t.stylesheet() == slug_str.as_ref())
+                {
+                    crate::theme_info::style_header(theme.style_css(), "Name").into_bytes()
+                } else {
+                    return unsupported("theme mods without the current_theme option");
+                }
             }
             _ => return unsupported("non-string current_theme option"),
         };

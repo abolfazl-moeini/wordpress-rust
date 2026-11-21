@@ -243,10 +243,16 @@ pub fn trash_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestE
     let Some(comment) = comment_row(ctx, id)? else {
         return Ok(false);
     };
-    if field(&comment, "comment_type") == b"note" && field(&comment, "comment_parent") == b"0" {
-        return unsupported("trashing notes with their replies");
-    }
+    let is_top_note =
+        field(&comment, "comment_type") == b"note" && field(&comment, "comment_parent") == b"0";
     require_hooks(ctx, &["trash_comment", "trashed_comment"])?;
+    if is_top_note {
+        // Pre-check hooks that trashing direct child notes may fire, so an
+        // attached hook fails before writing the parent.
+        for status in ["approved", "unapproved"] {
+            require_unhooked(ctx, &format!("comment_{status}_to_trash"))?;
+        }
+    }
     if !set_comment_status(ctx, id, b"trash")? {
         return Ok(false);
     }
@@ -260,6 +266,29 @@ pub fn trash_comment<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestE
     )?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     add_comment_meta(ctx, id, "_wp_trash_meta_time", now.to_string().into_bytes())?;
+    // For top-level 'note' type comments, also trash direct child notes
+    // (WP_Comment::get_children(['fields' => 'ids', 'status' => 'all', 'type' => 'note'])).
+    if is_top_note {
+        let prefix = ctx.table_prefix();
+        let children: Vec<i64> = ctx
+            .query_column(&format!(
+                "SELECT comment_ID FROM {prefix}comments \
+                 WHERE ( comment_approved = '0' OR comment_approved = '1' ) \
+                 AND comment_parent = {id} \
+                 AND comment_type = 'note' \
+                 ORDER BY comment_date_gmt DESC, comment_ID DESC"
+            ))?
+            .into_iter()
+            .map(|v| Value::String(v).to_int())
+            .collect();
+        let mut success = true;
+        for child_id in children {
+            if !trash_comment(ctx, child_id)? {
+                success = false;
+            }
+        }
+        return Ok(success);
+    }
     Ok(true)
 }
 
