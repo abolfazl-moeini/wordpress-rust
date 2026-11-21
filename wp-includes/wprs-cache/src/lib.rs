@@ -6,6 +6,7 @@ use std::{
     collections::{HashMap, HashSet},
     error::Error,
     fmt,
+    sync::LazyLock,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -91,6 +92,7 @@ pub struct ObjectCache {
     user_by_login: HashMap<Vec<u8>, i64>,
     pub hits: u64,
     pub misses: u64,
+    options_version: u64,
 }
 
 fn raw_group(group: &[u8]) -> Key {
@@ -150,9 +152,13 @@ impl ObjectCache {
         group: &[u8],
         _expire: i64,
     ) -> Result<bool, InvalidKey> {
+        let is_options = group == b"options";
         let group = normalized_group(group);
         let key = self.key(key, &group)?;
         self.groups.entry(group).or_default().insert(key, data);
+        if is_options {
+            self.options_version = self.options_version.wrapping_add(1);
+        }
         Ok(true)
     }
     /// wp-includes/class-wp-object-cache.php::add.
@@ -228,8 +234,37 @@ impl ObjectCache {
         }
         Ok(value)
     }
+    /// Monotonic counter incremented whenever the `options` cache group may change.
+    pub fn options_version(&self) -> u64 {
+        self.options_version
+    }
+
+    /// Borrow cached `alloptions` from the `options` group without allocating keys.
+    pub fn get_alloptions_ref(&mut self, force: bool) -> Option<&Value> {
+        static OPTIONS_GROUP: LazyLock<Key> = LazyLock::new(|| Key::String(b"options".to_vec()));
+        static ALLOPTIONS_KEY: LazyLock<Key> =
+            LazyLock::new(|| Key::String(b"alloptions".to_vec()));
+        if self.multisite && !self.global_groups.contains(&OPTIONS_GROUP) {
+            return self
+                .get_ref(&Value::String(b"alloptions".to_vec()), b"options", force)
+                .ok()
+                .flatten();
+        }
+        let value = self
+            .groups
+            .get(&OPTIONS_GROUP)
+            .and_then(|group| group.get(&ALLOPTIONS_KEY));
+        if value.is_some() {
+            self.hits += 1;
+        } else {
+            self.misses += 1;
+        }
+        value
+    }
+
     /// wp-includes/class-wp-object-cache.php::delete.
     pub fn delete(&mut self, key: &Value, group: &[u8]) -> Result<bool, InvalidKey> {
+        let is_options = group == b"options";
         let normalized = normalized_group(group);
         let id = self.key(key, &normalized)?;
         if let Key::Int(numeric_id) = id {
@@ -253,11 +288,15 @@ impl ObjectCache {
                 }
             }
         }
-        Ok(self
+        let removed = self
             .groups
             .get_mut(&normalized)
             .and_then(|group| group.remove(&id))
-            .is_some())
+            .is_some();
+        if removed && is_options {
+            self.options_version = self.options_version.wrapping_add(1);
+        }
+        Ok(removed)
     }
     /// wp-includes/class-wp-object-cache.php::incr and decr, including PHP
     /// numeric-string arithmetic, integer overflow promotion and zero clamping.
@@ -268,6 +307,9 @@ impl ObjectCache {
         group: &[u8],
         subtract: bool,
     ) -> Result<Value, InvalidKey> {
+        if group == b"options" {
+            self.options_version = self.options_version.wrapping_add(1);
+        }
         let group = normalized_group(group);
         let key = self.key(key, &group)?;
         let Some(value) = self
@@ -352,6 +394,7 @@ impl ObjectCache {
     }
     /// wp-includes/class-wp-object-cache.php::flush; cache.php::wp_cache_flush_runtime.
     pub fn flush(&mut self) -> bool {
+        self.options_version = self.options_version.wrapping_add(1);
         self.groups.clear();
         self.last_changed.clear();
         self.comments.clear();
@@ -369,6 +412,9 @@ impl ObjectCache {
     /// wp-includes/class-wp-object-cache.php::flush_group. Unlike get/set, this
     /// operation deliberately does not normalize an empty group to 'default'.
     pub fn flush_group(&mut self, group: &[u8]) -> bool {
+        if group == b"options" {
+            self.options_version = self.options_version.wrapping_add(1);
+        }
         let raw = raw_group(group);
         self.groups.remove(&raw);
         self.last_changed.remove(&raw);
@@ -414,6 +460,7 @@ impl ObjectCache {
     }
     /// wp-includes/class-wp-object-cache.php::switch_to_blog.
     pub fn switch_to_blog(&mut self, blog_id: i64) {
+        self.options_version = self.options_version.wrapping_add(1);
         self.blog_id = blog_id;
     }
     /// wp-includes/functions.php::wp_suspend_cache_addition. Only bool values
