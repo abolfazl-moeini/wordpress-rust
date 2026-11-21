@@ -326,7 +326,8 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         return Some(vec![("id", Unported)]);
     }
     if route == r#"/wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)"# {
-        return Some(vec![("stylesheet", Unported)]);
+        // `stylesheet` is decoded in the handler (_sanitize_stylesheet_callback).
+        return Some(vec![("stylesheet", Arg::Free)]);
     }
     if route == "/wp/v2/templates" || route == "/wp/v2/template-parts" {
         let any_int = Int {

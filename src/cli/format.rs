@@ -164,7 +164,11 @@ impl Formatter {
         }
         let mut data = PhpArray::new();
         for (key, value) in item.iter() {
-            if true_fields.contains(key) {
+            // A protected property ("\0*\0name") is not visited by the
+            // foreach that unsets fields, and only Spyc's YAML dump of the
+            // object shows it.
+            let protected = matches!(key, Key::String(k) if k.starts_with(b"\0*\0"));
+            if true_fields.contains(key) || (protected && self.format == "yaml") {
                 data.insert(key.clone(), value.clone());
             }
         }
