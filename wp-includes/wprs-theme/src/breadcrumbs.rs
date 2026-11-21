@@ -1,8 +1,7 @@
 //! blocks/breadcrumbs.php::render_block_core_breadcrumbs and its helpers.
 //!
 //! Post type archives refuse (core registers none with an archive), as do
-//! labels that wp_kses_post() would have to filter (markup or named or
-//! malformed entities) and callbacks on the block's own filters.
+//! callbacks on the block's own filters.
 use crate::blocks::{escape_html, wrapper_attributes};
 use crate::widgets::{
     attributes, default_locale, get, key, query_var, require_unhooked, strval, truthy, unsupported,
@@ -380,42 +379,6 @@ fn singular_items<C: ThemeContext>(
     Ok(Some(items))
 }
 
-/// wp_kses_post() for labels it leaves unchanged: no markup, and only
-/// numeric character references.
-fn kses_plain(label: &[u8]) -> Result<Vec<u8>, ThemeError> {
-    if label.iter().any(|c| matches!(c, b'<' | b'>' | b'\0')) {
-        return unsupported("breadcrumb labels needing wp_kses_post");
-    }
-    let mut rest = label;
-    while let Some(at) = rest.iter().position(|c| *c == b'&') {
-        let tail = &rest[at + 1..];
-        let digits = tail
-            .strip_prefix(b"#")
-            .map(|d| d.iter().take_while(|c| c.is_ascii_digit()).count());
-        match digits {
-            Some(n @ 1..=6) if tail.get(1 + n) == Some(&b';') => {
-                let code: u32 = std::str::from_utf8(&tail[1..1 + n])
-                    .unwrap()
-                    .parse()
-                    .unwrap();
-                // wp_kses_normalize_entities2 / valid_unicode.
-                if !(code == 0x9
-                    || code == 0xa
-                    || code == 0xd
-                    || (0x20..=0xd7ff).contains(&code)
-                    || (0xe000..=0xfffd).contains(&code)
-                    || (0x10000..=0x10ffff).contains(&code))
-                {
-                    return unsupported("breadcrumb labels with invalid character references");
-                }
-                rest = &tail[2 + n..];
-            }
-            _ => return unsupported("breadcrumb labels with named or malformed entities"),
-        }
-    }
-    Ok(label.to_vec())
-}
-
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     let Some(main) = ctx.theme_state().main.clone() else {
         return unsupported("breadcrumbs without a main query");
@@ -504,7 +467,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let mut list = Vec::new();
     for entry in items {
         let label = if entry.allow_html {
-            kses_plain(&entry.label)?
+            crate::classic::general::wp_kses_post(ctx, &entry.label)?
         } else {
             escape_html(ctx, &entry.label)?
         };

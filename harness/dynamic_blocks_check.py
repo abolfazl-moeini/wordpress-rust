@@ -169,6 +169,10 @@ BLOCKS = {
         block('navigation-overlay-close', {'displayMode': 'both', 'text': 'Shut'}),
         block('navigation-overlay-close', {'displayMode': 'bogus', 'text': 'x'}),
         block('navigation-overlay-close', {'displayMode': 'text', 'text': ''}),
+        block('navigation-overlay-close', {'displayMode': 'text', 'text': '0'}),
+        block('navigation-overlay-close', {'displayMode': 'both', 'text': '<strong>Close</strong> &amp; <script>x</script>a & b'}),
+        block('navigation-overlay-close', {'displayMode': 'text', 'text': '<a href="javascript:alert(1)" onclick="bad()">Exit</a> &mdash; <em class="ok">now</em>'}),
+        block('navigation-overlay-close', {'displayMode': 'text', 'text': '<script></script>'}),
         block('navigation-overlay-close', {'className': 'custom', 'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '4px'}}, 'color': {'text': '#123456'}}}),
     ],
     'icon': [block('icon'), block('icon', {'icon': ''}), block('icon', {'flipHorizontal': True})],
@@ -316,6 +320,29 @@ BLOCKS = {
             },
         }),
     ],
+    'post-excerpt-kses': [
+        block('post-excerpt', {'moreText': '<strong>Continue</strong> &amp; <script>x</script>read & more'}),
+        block('post-excerpt', {'moreText': '<a href="https://example.com" onclick="bad()">Link</a> &mdash; <em>go</em>', 'showMoreOnNewLine': False}),
+        block('post-excerpt', {'moreText': '<script></script>'}),
+        block('post-excerpt', {'moreText': '0'}),
+        block('post-excerpt', {'moreText': 123}),
+        block('post-excerpt', {'moreText': 'Line \\\\ back & <span>span</span>'}),
+    ],
+    'footnotes-kses': [
+        block('footnotes'),
+        block('footnotes', {'className': 'x'}),
+    ],
+    'breadcrumbs-kses': [
+        block('breadcrumbs'),
+        block('breadcrumbs', {'showHomeItem': False}),
+    ],
+    'search-kses': [
+        block('search', {'label': '<strong>Find</strong> &amp; <script>x</script>search', 'buttonText': '<em>Go</em> &amp; <script>y</script>run'}),
+        block('search', {'label': 'a & b < 3', 'buttonText': '<b>Submit</b> <style>h1{}</style>now', 'buttonPosition': 'button-inside'}),
+        block('search', {'label': '<script></script>', 'buttonText': '<span>Icon</span> &amp; go', 'buttonUseIcon': True}),
+        block('search', {'label': '0', 'buttonText': '0'}),
+        block('search', {'label': 123, 'buttonText': 456}),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -339,6 +366,10 @@ PATHS = {
     'post-author': ['/', '/?p=1', '/?page_id=2', '/?author=1', '/?p=999'],
     'page-list': ['/', '/?page_id=90301', '/?page_id=90302', '/?page_id=90303', '/?page_id=90305'],
     'read-more': ['/', '/?p=1', '/?page_id=2', '/?p=90401', '/?p=90402', '/?p=90403', '/?p=90404', '/?p=999'],
+    'post-excerpt-kses': ['/', '/?p=1', '/?page_id=2', '/?p=999'],
+    'footnotes-kses': ['/', '/?p=90501', '/?p=90502', '/?p=999'],
+    'breadcrumbs-kses': ['/?p=90503', '/?page_id=90504'],
+    'search-kses': ['/'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -353,6 +384,10 @@ UNIT_PATHS = {
     'post-author': ['/?p=1152', '/?page_id=172', '/?author=6', '/'],
     'page-list': ['/', '/?page_id=90301', '/?page_id=90302', '/?page_id=90303', '/?page_id=172', '/?page_id=173'],
     'read-more': ['/', '/?p=1152', '/?page_id=172', '/?p=90401', '/?p=90402', '/?p=90403', '/?p=90404'],
+    'post-excerpt-kses': ['/', '/?p=1152', '/?page_id=172'],
+    'footnotes-kses': ['/', '/?p=90501', '/?p=90502'],
+    'breadcrumbs-kses': ['/?p=90503', '/?page_id=90504'],
+    'search-kses': ['/'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
 # this instance's reference database only for the probe run (and copied to
@@ -399,6 +434,21 @@ READ_MORE_POSTS = {
     90404: ['post', 'publish', 'secret', '<p>Secret body</p>', {}, 0, 'Locked Post'],
 }
 SETUP['read-more'] = READ_MORE_POSTS
+FOOTNOTES_KSES_POSTS = {
+    90501: ['post', 'publish', '', '<p>With notes.</p>', {'footnotes': json.dumps([
+        {'id': 'fn-1', 'content': 'See <a href="https://example.com" onclick="evil()">source</a> &amp; <em>note</em><script>x</script>'},
+        {'id': 'fn-2', 'content': 'Plain &amp; entity &mdash; &#8212; back\\slash'},
+    ])}, 0, 'Footnotes HTML'],
+    90502: ['post', 'publish', 'secret', '<p>Locked notes.</p>', {'footnotes': json.dumps([
+        {'id': 'fn-lock', 'content': '<strong>Hidden</strong>'},
+    ])}, 0, 'Locked Footnotes'],
+}
+SETUP['footnotes-kses'] = FOOTNOTES_KSES_POSTS
+BREADCRUMBS_KSES_POSTS = {
+    90503: ['post', 'publish', '', '<p>Body</p>', {}, 0, 'Title <strong>Bold</strong> &amp; <script>x</script><em>Em</em> &mdash; a & b'],
+    90504: ['page', 'publish', '', '<p>Page</p>', {}, 0, '<a href="javascript:alert(1)">Link</a> &copy; Page'],
+}
+SETUP['breadcrumbs-kses'] = BREADCRUMBS_KSES_POSTS
 
 
 class Mismatch(Exception):
