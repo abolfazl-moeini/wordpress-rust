@@ -799,6 +799,12 @@ fn background_image(value: Value, gradient: &Value) -> Result<Value, ThemeError>
 }
 
 /// WP_Theme_JSON::compute_style_properties for a non-root node.
+/// Where a WP_Theme_JSON built for a block style variation instance keeps
+/// wp_get_global_settings() (the merged settings), which PHP functions such
+/// as wp_get_typography_font_size_value fall back to. The merged tree is
+/// its own global settings, so it never carries the key.
+const GLOBAL_SETTINGS_KEY: &str = "\u{0}wprs-global-settings";
+
 fn compute_style_properties(
     styles: &Value,
     data: &Value,
@@ -863,10 +869,13 @@ fn compute_style_properties(
             continue;
         };
         if property == "font-size" {
+            // wp_get_typography_font_size_value( $size, $this settings ),
+            // which falls back to wp_get_global_settings().
+            let global = data.get(GLOBAL_SETTINGS_KEY).unwrap_or(&data["settings"]);
             value = typography::font_size(
                 &serde_json::json!({"size": value}),
                 &data["settings"],
-                &data["settings"],
+                global,
             )
             .unwrap_or(value);
         }
@@ -2073,15 +2082,9 @@ pub fn variation_instance_styles(
         .as_object_mut()
         .unwrap()
         .insert(instance.to_owned(), rest);
-    if let Some(names) = blocks.as_object() {
-        for name in names.keys() {
-            if registry::metadata(name).is_none() {
-                return Err(ThemeError::Unsupported(
-                    "block style variation styles for unregistered blocks".into(),
-                ));
-            }
-        }
-    }
+    // Inner block names were sanitized against the block registry; a
+    // registered block without block.json (core/post-comments) takes the
+    // default selectors, as WP_Theme_JSON::get_blocks_metadata gives it.
     let mut data = serde_json::json!({
         "settings": {"spacing": {"blockGap": true}},
         "styles": {"elements": elements, "blocks": blocks},
@@ -2090,11 +2093,10 @@ pub fn variation_instance_styles(
     if !theme_json["settings"]["viewport"].is_null() {
         data["settings"]["viewport"] = theme_json["settings"]["viewport"].clone();
     }
-    if !body(&data)?.is_empty() {
-        return Err(ThemeError::Unsupported(
-            "root styles in block style variation stylesheets".into(),
-        ));
-    }
+    data[GLOBAL_SETTINGS_KEY] = theme_json["settings"].clone();
+    // The config's root styles hold only elements and blocks, so the root
+    // node has no declarations (and skip_root_layout_styles drops the root
+    // layout rules).
     let scope = format!(".is-style-{instance}");
     let mut css = String::new();
     for mut node in style_nodes_with(&data, Some((block_name, instance)))? {
@@ -2175,11 +2177,9 @@ pub fn block_style_cache_entries(
                 } else {
                     Value::Object(meta.elements.clone())
                 };
-                if !node.variations.is_empty() {
-                    return Err(ThemeError::Unsupported(
-                        "styles cache keys of variation block nodes".into(),
-                    ));
-                }
+                // get_styles_block_nodes() leaves include_block_style_variations
+                // off, so every block node's variations list is empty.
+                debug_assert!(node.variations.is_empty());
                 if let Some(query) = &node.media_query {
                     // Responsive nodes carry no duotone entry.
                     serde_json::json!({

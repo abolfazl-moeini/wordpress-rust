@@ -87,6 +87,30 @@ fn profile(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response
     serve(ctx, pagenow, query)
 }
 
+/// profile.php after edit_user() returned errors: the form re-rendered from
+/// the stored user under a wp_admin_notice( implode( "</p>\n<p>" ), error ).
+pub(crate) fn profile_with_errors(
+    ctx: &mut Ctx,
+    mut admin: Admin,
+    errors: &[&str],
+) -> Result<Response> {
+    let mut profile = super::profile::prepare(ctx, &mut admin)?;
+    profile.errors = format!(
+        "<div class=\"notice error\"><p>{}</p></div>",
+        errors.join("</p>\n<p>")
+    );
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(super::profile::render(ctx, &mut admin, &profile)?.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
 /// The screens rendered here from a prepare step and a content step.
 fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let mut settings_updated = false;

@@ -429,22 +429,6 @@ pub fn render<C: ThemeContext>(
                 rss_blocked_fetch(ctx, &raw)?
             }
         }
-        // render_block_core_playlist: wp_unique_id( 'playlist-' ) first; with
-        // no inner playlist-track blocks there are no tracks and it returns ''.
-        Some(b"core/playlist") => {
-            if !block.inner_blocks.is_empty() {
-                return unsupported("playlist tracks");
-            }
-            crate::wp_unique_id(ctx, b"playlist-");
-            Vec::new()
-        }
-        // render_block_core_playlist_track: '' when empty( $attributes['id'] ).
-        Some(b"core/playlist-track") => {
-            if attribute(block, &["id"]).is_some_and(Value::to_bool) {
-                return unsupported("playlist track markup");
-            }
-            Vec::new()
-        }
         Some(b"core/file") => {
             use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
 

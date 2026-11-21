@@ -43,6 +43,7 @@ mod navigation_items;
 mod overlay_close;
 pub mod page;
 pub mod patterns;
+mod playlist;
 pub mod playlist_shortcode;
 pub(crate) mod post_navigation;
 mod post_time_to_read;

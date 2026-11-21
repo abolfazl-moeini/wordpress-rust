@@ -68,31 +68,6 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
             "rest_cannot_view",
             "Sorry, you are not allowed to view the registered icon collections.",
         ),
-        ("/wp/v2/plugins", "GET") => Rule::Require(
-            &[b"activate_plugins"],
-            "rest_cannot_view_plugins",
-            "Sorry, you are not allowed to manage plugins for this site.",
-        ),
-        ("/wp/v2/plugins", "POST") => Rule::Require(
-            &[b"install_plugins"],
-            "rest_cannot_install_plugin",
-            "Sorry, you are not allowed to install plugins on this site.",
-        ),
-        (r, "GET") if r.starts_with("/wp/v2/plugins/") => Rule::Require(
-            &[b"activate_plugins"],
-            "rest_cannot_view_plugin",
-            "Sorry, you are not allowed to manage plugins for this site.",
-        ),
-        (r, "POST" | "PUT" | "PATCH") if r.starts_with("/wp/v2/plugins/") => Rule::Require(
-            &[b"activate_plugins"],
-            "rest_cannot_manage_plugins",
-            "Sorry, you are not allowed to manage plugins for this site.",
-        ),
-        (r, "DELETE") if r.starts_with("/wp/v2/plugins/") => Rule::Require(
-            &[b"activate_plugins", b"delete_plugins"],
-            "rest_cannot_manage_plugins",
-            "Sorry, you are not allowed to manage plugins for this site.",
-        ),
         ("/wp/v2/block-directory/search", "GET") => Rule::Require(
             &[b"install_plugins", b"activate_plugins"],
             "rest_block_directory_cannot_view",
