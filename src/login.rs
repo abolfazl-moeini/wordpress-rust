@@ -1484,9 +1484,10 @@ fn wp_dropdown_languages(ctx: &mut Ctx, languages: &[Vec<u8>], selected: &[u8]) 
         .map_err(|e| e.to_string())?;
     let translations = match translations {
         Value::Array(array) => array,
-        Value::Bool(false) => {
-            return unsupported("translations_api request to wordpress.org");
-        }
+        // wprs never contacts wordpress.org (SPEC §6.21); when the site
+        // transient is absent, wp_get_available_translations() returns an
+        // empty array just as PHP does when translations_api() fails.
+        Value::Bool(false) => PhpArray::new(),
         _ => return unsupported("non-array available_translations site transient"),
     };
     let mut structure: Vec<Vec<u8>> = Vec::new();
