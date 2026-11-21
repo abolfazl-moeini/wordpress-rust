@@ -1011,7 +1011,8 @@ fn associated_nav_menu_items<C: RestContext>(
 
 /// wp_delete_post( $item, true ) for a nav_menu_item: the hooks and
 /// branches (children, comments, menu items pointing at it) are refused.
-fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
+/// The caller has already checked the post type.
+pub fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
     menu_item_delete_check(ctx, item)?;
     // wp_delete_object_term_relationships(): the menu's count drops.
     crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
