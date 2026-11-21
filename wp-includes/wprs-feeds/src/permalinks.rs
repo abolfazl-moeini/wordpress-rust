@@ -234,23 +234,35 @@ pub fn get_page_uri<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, 
 }
 
 pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    get_permalink_leavename(ctx, post, false)
+}
+
+pub fn get_permalink_leavename<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    leavename: bool,
+) -> Result<Vec<u8>, FeedError> {
     match s(post, "post_type").as_slice() {
-        b"page" => get_page_link(ctx, post),
+        b"page" => get_page_link_leavename(ctx, post, leavename),
         b"attachment" => get_attachment_link(ctx, post),
         // Built-in post types other than page and attachment take the post
         // branch of get_permalink().
         b"post" | b"wp_block" | b"wp_template" | b"wp_template_part" | b"wp_global_styles"
         | b"wp_navigation" | b"nav_menu_item" | b"custom_css" | b"wp_font_family"
-        | b"wp_font_face" => get_post_link(ctx, post),
+        | b"wp_font_face" => get_post_link_leavename(ctx, post, leavename),
         _ => unsupported("permalinks for other post types"),
     }
 }
 
-fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+fn get_post_link_leavename<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    leavename: bool,
+) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let structure = option_bytes(ctx, "permalink_structure")?;
     let structure = filter_lazy(ctx, "pre_post_link", structure, || {
-        [crate::content::post_value(post), Value::Bool(false)]
+        [crate::content::post_value(post), Value::Bool(leavename)]
     })?;
     let link = if !structure.is_empty() && !force_plain(ctx, post)? {
         let tpl = String::from_utf8_lossy(&structure).into_owned();
@@ -278,14 +290,28 @@ fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, Fee
             ("%hour%", get(3).to_string()),
             ("%minute%", get(4).to_string()),
             ("%second%", get(5).to_string()),
-            ("%postname%", name.clone()),
+            (
+                "%postname%",
+                if leavename {
+                    "%postname%".to_string()
+                } else {
+                    name.clone()
+                },
+            ),
             ("%post_id%", id.to_string()),
             (
                 "%category%",
                 String::from_utf8_lossy(&category).into_owned(),
             ),
             ("%author%", String::from_utf8_lossy(&author).into_owned()),
-            ("%pagename%", name),
+            (
+                "%pagename%",
+                if leavename {
+                    "%pagename%".to_string()
+                } else {
+                    name
+                },
+            ),
         ] {
             out = out.replace(code, &value);
         }
@@ -295,7 +321,7 @@ fn get_post_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, Fee
         home(ctx, format!("?p={id}").as_bytes())?
     };
     filter_lazy(ctx, "post_link", link, || {
-        [crate::content::post_value(post), Value::Bool(false)]
+        [crate::content::post_value(post), Value::Bool(leavename)]
     })
 }
 
@@ -355,30 +381,50 @@ fn category_parents<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, Fee
 }
 
 pub fn get_page_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    get_page_link_leavename(ctx, post, false)
+}
+
+fn get_page_link_leavename<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    leavename: bool,
+) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let link = if option_bytes(ctx, "show_on_front")? == b"page"
         && int_of(&option_bytes(ctx, "page_on_front")?) == id
     {
         home(ctx, b"/")?
     } else {
-        _get_page_link(ctx, post)?
+        _get_page_link_leavename(ctx, post, leavename)?
     };
     filter(
         ctx,
         "page_link",
         link,
-        &[Value::Int(id), Value::Bool(false)],
+        &[Value::Int(id), Value::Bool(leavename)],
     )
 }
 
 pub fn _get_page_link<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    _get_page_link_leavename(ctx, post, false)
+}
+
+fn _get_page_link_leavename<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    leavename: bool,
+) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let force_plain = force_plain(ctx, post)?;
     let rw = rewrite(ctx)?;
     let link = match rw.page_permastruct() {
         Some(struct_) if !force_plain => {
-            let uri = get_page_uri(ctx, post)?;
-            let link = struct_.replace("%pagename%", &String::from_utf8_lossy(&uri));
+            let link = if leavename {
+                struct_.to_string()
+            } else {
+                let uri = get_page_uri(ctx, post)?;
+                struct_.replace("%pagename%", &String::from_utf8_lossy(&uri))
+            };
             let link = home(ctx, link.as_bytes())?;
             user_trailingslashit_with(ctx, rw.use_trailing_slashes, link, "page")?
         }

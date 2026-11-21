@@ -45,7 +45,7 @@ pub(crate) fn unslash(value: &[u8]) -> Vec<u8> {
 }
 
 /// PHP trim()'s default character list.
-fn trim(value: &[u8]) -> &[u8] {
+pub(crate) fn trim(value: &[u8]) -> &[u8] {
     let ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B);
     let start = value.iter().position(|b| !ws(b)).unwrap_or(value.len());
     let end = value.iter().rposition(|b| !ws(b)).map_or(start, |e| e + 1);
