@@ -116,6 +116,15 @@ def pretty_permalinks(native, users=None):
     native.wp('rewrite', 'structure', '/%postname%/')
 
 
+def stored_zone(native, users=None):
+    native.wp('option', 'update', 'timezone_string', 'Europe/Paris')
+
+
+def stored_offset(native, users=None):
+    native.wp('option', 'update', 'timezone_string', '')
+    native.wp('option', 'update', 'gmt_offset', '3.5')
+
+
 def privacy(page, nonce='{nonce:setprivacy}'):
     return [('action', 'set-privacy-page'), ('page_for_privacy_policy', page), ('_wpnonce', nonce),
             ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Use This Page')]
@@ -149,6 +158,21 @@ PROGRAMS = [
     ('save-general-backward-zone', 'administrator', 'POST', '/wp-admin/options.php',
      save('general', GENERAL + [('timezone_string', 'US/Pacific')]),
      {'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-general-invalid-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Mars/Olympus_Mons')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-wrong-case-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'australia/adelaide')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-empty-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', '')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-invalid-zone-keeps-stored', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Mars/Olympus_Mons')]),
+     {'setup': stored_zone, 'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-general-invalid-zone-keeps-offset', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Mars/Olympus_Mons')]),
+     {'setup': stored_offset, 'after': [('administrator', '/wp-admin/options-general.php')]}),
     ('save-reading-front-page', 'administrator', 'POST', '/wp-admin/options.php', save('reading', READING),
      {'after': [('administrator', '/wp-admin/options-reading.php?settings-updated=true')]}),
     ('save-reading-front-page-pretty', 'administrator', 'POST', '/wp-admin/options.php', save('reading', READING),
