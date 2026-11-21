@@ -50,6 +50,7 @@ mod post_featured_image;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
 pub(crate) mod query_loop;
+mod read_more;
 mod redirect;
 mod reusable_block;
 pub mod script_modules;

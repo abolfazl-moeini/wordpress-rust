@@ -272,6 +272,50 @@ BLOCKS = {
         '<!-- wp:navigation {"overlayTextColor":"contrast","overlayBackgroundColor":"base","submenuVisibility":"click"} --><!-- wp:navigation-submenu {"label":"Sub","url":"#"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
         '<!-- wp:navigation {"overlayMenu":"never","overlayTextColor":"contrast","overlayBackgroundColor":"base"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation -->',
     ],
+    'read-more': [
+        block('read-more'),
+        block('read-more', {'content': 'Continue reading'}),
+        block('read-more', {'content': 'Read <strong>more</strong> &amp; <em>enjoy</em> <script>alert(1)</script>'}),
+        block('read-more', {'content': 'Keep <a href="https://example.com" onclick="evil()">going</a> & copy'}),
+        block('read-more', {'content': '<script>alert(1)</script>'}),
+        block('read-more', {'content': ''}),
+        block('read-more', {'content': '0'}),
+        block('read-more', {'content': '   '}),
+        block('read-more', {'content': 123}),
+        block('read-more', {'content': True}),
+        block('read-more', {'content': None}),
+        block('read-more', {'linkTarget': '_blank'}),
+        block('read-more', {'linkTarget': ''}),
+        block('read-more', {'linkTarget': '0'}),
+        block('read-more', {'linkTarget': 'a"b<c'}),
+        block('read-more', {'linkTarget': None}),
+        block('read-more', {'linkTarget': 123}),
+        block('read-more', {'linkTarget': False}),
+        block('read-more', {'justifyContent': 'center'}),
+        block('read-more', {'justifyContent': 'right', 'content': 'Go &rarr;'}),
+        block('read-more', {'justifyContent': ''}),
+        block('read-more', {'justifyContent': '0'}),
+        block('read-more', {'justifyContent': 1}),
+        block('read-more', {'justifyContent': True}),
+        block('read-more', {'justifyContent': False}),
+        block('read-more', {'justifyContent': 'a"b<c'}),
+        block('read-more', {
+            'content': 'Styled <b>link</b>',
+            'linkTarget': '_blank',
+            'justifyContent': 'left',
+            'anchor': 'read-more-anchor',
+            'className': 'extra-class',
+            'fontSize': 'small',
+            'textColor': 'contrast',
+            'backgroundColor': 'base',
+            'borderColor': 'contrast',
+            'style': {
+                'spacing': {'padding': {'top': '1rem', 'bottom': '1rem'}, 'margin': {'top': '0.5rem'}},
+                'border': {'radius': '4px', 'width': '1px'},
+                'typography': {'textDecoration': 'underline', 'fontWeight': '700'},
+            },
+        }),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -294,6 +338,7 @@ PATHS = {
     'post-featured-image': ['/', '/?p=90201', '/?p=90202', '/?p=90203', '/?p=90204', '/?p=90205', '/?p=90206', '/?p=90207'],
     'post-author': ['/', '/?p=1', '/?page_id=2', '/?author=1', '/?p=999'],
     'page-list': ['/', '/?page_id=90301', '/?page_id=90302', '/?page_id=90303', '/?page_id=90305'],
+    'read-more': ['/', '/?p=1', '/?page_id=2', '/?p=90401', '/?p=90402', '/?p=90403', '/?p=90404', '/?p=999'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -307,6 +352,7 @@ UNIT_PATHS = {
     'post-featured-image': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/'],
     'post-author': ['/?p=1152', '/?page_id=172', '/?author=6', '/'],
     'page-list': ['/', '/?page_id=90301', '/?page_id=90302', '/?page_id=90303', '/?page_id=172', '/?page_id=173'],
+    'read-more': ['/', '/?p=1152', '/?page_id=172', '/?p=90401', '/?p=90402', '/?p=90403', '/?p=90404'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
 # this instance's reference database only for the probe run (and copied to
@@ -346,6 +392,13 @@ PAGE_LIST_PAGES = {
     90305: ['page', 'publish', '', '<p>Orphan child</p>', {}, 90304, 'Orphan Child'],
 }
 SETUP['page-list'] = PAGE_LIST_PAGES
+READ_MORE_POSTS = {
+    90401: ['post', 'publish', '', '<p>Untitled body</p>', {}, 0, ''],
+    90402: ['post', 'publish', '', '<p>Zero body</p>', {}, 0, '0'],
+    90403: ['post', 'publish', '', '<p>Special body</p>', {}, 0, 'Title & "Quotes" <em>Em</em>'],
+    90404: ['post', 'publish', 'secret', '<p>Secret body</p>', {}, 0, 'Locked Post'],
+}
+SETUP['read-more'] = READ_MORE_POSTS
 
 
 class Mismatch(Exception):

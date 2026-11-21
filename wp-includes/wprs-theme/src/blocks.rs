@@ -1189,43 +1189,6 @@ pub fn render<C: ThemeContext>(
             .concat();
             wrap("div", &wrapper(ctx, block, &classes.join(&b' '))?, &anchor)
         }
-        Some(b"core/read-more") => {
-            // render_block_core_read_more.
-            let Some(post) = ctx.feed_state().post.clone() else {
-                return Ok(Some(Vec::new()));
-            };
-            let mut title = content::get_the_title(ctx, &post)?;
-            if title.is_empty() {
-                title = format!("untitled post {}", post_id(&post)).into_bytes();
-            }
-            let justify = string(block, "justifyContent")
-                .filter(|j| !j.is_empty() && j != b"0")
-                .map(|j| [b"is-justified-".as_slice(), &j].concat())
-                .unwrap_or_default();
-            let more = match string(block, "content").filter(|c| !c.is_empty() && c != b"0") {
-                Some(more) if more.iter().any(|c| b"<>&".contains(c)) => {
-                    return unsupported("read-more content KSES");
-                }
-                Some(more) => more,
-                None => b"Read more".to_vec(),
-            };
-            let target = string(block, "linkTarget").unwrap_or_else(|| b"_self".to_vec());
-            let link = content::get_permalink(ctx, &post)?;
-            [
-                b"<a ".as_slice(),
-                &wrapper(ctx, block, &justify)?,
-                b" href=\"",
-                &content::esc_url(ctx, &link)?,
-                b"\" target=\"",
-                &escaped(ctx, &target)?,
-                b"\">",
-                &more,
-                b"<span class=\"screen-reader-text\">: ",
-                &title,
-                b"</span></a>",
-            ]
-            .concat()
-        }
         Some(b"core/site-title") => {
             let mut title = match wprs_options::get(ctx, "blogname", None)? {
                 Value::String(s) => s,
