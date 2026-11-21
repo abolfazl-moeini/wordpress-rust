@@ -16,6 +16,7 @@ mod edit_form_attachment;
 mod edit_form_blocks;
 mod editor;
 mod export;
+mod general;
 mod iframe_assets;
 mod importers;
 mod list_table;

@@ -121,7 +121,7 @@ pub(crate) fn esc_html(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// get_bloginfo( $show, 'display' ) for an option-backed field.
-fn bloginfo_display(ctx: &mut Ctx, show: &str, option_name: &str) -> Result<Vec<u8>> {
+pub(crate) fn bloginfo_display(ctx: &mut Ctx, show: &str, option_name: &str) -> Result<Vec<u8>> {
     let raw = option_bytes(ctx, option_name)?;
     filter(ctx, "bloginfo", &raw, &[s(show)])
 }

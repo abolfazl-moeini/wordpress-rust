@@ -165,17 +165,9 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
             }
         }
         "options-general.php" => {
-            if !admin.can(ctx, "manage_options")? {
-                return die(
-                    ctx,
-                    &admin,
-                    "Sorry, you are not allowed to manage options for this site.",
-                    None,
-                    500,
-                );
+            if let Err(message) = super::general::prepare(ctx, &mut admin)? {
+                return die(ctx, &admin, &message, None, 500);
             }
-            // wp_enqueue_media(), the media templates and the timezone choice.
-            return unsupported("the General Settings form");
         }
         "edit.php" => match super::edit::prepare(ctx, &mut admin, &args)? {
             Ok(table) => {
@@ -204,6 +196,8 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         "options-reading.php" => super::settings::reading_render(ctx)?,
         "options-discussion.php" => super::settings::discussion_render(ctx)?,
         "options-media.php" => super::settings::media_render(ctx)?,
+        "options-writing.php" => super::settings::writing_render(ctx)?,
+        "options-general.php" => super::general::render(ctx, &mut admin)?,
         "profile.php" => {
             let profile = profile.ok_or("profile.php without its prepared state")?;
             super::profile::render(ctx, &mut admin, &profile)?
