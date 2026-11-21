@@ -246,9 +246,6 @@ pub(crate) fn wrapper_attributes<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     // Implemented support branches only. Preserve explicit failures for style
     // generation until the corresponding source support callback is ported.
-    if attribute(block, &["fitText"]).is_some_and(Value::to_bool) {
-        return unsupported("dynamic wrapper fitText support");
-    }
     let name = block.name.as_deref().unwrap_or_default();
     let block_type = registry::get_registered(name);
     // WP_Block_Supports::apply_block_supports, in registration order.
