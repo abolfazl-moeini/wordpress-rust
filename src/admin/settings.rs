@@ -37,6 +37,10 @@ pub(crate) fn reading_prepare(
 }
 
 /// checked( $helper, $current ): string comparison of both values.
+pub(crate) fn checked_helper(helper: &str, current: &Value) -> &'static str {
+    checked(helper, current)
+}
+
 fn checked(helper: &str, current: &Value) -> &'static str {
     let current = match current {
         Value::String(s) => s.clone(),
@@ -163,7 +167,7 @@ fn settings_screen(
 }
 
 /// form_option( $name ): esc_attr( get_option( $name ) ).
-fn form_option(ctx: &mut Ctx, name: &str) -> Result<String> {
+pub(crate) fn form_option(ctx: &mut Ctx, name: &str) -> Result<String> {
     let value = option_bytes(ctx, name)?;
     esc_attr(ctx, &value)
 }

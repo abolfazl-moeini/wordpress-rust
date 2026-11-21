@@ -28,6 +28,8 @@ SCREENS = [
     # After the guide cached core's text: the next screens check it again.
     ('privacy-guide-again', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
     ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
+    ('general', 'administrator', '/wp-admin/options-general.php'),
+    ('general-updated', 'administrator', '/wp-admin/options-general.php?settings-updated=true'),
 ]
 
 # Compared after changing the options both screens print.
@@ -35,6 +37,7 @@ OPTION_SCREENS = [
     ('discussion-changed', 'administrator', '/wp-admin/options-discussion.php'),
     ('media-changed', 'administrator', '/wp-admin/options-media.php'),
     ('privacy-missing-page', 'administrator', '/wp-admin/options-privacy.php'),
+    ('general-changed', 'administrator', '/wp-admin/options-general.php'),
 ]
 
 
@@ -44,15 +47,23 @@ def changed_options(native):
                         ('comment_order', 'desc'), ('default_ping_status', 'closed'),
                         ('moderation_keys', 'spam\n<b>bad</b> & "words"'), ('disallowed_keys', 'one\ntwo'),
                         ('comment_max_links', '5'), ('wp_notes_notify', '0'), ('thumbnail_crop', ''),
-                        ('medium_size_w', '320'), ('uploads_use_yearmonth_folders', '')]:
+                        ('medium_size_w', '320'), ('uploads_use_yearmonth_folders', ''),
+                        ('timezone_string', 'Australia/Sydney'), ('date_format', 'j M Y'), ('time_format', 'H:i'),
+                        ('start_of_week', '3'), ('users_can_register', '1'), ('default_role', 'editor'),
+                        ('blogname', 'Harness <b>"Site"</b> & Co'), ('blogdescription', 'A "tagline" & more'),
+                        ('new_admin_email', 'pending@example.test')]:
         native.wp('option', 'update', name, value)
     native.wp('option', 'update', 'wp_page_for_privacy_policy', '9999')
 
 
 def settings_nonces(fetch, users, nonces):
     admin = {'Cookie': users['administrator']['cookie']}
-    for page in ('discussion', 'media', 'writing'):
+    for page in ('discussion', 'media', 'writing', 'general'):
         nonces[page] = admin_users_check.scrape(fetch, f'/wp-admin/options-{page}.php', admin)
+    # The address the options hold (the form posts it back unchanged).
+    general = fetch(admin_users_check.instance.reference_base(), '/wp-admin/options-general.php', dict(admin))['body']
+    nonces['siteurl'] = admin_users_check.re.search(r'id="siteurl" value="([^"]*)"', general).group(1)
+    nonces['adminemail'] = admin_users_check.re.search(r'id="new_admin_email"[^>]* value="([^"]*)"', general).group(1)
     privacy = fetch(admin_users_check.instance.reference_base(), '/wp-admin/options-privacy.php', dict(admin))['body']
     for action in ('set-privacy-page', 'create-privacy-page'):
         found = admin_users_check.re.search(
@@ -78,6 +89,12 @@ WRITING = [('default_category', '1'), ('default_post_format', 'aside'), ('mailse
            ('mailserver_port', '995'), ('mailserver_login', 'login@example.test'), ('mailserver_pass', 'p"a\'ss'),
            ('default_email_category', '1')]
 
+GENERAL = [('site_icon', '0'), ('siteurl', '{nonce:siteurl}'), ('home', '{nonce:siteurl}'), ('WPLANG', ''), ('blogname', 'Harness "saved" <i>title</i>'), ('blogdescription', 'Saved & tagline'),
+           ('new_admin_email', '{nonce:adminemail}'), ('users_can_register', '1'), ('default_role', 'author'),
+           ('date_format', 'Y-m-d'), ('date_format_custom', 'j F Y'), ('time_format', '\\c\\u\\s\\t\\o\\m'),
+           ('time_format_custom', 'l g:i a'), ('start_of_week', '2')]
+
+
 def privacy(page, nonce='{nonce:setprivacy}'):
     return [('action', 'set-privacy-page'), ('page_for_privacy_policy', page), ('_wpnonce', nonce),
             ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Use This Page')]
@@ -97,6 +114,18 @@ PROGRAMS = [
      save('writing', WRITING + [('ping_sites', 'https://rpc.pingomatic.com/')])),
     ('save-writing-ping-sites', 'administrator', 'POST', '/wp-admin/options.php',
      save('writing', WRITING + [('ping_sites', 'http://rpc.example.test/\n\nhttps://other.example.test/ping ')])),
+    ('save-general-named-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Australia/Adelaide')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-general-utc-offset', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'UTC-5.5')]),
+     {'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-general-no-dst-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'Asia/Tokyo')]),
+     {'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-general-backward-zone', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'US/Pacific')]),
+     {'after': [('administrator', '/wp-admin/options-general.php')]}),
     ('privacy-set-published', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
     ('privacy-set-draft', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('52')),
     ('privacy-unset', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('0')),
@@ -109,7 +138,19 @@ PROGRAMS = [
 ]
 
 
+def constants_config(local, config):
+    """The reference's wp-config defines WP_HOME and WP_SITEURL; define them
+    for wprs too (its own copy of the config), so the General Settings
+    fields are disabled on both sides."""
+    url = admin_users_check.instance.reference_base()
+    path = local / 'settings-config.toml'
+    text = config.read_text()
+    path.write_text(text.rstrip('\n') + '\nWP_HOME = "%s"\nWP_SITEURL = "%s"\n' % (url, url))
+    return path
+
+
 def cases(native, root, local, binary, config, selected, fetch):
+    config = constants_config(local, config)
     return admin_users_check.run(
         native, root, local, binary, config, selected, fetch, name='settings', screen_suite=SCREEN_SUITE,
         write_suite=WRITE_SUITE, screen_list=SCREENS, option_screens=OPTION_SCREENS, option_setup=changed_options,
