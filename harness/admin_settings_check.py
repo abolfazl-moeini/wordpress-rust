@@ -32,6 +32,8 @@ SCREENS = [
     ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
     ('general', 'administrator', '/wp-admin/options-general.php'),
     ('general-updated', 'administrator', '/wp-admin/options-general.php?settings-updated=true'),
+    ('all-settings', 'administrator', '/wp-admin/options.php'),
+    ('all-settings-editor', 'editor', '/wp-admin/options.php'),
 ]
 
 # Compared after changing the options both screens print.
@@ -41,6 +43,7 @@ OPTION_SCREENS = [
     ('privacy-missing-page', 'administrator', '/wp-admin/options-privacy.php'),
     ('general-changed', 'administrator', '/wp-admin/options-general.php'),
     ('writing-changed', 'administrator', '/wp-admin/options-writing.php'),
+    ('all-settings-changed', 'administrator', '/wp-admin/options.php'),
 ]
 
 
@@ -60,11 +63,15 @@ def changed_options(native):
                         ('mailserver_pass', 'pa"ss<x>&'), ('blog_public', '0')]:
         native.wp('option', 'update', name, value)
     native.wp('option', 'update', 'wp_page_for_privacy_policy', '9999')
+    # Plain, serialized-string, array and HTML-bearing options for All Settings.
+    native.wp('option', 'update', 'harness_serialized_string', 's:5:"a<b>c";')
+    native.wp('option', 'update', 'harness_array', '{"a":1}', '--format=json')
+    native.wp('option', 'update', 'harness_html', '<b class="x">&amp; \'q\'</b>')
 
 
 def settings_nonces(fetch, users, nonces):
     admin = {'Cookie': users['administrator']['cookie']}
-    for page in ('discussion', 'media', 'writing', 'general'):
+    for page in ('discussion', 'media', 'writing', 'general', 'reading'):
         nonces[page] = admin_users_check.scrape(fetch, f'/wp-admin/options-{page}.php', admin)
     # The address the options hold (the form posts it back unchanged).
     general = fetch(admin_users_check.instance.reference_base(), '/wp-admin/options-general.php', dict(admin))['body']
@@ -101,6 +108,14 @@ GENERAL = [('site_icon', '0'), ('siteurl', '{nonce:siteurl}'), ('home', '{nonce:
            ('time_format_custom', 'l g:i a'), ('start_of_week', '2')]
 
 
+READING = [('posts_per_page', '8'), ('posts_per_rss', '12'), ('rss_use_excerpt', '1'), ('show_on_front', 'page'),
+           ('page_on_front', '2'), ('page_for_posts', '52'), ('blog_public', '0')]
+
+
+def pretty_permalinks(native, users=None):
+    native.wp('rewrite', 'structure', '/%postname%/')
+
+
 def privacy(page, nonce='{nonce:setprivacy}'):
     return [('action', 'set-privacy-page'), ('page_for_privacy_policy', page), ('_wpnonce', nonce),
             ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Use This Page')]
@@ -134,6 +149,13 @@ PROGRAMS = [
     ('save-general-backward-zone', 'administrator', 'POST', '/wp-admin/options.php',
      save('general', GENERAL + [('timezone_string', 'US/Pacific')]),
      {'after': [('administrator', '/wp-admin/options-general.php')]}),
+    ('save-reading-front-page', 'administrator', 'POST', '/wp-admin/options.php', save('reading', READING),
+     {'after': [('administrator', '/wp-admin/options-reading.php?settings-updated=true')]}),
+    ('save-reading-front-page-pretty', 'administrator', 'POST', '/wp-admin/options.php', save('reading', READING),
+     {'setup': pretty_permalinks, 'after': [('administrator', '/wp-admin/options-reading.php')]}),
+    ('save-reading-unchanged-front-page', 'administrator', 'POST', '/wp-admin/options.php',
+     save('reading', [('posts_per_page', '9'), ('show_on_front', 'posts'), ('page_on_front', '0'), ('blog_public', '1')]),
+     {'setup': pretty_permalinks}),
     ('privacy-set-published', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
     ('privacy-set-draft', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('52')),
     ('privacy-unset', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('0')),

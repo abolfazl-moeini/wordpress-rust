@@ -137,3 +137,64 @@ builds for the seven public routes; admin passed normalized parity but its
 raw body hashes differed. Page, home and REST improved in each paired run.
 The remaining five ran in a separate, busier window (one-minute load up to
 41); their medians improved, but individual runs varied substantially.
+
+### Slice 7 — Borrow the URL protocol list (November 21, 2026)
+
+`esc_url` borrows the active protocol list rather than cloning it before each
+check. Requests without a filtered list use immutable defaults. Pre-`wp_loaded`
+filter counts, the global `all` hook, filtered keys and the empty-list reset
+still follow WordPress. Explicit protocol lists and per-URL checks are unchanged.
+
+Release builds paired against `d36c417` on the same scale fixture, M1 Pro and
+PHP 8.3.20 FPM tracing-JIT setup as Slice 6. Medians of three 3-second runs at
+c=10 after a 1-second warm-up; stack order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | PHP (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 110.4 | 115.2 | 230.4 |
+| home | `/` | 80.3 | 83.3 | 172.7 |
+| REST | `/wp-json/wp/v2/posts` | 358.9 | 363.4 | 305.8 |
+| single | `/scale-post-00001/` | 27.6 | 28.1 | 37.0 |
+| category | `/category/scale-category-0001/` | 79.1 | 82.1 | 183.9 |
+| search | `/search/alpha/` | 59.5 | 60.7 | 99.6 |
+| RSS | `/feed/` | 269.5 | 271.9 | 306.5 |
+| admin (authenticated) | `/wp-admin/edit.php` | 20.3 | 21.2 | 43.8 |
+
+All eight passed the existing PHP parity checks on both builds, and all timed
+requests returned HTTP 200. Public response bodies were byte-identical across
+Rust builds; admin passed normalized parity. An initial preflight crossed a
+second boundary in admin's `userSettings.time`; the successful rerun used the
+same comparator. The medians rose by 0.9–4.4% on a shared host, but individual
+pairs varied. Rust is still ahead of PHP only on the REST URL.
+
+### Slice 8 — Reuse derived rewrite settings (November 21, 2026)
+
+`Rewrite::load` still reads and filters the same options in the same order on
+every call. When the resolved settings match, it reuses the request's last
+derived rewrite object instead of rebuilding the tag and permastruct tables
+for each link. Changed settings replace the entry, including after a
+same-request option write or a filter returning a different value. Rule
+generation and regex matching are unchanged.
+
+Release builds paired against `587e916` on the same scale fixture and host as
+Slice 7. Medians of three 3-second runs at c=10 after a 1-second warm-up; stack
+order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | PHP (req/s) |
+| --- | --- | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 114.9 | 115.4 | 211.6 |
+| home | `/` | 80.4 | 82.9 | 159.5 |
+| REST | `/wp-json/wp/v2/posts` | 340.1 | 354.0 | 273.8 |
+| single | `/scale-post-00001/` | 27.9 | 28.1 | 36.0 |
+| category | `/category/scale-category-0001/` | 79.9 | 81.2 | 175.9 |
+| search | `/search/alpha/` | 60.6 | 63.1 | 97.8 |
+| RSS | `/feed/` | 272.6 | 270.3 | 307.3 |
+| admin (authenticated) | `/wp-admin/edit.php` | 21.3 | 21.0 | 42.3 |
+
+All eight URLs passed PHP parity on both builds; all measured requests
+returned HTTP 200. Public responses were byte-identical across Rust builds.
+Preflight attempts that crossed a one-second boundary in admin's
+`userSettings.time` were retried with the same comparator. Page throughput
+was nearly unchanged; home, REST and search rose, and RSS and admin dipped.
+Host load varied between runs, so these small differences do not establish a
+consistent gain or regression. Rust remains ahead of PHP only on REST.
