@@ -142,9 +142,11 @@ pub fn query_check_paths(
     templates: bool,
     block: Option<&str>,
     canvas: bool,
+    user: u64,
 ) -> Result<()> {
     let config = config::Config::read(config)?;
     let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+    let secrets = Arc::new(config.secrets());
     let items: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(paths)?)?;
     let mut out = Vec::new();
     for item in items {
@@ -163,10 +165,19 @@ pub fn query_check_paths(
             block_external_http: config
                 .constant("WP_HTTP_BLOCK_EXTERNAL")
                 .is_some_and(config::Constant::to_bool),
+            secrets: Arc::clone(&secrets),
+            current_user: user,
             ..Ctx::new("GET", Arc::clone(&database), database.connection()?)
         };
         ctx.request_uri = path.as_bytes().to_vec();
         if block.is_some() || canvas {
+            if let Ok(wprs_php::Value::String(site)) = wprs_options::get(&mut ctx, "siteurl", None)
+                && let Some(rest) = site
+                    .strip_prefix(b"http://")
+                    .or_else(|| site.strip_prefix(b"https://"))
+            {
+                ctx.request_host = rest.split(|&b| b == b'/').next().unwrap_or(rest).to_vec();
+            }
             let mut hooks = wprs_hooks::Registry::default();
             wprs_blocks::render::register_defaults(&mut hooks);
             wprs_feeds::content::register_defaults(&mut hooks);
