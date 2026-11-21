@@ -58,8 +58,13 @@ SCREENS = [
      '&post_author=1&post_start_date=2024-01&post_end_date=2026-11&post_status=publish'),
     ('export-pages', 'administrator', '/wp-admin/export.php?download=true&content=pages&page_author=0'
      '&page_start_date=0&page_end_date=0&page_status=draft'),
+    ('export-pages-filtered', 'administrator', '/wp-admin/export.php?download=true&content=pages&page_author=1'
+     '&page_start_date=2024-01&page_end_date=2026-11&page_status=publish'),
     ('export-attachments', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
      '&attachment_start_date=0&attachment_end_date=0'),
+    ('export-attachments-dated', 'administrator', '/wp-admin/export.php?download=true&content=attachment'
+     '&attachment_start_date=2024-01&attachment_end_date=2026-11'),
+    ('export-non-exportable', 'administrator', '/wp-admin/export.php?download=true&content=revision'),
     ('import', 'administrator', '/wp-admin/import.php'),
     ('import-editor', 'editor', '/wp-admin/import.php'),
     ('import-invalid', 'administrator', '/wp-admin/import.php?invalid=%3Cb%3Efoo%3C%2Fb%3E'),
@@ -541,7 +546,12 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('cancelplugin', 'plugin-upload-cancel-overwrite'), ('canceltheme', 'theme-upload-cancel-overwrite'),
                ('activatehello', 'activate-plugin_hello.php'), ('pluginupload', 'plugin-upload'),
                ('upgradetheme', 'upgrade-theme_twentytwentyfour'),
-               ('themeupload', 'theme-upload')]
+               ('themeupload', 'theme-upload'),
+               ('updatepost1', 'update-post_1'),
+               ('updateuser1', 'update-user_1'),
+               ('updateuser2', 'update-user_2'),
+               ('getpermalink', 'getpermalink'),
+               ('compressscripts', 'update_can_compress_scripts')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -778,6 +788,15 @@ PROGRAMS = [
     ('export-pages-pretty', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=pages&page_author=0'
      '&page_start_date=0&page_end_date=0&page_status=0', None,
      lambda native, users=None: native.wp('option', 'update', 'permalink_structure', '/index.php/%postname%/')),
+    ('export-site-icon', 'administrator', 'GET', '/wp-admin/export.php?download=true&content=posts&cat=0&post_author=0'
+     '&post_start_date=0&post_end_date=0&post_status=publish', None,
+     lambda native, users=None: native.wp('eval',
+         "$id = wp_insert_post(array('post_type'=>'attachment','post_status'=>'inherit',"
+         "'post_title'=>'Icon','post_mime_type'=>'image/png','guid'=>'http://example.org/icon.png'));"
+         "update_post_meta($id, '_wp_attached_file', '2026/11/icon.png');"
+         "update_post_meta($id, '_wp_attachment_metadata', array('width'=>512,'height'=>512,'file'=>'2026/11/icon.png',"
+         "'sizes'=>array('thumbnail'=>array('file'=>'icon-150x150.png','width'=>150,'height'=>150,'mime-type'=>'image/png'))));"
+         "update_option('site_icon', $id);")),
     # The Events and News widget's Ajax calls, offline.
     ('dashboard-news', 'administrator', 'GET',
      '/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary&pagenow=dashboard', None),
@@ -826,6 +845,58 @@ PROGRAMS = [
     *THEME_INSTALL_PROGRAMS,
     *UPDATE_PROGRAMS,
     *ENTRY_PROGRAMS,
+    # Core utility admin-ajax actions (src/admin/utility_ajax.rs).
+    ('ajax-date-format', 'administrator', 'POST', AJAX,
+     [('action', 'date_format'), ('date', 'F j, Y')]),
+    ('ajax-date-format-tags', 'administrator', 'POST', AJAX,
+     [('action', 'date_format'), ('date', '<b>Y-m-d</b>')]),
+    ('ajax-time-format', 'administrator', 'POST', AJAX,
+     [('action', 'time_format'), ('date', 'g:i a')]),
+    ('ajax-time-format-empty', 'administrator', 'POST', AJAX,
+     [('action', 'time_format'), ('date', '')]),
+    ('ajax-autocomplete-user', 'administrator', 'GET', AJAX + '?action=autocomplete-user&term=ad', None),
+    ('ajax-tag-search-cat', 'administrator', 'GET', AJAX + '?action=ajax-tag-search&tax=category&q=Un', None),
+    ('ajax-tag-search-comma', 'administrator', 'GET', AJAX + '?action=ajax-tag-search&tax=category&q=foo,+Un', None),
+    ('ajax-tag-search-short', 'administrator', 'GET', AJAX + '?action=ajax-tag-search&tax=category&q=U', None),
+    ('ajax-tag-search-missing-tax', 'administrator', 'GET', AJAX + '?action=ajax-tag-search&q=Un', None),
+    ('ajax-tag-search-bad-tax', 'administrator', 'GET', AJAX + '?action=ajax-tag-search&tax=nope&q=Un', None),
+    ('ajax-tag-search-subscriber', 'subscriber', 'GET', AJAX + '?action=ajax-tag-search&tax=category&q=Un', None),
+    ('ajax-get-permalink', 'administrator', 'POST', AJAX,
+     [('action', 'get-permalink'), ('post_id', '1'), ('getpermalinknonce', '{nonce:getpermalink}')]),
+    ('ajax-get-permalink-zero', 'administrator', 'POST', AJAX,
+     [('action', 'get-permalink'), ('post_id', '0'), ('getpermalinknonce', '{nonce:getpermalink}')]),
+    ('ajax-get-permalink-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'get-permalink'), ('post_id', '1'), ('getpermalinknonce', '0123456789')]),
+    ('ajax-remove-post-lock', 'administrator', 'POST', AJAX,
+     [('action', 'wp-remove-post-lock'), ('post_ID', '1'), ('active_post_lock', '1700000000:1'),
+      ('_wpnonce', '{nonce:updatepost1}')],
+     lambda native, users=None: native.wp('post', 'meta', 'update', '1', '_edit_lock', '1700000000:1')),
+    ('ajax-remove-post-lock-other-user', 'administrator', 'POST', AJAX,
+     [('action', 'wp-remove-post-lock'), ('post_ID', '1'), ('active_post_lock', '1700000000:2'),
+      ('_wpnonce', '{nonce:updatepost1}')]),
+    ('ajax-remove-post-lock-missing', 'administrator', 'POST', AJAX,
+     [('action', 'wp-remove-post-lock'), ('post_ID', '999999'), ('active_post_lock', '1700000000:1'),
+      ('_wpnonce', '{nonce:updatepost1}')]),
+    ('ajax-remove-post-lock-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'wp-remove-post-lock'), ('post_ID', '1'), ('active_post_lock', '1700000000:1'),
+      ('_wpnonce', '0123456789')]),
+    ('ajax-destroy-sessions-self', 'administrator', 'POST', AJAX,
+     [('action', 'destroy-sessions'), ('user_id', '1'), ('nonce', '{nonce:updateuser1}')]),
+    ('ajax-destroy-sessions-other', 'administrator', 'POST', AJAX,
+     [('action', 'destroy-sessions'), ('user_id', '2'), ('nonce', '{nonce:updateuser2}')]),
+    ('ajax-destroy-sessions-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'destroy-sessions'), ('user_id', '1'), ('nonce', '0123456789')]),
+    ('ajax-destroy-sessions-missing', 'administrator', 'POST', AJAX,
+     [('action', 'destroy-sessions'), ('user_id', '999999'), ('nonce', '{nonce:updateuser1}')]),
+    ('ajax-compression-test-1', 'administrator', 'GET', AJAX + '?action=wp-compression-test&test=1', None),
+    ('ajax-compression-test-no-param', 'administrator', 'GET', AJAX + '?action=wp-compression-test', None),
+    ('ajax-compression-test-yes', 'administrator', 'GET',
+     AJAX + '?action=wp-compression-test&test=yes&_wpnonce={nonce:compressscripts}', None),
+    ('ajax-compression-test-no', 'administrator', 'GET',
+     AJAX + '?action=wp-compression-test&test=no&_wpnonce={nonce:compressscripts}', None),
+    ('ajax-compression-test-bad-nonce', 'administrator', 'GET',
+     AJAX + '?action=wp-compression-test&test=yes&_wpnonce=0123456789', None),
+    ('ajax-compression-test-editor', 'editor', 'GET', AJAX + '?action=wp-compression-test&test=1', None),
 ]
 
 
