@@ -247,6 +247,9 @@ PROGRAMS = [
      profile([('email', 'wprs_subscriber@example.test')])),
     ('profile-email-confirm', 'author', 'GET', '/wp-admin/profile.php?newuseremail=' + PENDING_HASH, None),
     ('profile-pending-email', 'author', 'GET', '/wp-admin/profile.php', None),
+    ('profile-updated-notice', 'author', 'GET', '/wp-admin/profile.php?updated=true', None),
+    ('profile-error-new-email', 'author', 'GET', '/wp-admin/profile.php?error=new-email', None),
+    ('profile-error-unknown', 'administrator', 'GET', '/wp-admin/profile.php?updated=1&error=x', None),
     ('new-user-notify-both', 'administrator', 'POST', '/wp-admin/user-new.php',
      new_user('wprs_newbie', 'newbie@example.test', [('send_user_notification', '1')])),
     ('new-user-admin-only', 'administrator', 'POST', '/wp-admin/user-new.php',
@@ -269,7 +272,8 @@ DATA_PW = re.compile(r'data-pw="([^"]*)"')
 PASSWORD_CHARS = set('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()')
 # Programs whose response is the profile form: its data-pw suggestion is
 # wp_generate_password( 24 ), validated and then masked (as login_mail_check).
-FORM_PROGRAMS = {'profile-pending-email', 'profile-error-nickname', 'profile-error-password-mismatch',
+FORM_PROGRAMS = {'profile-pending-email', 'profile-updated-notice', 'profile-error-new-email',
+                 'profile-error-unknown', 'profile-error-nickname', 'profile-error-password-mismatch',
                  'profile-error-password-backslash', 'profile-error-password-one-field', 'profile-error-several'}
 # Programs that re-issue the signed-in user's auth cookies: the signed payload
 # holds an HMAC over the (randomly salted) password hash fragment, so it differs
