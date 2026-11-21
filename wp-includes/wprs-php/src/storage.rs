@@ -11,6 +11,7 @@ pub enum StorageError {
     NonFiniteFloat,
     TooDeep,
     Json(serde_json::Error),
+    PhpUnserialize(String),
 }
 
 impl fmt::Display for StorageError {
@@ -24,6 +25,9 @@ impl fmt::Display for StorageError {
                 formatter.write_str("Stored JSON exceeds the 511-container read limit")
             }
             Self::Json(error) => write!(formatter, "Stored JSON encoding failed: {error}"),
+            Self::PhpUnserialize(error) => {
+                write!(formatter, "PHP unserialize failed: {error}")
+            }
         }
     }
 }
@@ -314,4 +318,435 @@ fn write_object(
     }
     out.push(b'}');
     Ok(())
+}
+
+/// WordPress `wp-includes/functions.php::is_serialized( $data, $strict )`.
+pub fn is_serialized(data: &[u8], strict: bool) -> bool {
+    let data = php_trim_bytes(data);
+    if data == b"N;" {
+        return true;
+    }
+    if data.len() < 4 {
+        return false;
+    }
+    if data[1] != b':' {
+        return false;
+    }
+    if strict {
+        let last = *data.last().expect("len >= 4");
+        if last != b';' && last != b'}' {
+            return false;
+        }
+    } else {
+        let semicolon = data.iter().position(|&b| b == b';');
+        let brace = data.iter().position(|&b| b == b'}');
+        if semicolon.is_none() && brace.is_none() {
+            return false;
+        }
+        if let Some(pos) = semicolon
+            && pos < 3
+        {
+            return false;
+        }
+        if let Some(pos) = brace
+            && pos < 4
+        {
+            return false;
+        }
+    }
+    match data[0] {
+        b's' => {
+            if strict {
+                if data[data.len() - 2] != b'"' {
+                    return false;
+                }
+            } else if !data.contains(&b'"') {
+                return false;
+            }
+            matches_count_prefix(&data[2..])
+        }
+        b'a' | b'O' | b'E' => matches_count_prefix(&data[2..]),
+        b'b' | b'i' | b'd' => matches_scalar_serialized(&data[2..], strict),
+        _ => false,
+    }
+}
+
+fn php_trim_bytes(mut bytes: &[u8]) -> &[u8] {
+    while let Some(&b) = bytes.first() {
+        if matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B) {
+            bytes = &bytes[1..];
+        } else {
+            break;
+        }
+    }
+    while let Some(&b) = bytes.last() {
+        if matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B) {
+            bytes = &bytes[..bytes.len() - 1];
+        } else {
+            break;
+        }
+    }
+    bytes
+}
+
+/// Matches `/^[0-9]+:/`.
+fn matches_count_prefix(rest: &[u8]) -> bool {
+    let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    digits > 0 && rest.get(digits) == Some(&b':')
+}
+
+/// Matches `/^[0-9.E+-]+;$/` (strict) or `/^[0-9.E+-]+;/` (non-strict).
+fn matches_scalar_serialized(rest: &[u8], strict: bool) -> bool {
+    let len = rest
+        .iter()
+        .take_while(|&&b| b.is_ascii_digit() || matches!(b, b'.' | b'E' | b'+' | b'-'))
+        .count();
+    if len == 0 || rest.get(len) != Some(&b';') {
+        return false;
+    }
+    !strict || len + 1 == rest.len()
+}
+
+/// PHP `unserialize()` reader for WXR import and test tooling (SPEC §5.3).
+/// Never instantiates classes: serialized objects become `Value::Object { class, properties }`.
+/// Rejects custom `C:`/`E:` payloads, trailing bytes, cyclic references, and nesting >= 511.
+pub fn php_unserialize(bytes: &[u8]) -> Result<Value, StorageError> {
+    let mut parser = PhpUnserializer {
+        src: bytes,
+        pos: 0,
+        vars: Vec::new(),
+    };
+    let value = parser.parse_value(0)?;
+    if parser.pos != parser.src.len() {
+        return Err(StorageError::PhpUnserialize(format!(
+            "trailing bytes at offset {}",
+            parser.pos
+        )));
+    }
+    Ok(value)
+}
+
+/// WordPress `maybe_unserialize()` for PHP-serialized WXR meta values (SPEC §6.19).
+/// If `is_serialized(bytes, true)` is false, returns `Value::String(bytes.to_vec())`.
+/// If true, attempts `php_unserialize(trim(bytes))`, returning `Value::Bool(false)`
+/// on malformed input (matching `@unserialize(trim($data))`).
+pub fn maybe_unserialize_php(bytes: &[u8]) -> Value {
+    if is_serialized(bytes, true) {
+        let trimmed = php_trim_bytes(bytes);
+        php_unserialize(trimmed).unwrap_or(Value::Bool(false))
+    } else {
+        Value::String(bytes.to_vec())
+    }
+}
+
+struct PhpUnserializer<'a> {
+    src: &'a [u8],
+    pos: usize,
+    /// 1-based PHP var_hash table for `r:` / `R:` backreferences.
+    /// `None` indicates an in-progress container (detects self-cycles).
+    vars: Vec<Option<Value>>,
+}
+
+impl<'a> PhpUnserializer<'a> {
+    fn err(&self, msg: impl Into<String>) -> StorageError {
+        StorageError::PhpUnserialize(format!("{} at byte {}", msg.into(), self.pos))
+    }
+
+    fn rest(&self) -> &'a [u8] {
+        &self.src[self.pos..]
+    }
+
+    fn expect_byte(&mut self, expected: u8) -> Result<(), StorageError> {
+        if self.rest().first() == Some(&expected) {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(self.err(format!("expected '{}'", expected as char)))
+        }
+    }
+
+    fn read_until(&mut self, delim: u8) -> Result<&'a [u8], StorageError> {
+        let Some(idx) = self.rest().iter().position(|&b| b == delim) else {
+            return Err(self.err(format!("missing '{}'", delim as char)));
+        };
+        let slice = &self.rest()[..idx];
+        self.pos += idx + 1;
+        Ok(slice)
+    }
+
+    fn read_usize(&mut self, delim: u8) -> Result<usize, StorageError> {
+        let raw = self.read_until(delim)?;
+        if raw.is_empty() || !raw.iter().all(u8::is_ascii_digit) {
+            return Err(self.err("expected unsigned decimal length"));
+        }
+        std::str::from_utf8(raw)
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .ok_or_else(|| self.err("length out of range"))
+    }
+
+    fn read_string_payload(&mut self, escaped: bool) -> Result<Vec<u8>, StorageError> {
+        let len = self.read_usize(b':')?;
+        self.expect_byte(b'"')?;
+        let out = if !escaped {
+            if self.rest().len() < len {
+                return Err(self.err("truncated string payload"));
+            }
+            let bytes = self.rest()[..len].to_vec();
+            self.pos += len;
+            bytes
+        } else {
+            let mut bytes = Vec::with_capacity(len);
+            for _ in 0..len {
+                let Some(&b) = self.rest().first() else {
+                    return Err(self.err("truncated escaped string payload"));
+                };
+                self.pos += 1;
+                if b == b'\\' {
+                    if self.rest().len() < 2 {
+                        return Err(self.err("truncated hex escape in S: string"));
+                    }
+                    let hex = std::str::from_utf8(&self.rest()[..2])
+                        .map_err(|_| self.err("invalid hex escape"))?;
+                    let val =
+                        u8::from_str_radix(hex, 16).map_err(|_| self.err("invalid hex escape"))?;
+                    self.pos += 2;
+                    bytes.push(val);
+                } else {
+                    bytes.push(b);
+                }
+            }
+            bytes
+        };
+        self.expect_byte(b'"')?;
+        Ok(out)
+    }
+
+    fn parse_key(&mut self) -> Result<Key, StorageError> {
+        let Some(&tag) = self.rest().first() else {
+            return Err(self.err("unexpected EOF reading key"));
+        };
+        self.pos += 1;
+        self.expect_byte(b':')?;
+        match tag {
+            b'i' => {
+                let raw = self.read_until(b';')?;
+                let n = parse_php_serialized_int(raw)
+                    .ok_or_else(|| self.err("invalid integer array key"))?;
+                Ok(Key::Int(n))
+            }
+            b's' | b'S' => {
+                let bytes = self.read_string_payload(tag == b'S')?;
+                self.expect_byte(b';')?;
+                Ok(Key::from_bytes(bytes))
+            }
+            _ => Err(self.err(format!("invalid array/object key tag '{}'", tag as char))),
+        }
+    }
+
+    fn parse_value(&mut self, depth: usize) -> Result<Value, StorageError> {
+        stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || self.parse_value_inner(depth))
+    }
+
+    fn parse_value_inner(&mut self, depth: usize) -> Result<Value, StorageError> {
+        if depth >= 511 {
+            return Err(StorageError::TooDeep);
+        }
+        let Some(&tag) = self.rest().first() else {
+            return Err(self.err("unexpected EOF"));
+        };
+        self.pos += 1;
+        match tag {
+            b'N' => {
+                self.expect_byte(b';')?;
+                self.vars.push(Some(Value::Null));
+                Ok(Value::Null)
+            }
+            b'b' => {
+                self.expect_byte(b':')?;
+                let raw = self.read_until(b';')?;
+                let v = match raw {
+                    b"0" => Value::Bool(false),
+                    b"1" => Value::Bool(true),
+                    _ => return Err(self.err("invalid bool value")),
+                };
+                self.vars.push(Some(v.clone()));
+                Ok(v)
+            }
+            b'i' => {
+                self.expect_byte(b':')?;
+                let raw = self.read_until(b';')?;
+                let n = parse_php_serialized_int(raw)
+                    .ok_or_else(|| self.err("invalid integer value"))?;
+                let v = Value::Int(n);
+                self.vars.push(Some(v.clone()));
+                Ok(v)
+            }
+            b'd' => {
+                self.expect_byte(b':')?;
+                let raw = self.read_until(b';')?;
+                let f = parse_php_serialized_float(raw)
+                    .ok_or_else(|| self.err("invalid float value"))?;
+                let v = Value::Float(f);
+                self.vars.push(Some(v.clone()));
+                Ok(v)
+            }
+            b's' | b'S' => {
+                self.expect_byte(b':')?;
+                let bytes = self.read_string_payload(tag == b'S')?;
+                self.expect_byte(b';')?;
+                let v = Value::String(bytes);
+                self.vars.push(Some(v.clone()));
+                Ok(v)
+            }
+            b'a' => {
+                self.expect_byte(b':')?;
+                let count = self.read_usize(b':')?;
+                self.expect_byte(b'{')?;
+                let slot = self.vars.len();
+                self.vars.push(None);
+                let mut array = crate::PhpArray::new();
+                for _ in 0..count {
+                    let key = self.parse_key()?;
+                    let val = self.parse_value(depth + 1)?;
+                    array.insert(key, val);
+                }
+                self.expect_byte(b'}')?;
+                let v = Value::Array(array);
+                self.vars[slot] = Some(v.clone());
+                Ok(v)
+            }
+            b'O' => {
+                self.expect_byte(b':')?;
+                let class_bytes = self.read_string_payload(false)?;
+                self.expect_byte(b':')?;
+                let count = self.read_usize(b':')?;
+                self.expect_byte(b'{')?;
+                let class = String::from_utf8(class_bytes)
+                    .map_err(|e| StorageError::InvalidUtf8(e.utf8_error()))?;
+                let slot = self.vars.len();
+                self.vars.push(None);
+                let mut properties = crate::PhpArray::new();
+                for _ in 0..count {
+                    let key = self.parse_key()?;
+                    let val = self.parse_value(depth + 1)?;
+                    properties.insert(key, val);
+                }
+                self.expect_byte(b'}')?;
+                let v = Value::Object { class, properties };
+                self.vars[slot] = Some(v.clone());
+                Ok(v)
+            }
+            b'r' | b'R' => {
+                self.expect_byte(b':')?;
+                let raw = self.read_until(b';')?;
+                let id = parse_php_serialized_int(raw)
+                    .ok_or_else(|| self.err("invalid reference id"))?;
+                if id <= 0 {
+                    return Err(self.err("non-positive reference id"));
+                }
+                let target = self
+                    .vars
+                    .get((id - 1) as usize)
+                    .ok_or_else(|| self.err("reference id out of range"))?
+                    .clone()
+                    .ok_or_else(|| self.err("cyclic reference in serialized data"))?;
+                if tag == b'r' {
+                    self.vars.push(Some(target.clone()));
+                }
+                Ok(target)
+            }
+            _ => Err(self.err(format!("unsupported serialized tag '{}'", tag as char))),
+        }
+    }
+}
+
+fn parse_php_serialized_int(raw: &[u8]) -> Option<i64> {
+    if raw.is_empty() {
+        return None;
+    }
+    let digits = match raw[0] {
+        b'+' | b'-' => &raw[1..],
+        _ => raw,
+    };
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    std::str::from_utf8(raw).ok()?.parse::<i64>().ok()
+}
+
+fn parse_php_serialized_float(raw: &[u8]) -> Option<f64> {
+    let s = std::str::from_utf8(raw).ok()?;
+    match s {
+        "INF" => Some(f64::INFINITY),
+        "-INF" => Some(f64::NEG_INFINITY),
+        "NAN" => Some(f64::NAN),
+        _ => {
+            if s.is_empty() || s.bytes().any(|b| b.is_ascii_whitespace()) {
+                return None;
+            }
+            let f = s.parse::<f64>().ok()?;
+            (!f.is_nan()).then_some(f)
+        }
+    }
+}
+
+#[cfg(test)]
+mod php_unserialize_tests {
+    use super::*;
+    use crate::PhpArray;
+
+    #[test]
+    fn round_trips_scalars_arrays_and_objects() {
+        let mut inner = PhpArray::new();
+        inner.insert(Key::Int(0), Value::String(b"hello \"world\"".to_vec()));
+        inner.insert(Key::String(b"ratio".to_vec()), Value::Float(12.75));
+        inner.insert(Key::String(b"flag".to_vec()), Value::Bool(true));
+        inner.insert(Key::String(b"none".to_vec()), Value::Null);
+        let mut props = PhpArray::new();
+        props.insert(Key::String(b"id".to_vec()), Value::Int(7));
+        inner.insert(
+            Key::String(b"obj".to_vec()),
+            Value::Object {
+                class: "stdClass".into(),
+                properties: props,
+            },
+        );
+        let val = Value::Array(inner);
+        let ser = php_serialize(&val).expect("serialize");
+        let back = php_unserialize(&ser).expect("unserialize");
+        assert_eq!(back, val);
+    }
+
+    #[test]
+    fn handles_references_and_escaped_strings() {
+        let v = php_unserialize(br#"a:2:{i:0;s:3:"foo";i:1;r:2;}"#).expect("ref");
+        let Value::Array(arr) = v else {
+            panic!("expected array");
+        };
+        assert_eq!(arr.get(&Key::Int(0)), Some(&Value::String(b"foo".to_vec())));
+        assert_eq!(arr.get(&Key::Int(1)), Some(&Value::String(b"foo".to_vec())));
+
+        let s = php_unserialize(br#"S:3:"a\00b";"#).expect("S string");
+        assert_eq!(s, Value::String(b"a\x00b".to_vec()));
+    }
+
+    #[test]
+    fn rejects_invalid_and_cyclic_inputs() {
+        assert!(php_unserialize(b"a:1:{i:0;r:1;}").is_err());
+        assert!(php_unserialize(b"i:1;extra").is_err());
+        assert!(php_unserialize(b"C:3:\"Foo\":2:{hi}").is_err());
+        assert!(php_unserialize(b"s:5:\"hi\";").is_err());
+    }
+
+    #[test]
+    fn is_serialized_matches_wp_rules() {
+        assert!(is_serialized(b"N;", true));
+        assert!(is_serialized(b"a:0:{}", true));
+        assert!(is_serialized(b"s:4:\"test\";", true));
+        assert!(is_serialized(b"  i:42;\n", true));
+        assert!(!is_serialized(b"hello", true));
+        assert!(!is_serialized(b"a:0:{} trailing", true));
+        assert!(is_serialized(b"a:0:{} trailing", false));
+    }
 }

@@ -128,6 +128,9 @@ const VECTORS: &[(&str, Replay)] = &[
             &wprs_php::Value::from_json(input)
         )))
     }),
+    // WXR parsing and PHP serialization reader (SPEC §5.3, §6.19).
+    ("php-unserialize", php_unserialize_vector),
+    ("wxr-parse", wxr_parse_vector),
 ];
 
 /// Run the vectors command: one JSON value per stdin line in, one per line out.
@@ -251,6 +254,55 @@ fn absint(_: &str, input: Json) -> Result<Json> {
         wprs_php::Value::Float(value) => json!(value),
         _ => unreachable!("absint returns an int or float"),
     })
+}
+
+fn php_unserialize_vector(_: &str, input: Json) -> Result<Json> {
+    let raw = input
+        .as_str()
+        .ok_or("php-unserialize vector expects a string")?;
+    let bytes = raw.as_bytes();
+    let is_ser_strict = wprs_php::is_serialized(bytes, true);
+    let is_ser_loose = wprs_php::is_serialized(bytes, false);
+    match wprs_php::php_unserialize(bytes) {
+        Ok(val) => {
+            let stored = wprs_php::encode_stored(&val)
+                .ok()
+                .and_then(|b| String::from_utf8(b).ok());
+            Ok(json!({
+                "ok": true,
+                "is_serialized_strict": is_ser_strict,
+                "is_serialized_loose": is_ser_loose,
+                "value": crate::php_json(&val),
+                "stored": stored,
+            }))
+        }
+        Err(err) => Ok(json!({
+            "ok": false,
+            "is_serialized_strict": is_ser_strict,
+            "is_serialized_loose": is_ser_loose,
+            "error": err.to_string(),
+        })),
+    }
+}
+
+fn wxr_parse_vector(_: &str, input: Json) -> Result<Json> {
+    let bytes = if let Some(path) = input.get("path").and_then(Json::as_str) {
+        std::fs::read(path)?
+    } else if let Some(xml) = input.get("xml").and_then(Json::as_str) {
+        xml.as_bytes().to_vec()
+    } else {
+        return Err("wxr-parse vector expects {\"path\": ...} or {\"xml\": ...}".into());
+    };
+    match crate::wxr::parser::parse_wxr(&bytes) {
+        Ok(doc) => Ok(json!({
+            "ok": true,
+            "data": serde_json::to_value(doc)?,
+        })),
+        Err(err) => Ok(json!({
+            "ok": false,
+            "code": err.code(),
+        })),
+    }
 }
 
 #[cfg(test)]
