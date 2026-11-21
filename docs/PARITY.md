@@ -15594,7 +15594,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Themes_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::is_same_theme | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::prepare (compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-nested-fields, http:rest-themes-support-fields |
-| method | WP_REST_Themes_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::prepare (links for compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-links-only |
+| method | WP_REST_Themes_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::prepare (links for compiled-in themes); http:rest-themes-all, http:rest-themes-inactive-item, http:rest-themes-links-only |
 | method | WP_REST_Themes_Controller::prepare_theme_support | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::sanitize_theme_status | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |

@@ -1511,13 +1511,15 @@ foreach ([
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => $body];
 }
 $themes = $base . '/?rest_route=/wp/v2/themes';
+// Only the full collection read creates the active theme's global styles
+// post. The HTTP runner compares independent GETs in parallel.
 foreach ([
     'all' => ['', $logged_in_cookie, 1],
-    'both-statuses' => ['&status=inactive,active', $logged_in_cookie, 1],
+    'both-statuses' => ['&status=inactive,active&_fields=stylesheet,status', $logged_in_cookie, 1],
     'inactive' => ['&status=inactive', $logged_in_cookie, 1],
     'empty-statuses' => ['&status=', $logged_in_cookie, 1],
-    'active' => ['&status=active', $editor_cookie, $editor_id],
-    'active-item' => ['/twentytwentyfive', $editor_cookie, $editor_id],
+    'active' => ['&status=active&_fields=stylesheet,status', $editor_cookie, $editor_id],
+    'active-item' => ['/twentytwentyfive&_fields=stylesheet,status,theme_supports', $editor_cookie, $editor_id],
     'inactive-item' => ['/twentytwentyfour', $logged_in_cookie, 1],
     'missing-item' => ['/wprs-missing-theme', $logged_in_cookie, 1],
     'decoded-item' => ['/%2574wentytwentyfive&_fields=stylesheet,status', $editor_cookie, $editor_id],

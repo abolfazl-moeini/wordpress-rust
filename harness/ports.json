@@ -5387,7 +5387,7 @@
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::prepare_links": {
     "rust": "wprs-rest::themes::prepare (links for compiled-in themes)",
     "cases": [
-      "http:rest-themes-active-item",
+      "http:rest-themes-all",
       "http:rest-themes-inactive-item",
       "http:rest-themes-links-only"
     ]
