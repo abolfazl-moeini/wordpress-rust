@@ -384,6 +384,46 @@ pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<Profile> {
     })
 }
 
+/// user-edit.php's `updated` and `error` notices for profile.php GET
+/// requests (the redirect target of a successful update). Other arguments
+/// refuse: they change what the screen file reads.
+pub(crate) fn query_notices(ctx: &mut Ctx, query: &str) -> Result<String> {
+    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    let mut updated = false;
+    let mut error: Option<Vec<u8>> = None;
+    for (key, value) in get.iter() {
+        match (key, value) {
+            (Key::String(k), _) if k == b"updated" => updated = true,
+            (Key::String(k), Value::String(v)) if k == b"error" => error = Some(v.clone()),
+            _ => return unsupported("profile.php with query arguments"),
+        }
+    }
+    for hook in [
+        "wp_admin_notice_args",
+        "wp_admin_notice_markup",
+        "wp_admin_notice",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut out = String::new();
+    if updated {
+        out.push_str(
+            "<div id=\"message\" class=\"notice is-dismissible updated\"><p><strong>Profile updated.</strong></p></div>",
+        );
+    }
+    if let Some(error) = error {
+        let message = if error == b"new-email" {
+            "Error while saving the new email address. Please try again."
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "<div class=\"notice notice-error\"><p>{message}</p></div>"
+        ));
+    }
+    Ok(out)
+}
+
 /// wp_nonce_field( $action ) with the referer field for the current request.
 pub(crate) fn nonce_field(ctx: &mut Ctx, action: &str, name: &str) -> Result<String> {
     let value = nonce(ctx, action)?;
