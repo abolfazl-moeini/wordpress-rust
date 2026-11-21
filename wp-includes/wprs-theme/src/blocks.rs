@@ -429,15 +429,6 @@ pub fn render<C: ThemeContext>(
                 rss_blocked_fetch(ctx, &raw)?
             }
         }
-        // render_block_core_legacy_widget without an id or idBase.
-        Some(b"core/legacy-widget") => {
-            if attribute(block, &["id"]).is_some_and(|v| !matches!(v, Value::Null))
-                || attribute(block, &["idBase"]).is_some_and(|v| !matches!(v, Value::Null))
-            {
-                return unsupported("legacy widget rendering");
-            }
-            Vec::new()
-        }
         // render_block_core_playlist: wp_unique_id( 'playlist-' ) first; with
         // no inner playlist-track blocks there are no tracks and it returns ''.
         Some(b"core/playlist") => {

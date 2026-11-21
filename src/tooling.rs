@@ -166,6 +166,7 @@ pub fn query_check_paths(
             ..Ctx::new("GET", Arc::clone(&database), database.connection()?)
         };
         ctx.request_uri = path.as_bytes().to_vec();
+        ctx.secrets = Arc::new(config.secrets());
         if block.is_some() || canvas {
             let mut hooks = wprs_hooks::Registry::default();
             wprs_blocks::render::register_defaults(&mut hooks);

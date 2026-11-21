@@ -80,8 +80,10 @@ capabilities) and M5 (REST reads).
   images with a thumbnail, `full_post` content and string categories refuse.
 - Front end, final 2026-11-21: nested navigation-link submenus, site-logo block,
   custom-header support, toolbar updates node ported (navigation_items_check 144/144).
-  Still refusing: playlist tracks, legacy widget with id/idBase, widget group inner
-  blocks, responsive/pseudo block-style nodes in stylesheet.rs, gallery array sizes.
+  Legacy widget block (id and idBase with signed instances; 200 probes,
+  `harness/legacy_widget_check.py`) is ported; the search widget still refuses
+  (get_search_form has no built-in form). Still refusing: playlist tracks,
+  responsive/pseudo block-style nodes in stylesheet.rs, gallery array sizes.
 - Logged-in TT5 pages: persisted cookie sessions, role/capability-visible private
   posts, toolbar nodes/assets/bump styles, body classes, comment edit links,
   logged-in comment form and session-bound logout/unfiltered-HTML nonces.
