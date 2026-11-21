@@ -600,11 +600,43 @@ pub fn wp_render_widget_control<C: ThemeContext>(
     };
     crate::comments::require_unhooked(ctx, &["widget_form_callback", "in_widget_form"])?;
     if base != "block" {
-        return unsupported(format!("the {base} widget form"));
+        return Ok(Some(super::widget_forms::form(
+            ctx, &base, number, &instance,
+        )?));
     }
     // WP_Widget_Block::form(): wp_parse_args( $instance, $default_instance ).
     let content = bytes(instance.get(&key("content")));
     Ok(Some(block_widget_form(number, &content)))
+}
+
+/// WP_REST_Widget_Types_Controller::get_widget_form(): the form of an
+/// instance that need not be saved.
+pub fn widget_form_for_instance<C: ThemeContext>(
+    ctx: &mut C,
+    id_base: &str,
+    number: i64,
+    instance: &PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    crate::comments::require_unhooked(ctx, &["widget_form_callback", "in_widget_form"])?;
+    if id_base == "block" {
+        let content = bytes(instance.get(&key("content")));
+        return Ok(block_widget_form(number, &content));
+    }
+    super::widget_forms::form(ctx, id_base, number, instance)
+}
+
+/// WP_REST_Widget_Types_Controller::get_widget_preview(): the_widget()'s
+/// output for an instance.
+pub fn widget_preview<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    id_base: &str,
+    instance: &PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    super::ob_start(ctx);
+    let result = the_widget(ctx, id_base, instance);
+    let output = super::ob_get_clean(ctx).unwrap_or_default();
+    result?;
+    Ok(output)
 }
 
 /// WP_Widget_Block::form() for `widget-block-<number>`.

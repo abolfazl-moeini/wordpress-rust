@@ -24,6 +24,7 @@ pub mod pages;
 pub mod post;
 pub mod supports;
 pub mod tags;
+pub mod widget_forms;
 pub mod widgets;
 
 use crate::{ThemeContext, ThemeError};
