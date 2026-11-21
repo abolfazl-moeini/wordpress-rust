@@ -252,3 +252,40 @@ responses across builds (all timed requests HTTP 200). `Value::clone` and
 `drop_glue<Value>` disappeared from the top sampled CPU functions on both
 routes (`wprs_hooks::apply_filters` fell from 27.5% to 13.5% on page and from
 29.4% to 18.1% on home).
+
+### Slice 11 — Navigation page-list, permalink/rewrite, option and KSES fast paths (November 21, 2026)
+
+Reduced per-item overhead in `wprs_theme::navigation::page_list`,
+`wprs_feeds::permalinks`/`links`, `wprs_query::rewrite::Rewrite::load`,
+`wprs_options::get`, and `wprs_formatting::kses`/`entities`:
+- `PhpArray::get_bytes` looks up byte keys without heap allocation;
+  `ObjectCache` tracks `options_version()` and borrows `alloptions` without
+  allocating cache keys.
+- `wprs_options::get` uses stack-buffered hook names and skips argument
+  allocations for unobserved `pre_option_*` / `pre_option` /
+  `pre_wp_load_alloptions` / `option_*` filters while preserving `did_filter`.
+- `Rewrite::load` reuses the cached `Arc<Rewrite>` by `options_version` when
+  no relevant option filters are observed, and `_get_page_link` reuses the
+  loaded `Rewrite` for `user_trailingslashit`.
+- Permalink and URL filters (`get_post_status`, `get_page_uri`,
+  `pre_post_link`, `post_link`, `user_trailingslashit`, `set_url_scheme`,
+  `home_url`) skip building `post_value(post)` / extra arguments when
+  unobserved.
+- `normalize_entities` and `kses::content` fast-path plain text without `&`,
+  control bytes, `<`/`>`, or `pre_kses` observers.
+- `navigation::page_list` replaces O(N²) parent/child scans with `HashMap`
+  lookups, computes `aria_label` only for items with children, and appends
+  link markup directly.
+
+Release builds (`CARGO_PROFILE_RELEASE_DEBUG=true`) paired against `4a32db49`
+on the isolated scale fixture (`--workers 10`, `pool_max = 10`), M1 Pro.
+Medians of three 3-second `oha` 1.17.0 runs at c=10 after a 1-second warm-up;
+stack order rotated between runs.
+
+| Route | Path | Rust before (req/s) | Rust after (req/s) | Delta | PHP-FPM ref (req/s) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| page | `/scale-post-00050/` | 187.2 | 200.1 | +6.9% | 212.0 |
+| home | `/` | 145.9 | 153.2 | +5.0% | 162.9 |
+
+Both routes improved in all three paired runs and produced byte-identical
+responses across builds (all timed requests HTTP 200).

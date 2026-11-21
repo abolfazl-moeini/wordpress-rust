@@ -104,6 +104,14 @@ SCREENS = [
     ('term-quoted', 'administrator', '/wp-admin/term.php?taxonomy=post_tag&tag_ID={quoted}'),
     ('edit-action', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID={alpha}'),
     ('edit-action-missing', 'administrator', '/wp-admin/edit-tags.php?action=edit&taxonomy=category&tag_ID=9999'),
+    ('post-format-hidden', 'administrator', '/wp-admin/edit-tags.php?taxonomy=post_format'),
+    ('menu-taxonomy-hidden', 'author', '/wp-admin/edit-tags.php?taxonomy=nav_menu'),
+    ('term-hidden', 'administrator', '/wp-admin/term.php?taxonomy=post_format&tag_ID={aside}'),
+    ('term-hidden-unknown-taxonomy', 'administrator', '/wp-admin/term.php?taxonomy=frob&tag_ID={aside}'),
+    ('term-hidden-missing', 'administrator', '/wp-admin/term.php?taxonomy=post_format&tag_ID=9999'),
+    ('term-hidden-wrong-taxonomy', 'administrator', '/wp-admin/term.php?taxonomy=post_format&tag_ID={alpha}'),
+    ('term-unregistered-taxonomy', 'administrator', '/wp-admin/term.php?taxonomy=frob&tag_ID={invalid}'),
+    ('term-hidden-no-id', 'administrator', '/wp-admin/term.php?taxonomy=nav_menu&post_type=page'),
 ]
 
 
