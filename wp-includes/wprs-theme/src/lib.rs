@@ -51,6 +51,7 @@ mod post_featured_image;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
 pub(crate) mod query_loop;
+mod read_more;
 mod redirect;
 mod reusable_block;
 pub mod script_modules;
@@ -141,7 +142,6 @@ pub struct ThemeState {
     pub global_data: Option<std::sync::Arc<serde_json::Value>>,
     pub layout_styles: layout::StyleStore,
     pub navigation_names: Vec<(Vec<u8>, usize)>,
-    pub inside_navigation: usize,
     pub unique_id: usize,
     /// wp_unique_prefixed_id() counters, keyed by prefix.
     pub prefixed_ids: Vec<(String, usize)>,
@@ -214,6 +214,11 @@ pub trait ThemeContext:
     /// template hooks see. Template files are compiled in, never read.
     fn abspath(&self) -> Vec<u8> {
         b"/".to_vec()
+    }
+    /// The real installation directory (ABSPATH), with a trailing slash,
+    /// as PHP prints it in warning file paths; None when unknown.
+    fn install_root(&self) -> Option<Vec<u8>> {
+        None
     }
     /// check_theme_switched(), hooked to `init` at priority 99: the
     /// `after_switch_theme` callbacks once after a theme switch.

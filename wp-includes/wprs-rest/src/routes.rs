@@ -310,19 +310,10 @@ pub const ROUTES: &[(&str, &[&str])] = &[
         r#"/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+)"#,
         &["GET"],
     ),
-    (r#"/wp/v2/icons"#, &["GET"]),
-    (
-        r#"/wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"#,
-        &["GET"],
-    ),
-    (
-        r#"/wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"#,
-        &["GET"],
-    ),
-    (r#"/wp/v2/icon-collections"#, &["GET"]),
-    (
-        r#"/wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"#,
-        &["GET"],
-    ),
+    (crate::icons::ICONS, &["GET"]),
+    (crate::icons::SCOPED, &["GET"]),
+    (crate::icons::ICON, &["GET"]),
+    (crate::icons::COLLECTIONS, &["GET"]),
+    (crate::icons::COLLECTION, &["GET"]),
     (r#"/wp/v2/view-config"#, &["GET"]),
 ];

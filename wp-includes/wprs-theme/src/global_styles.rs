@@ -1,11 +1,18 @@
 //! Shared resolved style hierarchy, selected once per request from current user data.
+use crate::theme_json::ResolvedData;
 use crate::{ThemeContext, ThemeError};
 use serde_json::Value;
 use std::sync::Arc;
 
-pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
-    if let Some(data) = &ctx.theme_state().global_data {
-        return Ok(data.clone());
+#[derive(Debug, Default)]
+struct ResolvedState {
+    data: Option<Arc<ResolvedData>>,
+    merged: Option<Arc<ResolvedData>>,
+}
+
+pub(crate) fn resolved<C: ThemeContext>(ctx: &mut C) -> Result<Arc<ResolvedData>, ThemeError> {
+    if let Some(data) = &ctx.theme_state().features.get_mut::<ResolvedState>().data {
+        return Ok(Arc::clone(data));
     }
     let classic = crate::classic::loaded(ctx);
     let stylesheet = match classic {
@@ -33,15 +40,20 @@ pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     if let Some(object) = user_data.as_object_mut() {
         object.shift_remove("isGlobalStylesUserThemeJSON");
     }
-    let data = match classic {
+    let resolved = match classic {
         Some(_) => {
             let supports = crate::classic::supports::theme_json_data(ctx)?;
-            crate::theme_json::resolve_classic(supports, user_data)?
+            crate::theme_json::resolve_classic_data(supports, user_data)?
         }
-        None => crate::theme_json::resolve_merged(crate::bundled::active(ctx)?, user_data)?,
+        None => crate::theme_json::resolve_merged_data(crate::bundled::active(ctx)?, user_data)?,
     };
-    ctx.theme_state().global_data = Some(data.clone());
-    Ok(data)
+    ctx.theme_state().global_data = Some(Arc::clone(resolved.data()));
+    ctx.theme_state().features.get_mut::<ResolvedState>().data = Some(Arc::clone(&resolved));
+    Ok(resolved)
+}
+
+pub fn data<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
+    Ok(Arc::clone(resolved(ctx)?.data()))
 }
 
 /// WP_Duotone::get_all_global_style_block_names: block name => duotone
@@ -53,33 +65,7 @@ pub fn duotone_block_names<C: ThemeContext>(
     if let Some(names) = &ctx.theme_state().duotone_block_names {
         return Ok(names.clone());
     }
-    let data = data(ctx)?;
-    let mut names: Vec<(String, String)> = Vec::new();
-    for (name, path) in crate::stylesheet::duotone_block_nodes(&data)? {
-        let mut value = &*data;
-        for key in path.iter().map(String::as_str).chain(["filter", "duotone"]) {
-            value = &value[key];
-        }
-        // Only a string (preset reference) counts, not custom colors.
-        let Some(attr) = value.as_str().filter(|v| !v.is_empty() && *v != "0") else {
-            continue;
-        };
-        let slug = wprs_php::pcre::preg_match(
-            br"/(?|var:preset\|duotone\|(\S+)|var\(--wp--preset--duotone--(\S+)\))/",
-            attr.as_bytes(),
-        )
-        .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?
-        .and_then(|groups| groups.get(1).copied().flatten())
-        .map(|(start, end)| attr[start..end].to_owned())
-        .unwrap_or_default();
-        if !slug.is_empty() && slug != "0" && slug != attr {
-            match names.iter_mut().find(|(n, _)| *n == name) {
-                Some(entry) => entry.1 = slug,
-                None => names.push((name, slug)),
-            }
-        }
-    }
-    let names = Arc::new(names);
+    let names = resolved(ctx)?.duotone_block_names()?;
     ctx.theme_state().duotone_block_names = Some(names.clone());
     Ok(names)
 }
@@ -93,16 +79,14 @@ pub fn has_global_duotone<C: ThemeContext>(ctx: &mut C, block: &str) -> Result<b
 }
 
 pub fn root_padding_aware<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
-    Ok(data(ctx)?["settings"]["useRootPaddingAwareAlignments"]
-        .as_bool()
-        .unwrap_or(false))
+    Ok(resolved(ctx)?.root_padding_aware())
 }
 
-/// WP_Theme_JSON_Resolver::get_merged_data()->get_raw_data() for the active
-/// bundled theme, with the published wp_global_styles user data.
-pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
-    if let Some(merged) = &ctx.theme_state().merged_data {
-        return Ok(merged.clone());
+pub(crate) fn merged_resolved<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Arc<ResolvedData>, ThemeError> {
+    if let Some(merged) = &ctx.theme_state().features.get_mut::<ResolvedState>().merged {
+        return Ok(Arc::clone(merged));
     }
     if crate::classic::loaded(ctx).is_none() {
         crate::bundled::active(ctx).map_err(|_| {
@@ -119,7 +103,14 @@ pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
             return Err(ThemeError::Unsupported(format!("{hook} callbacks")));
         }
     }
-    let merged = data(ctx)?;
-    ctx.theme_state().merged_data = Some(merged.clone());
+    let merged = resolved(ctx)?;
+    ctx.theme_state().merged_data = Some(Arc::clone(merged.data()));
+    ctx.theme_state().features.get_mut::<ResolvedState>().merged = Some(Arc::clone(&merged));
     Ok(merged)
+}
+
+/// WP_Theme_JSON_Resolver::get_merged_data()->get_raw_data() for the active
+/// bundled theme, with the published wp_global_styles user data.
+pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
+    Ok(Arc::clone(merged_resolved(ctx)?.data()))
 }

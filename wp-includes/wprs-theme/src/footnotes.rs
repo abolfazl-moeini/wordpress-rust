@@ -65,13 +65,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         ) else {
             return unsupported("footnotes without string id and content");
         };
-        let text = crate::classic::general::wp_kses_post(ctx, text.as_bytes())?;
         let id = escaped(ctx, id.as_bytes())?;
+        let content = crate::classic::general::wp_kses_post(ctx, text.as_bytes())?;
         let label = format!("Jump to footnote reference {}", index + 1);
         out.extend(b"<li id=\"");
         out.extend(&id);
         out.extend(b"\">");
-        out.extend(&text);
+        out.extend(&content);
         out.extend(b" <a href=\"#");
         out.extend(&id);
         out.extend(b"-link\" aria-label=\"");

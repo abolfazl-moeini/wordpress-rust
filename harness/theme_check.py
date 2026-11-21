@@ -122,6 +122,7 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:query-title {"type":"search","align":"wide","fontSize":"x-large"} /-->',
         '<!-- wp:query-title {"type":"search","showSearchTerm":false} /-->',
         '<!-- wp:search {"label":"Search","showLabel":false,"placeholder":"Type here...","buttonText":"Search"} /-->',
+        '<!-- wp:search {"label":"<strong>Find</strong> &amp; go","buttonText":"<em>Go</em> <script>x</script>now"} /-->',
         '<!-- wp:search {"buttonPosition":"button-inside","buttonUseIcon":true} /-->',
         '<!-- wp:search {"buttonPosition":"no-button","showLabel":true,"label":"Find"} /-->',
         '<!-- wp:search {"showLabel":true,"label":"Find <em>it</em> <script>x()</script> &amp; AT&T"} /-->',
@@ -144,6 +145,7 @@ def block_cases(native, root, local, binary, config, selected):
         '<!-- wp:list {"ordered":true} --><ol><!-- wp:list-item --><li>One</li><!-- /wp:list-item --></ol><!-- /wp:list -->',
         '<!-- wp:post-excerpt {"fontSize":"medium"} /-->',
         '<!-- wp:post-excerpt {"excerptLength":3,"textAlign":"center"} /-->',
+        '<!-- wp:post-excerpt {"moreText":"<em>More</em> &amp; <script>x</script>go"} /-->',
         '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template --><!-- wp:post-excerpt {"moreText":"","showMoreOnNewLine":false} /--><!-- /wp:post-template --></div><!-- /wp:query -->',
         '<!-- wp:navigation {"overlayMenu":"never","fontSize":"medium","layout":{"type":"flex","orientation":"vertical"},"ariaLabel":"Stories"} --><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
         '<!-- wp:navigation {"fontSize":"small","layout":{"type":"flex","justifyContent":"right"}} /-->',
@@ -226,6 +228,13 @@ def block_cases(native, root, local, binary, config, selected):
         # core/post-author: linked name, empty linkTarget, and post-KSES byline.
         '<!-- wp:post-author {"isLink":true,"linkTarget":"_blank","byline":"Written <strong>by</strong> <script>x</script>"} /-->',
         '<!-- wp:post-author {"isLink":true,"linkTarget":"","showBio":true,"avatarSize":0} /-->',
+        # core/page-list: parentPageID, core/isInsideSubmenu via navigation-submenu, and non-responsive navigation.
+        '<!-- wp:page-list {"parentPageID":12} /-->',
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-submenu {"label":"Pages","url":"#"} --><!-- wp:page-list /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","overlayTextColor":"contrast","overlayBackgroundColor":"base"} --><!-- wp:page-list /--><!-- /wp:navigation -->',
+        # core/read-more: content KSES, empty-after-KSES, linkTarget and justifyContent edge cases.
+        '<!-- wp:read-more {"content":"Read <strong>more</strong> <script>x</script> &amp; go","linkTarget":"_blank","justifyContent":"center"} /-->',
+        '<!-- wp:read-more {"content":"<script>x</script>","linkTarget":""} /-->',
     ])
     # (user_id, block) pairs: anonymous blocks plus logged-in core/loginout probes.
     block_runs = [(0, block) for block in blocks] + [

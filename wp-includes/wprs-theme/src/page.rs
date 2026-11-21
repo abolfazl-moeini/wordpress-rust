@@ -669,8 +669,9 @@ pub(crate) fn font_faces<C: ThemeContext>(
 /// wp_print_font_faces() (the theme.json families) followed by
 /// wp_print_font_faces_from_style_variations().
 pub fn admin_font_faces<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    let merged = crate::global_styles::merged(ctx)?;
-    let mut out = font_faces(ctx, &merged)?;
+    let resolved = crate::global_styles::merged_resolved(ctx)?;
+    let merged = resolved.data();
+    let mut out = font_faces(ctx, merged)?;
     // WP_Font_Face_Resolver::get_fonts_from_style_variations: every theme
     // style variation (no blockTypes) in ksort()ed path order contributes its
     // settings.typography.fontFamilies.theme list.
@@ -1328,7 +1329,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     let template_html = crate::canvas::template_html(ctx, main)?;
     let (queried, _) = get_queried_object(ctx, main)?;
     let site = site_url(ctx, "")?;
-    let merged = crate::global_styles::merged(ctx)?;
+    let resolved = crate::global_styles::merged_resolved(ctx)?;
+    let merged = resolved.data();
 
     // Styles enqueued while rendering the template.
     let mut styles = Styles::default();
@@ -1508,19 +1510,20 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             }
         }
     }
-    styles_for_blocks_cache(ctx, &merged)?;
+    styles_for_blocks_cache(ctx, &resolved)?;
     let mut global = Styles::inline_only("global-styles");
-    let base = crate::stylesheet::global_base(&merged)?;
+    let base = resolved.global_base()?;
     if !base.is_empty() {
-        global.after.push(base);
+        global.after.push(base.to_owned());
     }
-    for (name, css) in crate::stylesheet::block_node_styles(&merged)? {
-        let handle = format!("wp-block-{}", name.trim_start_matches("core/"));
-        if name.starts_with("core/") && !block_handles.contains(&handle) {
+    for entry in resolved.block_node_styles()? {
+        if let Some(handle) = &entry.core_handle
+            && !block_handles.contains(handle)
+        {
             continue;
         }
-        if !css.is_empty() {
-            global.after.push(css);
+        if !entry.css.is_empty() {
+            global.after.push(entry.css.clone());
         }
     }
     if !global.after.is_empty() {
@@ -1587,7 +1590,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     let (module_head, module_foot) = modules(ctx)?;
     head.extend(module_head);
     // Priority 50: fonts.
-    head.extend(font_faces(ctx, &merged)?);
+    head.extend(font_faces(ctx, merged)?);
     // Priority 99: wp_site_icon.
     head.extend(site_icon_tags(ctx)?);
 
@@ -1992,31 +1995,52 @@ pub(crate) fn speculation_rules<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>,
 /// when either happened (wp_is_development_mode( 'theme' ) is false).
 pub(crate) fn styles_for_blocks_cache<C: ThemeContext>(
     ctx: &mut C,
-    merged: &serde_json::Value,
+    resolved: &crate::theme_json::ResolvedData,
 ) -> Result<(), ThemeError> {
-    let Some(encoded) = wprs_php::functions::json_encode_decoded(merged) else {
-        return unsupported("global styles cache hashes of non-canonical numbers");
+    let (hash, entries) = match resolved.block_style_cache()? {
+        crate::theme_json::BlockStyleCache::Ready { hash, entries } => {
+            (hash.as_str(), entries.as_slice())
+        }
+        crate::theme_json::BlockStyleCache::NonCanonicalHash => {
+            return unsupported("global styles cache hashes of non-canonical numbers");
+        }
+        crate::theme_json::BlockStyleCache::NonCanonicalKey => {
+            return unsupported("global styles cache keys of non-canonical numbers");
+        }
     };
-    let hash = wprs_php::functions::md5_hex(encoded.as_bytes());
-    let Some(entries) = crate::stylesheet::block_style_cache_entries(merged)? else {
-        return unsupported("global styles cache keys of non-canonical numbers");
-    };
-    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
     let cached = wprs_options::transients::get(ctx, "wp_styles_for_blocks")?;
+    if let Value::Array(cached_arr) = &cached
+        && matches!(cached_arr.get_bytes(b"hash"), Some(Value::String(h)) if h == hash.as_bytes())
+    {
+        match cached_arr.get_bytes(b"blocks") {
+            Some(Value::Array(blocks)) => {
+                if entries.iter().all(|(node_key, _)| {
+                    blocks
+                        .get_bytes(node_key.as_bytes())
+                        .is_some_and(|v| !matches!(v, Value::Null))
+                }) {
+                    return Ok(());
+                }
+            }
+            Some(_) => return unsupported("a non-array wp_styles_for_blocks blocks entry"),
+            None => {}
+        }
+    }
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
     let mut update = false;
     let mut cached = match cached {
-        Value::Array(cached) if matches!(cached.get(&key("hash")), Some(Value::String(h)) if h == hash.as_bytes()) => {
+        Value::Array(cached) if matches!(cached.get_bytes(b"hash"), Some(Value::String(h)) if h == hash.as_bytes()) => {
             cached
         }
         _ => {
             let mut fresh = PhpArray::new();
-            fresh.insert(key("hash"), Value::String(hash.clone().into_bytes()));
+            fresh.insert(key("hash"), Value::String(hash.as_bytes().to_vec()));
             fresh.insert(key("blocks"), Value::Array(PhpArray::new()));
             update = true;
             fresh
         }
     };
-    let mut blocks = match cached.get(&key("blocks")) {
+    let mut blocks = match cached.get_bytes(b"blocks") {
         Some(Value::Array(blocks)) => blocks.clone(),
         Some(_) => return unsupported("a non-array wp_styles_for_blocks blocks entry"),
         None => PhpArray::new(),
@@ -2024,12 +2048,12 @@ pub(crate) fn styles_for_blocks_cache<C: ThemeContext>(
     for (node_key, css) in entries {
         // isset( $cached['blocks'][ $key ] ).
         if blocks
-            .get(&key(&node_key))
+            .get_bytes(node_key.as_bytes())
             .is_some_and(|v| !matches!(v, Value::Null))
         {
             continue;
         }
-        blocks.insert(key(&node_key), Value::String(css.into_bytes()));
+        blocks.insert(key(node_key), Value::String(css.as_bytes().to_vec()));
         update = true;
     }
     if update {
