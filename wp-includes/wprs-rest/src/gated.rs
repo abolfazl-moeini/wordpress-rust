@@ -25,10 +25,9 @@ fn require<C: RestContext>(
     Ok(Ok(()))
 }
 
-/// The edit_posts check shared by block types, the pattern directory and the
-/// icon controllers. Their loop over every show_in_rest post type's own
-/// edit_posts capability only grants what a role or capability filter adds
-/// for a logged-out user, and only a logged-out request reaches it.
+/// The edit_posts check shared by the pattern directory and icon controllers.
+/// Only logged-out requests reach these controllers, so they lack the edit
+/// capability of every REST post type unless a capability filter adds it.
 fn edit_posts<C: RestContext>(ctx: &mut C, code: &'static str, message: &'static str) -> Check {
     require(ctx, &[b"edit_posts"], code, message)
 }
@@ -40,14 +39,6 @@ fn is_icons(route: &str) -> bool {
 /// The permission_callback of a gated route, or None when the route is not in this module.
 fn rule(route: &str, method: &str) -> Option<Rule> {
     Some(match (route, method) {
-        ("/wp/v2/block-types", "GET") => Rule::EditPosts(
-            "rest_block_type_cannot_view",
-            "Sorry, you are not allowed to manage block types.",
-        ),
-        (r, "GET") if r.starts_with("/wp/v2/block-types/") => Rule::EditPosts(
-            "rest_block_type_cannot_view",
-            "Sorry, you are not allowed to manage block types.",
-        ),
         ("/wp/v2/pattern-directory/patterns", "GET") => Rule::EditPosts(
             "rest_pattern_directory_cannot_view",
             "Sorry, you are not allowed to browse the local block pattern directory.",
@@ -190,10 +181,7 @@ pub(crate) fn run_permission(name: &[u8]) -> Result<Result<(), RestErrorResponse
 pub(crate) fn edit_context(route: &str) -> bool {
     matches!(
         route,
-        "/wp/v2/block-types"
-            | r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"#
-            | r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"#
-            | "/wp/v2/icons"
+        "/wp/v2/icons"
             | "/wp/v2/icon-collections"
             | "/wp/v2/plugins"
             | "/wp-abilities/v1/categories"

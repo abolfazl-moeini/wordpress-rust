@@ -114,10 +114,15 @@ fn gated_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             vec![("instance", Arg::Object), ("form_data", Arg::Ignored)]
         }
         r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"# => vec![("instance", Arg::Object)],
-        "/wp/v2/block-types" => vec![("context", Context), ("namespace", Arg::Text)],
-        r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)"# => vec![("context", Context)],
-        r#"/wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+)"# => {
-            vec![("context", Context)]
+        crate::block_types::COLLECTION | crate::block_types::NAMESPACE => {
+            vec![("context", Context), ("namespace", Arg::Text)]
+        }
+        crate::block_types::ITEM => {
+            vec![
+                ("context", Context),
+                ("name", Arg::Text),
+                ("namespace", Arg::Text),
+            ]
         }
         "/wp/v2/icons" => collection(&[("collection", Arg::IconSlug)]),
         r#"/wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?)"# => collection(&[]),
@@ -853,6 +858,30 @@ pub(crate) fn sprintf_l(items: &[&str]) -> String {
     }
 }
 
+/// rest_validate_value_from_schema checks the string type before the enum.
+fn context_error(value: &Value, contexts: &[&str]) -> Option<Invalid> {
+    let Value::String(value) = value else {
+        return Some(Invalid {
+            name: "context",
+            code: "rest_invalid_type",
+            message: "context is not of type string.".into(),
+            data: assoc(vec![("param", text(b"context"))]),
+        });
+    };
+    if contexts.iter().any(|allowed| value == allowed.as_bytes()) {
+        return None;
+    }
+    Some(Invalid {
+        name: "context",
+        code: "rest_not_in_enum",
+        message: match contexts {
+            [only] => format!("context is not {only}."),
+            _ => format!("context is not one of {}.", sprintf_l(contexts)),
+        },
+        data: Value::Null,
+    })
+}
+
 /// A taxonomy filter object that matches only the object schema of the
 /// oneOf (validated, then sanitized): None when it would fail validation.
 fn term_object(name: &str, object: &PhpArray) -> Option<(Vec<i64>, bool, bool)> {
@@ -1056,6 +1085,7 @@ fn enum_list(
 pub(crate) fn validate<C: crate::RestContext>(
     ctx: &mut C,
     route: &str,
+    method: &str,
     get: &PhpArray,
 ) -> Result<Result<Query, RestResponse>, RestError> {
     for special in ["_method", "_pretty"] {
@@ -1119,6 +1149,9 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/menus/(?P<id>[\d]+)"
                                 | crate::menu_items::COLLECTION
                                 | crate::menu_items::ITEM
+                                | crate::block_types::COLLECTION
+                                | crate::block_types::NAMESPACE
+                                | crate::block_types::ITEM
                                 | crate::font_families::FAMILIES
                                 | crate::font_families::FAMILY
                                 | crate::font_families::FACES
@@ -1179,6 +1212,15 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }
                 Value::String(s) if s == b"edit" && crate::gated::edit_context(route) => {
                     query.edit = true
+                }
+                Value::Null if method == "GET" => {}
+                _ if method == "GET" => {
+                    let Some(error) = crate::index::read_context_enum(route)
+                        .and_then(|contexts| context_error(value, &contexts))
+                    else {
+                        return unsupported("REST contexts other than view and embed");
+                    };
+                    invalid.push(error);
                 }
                 // rest_validate_request_arg: the enum of the schema contexts.
                 Value::String(_) if crate::gated::edit_context(route) => invalid.push(Invalid {
@@ -1435,16 +1477,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                 }),
                 _ => return unsupported(format!("non-string {name} on {route}")),
             },
-            Arg::ContextView => match value {
-                Value::String(s) if s == b"view" => {}
-                Value::String(_) => invalid.push(Invalid {
-                    name,
-                    code: "rest_not_in_enum",
-                    message: "context is not view.".into(),
-                    data: Value::Null,
-                }),
-                _ => return unsupported("non-string context arguments"),
-            },
+            Arg::ContextView if matches!(value, Value::Null) => {}
+            Arg::ContextView => invalid.extend(context_error(value, &["view"])),
             Arg::Text | Arg::TextMin1 | Arg::IconSlug => match value {
                 Value::Array(_) => invalid.push(Invalid {
                     name,
@@ -1828,7 +1862,12 @@ pub(crate) fn validate<C: crate::RestContext>(
 fn is_sanitize_stage(route: &str, name: &str) -> bool {
     matches!(
         (route, name),
-        ("/wp/v2/block-types", "namespace")
+        (
+            crate::block_types::COLLECTION
+                | crate::block_types::NAMESPACE
+                | crate::block_types::ITEM,
+            "namespace"
+        ) | (crate::block_types::ITEM, "name")
             | ("/oembed/1.0/proxy", "url" | "format" | "discover")
             | ("/wp/v2/icons", "collection")
             | ("/wp/v2/plugins", "status")

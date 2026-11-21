@@ -457,7 +457,7 @@ pub fn shadow<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, Th
 }
 
 /// block-supports/typography.php::wp_render_typography_support (the custom
-/// font-size branch; fitText still refuses before this is reached).
+/// font-size and fitText branches).
 pub fn render_typography<C: ThemeContext>(
     ctx: &mut C,
     block: &Value,

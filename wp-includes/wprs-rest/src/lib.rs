@@ -12,6 +12,7 @@
 pub mod auth_cookies;
 mod batch;
 mod block_patterns;
+mod block_types;
 mod comment_deletes;
 pub use comment_deletes::{
     delete_or_trash_comment, set_comment_status, spam_comment, trash_comment, unspam_comment,
@@ -63,7 +64,8 @@ mod term_writes;
 mod widget_types;
 mod widgets;
 pub use term_writes::{
-    Deleted, TermError, TermUpdate, wp_delete_term, wp_insert_term, wp_update_term,
+    Deleted, TermError, TermUpdate, delete_menu_item_post, wp_delete_term, wp_insert_term,
+    wp_update_term,
 };
 mod terms;
 mod themes;
@@ -578,7 +580,7 @@ pub(crate) fn target_hints<C: RestContext>(
         return Ok(None);
     };
     // from_url keeps the other query arguments; invalid ones give no hints.
-    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, &parsed)? else {
+    let Ok(q) = params::validate(ctx, routes::ROUTES[matched.index].0, "GET", &parsed)? else {
         return Ok(None);
     };
     let allowed = allowed_methods(ctx, &matched, &q, &PhpArray::new())?;
@@ -866,7 +868,7 @@ fn dispatch<C: RestContext + 'static>(
     let (arguments, multipart) = request_arguments(ctx, route, method, get)?;
     // A GET with a JSON body: get_query_params() (pagination links) still
     // holds the URL parameters alone.
-    let query_params = (method == "GET" && arguments != *get).then_some(get);
+    let query_params = (matches!(method, "GET" | "HEAD") && arguments != *get).then_some(get);
     dispatch_with_query(
         ctx,
         route,
@@ -914,6 +916,8 @@ fn dispatch_with_query<C: RestContext + 'static>(
     multipart: Option<&media_writes::Multipart>,
     validate_only: bool,
 ) -> Result<Option<RestResponse>, RestError> {
+    let head = method == "HEAD";
+    let method = if head { "GET" } else { method };
     let get = arguments;
     for name in [
         "rest_pre_dispatch",
@@ -963,7 +967,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
     } else {
         route_pattern
     };
-    let mut query = match params::validate(ctx, validation_route, &validation_args)? {
+    let mut query = match params::validate(ctx, validation_route, method, &validation_args)? {
         Ok(query) => query,
         Err(mut response) => {
             response.matched_route = Some(matched.index);
@@ -973,7 +977,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
     // sanitize_params sanitizes each parameter type on its own; links read
     // the GET type only.
     if let Some(url) = query_params {
-        match params::validate(ctx, routes::ROUTES[matched.index].0, url)? {
+        match params::validate(ctx, routes::ROUTES[matched.index].0, method, url)? {
             Ok(url_query) => query.raw = url_query.raw,
             Err(_) => return unsupported("invalid URL parameters under a GET JSON body"),
         }
@@ -1040,6 +1044,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
                 Some(callback) => callback(
                     ctx,
                     &handlers::Call {
+                        head,
                         route,
                         matched: &matched,
                         query: &query,
@@ -1224,7 +1229,7 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
         } else {
             route_pattern
         };
-        let q = match params::validate(ctx, validate_route, &allow_get)? {
+        let q = match params::validate(ctx, validate_route, method, &allow_get)? {
             Ok(q) => q,
             // Invalid parameters: permission callbacks still see the request.
             Err(_) => params::Query::defaults(&allow_get),
@@ -1389,7 +1394,6 @@ pub fn serve<C: RestContext + 'static>(
     // A HEAD request runs the route's GET handler (no core route registers
     // HEAD) and is served without a body.
     let head = method == "HEAD";
-    let method = if head { "GET".to_string() } else { method };
     let mut headers: Vec<(String, String)> = Vec::new();
     let charset = string_of(
         wprs_options::get(ctx, "blog_charset", None)?,
@@ -1531,7 +1535,8 @@ pub fn serve<C: RestContext + 'static>(
     // rest_post_dispatch: rest_send_allow_header, then rest_filter_response_fields
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;
-    send_allow_header(ctx, &route, &method, get, None, &mut result)?;
+    let handler_method = if head { "GET" } else { &method };
+    send_allow_header(ctx, &route, handler_method, get, None, &mut result)?;
     let enveloped = get.get(&Key::from_bytes(b"_envelope".to_vec())).is_some();
     if enveloped {
         if route == oembed::EMBED.as_bytes() {

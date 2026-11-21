@@ -151,6 +151,10 @@ foreach ([
     'rest-posts-page-past' => '/wp/v2/posts&page=99',
     'rest-posts-per-page-zero' => '/wp/v2/posts&per_page=0',
     'rest-posts-per-page-type' => '/wp/v2/posts&per_page=abc&page=0',
+    'rest-posts-context-invalid' => '/wp/v2/posts&context=EDIT&per_page=0',
+    'rest-posts-context-array' => '/wp/v2/posts&context%5B%5D=view',
+    'rest-search-context-invalid' => '/wp/v2/search&context=edit',
+    'rest-block-directory-context-array' => '/wp/v2/block-directory/search&term=wprs&context%5B%5D=view',
     'rest-posts-fields' => '/wp/v2/posts&_fields=id,title.rendered',
     'rest-post-fields-links' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_links',
     'rest-post-context-view' => '/wp/v2/posts/' . $ids['published'] . '&context=view&unknown=1',
@@ -298,6 +302,13 @@ foreach ([
     'rest-subscriber-posts-draft' => ['/wp/v2/posts&status=draft', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-me' => ['/wp/v2/users/me', $subscriber_cookie, $subscriber->ID],
     'rest-subscriber-admin-user' => ['/wp/v2/users/1', $subscriber_cookie, $subscriber->ID],
+    'rest-block-types-all' => ['/wp/v2/block-types', $logged_in_cookie, 1],
+    'rest-block-types-namespace' => ['/wp/v2/block-types/core&context=embed&_fields=name,attributes.content', $logged_in_cookie, 1],
+    'rest-block-types-namespace-query' => ['/wp/v2/block-types/missing&namespace=core&_fields=name', $logged_in_cookie, 1],
+    'rest-block-types-empty-namespace' => ['/wp/v2/block-types&namespace=missing', $logged_in_cookie, 1],
+    'rest-block-types-dynamic' => ['/wp/v2/block-types/core/template-part&context=edit', $logged_in_cookie, 1],
+    'rest-block-types-missing' => ['/wp/v2/block-types/core/wprs-missing', $logged_in_cookie, 1],
+    'rest-block-types-subscriber' => ['/wp/v2/block-types/core/wprs-missing', $subscriber_cookie, $subscriber->ID],
     'rest-plugins-active' => ['/wp/v2/plugins&status=active&context=edit', $logged_in_cookie, 1],
     'rest-plugins-search' => ['/wp/v2/plugins&search=wprs-no-matching-plugin', $logged_in_cookie, 1],
     'rest-plugins-missing' => ['/wp/v2/plugins/wprs-missing/main', $logged_in_cookie, 1],
@@ -305,6 +316,7 @@ foreach ([
     'rest-plugins-invalid-plugin-argument' => ['/wp/v2/plugins/wprs-missing&plugin=C%3Ainvalid', $logged_in_cookie, 1],
     'rest-plugins-subscriber' => ['/wp/v2/plugins', $subscriber_cookie, $subscriber->ID],
     'rest-plugins-subscriber-item' => ['/wp/v2/plugins/wprs-missing/main', $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-subscriber-context-invalid' => ['/wp/v2/plugins&context=unknown', $subscriber_cookie, $subscriber->ID],
 ] as $case => [$route, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];

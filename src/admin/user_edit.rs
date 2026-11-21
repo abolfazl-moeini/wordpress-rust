@@ -2,11 +2,8 @@
 //! edit_user() and wp_update_user()/wp_insert_user() for an existing user,
 //! and wp-admin/user-new.php up to its writes.
 //!
-//! The edit and add forms print a random initial password (`data-pw`), so
-//! their screens refuse until the comparison has a rule for it. An update that
-//! fails edit_user()'s checks re-renders profile.php's form under the errors
-//! (user-edit.php's form is not ported). A changed email sends
-//! wp_update_user's "Email Changed" notice.
+//! An update that fails edit_user()'s checks re-renders the form under its
+//! errors. A changed email sends wp_update_user's "Email Changed" notice.
 use super::options::{Request, unslash};
 use super::page::{self, Admin, lossy};
 use super::routes::Screen;
@@ -1145,23 +1142,17 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
         let cookies = match edit_user(ctx, &mut admin, &request, user_id, &old)? {
             Ok(cookies) => cookies,
             Err(Failure::Die(response)) => return Ok(response),
-            // The fall-through to the form, which prints the errors; only
-            // profile.php's form is ported.
+            // The update case falls through to the form on validation errors.
             Err(Failure::Errors(errors)) => {
-                if pagenow != "profile.php" {
-                    if profile {
-                        return unsupported("user-edit.php for the current user (profile form)");
-                    }
-                    return super::screens::user_edit_form(
-                        ctx,
-                        admin,
-                        user_id as u64,
-                        &referer,
-                        "",
-                        &errors,
-                    );
-                }
-                return super::screens::profile_with_errors(ctx, admin, &errors);
+                return super::screens::user_edit_form(
+                    ctx,
+                    admin,
+                    user_id as u64,
+                    profile,
+                    &referer,
+                    query,
+                    &errors,
+                );
             }
         };
         // add_query_arg( 'updated', true, get_edit_user_link( $user_id ) ).
@@ -1195,11 +1186,7 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
             500,
         );
     }
-    if profile {
-        return unsupported("the profile form through user-edit.php or a profile.php POST");
-    }
-    let notices = super::profile::user_notices(ctx, query, &referer)?;
-    super::screens::user_edit_form(ctx, admin, user_id as u64, &referer, &notices, &[])
+    super::screens::user_edit_form(ctx, admin, user_id as u64, profile, &referer, query, &[])
 }
 
 /// user-new.php: the permission check, then the createuser action up to

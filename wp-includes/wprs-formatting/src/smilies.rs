@@ -4,7 +4,7 @@
 use crate::texturize::{DEFAULT_SPACES, TexturizeContext, spaces_regexp};
 use std::sync::{Arc, LazyLock};
 use wprs_hooks::apply_filters;
-use wprs_php::pcre::{self, PcreError, SplitFlags};
+use wprs_php::pcre::{self, PcreError};
 use wprs_php::{Key, PhpArray, Value};
 
 #[path = "smilies_table.rs"]
@@ -20,6 +20,34 @@ pub struct SmiliesState {
 struct Smilies {
     trans: Vec<(Vec<u8>, Vec<u8>)>,
     search: Vec<u8>,
+    /// 256-bit bitmap of the first byte of every non-empty smiley in `trans`.
+    first_bytes: [u64; 4],
+    /// Contiguous range `(start, end)` in `trans` for each first byte.
+    buckets: [(u32, u32); 256],
+    /// True if any smiley key in `trans` is empty (custom `smilies` filter).
+    has_empty: bool,
+}
+
+impl Smilies {
+    /// Sound prefilter: `&self.search` can only match `chunk` if at least one
+    /// smiley key from `self.trans` appears as a literal substring in `chunk`.
+    fn may_match(&self, chunk: &[u8]) -> bool {
+        if self.has_empty {
+            return true;
+        }
+        for (i, &b) in chunk.iter().enumerate() {
+            if (self.first_bytes[(b >> 6) as usize] & (1u64 << (b & 63))) != 0 {
+                let (start, end) = self.buckets[b as usize];
+                let rest = &chunk[i..];
+                for (key, _) in &self.trans[start as usize..end as usize] {
+                    if rest.starts_with(key) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
 }
 
 static DEFAULT_SMILIES: LazyLock<Arc<Smilies>> =
@@ -115,8 +143,34 @@ fn build(mut trans: Vec<(Vec<u8>, Vec<u8>)>, sp: &[u8]) -> Smilies {
         search.extend(pcre::preg_quote(rest, Some(b'/')));
     }
     search.extend_from_slice(&[b")(?=".as_slice(), sp, b"|$)/m"].concat());
-    Smilies { trans, search }
+    let mut first_bytes = [0u64; 4];
+    let mut buckets = [(0u32, 0u32); 256];
+    let mut has_empty = false;
+    for (idx, (smiley, _)) in trans.iter().enumerate() {
+        let Some(&first) = smiley.first() else {
+            has_empty = true;
+            continue;
+        };
+        let mask = 1u64 << (first & 63);
+        let entry = &mut buckets[first as usize];
+        let pos = idx as u32;
+        if (first_bytes[(first >> 6) as usize] & mask) == 0 {
+            first_bytes[(first >> 6) as usize] |= mask;
+            *entry = (pos, pos + 1);
+        } else {
+            entry.1 = pos + 1;
+        }
+    }
+    Smilies {
+        trans,
+        search,
+        first_bytes,
+        buckets,
+        has_empty,
+    }
 }
+
+const IGNORE_TAGS: &[&[u8]] = &[b"code", b"pre", b"style", b"script", b"textarea"];
 
 /// formatting.php::convert_smilies.
 pub fn convert_smilies<C: SmiliesContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, PcreError> {
@@ -127,56 +181,75 @@ pub fn convert_smilies<C: SmiliesContext>(ctx: &mut C, text: &[u8]) -> Result<Ve
     let Some(data) = ctx.smilies_state().data.clone() else {
         return Ok(text.to_vec());
     };
-    let parts = pcre::preg_split(
-        b"/(<[^>]*>)/U",
-        text,
-        SplitFlags {
-            no_empty: false,
-            delim_capture: true,
-            limit: None,
-        },
-    )?;
-    let mut ignore: Vec<u8> = Vec::new();
-    let mut output = Vec::new();
-    for content in parts {
-        let mut content = content;
-        if ignore.is_empty()
-            && let Some(groups) =
-                pcre::preg_match(b"/^<(code|pre|style|script|textarea)[^>]*>/", &content)?
-            && let Some(Some((s, e))) = groups.get(1)
-        {
-            ignore = content[*s..*e].to_vec();
-        }
-        if ignore.is_empty() && !content.is_empty() && content[0] != b'<' {
-            let mut replacements: Vec<Vec<u8>> = Vec::new();
-            let (_, _) = pcre::preg_replace_callback(
-                &data.search,
-                &content,
-                None,
-                |subject, groups, out| {
-                    let (s, e) = groups[0].expect("whole match");
-                    out.extend_from_slice(&subject[s..e]);
-                    replacements.push(subject[s..e].to_vec());
-                },
-            )?;
-            // translate_smiley needs the request context; rebuild with results.
-            let mut index = 0;
-            let mut translated = Vec::new();
-            for matched in &replacements {
-                translated.push(translate(ctx, &data.trans, matched)?);
-            }
-            content = pcre::preg_replace_callback(&data.search, &content, None, |_, _, out| {
-                out.extend_from_slice(&translated[index]);
-                index += 1;
-            })?
-            .0;
-        }
-        if !ignore.is_empty() && content == [b"</".as_slice(), &ignore, b">"].concat() {
-            ignore.clear();
-        }
-        output.extend_from_slice(&content);
+    if text.is_empty() || !data.may_match(text) {
+        return Ok(text.to_vec());
     }
-    Ok(output)
+    let mut ignore: Option<&'static [u8]> = None;
+    let mut output: Option<Vec<u8>> = None;
+    let mut pos = 0usize;
+    while pos < text.len() {
+        let (text_end, tag_end) = match text[pos..].iter().position(|&b| b == b'<') {
+            Some(lt_rel) => {
+                let lt = pos + lt_rel;
+                match text[lt + 1..].iter().position(|&b| b == b'>') {
+                    Some(gt_rel) => (lt, Some(lt + 1 + gt_rel + 1)),
+                    None => (text.len(), None),
+                }
+            }
+            None => (text.len(), None),
+        };
+        if pos < text_end {
+            let chunk = &text[pos..text_end];
+            if ignore.is_none() && chunk[0] != b'<' && data.may_match(chunk) {
+                let matches = pcre::preg_match_all(&data.search, chunk)?;
+                if !matches.is_empty() {
+                    let buf = output.get_or_insert_with(|| {
+                        let mut b = Vec::with_capacity(text.len() + matches.len() * 32);
+                        b.extend_from_slice(&text[..pos]);
+                        b
+                    });
+                    let mut last = 0;
+                    for groups in matches {
+                        let (s, e) = groups[0].expect("whole match");
+                        buf.extend_from_slice(&chunk[last..s]);
+                        let translated = translate(ctx, &data.trans, &chunk[s..e])?;
+                        buf.extend_from_slice(&translated);
+                        last = e;
+                    }
+                    buf.extend_from_slice(&chunk[last..]);
+                } else if let Some(buf) = output.as_mut() {
+                    buf.extend_from_slice(chunk);
+                }
+            } else if let Some(buf) = output.as_mut() {
+                buf.extend_from_slice(chunk);
+            }
+        }
+        let Some(tag_end) = tag_end else {
+            break;
+        };
+        let tag = &text[text_end..tag_end];
+        if ignore.is_none() {
+            let after_lt = &tag[1..];
+            for &name in IGNORE_TAGS {
+                if after_lt.starts_with(name) {
+                    ignore = Some(name);
+                    break;
+                }
+            }
+        } else if let Some(ig) = ignore
+            && tag.len() == ig.len() + 3
+            && tag.starts_with(b"</")
+            && tag.ends_with(b">")
+            && &tag[2..tag.len() - 1] == ig
+        {
+            ignore = None;
+        }
+        if let Some(buf) = output.as_mut() {
+            buf.extend_from_slice(tag);
+        }
+        pos = tag_end;
+    }
+    Ok(output.unwrap_or_else(|| text.to_vec()))
 }
 
 /// formatting.php::translate_smiley.
