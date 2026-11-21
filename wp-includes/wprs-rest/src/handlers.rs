@@ -145,7 +145,6 @@ impl<C> Permission<C> {
 pub(crate) struct Validate<'a> {
     /// The matched route pattern, as registered.
     pub route: &'static str,
-    pub matched: &'a Matched,
     pub method: &'a str,
     /// The validated and sanitized query parameters.
     pub query: &'a params::Query,
@@ -211,6 +210,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
         crate::application_passwords::handlers(),
         crate::batch::handlers(),
         crate::block_patterns::handlers(),
+        crate::block_renderer::handlers(),
         crate::block_types::handlers(),
         crate::comment_writes::handlers(),
         crate::comments::handlers(),
@@ -277,6 +277,7 @@ fn all_permissions<C: RestContext>() -> Vec<Permission<C>> {
         crate::application_passwords::permissions(),
         crate::batch::permissions(),
         crate::block_patterns::permissions(),
+        crate::block_renderer::permissions(),
         crate::block_types::permissions(),
         crate::comment_writes::permissions(),
         crate::comments::permissions(),
@@ -341,7 +342,6 @@ fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
         crate::media_sideload::validators(),
         crate::menu_items::validators(),
         crate::oembed::validators(),
-        crate::plugins::validators(),
         crate::posts::validators(),
         crate::templates::validators(),
         crate::term_writes::validators(),
