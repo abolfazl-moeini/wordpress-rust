@@ -382,6 +382,10 @@ fn sidebars_widgets_global<C: RestContext>(ctx: &mut C) -> Result<PhpArray, Rest
     }
 }
 
+/// The `$sidebars_widgets` global as wp_get_sidebars_widgets() last set it.
+#[derive(Debug, Default)]
+struct SidebarsGlobal(Option<PhpArray>);
+
 /// WP_REST_Sidebars_Controller's $widgets_retrieved: retrieve_widgets() ran
 /// for this request.
 #[derive(Debug, Default)]
@@ -401,7 +405,19 @@ pub fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
         .map(|(id, _)| id)
         .collect();
     let widget_ids = registered_widget_ids(ctx)?;
-    let mut sidebars = sidebars_widgets_global(ctx)?;
+    // retrieve_widgets() reads the `$sidebars_widgets` global, which
+    // wp_get_sidebars_widgets() last set: a write since then (an assignment
+    // made before the first retrieve_widgets() of the request) is not in it.
+    let stale = ctx
+        .theme_state()
+        .features
+        .get_mut::<SidebarsGlobal>()
+        .0
+        .take();
+    let mut sidebars = match stale {
+        Some(stale) if !stale.is_empty() => stale,
+        _ => sidebars_widgets_global(ctx)?,
+    };
     let theme_mod =
         wprs_theme::classic::mods::get_theme_mod(ctx, "sidebars_widgets", Value::Bool(false))?;
     if !matches!(theme_mod, Value::Array(_)) {
@@ -479,6 +495,7 @@ pub fn retrieve_widgets<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
 /// retrieve_widgets().
 pub(crate) fn wp_get_sidebars_widgets<C: RestContext>(ctx: &mut C) -> Result<PhpArray, RestError> {
     let sidebars = sidebars_widgets_global(ctx)?;
+    ctx.theme_state().features.get_mut::<SidebarsGlobal>().0 = Some(sidebars.clone());
     let filtered = apply_filters(ctx, "sidebars_widgets", Value::Array(sidebars), &[]);
     match filtered {
         Value::Array(a) => Ok(a),

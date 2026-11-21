@@ -765,6 +765,49 @@ def requests(data):
     out.append(('administrator:widget-delete-unforced', 'administrator', 'DELETE', widget + 'block-3', None))
     out.append(('administrator:widget-delete-missing', 'administrator', 'DELETE', widget + 'block-99&force=true', None))
     out.append(('editor:widget-delete', 'editor', 'DELETE', widget + 'block-2&force=true', None))
+    # Widget writes (WP_REST_Widgets_Controller::create_item and update_item
+    # for the block widget): raw and encoded instances, form data, moving a
+    # widget between sidebars and the error answers.
+    content = '<!-- wp:paragraph --><p>Saved</p><!-- /wp:paragraph -->'
+    for role in ['administrator', 'editor', 'anonymous']:
+        out.append((f'{role}:widget-create-block', role, 'POST', '/?rest_route=/wp/v2/widgets',
+                    {'id_base': 'block', 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-create-block-inactive', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-create-block-form-data', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'sidebar': 'wp_inactive_widgets', 'form_data': 'widget-block[20][content]=Hello'}))
+    out.append(('administrator:widget-create-block-fields', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widgets&_fields=id,sidebar,instance',
+                {'id_base': 'block', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-create-no-id-base', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-create-unknown-id-base', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'nonexistent', 'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-create-bad-instance', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'instance': {'encoded': 'e30=', 'hash': 'nope'}}))
+    out.append(('administrator:widget-create-empty-instance', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'block', 'instance': {}}))
+    out.append(('administrator:widget-create-bad-types', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': ['block'], 'sidebar': {'a': 1}, 'instance': 'x', 'form_data': 5}))
+    out.append(('administrator:widget-update-raw', 'administrator', 'PUT', widget + 'block-6',
+                {'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-update-raw-sidebar', 'administrator', 'POST', widget + 'block-6',
+                {'sidebar': 'wp_inactive_widgets', 'instance': {'raw': {'content': content}}}))
+    out.append(('administrator:widget-update-encoded-bad-hash', 'administrator', 'PUT', widget + 'block-6',
+                {'instance': {'encoded': 'YTowOnt9', 'hash': 'bad'}}))
+    out.append(('administrator:widget-update-instance-missing-parts', 'administrator', 'PUT', widget + 'block-6',
+                {'instance': {'encoded': 'YTowOnt9'}}))
+    out.append(('administrator:widget-update-move-same', 'administrator', 'PUT', widget + 'block-6',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-update-missing', 'administrator', 'PUT', widget + 'block-99',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-update-search-move', 'administrator', 'PUT', widget + 'block-18',
+                {'sidebar': 'wp_inactive_widgets'}))
+    out.append(('administrator:widget-update-form-data', 'administrator', 'PUT', widget + 'block-6',
+                {'form_data': 'widget-block[6][content]=Form'}))
+    out.append(('administrator:widget-update-empty', 'administrator', 'PUT', widget + 'block-6', {}))
+    out.append(('editor:widget-update-raw', 'editor', 'PUT', widget + 'block-6',
+                {'instance': {'raw': {'content': content}}}))
     out.append(('administrator:batch-delete-widgets', 'administrator', 'POST', batch,
                 {'requests': [{'method': 'DELETE', 'path': f'/wp/v2/widgets/block-{n}?force=true'} for n in (2, 5, 6)],
                  'validation': 'require-all-validate'}))

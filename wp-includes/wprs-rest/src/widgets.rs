@@ -98,7 +98,7 @@ pub(crate) fn get_items_permission<C: RestContext>(
 }
 
 /// wp_find_widgets_sidebar( $widget_id ).
-fn find_widgets_sidebar<C: RestContext>(
+pub(crate) fn find_widgets_sidebar<C: RestContext>(
     ctx: &mut C,
     widget_id: &[u8],
 ) -> Result<Option<Vec<u8>>, RestError> {
@@ -130,7 +130,7 @@ pub(crate) fn get_item_permission<C: RestContext>(
 }
 
 /// wp_parse_widget_id(): ( id_base, number ).
-fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
+pub(crate) fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
     if let Some(at) = id.iter().rposition(|c| *c == b'-')
         && at > 0
         && at + 1 < id.len()
@@ -144,7 +144,7 @@ fn parse_widget_id(id: &[u8]) -> (Vec<u8>, Option<i64>) {
 
 /// prepare_item_for_response() for the view context; Err for
 /// rest_invalid_widget.
-fn prepare<C: RestContext + 'static>(
+pub(crate) fn prepare<C: RestContext + 'static>(
     ctx: &mut C,
     widget_id: &[u8],
     sidebar_id: &[u8],
@@ -362,7 +362,7 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
 
 /// wp_assign_widget_to_sidebar( $widget_id, $sidebar_id ), then
 /// wp_set_sidebars_widgets().
-fn assign_widget_to_sidebar<C: RestContext>(
+pub(crate) fn assign_widget_to_sidebar<C: RestContext>(
     ctx: &mut C,
     widget_id: &[u8],
     sidebar_id: &[u8],
