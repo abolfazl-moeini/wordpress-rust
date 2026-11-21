@@ -117,6 +117,12 @@ fn user_roles(
         .collect())
 }
 
+/// WP_User::$roles of a user, as role names.
+pub(crate) fn user_role_names(ctx: &mut Ctx, user_id: i64) -> Result<Vec<String>> {
+    let all = roles(ctx)?;
+    user_roles(ctx, user_id, &all)
+}
+
 /// The display-context user field filters in wp-admin for names
 /// (`user_first_name`, `user_last_name`, `user_display_name`):
 /// sanitize_text_field, wp_kses_data and _wp_specialchars.
@@ -672,6 +678,7 @@ const KNOWN: &[&str] = &[
     "id",
     "action",
     "action2",
+    "filter_action",
     "changeit",
     "new_role",
     "new_role2",
@@ -761,16 +768,27 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     } else {
         None
     };
+    // elseif ( isset( $_REQUEST['wp_http_referer'] ) ): the redirect target
+    // is the referer with its transient arguments removed, echoed back in the
+    // forms' hidden field.
+    let mut referer_field = referer_field.unwrap_or_default();
     let redirect: Vec<u8> = match request.request_value("wp_http_referer") {
         Some(Value::String(r)) if !request_empty => {
-            let _ = r;
-            return unsupported("users.php with a wp_http_referer argument");
+            let redirect = super::terms::remove_args(
+                ctx,
+                &["wp_http_referer", "updated", "delete_count"],
+                &r,
+            )?;
+            referer_field = format!(
+                "<input type=\"hidden\" name=\"wp_http_referer\" value=\"{}\" />",
+                esc_attr(ctx, &redirect)?
+            );
+            redirect
+        }
+        Some(_) if !request_empty => {
+            return unsupported("users.php with an array wp_http_referer argument");
         }
         _ => b"users.php".to_vec(),
-    };
-    let referer_field = match (&referer_field, request_empty) {
-        (Some(field), _) => field.clone(),
-        _ => String::new(),
     };
     // The list table's screen options print on every branch.
     let per_page = list_table::items_per_page(ctx, "users_per_page")?;
@@ -788,10 +806,18 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Some(Value::String(_)) | None => None,
         Some(_) => Some(String::from("\0")),
     };
+    // WP_Users_List_Table::current_action(): changeit means promote;
+    // otherwise a non-empty filter_action cancels it, and only `action`
+    // counts (not action2).
+    let filtering = request
+        .request_value("filter_action")
+        .is_some_and(|v| v.to_bool());
     let action = if request.request_value("changeit").is_some() {
         Some("promote".to_string())
+    } else if filtering {
+        None
     } else {
-        action_value("action").or_else(|| action_value("action2"))
+        action_value("action")
     };
     if action.as_deref() == Some("\0") {
         return unsupported("array users.php actions");
@@ -847,7 +873,21 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return login::redirect(ctx, headers, location, 302);
     }
     if action.is_some() && users_requested(&request) {
-        return unsupported("users.php bulk actions that redirect to the referer");
+        // $sendback = wp_get_referer(); wp_safe_redirect( $sendback ).
+        let sendback = super::terms::wp_get_referer(ctx, &request)?.unwrap_or_default();
+        let admin_url = login::admin_url(ctx, "", "admin")?;
+        let location = crate::login_post::safe_redirect(ctx, &sendback, &admin_url)?;
+        if location.is_empty() {
+            // wp_redirect() returns false for an empty location and the
+            // script exits: the admin headers and an empty page.
+            let headers = page::response_headers(ctx, &admin)?;
+            return Ok(Response {
+                status: 200,
+                headers,
+                body: Vec::new(),
+            });
+        }
+        return redirect_to(ctx, &admin, location);
     }
     let roles = roles(ctx)?;
     let (items, total_items) = query_users(ctx, &args, per_page, pagenum, &roles)?;
