@@ -2,8 +2,9 @@
 //! `style.color.duotone` attribute: custom color pairs (an SVG filter in the
 //! footer plus block-supports CSS) and plain CSS values such as `unset`.
 //!
-//! Preset references (`var:preset|duotone|…`), global-styles block duotone presets
-//! and non-hex colors refuse.
+//! Preset references (`var:preset|duotone|…`) and global-styles block duotone
+//! presets resolve through the merged settings' duotone presets. Non-hex
+//! colors refuse.
 use crate::{ThemeContext, ThemeError};
 use wprs_html::tag_processor::TagProcessor;
 use wprs_php::{Key, Value};
@@ -15,6 +16,154 @@ pub struct DuotoneState {
     block_css: Vec<(String, Vec<u8>)>,
     /// self::$used_svg_filter_data: filter id => colors, in insertion order.
     svg_filters: Vec<(String, Vec<Vec<u8>>)>,
+    /// self::$used_global_styles_presets: filter id => (slug, colors).
+    used_presets: Vec<(String, Preset)>,
+    /// self::$global_styles_presets: filter id => preset, once computed.
+    presets: Option<std::sync::Arc<Vec<(String, Preset)>>>,
+}
+
+/// A settings.color.duotone preset: its slug and colors (a CSS string or
+/// a list of colors).
+#[derive(Debug, Clone)]
+struct Preset {
+    slug: String,
+    colors: PresetColors,
+}
+
+#[derive(Debug, Clone)]
+enum PresetColors {
+    Css(String),
+    List(Vec<Vec<u8>>),
+}
+
+/// WP_Duotone::get_all_global_styles_presets: every settings.color.duotone
+/// preset by origin, keyed by 'wp-duotone-' . _wp_to_kebab_case( slug ).
+fn all_presets<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<std::sync::Arc<Vec<(String, Preset)>>, ThemeError> {
+    if let Some(presets) = &ctx.theme_state().duotone.presets {
+        return Ok(presets.clone());
+    }
+    let data = crate::global_styles::data(ctx)?;
+    let mut presets: Vec<(String, Preset)> = Vec::new();
+    if let Some(origins) = data["settings"]["color"]["duotone"].as_object() {
+        for list in origins.values() {
+            for preset in list.as_array().into_iter().flatten() {
+                let Some(slug) = preset["slug"].as_str() else {
+                    return unsupported("duotone presets without a string slug");
+                };
+                let colors = match &preset["colors"] {
+                    serde_json::Value::String(css) => PresetColors::Css(css.clone()),
+                    serde_json::Value::Array(list) => {
+                        let mut colors = Vec::new();
+                        for color in list {
+                            match color.as_str() {
+                                Some(color) => colors.push(color.as_bytes().to_vec()),
+                                None => return unsupported("non-string duotone preset colors"),
+                            }
+                        }
+                        PresetColors::List(colors)
+                    }
+                    _ => return unsupported("duotone presets without colors"),
+                };
+                let id = format!("wp-duotone-{}", crate::stylesheet::kebab_case(slug)?);
+                let preset = Preset {
+                    slug: slug.to_owned(),
+                    colors,
+                };
+                match presets.iter_mut().find(|(key, _)| *key == id) {
+                    Some(existing) => existing.1 = preset,
+                    None => presets.push((id, preset)),
+                }
+            }
+        }
+    }
+    let presets = std::sync::Arc::new(presets);
+    ctx.theme_state().duotone.presets = Some(presets.clone());
+    Ok(presets)
+}
+
+/// WP_Duotone::get_slug_from_attribute.
+fn slug_from_attribute(attr: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    let groups = wprs_php::pcre::preg_match(
+        br"/(?|var:preset\|duotone\|(\S+)|var\(--wp--preset--duotone--(\S+)\))/",
+        attr,
+    )
+    .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?;
+    Ok(groups
+        .and_then(|groups| groups.get(1).copied().flatten())
+        .map(|(start, end)| attr[start..end].to_vec())
+        .unwrap_or_default())
+}
+
+/// WP_Duotone::enqueue_global_styles_preset. A filter id that is not a
+/// registered preset is _doing_it_wrong() and enqueues nothing.
+fn enqueue_global_styles_preset<C: ThemeContext>(
+    ctx: &mut C,
+    filter_id: &str,
+    duotone_selector: &str,
+    filter_value: Vec<u8>,
+) -> Result<(), ThemeError> {
+    let presets = all_presets(ctx)?;
+    let Some((_, preset)) = presets.iter().find(|(id, _)| id == filter_id) else {
+        return unsupported("_doing_it_wrong for an unregistered duotone preset");
+    };
+    let colors = match &preset.colors {
+        PresetColors::List(colors) => colors.clone(),
+        // get_filter_svg() iterates a string: a PHP warning.
+        PresetColors::Css(_) => return unsupported("duotone presets with CSS string colors"),
+    };
+    let state = &mut ctx.theme_state().duotone;
+    match state
+        .used_presets
+        .iter_mut()
+        .find(|(id, _)| id == filter_id)
+    {
+        Some(existing) => existing.1 = preset.clone(),
+        None => state
+            .used_presets
+            .push((filter_id.to_owned(), preset.clone())),
+    }
+    enqueue_custom_filter(ctx, filter_id, duotone_selector, filter_value, colors);
+    Ok(())
+}
+
+/// WP_Duotone::enqueue_custom_filter.
+fn enqueue_custom_filter<C: ThemeContext>(
+    ctx: &mut C,
+    filter_id: &str,
+    duotone_selector: &str,
+    filter_value: Vec<u8>,
+    colors: Vec<Vec<u8>>,
+) {
+    let state = &mut ctx.theme_state().duotone.svg_filters;
+    match state.iter_mut().find(|(id, _)| id == filter_id) {
+        Some(existing) => existing.1 = colors,
+        None => state.push((filter_id.to_owned(), colors)),
+    }
+    enqueue_block_css(ctx, filter_id, duotone_selector, filter_value);
+}
+
+/// WP_Duotone::enqueue_block_css.
+fn enqueue_block_css<C: ThemeContext>(
+    ctx: &mut C,
+    filter_id: &str,
+    duotone_selector: &str,
+    filter_value: Vec<u8>,
+) {
+    let scoped: Vec<String> = duotone_selector
+        .split(',')
+        .map(|part| {
+            format!(
+                ".{filter_id}{}",
+                part.trim_matches(|c| " \t\n\r\0\x0b".contains(c))
+            )
+        })
+        .collect();
+    ctx.theme_state()
+        .duotone
+        .block_css
+        .push((scoped.join(", "), filter_value));
 }
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
@@ -162,32 +311,51 @@ pub fn render<C: ThemeContext>(
         return Ok(Some(content.to_vec()));
     };
     let attr = match get(block, &["attrs", "style", "color", "duotone"]) {
-        None | Some(Value::Null) => return Ok(None),
-        Some(attr) => attr.clone(),
+        None | Some(Value::Null) => None,
+        Some(attr) => Some(attr.clone()),
     };
-    let (filter_id, filter_value) = match &attr {
-        Value::String(css) => {
-            // get_slug_from_attribute(): a preset reference has a slug.
-            let preset = wprs_php::pcre::preg_match(
-                br"/(?|var:preset\|duotone\|(\S+)|var\(--wp--preset--duotone--(\S+)\))/",
-                css,
-            )
-            .map_err(|e| ThemeError::Unsupported(format!("{e:?}")))?
-            .is_some();
-            if preset {
-                return unsupported("duotone preset references");
+    // get_all_global_style_block_names() (cached, read only when the block
+    // has no duotone attribute, the one case that uses it).
+    let global_slug = match attr {
+        Some(_) => None,
+        None => crate::global_styles::duotone_block_names(ctx)?
+            .iter()
+            .find(|(block_name, _)| *block_name == name)
+            .map(|(_, slug)| slug.clone()),
+    };
+    let filter_id = match (&attr, global_slug) {
+        (None, None) => return Ok(Some(content.to_vec())),
+        (Some(Value::String(css)), _) => {
+            // is_preset(): the slug's filter id names a registered preset.
+            let slug = slug_from_attribute(css)?;
+            let preset_id = format!("wp-duotone-{}", String::from_utf8_lossy(&slug));
+            let is_preset = all_presets(ctx)?.iter().any(|(id, _)| *id == preset_id);
+            if is_preset {
+                let value = format!(
+                    "var(--wp--preset--duotone--{})",
+                    String::from_utf8_lossy(&slug)
+                );
+                enqueue_global_styles_preset(
+                    ctx,
+                    &preset_id,
+                    &duotone_selector,
+                    value.into_bytes(),
+                )?;
+                preset_id
+            } else {
+                // $is_css: wp_unique_id( sanitize_key( $duotone_attr . '-' ) ).
+                let key = crate::style_engine::sanitize_key(ctx, &[css.as_slice(), b"-"].concat())?;
+                ctx.theme_state().unique_id += 1;
+                let filter_id = format!(
+                    "wp-duotone-{}{}",
+                    String::from_utf8_lossy(&key),
+                    ctx.theme_state().unique_id
+                );
+                enqueue_block_css(ctx, &filter_id, &duotone_selector, css.clone());
+                filter_id
             }
-            // $is_css: wp_unique_id( sanitize_key( $duotone_attr . '-' ) ).
-            let key = crate::style_engine::sanitize_key(ctx, &[css.as_slice(), b"-"].concat())?;
-            ctx.theme_state().unique_id += 1;
-            let slug = format!(
-                "{}{}",
-                String::from_utf8_lossy(&key),
-                ctx.theme_state().unique_id
-            );
-            (format!("wp-duotone-{slug}"), css.clone())
         }
-        Value::Array(colors) => {
+        (Some(Value::Array(colors)), _) => {
             let mut list = Vec::new();
             for (_, color) in colors.iter() {
                 match color {
@@ -198,36 +366,23 @@ pub fn render<C: ThemeContext>(
             let joined = [list.join(&b'-').as_slice(), b"-"].concat();
             let key = crate::style_engine::sanitize_key(ctx, &joined)?;
             ctx.theme_state().unique_id += 1;
-            let slug = format!(
-                "{}{}",
+            let filter_id = format!(
+                "wp-duotone-{}{}",
                 String::from_utf8_lossy(&key),
                 ctx.theme_state().unique_id
             );
-            let filter_id = format!("wp-duotone-{slug}");
-            let state = &mut ctx.theme_state().duotone.svg_filters;
-            match state.iter_mut().find(|(id, _)| id == &filter_id) {
-                Some(existing) => existing.1 = list,
-                None => state.push((filter_id.clone(), list)),
-            }
             let url = format!("url(#{filter_id})").into_bytes();
-            (filter_id, url)
+            enqueue_custom_filter(ctx, &filter_id, &duotone_selector, url, list);
+            filter_id
         }
-        _ => return unsupported("non-string, non-array duotone attributes"),
+        (Some(_), _) => return unsupported("non-string, non-array duotone attributes"),
+        (None, Some(slug)) => {
+            let filter_id = format!("wp-duotone-{slug}");
+            let value = format!("var(--wp--preset--duotone--{slug})").into_bytes();
+            enqueue_global_styles_preset(ctx, &filter_id, &duotone_selector, value)?;
+            filter_id
+        }
     };
-    // enqueue_block_css().
-    let scoped: Vec<String> = duotone_selector
-        .split(',')
-        .map(|part| {
-            format!(
-                ".{filter_id}{}",
-                part.trim_matches(|c| " \t\n\r\0\x0b".contains(c))
-            )
-        })
-        .collect();
-    ctx.theme_state()
-        .duotone
-        .block_css
-        .push((scoped.join(", "), filter_value));
     let mut tags = TagProcessor::new(content);
     if tags.next_tag(None) {
         tags.add_class(filter_id.as_bytes());
@@ -254,6 +409,27 @@ pub fn output_footer_assets<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, The
         out.extend(filter_svg(ctx, id, colors)?);
     }
     Ok(out)
+}
+
+/// WP_Duotone::get_global_styles_presets( self::$used_global_styles_presets ):
+/// the used presets' custom properties, or None when no preset was used
+/// (output_global_styles adds it to `global-styles` at wp_enqueue_scripts
+/// priority 11; a classic theme's output_footer_assets to its own style).
+pub fn used_presets_css<C: ThemeContext>(ctx: &mut C) -> Option<String> {
+    let used = &ctx.theme_state().duotone.used_presets;
+    if used.is_empty() {
+        return None;
+    }
+    let mut css = String::from(":root{");
+    for (filter_id, preset) in used {
+        let value = match &preset.colors {
+            PresetColors::Css(css) => css.clone(),
+            PresetColors::List(_) => format!("url(#{filter_id})"),
+        };
+        css.push_str(&format!("--wp--preset--duotone--{}:{value};", preset.slug));
+    }
+    css.push('}');
+    Some(css)
 }
 
 /// The classic-theme stylesheet WP_Duotone::output_footer_assets builds with
