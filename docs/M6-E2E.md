@@ -186,11 +186,19 @@ on `HEAD /` via `core/site-logo`, breaking REST root discovery), with
   and `wp_trash_comment()` trashing direct child notes of top-level notes.
   Single-spec check: `block-notes.spec.js` 36/48 -> 46/48 passed (only 2
   TT5-alias popover overlap timeouts remain).
+- All 57 Twenty Twenty-Four patterns compiled in (`patterns::twentytwentyfour`),
+  unregistered non-core pattern slugs (such as TT4's offline Pattern Directory
+  slug `clients-section`) return `None` as `WP_Block_Patterns_Registry::get_registered()`
+  does, and `WP_REST_Themes_Controller` handles `/wp/v2/themes` with any/no
+  `status`, `_fields`, and `/wp/v2/themes/<stylesheet>` (with `theme_roots`
+  site transient sync and inactive-theme fields/links). Targeted spec check:
+  `site-editor-inserter.spec.js` and `zoom-out.spec.js` pass completely;
+  zero `banner-project-description` or `/wp/v2/themes` 501s remain across the
+  5 affected specs (26/38 passed).
 
 ### Next
 
-In order: TT4 pattern `twentytwentyfour/banner-project-description` (5 tests),
-`/wp/v2/themes` without `status=active` (4 + 4 blocked), REST dates outside
-local ISO8601 seconds (`switch-to-draft`, 4 tests), `post-new.php?post_title=`
-(3 tests), image edit post fields / attachment args (`image.spec.js`), and
-outbound HTTP / oEmbed (Area 3).
+In order: REST dates outside local ISO8601 seconds (`switch-to-draft`, 4 tests),
+`post-new.php?post_title=` (`block-fields-pattern-overrides`, `change-detection`,
+3 tests), REST updates of `default_post_format` (3 tests), image edit post fields /
+attachment args (`image.spec.js`), and outbound HTTP / oEmbed (Area 3).
