@@ -1,6 +1,7 @@
 //! PHP values use byte strings and insertion-ordered arrays. No request globals.
 
 use indexmap::IndexMap;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -24,17 +25,23 @@ impl Key {
 
 #[derive(Clone, Debug, Default)]
 pub struct PhpArray {
-    entries: IndexMap<Key, Value>,
+    entries: Option<Arc<IndexMap<Key, Value>>>,
 }
 
 impl PartialEq for PhpArray {
     fn eq(&self, other: &Self) -> bool {
-        self.entries.len() == other.entries.len()
-            && self
-                .entries
-                .iter()
-                .zip(other.entries.iter())
-                .all(|(left, right)| left == right)
+        match (&self.entries, &other.entries) {
+            (None, None) => true,
+            (None, Some(right)) => right.is_empty(),
+            (Some(left), None) => left.is_empty(),
+            (Some(left), Some(right)) => {
+                left.len() == right.len()
+                    && left
+                        .iter()
+                        .zip(right.iter())
+                        .all(|(left, right)| left == right)
+            }
+        }
     }
 }
 
@@ -48,27 +55,40 @@ impl PhpArray {
             Key::String(bytes) => Key::from_bytes(bytes),
             key => key,
         };
-        self.entries.insert(key, value);
+        Arc::make_mut(
+            self.entries
+                .get_or_insert_with(|| Arc::new(IndexMap::new())),
+        )
+        .insert(key, value);
     }
 
     pub fn get(&self, key: &Key) -> Option<&Value> {
-        self.entries.get(key)
+        self.entries.as_deref()?.get(key)
     }
 
     pub fn get_mut(&mut self, key: &Key) -> Option<&mut Value> {
-        self.entries.get_mut(key)
+        if !self.entries.as_deref()?.contains_key(key) {
+            return None;
+        }
+        Arc::make_mut(self.entries.as_mut()?).get_mut(key)
     }
 
     pub fn remove(&mut self, key: &Key) -> Option<Value> {
-        self.entries.shift_remove(key)
+        if !self.entries.as_deref()?.contains_key(key) {
+            return None;
+        }
+        Arc::make_mut(self.entries.as_mut()?).shift_remove(key)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.as_deref().is_none_or(IndexMap::is_empty)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Key, &Value)> {
-        self.entries.iter()
+        self.entries
+            .as_deref()
+            .into_iter()
+            .flat_map(|entries| entries.iter())
     }
 }
 
@@ -249,5 +269,61 @@ fn numeric_string_to_int(bytes: &[u8]) -> i64 {
             .parse::<f64>()
             .map(|v| if v.is_finite() { v as i64 } else { 0 })
             .unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copy_on_write_isolates_mutations_and_preserves_sharing_on_misses() {
+        let mut original = PhpArray::new();
+        original.insert(Key::from_bytes(b"a".to_vec()), Value::Int(1));
+        original.insert(Key::from_bytes(b"b".to_vec()), Value::Int(2));
+
+        let mut copy = original.clone();
+        assert!(Arc::ptr_eq(
+            original.entries.as_ref().unwrap(),
+            copy.entries.as_ref().unwrap()
+        ));
+
+        // Missing-key get_mut/remove must not detach the shared map.
+        assert!(
+            copy.get_mut(&Key::from_bytes(b"missing".to_vec()))
+                .is_none()
+        );
+        assert!(copy.remove(&Key::from_bytes(b"missing".to_vec())).is_none());
+        assert!(Arc::ptr_eq(
+            original.entries.as_ref().unwrap(),
+            copy.entries.as_ref().unwrap()
+        ));
+
+        // Mutating copy detaches and leaves original untouched.
+        if let Some(slot) = copy.get_mut(&Key::from_bytes(b"a".to_vec())) {
+            *slot = Value::Int(99);
+        }
+        assert_eq!(
+            original.get(&Key::from_bytes(b"a".to_vec())),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(
+            copy.get(&Key::from_bytes(b"a".to_vec())),
+            Some(&Value::Int(99))
+        );
+
+        // Removing all entries makes it equal to a freshly constructed empty array.
+        let mut emptied = PhpArray::new();
+        emptied.insert(Key::Int(0), Value::Bool(true));
+        emptied.remove(&Key::Int(0));
+        assert!(emptied.is_empty());
+        assert_eq!(emptied, PhpArray::new());
+        assert_eq!(PhpArray::new(), emptied);
+
+        // NaN entries still follow IEEE PartialEq semantics even when sharing storage.
+        let mut nan_arr = PhpArray::new();
+        nan_arr.insert(Key::Int(0), Value::Float(f64::NAN));
+        let nan_clone = nan_arr.clone();
+        assert_ne!(nan_arr, nan_clone);
     }
 }
