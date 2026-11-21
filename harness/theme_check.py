@@ -304,7 +304,19 @@ def json_cases(native, root, local, binary, selected):
                                             'core/post-title': {'typography': {'fontSize': 'var:preset|font-size|large'},
                                                                 'color': {'text': {'ref': 'styles.color.text'}}}}}},
         None,  # Verify that the preceding custom layers never leak to the next request.
-
+        {'version': 3, 'styles': {'background': {'backgroundImage': {'url': 'root.png'},
+                                                 'gradient': 'linear-gradient(red,blue)'},
+                                 'blocks': {
+            'core/group': {'background': {'backgroundImage': {'url': 'https://example.com/a.png', 'id': 5},
+                                          'backgroundSize': 'contain',
+                                          'gradient': 'linear-gradient(90deg,red,blue)'}},
+            'core/quote': {'background': {'gradient': 'var(--wp--preset--gradient--vivid)'}},
+            'core/columns': {'background': {'backgroundImage': "url('plain.png')", 'backgroundRepeat': 'no-repeat'}},
+            'core/cover': {'background': {'backgroundImage': {'id': 7}}},
+            'core/paragraph': {'background': {'backgroundImage': {'url': 'p.png', 'id': 9}, 'backgroundSize': 'auto'}},
+            'core/image': {'background': {'backgroundImage': {'ref': 'styles.background.backgroundImage'}}}}}},
+        {'version': 3, 'styles': {'background': {'gradient': 'linear-gradient(red,blue)'},
+                                 'elements': {'button': {'background': {'backgroundImage': {'url': "o'q.png"}}}}}},
     ]
     inputs = local / 'theme-json-inputs.json'
     inputs.write_text(json.dumps(documents))
