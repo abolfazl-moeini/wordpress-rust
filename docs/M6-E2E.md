@@ -150,12 +150,47 @@ On main with differential cases (editor, http and theme suites):
   image lightbox on top of it, and block-theme script module output (import
   map, head and footer modules, preload priority, module data).
 
+### Third run (2026-11-22): reset theme mapped after REST batch, comment writes, and Interactivity
+
+Measured on wprs `f7584c40` plus the `get_theme_mods()` fallback when the
+`current_theme` option is absent (fresh `wprs install` otherwise answered 501
+on `HEAD /` via `core/site-logo`, breaking REST root discovery), with
+`M6_THEME_ALIAS=twentytwentyone=twentytwentyfive harness/m6/m6_run.sh wprs`:
+
+| Site | Tests | Passed | Failed | Skipped or did not run |
+| ---- | ----: | -----: | -----: | ---------------------: |
+| wprs, reset theme mapped | 1841 | 858 | 334 | 649 (41 skipped, 608 did not run) |
+
+| Failures | Root cause | Area |
+| -: | --- | --- |
+| 91 | Test theme not available (`emptytheme`, `gutenberg-test-themes/*`, `darktheme`, `emptyhybrid`). | Not comparable |
+| 70 | Needs a PHP test plugin or `/wp/v2/plugins`. | Not comparable |
+| 54 | Editor behaviour differs without a server error (mostly TT1 color palette/layout assertions under the TT5 alias: contrast-checker 7, cover 6, buttons 4, navigation 3, font-size-picker 3, publishing 3). | Theme alias / investigate per spec |
+| 50 | `editor/collaboration` (`sanitize_option` string-coercion on `options.php`; fails on PHP too). | Gutenberg-plugin-only |
+| 12 | Settings screens with query arguments (`connectors`, `user-taxonomies`, `user-post-types`, `font-library`, `guidelines`). | Mostly Gutenberg-plugin-only |
+| 10 | `block-notes.spec.js`: post-author note notifications (6) and trashing top-level notes with their replies (4). | REST comments / notifications (fixed below) |
+| 5 | `rest_no_route` (`user-taxonomies`, `user-post-types`; fail on PHP too). | Gutenberg-plugin-only |
+| 5 | Theme pattern `twentytwentyfour/banner-project-description` (`site-editor-inserter`, `zoom-out`). | Bundled themes |
+| 4 | `/wp/v2/themes` without `status=active` (`image`, `block-removal`, `block-style-variations`). | REST themes |
+| 4 | Outbound HTTP requests (`links`, `navigation`). | HTTP client / oEmbed |
+| 4 | REST dates outside local ISO8601 seconds (`switch-to-draft`). | REST dates |
+| 3 each | REST updates of `default_post_format` (`post-type-locking`, `post-type-templates`); `post-new.php?post_title=` (`block-fields-pattern-overrides`, `change-detection`). | REST / wp-admin |
+| ≤ 2 each | Fileinfo beyond prose/PDF, `OPTIONS /wp/v2/block-directory/search`, non-GIF/JPEG/PNG/WebP image signatures (HEIC), template autosaves, rendering widgets for a block theme (under TT5 alias), image edit post fields, attachment `type`/`url` args, `edit.php?trashed=`, autosave previews with footnotes. | Various |
+
+### Fixed after the third run
+
+- `get_theme_mods()` falls back to `wp_get_theme()->get( 'Name' )` when the
+  `current_theme` option is absent (fresh installs).
+- `wp_notify_postauthor()` for `'note'` comments (including `get_edit_post_link`
+  and `rest_insert_comment` firing `wp_new_comment_via_rest_notify_postauthor`),
+  and `wp_trash_comment()` trashing direct child notes of top-level notes.
+  Single-spec check: `block-notes.spec.js` 36/48 -> 46/48 passed (only 2
+  TT5-alias popover overlap timeouts remain).
+
 ### Next
 
-In order: theme registries for the other bundled themes (Site Editor
-owners); REST comment creation (reported); a third run to re-rank what is
-left; options-permalink.php (web-server detection and `.htaccess` writes);
-an outbound HTTP client for url-details and oEmbed. Since run 2 (current
-binary, single specs): quote 18/18, links 25/27; inserting-blocks 2/18 is
-blocked by logged-in `/batch/v1` (deleteAll* request utils), the next
-editor slice.
+In order: TT4 pattern `twentytwentyfour/banner-project-description` (5 tests),
+`/wp/v2/themes` without `status=active` (4 + 4 blocked), REST dates outside
+local ISO8601 seconds (`switch-to-draft`, 4 tests), `post-new.php?post_title=`
+(3 tests), image edit post fields / attachment args (`image.spec.js`), and
+outbound HTTP / oEmbed (Area 3).
