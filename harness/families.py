@@ -142,6 +142,7 @@ def rust_server(runner):
     config.write_text(runner.target_config().read_text().replace('pool_max = 1', f'pool_max = {HTTP_WORKERS}', 1))
     with (runner.LOCAL / 'wprs.log').open('w') as log:
         server = subprocess.Popen([str(runner.BINARY), 'serve', '--config', str(config),
+                                   '--root', str(native.SITE),
                                    '--listen', instance.wprs_listen(), '--workers', str(HTTP_WORKERS)],
                                   cwd=runner.ROOT, stdout=log, stderr=log)
         try:

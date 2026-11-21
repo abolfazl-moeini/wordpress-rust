@@ -4,7 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
-Updated: 2026-11-20 (REST user email, password and slug updates).
+Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
 Updated: 2026-11-21 (query/REST: logged-in GET menu-items list and item verified against PHP by probe; remaining gated logged-in routes: plugins, block-types, widget-types writes, icons, menu-items writes; `context=<invalid>` is still Unsupported).
 
@@ -218,9 +218,11 @@ capabilities) and M5 (REST reads).
   sampled corpus) and `scale` (10,000 posts, 50,000 comments, 2,000 terms);
   `WPRS_FAMILY=unit ./harness/run quick`, details in `harness/README.md`.
   Their baselines are proposals until the owner accepts them.
-- Latest unit run (2026-11-20, classic branch): 7,062 of 8,376 HTTP cases
-  pass (theme-2021 671 of 698), all fixture transfers pass. Last scale run (2026-11-16): all
-  1,608 HTTP cases fail with 501; transfer passes.
+- Latest unit run (2026-11-21, port/scale): 7,462 of 8,376 HTTP cases pass
+  (all 10 non-locale variants 698/698, 0 non-locale failures; only deferred
+  `locale-de`/`locale-ar` fail 457 each), all 12 fixture transfers and
+  `admin:edit-tags` pass. Latest scale run (2026-11-21, port/scale): all 1,607
+  of 1,607 HTTP cases and fixture transfer pass (1,608/1,608).
 
 ## In progress
 
