@@ -480,14 +480,16 @@ fn page_template_slug<C: ThemeContext>(ctx: &mut C, post_id: i64) -> Result<Vec<
     if ctx.hooks().has("get_post_metadata", None, None).to_bool() {
         return unsupported("get_post_metadata callbacks");
     }
-    let prefix = ctx.table_prefix();
-    let rows = ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_wp_page_template' ORDER BY meta_id ASC LIMIT 1"
-    ))?;
-    let Some(value) = rows.first() else {
+    let Some(value) = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        post_id,
+        b"_wp_page_template",
+    )?
+    else {
         return Ok(Vec::new());
     };
-    match wprs_php::storage::decode_stored(value) {
+    match wprs_php::storage::decode_stored(&value) {
         Value::String(s) if !empty(&s) && s != b"default" => Ok(s),
         Value::String(_) => Ok(Vec::new()),
         value if !value.to_bool() => Ok(Vec::new()),

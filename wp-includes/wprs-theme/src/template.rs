@@ -256,12 +256,16 @@ fn valid_file(name: &str) -> bool {
     !name.contains("../") && !name.contains("..\\") && !name.contains(':') && !name.starts_with('/')
 }
 fn custom_template<C: QueryContext>(ctx: &mut C, id: i64) -> Result<Option<String>, ThemeError> {
-    let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!("SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_wp_page_template' ORDER BY meta_id ASC LIMIT 1"))?;
-    let Some(value) = rows.first() else {
+    let Some(value) = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_wp_page_template",
+    )?
+    else {
         return Ok(None);
     };
-    let value = String::from_utf8(value.clone())
+    let value = String::from_utf8(value)
         .map_err(|_| ThemeError::Unsupported("invalid template meta UTF-8".into()))?;
     Ok((!value.is_empty() && value != "default" && valid_file(&value)).then_some(value))
 }

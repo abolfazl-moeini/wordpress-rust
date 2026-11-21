@@ -28,6 +28,7 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
         ("orderby", Value::String(b"menu_order title".to_vec())),
         ("order", Value::String(b"ASC".to_vec())),
         ("no_found_rows", Value::Bool(true)),
+        ("update_post_meta_cache", Value::Bool(false)),
     ] {
         args.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
     }
@@ -591,12 +592,13 @@ fn stored_navigation_blocks<C: ThemeContext>(
     if ctx.hooks().has("hooked_block_types", None, None).to_bool() {
         return unsupported("hooked blocks in navigation menus");
     }
-    let p = ctx.table_prefix();
-    let ignored = ctx.query_column(&format!(
-        "SELECT meta_value FROM {p}postmeta WHERE post_id = {} AND meta_key = '_wp_ignored_hooked_blocks' LIMIT 1",
-        post_id(post)
-    ))?;
-    if ignored.first().is_some_and(|value| !value.is_empty()) {
+    let ignored = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        post_id(post),
+        b"_wp_ignored_hooked_blocks",
+    )?;
+    if ignored.is_some_and(|value| !value.is_empty()) {
         return unsupported("navigation ignored hooked blocks metadata");
     }
     Ok(parsed)
@@ -607,16 +609,12 @@ fn stored_navigation_blocks<C: ThemeContext>(
 fn fallback_blocks<C: ThemeContext>(ctx: &mut C) -> Result<Vec<Block>, ThemeError> {
     let mut blocks = wprs_blocks::Parser::new(b"<!-- wp:page-list /-->").parse();
     // WP_Navigation_Fallback::get_fallback() may create the menu.
-    if let Some(id) = ctx.navigation_fallback()? {
-        let p = ctx.table_prefix();
-        let rows = ctx.query_rows(&format!(
-            "SELECT ID, post_status, post_content FROM {p}posts WHERE ID = {id} LIMIT 1"
-        ))?;
-        if let Some(post) = rows.first() {
-            let stored = stored_navigation_blocks(ctx, post)?;
-            if !stored.is_empty() {
-                blocks = stored;
-            }
+    if let Some(id) = ctx.navigation_fallback()?
+        && let Some(post) = wprs_query::cache::get_post(ctx, id)?
+    {
+        let stored = stored_navigation_blocks(ctx, &post)?;
+        if !stored.is_empty() {
+            blocks = stored;
         }
     }
     if ctx

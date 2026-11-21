@@ -42,13 +42,13 @@ fn percent(value: Option<&Value>) -> Result<String, ThemeError> {
 /// get_post_thumbnail_id() of the global post.
 fn thumbnail_id<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<i64, ThemeError> {
     let id = post_id(post);
-    let prefix = ctx.table_prefix();
-    let meta = ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"
-    ))?;
-    let thumbnail = meta
-        .first()
-        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
     Ok(apply_filters(
         ctx,
         "post_thumbnail_id",
@@ -160,14 +160,13 @@ pub fn render<C: ThemeContext>(
     tags.set_attribute_with(b"src", AttributeValue::Text(escaped), Some(&mut uri));
     let class = format!("wp-image-{thumbnail} size-").into_bytes();
     tags.set_attribute(b"class", AttributeValue::Text([class, size].concat()));
-    let prefix = ctx.table_prefix();
-    let alt = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {thumbnail} AND meta_key = '_wp_attachment_image_alt' ORDER BY meta_id ASC LIMIT 1"
-        ))?
-        .into_iter()
-        .next()
-        .unwrap_or_default();
+    let alt = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        thumbnail,
+        b"_wp_attachment_image_alt",
+    )?
+    .unwrap_or_default();
     let alt = wprs_php::tags::strip_tags(&alt);
     tags.set_attribute(
         b"alt",

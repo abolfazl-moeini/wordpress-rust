@@ -1424,14 +1424,8 @@ pub fn render<C: ThemeContext>(
             if boolean(block, "isLink", false) {
                 return unsupported("linked post-author name");
             }
-            let prefix = ctx.table_prefix();
-            let rows = ctx.query_rows(&format!(
-                "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-            ))?;
-            let name = rows
-                .first()
-                .map(|row| content::field(row, "display_name"))
-                .unwrap_or_default();
+            let name =
+                wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default();
             let name = match apply_filters(
                 ctx,
                 "get_the_author_display_name",
@@ -1468,12 +1462,13 @@ pub fn render<C: ThemeContext>(
             html.extend(name);
             html.extend(b"</p>");
             if boolean(block, "showBio", false) {
-                let prefix = ctx.table_prefix();
-                let bio = ctx
-                    .query_column(&format!("SELECT meta_value FROM {prefix}usermeta WHERE user_id = {author} AND meta_key = 'description' ORDER BY umeta_id ASC LIMIT 1"))?
-                    .into_iter()
-                    .next()
-                    .unwrap_or_default();
+                let bio = wprs_query::cache::get_meta_single(
+                    ctx,
+                    wprs_query::cache::MetaGroup::User,
+                    author,
+                    b"description",
+                )?
+                .unwrap_or_default();
                 let bio = match apply_filters(
                     ctx,
                     "get_the_author_user_description",
@@ -1523,11 +1518,8 @@ pub fn render<C: ThemeContext>(
             if author == 0 {
                 return Ok(Some(Vec::new()));
             }
-            let prefix = ctx.table_prefix();
-            let names = ctx.query_column(&format!(
-                "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-            ))?;
-            let name = names.first().cloned().unwrap_or_default();
+            let name =
+                wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default();
             let mut name = match apply_filters(
                 ctx,
                 "get_the_author_display_name",
@@ -1565,11 +1557,13 @@ pub fn render<C: ThemeContext>(
                 return unsupported("featured image fallback to post content");
             }
             let id = post_id(&post);
-            let prefix = ctx.table_prefix();
-            let metadata = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-            let id = metadata
-                .first()
-                .map_or(0, |value| Value::String(value.clone()).to_int());
+            let id = wprs_query::cache::get_meta_single(
+                ctx,
+                wprs_query::cache::MetaGroup::Post,
+                id,
+                b"_thumbnail_id",
+            )?
+            .map_or(0, |value| Value::String(value).to_int());
             let id = apply_filters(
                 ctx,
                 "post_thumbnail_id",

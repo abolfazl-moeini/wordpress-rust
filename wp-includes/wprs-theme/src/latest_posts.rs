@@ -68,11 +68,13 @@ fn strval(value: &Value) -> Vec<u8> {
 /// get_post_thumbnail_id() for a post or page, through `post_thumbnail_id`.
 fn post_thumbnail_id<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<i64, ThemeError> {
     let id = post_id(post);
-    let prefix = ctx.table_prefix();
-    let thumbnail = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-    let thumbnail = thumbnail
-        .first()
-        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
     Ok(apply_filters(
         ctx,
         "post_thumbnail_id",
@@ -185,16 +187,15 @@ fn get_the_date<C: ThemeContext>(
 /// get_the_author_meta( 'display_name' ) for the post's `$authordata`.
 fn author_display_name<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     let author = Value::String(content::field(post, "post_author")).to_int();
-    let prefix = ctx.table_prefix();
-    let names = if author > 0 {
-        ctx.query_column(&format!(
-            "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-        ))?
+    let found = if author > 0 {
+        wprs_query::cache::get_user_field(ctx, author, "display_name")?
     } else {
-        Vec::new()
+        None
     };
-    let user_id = if names.is_empty() { 0 } else { author };
-    let name = names.first().cloned().unwrap_or_default();
+    let (user_id, name) = match found {
+        Some(name) => (author, name),
+        None => (0, Vec::new()),
+    };
     match apply_filters(
         ctx,
         "get_the_author_display_name",

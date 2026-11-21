@@ -130,11 +130,7 @@ fn get_has(get: &PhpArray, name: &str) -> bool {
 }
 
 fn load_post<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, ThemeError> {
-    let p = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!("SELECT * FROM {p}posts WHERE ID = {id}"))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_post(ctx, id)?)
 }
 
 /// post.php::is_post_publicly_viewable given get_post_status( $post ).

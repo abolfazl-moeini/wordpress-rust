@@ -60,16 +60,33 @@ fn term_rows<C: FeedContext>(ctx: &mut C, ids: &[i64]) -> Result<Vec<Row>, FeedE
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let p = ctx.table_prefix();
-    let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-    let rows = ctx.query_rows(&format!(
-        "SELECT t.*, tt.term_taxonomy_id, tt.taxonomy, tt.description, tt.parent, tt.count FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id IN ({list})"
-    ))?;
-    let mut seen = std::collections::HashSet::new();
-    for row in &rows {
-        if !seen.insert(int(&field(row, "term_id"))) {
-            return unsupported("shared terms across taxonomies");
+    let mut rows = Vec::new();
+    let mut missing = Vec::new();
+    for &id in ids {
+        if let Some(cached) = ctx.cache().get_term(id) {
+            rows.push(cached);
+        } else if !missing.contains(&id) {
+            missing.push(id);
         }
+    }
+    if !missing.is_empty() {
+        let p = ctx.table_prefix();
+        let list = missing
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let fresh = ctx.query_rows(&format!(
+            "SELECT t.*, tt.term_taxonomy_id, tt.taxonomy, tt.description, tt.parent, tt.count FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id IN ({list})"
+        ))?;
+        let mut seen = std::collections::HashSet::new();
+        for row in &fresh {
+            if !seen.insert(int(&field(row, "term_id"))) {
+                return unsupported("shared terms across taxonomies");
+            }
+        }
+        wprs_query::cache::update_term_cache(ctx, &fresh);
+        rows.extend(fresh);
     }
     Ok(rows)
 }

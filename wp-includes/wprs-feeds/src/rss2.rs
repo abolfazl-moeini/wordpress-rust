@@ -715,8 +715,9 @@ fn render<C: FeedContext>(
         return unsupported("RSS2 site icons");
     }
     ctx.feed_state().wp_query = Some(std::sync::Arc::new(query.clone()));
-    // The feed query's update_post_caches() primed its posts' terms.
+    // The feed query's update_post_caches() primed its posts' terms and authors.
     crate::terms::prime_post_terms(ctx, &query.posts)?;
+    wprs_query::cache::update_post_author_caches(ctx, &query.posts)?;
     // while ( have_posts() ) : the_post();
     // the_post() sets in_the_loop; the loop's end clears it.
     let result = (|| -> Result<(), FeedError> {
@@ -835,12 +836,9 @@ pub(crate) fn categories<C: FeedContext>(
 
 /// The display name of the post's author through 'the_author'.
 pub(crate) fn the_author<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
-    let prefix = ctx.table_prefix();
     let author = Value::String(field(post, "post_author")).to_int();
-    let display = ctx.query_column(&format!(
-        "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-    ))?;
-    let display = display.into_iter().next().unwrap_or_default();
+    let display =
+        wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default();
     let display = bytes(&apply_filters(ctx, "the_author", text(&display), &[]));
     take_error(ctx)?;
     Ok(display)
@@ -881,11 +879,13 @@ fn enclosure_values<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<Vec<u
     if content::post_password_required(ctx, post) {
         return Ok(Vec::new());
     }
-    let prefix = ctx.table_prefix();
     let id = post_id(post);
-    Ok(ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' ORDER BY meta_id ASC"
-    ))?)
+    Ok(wprs_query::cache::get_meta_values(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"enclosure",
+    )?)
 }
 
 /// feed.php::rss_enclosure() output.
@@ -1002,12 +1002,9 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
         out.extend_from_slice(b"</comments>\n\t\t");
     }
     out.extend_from_slice(b"\n\t\t<dc:creator><![CDATA[");
-    let prefix = ctx.table_prefix();
     let author = Value::String(field(post, "post_author")).to_int();
-    let display = ctx.query_column(&format!(
-        "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-    ))?;
-    let display = display.into_iter().next().unwrap_or_default();
+    let display =
+        wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default();
     let display = bytes(&apply_filters(ctx, "the_author", text(&display), &[]));
     take_error(ctx)?;
     out.extend_from_slice(&display);

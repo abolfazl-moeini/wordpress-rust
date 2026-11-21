@@ -400,11 +400,13 @@ pub fn get_edit_post_link<C: ThemeContext>(ctx: &mut C) -> Result<Option<Vec<u8>
 pub fn get_post_thumbnail_id<C: ThemeContext>(ctx: &mut C) -> Result<i64, ThemeError> {
     let post = the_post_row(ctx)?;
     let id = post_id(&post);
-    let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!("SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-    let thumbnail = rows
-        .first()
-        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
     let filtered = apply_filters(
         ctx,
         "post_thumbnail_id",

@@ -514,13 +514,13 @@ fn attachment_metadata<C: FeedContext>(
             return unsupported(format!("{hook} callbacks"));
         }
     }
-    let prefix = ctx.table_prefix();
-    let rows = ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {attachment_id} AND meta_key = '_wp_attachment_metadata' ORDER BY meta_id ASC LIMIT 1"
-    ))?;
-    let value = rows
-        .first()
-        .map_or(Value::Bool(false), |v| wprs_php::storage::decode_stored(v));
+    let stored = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        attachment_id,
+        b"_wp_attachment_metadata",
+    )?;
+    let value = stored.map_or(Value::Bool(false), |v| wprs_php::storage::decode_stored(&v));
     match value {
         Value::Array(meta) if !meta.is_empty() => Ok(Some(meta)),
         value if !value.to_bool() => Ok(None),

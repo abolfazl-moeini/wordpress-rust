@@ -387,11 +387,13 @@ pub(crate) fn get_post_class<C: ThemeContext>(
     } else if !field(post, "post_password").is_empty() {
         classes.push(b"post-password-protected".to_vec());
     }
-    let prefix = ctx.table_prefix();
-    let thumbnail = ctx.query_column(&format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1"))?;
-    let thumbnail = thumbnail
-        .first()
-        .map_or(0, |v| Value::String(v.clone()).to_int());
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
     let thumbnail = apply_filters(
         ctx,
         "post_thumbnail_id",
@@ -1259,13 +1261,7 @@ pub(crate) fn archive_title<C: ThemeContext>(
         let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, main)?;
         let name = match queried {
             Some(wprs_query::wp_query::QueriedObject::User(author)) => {
-                let prefix = ctx.table_prefix();
-                ctx.query_column(&format!(
-                    "SELECT display_name FROM {prefix}users WHERE ID = {author} LIMIT 1"
-                ))?
-                .into_iter()
-                .next()
-                .unwrap_or_default()
+                wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default()
             }
             _ => Vec::new(),
         };

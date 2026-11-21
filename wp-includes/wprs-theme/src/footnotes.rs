@@ -29,11 +29,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         return Ok(Vec::new());
     }
     crate::widgets::require_unhooked(ctx, &["get_post_metadata", "default_post_metadata"])?;
-    let prefix = ctx.table_prefix();
-    let meta = ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'footnotes' ORDER BY meta_id ASC LIMIT 1"
-    ))?;
-    let Some(meta) = meta.into_iter().next() else {
+    let Some(meta) = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"footnotes",
+    )?
+    else {
         return Ok(Vec::new());
     };
     // get_post_meta(): the stored value as PHP reads it (SPEC 5.3).

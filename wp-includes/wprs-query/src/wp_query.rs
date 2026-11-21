@@ -137,15 +137,10 @@ fn post_status_depth<C: QueryContext>(
         );
     }
     let parent = int_field(post, "post_parent");
-    let posts = format!("{}posts", ctx.table_prefix());
     let parent_row = if parent == 0 || post_id(post) == parent {
         None
     } else {
-        ctx.query_rows(&format!(
-            "SELECT {posts}.* FROM {posts} WHERE ID = {parent} LIMIT 1"
-        ))?
-        .into_iter()
-        .next()
+        crate::cache::get_post(ctx, parent)?
     };
     // Unattached attachments with inherit status are assumed to be published.
     let Some(parent_row) = parent_row else {
@@ -156,13 +151,12 @@ fn post_status_depth<C: QueryContext>(
         return Ok(parent_status);
     }
     // Get parent status prior to trashing.
-    let prefix = ctx.table_prefix();
-    let stored = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {parent} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
-        ))?
-        .into_iter()
-        .next();
+    let stored = crate::cache::get_meta_single(
+        ctx,
+        crate::cache::MetaGroup::Post,
+        parent,
+        b"_wp_trash_meta_status",
+    )?;
     match stored.map(|v| wprs_php::storage::decode_stored(&v)) {
         None => Ok(b"publish".to_vec()),
         Some(v) if !v.to_bool() => Ok(b"publish".to_vec()),
@@ -2038,6 +2032,17 @@ impl WpQuery {
         if !suppress && ctx.hooks().has("the_posts", None, None).to_bool() {
             return Err(QueryError::Unsupported("the_posts filter adapters"));
         }
+        // update_post_caches(): prime 'posts' and 'post_meta' caches when
+        // cache_results is enabled (default true).
+        let cache_results = get(&self.vars, "cache_results").is_none_or(Value::to_bool);
+        if cache_results && !self.posts.is_empty() {
+            crate::cache::update_post_cache(ctx, &self.posts);
+            let update_meta = get(&self.vars, "update_post_meta_cache").is_none_or(Value::to_bool);
+            if update_meta {
+                let ids: Vec<i64> = self.posts.iter().map(post_id).collect();
+                crate::cache::update_meta_cache(ctx, crate::cache::MetaGroup::Post, &ids)?;
+            }
+        }
         self.post_count = self.posts.len() as i64;
         Ok(())
     }
@@ -2539,16 +2544,13 @@ pub(crate) fn sanitize_title_for_query<C: QueryContext>(
 /// (_prime_post_caches then get_post).
 fn load_posts<C: QueryContext>(
     ctx: &mut C,
-    posts: &str,
+    _posts: &str,
     ids: &[i64],
 ) -> Result<Vec<Row>, QueryError> {
-    let rows = ctx.query_rows(&format!(
-        "SELECT {posts}.* FROM {posts} WHERE ID IN ({})",
-        join_ids(ids)
-    ))?;
+    crate::cache::prime_post_caches(ctx, ids, false)?;
     Ok(ids
         .iter()
-        .filter_map(|id| rows.iter().find(|row| post_id(row) == *id).cloned())
+        .filter_map(|&id| ctx.cache().get_post(id))
         .collect())
 }
 
@@ -2589,10 +2591,12 @@ fn term_row<C: QueryContext>(
         "term_id" | "id" | "ID" => format!("t.term_id = {}", value.to_int()),
         _ => return Err(QueryError::Unsupported("get_term_by field")),
     };
-    let rows = ctx.query_rows(&format!(
+    let sql = format!(
         "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = {} AND {condition} LIMIT 1",
         quote(taxonomy.as_bytes())?
-    ))?;
+    );
+    let cache_key = format!("term_row:{sql}");
+    let rows = crate::cache::cached_term_query(ctx, &cache_key, &sql)?;
     Ok(rows.into_iter().next())
 }
 
@@ -2708,18 +2712,11 @@ pub fn get_queried_object<C: QueryContext>(
     if f.is_posts_page {
         // get_post( get_option( 'page_for_posts' ) ).
         let id = opt(ctx, "page_for_posts")?.to_int();
-        if id > 0 {
-            let prefix = ctx.table_prefix();
-            if let Some(post) = ctx
-                .query_rows(&format!(
-                    "SELECT * FROM {prefix}posts WHERE ID = {id} LIMIT 1"
-                ))?
-                .into_iter()
-                .next()
-            {
-                let id = post_id(&post);
-                return Ok((Some(QueriedObject::Post(post)), id));
-            }
+        if id > 0
+            && let Some(post) = crate::cache::get_post(ctx, id)?
+        {
+            let id = post_id(&post);
+            return Ok((Some(QueriedObject::Post(post)), id));
         }
         return Ok((None, 0));
     }

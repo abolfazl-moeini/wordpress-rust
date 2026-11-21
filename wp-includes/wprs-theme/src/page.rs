@@ -140,27 +140,14 @@ fn term_field(row: &wprs_query::Row, name: &str) -> Vec<u8> {
 }
 
 fn user_display_name<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, ThemeError> {
-    let p = ctx.table_prefix();
-    Ok(ctx
-        .query_column(&format!(
-            "SELECT display_name FROM {p}users WHERE ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next()
-        .unwrap_or_default())
+    Ok(wprs_query::cache::get_user_field(ctx, id, "display_name")?.unwrap_or_default())
 }
 
 pub(crate) fn user_nicename<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let p = ctx.table_prefix();
-    Ok(ctx
-        .query_column(&format!(
-            "SELECT user_nicename FROM {p}users WHERE ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_user_field(ctx, id, "user_nicename")?)
 }
 
 /// wp_get_document_title for a posts feed (get_wp_title_rss), computed by
@@ -1040,12 +1027,13 @@ pub(crate) fn body_classes<C: ThemeContext>(
         let id = post_id(post);
         let post_type = content::field(post, "post_type");
         classes.push(b"wp-singular".to_vec());
-        let p = ctx.table_prefix();
-        let template = ctx
-            .query_column(&format!("SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_wp_page_template' LIMIT 1"))?
-            .into_iter()
-            .next()
-            .unwrap_or_default();
+        let template = wprs_query::cache::get_meta_single(
+            ctx,
+            wprs_query::cache::MetaGroup::Post,
+            id,
+            b"_wp_page_template",
+        )?
+        .unwrap_or_default();
         // is_page_template(): get_page_template_slug() is non-empty.
         if !template.is_empty() && template != b"default" {
             require_unhooked(ctx, "sanitize_html_class")?;
@@ -1108,6 +1096,7 @@ pub(crate) fn body_classes<C: ThemeContext>(
         if f.is_page {
             classes.push(b"page".to_vec());
             classes.push(format!("page-id-{id}").into_bytes());
+            let p = ctx.table_prefix();
             let children = ctx.query_column(&format!("SELECT ID FROM {p}posts WHERE post_parent = {id} AND post_type = 'page' AND post_status = 'publish' LIMIT 1"))?;
             if !children.is_empty() {
                 classes.push(b"page-parent".to_vec());
@@ -2149,12 +2138,13 @@ pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<
         return unsupported("embeds of protected posts");
     }
     let id = post_id(&post);
-    let prefix = ctx.table_prefix();
-    if !ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
-        ))?
-        .is_empty()
+    if wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .is_some()
     {
         return unsupported("embeds with a featured image");
     }
