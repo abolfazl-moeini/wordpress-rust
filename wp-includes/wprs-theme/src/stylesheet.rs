@@ -8,35 +8,49 @@ pub fn kebab_case(text: &str) -> Result<String, ThemeError> {
     kebab(text)
 }
 
+/// The `_wp_to_kebab_case` pattern, composed as the pinned source does.
+fn kebab_pattern() -> &'static str {
+    static PATTERN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATTERN.get_or_init(|| {
+        let lower_range = r"a-z\xdf-\xf6\xf8-\xff";
+        let non_char_range = r"\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\xbf";
+        let punctuation_range = r"\x{2000}-\x{206f}";
+        let space_range = r" \t\x0b\f\xa0\x{feff}\n\r\x{2028}\x{2029}\x{1680}\x{180e}\x{2000}\x{2001}\x{2002}\x{2003}\x{2004}\x{2005}\x{2006}\x{2007}\x{2008}\x{2009}\x{200a}\x{202f}\x{205f}\x{3000}";
+        let upper_range = r"A-Z\xc0-\xd6\xd8-\xde";
+        let break_range = format!("{non_char_range}{punctuation_range}{space_range}");
+        let brk = format!("[{break_range}]");
+        let digits = r"\d+";
+        let lower = format!("[{lower_range}]");
+        let misc = format!("[^{break_range}{digits}{lower_range}{upper_range}]");
+        let upper = format!("[{upper_range}]");
+        let misc_lower = format!("(?:{lower}|{misc})");
+        let misc_upper = format!("(?:{upper}|{misc})");
+        let ord_lower = r"\d*(?:1st|2nd|3rd|(?![123])\dth)(?=\b|[A-Z_])";
+        let ord_upper = r"\d*(?:1ST|2ND|3RD|(?![123])\dTH)(?=\b|[a-z_])";
+        let alternatives = [
+            format!("{upper}?{lower}+(?={brk}|{upper}|$)"),
+            format!("{misc_upper}+(?={brk}|{upper}{misc_lower}|$)"),
+            format!("{upper}?{misc_lower}+"),
+            format!("{upper}+"),
+            ord_upper.to_owned(),
+            ord_lower.to_owned(),
+            digits.to_owned(),
+        ];
+        format!("/{}/u", alternatives.join("|"))
+    })
+}
+
+/// _wp_to_kebab_case: the words the lodash-derived pattern finds, joined by
+/// `-` and lowercased with PHP 8's ASCII-only strtolower.
 pub(crate) fn kebab(text: &str) -> Result<String, ThemeError> {
-    if !text.is_ascii() {
-        return Err(ThemeError::Unsupported(
-            "non-ASCII CSS preset or custom property names".into(),
-        ));
-    }
-    let chars: Vec<char> = text.chars().filter(|c| *c != '\'').collect();
-    let mut result = String::new();
-    for (i, &c) in chars.iter().enumerate() {
-        if !c.is_ascii_alphanumeric() {
-            if !result.is_empty() && !result.ends_with('-') {
-                result.push('-');
-            }
-            continue;
-        }
-        let previous = i.checked_sub(1).map(|i| chars[i]);
-        let next = chars.get(i + 1);
-        let boundary = previous.is_some_and(|p| {
-            p.is_ascii_alphanumeric()
-                && (p.is_ascii_digit() != c.is_ascii_digit()
-                    || (c.is_ascii_uppercase()
-                        && (p.is_ascii_lowercase() || next.is_some_and(char::is_ascii_lowercase))))
-        });
-        if boundary && !result.is_empty() && !result.ends_with('-') {
-            result.push('-');
-        }
-        result.push(c.to_ascii_lowercase());
-    }
-    Ok(result.trim_end_matches('-').to_owned())
+    let subject = text.replace('\'', "");
+    let matches = wprs_php::pcre::preg_match_all(kebab_pattern().as_bytes(), subject.as_bytes())
+        .map_err(|e| ThemeError::Unsupported(format!("_wp_to_kebab_case: {e}")))?;
+    let words: Vec<&str> = matches
+        .iter()
+        .filter_map(|groups| groups[0].map(|(start, end)| &subject[start..end]))
+        .collect();
+    Ok(words.join("-").to_ascii_lowercase())
 }
 
 fn scalar(value: &Value) -> Option<String> {
@@ -57,26 +71,17 @@ fn selector(block: &str) -> String {
         .unwrap_or_else(|| format!(".wp-block-{}", block.replace("core/", "").replace('/', "-")))
 }
 
-fn feature_selector(block: &str, feature: &str, root: &str) -> Result<String, ThemeError> {
-    let metadata = registry::metadata(block).unwrap_or(&Value::Null);
-    if let Some(features) = metadata.get("selectors") {
-        return Ok(features[feature]
-            .as_str()
-            .or_else(|| features[feature]["root"].as_str())
-            .unwrap_or(root)
-            .to_owned());
-    }
-    if let Some(relative) = metadata["supports"][feature]["__experimentalSelector"].as_str() {
-        // All current preset-bearing metadata uses the selectors API. Keep an
-        // explicit boundary until complex legacy selector scoping is ported.
-        if relative.contains(',') || root.contains(',') || relative.contains('&') {
-            return Err(ThemeError::Unsupported(
-                "complex experimental preset selector".into(),
-            ));
-        }
-        return Ok(format!("{root} {relative}"));
-    }
-    Ok(root.to_owned())
+/// WP_Theme_JSON::get_feature_selector over the block's metadata selectors
+/// (get_block_selectors: the selectors API, else the legacy
+/// `__experimentalSelector` supports scoped by the root selector).
+fn feature_selector(block: &str, feature: &str, root: &str) -> String {
+    let selectors = block_meta(block).selectors;
+    let feature = &selectors[feature];
+    feature
+        .as_str()
+        .or_else(|| feature["root"].as_str())
+        .unwrap_or(root)
+        .to_owned()
 }
 
 fn custom_properties(
@@ -162,7 +167,7 @@ pub fn variables(data: &Value) -> Result<String, ThemeError> {
                 continue;
             }
             let target = match block {
-                Some(block) => feature_selector(block, path[0].as_str().unwrap(), &root)?,
+                Some(block) => feature_selector(block, path[0].as_str().unwrap(), &root),
                 None => root.clone(),
             };
             let index = rules
@@ -2221,4 +2226,37 @@ pub fn block_style_cache_entries(
         out.push((wprs_php::functions::md5_hex(encoded.as_bytes()), css));
     }
     Ok(Some(out))
+}
+
+#[cfg(test)]
+mod kebab_tests {
+    /// Expected values from the pinned `_wp_to_kebab_case` under PHP 8.3.
+    #[test]
+    fn matches_pinned_kebab_case() {
+        for (input, expected) in [
+            ("fooBar", "foo-bar"),
+            ("item1st", "item-1st"),
+            ("fooBar2nd", "foo-bar-2nd"),
+            ("x 3RDy", "x-3rd-y"),
+            ("Grün Äpfel", "grün-Äpfel"),
+            ("ÄpfelBaum", "Äpfel-baum"),
+            ("x×y", "x×y"),
+            ("中文 Größe", "中文-größe"),
+            ("naïveCafé", "naïve-café"),
+            ("ÉCOLE", "École"),
+            ("it's", "its"),
+            ("h1Title", "h-1-title"),
+            ("XMLHttpRequest", "xml-http-request"),
+            ("11th-hour", "11-th-hour"),
+            ("a😀b", "a😀b"),
+            ("déjà—vu", "déjà-vu"),
+            ("Ünter", "Ünter"),
+            ("2xl", "2-xl"),
+            ("wide_size", "wide-size"),
+            ("ΣίσυφοςΑ", "ΣίσυφοςΑ"),
+            ("1ST2ND", "1-st-2nd"),
+        ] {
+            assert_eq!(super::kebab(input).unwrap(), expected, "{input}");
+        }
+    }
 }
