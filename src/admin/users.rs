@@ -768,16 +768,27 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     } else {
         None
     };
+    // elseif ( isset( $_REQUEST['wp_http_referer'] ) ): the redirect target
+    // is the referer with its transient arguments removed, echoed back in the
+    // forms' hidden field.
+    let mut referer_field = referer_field.unwrap_or_default();
     let redirect: Vec<u8> = match request.request_value("wp_http_referer") {
         Some(Value::String(r)) if !request_empty => {
-            let _ = r;
-            return unsupported("users.php with a wp_http_referer argument");
+            let redirect = super::terms::remove_args(
+                ctx,
+                &["wp_http_referer", "updated", "delete_count"],
+                &r,
+            )?;
+            referer_field = format!(
+                "<input type=\"hidden\" name=\"wp_http_referer\" value=\"{}\" />",
+                esc_attr(ctx, &redirect)?
+            );
+            redirect
+        }
+        Some(_) if !request_empty => {
+            return unsupported("users.php with an array wp_http_referer argument");
         }
         _ => b"users.php".to_vec(),
-    };
-    let referer_field = match (&referer_field, request_empty) {
-        (Some(field), _) => field.clone(),
-        _ => String::new(),
     };
     // The list table's screen options print on every branch.
     let per_page = list_table::items_per_page(ctx, "users_per_page")?;
