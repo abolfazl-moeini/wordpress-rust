@@ -893,6 +893,13 @@ pub fn classic_user_raw_data(config: Value) -> Result<Value, ThemeError> {
     normalize(config, "custom", constants(), &[])
 }
 
+/// `( new WP_Theme_JSON( $config, 'custom' ) )->get_raw_data()` before the
+/// theme's block style partials are registered: only the blocks' own
+/// styles are valid variations.
+pub fn user_raw_data_unregistered_partials(config: Value) -> Result<Value, ThemeError> {
+    normalize(config, "custom", constants(), &[])
+}
+
 /// `( new WP_Theme_JSON( $config, 'custom' ) )->get_raw_data()` for a
 /// decoded user global styles post.
 pub fn user_raw_data(theme: &'static Bundled, config: Value) -> Result<Value, ThemeError> {
