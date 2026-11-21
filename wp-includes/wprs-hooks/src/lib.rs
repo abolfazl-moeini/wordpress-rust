@@ -169,6 +169,24 @@ impl<C> Hooks<C> {
     pub fn resume(&mut self) {
         self.aborted = false;
     }
+    /// Whether a named filter or the global `all` hook can observe a filter call.
+    pub fn observes_filter(&self, name: &str) -> bool {
+        !self.aborted && (self.exists("all") || self.exists(name))
+    }
+    /// Preserve `did_filter` when an unobserved value need not be materialized.
+    pub fn record_unobserved_filter(&mut self, name: &str) {
+        debug_assert!(!self.observes_filter(name));
+        if !self.aborted {
+            self.count_filter(name);
+        }
+    }
+    fn count_filter(&mut self, name: &str) {
+        if let Some(count) = self.filter_counts.get_mut(name) {
+            *count += 1;
+        } else {
+            self.filter_counts.insert(name.into(), 1);
+        }
+    }
     fn exists(&self, name: &str) -> bool {
         match self.overlay.get(name) {
             Some(id) => id.is_some(),
@@ -323,27 +341,30 @@ pub fn apply_filters<C: HookContext>(
     if ctx.hooks().is_aborted() {
         return value;
     }
-    *ctx.hooks().filter_counts.entry(name.into()).or_default() += 1;
-    let mut args = Vec::with_capacity(extra.len() + 1);
-    args.push(value.clone());
-    args.extend_from_slice(extra);
-    if ctx.hooks().exists("all") {
+    ctx.hooks().count_filter(name);
+    let all = if let Some(id) = ctx.hooks().lookup("all") {
         ctx.hooks().stack.push(name.into());
-        let mut all_args = vec![Value::String(name.as_bytes().to_vec())];
-        all_args.extend_from_slice(&args);
-        if let Some(id) = ctx.hooks().lookup("all") {
-            dispatch(ctx, id, Value::Null, all_args, Dispatch::All);
-        }
-    }
+        let mut all_args = Vec::with_capacity(extra.len() + 2);
+        all_args.push(Value::String(name.as_bytes().to_vec()));
+        all_args.push(value.clone());
+        all_args.extend_from_slice(extra);
+        dispatch(ctx, id, Value::Null, all_args, Dispatch::All);
+        ctx.hooks().exists("all")
+    } else {
+        false
+    };
     let Some(id) = ctx.hooks().lookup(name) else {
-        if ctx.hooks().exists("all") {
+        if all {
             ctx.hooks().stack.pop();
         }
         return value;
     };
-    if !ctx.hooks().exists("all") {
+    if !all {
         ctx.hooks().stack.push(name.into());
     }
+    let mut args = Vec::with_capacity(extra.len() + 1);
+    args.push(value.clone());
+    args.extend_from_slice(extra);
     let result = dispatch(ctx, id, value, args, Dispatch::Filter);
     ctx.hooks().stack.pop();
     result

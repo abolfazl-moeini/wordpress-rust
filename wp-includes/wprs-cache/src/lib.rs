@@ -198,25 +198,35 @@ impl ObjectCache {
     }
     /// wp-includes/class-wp-object-cache.php::get. force is ignored by the local
     /// reference implementation. Null and false are valid, found cache entries.
-    pub fn get(&mut self, key: &Value, group: &[u8], _force: bool) -> Result<Lookup, InvalidKey> {
+    pub fn get(&mut self, key: &Value, group: &[u8], force: bool) -> Result<Lookup, InvalidKey> {
+        Ok(match self.get_ref(key, group, force)? {
+            Some(value) => Lookup {
+                value: value.clone(),
+                found: true,
+            },
+            None => Lookup {
+                value: Value::Bool(false),
+                found: false,
+            },
+        })
+    }
+
+    /// Borrow a cached value with the same hit/miss accounting as `get`.
+    pub fn get_ref(
+        &mut self,
+        key: &Value,
+        group: &[u8],
+        _force: bool,
+    ) -> Result<Option<&Value>, InvalidKey> {
         let group = normalized_group(group);
         let key = self.key(key, &group)?;
-        match self.groups.get(&group).and_then(|group| group.get(&key)) {
-            Some(value) => {
-                self.hits += 1;
-                Ok(Lookup {
-                    value: value.clone(),
-                    found: true,
-                })
-            }
-            None => {
-                self.misses += 1;
-                Ok(Lookup {
-                    value: Value::Bool(false),
-                    found: false,
-                })
-            }
+        let value = self.groups.get(&group).and_then(|group| group.get(&key));
+        if value.is_some() {
+            self.hits += 1;
+        } else {
+            self.misses += 1;
         }
+        Ok(value)
     }
     /// wp-includes/class-wp-object-cache.php::delete.
     pub fn delete(&mut self, key: &Value, group: &[u8]) -> Result<bool, InvalidKey> {
