@@ -215,6 +215,11 @@ pub trait ThemeContext:
     fn abspath(&self) -> Vec<u8> {
         b"/".to_vec()
     }
+    /// The real installation directory (ABSPATH), with a trailing slash,
+    /// as PHP prints it in warning file paths; None when unknown.
+    fn install_root(&self) -> Option<Vec<u8>> {
+        None
+    }
     /// check_theme_switched(), hooked to `init` at priority 99: the
     /// `after_switch_theme` callbacks once after a theme switch.
     fn check_theme_switched(&mut self) -> Result<(), ThemeError> {
