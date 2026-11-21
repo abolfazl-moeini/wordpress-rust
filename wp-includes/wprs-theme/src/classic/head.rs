@@ -1389,12 +1389,15 @@ fn enqueue_global_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError>
     wp_register_style(ctx, "global-styles", None, &[], None, "all");
     wp_add_inline_style(ctx, "global-styles", &stylesheet);
     enqueue_style(ctx, "global-styles")?;
-    // wp_add_global_styles_for_blocks(), on demand.
+    // wp_add_global_styles_for_blocks().
+    page::styles_for_blocks_cache(ctx, &merged)?;
     sync_block_styles(ctx)?;
     for (name, css) in crate::stylesheet::block_node_styles(&merged)? {
-        let handle = format!("wp-block-{}", name.trim_start_matches("core/"));
-        if name.starts_with("core/") && !assets(ctx).styles.queue.contains(&handle) {
-            continue;
+        if on_demand {
+            let handle = format!("wp-block-{}", name.trim_start_matches("core/"));
+            if name.starts_with("core/") && !assets(ctx).styles.queue.contains(&handle) {
+                continue;
+            }
         }
         wp_add_inline_style(ctx, "global-styles", &css);
     }
