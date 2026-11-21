@@ -35,12 +35,10 @@ fn empty(value: &Option<Value>) -> bool {
     value.as_ref().is_none_or(|v| !v.to_bool())
 }
 
-/// wp_kses_post / wp_strip_all_tags for plain text without markup.
-fn plain(value: &[u8]) -> Result<Vec<u8>, ThemeError> {
-    if value.iter().any(|c| matches!(c, b'<' | b'>' | b'&')) {
-        return unsupported("search labels with markup or entities");
-    }
-    Ok(value.to_vec())
+/// wp_strip_all_tags( $value ).
+fn strip_all_tags(value: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    wprs_formatting::text::strip_all_tags::<ThemeError>(&Value::String(value.to_vec()), false)
+        .map_err(|e| ThemeError::Unsupported(format!("wp_strip_all_tags: {e:?}")))
 }
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
@@ -83,7 +81,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let label_inner = if empty(&label_attr) {
         b"Search".to_vec()
     } else {
-        plain(&text(label_attr.clone()))?
+        crate::classic::general::wp_kses_post(ctx, &text(label_attr.clone()))?
     };
     let inline = styles(ctx, block)?;
     let color_classes = color_classes(block)?;
@@ -170,10 +168,10 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         } else if empty(&button_text) {
             Vec::new()
         } else {
-            plain(&text(button_text.clone()))?
+            crate::classic::general::wp_kses_post(ctx, &text(button_text.clone()))?
         };
         classes.push(b"wp-element-button".to_vec());
-        let aria = plain(&text(button_text))?;
+        let aria = strip_all_tags(&text(button_text))?;
         let mut processor = TagProcessor::new(
             [
                 b"<button type=\"submit\" ".as_slice(),

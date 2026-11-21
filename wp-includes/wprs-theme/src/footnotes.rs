@@ -1,7 +1,4 @@
 //! blocks/footnotes.php::render_block_core_footnotes.
-//!
-//! Footnote content that wp_kses_post() would have to filter (markup,
-//! entities, backslashes or NUL bytes) refuses until KSES post rules land.
 use crate::blocks::{escaped, wrap, wrapper};
 use crate::widgets::{default_locale, key, unsupported};
 use crate::{ThemeContext, ThemeError};
@@ -68,15 +65,13 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         ) else {
             return unsupported("footnotes without string id and content");
         };
-        if text.bytes().any(|b| b"<>&\\\0".contains(&b)) {
-            return unsupported("footnote content needing wp_kses_post");
-        }
+        let text = crate::classic::general::wp_kses_post(ctx, text.as_bytes())?;
         let id = escaped(ctx, id.as_bytes())?;
         let label = format!("Jump to footnote reference {}", index + 1);
         out.extend(b"<li id=\"");
         out.extend(&id);
         out.extend(b"\">");
-        out.extend(text.as_bytes());
+        out.extend(&text);
         out.extend(b" <a href=\"#");
         out.extend(&id);
         out.extend(b"-link\" aria-label=\"");
