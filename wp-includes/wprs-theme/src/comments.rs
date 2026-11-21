@@ -341,13 +341,7 @@ pub fn get_comment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Row>,
         return Ok(None);
     }
     require_unhooked(ctx, &QUERY_HOOKS)?;
-    let prefix = ctx.table_prefix();
-    Ok(ctx
-        .query_rows(&format!(
-            "SELECT * FROM {prefix}comments WHERE comment_ID = {id} LIMIT 1"
-        ))?
-        .into_iter()
-        .next())
+    Ok(wprs_query::cache::get_comment(ctx, id)?)
 }
 
 /// get_post for a numeric ID.
@@ -520,12 +514,11 @@ fn page_of_comment<C: ThemeContext>(
         let post = int(&field(comment, "comment_post_ID"));
         let before = quote_datetime(&field(comment, "comment_date_gmt"))?;
         let approved = approval_clause(ctx)?;
-        let older = ctx
-            .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID = {post} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} )"
-            ))?
-            .first()
-            .map_or(0, |n| int(n));
+        let sql = format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {approved} AND comment_post_ID = {post} AND comment_parent = 0 AND ( {prefix}comments.comment_date_gmt < {before} )"
+        );
+        let cache_key = format!("page_of_comment:{sql}");
+        let older = wprs_query::cache::cached_comment_count(ctx, &cache_key, &sql)?;
         if older == 0 {
             1
         } else {
@@ -719,7 +712,10 @@ fn found_comments<C: ThemeContext>(ctx: &mut C, vars: &QueryVars) -> Result<i64,
     if vars.threaded {
         sql.push_str(" AND comment_parent = 0");
     }
-    Ok(ctx.query_column(&sql)?.first().map_or(0, |n| int(n)))
+    let cache_key = format!("found_comments:{sql}");
+    Ok(wprs_query::cache::cached_comment_count(
+        ctx, &cache_key, &sql,
+    )?)
 }
 
 /// WP_Comment_Query::$max_num_pages.
@@ -815,7 +811,8 @@ pub(crate) fn query_comments<C: ThemeContext>(
         }
         sql.push_str(&format!(" LIMIT {offset},{}", vars.number));
     }
-    let top = ctx.query_rows(&sql)?;
+    let top_key = format!("query_comments:{sql}");
+    let top = wprs_query::cache::cached_comment_rows(ctx, &top_key, &sql)?;
     if !vars.threaded {
         return Ok(top
             .into_iter()
@@ -825,15 +822,18 @@ pub(crate) fn query_comments<C: ThemeContext>(
             })
             .collect());
     }
-    // fill_descendants: one query per level of the tree.
+    // fill_descendants: one query per level of the tree, cached in
+    // 'comment-queries' and priming the 'comment' object cache.
     let mut all = top.clone();
     let mut level = top.clone();
     while !level.is_empty() {
-        let children = ctx.query_rows(&format!(
+        let child_sql = format!(
             "{base} AND comment_parent IN ({}) {}",
             ids(&level),
             order(&prefix)
-        ))?;
+        );
+        let child_key = format!("query_comments_desc:{child_sql}");
+        let children = wprs_query::cache::cached_comment_rows(ctx, &child_key, &child_sql)?;
         all.extend(children.iter().cloned());
         level = children;
     }

@@ -325,6 +325,55 @@ struct Boot {
     setup: Option<install::Setup>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SqlDebugMode {
+    Off,
+    Count,
+    Log,
+}
+
+fn sql_debug_mode() -> SqlDebugMode {
+    static MODE: std::sync::OnceLock<SqlDebugMode> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| match std::env::var("WPRS_SQL_DEBUG").as_deref() {
+        Ok("count" | "header") => SqlDebugMode::Count,
+        Ok("log" | "1" | "true" | "verbose") => SqlDebugMode::Log,
+        _ => SqlDebugMode::Off,
+    })
+}
+
+fn log_request_sql(path: &str, query: &str, status: u16, queries: &[String]) {
+    let uri = if query.is_empty() {
+        path.to_owned()
+    } else {
+        format!("{path}?{query}")
+    };
+    if let Ok(log_path) = std::env::var("WPRS_SQL_LOG_FILE")
+        && !log_path.is_empty()
+    {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        if let Ok(_guard) = LOCK.lock()
+            && let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log_path)
+        {
+            use std::io::Write;
+            let entry = json!({
+                "uri": uri,
+                "status": status,
+                "count": queries.len(),
+                "queries": queries,
+            });
+            let _ = writeln!(file, "{entry}");
+        }
+        return;
+    }
+    eprintln!("[wprs-sql] {uri} status={status} queries={}", queries.len());
+    for (i, sql) in queries.iter().enumerate() {
+        eprintln!("  [{:3}] {sql}", i + 1);
+    }
+}
+
 /// Constants whose REST post-write effects (trash lifetime, revision limits,
 /// media trash, autosaves) are not ported; their defaults are.
 const WRITE_CONSTANTS: &[&str] = &[
@@ -509,6 +558,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 return;
             }
         };
+        let sql_debug = sql_debug_mode();
         let mut ctx = Ctx {
             installing: state.setup.as_ref().is_some_and(install::Setup::pending),
             request_uri: request_uri.into_bytes(),
@@ -526,6 +576,9 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             accept,
             ..Ctx::booted(&state, &method, connection)
         };
+        if sql_debug == SqlDebugMode::Log {
+            ctx.connection.set_record_queries(true);
+        }
         ctx.theme.mobile = mobile;
         match ie {
             Some(ie) => ctx.theme.is_ie = ie,
@@ -551,7 +604,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         } else {
             dispatch(&mut ctx, &path, &query)
         };
-        let response = match routed {
+        let mut response = match routed {
             Ok(Some(feed)) => {
                 let mut response = axum::response::Response::new(axum::body::Body::from(feed.body));
                 *response.status_mut() =
@@ -572,6 +625,23 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 not_implemented("dispatch_entry_point")
             }
         };
+        if sql_debug != SqlDebugMode::Off {
+            let count = ctx.connection.query_count();
+            if let Ok(value) = axum::http::HeaderValue::from_str(&count.to_string()) {
+                response.headers_mut().insert(
+                    axum::http::HeaderName::from_static("x-wprs-sql-count"),
+                    value,
+                );
+            }
+            if sql_debug == SqlDebugMode::Log {
+                log_request_sql(
+                    &path,
+                    &query,
+                    response.status().as_u16(),
+                    ctx.connection.queries(),
+                );
+            }
+        }
         let _ = sender.send(response);
     });
     match receiver.await {
@@ -864,9 +934,12 @@ impl wprs_model::RowContext for Ctx {
         table: &str,
         fields: &[(&str, wprs_model::Field)],
     ) -> Result<u64, wprs_model::ModelError> {
-        self.database
+        let id = self
+            .database
             .insert_row(&mut self.connection, table, fields)
-            .map_err(|_| wprs_model::ModelError::Database)
+            .map_err(|_| wprs_model::ModelError::Database)?;
+        wprs_query::cache::invalidate_table_write(&mut self.cache, table);
+        Ok(id)
     }
     fn update_rows(
         &mut self,
@@ -874,18 +947,24 @@ impl wprs_model::RowContext for Ctx {
         set: &[(&str, wprs_model::Field)],
         conditions: &[(&str, wprs_model::Field)],
     ) -> Result<u64, wprs_model::ModelError> {
-        self.database
+        let count = self
+            .database
             .update_rows(&mut self.connection, table, set, conditions)
-            .map_err(|_| wprs_model::ModelError::Database)
+            .map_err(|_| wprs_model::ModelError::Database)?;
+        wprs_query::cache::invalidate_table_write(&mut self.cache, table);
+        Ok(count)
     }
     fn delete_rows(
         &mut self,
         table: &str,
         conditions: &[(&str, wprs_model::Field)],
     ) -> Result<u64, wprs_model::ModelError> {
-        self.database
+        let count = self
+            .database
             .delete_rows(&mut self.connection, table, conditions)
-            .map_err(|_| wprs_model::ModelError::Database)
+            .map_err(|_| wprs_model::ModelError::Database)?;
+        wprs_query::cache::invalidate_table_write(&mut self.cache, table);
+        Ok(count)
     }
     fn select_column(
         &mut self,

@@ -45,6 +45,13 @@ impl wprs_auth::capabilities::CapabilityContext for Ctx {
         &mut self,
         id: i64,
     ) -> Result<Option<Vec<u8>>, wprs_auth::capabilities::CapError> {
+        if let Some(row) = self.cache.get_comment(id) {
+            return Ok(Some(
+                wprs_query::wp_query::post_field(&row, "comment_post_ID")
+                    .unwrap_or_default()
+                    .to_vec(),
+            ));
+        }
         cap_check::sql_comment_post_id(&self.database, &mut self.connection, id)
     }
     fn cap_term_rows(

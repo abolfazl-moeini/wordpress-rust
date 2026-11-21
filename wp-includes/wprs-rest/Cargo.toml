@@ -12,6 +12,7 @@ indexmap = "2"
 httpdate = "1"
 sha2 = "0.10"
 wprs-php = { path = "../wprs-php" }
+wprs-cache = { path = "../wprs-cache" }
 wprs-auth = { path = "../wprs-auth" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-options = { path = "../wprs-options" }

@@ -9,9 +9,132 @@ use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt, time::Duration};
 
 pub use date::WpDateTime;
-pub type Connection = PooledConn;
 pub type OptionRows = Vec<(Vec<u8>, Vec<u8>)>;
 pub use session::{compatible_sql_modes, determine_charset};
+
+/// A checked-out pooled MySQL connection with optional per-request SQL
+/// counting and statement logging (zero-allocation when logging is off).
+pub struct Connection {
+    inner: PooledConn,
+    query_count: usize,
+    record_queries: bool,
+    queries: Vec<String>,
+}
+
+impl Connection {
+    fn new(inner: PooledConn) -> Self {
+        Self {
+            inner,
+            query_count: 0,
+            record_queries: false,
+            queries: Vec::new(),
+        }
+    }
+
+    pub fn set_record_queries(&mut self, enabled: bool) {
+        self.record_queries = enabled;
+    }
+
+    pub fn reset_query_stats(&mut self) {
+        self.query_count = 0;
+        self.queries.clear();
+    }
+
+    pub fn query_count(&self) -> usize {
+        self.query_count
+    }
+
+    pub fn queries(&self) -> &[String] {
+        &self.queries
+    }
+
+    fn record(&mut self, sql: &str) {
+        self.query_count += 1;
+        if self.record_queries {
+            self.queries.push(sql.to_owned());
+        }
+    }
+
+    fn query<T, Q>(&mut self, query: Q) -> mysql::Result<Vec<T>>
+    where
+        Q: AsRef<str>,
+        T: mysql::prelude::FromRow,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.query(sql)
+    }
+
+    fn query_first<T, Q>(&mut self, query: Q) -> mysql::Result<Option<T>>
+    where
+        Q: AsRef<str>,
+        T: mysql::prelude::FromRow,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.query_first(sql)
+    }
+
+    fn query_drop<Q>(&mut self, query: Q) -> mysql::Result<()>
+    where
+        Q: AsRef<str>,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.query_drop(sql)
+    }
+
+    fn exec<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Vec<T>>
+    where
+        Q: AsRef<str>,
+        P: Into<mysql::Params>,
+        T: mysql::prelude::FromRow,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.exec(sql, params)
+    }
+
+    fn exec_first<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Option<T>>
+    where
+        Q: AsRef<str>,
+        P: Into<mysql::Params>,
+        T: mysql::prelude::FromRow,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.exec_first(sql, params)
+    }
+
+    fn exec_drop<Q, P>(&mut self, query: Q, params: P) -> mysql::Result<()>
+    where
+        Q: AsRef<str>,
+        P: Into<mysql::Params>,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.exec_drop(sql, params)
+    }
+
+    fn exec_batch<Q, P, I>(&mut self, query: Q, params: I) -> mysql::Result<()>
+    where
+        Q: AsRef<str>,
+        P: Into<mysql::Params>,
+        I: IntoIterator<Item = P>,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        self.inner.exec_batch(sql, params)
+    }
+
+    fn last_insert_id(&self) -> u64 {
+        self.inner.last_insert_id()
+    }
+
+    fn affected_rows(&self) -> u64 {
+        self.inner.affected_rows()
+    }
+}
 
 /// Pinned wp-includes/version.php::$wp_db_version; no legacy schema upgrades.
 pub const DB_VERSION: &str = "61833";
@@ -363,11 +486,12 @@ impl Database {
     /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
     /// Apply on EVERY checkout, including reused/reset connections. The hooks
     /// subsystem will supply incompatible_sql_modes overrides when ported.
-    pub fn connection(&self) -> Result<PooledConn, DbError> {
-        let mut connection = self
-            .pool
-            .try_get_conn(self.timeout)
-            .map_err(|_| DbError::Connection)?;
+    pub fn connection(&self) -> Result<Connection, DbError> {
+        let mut connection = Connection::new(
+            self.pool
+                .try_get_conn(self.timeout)
+                .map_err(|_| DbError::Connection)?,
+        );
         connection
             .query_drop(format!(
                 "SET NAMES '{}' COLLATE '{}'",
@@ -382,13 +506,16 @@ impl Database {
         connection
             .exec_drop("SET SESSION sql_mode = ?", (modes,))
             .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
+        // Reset stats after session initialization so Connection::query_count()
+        // mirrors PHP's $wpdb->num_queries (queries executed after db_connect).
+        connection.reset_query_stats();
         Ok(connection)
     }
 
     /// SPEC §5.1, deliberately stricter than PHP's upgrade-capable bootstrap.
-    fn verify_schema(&self, connection: &mut PooledConn) -> Result<(), DbError> {
+    fn verify_schema(&self, connection: &mut Connection) -> Result<(), DbError> {
         let table = self.table("options")?;
-        let option = |connection: &mut PooledConn, name: &str| -> Result<Option<String>, DbError> {
+        let option = |connection: &mut Connection, name: &str| -> Result<Option<String>, DbError> {
             connection
                 .exec_first(
                     format!("SELECT option_value FROM {table} WHERE option_name = ? LIMIT 1"),
@@ -903,7 +1030,7 @@ impl Database {
         Ok(result)
     }
 
-    pub fn session_info(connection: &mut PooledConn) -> Result<SessionInfo, DbError> {
+    pub fn session_info(connection: &mut Connection) -> Result<SessionInfo, DbError> {
         let (charset, connection_charset, results_charset, collate, modes, server_version):
             (String, String, String, String, String, String) = connection.query_first(
                 "SELECT @@character_set_client, @@character_set_connection, @@character_set_results, @@collation_connection, @@SESSION.sql_mode, VERSION()")
@@ -961,7 +1088,7 @@ impl Database {
 
     /// Development probe for zero DATETIME reads/writes using bound parameters.
     /// Does not write persistent tables.
-    pub fn zero_date_roundtrip(connection: &mut PooledConn) -> Result<bool, DbError> {
+    pub fn zero_date_roundtrip(connection: &mut Connection) -> Result<bool, DbError> {
         let value = WpDateTime::ZERO;
         let actual: Option<mysql::Value> = connection
             .exec_first("SELECT CAST(? AS DATETIME)", (value.to_mysql(),))
