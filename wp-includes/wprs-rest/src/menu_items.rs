@@ -250,7 +250,7 @@ fn stored_item<C: RestContext>(ctx: &mut C, post: &Row, id: i64) -> Result<NavIt
         }
     }
     Ok(NavItem {
-        menu_id: item_menu(ctx, id)?.unwrap_or(0),
+        menu_id: nav_menu_item_menu(ctx, id)?.unwrap_or(0),
         item_type: item.item_type,
         object: item.object,
         object_id: item.object_id,
@@ -716,6 +716,47 @@ fn save_nav_menu_item<C: RestContext>(
     Ok(Ok(id))
 }
 
+/// Save the parent metadata and the wp_update_post calls from a classic menu move.
+pub fn save_nav_menu_item_move<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    parent: i64,
+    posts: &[(&Row, i64)],
+) -> Result<(), RestError> {
+    post_save::update_metadata(
+        ctx,
+        id,
+        "_menu_item_menu_item_parent",
+        parent.to_string().as_bytes(),
+    )?;
+    for &(post, order) in posts {
+        let mut fields = vec![("menu_order", order.to_string().into_bytes())];
+        // The screen casts the setup post to an array and passes the raw
+        // fields to wp_update_post(), which expects slashed input.
+        for key in [
+            "post_title",
+            "post_content",
+            "post_excerpt",
+            "post_content_filtered",
+            "post_password",
+        ] {
+            let value = crate::post_writes::field(post, key);
+            if value.contains(&b'\\') {
+                fields.push((key, wprs_formatting::comment::stripslashes(&value)));
+            }
+        }
+        let _ = post_save::insert_post_with(
+            ctx,
+            &crate::posts::NAV_MENU_ITEM,
+            Some(post.clone()),
+            &fields,
+            false,
+            false,
+        )?;
+    }
+    Ok(())
+}
+
 /// Save a classic menu form item from unslashed menu-item-* fields.
 pub fn wp_update_nav_menu_item<C: RestContext>(
     ctx: &mut C,
@@ -1040,7 +1081,7 @@ fn display_filter<C: RestContext>(
 }
 
 /// get_the_terms( $item, 'nav_menu' ): the first menu's ID, None for none.
-fn item_menu<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<i64>, RestError> {
+pub fn nav_menu_item_menu<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<i64>, RestError> {
     let prefix = ctx.table_prefix();
     // wp_get_object_terms orders by name.
     Ok(ctx
@@ -1103,7 +1144,7 @@ pub(crate) fn item_response<C: RestContext + 'static>(
         ("invalid", Value::Bool(item.invalid)),
         ("meta", list(Vec::new())),
     ];
-    let menu = item_menu(ctx, id)?;
+    let menu = nav_menu_item_menu(ctx, id)?;
     if let Some(menu) = menu {
         fields.push(("menus", Value::Int(menu)));
     }
