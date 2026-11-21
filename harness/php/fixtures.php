@@ -151,6 +151,10 @@ foreach ([
     'rest-posts-page-past' => '/wp/v2/posts&page=99',
     'rest-posts-per-page-zero' => '/wp/v2/posts&per_page=0',
     'rest-posts-per-page-type' => '/wp/v2/posts&per_page=abc&page=0',
+    'rest-posts-context-invalid' => '/wp/v2/posts&context=EDIT&per_page=0',
+    'rest-posts-context-array' => '/wp/v2/posts&context%5B%5D=view',
+    'rest-search-context-invalid' => '/wp/v2/search&context=edit',
+    'rest-block-directory-context-array' => '/wp/v2/block-directory/search&term=wprs&context%5B%5D=view',
     'rest-posts-fields' => '/wp/v2/posts&_fields=id,title.rendered',
     'rest-post-fields-links' => '/wp/v2/posts/' . $ids['published'] . '&_fields=id,_links',
     'rest-post-context-view' => '/wp/v2/posts/' . $ids['published'] . '&context=view&unknown=1',
@@ -305,6 +309,7 @@ foreach ([
     'rest-plugins-invalid-plugin-argument' => ['/wp/v2/plugins/wprs-missing&plugin=C%3Ainvalid', $logged_in_cookie, 1],
     'rest-plugins-subscriber' => ['/wp/v2/plugins', $subscriber_cookie, $subscriber->ID],
     'rest-plugins-subscriber-item' => ['/wp/v2/plugins/wprs-missing/main', $subscriber_cookie, $subscriber->ID],
+    'rest-plugins-subscriber-context-invalid' => ['/wp/v2/plugins&context=unknown', $subscriber_cookie, $subscriber->ID],
 ] as $case => [$route, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];

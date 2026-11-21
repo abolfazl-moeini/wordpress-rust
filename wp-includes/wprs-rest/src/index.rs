@@ -490,6 +490,23 @@ pub(crate) fn route_entry(route: &str) -> Option<&'static serde_json::Value> {
         .map(|(_, data)| data)
 }
 
+/// The registered enum from WP_REST_Controller::get_context_param.
+pub(crate) fn read_context_enum(route: &str) -> Option<Vec<&'static str>> {
+    let endpoint = route_entry(route)?["endpoints"]
+        .as_array()?
+        .iter()
+        .find(|entry| {
+            entry["methods"]
+                .as_array()
+                .is_some_and(|methods| methods.iter().any(|method| method == "GET"))
+        })?;
+    endpoint["args"]["context"]["enum"]
+        .as_array()?
+        .iter()
+        .map(serde_json::Value::as_str)
+        .collect()
+}
+
 pub(crate) fn require_english_descriptions<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
     require_english(ctx)
 }

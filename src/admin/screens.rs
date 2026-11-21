@@ -106,17 +106,17 @@ fn error_notice(errors: &[&str]) -> String {
     )
 }
 
-/// user-edit.php's form for another user: the notices (`updated`, `error`,
-/// edit_user() errors) above the form, rendered from the stored user.
+/// user-edit.php's form and notices, rendered from the stored user.
 pub(crate) fn user_edit_form(
     ctx: &mut Ctx,
     mut admin: Admin,
     user_id: u64,
+    own: bool,
     referer: &[u8],
-    query_notices: &str,
+    query: &str,
     errors: &[&str],
 ) -> Result<Response> {
-    let mut profile = super::profile::prepare_user(ctx, &mut admin, user_id, false, referer)?;
+    let mut profile = super::profile::prepare_user(ctx, &mut admin, user_id, own, referer)?;
     // wp_admin_bar_edit_menu(): the author archive's View node on 'user-edit'.
     let nicename = profile.user.raw_text(ctx, "user_nicename")?;
     let link = wprs_feeds::permalinks::get_author_posts_url(ctx, user_id as i64, &nicename)
@@ -127,7 +127,7 @@ pub(crate) fn user_edit_form(
         page::lossy(&link),
         String::new(),
     ));
-    profile.errors = query_notices.to_string();
+    profile.errors = super::profile::user_notices(ctx, query, own, referer)?;
     if !errors.is_empty() {
         profile.errors.push_str(&error_notice(errors));
     }
