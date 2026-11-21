@@ -1,7 +1,6 @@
 //! wp-admin/nav-menus.php for a classic theme: the Edit Menus screen
 //! (wp-admin/includes/nav-menu.php's meta boxes, Walker_Nav_Menu_Checklist
-//! and Walker_Nav_Menu_Edit). The write actions and the Manage Locations
-//! tab refuse until they are ported.
+//! and Walker_Nav_Menu_Edit), plus Manage Locations and write nonce checks.
 use super::page::{self, Admin, esc_attr, esc_html, esc_url, lossy, nonce, option_bytes};
 use super::{Result, menu, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
@@ -1154,10 +1153,37 @@ fn excerpt40(name: &[u8]) -> Result<String> {
     Ok(format!("{}&hellip;", cut.trim()))
 }
 
+/// Nonce checks in nav-menus.php's action switch.
+fn check_write_nonce(
+    ctx: &mut Ctx,
+    admin: &Admin,
+    request: &super::options::Request,
+) -> Result<Option<Response>> {
+    let Some(Value::String(action)) = request.request_value("action") else {
+        return Ok(None);
+    };
+    let id = |field| request.request_value(field).unwrap_or(Value::Null).to_int();
+    let (nonce_action, field) = match action.as_slice() {
+        b"add-menu-item" => ("add-menu_item".into(), "menu-settings-column-nonce"),
+        b"move-down-menu-item" | b"move-up-menu-item" => ("move-menu_item".into(), "_wpnonce"),
+        b"delete-menu-item" => (format!("delete-menu_item_{}", id("menu-item")), "_wpnonce"),
+        b"delete" => (format!("delete-nav_menu-{}", id("menu")), "_wpnonce"),
+        b"delete_menus" => ("nav_menus_bulk_actions".into(), "_wpnonce"),
+        b"update" => ("update-nav_menu".into(), "update-nav-menu-nonce"),
+        _ => return Ok(None),
+    };
+    if let Some(response) =
+        super::terms::check_admin_referer(ctx, admin, request, &nonce_action, field)?
+    {
+        return Ok(Some(response));
+    }
+    unsupported("nav-menus.php write actions")
+}
+
 /// nav-menus.php's default Edit Menus screen.
 pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Response> {
     // $_GET and $_POST; the locations form posts menu-locations[...].
-    let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("nav-menus.php arguments")?;
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
     let post = if ctx.method == "POST" {
         if !ctx.rest_body.1.as_ref().is_some_and(|v| {
             v.split(|b| *b == b';')
@@ -1171,6 +1197,9 @@ pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin, query: &str) -> Result<Resp
         PhpArray::new()
     };
     let request = super::options::Request { get, post };
+    if let Some(response) = check_write_nonce(ctx, &admin, &request)? {
+        return Ok(response);
+    }
     let mut requested_menu = None;
     let mut locations_screen = false;
     for (key, value) in request.get.iter() {
