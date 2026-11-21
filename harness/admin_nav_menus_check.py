@@ -34,6 +34,7 @@ CASES = [
 ]
 ITEM_CASES = {'remove-item-link': 'GET', 'remove-item-form': 'POST'}
 SAVE_CASE = 'admin:nav-menus:save-existing-menu'
+CREATE_CASE = 'admin:nav-menus:create-menu'
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -45,7 +46,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         ('remove-menu-link', 'GET'), ('remove-menu-form', 'POST'), ('remove-last-menu', 'GET'),
     ) if selected is None or selected == f'admin:nav-menus:{name}']
     save = selected is None or selected == SAVE_CASE
-    if not wanted and not item_writes and not menu_writes and not save:
+    create = selected is None or selected == CREATE_CASE
+    if not wanted and not item_writes and not menu_writes and not save and not create:
         return []
 
     port = instance.ports()[1]
@@ -82,6 +84,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         native.wp('theme', 'activate', theme.name)
         native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(payload))
         cookie = json.loads(payload.read_text())['users']['administrator']['cookie']
+        if selected == CREATE_CASE:
+            native.wp('eval', 'foreach (wp_get_nav_menus() as $menu) { wp_delete_nav_menu($menu); }')
         save_id = None
         for name in ['Removal test menu'] * bool(item_writes) + ['Save test menu'] * save:
             menu_id = int(native.wp('eval', f'$name = {json.dumps(name)};' + """
@@ -182,6 +186,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                     snapshot_result = json.loads(state.read_text())
                     if not snapshot_result['passed']:
                         raise RuntimeError(f"Nav menu deletion state differs: {snapshot_result['differences']}")
+                if create:
+                    results.append(create_menus(fetch, base, local, cookie, native))
+                    native.wp('eval-file', str(snapshot), 'compare', str(state))
+                    snapshot_result = json.loads(state.read_text())
+                    if not snapshot_result['passed']:
+                        raise RuntimeError(f"Nav menu creation state differs: {snapshot_result['differences']}")
                 return results
             finally:
                 server.terminate()
@@ -302,4 +312,45 @@ def save_menu(fetch, base, local, cookie, menu_id):
     data.append({'name': 'menu-name', 'value': 'Saved from JSON'})
     submit('json', {**fields, 'nav-menu-data': json.dumps(data)})
     return {'id': SAVE_CASE, 'kind': 'admin', 'passed': not errors,
+            'path': SCREEN, 'differences': errors}
+
+
+def create_menus(fetch, base, local, cookie, native):
+    headers = {'Cookie': cookie}
+    errors = []
+
+    def request(label, path, fields=None):
+        dump = local / f'nav-menus-create-{label}'
+        if fields is None:
+            diffs, _ = send(fetch, base, path, headers, dump=dump, same_second=False)
+        else:
+            form_headers = {**headers, 'Content-Type': 'application/x-www-form-urlencoded'}
+            diffs, _ = send(fetch, base, path, form_headers, 'POST',
+                            urlencode(fields).encode(), dump=dump, same_second=False)
+        errors.extend({**error, 'diff': f"{label}: {error['diff']}"} for error in diffs)
+        return dump.with_suffix('.reference.html').read_text()
+
+    def fields(body, name):
+        nonce = re.search(r'name="update-nav-menu-nonce" value="([^"]+)"', body)[1]
+        return {'action': 'update', 'menu': '0', 'menu-name': name,
+                'update-nav-menu-nonce': nonce}
+
+    path = f'{SCREEN}?action=edit&menu=0'
+    request('empty-redirect', SCREEN)
+    request('empty-locations-redirect', f'{SCREEN}?action=locations')
+    body = request('first-form', path)
+    request('blank-name', path, fields(body, '  '))
+    request('first-save', path, {**fields(body, '  First & Main  '),
+                                 'menu-locations[primary]': '0', 'auto-add-pages': '1',
+                                 'menu-item-db-id[-1]': '0', 'menu-item-type[-1]': 'custom',
+                                 'menu-item-object[-1]': 'custom', 'menu-item-title[-1]': 'Home',
+                                 'menu-item-url[-1]': 'https://example.test/'})
+    location_path = f'{path}&use-location=footer'
+    body = request('location-form', location_path)
+    request('second-save', location_path, {**fields(body, 'Footer menu'), 'use-location': 'footer'})
+    body = request('multiple-menus-form', path)
+    request('duplicate-name', path, fields(body, 'Footer menu'))
+    menu_id = native.wp('eval', 'echo wp_get_nav_menu_object("Footer menu")->term_id;').strip()
+    request('saved-menu', f'{SCREEN}?menu={menu_id}')
+    return {'id': CREATE_CASE, 'kind': 'admin', 'passed': not errors,
             'path': SCREEN, 'differences': errors}
