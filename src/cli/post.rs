@@ -1,6 +1,7 @@
 //! `wp post` (wp-cli/entity-command Post_Command, WP-CLI 2.11.0).
 
-use super::format::{Formatter, arg_string, truthy};
+use super::Arg;
+use super::format::{Formatter, arg_string, out, truthy};
 use super::{Assoc, Cli, Command, Halt, Param, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
@@ -57,8 +58,13 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "post list",
         alias: None,
         synopsis: "[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[Param {
+            name: "format",
+            desc: "Render output in a particular format.",
+            options: &["table", "csv", "ids", "json", "count", "yaml"],
+            default: Some("table"),
+        }],
+        run: Some(list),
     },
     Command {
         path: "post meta",
@@ -164,4 +170,96 @@ fn get(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     Formatter::new(&assoc, &keys)
         .prefix("post")
         .display_item(cli, item)
+}
+
+/// Post_Command::$obj_fields.
+const OBJ_FIELDS: &[&str] = &["ID", "post_title", "post_name", "post_date", "post_status"];
+
+fn query_error(e: wprs_query::QueryError) -> Halt {
+    match e {
+        wprs_query::QueryError::Unsupported(what) => unsupported(format_args!("{what}")),
+        e => super::error(&format!("wprs: the post query failed: {e}")),
+    }
+}
+
+/// Post_Command::list_: every assoc arg is a WP_Query argument.
+fn list(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let mut formatter = Formatter::new(assoc, OBJ_FIELDS).prefix("post");
+    // array_merge( [ 'posts_per_page' => -1, 'post_status' => 'any' ], $assoc_args ).
+    let mut vars = PhpArray::new();
+    vars.insert(Key::from_bytes(b"posts_per_page".to_vec()), Value::Int(-1));
+    vars.insert(
+        Key::from_bytes(b"post_status".to_vec()),
+        Value::String(b"any".to_vec()),
+    );
+    for (name, arg) in assoc.iter() {
+        let value = match arg {
+            Arg::Str(s) => Value::String(s.as_bytes().to_vec()),
+            Arg::Bool(b) => Value::Bool(*b),
+        };
+        // process_csv_arguments_to_arrays: keys holding "__" are exploded;
+        // post_type is exploded unless it is 'any'.
+        let explode = name.contains("__")
+            || (name == "post_type" && !matches!(arg, Arg::Str(s) if s == "any"));
+        let value = if explode {
+            // explode() takes the (string) of a flag: "1" or "".
+            let text: &[u8] = match arg {
+                Arg::Str(s) => s.as_bytes(),
+                Arg::Bool(true) => b"1",
+                Arg::Bool(false) => b"",
+            };
+            let mut list = PhpArray::new();
+            for (i, part) in text.split(|b| *b == b',').enumerate() {
+                list.insert(Key::Int(i as i64), Value::String(part.to_vec()));
+            }
+            Value::Array(list)
+        } else {
+            value
+        };
+        vars.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+    }
+    let format = formatter.format().to_string();
+    if matches!(format.as_str(), "ids" | "count") {
+        vars.insert(
+            Key::from_bytes(b"fields".to_vec()),
+            Value::String(b"ids".to_vec()),
+        );
+    }
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query.query(&mut cli.ctx, vars).map_err(query_error)?;
+    match format.as_str() {
+        "ids" => {
+            // echo implode( ' ', $query->posts ).
+            let ids: Vec<String> = query
+                .posts
+                .iter()
+                .map(|post| wprs_query::wp_query::post_id(post).to_string())
+                .collect();
+            out(ids.join(" ").as_bytes());
+            Ok(())
+        }
+        "count" => {
+            if formatter.has_field() {
+                return Err(unsupported("--field with --format=count"));
+            }
+            let items = vec![PhpArray::new(); query.posts.len()];
+            formatter.display_items(cli, items)
+        }
+        _ => {
+            let mut items = Vec::with_capacity(query.posts.len());
+            for row in &query.posts {
+                let mut item = post_vars(row);
+                // sanitize_post( $post, 'raw' ) in get_post().
+                item.insert(
+                    Key::from_bytes(b"filter".to_vec()),
+                    Value::String(b"raw".to_vec()),
+                );
+                let url = wprs_feeds::permalinks::get_permalink(&mut cli.ctx, row)
+                    .map_err(|e| unsupported(format_args!("get_permalink here ({e})")))?;
+                item.insert(Key::from_bytes(b"url".to_vec()), Value::String(url));
+                items.push(item);
+            }
+            formatter.display_items(cli, items)
+        }
+    }
 }

@@ -842,16 +842,15 @@ impl WpQuery {
         set(q, "no_found_rows", Value::Bool(no_found_rows));
         let fields_var = s(q, "fields")?;
         let fields = match fields_var.as_slice() {
-            b"" | b"all" => {
-                set(q, "fields", text(b"all"));
-                format!("{posts}.*")
-            }
             b"ids" => format!("{posts}.ID"),
             b"id=>parent" => format!("{posts}.ID, {posts}.post_parent"),
-            _ => {
-                return Err(QueryError::Unsupported(
-                    "WP_Query fields other than all/ids/id=>parent",
-                ));
+            // `case ''` sets 'all' and falls through to `default`: any
+            // other value selects every column and keeps its query var.
+            other => {
+                if other.is_empty() {
+                    set(q, "fields", text(b"all"));
+                }
+                format!("{posts}.*")
             }
         };
         if !matches!(get(q, "menu_order"), Some(Value::String(s)) if s.is_empty()) {
