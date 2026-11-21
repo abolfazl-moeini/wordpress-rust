@@ -1,5 +1,7 @@
 //! Navigation page-list fallback and default responsive overlay markup.
-use crate::blocks::{attribute, boolean, escaped, string, wrap, wrapper, wrapper_with_aria};
+use crate::blocks::{
+    attribute, boolean, escaped, string, wrap, wrapper, wrapper_attributes, wrapper_with_aria,
+};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
@@ -11,15 +13,235 @@ fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
 
-/// block_core_page_list_build_css_colors overlay classes from the
-/// enclosing navigation block's context.
-#[derive(Debug, Default)]
-struct OverlayClasses(Vec<u8>);
+#[derive(Debug, PartialEq, Eq)]
+enum ParentPageFilter {
+    /// `0 === $parent_page_id` (default or explicit integer 0): top-level pages.
+    TopLevel,
+    /// `0 !== $parent_page_id` mapping to a positive integer key in `$pages_with_children`.
+    Subtree(i64),
+    /// `0 !== $parent_page_id` that cannot exist in `$pages_with_children`.
+    Empty,
+}
+
+/// `rest_is_integer()` (`wp-includes/rest-api.php`): accepts ints, integral
+/// floats, canonical integer strings (with optional ASCII whitespace/sign),
+/// and numeric strings whose float value equals its floor.
+fn rest_is_integer(value: &Value) -> bool {
+    match value {
+        Value::Int(_) => true,
+        Value::Float(f) => f.is_finite() && f.floor() == *f,
+        Value::String(bytes) => {
+            let is_pcre_ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'\x0b' | b'\x0c');
+            let start = bytes
+                .iter()
+                .position(|b| !is_pcre_ws(b))
+                .unwrap_or(bytes.len());
+            let end = bytes
+                .iter()
+                .rposition(|b| !is_pcre_ws(b))
+                .map_or(start, |i| i + 1);
+            let trimmed = &bytes[start..end];
+            let digits = trimmed
+                .strip_prefix(b"+")
+                .or_else(|| trimmed.strip_prefix(b"-"))
+                .unwrap_or(trimmed);
+            if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
+                return true;
+            }
+            match value.numeric_value() {
+                Some(Value::Int(_)) => true,
+                Some(Value::Float(f)) => f.is_finite() && f.floor() == f,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// `parentPageID` after `WP_Block_Type::prepare_attributes_for_render()`:
+/// schema `{"type": "integer", "default": 0}` validates via `rest_is_integer()`
+/// without coercing, reverting invalid/missing values to integer `0`.
+fn parse_parent_page_id(value: Option<&Value>) -> ParentPageFilter {
+    let Some(value) = value.filter(|v| rest_is_integer(v)) else {
+        return ParentPageFilter::TopLevel;
+    };
+    match value {
+        Value::Int(0) => ParentPageFilter::TopLevel,
+        Value::Int(id) => {
+            if *id > 0 {
+                ParentPageFilter::Subtree(*id)
+            } else {
+                ParentPageFilter::Empty
+            }
+        }
+        Value::String(s) => match Key::from_bytes(s.clone()) {
+            Key::Int(id) if id > 0 => ParentPageFilter::Subtree(id),
+            _ => ParentPageFilter::Empty,
+        },
+        Value::Float(f) => {
+            if *f >= 1.0 && *f <= i64::MAX as f64 {
+                ParentPageFilter::Subtree(*f as i64)
+            } else {
+                ParentPageFilter::Empty
+            }
+        }
+        _ => ParentPageFilter::TopLevel,
+    }
+}
+
+struct PageListColors {
+    css_classes: Vec<u8>,
+    inline_styles: Vec<u8>,
+    overlay_css_classes: Vec<u8>,
+    overlay_inline_styles: Vec<u8>,
+}
+
+/// block_core_page_list_build_css_colors( $attributes, $block->context ).
+fn build_css_colors<C: ThemeContext>(ctx: &mut C) -> Result<PageListColors, ThemeError> {
+    let context = |ctx: &mut C, name: &str| crate::navigation_items::context(ctx, name);
+    let style_color = |ctx: &mut C, key: &str| -> Option<Value> {
+        let Value::Array(style) = context(ctx, "style")? else {
+            return None;
+        };
+        let value = wprs_blocks::registry::array_get(&style, &["color", key])?;
+        (!matches!(value, Value::Null)).then(|| value.clone())
+    };
+    let kebab_value = |value: &Value| -> Result<Vec<u8>, ThemeError> {
+        match value {
+            Value::String(s) => {
+                Ok(crate::stylesheet::kebab(&String::from_utf8_lossy(s))?.into_bytes())
+            }
+            Value::Null => Ok(Vec::new()),
+            Value::Int(n) => Ok(crate::stylesheet::kebab(&n.to_string())?.into_bytes()),
+            Value::Bool(b) => Ok(if *b { b"1".to_vec() } else { Vec::new() }),
+            _ => unsupported("non-scalar page-list context color"),
+        }
+    };
+    let inline_value = |value: &Value| -> Result<Vec<u8>, ThemeError> {
+        match value {
+            Value::String(s) => Ok(s.clone()),
+            Value::Null => Ok(Vec::new()),
+            Value::Int(n) => Ok(n.to_string().into_bytes()),
+            Value::Bool(b) => Ok(if *b { b"1".to_vec() } else { Vec::new() }),
+            _ => unsupported("non-scalar page-list inline color"),
+        }
+    };
+
+    let mut css_classes = Vec::new();
+    let mut inline_styles = Vec::new();
+    let mut overlay_css_classes = Vec::new();
+    let mut overlay_inline_styles = Vec::new();
+
+    // Text color.
+    let named_text = context(ctx, "textColor");
+    let picked_text = context(ctx, "customTextColor");
+    let custom_text = style_color(ctx, "text");
+    if named_text.is_some() || picked_text.is_some() || custom_text.is_some() {
+        css_classes.push(b"has-text-color".to_vec());
+    }
+    if let Some(color) = &named_text {
+        css_classes.push([b"has-".as_slice(), &kebab_value(color)?, b"-color"].concat());
+    } else if let Some(color) = &picked_text {
+        inline_styles.extend([b"color: ".as_slice(), &inline_value(color)?, b";"].concat());
+    } else if let Some(color) = &custom_text {
+        inline_styles.extend([b"color: ".as_slice(), &inline_value(color)?, b";"].concat());
+    }
+
+    // Background color.
+    let named_bg = context(ctx, "backgroundColor");
+    let picked_bg = context(ctx, "customBackgroundColor");
+    let custom_bg = style_color(ctx, "background");
+    if named_bg.is_some() || picked_bg.is_some() || custom_bg.is_some() {
+        css_classes.push(b"has-background".to_vec());
+    }
+    if let Some(color) = &named_bg {
+        css_classes.push(
+            [
+                b"has-".as_slice(),
+                &kebab_value(color)?,
+                b"-background-color",
+            ]
+            .concat(),
+        );
+    } else if let Some(color) = &picked_bg {
+        inline_styles.extend(
+            [
+                b"background-color: ".as_slice(),
+                &inline_value(color)?,
+                b";",
+            ]
+            .concat(),
+        );
+    } else if let Some(color) = &custom_bg {
+        inline_styles.extend(
+            [
+                b"background-color: ".as_slice(),
+                &inline_value(color)?,
+                b";",
+            ]
+            .concat(),
+        );
+    }
+
+    // Overlay text color.
+    let named_overlay_text = context(ctx, "overlayTextColor");
+    let picked_overlay_text = context(ctx, "customOverlayTextColor");
+    if named_overlay_text.is_some() || picked_overlay_text.is_some() {
+        overlay_css_classes.push(b"has-text-color".to_vec());
+    }
+    if let Some(color) = &named_overlay_text {
+        overlay_css_classes.push([b"has-".as_slice(), &kebab_value(color)?, b"-color"].concat());
+    } else if let Some(color) = &picked_overlay_text {
+        overlay_inline_styles.extend([b"color: ".as_slice(), &inline_value(color)?, b";"].concat());
+    }
+
+    // Overlay background color.
+    let named_overlay_bg = context(ctx, "overlayBackgroundColor");
+    let picked_overlay_bg = context(ctx, "customOverlayBackgroundColor");
+    if named_overlay_bg.is_some() || picked_overlay_bg.is_some() {
+        overlay_css_classes.push(b"has-background".to_vec());
+    }
+    if let Some(color) = &named_overlay_bg {
+        overlay_css_classes.push(
+            [
+                b"has-".as_slice(),
+                &kebab_value(color)?,
+                b"-background-color",
+            ]
+            .concat(),
+        );
+    } else if let Some(color) = &picked_overlay_bg {
+        overlay_inline_styles.extend(
+            [
+                b"background-color: ".as_slice(),
+                &inline_value(color)?,
+                b";",
+            ]
+            .concat(),
+        );
+    }
+
+    Ok(PageListColors {
+        css_classes: wprs_php::functions::trim_default(&css_classes.join(&b' ')).to_vec(),
+        inline_styles,
+        overlay_css_classes: wprs_php::functions::trim_default(&overlay_css_classes.join(&b' '))
+            .to_vec(),
+        overlay_inline_styles,
+    })
+}
 
 pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    if attribute(block, &["parentPageID"]).is_some_and(Value::to_bool) {
-        return unsupported("page-list parent subtree");
+    if ctx.hooks().has("get_pages", None, None).to_bool()
+        || ctx
+            .hooks()
+            .has("get_pages_query_args", None, None)
+            .to_bool()
+    {
+        return unsupported("filtered get_pages page-list");
     }
+    let parent_filter = parse_parent_page_id(attribute(block, &["parentPageID"]));
+    let is_nested =
+        crate::navigation_items::context(ctx, "core/isInsideSubmenu").is_some_and(|v| v.to_bool());
     let mut args = PhpArray::new();
     for (name, value) in [
         ("post_type", Value::String(b"page".to_vec())),
@@ -41,7 +263,8 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     // get_queried_object_id().
     let (_, active_id) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
     let front_page = wprs_options::get(ctx, "page_on_front", None)?.to_int();
-    let inside_navigation = ctx.theme_state().inside_navigation > 0;
+    // $is_navigation_child = array_key_exists( 'showSubmenuIcon', $block->context ).
+    let inside_navigation = crate::navigation_items::context(ctx, "showSubmenuIcon").is_some();
     // $submenu_visibility (hover outside a navigation) and $show_submenu_icons
     // (the showSubmenuIcon context, else false).
     let visibility = if inside_navigation {
@@ -54,45 +277,17 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     };
     let show_icons = inside_navigation
         && crate::navigation_items::context(ctx, "showSubmenuIcon").is_some_and(|v| v.to_bool());
-    let overlay_classes = if inside_navigation {
-        ctx.theme_state()
-            .features
-            .get_mut::<OverlayClasses>()
-            .0
-            .clone()
-    } else {
-        Vec::new()
-    };
+    let colors = build_css_colors(ctx)?;
     // get_pages() hierarchical: only pages reachable from a top-level page.
     let parent_of =
         |post: &wprs_query::Row| Value::String(content::field(post, "post_parent")).to_int();
-    let mut ancestors: Vec<i64> = Vec::new();
-    if active_id != 0
-        && let Some(active) = query.posts.iter().find(|p| post_id(p) == active_id)
-    {
-        let mut parent = parent_of(active);
-        while parent != 0 && !ancestors.contains(&parent) && parent != active_id {
-            ancestors.push(parent);
-            let p = ctx.table_prefix();
-            let rows = ctx.query_rows(&format!(
-                "SELECT post_parent FROM {p}posts WHERE ID = {parent}"
-            ))?;
-            parent = rows.first().map_or(0, |r| {
-                Value::String(content::field(r, "post_parent")).to_int()
-            });
-        }
-    }
     let mut items = Vec::with_capacity(query.posts.len());
     let mut parent_by_id = std::collections::HashMap::with_capacity(query.posts.len());
-    let post_context = Value::String(b"post".to_vec());
     for post in &query.posts {
         let mut title = content::field(post, "post_title");
         if title.is_empty() || title == b"0" {
             title = b"(no title)".to_vec();
         }
-        // 'title' => wp_kses_post( $page->post_title ).
-        let title = wprs_formatting::kses::kses_context(ctx, &title, &post_context)
-            .map_err(|e| ThemeError::Unsupported(format!("page-list title post KSES: {e}")))?;
         let link = content::get_permalink(ctx, post)?;
         let id = post_id(post);
         let parent = parent_of(post);
@@ -118,14 +313,42 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     };
     let mut children_by_parent: std::collections::HashMap<i64, Vec<&PageItem>> =
         std::collections::HashMap::new();
+    let mut active_parent: Option<i64> = None;
     for item in items.iter().filter(|i| reachable(i)) {
+        if active_id != 0 && item.id == active_id {
+            active_parent = Some(item.parent);
+        }
         children_by_parent
             .entry(item.parent)
             .or_default()
             .push(item);
     }
+    let mut ancestors: Vec<i64> = Vec::new();
+    if let Some(mut parent) = active_parent {
+        while parent != 0 && !ancestors.contains(&parent) && parent != active_id {
+            ancestors.push(parent);
+            let p = ctx.table_prefix();
+            let rows = ctx.query_rows(&format!(
+                "SELECT post_parent FROM {p}posts WHERE ID = {parent}"
+            ))?;
+            parent = rows.first().map_or(0, |r| {
+                Value::String(content::field(r, "post_parent")).to_int()
+            });
+        }
+    }
+    let root_parent = match parent_filter {
+        ParentPageFilter::TopLevel => 0,
+        ParentPageFilter::Subtree(id) => id,
+        ParentPageFilter::Empty => return Ok(Vec::new()),
+    };
+    let top = children_by_parent
+        .get(&root_parent)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if root_parent != 0 && top.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut html = Vec::new();
-    let top = children_by_parent.get(&0).map(Vec::as_slice).unwrap_or(&[]);
     render_pages(
         ctx,
         &children_by_parent,
@@ -135,14 +358,22 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
             ancestors: &ancestors,
             front_page,
             navigation: inside_navigation,
-            overlay_classes: &overlay_classes,
+            is_nested,
+            overlay_classes: &colors.overlay_css_classes,
+            overlay_inline_styles: &colors.overlay_inline_styles,
             visibility: &visibility,
             show_icons,
         },
         0,
         &mut html,
     )?;
-    Ok(wrap("ul", &wrapper(ctx, block, b"")?, &html))
+    let wrapper_attrs =
+        wrapper_attributes(ctx, block, &colors.css_classes, &colors.inline_styles, None)?;
+    if is_nested {
+        Ok(html)
+    } else {
+        Ok(wrap("ul", &wrapper_attrs, &html))
+    }
 }
 
 pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
@@ -171,31 +402,7 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         attribute(block, &["submenuVisibility"]),
     ) == b"hover";
     let children = inner_blocks(ctx, block)?;
-    // block_core_page_list_build_css_colors: named overlay colors from the
-    // navigation context (custom overlay colors are refused above).
-    let mut overlay = Vec::new();
-    let text_color = string(block, "overlayTextColor");
-    let background_color = string(block, "overlayBackgroundColor");
-    let slug = |color: &[u8]| {
-        crate::stylesheet::kebab(&String::from_utf8_lossy(color)).map(String::into_bytes)
-    };
-    if let Some(color) = &text_color {
-        overlay.push(b"has-text-color".to_vec());
-        overlay.push([b"has-".as_slice(), &slug(color)?, b"-color"].concat());
-    }
-    if let Some(color) = &background_color {
-        overlay.push(b"has-background".to_vec());
-        overlay.push([b"has-".as_slice(), &slug(color)?, b"-background-color"].concat());
-    }
-    let previous = std::mem::replace(
-        &mut ctx.theme_state().features.get_mut::<OverlayClasses>().0,
-        overlay.join(&b' '),
-    );
-    ctx.theme_state().inside_navigation += 1;
-    let result = render_children(ctx, block, &children);
-    ctx.theme_state().inside_navigation -= 1;
-    ctx.theme_state().features.get_mut::<OverlayClasses>().0 = previous;
-    let rendered = result?;
+    let rendered = render_children(ctx, block, &children)?;
     // block_core_navigation_build_css_font_sizes classes come first.
     let mut classes = match attribute(block, &["fontSize"]) {
         Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size "].concat(),
@@ -225,29 +432,7 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
     )?;
     // get_inner_blocks_html: list items are grouped into the container list.
-    let mut pages = Vec::new();
-    let mut list_open = false;
-    for markup in rendered {
-        let mut tags = TagProcessor::new(markup.clone());
-        let is_list_item = tags.next_tag(Some(&wprs_html::tag_processor::Query {
-            tag_name: Some(b"LI".to_vec()),
-            class_name: None,
-            match_offset: 1,
-            visit_closers: false,
-        }));
-        if is_list_item && !list_open {
-            list_open = true;
-            pages.extend([b"<ul ".as_slice(), &container, b">"].concat());
-        }
-        if !is_list_item && list_open {
-            list_open = false;
-            pages.extend(b"</ul>");
-        }
-        pages.extend(markup);
-    }
-    if list_open {
-        pages.extend(b"</ul>");
-    }
+    let mut pages = group_list_items(&container, rendered);
     // The responsive menu is interactive, so submenus get their directives.
     if has_submenus(ctx, &children)? {
         pages = add_directives_to_submenu(pages, open_on_hover);
@@ -369,9 +554,39 @@ struct PageListState<'a> {
     ancestors: &'a [i64],
     front_page: i64,
     overlay_classes: &'a [u8],
+    overlay_inline_styles: &'a [u8],
     navigation: bool,
+    is_nested: bool,
     visibility: &'a [u8],
     show_icons: bool,
+}
+
+/// WP_Navigation_Block_Renderer::get_inner_blocks_html list grouping.
+pub(crate) fn group_list_items(container: &[u8], rendered: Vec<Vec<u8>>) -> Vec<u8> {
+    let mut pages = Vec::new();
+    let mut list_open = false;
+    for markup in rendered {
+        let mut tags = TagProcessor::new(markup.clone());
+        let is_list_item = tags.next_tag(Some(&wprs_html::tag_processor::Query {
+            tag_name: Some(b"LI".to_vec()),
+            class_name: None,
+            match_offset: 1,
+            visit_closers: false,
+        }));
+        if is_list_item && !list_open {
+            list_open = true;
+            pages.extend([b"<ul ".as_slice(), container, b">"].concat());
+        }
+        if !is_list_item && list_open {
+            list_open = false;
+            pages.extend(b"</ul>");
+        }
+        pages.extend(markup);
+    }
+    if list_open {
+        pages.extend(b"</ul>");
+    }
+    pages
 }
 
 pub(crate) const SUBMENU_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M1.50002 4L6.00002 8L10.5 4\" stroke-width=\"1.5\"></path></svg>";
@@ -392,6 +607,7 @@ fn render_pages<C: ThemeContext>(
             .unwrap_or(&[]);
         let active = page.id == state.active_id;
         let mut classes = Vec::new();
+        let mut style_attr = Vec::new();
         if active {
             classes.extend_from_slice(b" current-menu-item");
         }
@@ -412,9 +628,14 @@ fn render_pages<C: ThemeContext>(
                 classes.extend_from_slice(b" open-always");
             }
         }
-        if depth > 0 {
+        if depth > 0 || state.is_nested {
             classes.push(b' ');
             classes.extend_from_slice(state.overlay_classes.trim_ascii());
+            if !state.overlay_inline_styles.is_empty() {
+                style_attr.extend_from_slice(b" style=\"");
+                style_attr.extend_from_slice(&escaped(ctx, state.overlay_inline_styles)?);
+                style_attr.push(b'"');
+            }
         }
         if page.id == state.front_page {
             classes.extend_from_slice(b" menu-item-home");
@@ -431,15 +652,20 @@ fn render_pages<C: ThemeContext>(
             } else {
                 None
             };
+        let rendered_title =
+            wprs_formatting::kses::kses_context(ctx, &page.title, &Value::String(b"post".to_vec()))
+                .map_err(|e| ThemeError::Unsupported(format!("page-list title post KSES: {e}")))?;
         out.extend_from_slice(b"<li class=\"wp-block-pages-list__item");
         out.extend_from_slice(&escaped(ctx, &classes)?);
-        out.extend_from_slice(b"\">");
+        out.push(b'"');
+        out.extend_from_slice(&style_attr);
+        out.push(b'>');
         let link = content::esc_url(ctx, &page.link)?;
         if !children.is_empty() && state.navigation && open_on_click {
             out.extend_from_slice(b"<button aria-label=\"");
             out.extend_from_slice(&escaped(ctx, aria_label.as_deref().unwrap_or(b""))?);
             out.extend_from_slice(b"\" class=\" wp-block-navigation-item__content wp-block-navigation-submenu__toggle\" aria-expanded=\"false\">");
-            out.extend_from_slice(&page.title);
+            out.extend_from_slice(&rendered_title);
             out.extend_from_slice(b"</button><span class=\"wp-block-page-list__submenu-icon wp-block-navigation__submenu-icon\">");
             out.extend_from_slice(SUBMENU_ICON);
             out.extend_from_slice(b"</span>");
@@ -455,7 +681,7 @@ fn render_pages<C: ThemeContext>(
                 out.extend_from_slice(b" aria-current=\"page\"");
             }
             out.push(b'>');
-            out.extend_from_slice(&page.title);
+            out.extend_from_slice(&rendered_title);
             out.extend_from_slice(b"</a>");
         }
         if !children.is_empty() {
@@ -717,7 +943,10 @@ fn render_children<C: ThemeContext>(
 }
 
 /// WP_Navigation_Block_Renderer::has_submenus.
-fn has_submenus<C: ThemeContext>(ctx: &mut C, children: &[Block]) -> Result<bool, ThemeError> {
+pub(crate) fn has_submenus<C: ThemeContext>(
+    ctx: &mut C,
+    children: &[Block],
+) -> Result<bool, ThemeError> {
     for child in children {
         match child.name.as_deref() {
             Some(b"core/page-list") => {
@@ -738,4 +967,61 @@ pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer
     vec![Renderer::new(b"core/page-list", |ctx, block, _| {
         page_list(ctx, block)
     })]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parent_page_id_matches_rest_is_integer_and_strict_zero() {
+        assert_eq!(parse_parent_page_id(None), ParentPageFilter::TopLevel);
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::Int(0))),
+            ParentPageFilter::TopLevel
+        );
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::Int(42))),
+            ParentPageFilter::Subtree(42)
+        );
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::Int(-1))),
+            ParentPageFilter::Empty
+        );
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::String(b"42".to_vec()))),
+            ParentPageFilter::Subtree(42)
+        );
+        // Valid integer strings that are not canonical PHP int array keys or equal "0":
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::String(b"0".to_vec()))),
+            ParentPageFilter::Empty
+        );
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::String(b" 42 ".to_vec()))),
+            ParentPageFilter::Empty
+        );
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::Float(42.0))),
+            ParentPageFilter::Subtree(42)
+        );
+        assert_eq!(
+            parse_parent_page_id(Some(&Value::Float(0.0))),
+            ParentPageFilter::Empty
+        );
+        // Invalid values fail rest_is_integer() and revert to default 0.
+        for invalid in [
+            Value::String(b"abc".to_vec()),
+            Value::Float(42.5),
+            Value::Bool(false),
+            Value::Bool(true),
+            Value::Null,
+            Value::Array(PhpArray::new()),
+        ] {
+            assert_eq!(
+                parse_parent_page_id(Some(&invalid)),
+                ParentPageFilter::TopLevel
+            );
+        }
+    }
 }

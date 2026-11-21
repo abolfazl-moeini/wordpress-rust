@@ -215,6 +215,13 @@ def block_cases(native, root, local, binary, config, selected):
         # core/post-author: linked name, empty linkTarget, and post-KSES byline.
         '<!-- wp:post-author {"isLink":true,"linkTarget":"_blank","byline":"Written <strong>by</strong> <script>x</script>"} /-->',
         '<!-- wp:post-author {"isLink":true,"linkTarget":"","showBio":true,"avatarSize":0} /-->',
+        # core/page-list: parentPageID, core/isInsideSubmenu via navigation-submenu, and non-responsive navigation.
+        '<!-- wp:page-list {"parentPageID":12} /-->',
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:navigation-submenu {"label":"Pages","url":"#"} --><!-- wp:page-list /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","overlayTextColor":"contrast","overlayBackgroundColor":"base"} --><!-- wp:page-list /--><!-- /wp:navigation -->',
+        # core/read-more: content KSES, empty-after-KSES, linkTarget and justifyContent edge cases.
+        '<!-- wp:read-more {"content":"Read <strong>more</strong> <script>x</script> &amp; go","linkTarget":"_blank","justifyContent":"center"} /-->',
+        '<!-- wp:read-more {"content":"<script>x</script>","linkTarget":""} /-->',
     ])
     # (user_id, block) pairs: anonymous blocks plus logged-in core/loginout probes.
     block_runs = [(0, block) for block in blocks] + [

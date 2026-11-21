@@ -234,6 +234,88 @@ BLOCKS = {
         block('post-author-biography', {'textAlign': ''}),
         block('post-author-biography', {'textAlign': '0'}),
     ],
+    'page-list': [
+        block('page-list'),
+        block('page-list', {'parentPageID': 0}),
+        block('page-list', {'parentPageID': 90301}),
+        block('page-list', {'parentPageID': 90302}),
+        block('page-list', {'parentPageID': 90303}),
+        block('page-list', {'parentPageID': 90304}),
+        block('page-list', {'parentPageID': 99999}),
+        block('page-list', {'parentPageID': '90301'}),
+        block('page-list', {'parentPageID': ' 90301 '}),
+        block('page-list', {'parentPageID': '0'}),
+        block('page-list', {'parentPageID': 'abc'}),
+        block('page-list', {'parentPageID': 90301.0}),
+        block('page-list', {'parentPageID': 90301.5}),
+        block('page-list', {'parentPageID': 0.0}),
+        block('page-list', {'parentPageID': False}),
+        block('page-list', {'parentPageID': None}),
+        block('page-list', {'parentPageID': []}),
+        block('page-list', {'parentPageID': -1}),
+        block('page-list', {'parentPageID': 90301, 'className': 'custom', 'anchor': 'sub-pages', 'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}}}),
+        # core/isInsideSubmenu via core/navigation-submenu (default true vs explicit false).
+        '<!-- wp:navigation-submenu {"label":"Pages","url":"#"} --><!-- wp:page-list /--><!-- /wp:navigation-submenu -->',
+        '<!-- wp:navigation-submenu {"label":"Subtree","url":"#"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu -->',
+        '<!-- wp:navigation-submenu {"label":"EmptySubtree","url":"#"} --><!-- wp:page-list {"parentPageID":90303} /--><!-- /wp:navigation-submenu -->',
+        '<!-- wp:navigation-submenu {"label":"NotNested","url":"#","isParentSubmenu":false} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu -->',
+        '<!-- wp:navigation-submenu {"label":"InvalidNested","url":"#","isParentSubmenu":null} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu -->',
+        '<!-- wp:navigation-submenu {"label":"StringFalseNested","url":"#","isParentSubmenu":"false"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu -->',
+        '<!-- wp:navigation-submenu {"label":"StyledNested","url":"#"} --><!-- wp:page-list {"parentPageID":90301,"fontSize":"small","style":{"spacing":{"padding":{"top":"1rem"}}}} /--><!-- /wp:navigation-submenu -->',
+        # Inside responsive and non-responsive core/navigation (with overlay colors, submenuVisibility, and navigation-submenu).
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:page-list /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:page-list {"parentPageID":90303} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","submenuVisibility":"click"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","submenuVisibility":"always","showSubmenuIcon":false} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","overlayTextColor":"contrast","overlayBackgroundColor":"base"} --><!-- wp:navigation-submenu {"label":"Sub","url":"#"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayTextColor":"contrast","overlayBackgroundColor":"base","submenuVisibility":"click"} --><!-- wp:navigation-submenu {"label":"Sub","url":"#"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation -->',
+        '<!-- wp:navigation {"overlayMenu":"never","overlayTextColor":"contrast","overlayBackgroundColor":"base"} --><!-- wp:page-list {"parentPageID":90301} /--><!-- /wp:navigation -->',
+    ],
+    'read-more': [
+        block('read-more'),
+        block('read-more', {'content': 'Continue reading'}),
+        block('read-more', {'content': 'Read <strong>more</strong> &amp; <em>enjoy</em> <script>alert(1)</script>'}),
+        block('read-more', {'content': 'Keep <a href="https://example.com" onclick="evil()">going</a> & copy'}),
+        block('read-more', {'content': '<script>alert(1)</script>'}),
+        block('read-more', {'content': ''}),
+        block('read-more', {'content': '0'}),
+        block('read-more', {'content': '   '}),
+        block('read-more', {'content': 123}),
+        block('read-more', {'content': True}),
+        block('read-more', {'content': None}),
+        block('read-more', {'linkTarget': '_blank'}),
+        block('read-more', {'linkTarget': ''}),
+        block('read-more', {'linkTarget': '0'}),
+        block('read-more', {'linkTarget': 'a"b<c'}),
+        block('read-more', {'linkTarget': None}),
+        block('read-more', {'linkTarget': 123}),
+        block('read-more', {'linkTarget': False}),
+        block('read-more', {'justifyContent': 'center'}),
+        block('read-more', {'justifyContent': 'right', 'content': 'Go &rarr;'}),
+        block('read-more', {'justifyContent': ''}),
+        block('read-more', {'justifyContent': '0'}),
+        block('read-more', {'justifyContent': 1}),
+        block('read-more', {'justifyContent': True}),
+        block('read-more', {'justifyContent': False}),
+        block('read-more', {'justifyContent': 'a"b<c'}),
+        block('read-more', {
+            'content': 'Styled <b>link</b>',
+            'linkTarget': '_blank',
+            'justifyContent': 'left',
+            'anchor': 'read-more-anchor',
+            'className': 'extra-class',
+            'fontSize': 'small',
+            'textColor': 'contrast',
+            'backgroundColor': 'base',
+            'borderColor': 'contrast',
+            'style': {
+                'spacing': {'padding': {'top': '1rem', 'bottom': '1rem'}, 'margin': {'top': '0.5rem'}},
+                'border': {'radius': '4px', 'width': '1px'},
+                'typography': {'textDecoration': 'underline', 'fontWeight': '700'},
+            },
+        }),
+    ],
 }
 PATHS = {
     'breadcrumbs': ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
@@ -255,6 +337,8 @@ PATHS = {
     'term-template': ['/', '/?cat=1', '/?tag=wprs-tag', '/?p=1'],
     'post-featured-image': ['/', '/?p=90201', '/?p=90202', '/?p=90203', '/?p=90204', '/?p=90205', '/?p=90206', '/?p=90207'],
     'post-author': ['/', '/?p=1', '/?page_id=2', '/?author=1', '/?p=999'],
+    'page-list': ['/', '/?page_id=90301', '/?page_id=90302', '/?page_id=90303', '/?page_id=90305'],
+    'read-more': ['/', '/?p=1', '/?page_id=2', '/?p=90401', '/?p=90402', '/?p=90403', '/?p=90404', '/?p=999'],
 }
 # Unit-family paths (WPRS_FAMILY=unit): page and category hierarchies, a
 # static front page pair and posts in nested categories.
@@ -267,6 +351,8 @@ UNIT_PATHS = {
     'media-text': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/', '/?cat=7'],
     'post-featured-image': ['/?p=1983', '/?p=1839', '/?p=1011', '/?p=1163', '/?p=1152', '/'],
     'post-author': ['/?p=1152', '/?page_id=172', '/?author=6', '/'],
+    'page-list': ['/', '/?page_id=90301', '/?page_id=90302', '/?page_id=90303', '/?page_id=172', '/?page_id=173'],
+    'read-more': ['/', '/?p=1152', '/?page_id=172', '/?p=90401', '/?p=90402', '/?p=90403', '/?p=90404'],
 }
 # Fixed-ID wp_block rows for the core/block probes. They are inserted into
 # this instance's reference database only for the probe run (and copied to
@@ -298,6 +384,21 @@ FEATURED_IMAGE_POSTS = {
     90207: ['post', 'publish', '', '<p><img src="javascript:alert(1)" alt="Bad URI"></p>'],
 }
 SETUP['post-featured-image'] = FEATURED_IMAGE_POSTS
+PAGE_LIST_PAGES = {
+    90301: ['page', 'publish', '', '<p>Root</p>', {}, 0, 'Root <em>Page</em>'],
+    90302: ['page', 'publish', '', '<p>Child</p>', {}, 90301, '<script>bad</script>Child <strong>Page</strong>'],
+    90303: ['page', 'publish', '', '<p>Grandchild</p>', {}, 90302, ''],
+    90304: ['page', 'draft', '', '<p>Draft parent</p>', {}, 0, 'Draft Parent'],
+    90305: ['page', 'publish', '', '<p>Orphan child</p>', {}, 90304, 'Orphan Child'],
+}
+SETUP['page-list'] = PAGE_LIST_PAGES
+READ_MORE_POSTS = {
+    90401: ['post', 'publish', '', '<p>Untitled body</p>', {}, 0, ''],
+    90402: ['post', 'publish', '', '<p>Zero body</p>', {}, 0, '0'],
+    90403: ['post', 'publish', '', '<p>Special body</p>', {}, 0, 'Title & "Quotes" <em>Em</em>'],
+    90404: ['post', 'publish', 'secret', '<p>Secret body</p>', {}, 0, 'Locked Post'],
+}
+SETUP['read-more'] = READ_MORE_POSTS
 
 
 class Mismatch(Exception):
