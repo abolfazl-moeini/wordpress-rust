@@ -143,7 +143,7 @@ capabilities) and M5 (REST reads).
   oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
   update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
   IDs, revisioned footnotes, directory sizes, update frames, upgrades and
-  uploads, theme editor, link.php and logged-out admin-post.php refuse.
+  uploads, theme editor and logged-out admin-post.php refuse.
 - Users: users.php list (role views, search, sorting, paging, messages,
   hidden columns, per-page), bulk role change and the delete confirmation
   and dodelete flows with reassignment; user-edit.php and profile.php
@@ -203,8 +203,8 @@ capabilities) and M5 (REST reads).
   (the reactivation success and failure frames are ported with iframe_header/footer; the
   failure frame of installed plugins, bulk update frames and zip installs refuse). plugins.php
   delete-selected shows its confirmation page; verify-delete works for plugins in missing
-  folders (installed plugins and delete errors refuse). link.php and logged-out
-  admin-post.php refuse.
+  folders (installed plugins and delete errors refuse). Link Manager form
+  actions work (`admin:core-writes`). The enabled list and add/edit forms refuse.
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 - Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021

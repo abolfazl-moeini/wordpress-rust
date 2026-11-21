@@ -294,6 +294,9 @@ pub(crate) fn admin_print_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()
 
 /// widgets.php after its permission and theme-support checks.
 pub(crate) fn serve(ctx: &mut Ctx, mut admin: Admin) -> Result<Response> {
+    if super::page::option(ctx, "link_manager_enabled")?.to_bool() {
+        return unsupported("the Links widget");
+    }
     admin.title = "Widgets".into();
     admin.parent_file = "themes.php".into();
     if !wprs_theme::classic::widgets::wp_use_widgets_block_editor(ctx).map_err(|e| e.to_string())? {

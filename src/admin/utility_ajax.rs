@@ -11,7 +11,6 @@ use chrono::DateTime;
 use wprs_auth::cookie::SessionStore as _;
 use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
-use wprs_model::{Field, RowContext as _};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
@@ -822,59 +821,7 @@ fn delete_link_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     if !can(ctx, "manage_links", &[])? {
         return ajax_die(ctx, 200, "-1");
     }
-    let p = ctx.table_prefix();
-    let exists = !ctx
-        .query_column(&format!(
-            "SELECT link_id FROM {p}links WHERE link_id = {id} LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?
-        .is_empty();
-    if !exists {
-        return ajax_die(ctx, 200, "1");
-    }
-    for hook in [
-        "delete_link",
-        "deleted_link",
-        "delete_term_relationships",
-        "deleted_term_relationships",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let tt_ids = ctx
-        .query_column(&format!(
-            "SELECT tt.term_taxonomy_id FROM {p}term_relationships tr \
-             INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id \
-             WHERE tr.object_id = {id} AND tt.taxonomy = 'link_category'"
-        ))
-        .map_err(|e| e.to_string())?;
-    for raw_tt in tt_ids {
-        let tt_id = Value::String(raw_tt).to_int();
-        ctx.delete_rows(
-            "term_relationships",
-            &[
-                ("object_id", Field::Int(id)),
-                ("term_taxonomy_id", Field::Int(tt_id)),
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-        let count = ctx
-            .query_column(&format!(
-                "SELECT COUNT(*) FROM {p}term_relationships WHERE term_taxonomy_id = {tt_id}"
-            ))
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next()
-            .map_or(0, |b| Value::String(b).to_int());
-        ctx.update_rows(
-            "term_taxonomy",
-            &[("count", Field::Int(count))],
-            &[("term_taxonomy_id", Field::Int(tt_id))],
-        )
-        .map_err(|e| e.to_string())?;
-    }
-    ctx.delete_rows("links", &[("link_id", Field::Int(id))])
-        .map_err(|e| e.to_string())?;
-    let _ = ctx.cache.delete(&Value::Int(id), b"bookmark");
+    super::links::delete(ctx, id)?;
     ajax_die(ctx, 200, "1")
 }
 
