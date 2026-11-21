@@ -34,7 +34,10 @@ mod handlers;
 mod icons;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
-pub use post_deletes::{wp_delete_post, wp_delete_post_unforced, wp_delete_post_unforced_check};
+pub use post_deletes::{
+    wp_delete_post, wp_delete_post_for_ajax, wp_delete_post_unforced,
+    wp_delete_post_unforced_check, wp_trash_post, wp_untrash_post,
+};
 pub use post_save::{
     gmt_from_date, wp_insert_draft_page, wp_save_post_fields, wp_set_object_terms,
     wp_unique_post_slug, wp_update_post_fields,

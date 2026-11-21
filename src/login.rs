@@ -425,6 +425,23 @@ pub(crate) fn retrieve_password(ctx: &mut Ctx, user_login: &[u8]) -> Result<bool
     Ok(Login::retrieve_password_for(ctx, user_login)?.is_none())
 }
 
+/// user.php::retrieve_password( $user_login ) returning the first error
+/// message on failure (for wp_ajax_send_password_reset).
+pub(crate) fn retrieve_password_error(ctx: &mut Ctx, user_login: &[u8]) -> Result<Option<String>> {
+    match Login::retrieve_password_for(ctx, user_login)? {
+        None => Ok(None),
+        Some(err) => {
+            let msg = err
+                .errors
+                .first()
+                .and_then(|(_, msgs, _)| msgs.first())
+                .map(|m| String::from_utf8_lossy(m).into_owned())
+                .unwrap_or_default();
+            Ok(Some(msg))
+        }
+    }
+}
+
 /// wp-login.php's Register link: the 'register' filter of
 /// <a class="wp-login-register" href="esc_url( wp_registration_url() )">.
 fn registration_link(ctx: &mut Ctx) -> Result<Vec<u8>> {
