@@ -1,6 +1,6 @@
-//! Source-backed KSES URL protocol helpers. All state belongs to the caller's
-//! request context. Diagnostic-dependent coercions fail explicitly.
-use std::{collections::HashSet, error::Error, fmt};
+//! Source-backed KSES URL protocol helpers. Filtered state belongs to the
+//! caller's request context. Diagnostic-dependent coercions fail explicitly.
+use std::{collections::HashSet, error::Error, fmt, sync::LazyLock};
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value, encode_stored};
 
@@ -14,12 +14,12 @@ impl fmt::Display for ProtocolError {
 impl Error for ProtocolError {}
 #[derive(Default)]
 pub struct ProtocolState {
-    protocols: PhpArray,
+    filtered: Option<PhpArray>,
 }
 pub trait ProtocolContext: HookContext {
     fn protocol_state(&mut self) -> &mut ProtocolState;
 }
-fn defaults() -> PhpArray {
+static DEFAULT_PROTOCOLS: LazyLock<PhpArray> = LazyLock::new(|| {
     let mut array = PhpArray::new();
     for (index, protocol) in [
         "http", "https", "ftp", "ftps", "mailto", "news", "irc", "irc6", "ircs", "gopher", "nntp",
@@ -34,7 +34,7 @@ fn defaults() -> PhpArray {
         );
     }
     array
-}
+});
 fn unique_key(value: &Value) -> Result<Vec<u8>, ProtocolError> {
     match value {
         Value::String(bytes) => Ok(bytes.clone()),
@@ -56,34 +56,59 @@ pub(super) fn lower_protocol(value: &Value) -> Result<Vec<u8>, ProtocolError> {
 /// functions.php::wp_allowed_protocols, including array casts, string uniqueness,
 /// retained keys and cessation of filtering after wp_loaded has fired.
 pub fn allowed_protocols<C: ProtocolContext>(ctx: &mut C) -> Result<PhpArray, ProtocolError> {
-    if ctx.protocol_state().protocols.is_empty() {
-        ctx.protocol_state().protocols = defaults();
+    allowed_protocols_ref(ctx).cloned()
+}
+
+pub(super) fn allowed_protocols_ref<C: ProtocolContext>(
+    ctx: &mut C,
+) -> Result<&PhpArray, ProtocolError> {
+    const FILTER: &str = "kses_allowed_protocols";
+    let state = ctx.protocol_state();
+    if state.filtered.as_ref().is_some_and(PhpArray::is_empty) {
+        state.filtered = None;
     }
     if ctx.hooks().did_action("wp_loaded") == 0 {
-        let current = ctx.protocol_state().protocols.clone();
-        let filtered = apply_filters(ctx, "kses_allowed_protocols", Value::Array(current), &[]);
-        let cast = match filtered {
-            Value::Array(array)
-            | Value::Object {
-                properties: array, ..
-            } => array,
-            Value::Null => PhpArray::new(),
-            scalar => {
-                let mut array = PhpArray::new();
-                array.insert(Key::Int(0), scalar);
-                array
-            }
-        };
-        let mut seen = HashSet::new();
-        let mut unique = PhpArray::new();
-        for (key, value) in cast.iter() {
-            if seen.insert(unique_key(value)?) {
-                unique.insert(key.clone(), value.clone());
-            }
+        if ctx.hooks().observes_filter(FILTER) {
+            let current = ctx
+                .protocol_state()
+                .filtered
+                .as_ref()
+                .unwrap_or(&DEFAULT_PROTOCOLS)
+                .clone();
+            let filtered = apply_filters(ctx, FILTER, Value::Array(current), &[]);
+            ctx.protocol_state().filtered = Some(unique_protocols(filtered)?);
+        } else {
+            ctx.hooks().record_unobserved_filter(FILTER);
         }
-        ctx.protocol_state().protocols = unique;
     }
-    Ok(ctx.protocol_state().protocols.clone())
+    Ok(ctx
+        .protocol_state()
+        .filtered
+        .as_ref()
+        .unwrap_or(&DEFAULT_PROTOCOLS))
+}
+
+fn unique_protocols(filtered: Value) -> Result<PhpArray, ProtocolError> {
+    let cast = match filtered {
+        Value::Array(array)
+        | Value::Object {
+            properties: array, ..
+        } => array,
+        Value::Null => PhpArray::new(),
+        scalar => {
+            let mut array = PhpArray::new();
+            array.insert(Key::Int(0), scalar);
+            array
+        }
+    };
+    let mut seen = HashSet::new();
+    let mut unique = PhpArray::new();
+    for (key, value) in cast.iter() {
+        if seen.insert(unique_key(value)?) {
+            unique.insert(key.clone(), value.clone());
+        }
+    }
+    Ok(unique)
 }
 
 pub(super) fn replace_all(input: &[u8], search: &[u8], replacement: &[u8]) -> Vec<u8> {
@@ -349,4 +374,61 @@ pub fn bad_protocol(content: &[u8], allowed: &PhpArray) -> Result<Vec<u8>, Proto
         content = next;
     }
     Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use wprs_hooks::{Callback, Hooks, do_action};
+
+    #[derive(Default)]
+    struct Context {
+        hooks: Hooks<Self>,
+        protocols: ProtocolState,
+        observed: bool,
+    }
+
+    impl HookContext for Context {
+        fn hooks(&mut self) -> &mut Hooks<Self> {
+            &mut self.hooks
+        }
+    }
+
+    impl ProtocolContext for Context {
+        fn protocol_state(&mut self) -> &mut ProtocolState {
+            &mut self.protocols
+        }
+    }
+
+    #[test]
+    fn shared_protocols_preserve_filter_observation() {
+        let mut ctx = Context::default();
+        assert!(std::ptr::eq(
+            allowed_protocols_ref(&mut ctx).unwrap(),
+            &*DEFAULT_PROTOCOLS
+        ));
+        assert_eq!(ctx.hooks.did_filter("kses_allowed_protocols"), 1);
+        ctx.hooks.add(
+            "all",
+            "observer",
+            10,
+            Callback {
+                accepted_args: 2,
+                function: Arc::new(|ctx, args| {
+                    assert_eq!(args[0], Value::String(b"kses_allowed_protocols".to_vec()));
+                    assert_eq!(args[1], Value::Array(DEFAULT_PROTOCOLS.clone()));
+                    ctx.observed = true;
+                    Value::Null
+                }),
+            },
+        );
+        assert_eq!(allowed_protocols(&mut ctx).unwrap(), *DEFAULT_PROTOCOLS);
+        assert!(ctx.observed);
+        assert_eq!(ctx.hooks.did_filter("kses_allowed_protocols"), 2);
+        assert!(ctx.hooks.remove("all", "observer", 10));
+        do_action(&mut ctx, "wp_loaded", &[]);
+        assert_eq!(allowed_protocols(&mut ctx).unwrap(), *DEFAULT_PROTOCOLS);
+        assert_eq!(ctx.hooks.did_filter("kses_allowed_protocols"), 2);
+    }
 }
