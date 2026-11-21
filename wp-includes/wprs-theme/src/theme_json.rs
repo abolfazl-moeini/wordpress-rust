@@ -264,8 +264,75 @@ fn setting_nodes(tree: &Value) -> Vec<Vec<String>> {
 }
 
 /// WP_Theme_JSON_Schema::migrate from version 2 (migrate_v2_to_v3).
+/// WP_Theme_JSON_Schema::V1_TO_V2_RENAMED_PATHS.
+const V1_TO_V2_RENAMED_PATHS: [([&str; 2], [&str; 2]); 4] = [
+    (["border", "customRadius"], ["border", "radius"]),
+    (["spacing", "customMargin"], ["spacing", "margin"]),
+    (["spacing", "customPadding"], ["spacing", "padding"]),
+    (
+        ["typography", "customLineHeight"],
+        ["typography", "lineHeight"],
+    ),
+];
+
+/// PHP 8 loose `$value == $int`, as the `switch` in
+/// WP_Theme_JSON_Schema::migrate compares the schema version.
+fn php_loose_eq_int(value: &Value, int: i64) -> bool {
+    match value {
+        Value::Bool(b) => *b == (int != 0),
+        Value::Number(n) => n.as_f64() == Some(int as f64),
+        Value::String(s) => {
+            // A numeric string (leading and trailing whitespace allowed)
+            // compares as a number; any other string as a string.
+            let t = s.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            let numeric = t.contains(|c: char| c.is_ascii_digit())
+                && t.chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '.' | 'e' | 'E' | '+' | '-'));
+            match t.parse::<f64>() {
+                Ok(f) if numeric => f == int as f64,
+                _ => *s == int.to_string(),
+            }
+        }
+        _ => false,
+    }
+}
+
+/// WP_Theme_JSON_Schema::migrate_v1_to_v2: rename_paths() on the settings
+/// and on each block's settings.
+fn migrate_v1_to_v2(tree: &mut Value) {
+    fn rename_settings(settings: &mut Value) {
+        for (original, renamed) in V1_TO_V2_RENAMED_PATHS {
+            // _wp_array_get(): a null value counts as missing.
+            let current = get(settings, &original).clone();
+            if current.is_null() {
+                continue;
+            }
+            set(settings, &renamed, current);
+            if let Some(parent) = settings[original[0]].as_object_mut() {
+                parent.shift_remove(original[1]);
+            }
+        }
+    }
+    if let Some(settings) = tree.get_mut("settings").filter(|v| !v.is_null()) {
+        rename_settings(settings);
+        match settings.get_mut("blocks") {
+            Some(Value::Object(blocks)) => blocks.values_mut().for_each(rename_settings),
+            Some(Value::Array(blocks)) => blocks.iter_mut().for_each(rename_settings),
+            _ => {}
+        }
+    }
+    tree["version"] = json!(2);
+}
+
+/// WP_Theme_JSON_Schema::migrate.
 fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
-    if tree["version"] != 2 {
+    // isset( $theme_json['version'] ): data without a version is replaced.
+    if tree["version"].is_null() {
+        return Ok(json!({"version": 3}));
+    }
+    if php_loose_eq_int(&tree["version"], 1) {
+        migrate_v1_to_v2(&mut tree);
+    } else if !php_loose_eq_int(&tree["version"], 2) {
         return Ok(tree);
     }
     let old = tree.clone();
@@ -306,11 +373,6 @@ fn normalize(
     partials: &[Value],
 ) -> Result<Value, ThemeError> {
     let mut tree = migrate(tree, origin)?;
-    if tree["version"] != 3 {
-        return Err(ThemeError::Unsupported(
-            "theme.json schema migration before version 2".into(),
-        ));
-    }
     if let Some(shared) = tree
         .pointer("/styles/variations")
         .and_then(Value::as_object)
@@ -1105,7 +1167,8 @@ mod cache_tests {
                 &edited,
                 &cache.resolve(tt5, user.clone()).unwrap()
             ));
-            assert!(cache.resolve(tt5, json!({"version": 1})).is_err());
+            let refused = json!({"version":3,"settings":{"spacing":{"spacingScale":{"steps":200,"mediumStep":1.5,"increment":1.5,"unit":"rem","operator":"*"}}}});
+            assert!(cache.resolve(tt5, refused).is_err());
             // Rejected edits must not replace the last valid cache entry.
             assert!(Arc::ptr_eq(&edited, &cache.resolve(tt5, user).unwrap()));
         }
@@ -1149,7 +1212,7 @@ mod cache_tests {
 
 #[cfg(test)]
 mod viewport_tests {
-    use super::{sanitize_viewport_settings, viewport_media_queries};
+    use super::{migrate, sanitize_viewport_settings, viewport_media_queries};
     use serde_json::json;
 
     #[test]
@@ -1189,6 +1252,40 @@ mod viewport_tests {
         assert_eq!(
             viewport_media_queries(&json!({"tablet": "50rem"}), false),
             vec![("@tablet", "@media (width <= 50rem)".to_owned())]
+        );
+    }
+
+    #[test]
+    fn schema_migration_matches_wp_theme_json_schema() {
+        let v1 = json!({"version":"1","settings":{
+            "border":{"customRadius":true,"color":true},
+            "spacing":{"customPadding":null,"customMargin":false},
+            "typography":{"customLineHeight":true,"lineHeight":false},
+            "blocks":{"core/group":{"border":{"customRadius":true}},"core/paragraph":"x"}}});
+        let migrated = migrate(v1, "theme").unwrap();
+        assert_eq!(
+            serde_json::to_string(&migrated).unwrap(),
+            r#"{"version":3,"settings":{"border":{"color":true,"radius":true},"spacing":{"customPadding":null,"margin":false},"typography":{"lineHeight":true},"blocks":{"core/group":{"border":{"radius":true}},"core/paragraph":"x"}}}"#
+        );
+        assert_eq!(
+            migrate(json!({"styles":{"color":{"text":"red"}}}), "custom").unwrap(),
+            json!({"version":3})
+        );
+        assert_eq!(
+            migrate(json!({"version":4,"a":1}), "custom").unwrap(),
+            json!({"version":4,"a":1})
+        );
+        assert_eq!(
+            migrate(json!({"version":true}), "custom").unwrap(),
+            json!({"version":3})
+        );
+        assert_eq!(
+            migrate(json!({"version":" 2.0"}), "custom").unwrap(),
+            json!({"version":3})
+        );
+        assert_eq!(
+            migrate(json!({"version":"2x"}), "custom").unwrap(),
+            json!({"version":"2x"})
         );
     }
 }
