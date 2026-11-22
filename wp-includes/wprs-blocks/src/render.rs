@@ -1639,7 +1639,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
+            let mut block = a.first().cloned().unwrap_or(Value::Null);
             if block_name(&block).as_deref() == Some(b"core/navigation") {
                 for (property, prefix) in [
                     ("fontStyle", b"var:preset|font-style|".as_slice()),
@@ -1651,17 +1651,26 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                     if empty(value) {
                         continue;
                     }
-                    // Values without the preset prefix (and not the legacy
-                    // strikethrough decoration) are left as they are.
-                    let changes = match value {
+                    let updated = match value {
                         Some(Value::String(v)) => {
-                            v.starts_with(prefix)
-                                || (property == "textDecoration" && v == b"strikethrough")
+                            let stripped = v.strip_prefix(prefix).unwrap_or(v.as_slice());
+                            let final_val =
+                                if property == "textDecoration" && stripped == b"strikethrough" {
+                                    b"line-through".as_slice()
+                                } else {
+                                    stripped
+                                };
+                            (final_val != v.as_slice()).then(|| final_val.to_vec())
                         }
-                        _ => true,
+                        _ => return unsupported("navigation typographic preset migration"),
                     };
-                    if changes {
-                        return unsupported("navigation typographic preset migration");
+                    if let Some(new_val) = updated
+                        && let Value::Array(fields) = &mut block
+                        && let Some(Value::Array(attrs)) = fields.get_mut(&key("attrs"))
+                        && let Some(Value::Array(style)) = attrs.get_mut(&key("style"))
+                        && let Some(Value::Array(typography)) = style.get_mut(&key("typography"))
+                    {
+                        typography.insert(key(property), Value::String(new_val));
                     }
                 }
             }

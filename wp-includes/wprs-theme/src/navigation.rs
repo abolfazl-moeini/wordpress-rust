@@ -87,20 +87,27 @@ fn parse_parent_page_id(value: Option<&Value>) -> ParentPageFilter {
     }
 }
 
+/// Per-request static state of `WP_Navigation_Block_Renderer::$has_submenus`.
+#[derive(Debug, Default)]
+struct NavigationState {
+    has_submenus: bool,
+}
+
+fn scalar_bytes(value: &Value, label: &str) -> Result<Vec<u8>, ThemeError> {
+    match value {
+        Value::String(s) => Ok(s.clone()),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        Value::Float(_) => crate::style_engine::php_string(value),
+        _ => unsupported(label),
+    }
+}
+
 /// The text and background halves of block_core_navigation_build_css_colors(
 /// $attributes ): `css_classes` and `inline_styles`. The overlay halves are
 /// built by the responsive container.
-pub(crate) fn navigation_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
-    // sprintf( '%s', $value ).
-    let text = |value: &Value| -> Result<Vec<u8>, ThemeError> {
-        match value {
-            Value::String(s) => Ok(s.clone()),
-            Value::Null | Value::Bool(false) => Ok(Vec::new()),
-            Value::Bool(true) => Ok(b"1".to_vec()),
-            Value::Int(n) => Ok(n.to_string().into_bytes()),
-            _ => unsupported("non-scalar navigation color"),
-        }
-    };
+fn navigation_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
     let mut classes = Vec::new();
     let mut inline = Vec::new();
     for (named_key, custom_key, has_class, suffix, property) in [
@@ -125,10 +132,51 @@ pub(crate) fn navigation_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<
             classes.push(has_class.as_bytes().to_vec());
         }
         if let Some(color) = named {
-            classes.push([b"has-".as_slice(), &text(color)?, suffix.as_bytes()].concat());
+            classes.push(
+                [
+                    b"has-".as_slice(),
+                    &scalar_bytes(color, "non-scalar navigation color")?,
+                    suffix.as_bytes(),
+                ]
+                .concat(),
+            );
         } else if let Some(color) = custom {
-            inline.extend([property.as_bytes(), b": ", &text(color)?, b";"].concat());
+            inline.extend(
+                [
+                    property.as_bytes(),
+                    b": ",
+                    &scalar_bytes(color, "non-scalar navigation color")?,
+                    b";",
+                ]
+                .concat(),
+            );
         }
+    }
+    Ok((classes, inline))
+}
+
+/// block_core_navigation_build_css_font_sizes( $attributes ).
+fn navigation_css_font_sizes(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
+    let mut classes = Vec::new();
+    let mut inline = Vec::new();
+    if let Some(size) = attribute(block, &["fontSize"]) {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &scalar_bytes(size, "non-scalar navigation fontSize")?,
+                b"-font-size",
+            ]
+            .concat(),
+        );
+    } else if let Some(size) = attribute(block, &["customFontSize"]) {
+        inline.extend(
+            [
+                b"font-size: ".as_slice(),
+                &scalar_bytes(size, "non-scalar navigation customFontSize")?,
+                b"px;",
+            ]
+            .concat(),
+        );
     }
     Ok((classes, inline))
 }
@@ -136,15 +184,6 @@ pub(crate) fn navigation_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<
 /// The overlay halves of block_core_navigation_build_css_colors(
 /// $attributes ): `overlay_css_classes` and `overlay_inline_styles`.
 fn overlay_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
-    let text = |value: &Value| -> Result<Vec<u8>, ThemeError> {
-        match value {
-            Value::String(s) => Ok(s.clone()),
-            Value::Null | Value::Bool(false) => Ok(Vec::new()),
-            Value::Bool(true) => Ok(b"1".to_vec()),
-            Value::Int(n) => Ok(n.to_string().into_bytes()),
-            _ => unsupported("non-scalar navigation overlay color"),
-        }
-    };
     let mut classes = Vec::new();
     let mut inline = Vec::new();
     for (named_key, custom_key, has_class, suffix, property) in [
@@ -169,9 +208,24 @@ fn overlay_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeErr
             classes.push(has_class.as_bytes().to_vec());
         }
         if let Some(color) = named {
-            classes.push([b"has-".as_slice(), &text(color)?, suffix.as_bytes()].concat());
+            classes.push(
+                [
+                    b"has-".as_slice(),
+                    &scalar_bytes(color, "non-scalar navigation overlay color")?,
+                    suffix.as_bytes(),
+                ]
+                .concat(),
+            );
         } else if let Some(color) = custom {
-            inline.extend([property.as_bytes(), b": ", &text(color)?, b";"].concat());
+            inline.extend(
+                [
+                    property.as_bytes(),
+                    b": ",
+                    &scalar_bytes(color, "non-scalar navigation overlay color")?,
+                    b";",
+                ]
+                .concat(),
+            );
         }
     }
     Ok((classes, inline))
@@ -464,75 +518,66 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     }
 }
 
-pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    for property in [
-        "navigationMenuId",
-        "rgbTextColor",
-        "rgbBackgroundColor",
-        "customFontSize",
-        "styles",
-        "__unstableLocation",
-        "_isWithinOverlayTemplatePart",
-        "overlay",
-    ] {
-        if attribute(block, &[property]).is_some_and(Value::to_bool) {
-            return unsupported("custom responsive navigation attributes");
-        }
+/// WP_Navigation_Block_Renderer::get_classes( $attributes ).
+fn navigation_classes(block: &Block, is_responsive: bool) -> Result<Vec<u8>, ThemeError> {
+    let (color_classes, _) = navigation_css_colors(block)?;
+    let (font_classes, _) = navigation_css_font_sizes(block)?;
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    parts.extend(color_classes);
+    parts.extend(font_classes);
+    if is_responsive {
+        parts.push(b"is-responsive".to_vec());
     }
-    let open_on_hover = crate::navigation_items::submenu_visibility(
-        attribute(block, &["openSubmenusOnClick"]),
-        attribute(block, &["submenuVisibility"]),
-    ) == b"hover";
-    let children = inner_blocks(ctx, block)?;
-    // Prevent navigation blocks referencing themselves from rendering.
-    if block_tree_has_block_type(&children, b"core/navigation") {
-        return Ok(Vec::new());
-    }
-    let rendered = render_children(ctx, block, &children)?;
-    // get_classes(): block_core_navigation_build_css_colors, then
-    // block_core_navigation_build_css_font_sizes classes come first.
-    let (color_classes, color_styles) = navigation_css_colors(block)?;
-    let mut classes = color_classes.join(&b' ');
-    if !classes.is_empty() {
-        classes.push(b' ');
-    }
-    match attribute(block, &["fontSize"]) {
-        Some(Value::String(size)) => {
-            classes.extend([b"has-".as_slice(), size, b"-font-size "].concat())
-        }
-        None => {}
-        Some(_) => return unsupported("non-string navigation fontSize"),
-    }
-    classes.extend(b"is-responsive");
+    let mut layout_class = Vec::new();
     if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
         && matches!(
             justify.as_slice(),
             b"left" | b"right" | b"center" | b"space-between"
         )
     {
-        classes.extend([b" items-justified-".as_slice(), justify].concat());
+        layout_class.extend([b"items-justified-".as_slice(), justify].concat());
     }
     if matches!(attribute(block, &["layout", "orientation"]), Some(Value::String(value)) if value == b"vertical")
     {
-        classes.extend(b" is-vertical");
+        layout_class.extend(b" is-vertical");
     }
     if matches!(attribute(block, &["layout", "flexWrap"]), Some(Value::String(value)) if value == b"nowrap")
     {
-        classes.extend(b" no-wrap");
+        layout_class.extend(b" no-wrap");
     }
-    let container = wrapper_attributes(
-        ctx,
-        block,
-        &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
-        &color_styles,
-        None,
-    )?;
-    // get_inner_blocks_html: list items are grouped into the container list.
-    let mut pages = group_list_items(&container, rendered);
-    // The responsive menu is interactive, so submenus get their directives.
-    if has_submenus(ctx, &children)? {
-        pages = add_directives_to_submenu(pages, open_on_hover);
+    if !layout_class.is_empty() {
+        parts.push(layout_class);
     }
+    if let Some(decoration) =
+        attribute(block, &["style", "typography", "textDecoration"]).filter(|v| v.to_bool())
+    {
+        parts.push(
+            [
+                b"has-text-decoration-".as_slice(),
+                &scalar_bytes(decoration, "non-scalar navigation textDecoration")?,
+            ]
+            .concat(),
+        );
+    }
+    Ok(parts.join(&b' '))
+}
+
+/// WP_Navigation_Block_Renderer::get_styles( $attributes ).
+fn navigation_styles(block: &Block) -> Result<Vec<u8>, ThemeError> {
+    let (_, color_styles) = navigation_css_colors(block)?;
+    let (_, font_styles) = navigation_css_font_sizes(block)?;
+    let block_styles = match attribute(block, &["styles"]) {
+        Some(v) if !matches!(v, Value::Null) => scalar_bytes(v, "non-scalar navigation styles")?,
+        _ => Vec::new(),
+    };
+    Ok([block_styles, color_styles, font_styles].concat())
+}
+
+/// WP_Navigation_Block_Renderer::get_unique_navigation_name( $attributes ).
+fn unique_navigation_name<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<u8>, ThemeError> {
     let name = navigation_name(ctx, block)?;
     let names = &mut ctx.theme_state().navigation_names;
     let count = if let Some((_, count)) = names.iter_mut().find(|(existing, _)| existing == &name) {
@@ -542,19 +587,116 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         names.push((name.clone(), 1));
         1
     };
-    let name = if count > 1 {
-        [name, format!(" {count}").into_bytes()].concat()
+    if count > 1 {
+        Ok([name, format!(" {count}").into_bytes()].concat())
     } else {
-        name
+        Ok(name)
+    }
+}
+
+/// WP_Navigation_Block_Renderer::render( $attributes, $content, $block ).
+pub fn render_navigation<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<u8>, ThemeError> {
+    // Migrate deprecated rgbTextColor / rgbBackgroundColor to custom colors.
+    let mut nav = block.clone();
+    if let Value::Array(attrs) = &mut nav.attrs {
+        let rgb_text = attrs
+            .get_bytes(b"rgbTextColor")
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned();
+        let text_empty = attrs.get_bytes(b"textColor").is_none_or(|v| !v.to_bool());
+        if let Some(color) = rgb_text
+            && text_empty
+        {
+            attrs.insert(Key::from_bytes(b"customTextColor".to_vec()), color);
+        }
+        let rgb_bg = attrs
+            .get_bytes(b"rgbBackgroundColor")
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned();
+        let bg_empty = attrs
+            .get_bytes(b"backgroundColor")
+            .is_none_or(|v| !v.to_bool());
+        if let Some(color) = rgb_bg
+            && bg_empty
+        {
+            attrs.insert(Key::from_bytes(b"customBackgroundColor".to_vec()), color);
+        }
+        attrs.remove(&Key::from_bytes(b"rgbTextColor".to_vec()));
+        attrs.remove(&Key::from_bytes(b"rgbBackgroundColor".to_vec()));
+    }
+    let is_responsive = string(&nav, "overlayMenu").as_deref() != Some(b"never")
+        || attribute(&nav, &["isResponsive"]).is_some_and(Value::to_bool);
+    if is_responsive && attribute(&nav, &["overlay"]).is_some_and(Value::to_bool) {
+        return unsupported("navigation custom overlay template part");
+    }
+    let (children, from_inline) = inner_blocks(ctx, &nav)?;
+    // Prevent navigation blocks referencing themselves from rendering.
+    if block_tree_has_block_type(&children, b"core/navigation") {
+        return Ok(Vec::new());
+    }
+    let has_sub = has_submenus(ctx, &children)?;
+    let visibility = crate::navigation_items::submenu_visibility(
+        attribute(&nav, &["openSubmenusOnClick"]),
+        attribute(&nav, &["submenuVisibility"]),
+    );
+    let show_submenu_icon = attribute(&nav, &["showSubmenuIcon"]).is_none_or(Value::to_bool);
+    let is_interactive =
+        (has_sub && (visibility == b"click" || show_submenu_icon)) || is_responsive;
+    if is_interactive {
+        crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
+    }
+    let classes = navigation_classes(&nav, is_responsive)?;
+    let styles = navigation_styles(&nav)?;
+    let is_within_overlay =
+        attribute(&nav, &["_isWithinOverlayTemplatePart"]).is_some_and(Value::to_bool);
+    // get_nav_attributes(): runs before get_inner_block_markup().
+    let name = if is_within_overlay {
+        navigation_name(ctx, &nav)?
+    } else {
+        unique_navigation_name(ctx, &nav)?
     };
     let mut attrs = wrapper_attributes(
         ctx,
-        block,
+        &nav,
         &classes,
-        &color_styles,
+        &styles,
         (!name.is_empty() && name != b"0").then_some(name.as_slice()),
     )?;
-    attrs.extend(b" \n\t\t data-wp-interactive=\"core/navigation\" data-wp-context='{\"overlayOpenedBy\":{\"click\":false,\"hover\":false,\"focus\":false},\"type\":\"overlay\",\"roleAttribute\":\"\",\"ariaLabel\":\"Menu\"}'");
+    if is_responsive && is_interactive {
+        attrs.extend(b" \n\t\t data-wp-interactive=\"core/navigation\" data-wp-context='{\"overlayOpenedBy\":{\"click\":false,\"hover\":false,\"focus\":false},\"type\":\"overlay\",\"roleAttribute\":\"\",\"ariaLabel\":\"Menu\"}'");
+    }
+    // get_inner_blocks_html().
+    let container = wrapper_attributes(
+        ctx,
+        &nav,
+        &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
+        &styles,
+        None,
+    )?;
+    let context_source = if from_inline { block } else { &nav };
+    let rendered = render_children(ctx, context_source, &children)?;
+    let mut inner_html = group_list_items(&container, rendered);
+    if has_sub && is_interactive {
+        inner_html = add_directives_to_submenu(inner_html, visibility == b"hover");
+    }
+    let body = if is_responsive {
+        responsive_container_markup(ctx, &nav, inner_html)?
+    } else {
+        inner_html
+    };
+    let tag_name = if is_within_overlay { "div" } else { "nav" };
+    Ok(wrap(tag_name, &attrs, &body))
+}
+
+/// WP_Navigation_Block_Renderer::get_responsive_container_markup().
+fn responsive_container_markup<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    inner_blocks_html: Vec<u8>,
+) -> Result<Vec<u8>, ThemeError> {
     ctx.theme_state().unique_id += 1;
     let modal = format!("modal-{}", ctx.theme_state().unique_id);
     let always = string(block, "overlayMenu").as_deref() == Some(b"always");
@@ -604,8 +746,8 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     } else {
         ""
     };
-    let pages = String::from_utf8(pages)
-        .map_err(|_| ThemeError::Unsupported("non-UTF8 page-list markup".into()))?;
+    let pages = String::from_utf8(inner_blocks_html)
+        .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation inner markup".into()))?;
     let overlay = format!(
         r#"<button aria-haspopup="dialog" {open_label} class="{open_classes}" 
 				data-wp-on--click="actions.openMenuOnClick"
@@ -638,8 +780,7 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
 					</div>
 				</div>"#
     );
-    crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
-    Ok(wrap("nav", &attrs, overlay.as_bytes()))
+    Ok(overlay.into_bytes())
 }
 
 struct PageItem {
@@ -880,13 +1021,14 @@ pub(crate) fn add_directives_to_submenu(html: Vec<u8>, open_on_hover: bool) -> V
     tags.get_updated_html()
 }
 
-/// WP_Navigation_Block_Renderer::get_inner_blocks: the `ref` navigation
-/// post's blocks (published only), else the block's own inner blocks, else
-/// block_core_navigation_get_fallback_blocks().
-pub(crate) fn inner_blocks<C: ThemeContext>(
+/// WP_Navigation_Block_Renderer::get_inner_blocks: the `navigationMenuId` /
+/// `ref` navigation post's blocks (published only), else the block's own inner
+/// blocks, else block_core_navigation_get_fallback_blocks().
+/// Returns `(blocks, from_inline)`.
+fn inner_blocks<C: ThemeContext>(
     ctx: &mut C,
     block: &Block,
-) -> Result<Vec<Block>, ThemeError> {
+) -> Result<(Vec<Block>, bool), ThemeError> {
     if ctx
         .hooks()
         .has("block_core_navigation_render_inner_blocks", None, None)
@@ -894,9 +1036,11 @@ pub(crate) fn inner_blocks<C: ThemeContext>(
     {
         return unsupported("filtered navigation inner blocks");
     }
-    let mut blocks = block.inner_blocks.clone();
-    if let Some(reference) = attribute(block, &["ref"]) {
-        blocks = Vec::new();
+    let blocks = block.inner_blocks.clone();
+    // Ensure that blocks saved with the legacy ref attribute name
+    // (navigationMenuId) continue to render.
+    let ref_attr = attribute(block, &["navigationMenuId"]).or_else(|| attribute(block, &["ref"]));
+    if let Some(reference) = ref_attr {
         let id = match reference {
             Value::Int(id) if *id > 0 => *id,
             // get_post( 0 ) and the like fall back to the global post.
@@ -910,18 +1054,18 @@ pub(crate) fn inner_blocks<C: ThemeContext>(
             // get_inner_blocks_from_navigation_post() returns a WP_Block_List
             // for a missing or published post: an object, never empty(), so
             // no fallback runs even when it holds no blocks.
-            None => return Ok(blocks),
+            None => return Ok((Vec::new(), false)),
             Some(post) if content::field(post, "post_status") == b"publish" => {
-                return stored_navigation_blocks(ctx, post);
+                return Ok((stored_navigation_blocks(ctx, post)?, false));
             }
             // Unpublished: it returns null and the fallback renders.
-            Some(_) => {}
+            Some(_) => return Ok((fallback_blocks(ctx)?, false)),
         }
     }
     if blocks.is_empty() {
-        blocks = fallback_blocks(ctx)?;
+        return Ok((fallback_blocks(ctx)?, false));
     }
-    Ok(blocks)
+    Ok((blocks, true))
 }
 
 /// parse_blocks() of a wp_navigation post without null blocks, after the
@@ -1007,6 +1151,14 @@ pub(crate) fn block_tree_has_block_type(blocks: &[Block], block_type: &[u8]) -> 
     })
 }
 
+/// WP_Navigation_Block_Renderer::does_block_need_a_list_item_wrapper.
+fn does_block_need_a_list_item_wrapper(block: &Block) -> bool {
+    matches!(
+        block.name.as_deref(),
+        Some(b"core/site-title" | b"core/site-logo" | b"core/social-links")
+    )
+}
+
 /// The blocks get_markup_for_inner_block renders, with the navigation's
 /// attributes as their available context.
 fn render_children<C: ThemeContext>(
@@ -1014,14 +1166,6 @@ fn render_children<C: ThemeContext>(
     block: &Block,
     children: &[Block],
 ) -> Result<Vec<Vec<u8>>, ThemeError> {
-    for child in children {
-        if matches!(
-            child.name.as_deref(),
-            Some(b"core/site-title" | b"core/site-logo" | b"core/social-links")
-        ) {
-            return unsupported("navigation children that need a list item wrapper");
-        }
-    }
     if ctx
         .hooks()
         .has("block_core_navigation_listable_blocks", None, None)
@@ -1048,7 +1192,21 @@ fn render_children<C: ThemeContext>(
     let mut failure = None;
     for child in children {
         match wprs_blocks::render::render(ctx, child) {
-            Ok(html) => out.push(html),
+            Ok(html) => {
+                // get_markup_for_inner_block(): wrap non-empty listable blocks in <li>.
+                if !html.is_empty() && html != b"0" && does_block_need_a_list_item_wrapper(child) {
+                    out.push(
+                        [
+                            b"<li class=\"wp-block-navigation-item\">".as_slice(),
+                            &html,
+                            b"</li>",
+                        ]
+                        .concat(),
+                    );
+                } else {
+                    out.push(html);
+                }
+            }
             Err(error) => {
                 failure = Some(ThemeError::Unsupported(error.to_string()));
                 break;
@@ -1062,19 +1220,34 @@ fn render_children<C: ThemeContext>(
     }
 }
 
-/// WP_Navigation_Block_Renderer::has_submenus.
-pub(crate) fn has_submenus<C: ThemeContext>(
-    ctx: &mut C,
-    children: &[Block],
-) -> Result<bool, ThemeError> {
+/// WP_Navigation_Block_Renderer::has_submenus (with static $has_submenus state).
+fn has_submenus<C: ThemeContext>(ctx: &mut C, children: &[Block]) -> Result<bool, ThemeError> {
+    if ctx
+        .theme_state()
+        .features
+        .get_mut::<NavigationState>()
+        .has_submenus
+    {
+        return Ok(true);
+    }
     for child in children {
         match child.name.as_deref() {
             Some(b"core/page-list") => {
                 if has_page_submenus(ctx)? {
+                    ctx.theme_state()
+                        .features
+                        .get_mut::<NavigationState>()
+                        .has_submenus = true;
                     return Ok(true);
                 }
             }
-            Some(b"core/navigation-submenu") => return Ok(true),
+            Some(b"core/navigation-submenu") => {
+                ctx.theme_state()
+                    .features
+                    .get_mut::<NavigationState>()
+                    .has_submenus = true;
+                return Ok(true);
+            }
             _ => {}
         }
     }
@@ -1084,9 +1257,12 @@ pub(crate) fn has_submenus<C: ThemeContext>(
 /// The dynamic blocks this module renders (their render_callback).
 pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
     use crate::blocks::Renderer;
-    vec![Renderer::new(b"core/page-list", |ctx, block, _| {
-        page_list(ctx, block)
-    })]
+    vec![
+        Renderer::new(b"core/navigation", |ctx, block, _| {
+            render_navigation(ctx, block)
+        }),
+        Renderer::new(b"core/page-list", |ctx, block, _| page_list(ctx, block)),
+    ]
 }
 
 #[cfg(test)]
