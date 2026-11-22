@@ -540,6 +540,350 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         );
         return Ok(transport(&result));
     }
+    if function == "format_to_edit" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "format_to_edit",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let rich_text = program["rich_text"]
+            .as_bool()
+            .ok_or("Missing format_to_edit rich_text")?;
+        let result = wprs_formatting::escaping::format_to_edit(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            rich_text,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "format_for_editor" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "format_for_editor",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let default_editor = program["default_editor"].as_str().map(str::as_bytes);
+        let result = wprs_formatting::escaping::format_for_editor(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            default_editor,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "wp_pre_kses_less_than_callback" {
+        let mut ctx = Context::default();
+        let result =
+            wprs_formatting::text::pre_kses_less_than_callback(&mut ctx, &bytes(&program["hex"])?)
+                .map_err(|e| e.to_string())?;
+        return Ok(transport(&result));
+    }
+    if function == "_wp_iso_convert" {
+        let result = wprs_formatting::strings::wp_iso_convert(&bytes(&program["hex"])?);
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_iso_descrambler" {
+        let result = wprs_formatting::strings::wp_iso_descrambler(&bytes(&program["hex"])?)
+            .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "_wp_emoji_list" {
+        let kind = program["type"]
+            .as_str()
+            .ok_or("Missing _wp_emoji_list type")?;
+        let mut entries = wprs_php::PhpArray::new();
+        for (i, s) in wprs_formatting::emoji::wp_emoji_list(kind.as_bytes())
+            .iter()
+            .enumerate()
+        {
+            entries.insert(
+                wprs_php::Key::Int(i as i64),
+                Value::String(s.as_bytes().to_vec()),
+            );
+        }
+        return Ok(transport(&Value::Array(entries)));
+    }
+    if function == "wp_encode_emoji" {
+        let result = wprs_formatting::emoji::wp_encode_emoji(&bytes(&program["hex"])?);
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_staticize_emoji" {
+        let mut ctx = Context::default();
+        let url_rep = match &program["emoji_url"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        let ext_rep = match &program["emoji_ext"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "emoji_url",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!(["emoji_url", transport(&args[0])]));
+                    url_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        ctx.hooks.add(
+            "emoji_ext",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!(["emoji_ext", transport(&args[0])]));
+                    ext_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result = wprs_formatting::emoji::wp_staticize_emoji(&mut ctx, &bytes(&program["hex"])?)
+            .map_err(|e| format!("{e:?}"))?;
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
+    if function == "wp_staticize_emoji_for_email" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "wp_mail_content_type",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let mut mail = wprs_php::PhpArray::new();
+        mail.insert(
+            wprs_php::Key::String(b"to".to_vec()),
+            Value::String(b"test@example.com".to_vec()),
+        );
+        if program["has_message"].as_bool().unwrap_or(false) {
+            mail.insert(
+                wprs_php::Key::String(b"message".to_vec()),
+                Value::String(bytes(&program["message"])?),
+            );
+        }
+        if program["has_headers"].as_bool().unwrap_or(false) {
+            let hdr_val = if program["headers_is_array"].as_bool().unwrap_or(false) {
+                let mut arr = wprs_php::PhpArray::new();
+                for (i, v) in program["headers"]
+                    .as_array()
+                    .ok_or("Expected headers array")?
+                    .iter()
+                    .enumerate()
+                {
+                    arr.insert(
+                        wprs_php::Key::Int(i as i64),
+                        Value::String(
+                            v.as_str()
+                                .ok_or("Header must be string")?
+                                .as_bytes()
+                                .to_vec(),
+                        ),
+                    );
+                }
+                Value::Array(arr)
+            } else {
+                Value::String(bytes(&program["headers"])?)
+            };
+            mail.insert(wprs_php::Key::String(b"headers".to_vec()), hdr_val);
+        }
+        let result =
+            wprs_formatting::emoji::wp_staticize_emoji_for_email(&mut ctx, Value::Array(mail))
+                .map_err(|e| format!("{e:?}"))?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "get_gmt_from_date" || function == "get_date_from_gmt" {
+        let tz_string = program["tz_string"].as_str().ok_or("Missing tz_string")?;
+        let gmt_offset = program["gmt_offset"].as_f64().ok_or("Missing gmt_offset")?;
+        let format = program["format"].as_str().ok_or("Missing format")?;
+        let wp_tz = wprs_formatting::time::SiteZone::from_wp_options(tz_string, gmt_offset)
+            .ok_or("Invalid site timezone")?;
+        let date = bytes(&program["date"])?;
+        let result = if function == "get_gmt_from_date" {
+            wprs_formatting::time::get_gmt_from_date(&date, format, wp_tz)
+        } else {
+            wprs_formatting::time::get_date_from_gmt(&date, format, wp_tz)
+        }
+        .ok_or("Date formatting failed")?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_sprintf" {
+        let mut ctx = Context::default();
+        // Register WordPress's default wp_sprintf_l filter at priority 10.
+        ctx.hooks.add(
+            "wp_sprintf",
+            "wp_sprintf_l",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                    let pat = match &args[0] {
+                        Value::String(s) => s.clone(),
+                        other => wprs_php::encode_stored(other).unwrap_or_default(),
+                    };
+                    let arg = args.get(1).cloned().unwrap_or(Value::Null);
+                    Value::String(wprs_formatting::strings::wp_sprintf_l(ctx, &pat, &arg))
+                }),
+            },
+        );
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "wp_sprintf",
+            "observer",
+            20,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let args: Vec<Value> = program["args"]
+            .as_array()
+            .ok_or("Missing args")?
+            .iter()
+            .cloned()
+            .map(Value::from_json)
+            .collect();
+        let result =
+            wprs_formatting::strings::wp_sprintf(&mut ctx, &bytes(&program["pattern"])?, &args)
+                .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
+    if function == "wp_sprintf_l" {
+        let mut ctx = Context::default();
+        let delims = match &program["delimiters"] {
+            Json::Null => None,
+            value => Some(Value::from_json(value.clone())),
+        };
+        ctx.hooks.add(
+            "wp_sprintf_l",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(transport(&args[0]));
+                    delims.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let arg = Value::from_json(program["args"].clone());
+        let result =
+            wprs_formatting::strings::wp_sprintf_l(&mut ctx, &bytes(&program["pattern"])?, &arg);
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
+    if function == "sanitize_file_name" {
+        let mut ctx = Context::default();
+        let chars_rep = match &program["chars_filter"] {
+            Json::Null => None,
+            value => Some(Value::from_json(value.clone())),
+        };
+        let name_rep = match &program["name_filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "sanitize_file_name_chars",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!([
+                        "sanitize_file_name_chars",
+                        transport(&args[0]),
+                        transport(&args[1])
+                    ]));
+                    chars_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        ctx.hooks.add(
+            "sanitize_file_name",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!([
+                        "sanitize_file_name",
+                        transport(&args[0]),
+                        transport(&args[1])
+                    ]));
+                    name_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let allowed = wprs_media::mime::allowed_mime_types(false);
+        let result = wprs_formatting::strings::sanitize_file_name(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            "en_US",
+            wprs_media::mime::MIME_TYPES,
+            &allowed,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "esc_sql" {
+        let value = untransport(&program["value"])?;
+        let result = wprs_formatting::escaping::esc_sql(&value);
+        return Ok(transport(&result));
+    }
+    if function == "wp_init_targeted_link_rel_filters" {
+        wprs_formatting::rel::wp_init_targeted_link_rel_filters();
+        return Ok(transport(&Value::Null));
+    }
+    if function == "wp_remove_targeted_link_rel_filters" {
+        wprs_formatting::rel::wp_remove_targeted_link_rel_filters();
+        return Ok(transport(&Value::Null));
+    }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {
             Some(style) => {

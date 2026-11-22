@@ -543,7 +543,6 @@ pub fn links_add_target<C: crate::escaping::EscapeContext>(
     }
     Ok(out)
 }
-
 /// `<($tags)((\s[^>]*)?)>` at `at`: the alternation tries each tag in order.
 /// Returns the end of the name, the end of the attributes and of the match.
 fn add_target_match(content: &[u8], at: usize, tags: &[Vec<u8>]) -> Option<(usize, usize, usize)> {
@@ -588,6 +587,634 @@ fn strip_target_attrs(attrs: &[u8]) -> Vec<u8> {
         at += 1;
     }
     out
+}
+
+/// formatting.php::_wp_iso_convert: `chr( hexdec( strtolower( $matches[1] ) ) )`.
+pub fn wp_iso_convert(hex: &[u8]) -> Vec<u8> {
+    let mut acc: u64 = 0;
+    for &b in hex {
+        let d = match b {
+            b'0'..=b'9' => u64::from(b - b'0'),
+            b'a'..=b'f' => u64::from(b - b'a' + 10),
+            b'A'..=b'F' => u64::from(b - b'A' + 10),
+            _ => continue,
+        };
+        acc = acc.wrapping_mul(16).wrapping_add(d);
+    }
+    vec![(acc & 0xff) as u8]
+}
+
+/// formatting.php::wp_iso_descrambler: decodes RFC 2047 Q-encoded headers
+/// matching `#\=\?(.+)\?Q\?(.+)\?\=#i`.
+pub fn wp_iso_descrambler(subject: &[u8]) -> Result<Vec<u8>, wprs_php::pcre::PcreError> {
+    let Some(groups) = wprs_php::pcre::preg_match(br"#\=\?(.+)\?Q\?(.+)\?\=#i", subject)? else {
+        return Ok(subject.to_vec());
+    };
+    let Some(Some((start, end))) = groups.get(2) else {
+        return Ok(subject.to_vec());
+    };
+    let replaced: Vec<u8> = subject[*start..*end]
+        .iter()
+        .map(|&b| if b == b'_' { b' ' } else { b })
+        .collect();
+    let mut out = Vec::with_capacity(replaced.len());
+    let mut i = 0;
+    while i < replaced.len() {
+        if replaced[i] == b'='
+            && i + 2 < replaced.len()
+            && replaced[i + 1].is_ascii_hexdigit()
+            && replaced[i + 2].is_ascii_hexdigit()
+        {
+            out.extend_from_slice(&wp_iso_convert(&replaced[i + 1..i + 3]));
+            i += 3;
+        } else {
+            out.push(replaced[i]);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+fn php_to_string_bytes(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Array(_) => b"Array".to_vec(),
+        Value::Object { .. } => Vec::new(),
+        scalar => wprs_php::encode_stored(scalar).unwrap_or_default(),
+    }
+}
+
+fn php_is_empty(value: &Value) -> bool {
+    match value {
+        Value::Null | Value::Bool(false) | Value::Int(0) => true,
+        Value::Float(f) => *f == 0.0,
+        Value::String(s) => s.is_empty() || s == b"0",
+        Value::Array(a) => a.is_empty(),
+        Value::Bool(true) | Value::Int(_) | Value::Object { .. } => false,
+    }
+}
+
+/// formatting.php::wp_sprintf_l: formats a list of items when `pattern` starts
+/// with `%l`, applying the `wp_sprintf_l` delimiter filter.
+pub fn wp_sprintf_l<C: HookContext>(ctx: &mut C, pattern: &[u8], args: &Value) -> Vec<u8> {
+    if !pattern.starts_with(b"%l") {
+        return pattern.to_vec();
+    }
+    if php_is_empty(args) {
+        return Vec::new();
+    }
+    let mut defaults = wprs_php::PhpArray::new();
+    defaults.insert(
+        wprs_php::Key::String(b"between".to_vec()),
+        Value::String(b", ".to_vec()),
+    );
+    defaults.insert(
+        wprs_php::Key::String(b"between_last_two".to_vec()),
+        Value::String(b", and ".to_vec()),
+    );
+    defaults.insert(
+        wprs_php::Key::String(b"between_only_two".to_vec()),
+        Value::String(b" and ".to_vec()),
+    );
+    let filtered = apply_filters(ctx, "wp_sprintf_l", Value::Array(defaults), &[]);
+    let (between, between_last_two, between_only_two) = match filtered {
+        Value::Array(ref map) => (
+            map.get_bytes(b"between")
+                .map(php_to_string_bytes)
+                .unwrap_or_default(),
+            map.get_bytes(b"between_last_two")
+                .map(php_to_string_bytes)
+                .unwrap_or_default(),
+            map.get_bytes(b"between_only_two")
+                .map(php_to_string_bytes)
+                .unwrap_or_default(),
+        ),
+        _ => (b", ".to_vec(), b", and ".to_vec(), b" and ".to_vec()),
+    };
+
+    let items: Vec<Vec<u8>> = match args {
+        Value::Array(arr) => arr.iter().map(|(_, v)| php_to_string_bytes(v)).collect(),
+        other => vec![php_to_string_bytes(other)],
+    };
+    let mut out = Vec::new();
+    match items.as_slice() {
+        [] => {}
+        [one] => out.extend_from_slice(one),
+        [a, b] => {
+            out.extend_from_slice(a);
+            out.extend_from_slice(&between_only_two);
+            out.extend_from_slice(b);
+        }
+        [first, rest @ .., last] => {
+            out.extend_from_slice(first);
+            for item in rest {
+                out.extend_from_slice(&between);
+                out.extend_from_slice(item);
+            }
+            out.extend_from_slice(&between_last_two);
+            out.extend_from_slice(last);
+        }
+    }
+    out.extend_from_slice(&pattern[2..]);
+    out
+}
+
+/// Format a single PHP `sprintf($fragment, (string) $arg)` fragment where
+/// `$fragment` starts with `%` and contains no other `%` characters.
+fn php_sprintf_single(fragment: &[u8], arg: &[u8]) -> Result<Vec<u8>, &'static str> {
+    if !fragment.starts_with(b"%") {
+        return Ok(fragment.to_vec());
+    }
+    let mut i = 1;
+    let mut left_align = false;
+    let mut plus_sign = false;
+    let mut pad_char = b' ';
+    let mut zero_pad = false;
+    while i < fragment.len() {
+        match fragment[i] {
+            b'-' => {
+                left_align = true;
+                i += 1;
+            }
+            b'+' => {
+                plus_sign = true;
+                i += 1;
+            }
+            b' ' => {
+                pad_char = b' ';
+                i += 1;
+            }
+            b'0' => {
+                pad_char = b'0';
+                zero_pad = true;
+                i += 1;
+            }
+            b'\'' if i + 1 < fragment.len() => {
+                pad_char = fragment[i + 1];
+                zero_pad = false;
+                i += 2;
+            }
+            _ => break,
+        }
+    }
+    let width_start = i;
+    while i < fragment.len() && fragment[i].is_ascii_digit() {
+        i += 1;
+    }
+    let width: usize = if i > width_start {
+        std::str::from_utf8(&fragment[width_start..i])
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let precision: Option<usize> = if i < fragment.len() && fragment[i] == b'.' {
+        i += 1;
+        let p_start = i;
+        while i < fragment.len() && fragment[i].is_ascii_digit() {
+            i += 1;
+        }
+        Some(if i > p_start {
+            std::str::from_utf8(&fragment[p_start..i])
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        } else {
+            0
+        })
+    } else {
+        None
+    };
+    if i >= fragment.len() {
+        return Err("incomplete sprintf specifier");
+    }
+    let spec = fragment[i];
+    let tail = &fragment[i + 1..];
+
+    let apply_pad = |prefix: &[u8], body: &[u8], is_num: bool| -> Vec<u8> {
+        let total = prefix.len() + body.len();
+        if total >= width {
+            let mut r = Vec::with_capacity(total);
+            r.extend_from_slice(prefix);
+            r.extend_from_slice(body);
+            return r;
+        }
+        let pad_len = width - total;
+        let mut r = Vec::with_capacity(width);
+        if left_align {
+            r.extend_from_slice(prefix);
+            r.extend_from_slice(body);
+            r.resize(width, pad_char);
+        } else if zero_pad && is_num {
+            r.extend_from_slice(prefix);
+            r.resize(prefix.len() + pad_len, b'0');
+            r.extend_from_slice(body);
+        } else {
+            r.resize(pad_len, pad_char);
+            r.extend_from_slice(prefix);
+            r.extend_from_slice(body);
+        }
+        r
+    };
+
+    let formatted = match spec {
+        b's' => {
+            let sliced = match precision {
+                Some(p) if p < arg.len() => &arg[..p],
+                _ => arg,
+            };
+            apply_pad(b"", sliced, false)
+        }
+        b'd' => {
+            let n = Value::String(arg.to_vec()).to_int();
+            let (prefix, digits) = if n < 0 {
+                (b"-".as_slice(), n.unsigned_abs().to_string())
+            } else if plus_sign {
+                (b"+".as_slice(), n.to_string())
+            } else {
+                (b"".as_slice(), n.to_string())
+            };
+            apply_pad(prefix, digits.as_bytes(), true)
+        }
+        b'u' => {
+            let n = Value::String(arg.to_vec()).to_int() as u64;
+            apply_pad(b"", n.to_string().as_bytes(), true)
+        }
+        b'b' => {
+            let n = Value::String(arg.to_vec()).to_int() as u64;
+            apply_pad(b"", format!("{n:b}").as_bytes(), true)
+        }
+        b'o' => {
+            let n = Value::String(arg.to_vec()).to_int() as u64;
+            apply_pad(b"", format!("{n:o}").as_bytes(), true)
+        }
+        b'x' => {
+            let n = Value::String(arg.to_vec()).to_int() as u64;
+            apply_pad(b"", format!("{n:x}").as_bytes(), true)
+        }
+        b'X' => {
+            let n = Value::String(arg.to_vec()).to_int() as u64;
+            apply_pad(b"", format!("{n:X}").as_bytes(), true)
+        }
+        b'c' => {
+            let n = Value::String(arg.to_vec()).to_int();
+            let byte = [(n & 0xff) as u8];
+            apply_pad(b"", &byte, false)
+        }
+        b'f' | b'F' => {
+            let f = Value::String(arg.to_vec()).to_float();
+            let prec = precision.unwrap_or(6);
+            let neg = f.is_sign_negative() && f != 0.0;
+            let mag = f.abs();
+            let digits = format!("{mag:.prec$}");
+            let prefix = if neg {
+                b"-".as_slice()
+            } else if plus_sign {
+                b"+".as_slice()
+            } else {
+                b"".as_slice()
+            };
+            apply_pad(prefix, digits.as_bytes(), true)
+        }
+        _ => return Err("unsupported sprintf specifier"),
+    };
+
+    let mut out = Vec::with_capacity(formatted.len() + tail.len());
+    out.extend_from_slice(&formatted);
+    out.extend_from_slice(tail);
+    Ok(out)
+}
+
+/// formatting.php::wp_sprintf: WordPress's filterable sprintf implementation.
+pub fn wp_sprintf<C: HookContext>(
+    ctx: &mut C,
+    pattern: &[u8],
+    args: &[Value],
+) -> Result<Vec<u8>, &'static str> {
+    let len = pattern.len();
+    let mut start = 0;
+    let mut result = Vec::with_capacity(len);
+    let mut arg_index = 0usize;
+
+    while len > start {
+        if len - 1 == start {
+            result.push(pattern[len - 1]);
+            break;
+        }
+        if pattern[start] == b'%' && pattern[start + 1] == b'%' {
+            start += 2;
+            result.push(b'%');
+            continue;
+        }
+        let end = pattern[start + 1..]
+            .iter()
+            .position(|&b| b == b'%')
+            .map_or(len, |p| start + 1 + p);
+        let mut fragment = pattern[start..end].to_vec();
+
+        if pattern[start] == b'%' {
+            // Check /^%(\d+)\$/
+            let mut d_end = 1;
+            while d_end < fragment.len() && fragment[d_end].is_ascii_digit() {
+                d_end += 1;
+            }
+            let arg = if d_end > 1 && fragment.get(d_end) == Some(&b'$') {
+                let num_bytes = &fragment[1..d_end];
+                let num: isize = std::str::from_utf8(num_bytes)
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                let index = num - 1;
+                let picked = if index >= 0 {
+                    args.get(index as usize)
+                        .cloned()
+                        .unwrap_or_else(|| Value::String(Vec::new()))
+                } else {
+                    Value::String(Vec::new())
+                };
+                // str_replace("%{$matches[1]}$", '%', $fragment)
+                let needle = fragment[..=d_end].to_vec();
+                let mut replaced = Vec::with_capacity(fragment.len());
+                let mut pos = 0;
+                while pos < fragment.len() {
+                    if fragment[pos..].starts_with(&needle) {
+                        replaced.push(b'%');
+                        pos += needle.len();
+                    } else {
+                        replaced.push(fragment[pos]);
+                        pos += 1;
+                    }
+                }
+                fragment = replaced;
+                picked
+            } else {
+                let picked = args
+                    .get(arg_index)
+                    .cloned()
+                    .unwrap_or_else(|| Value::String(Vec::new()));
+                arg_index += 1;
+                picked
+            };
+
+            let original = Value::String(fragment.clone());
+            let filtered = apply_filters(
+                ctx,
+                "wp_sprintf",
+                original.clone(),
+                std::slice::from_ref(&arg),
+            );
+            if filtered != original {
+                fragment = php_to_string_bytes(&filtered);
+            } else {
+                let arg_str = php_to_string_bytes(&arg);
+                fragment = php_sprintf_single(&fragment, &arg_str)?;
+            }
+        }
+
+        result.extend_from_slice(&fragment);
+        start = end;
+    }
+
+    Ok(result)
+}
+
+fn is_unicode_zs(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x202f | 0x205f | 0x3000
+    )
+}
+
+fn replace_bytes_all(subject: &[u8], search: &[u8], replace: &[u8]) -> Vec<u8> {
+    if search.is_empty() {
+        return subject.to_vec();
+    }
+    let mut out = Vec::with_capacity(subject.len());
+    let mut i = 0;
+    while i < subject.len() {
+        if subject[i..].starts_with(search) {
+            out.extend_from_slice(replace);
+            i += search.len();
+        } else {
+            out.push(subject[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn pathinfo_filename_ext(path: &[u8]) -> (&[u8], &[u8]) {
+    let base = path.rsplit(|&b| b == b'/').next().unwrap_or(path);
+    match base.iter().rposition(|&b| b == b'.') {
+        Some(dot) => (&base[..dot], &base[dot + 1..]),
+        None => (base, b""),
+    }
+}
+
+/// formatting.php::sanitize_file_name with `sanitize_file_name_chars` and
+/// `sanitize_file_name` filters, `remove_accents`, invalid-UTF-8 fallback,
+/// Unicode `\p{Zs}` normalisation, and intermediate-extension checking.
+pub fn sanitize_file_name<C: HookContext>(
+    ctx: &mut C,
+    filename: &[u8],
+    locale: &str,
+    mime_types: &[(&str, &str)],
+    allowed_mimes: &[(&str, &str)],
+) -> Result<Value, &'static str> {
+    let filename_raw = filename.to_vec();
+    let mut name = crate::accents::remove_accents(filename, locale);
+
+    let default_special: &[&[u8]] = &[
+        b"?",
+        b"[",
+        b"]",
+        b"/",
+        b"\\",
+        b"=",
+        b"<",
+        b">",
+        b":",
+        b";",
+        b",",
+        b"'",
+        b"\"",
+        b"&",
+        b"$",
+        b"#",
+        b"*",
+        b"(",
+        b")",
+        b"|",
+        b"~",
+        b"`",
+        b"!",
+        b"{",
+        b"}",
+        b"%",
+        b"+",
+        "\u{2019}".as_bytes(),
+        "\u{ab}".as_bytes(),
+        "\u{bb}".as_bytes(),
+        "\u{201d}".as_bytes(),
+        "\u{201c}".as_bytes(),
+        b"\0",
+    ];
+
+    if !crate::utf8::wp_is_valid_utf8(&name) {
+        let (stem, ext) = pathinfo_filename_ext(&name);
+        let dashed = crate::slug::sanitize_title_with_dashes::<()>(stem, false)
+            .map_err(|_| "sanitize_title_with_dashes failed")?;
+        let mut rebuilt = Vec::with_capacity(dashed.len() + 1 + ext.len());
+        rebuilt.extend_from_slice(&dashed);
+        rebuilt.push(b'.');
+        rebuilt.extend_from_slice(ext);
+        name = rebuilt;
+    }
+
+    // preg_replace( '#\p{Zs}#siu', ' ', $filename )
+    if let Ok(text) = std::str::from_utf8(&name) {
+        let spaced: String = text
+            .chars()
+            .map(|c| if is_unicode_zs(c) { ' ' } else { c })
+            .collect();
+        name = spaced.into_bytes();
+    } else {
+        // PCRE /u returns null on invalid UTF-8, coerced to "" by str_replace.
+        name.clear();
+    }
+
+    let mut special_arr = wprs_php::PhpArray::new();
+    for (idx, s) in default_special.iter().enumerate() {
+        special_arr.insert(wprs_php::Key::Int(idx as i64), Value::String(s.to_vec()));
+    }
+    let special_filtered = apply_filters(
+        ctx,
+        "sanitize_file_name_chars",
+        Value::Array(special_arr),
+        &[Value::String(filename_raw.clone())],
+    );
+    match special_filtered {
+        Value::Array(arr) => {
+            for (_, v) in arr.iter() {
+                let needle = php_to_string_bytes(v);
+                if !needle.is_empty() {
+                    name = replace_bytes_all(&name, &needle, b"");
+                }
+            }
+        }
+        other => {
+            let needle = php_to_string_bytes(&other);
+            if !needle.is_empty() {
+                name = replace_bytes_all(&name, &needle, b"");
+            }
+        }
+    }
+
+    name = replace_bytes_all(&name, b"%20", b"-");
+    name = replace_bytes_all(&name, b"+", b"-");
+
+    // preg_replace( '/\.{2,}/', '.', $filename )
+    let mut collapsed = Vec::with_capacity(name.len());
+    for b in name {
+        if b == b'.' && collapsed.last() == Some(&b'.') {
+            continue;
+        }
+        collapsed.push(b);
+    }
+
+    // preg_replace( '/[\r\n\t -]+/', '-', $filename )
+    let mut dashed = Vec::with_capacity(collapsed.len());
+    let mut in_run = false;
+    for b in collapsed {
+        if matches!(b, b'\r' | b'\n' | b'\t' | b' ' | b'-') {
+            if !in_run {
+                dashed.push(b'-');
+            }
+            in_run = true;
+        } else {
+            dashed.push(b);
+            in_run = false;
+        }
+    }
+
+    // trim( $filename, '.-_' )
+    let start = dashed
+        .iter()
+        .position(|b| !matches!(b, b'.' | b'-' | b'_'))
+        .unwrap_or(dashed.len());
+    let end = dashed
+        .iter()
+        .rposition(|b| !matches!(b, b'.' | b'-' | b'_'))
+        .map_or(start, |i| i + 1);
+    let mut name = dashed[start..end.max(start)].to_vec();
+
+    if !name.contains(&b'.') {
+        let mut test = Vec::with_capacity(5 + name.len());
+        test.extend_from_slice(b"test.");
+        test.extend_from_slice(&name);
+        if let Some(ext) = check_filetype_ext(&test, mime_types)
+            && ext == name
+        {
+            let mut unnamed = Vec::with_capacity(13 + ext.len());
+            unnamed.extend_from_slice(b"unnamed-file.");
+            unnamed.extend_from_slice(&ext);
+            name = unnamed;
+        }
+    }
+
+    let parts: Vec<&[u8]> = name.split(|&b| b == b'.').collect();
+    if parts.len() <= 2 {
+        return Ok(apply_filters(
+            ctx,
+            "sanitize_file_name",
+            Value::String(name),
+            &[Value::String(filename_raw)],
+        ));
+    }
+
+    let mut out = parts[0].to_vec();
+    for part in &parts[1..parts.len() - 1] {
+        out.push(b'.');
+        out.extend_from_slice(part);
+        let letters = part.iter().take_while(|b| b.is_ascii_alphabetic()).count();
+        let rest = &part[letters..];
+        let shaped = (2..=5).contains(&letters)
+            && (rest.is_empty() || (rest.len() == 1 && rest[0].is_ascii_digit()));
+        if shaped && !is_listed_mime_ext(part, allowed_mimes) {
+            out.push(b'_');
+        }
+    }
+    out.push(b'.');
+    out.extend_from_slice(parts[parts.len() - 1]);
+
+    Ok(apply_filters(
+        ctx,
+        "sanitize_file_name",
+        Value::String(out),
+        &[Value::String(filename_raw)],
+    ))
+}
+
+fn check_filetype_ext(filename: &[u8], mimes: &[(&str, &str)]) -> Option<Vec<u8>> {
+    let dot = filename.iter().rposition(|&b| b == b'.')?;
+    let ext = &filename[dot + 1..];
+    if ext.is_empty() {
+        return None;
+    }
+    if is_listed_mime_ext(ext, mimes) {
+        Some(ext.to_vec())
+    } else {
+        None
+    }
+}
+
+fn is_listed_mime_ext(part: &[u8], mimes: &[(&str, &str)]) -> bool {
+    mimes.iter().any(|(alternation, _)| {
+        alternation
+            .split('|')
+            .any(|alt| alt.as_bytes().eq_ignore_ascii_case(part))
+    })
 }
 
 #[cfg(test)]
