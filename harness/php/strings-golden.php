@@ -18,6 +18,9 @@ foreach ($inputs['cases'] as $case) {
         'remove_accents' => wprs_url_transport(remove_accents($text, $in['locale'])),
         'utf8_uri_encode' => wprs_url_transport(utf8_uri_encode($text, $in['length'], $in['ascii'])),
         'tag_escape', 'sanitize_mime_type', 'sanitize_locale_name' => wprs_strings_filtered($function, $text, $in['filter']),
+        'wp_kses_hair_parse', 'wp_kses_attr_parse' => wprs_url_transport($function($text)),
+        'wp_kses_one_attr' => wprs_url_transport(wp_kses_one_attr($text, hex2bin($in['element']))),
+        'wp_kses_uri_attributes' => wprs_strings_uri_attributes($in),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -35,5 +38,17 @@ function wprs_strings_filtered(string $function, string $text, ?string $filter):
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
 }
 
+function wprs_strings_uri_attributes(array $in): array {
+    $calls = [];
+    $observer = static function ($value) use (&$calls, $in) {
+        $calls[] = wprs_url_transport($value);
+        return array_key_exists('uris', $in) ? $in['uris'] : $value;
+    };
+    add_filter('wp_kses_uri_attributes', $observer, 10, 1);
+    $result = wp_kses_uri_attributes();
+    remove_filter('wp_kses_uri_attributes', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
-    'reference' => 'wp-includes/formatting.php::' . $function, 'cases' => $output]);
+    'reference' => (str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::' : 'wp-includes/formatting.php::') . $function, 'cases' => $output]);

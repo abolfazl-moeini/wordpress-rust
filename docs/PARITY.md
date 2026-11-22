@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 450 |
+| function | 4383 | 454 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -4367,7 +4367,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_array_lc | wp-includes/kses.php | not started |  |
 | function | wp_kses_attr | wp-includes/kses.php | not started |  |
 | function | wp_kses_attr_check | wp-includes/kses.php | not started |  |
-| function | wp_kses_attr_parse | wp-includes/kses.php | not started |  |
+| function | wp_kses_attr_parse | wp-includes/kses.php | verified | wprs-formatting::kses::attr_parse; suite:wp_kses_attr_parse |
 | function | wp_kses_bad_protocol | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol |
 | function | wp_kses_bad_protocol_once | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once |
 | function | wp_kses_bad_protocol_once2 | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once2 (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once2 |
@@ -4375,7 +4375,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_data | wp-includes/kses.php | verified | wprs-formatting::kses::data (data/strip/user-description contexts and boolean attribute policies; default block callbacks, post policy, CSS/value restrictions and diagnostics remain explicit gaps); suite:wp_kses_data |
 | function | wp_kses_decode_entities | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_decode_entities |
 | function | wp_kses_hair | wp-includes/kses.php | verified | wprs-formatting::kses::hair (byte input, array protocol/URI policies; diagnostic-dependent invalid policies return errors); suite:wp_kses_hair |
-| function | wp_kses_hair_parse | wp-includes/kses.php | not started |  |
+| function | wp_kses_hair_parse | wp-includes/kses.php | verified | wprs-formatting::kses::hair_parse; suite:wp_kses_hair_parse |
 | function | wp_kses_hook | wp-includes/kses.php | not started |  |
 | function | wp_kses_html_error | wp-includes/kses.php | not started |  |
 | function | wp_kses_named_entities | wp-includes/kses.php | not started |  |
@@ -4383,13 +4383,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_normalize_entities | wp-includes/kses.php | verified | wprs-formatting::entities::normalize_entities; suite:wp_kses_normalize_entities |
 | function | wp_kses_normalize_entities2 | wp-includes/kses.php | not started |  |
 | function | wp_kses_normalize_entities3 | wp-includes/kses.php | not started |  |
-| function | wp_kses_one_attr | wp-includes/kses.php | not started |  |
+| function | wp_kses_one_attr | wp-includes/kses.php | verified | wprs-formatting::kses::one_attr (post policy, filtered URI attributes and protocols from the context); suite:wp_kses_one_attr |
 | function | wp_kses_post | wp-includes/kses.php | not started |  |
 | function | wp_kses_post_deep | wp-includes/kses.php | not started |  |
 | function | wp_kses_split | wp-includes/kses.php | not started |  |
 | function | wp_kses_split2 | wp-includes/kses.php | not started |  |
 | function | wp_kses_stripslashes | wp-includes/kses.php | not started |  |
-| function | wp_kses_uri_attributes | wp-includes/kses.php | not started |  |
+| function | wp_kses_uri_attributes | wp-includes/kses.php | verified | wprs-formatting::kses::uri_attributes; suite:wp_kses_uri_attributes |
 | function | wp_kses_version | wp-includes/kses.php | not started |  |
 | function | wp_kses_xml_named_entities | wp-includes/kses.php | not started |  |
 | function | __ | wp-includes/l10n.php | not started |  |

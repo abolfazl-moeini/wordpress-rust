@@ -7888,5 +7888,29 @@
     "cases": [
       "suite:size_format"
     ]
+  },
+  "function:wp-includes/kses.php:wp_kses_hair_parse": {
+    "rust": "wprs-formatting::kses::hair_parse",
+    "cases": [
+      "suite:wp_kses_hair_parse"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_attr_parse": {
+    "rust": "wprs-formatting::kses::attr_parse",
+    "cases": [
+      "suite:wp_kses_attr_parse"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_one_attr": {
+    "rust": "wprs-formatting::kses::one_attr (post policy, filtered URI attributes and protocols from the context)",
+    "cases": [
+      "suite:wp_kses_one_attr"
+    ]
+  },
+  "function:wp-includes/kses.php:wp_kses_uri_attributes": {
+    "rust": "wprs-formatting::kses::uri_attributes",
+    "cases": [
+      "suite:wp_kses_uri_attributes"
+    ]
   }
 }

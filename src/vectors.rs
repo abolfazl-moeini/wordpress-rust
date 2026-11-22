@@ -152,6 +152,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_kses_bad_protocol_once", url),
     ("wp_kses_bad_protocol_once2", url),
     ("wp_kses_hair", url),
+    ("wp_kses_hair_parse", url),
+    ("wp_kses_attr_parse", url),
+    ("wp_kses_one_attr", url),
+    ("wp_kses_uri_attributes", url),
     ("wp_kses_data", url),
     // Escaping.
     ("wp_strip_all_tags", escaping),

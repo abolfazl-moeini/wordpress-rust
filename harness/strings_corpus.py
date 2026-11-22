@@ -8,8 +8,10 @@ COUNTS = {
     'tag_escape': 256, 'sanitize_mime_type': 256, 'sanitize_locale_name': 256, 'seems_utf8': 512,
     'wp_basename': 512, 'url_shorten': 256, 'convert_invalid_entities': 256,
     'remove_accents': 768, 'utf8_uri_encode': 512,
+    'wp_kses_hair_parse': 512, 'wp_kses_attr_parse': 512, 'wp_kses_one_attr': 768, 'wp_kses_uri_attributes': 6,
 }
-FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
+KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
+FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
 
 PATH = ['/', '\\', '//', '\\/', 'a', 'dir', 'file.jpg', '.', '..', ' ', '+', '%2F', '%5C', '%20', 'é', '日本',
         '\n', '\0', 'x.php', '.jpg', '?q=1', '#f', 'C:', '~']
@@ -35,6 +37,31 @@ LOCALES = ['en_US', 'de_DE', 'de_CH_informal', 'de', 'deu', 'da_DK', 'da', 'ca',
 URI = [b'a', b'Z', b'0', b' ', b'-', b'_', b'.', b'~', b'%', b'/', b'?', b'&', b'+', b'"', b'\x7f', b'\x00',
        'é'.encode(), '€'.encode(), '😀'.encode(), '日'.encode(), b'\x80', b'\xbf', b'\xc3', b'\xe2\x82', b'\xf0\x9f',
        b'\xff', b'\xf8']
+ATTR = ['a', 'href', 'HREF', 'src', 'title', 'class', 'style', 'data-x', 'data-', 'data-wp-bind--value', 'id', 'x:y',
+        '_n', '9', '-a', 'on', 'onclick', 'width', 'alt', 'target', 'rel', 'dir', 'lang', '[[x]]', '[x]', '[', ']',
+        '=', ' = ', ' ', '  ', '\t', '\n', '"', "'", '"v"', "'v'", '"a b"', 'v', 'javascript:x', '"http://e.com/"',
+        '"javascript:alert(1)"', '<', '>', '&', '&amp;', '/', '\0', 'é', '"color:red"', '"rtl"', '"_blank"', '"100"',
+        '"[x]"', '0']
+ELEMENTS = ['a', 'A', 'img', 'div', 'span', 'p', 'abbr', 'script', 'foo', 'input', 'td', 'ol', '', 'object']
+URIS = [None, None, [], ['href'], ['href', 'title', 'data-x'], {'k': 'src'}]
+
+NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
+VALUES = ['"v"', "'v'", 'v', '""', "''", '"a b"', "'a\"b'", '"a\'b"', 'v"', "v'", '"', '[x]', '"\n"', 'a=b', '=',
+          '"<b>"', 'é']
+
+
+def hair(rng):
+    """Mostly well-formed attribute strings, with an occasional malformed piece."""
+    names = NAMES if rng.random() < .3 else NAMES[:9] + NAMES[13:]
+    values = VALUES if rng.random() < .3 else ['"v"', "'v'", 'v', '""', "''", '"a b"', "'a\"b'", '"a\'b"',
+                                                '"\n"', 'a=b', '"<b>"', 'é', '[x]']
+    out = rng.choice(['', '', '', '', ' ', '\n'])
+    for _ in range(rng.randrange(0, 5)):
+        out += rng.choice(names)
+        if rng.random() < .7:
+            out += rng.choice(['=', ' =', '= ', ' = ', '=\t']) + rng.choice(values)
+        out += rng.choice([' ', ' ', '', '\n', '  ', '\t'] if rng.random() < .2 else [' ', '\n', '  ', '\t'])
+    return out.encode()
 
 
 def pieces(rng, items, most):
@@ -90,6 +117,30 @@ def programs(function):
             text = b''.join(rng.choice(URI) for _ in range(rng.randrange(0, 9)))
             item = {'hex': text.hex(), 'length': rng.choice([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 9, 12, -1]),
                     'ascii': rng.random() < .4}
+        elif function == 'wp_kses_hair_parse':
+            item = {'hex': (pieces(rng, ATTR, 10) if rng.random() < .3 else hair(rng)).hex()}
+        elif function == 'wp_kses_attr_parse':
+            front = rng.choice(['<'] * 6 + ['< ', '<\n', '', '</', '< / ', '<x', ' <'])
+            name = rng.choice(['a', 'img', 'DIV', 'h1', 'a', 'img', 'my-el', '', '9', 'br '])
+            back = rng.choice(['>'] * 6 + ['', '/>', ' />', ' / >', '>x', '>\n', '/', ' /'])
+            attrs = pieces(rng, ATTR, 8) if rng.random() < .15 else hair(rng)
+            item = {'hex': (front.encode() + name.encode() + rng.choice([b' ', b' ', b'']) + attrs + back.encode()).hex()}
+        elif function == 'wp_kses_one_attr':
+            if rng.random() < .6:
+                name = rng.choice(['href', 'HREF', 'src', 'title', 'class', 'data-x', 'data-a_b', 'data-X', 'id',
+                                   'onclick', 'width', 'target', 'dir', 'alt', 'rel', 'cite', 'x', '[x]', 'data-wp-bind--x'])
+                value = rng.choice(['"v"', "'v'", 'v', '""', '"', "'a", '"javascript:alert(1)"', 'javascript:x',
+                                    '"http://e.com/?a=1&b=2"', '"<b>"', '"a\'b"', '"rtl"', '"ltr"', '"x"', '"100"',
+                                    '"é"', '"&amp;"', "'&quot;'", '"mailto:a@b"', '"#top"', '"\0x"', '"[y]"'])
+                text = (rng.choice(['', ' ', '\n ', '\t']) + name + rng.choice(['=', ' = ', '=\n', '']) + value
+                        + rng.choice(['', ' ', '\n', '  ']))
+                text = text.encode()
+            else:
+                text = pieces(rng, ATTR, 6)
+            element = rng.choice(ELEMENTS if rng.random() < .4 else ['a', 'A', 'img', 'blockquote', 'div'])
+            item = {'hex': text.hex(), 'element': element.encode().hex()}
+        elif function == 'wp_kses_uri_attributes':
+            item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:
             words = {'tag_escape': TAGS, 'sanitize_mime_type': MIME, 'sanitize_locale_name': LOCALE}[function]
             item = {'hex': pieces(rng, words, 6).hex(),
