@@ -1671,6 +1671,14 @@ PROGRAMS = [
          'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
          '--post_name=ffffffff-ffff-4fff-8fff-ffffffffffff',
          '--post_content={"blogname":{"value":"Previewed Site Title"},"blogdescription":{"value":"Previewed Tagline"}}')),
+    ('customize-render-partials-missing', 'administrator', 'POST', '/',
+     [('wp_customize', 'on'), ('wp_customize_render_partials', '1')], None),
+    ('customize-render-partials-malformed', 'administrator', 'POST', '/',
+     [('wp_customize', 'on'), ('wp_customize_render_partials', '1'),
+      ('partials', 'notjson')], None),
+    ('customize-render-partials-ok', 'administrator', 'POST', '/',
+     [('wp_customize', 'on'), ('wp_customize_render_partials', '1'),
+      ('partials', '{"blogname":[{}]}')], None),
 ]
 
 

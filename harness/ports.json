@@ -6391,5 +6391,29 @@
     "cases": [
       "admin:core-writes"
     ]
+  },
+  "class:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh": {
+    "rust": "src/front.rs (handle_render_partials_request), wp-includes/wprs-theme/src/customize_preview.rs",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::is_render_partials_request": {
+    "rust": "src/front.rs (setup_customize_preview)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::handle_render_partials_request": {
+    "rust": "src/front.rs (handle_render_partials_request)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::export_preview_data": {
+    "rust": "wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)",
+    "cases": [
+      "admin:core-writes"
+    ]
   }
 }

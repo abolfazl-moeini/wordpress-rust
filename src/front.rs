@@ -54,7 +54,24 @@ fn setup_customize_preview(
     use wprs_php::{Key, Value};
     use wprs_query::QueryContext as _;
 
-    let get_str = |name: &[u8]| -> Option<String> {
+    let post = if ctx.method == "POST" && !ctx.rest_body.0.is_empty() {
+        wprs_php::functions::parse_str_arrays(&ctx.rest_body.0)
+    } else {
+        wprs_php::PhpArray::new()
+    };
+
+    let post_str = |name: &[u8]| -> Option<String> {
+        match post.get(&Key::from_bytes(name.to_vec())) {
+            Some(Value::String(s)) if !s.is_empty() => {
+                Some(String::from_utf8_lossy(s).into_owned())
+            }
+            _ => None,
+        }
+    };
+    let req_str = |name: &[u8]| -> Option<String> {
+        if let Some(s) = post_str(name) {
+            return Some(s);
+        }
         match get.get(&Key::from_bytes(name.to_vec())) {
             Some(Value::String(s)) if !s.is_empty() => {
                 Some(String::from_utf8_lossy(s).into_owned())
@@ -63,8 +80,8 @@ fn setup_customize_preview(
         }
     };
 
-    let raw_uuid = get_str(b"customize_changeset_uuid");
-    let wp_customize_on = get_str(b"wp_customize").as_deref() == Some("on");
+    let raw_uuid = req_str(b"customize_changeset_uuid");
+    let wp_customize_on = req_str(b"wp_customize").as_deref() == Some("on");
     if raw_uuid.is_none() && !wp_customize_on {
         return Ok(None);
     }
@@ -90,13 +107,13 @@ fn setup_customize_preview(
         crate::admin::customize::wp_generate_uuid4()
     };
 
-    let messenger_channel = get_str(b"customize_messenger_channel").map(|s| {
+    let messenger_channel = req_str(b"customize_messenger_channel").map(|s| {
         s.to_ascii_lowercase()
             .chars()
             .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-' || *c == '_')
             .collect::<String>()
     });
-    let autosaved = get_str(b"customize_autosaved").is_some();
+    let autosaved = req_str(b"customize_autosaved").is_some();
 
     let can_customize = wprs_auth::capabilities::current_user_can(ctx, b"customize", &[])
         .map_err(|e| e.to_string())?;
@@ -258,7 +275,114 @@ fn setup_customize_preview(
     preview.can_customize = can_customize;
     preview.settings_values = settings_values;
 
+    // WP_Customize_Selective_Refresh::handle_render_partials_request()
+    // (wp-includes/customize/class-wp-customize-selective-refresh.php).
+    if let Some(render_var) = post_str(b"wp_customize_render_partials")
+        && render_var != "0"
+    {
+        return Ok(Some(handle_render_partials_request(&post)));
+    }
+
     Ok(None)
+}
+
+fn handle_render_partials_request(post: &wprs_php::PhpArray) -> wprs_feeds::Response {
+    use serde_json::{Map, Value as Json, json};
+    use wprs_php::{Key, Value};
+
+    let json_reply = |status: u16, value: Json| -> wprs_feeds::Response {
+        let body = serde_json::to_string(&value)
+            .unwrap_or_else(|_| "{\"success\":false}".to_string())
+            .into_bytes();
+        wprs_feeds::Response {
+            status,
+            headers: vec![
+                (
+                    "Content-Type".to_string(),
+                    "application/json; charset=UTF-8".to_string(),
+                ),
+                (
+                    "X-Robots-Tag".to_string(),
+                    "noindex, nofollow, noarchive".to_string(),
+                ),
+                ("X-Content-Type-Options".to_string(), "nosniff".to_string()),
+                (
+                    "Expires".to_string(),
+                    "Wed, 11 Jan 1984 05:00:00 GMT".to_string(),
+                ),
+                (
+                    "Cache-Control".to_string(),
+                    "no-cache, must-revalidate, max-age=0, no-store, private".to_string(),
+                ),
+            ],
+            body,
+        }
+    };
+
+    let Some(raw_partials) = post.get(&Key::from_bytes(b"partials".to_vec())) else {
+        return json_reply(400, json!({"success": false, "data": "missing_partials"}));
+    };
+    let raw_str = match raw_partials {
+        Value::String(s) => String::from_utf8_lossy(s).into_owned(),
+        _ => String::new(),
+    };
+    let parsed: Json = match serde_json::from_str::<Json>(&raw_str) {
+        Ok(v) if v.is_object() || v.is_array() => v,
+        _ => {
+            return json_reply(200, json!({"success": false, "data": "malformed_partials"}));
+        }
+    };
+
+    let contents = match parsed {
+        Json::Array(arr) => {
+            let mut out = Map::new();
+            for (idx, item) in arr.into_iter().enumerate() {
+                if !item.is_array() {
+                    return json_reply(
+                        200,
+                        json!({"success": false, "data": "malformed_container_contexts"}),
+                    );
+                }
+                out.insert(idx.to_string(), Json::Null);
+            }
+            if out.is_empty() {
+                json!([])
+            } else {
+                Json::Object(out)
+            }
+        }
+        Json::Object(map) => {
+            let mut out = Map::new();
+            for (partial_id, container_contexts) in map {
+                if !container_contexts.is_array() {
+                    return json_reply(
+                        200,
+                        json!({"success": false, "data": "malformed_container_contexts"}),
+                    );
+                }
+                out.insert(partial_id, Json::Null);
+            }
+            if out.is_empty() {
+                json!([])
+            } else {
+                Json::Object(out)
+            }
+        }
+        _ => unreachable!(),
+    };
+
+    json_reply(
+        200,
+        json!({
+            "success": true,
+            "data": {
+                "contents": contents,
+                "errors": [],
+                "nav_menu_instance_args": [],
+                "setting_validities": [],
+            }
+        }),
+    )
 }
 
 /// functions.php::do_favicon: redirect to the site icon or the default
@@ -503,7 +627,7 @@ pub(crate) fn serve(
             .map(Some)
             .map_err(|error| error.to_string());
     }
-    if ctx.method != "GET" {
+    if ctx.method != "GET" && ctx.method != "POST" {
         return Ok(None);
     }
     let names = wprs_auth::cookie::CookieNames::new(&option_text(ctx, "siteurl"));
@@ -532,6 +656,9 @@ pub(crate) fn serve(
     // customize_preview_init(): front-end Customizer preview frames.
     if let Some(response) = setup_customize_preview(ctx, &get)? {
         return Ok(Some(response));
+    }
+    if ctx.method != "GET" {
+        return Ok(None);
     }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;

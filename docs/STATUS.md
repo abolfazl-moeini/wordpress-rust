@@ -140,7 +140,10 @@ capabilities) and M5 (REST reads).
   link lists, upgrade screen, revisions with diff and restore, offline
   update checks and installs, and Site Health Status/Info with REST and Ajax
   (`admin:core` 57 screens, `admin:core-writes` 142+ programs). Core `admin-ajax.php`
-  interactive actions are ported (Area 1 done); image-editor/crop/upload/subsizes,
+  interactive actions are ported (Area 1 done); Customizer (`customize.php`,
+  `WP_Customize_Manager`, changesets/AJAX, preview frames and selective refresh)
+  is ported for bundled themes (Area 2 done; classic-theme widgets refuse);
+  image-editor/crop/upload/subsizes,
   oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
   update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
   IDs, revisioned footnotes, directory sizes, update frames, upgrades and
