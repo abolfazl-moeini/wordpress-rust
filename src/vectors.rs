@@ -80,6 +80,17 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_basename", strings),
     ("url_shorten", strings),
     ("convert_invalid_entities", strings),
+    // Context-free functions.php helpers.
+    ("is_serialized", functions_php),
+    ("is_serialized_string", functions_php),
+    ("bool_from_yn", functions_php),
+    ("wp_is_stream", functions_php),
+    ("wp_normalize_path", functions_php),
+    ("path_is_absolute", functions_php),
+    ("path_join", functions_php),
+    ("validate_file", functions_php),
+    ("wp_is_uuid", functions_php),
+    ("get_status_header_desc", functions_php),
     // shortcodes.php pure helpers.
     ("get_shortcode_regex", shortcodes),
     ("get_shortcode_atts_regex", shortcodes),
@@ -218,6 +229,10 @@ fn texturize(function: &str, input: Json) -> Result<Json> {
 
 fn shortcodes(function: &str, input: Json) -> Result<Json> {
     Ok(crate::shortcodes_vectors::replay(function, input)?)
+}
+
+fn functions_php(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::functions_php_vectors::replay(function, input)?)
 }
 
 fn strings(function: &str, input: Json) -> Result<Json> {

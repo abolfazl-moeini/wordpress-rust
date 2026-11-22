@@ -14,6 +14,7 @@ mod cron;
 mod ctx;
 mod escaping_vectors;
 mod front;
+mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
