@@ -5333,15 +5333,34 @@
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/media/(?P<id>[\\d]+)": {
-    "rust": "wprs-rest::media_writes::delete (force deletion including edited-image backups and active theme options)",
+    "rust": "wprs-rest::media_writes::delete (force deletion including comments, classic menu links, edited-image backups and active theme options)",
     "cases": [
       "media:upload"
     ]
   },
   "function:wp-includes/post.php:wp_delete_attachment": {
-    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries)",
+    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion including comments and classic menu links; attachments with terms refuse)",
     "cases": [
       "media:upload"
+    ]
+  },
+  "function:wp-includes/nav-menu.php:_wp_delete_post_menu_item": {
+    "rust": "wprs-rest::term_writes::delete_post_menu_items (force deletion of post_type menu links on attachment deletion)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/nav-menu.php:wp_get_associated_nav_menu_items": {
+    "rust": "wprs-rest::term_writes::associated_nav_menu_items (post_type lookup for attachment deletion)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_delete_comment": {
+    "rust": "wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion)",
+    "cases": [
+      "media:upload",
+      "admin:comment-moderation"
     ]
   },
   "function:wp-includes/post.php:wp_delete_attachment_files": {
