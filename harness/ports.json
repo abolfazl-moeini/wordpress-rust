@@ -6188,5 +6188,81 @@
     "cases": [
       "cli:widget"
     ]
+  },
+  "function:wp-admin/includes/media.php:wp_read_audio_metadata": {
+    "rust": "wprs-media::id3::read_audio_metadata + read_wav_metadata (MPEG-1 Layer III with ID3v2/Xing/VBRI/LAME/ID3v1, and RIFF/WAVE PCM)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_check_filetype_and_ext": {
+    "rust": "wprs-rest::media_writes::check_filetype_and_ext (image MIME sniffing and fileinfo detection for PDF, MP3, MP4, WAV, fonts and plain text)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/image.php:wp_generate_attachment_metadata": {
+    "rust": "wprs-rest::media_writes::generate_attachment_metadata_with (images with subsizes/rotation, MP3/WAV audio and MP4 video metadata, generic filesize)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_handle_upload": {
+    "rust": "src/admin/media.rs::media_handle_upload (async-upload.php upload handling with image EXIF/IPTC and MP3/WAV audio metadata)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/widgets.php:_wp_block_theme_register_classic_sidebars": {
+    "rust": "wprs-rest::sidebars::registered_sidebars + wprs-rest::widgets::render (loads wp_classic_sidebars theme mod for block themes)",
+    "cases": [
+      "editor:administrator:widgets-get-block-theme",
+      "editor:administrator:widgets-get-block-theme-classic-sidebars",
+      "editor:administrator:widget-get-block-theme-classic-sidebars"
+    ]
+  },
+  "function:wp-includes/widgets.php:wp_render_widget": {
+    "rust": "wprs-theme::classic::widgets::wp_render_widget + wp_render_widget_with_sidebar (classic themes, block themes with wp_classic_sidebars, and wp_inactive_widgets)",
+    "cases": [
+      "editor:administrator:widgets-get-block-theme",
+      "editor:administrator:widget-get-block-theme",
+      "editor:administrator:widgets-get-block-theme-classic-sidebars",
+      "editor:administrator:widget-get-block-theme-classic-sidebars"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php:WP_REST_Widgets_Controller::get_items": {
+    "rust": "wprs-rest::widgets::get_items (classic and block themes)",
+    "cases": [
+      "editor:administrator:widgets-get-block-theme",
+      "editor:administrator:widgets-get-block-theme-classic-sidebars"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php:WP_REST_Widgets_Controller::get_item": {
+    "rust": "wprs-rest::widgets::get_item (classic and block themes)",
+    "cases": [
+      "editor:administrator:widget-get-block-theme",
+      "editor:administrator:widget-get-block-theme-classic-sidebars"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php:WP_REST_Widgets_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::widgets::prepare (view/embed/edit contexts, rendered markup across classic and block themes)",
+    "cases": [
+      "editor:administrator:widgets-get-block-theme",
+      "editor:administrator:widget-get-block-theme",
+      "editor:administrator:widgets-get-block-theme-classic-sidebars",
+      "editor:administrator:widget-get-block-theme-classic-sidebars"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_get_image_mime": {
+    "rust": "wprs-media::image::wp_get_image_mime (GIF/JPEG/PNG/WebP signatures plus AVIF/HEIC/HEIF ftyp magic detection)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_is_heic_image_mime_type": {
+    "rust": "wprs-media::image::wp_is_heic_image_mime_type (image/heic, image/heif, image/heic-sequence, image/heif-sequence)",
+    "cases": [
+      "media:upload"
+    ]
   }
 }

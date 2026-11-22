@@ -51,6 +51,146 @@ pub fn is_mpeg1_layer3(data: &[u8]) -> bool {
     data.len() >= 4 && data[0] == 0xff && data[1] == 0xfb
 }
 
+/// Whether `data` starts with a RIFF WAVE header, for fileinfo's
+/// "RIFF (little-endian) data, WAVE audio" (audio/x-wav).
+pub fn is_riff_wav(data: &[u8]) -> bool {
+    data.len() >= 12 && data.starts_with(b"RIFF") && &data[8..12] == b"WAVE"
+}
+
+/// wp_read_audio_metadata( $file ) over getID3's RIFF module for a PCM WAV
+/// containing only `fmt ` and `data` chunks (no LIST/INFO/id3/fact/bext
+/// chunks and no trailing ID3v1/APE/Lyrics3 tags), in getID3's key order.
+pub fn read_wav_metadata(data: &[u8]) -> Result<Vec<(&'static str, AudioValue)>, MediaError> {
+    if !is_riff_wav(data) {
+        return unsupported("non-RIFF WAVE audio");
+    }
+    // getID3 probes up to 170 bytes before EOF for trailing tags and throws
+    // an fseek exception on shorter files.
+    if data.len() < 170 {
+        return unsupported("WAV files shorter than 170 bytes");
+    }
+    let len = data.len();
+    if &data[len - 128..len - 125] == b"TAG"
+        || &data[len - 32..len - 24] == b"APETAGEX"
+        || &data[len - 160..len - 152] == b"APETAGEX"
+        || matches!(&data[len - 9..], b"LYRICSEND" | b"LYRICS200")
+        || matches!(&data[len - 137..len - 128], b"LYRICSEND" | b"LYRICS200")
+    {
+        return unsupported("WAV files with trailing ID3v1, APE or Lyrics3 tags");
+    }
+    let riff_size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
+    if 8usize.checked_add(riff_size) != Some(len) {
+        return unsupported("WAV files with mismatched RIFF size");
+    }
+    let mut fmt: Option<&[u8]> = None;
+    let mut data_size: Option<usize> = None;
+    let mut at = 12usize;
+    while at < len {
+        if at + 8 > len {
+            return unsupported("truncated WAV chunks");
+        }
+        let chunk_id = &data[at..at + 4];
+        let chunk_size =
+            u32::from_le_bytes([data[at + 4], data[at + 5], data[at + 6], data[at + 7]]) as usize;
+        let payload_start = at + 8;
+        let Some(payload_end) = payload_start.checked_add(chunk_size) else {
+            return unsupported("overflowing WAV chunk size");
+        };
+        let padded_end = payload_end + (chunk_size & 1);
+        if padded_end > len {
+            return unsupported("truncated WAV chunk payload");
+        }
+        match chunk_id {
+            b"fmt " => {
+                if fmt.is_some() {
+                    return unsupported("multiple WAV fmt chunks");
+                }
+                fmt = Some(&data[payload_start..payload_end]);
+            }
+            b"data" => {
+                if data_size.is_some() {
+                    return unsupported("multiple WAV data chunks");
+                }
+                data_size = Some(chunk_size);
+            }
+            _ => return unsupported("WAV files with chunks other than fmt and data"),
+        }
+        at = padded_end;
+    }
+    let Some(fmt) = fmt else {
+        return unsupported("WAV files without a fmt chunk");
+    };
+    let Some(data_size) = data_size else {
+        return unsupported("WAV files without a data chunk");
+    };
+    if fmt.len() != 16 && !(fmt.len() == 18 && u16::from_le_bytes([fmt[16], fmt[17]]) == 0) {
+        return unsupported("extended WAV fmt chunks");
+    }
+    let w_format_tag = u16::from_le_bytes([fmt[0], fmt[1]]);
+    if w_format_tag != 1 {
+        return unsupported("non-PCM WAV formats");
+    }
+    let channels = i64::from(u16::from_le_bytes([fmt[2], fmt[3]]));
+    let sample_rate = i64::from(u32::from_le_bytes([fmt[4], fmt[5], fmt[6], fmt[7]]));
+    let avg_bytes_per_sec = i64::from(u32::from_le_bytes([fmt[8], fmt[9], fmt[10], fmt[11]]));
+    let bits_per_sample = i64::from(u16::from_le_bytes([fmt[14], fmt[15]]));
+    let bitrate = avg_bytes_per_sec
+        .checked_mul(8)
+        .filter(|&b| b > 0)
+        .ok_or_else(|| MediaError::Unsupported("getID3 analysis of zero-bitrate WAV".into()))?;
+    if channels <= 0 || sample_rate <= 0 {
+        return unsupported("invalid WAV channel count or sample rate");
+    }
+    let playtime_seconds = (data_size as f64) * 8.0 / (bitrate as f64);
+    let mut out = vec![
+        ("dataformat", AudioValue::Text("wav".into())),
+        ("bitrate_mode", AudioValue::Text("cbr".into())),
+        ("wformattag", AudioValue::Int(i64::from(w_format_tag))),
+        (
+            "codec",
+            AudioValue::Text("Pulse Code Modulation (PCM)".into()),
+        ),
+        ("channels", AudioValue::Int(channels)),
+        ("sample_rate", AudioValue::Int(sample_rate)),
+        ("bitrate", AudioValue::Int(bitrate)),
+        ("bits_per_sample", AudioValue::Int(bits_per_sample)),
+        ("lossless", AudioValue::Bool(true)),
+    ];
+    match channels {
+        1 => out.push(("channelmode", AudioValue::Text("mono".into()))),
+        2 => out.push(("channelmode", AudioValue::Text("stereo".into()))),
+        _ => {}
+    }
+    let bits = if bits_per_sample > 0 {
+        bits_per_sample
+    } else {
+        16
+    };
+    if let Some(denom) = channels
+        .checked_mul(sample_rate)
+        .and_then(|v| v.checked_mul(bits))
+        .filter(|&d| d > 0)
+    {
+        let ratio = if bitrate % denom == 0 {
+            AudioValue::Int(bitrate / denom)
+        } else {
+            AudioValue::Float(bitrate as f64 / denom as f64)
+        };
+        out.push(("compression_ratio", ratio));
+    }
+    out.push(("fileformat", AudioValue::Text("wav".into())));
+    out.push(("filesize", AudioValue::Int(len as i64)));
+    out.push(("mime_type", AudioValue::Text("audio/wav".into())));
+    if playtime_seconds != 0.0 {
+        out.push(("length", AudioValue::Int(playtime_seconds.round() as i64)));
+        let formatted = playtime_string(playtime_seconds);
+        if !formatted.is_empty() {
+            out.push(("length_formatted", AudioValue::Text(formatted)));
+        }
+    }
+    Ok(out)
+}
+
 fn frame(header: &[u8]) -> Result<Frame, MediaError> {
     if !is_mpeg1_layer3(header) {
         return unsupported("streams other than MPEG-1 Layer III without CRC");
@@ -4302,5 +4442,96 @@ mod tests {
         let end = data.len() - 100;
         data[end..end + 4].copy_from_slice(b"LAME");
         assert!(read_audio_metadata(&data).is_err());
+    }
+
+    fn pcm_wav(
+        channels: u16,
+        sample_rate: u32,
+        bits_per_sample: u16,
+        avg_bytes_per_sec: u32,
+        data_len: usize,
+        extra_fmt: &[u8],
+    ) -> Vec<u8> {
+        let block_align = channels * (bits_per_sample / 8);
+        let mut fmt = Vec::new();
+        fmt.extend_from_slice(&1u16.to_le_bytes());
+        fmt.extend_from_slice(&channels.to_le_bytes());
+        fmt.extend_from_slice(&sample_rate.to_le_bytes());
+        fmt.extend_from_slice(&avg_bytes_per_sec.to_le_bytes());
+        fmt.extend_from_slice(&block_align.to_le_bytes());
+        fmt.extend_from_slice(&bits_per_sample.to_le_bytes());
+        fmt.extend_from_slice(extra_fmt);
+        let mut body = Vec::new();
+        body.extend_from_slice(b"WAVE");
+        body.extend_from_slice(b"fmt ");
+        body.extend_from_slice(&(fmt.len() as u32).to_le_bytes());
+        body.extend_from_slice(&fmt);
+        body.extend_from_slice(b"data");
+        body.extend_from_slice(&(data_len as u32).to_le_bytes());
+        body.resize(body.len() + data_len + (data_len & 1), 0);
+        let mut out = Vec::with_capacity(8 + body.len());
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(&body);
+        out
+    }
+
+    #[test]
+    fn wav_pcm_metadata_matches_getid3() {
+        // Mono 8kHz 16-bit, 12s (playlist-e2e-test.wav shape).
+        let wav = pcm_wav(1, 8000, 16, 16000, 192_000, &[]);
+        assert!(is_riff_wav(&wav));
+        let meta = read_wav_metadata(&wav).expect("mono pcm wav");
+        assert_eq!(
+            meta,
+            vec![
+                ("dataformat", AudioValue::Text("wav".into())),
+                ("bitrate_mode", AudioValue::Text("cbr".into())),
+                ("wformattag", AudioValue::Int(1)),
+                (
+                    "codec",
+                    AudioValue::Text("Pulse Code Modulation (PCM)".into()),
+                ),
+                ("channels", AudioValue::Int(1)),
+                ("sample_rate", AudioValue::Int(8000)),
+                ("bitrate", AudioValue::Int(128_000)),
+                ("bits_per_sample", AudioValue::Int(16)),
+                ("lossless", AudioValue::Bool(true)),
+                ("channelmode", AudioValue::Text("mono".into())),
+                ("compression_ratio", AudioValue::Int(1)),
+                ("fileformat", AudioValue::Text("wav".into())),
+                ("filesize", AudioValue::Int(192_044)),
+                ("mime_type", AudioValue::Text("audio/wav".into())),
+                ("length", AudioValue::Int(12)),
+                ("length_formatted", AudioValue::Text("0:12".into())),
+            ]
+        );
+
+        // Stereo with 18-byte fmt (cbSize=0) and non-integer compression ratio.
+        let wav2 = pcm_wav(2, 44100, 16, 88200, 400, &[0, 0]);
+        let meta2 = read_wav_metadata(&wav2).expect("stereo fmt18 wav");
+        let get = |k: &str| meta2.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        assert_eq!(get("channelmode"), Some(AudioValue::Text("stereo".into())));
+        assert_eq!(get("compression_ratio"), Some(AudioValue::Float(0.5)));
+        assert_eq!(get("length"), Some(AudioValue::Int(0)));
+        assert_eq!(
+            get("length_formatted"),
+            Some(AudioValue::Text("0:00".into()))
+        );
+
+        // 4-channel omits channelmode.
+        let wav4 = pcm_wav(4, 48000, 24, 576_000, 576_000, &[]);
+        let meta4 = read_wav_metadata(&wav4).expect("4ch wav");
+        assert!(meta4.iter().all(|(k, _)| *k != "channelmode"));
+
+        // Short (<170 bytes), non-PCM, and trailing ID3v1 refuse.
+        assert!(read_wav_metadata(&pcm_wav(1, 8000, 16, 16000, 100, &[])).is_err());
+        let mut non_pcm = pcm_wav(1, 8000, 16, 16000, 200, &[]);
+        non_pcm[20] = 3; // IEEE float
+        assert!(read_wav_metadata(&non_pcm).is_err());
+        let mut with_tag = pcm_wav(1, 8000, 16, 16000, 200, &[]);
+        let tag_at = with_tag.len() - 128;
+        with_tag[tag_at..tag_at + 3].copy_from_slice(b"TAG");
+        assert!(read_wav_metadata(&with_tag).is_err());
     }
 }

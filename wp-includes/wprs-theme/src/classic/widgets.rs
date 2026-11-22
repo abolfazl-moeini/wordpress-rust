@@ -564,14 +564,30 @@ pub fn wp_render_widget<C: ThemeContext + 'static>(
     widget_id: &[u8],
     sidebar_id: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
+    let sidebar = match state(ctx).sidebars.iter().find(|(id, _)| id == sidebar_id) {
+        Some((_, sidebar)) => Some(sidebar.clone()),
+        None if sidebar_id == b"wp_inactive_widgets" => Some(PhpArray::new()),
+        None => None,
+    };
+    wp_render_widget_with_sidebar(ctx, widget_id, sidebar_id, sidebar)
+}
+
+/// wp_render_widget( $widget_id, $sidebar_id ) using a caller-resolved
+/// `$wp_registered_sidebars[$sidebar_id]` entry (supports block themes, where
+/// `_wp_block_theme_register_classic_sidebars()` loads `wp_classic_sidebars`).
+pub fn wp_render_widget_with_sidebar<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    widget_id: &[u8],
+    sidebar_id: &[u8],
+    sidebar: Option<PhpArray>,
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(sidebar) = sidebar else {
+        return Ok(Vec::new());
+    };
     let Some((base, number, instance)) = registered_widget(ctx, widget_id)? else {
         return Ok(Vec::new());
     };
-    let sidebar = match state(ctx).sidebars.iter().find(|(id, _)| id == sidebar_id) {
-        Some((_, sidebar)) => sidebar.clone(),
-        None if sidebar_id == b"wp_inactive_widgets" => PhpArray::new(),
-        None => return Ok(Vec::new()),
-    };
+    let _ = sidebar_id;
     crate::comments::require_unhooked(
         ctx,
         &[
