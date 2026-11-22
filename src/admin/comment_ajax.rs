@@ -684,6 +684,7 @@ fn edit_comment(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         ctx,
         &AdminCommentUpdate {
             id: comment_id,
+            post_id: None,
             author,
             email,
             url,

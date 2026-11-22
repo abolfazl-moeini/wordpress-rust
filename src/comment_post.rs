@@ -1512,6 +1512,7 @@ pub(crate) fn insert_admin_reply(
 /// in `$_POST`).
 pub(crate) struct AdminCommentUpdate {
     pub id: i64,
+    pub post_id: Option<i64>,
     pub author: Option<Vec<u8>>,
     pub email: Option<Vec<u8>>,
     pub url: Option<Vec<u8>>,
@@ -1541,7 +1542,9 @@ pub(crate) fn update_admin_comment(ctx: &mut Ctx, update: &AdminCommentUpdate) -
         || !user_can(ctx, stored_user, b"unfiltered_html", &[]).map_err(|e| e.to_string())?;
     let slashed = |v: Vec<u8>| addslashes(&v);
     let data = CommentData {
-        post_id: int(&field(&old, "comment_post_ID")),
+        post_id: update
+            .post_id
+            .unwrap_or_else(|| int(&field(&old, "comment_post_ID"))),
         author: update
             .author
             .clone()

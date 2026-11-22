@@ -2736,6 +2736,272 @@
       "http:rest-user"
     ]
   },
+  "admin-entry:wp-admin/link-add.php:wp-admin/link-add.php": {
+    "rust": "admin::links::form::add (Add Link, prefill, added notice and access checks)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/edit-link-form.php:wp-admin/edit-link-form.php": {
+    "rust": "admin::links::form::screen (shared Add/Edit Link form and meta boxes)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/edit-form-comment.php:wp-admin/edit-form-comment.php": {
+    "rust": "admin::comment::form::edit (Edit Comment form, status, date and In Reply To controls)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:edit_comment": {
+    "rust": "admin::comment::form::save (editedcomment: fields, status, date and parent checks)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:get_comment_to_edit": {
+    "rust": "admin::comment::form::edit (comment fields escaped with esc_textarea for the form)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/link.php:wp-admin/link.php": {
+    "rust": "admin::links::handle (Add, save, delete and bulk actions, Edit Link form and missing-link error)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/bookmark.php:get_default_link_to_edit": {
+    "rust": "admin::links::form::add (GET prefill and default visibility)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/bookmark.php:get_link_to_edit": {
+    "rust": "admin::links::form::edit (stored bookmark in edit context)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/bookmark.php:get_bookmark": {
+    "rust": "admin::links::form::edit (lookup by ID for Edit Link)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/meta-boxes.php:link_submit_meta_box": {
+    "rust": "admin::links::form::submit (Add/Edit Link Save box)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/meta-boxes.php:link_categories_meta_box": {
+    "rust": "admin::links::form::categories (All categories, Most Used and AJAX nonce)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/meta-boxes.php:link_target_meta_box": {
+    "rust": "admin::links::form::target (stored and default link targets)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/meta-boxes.php:link_xfn_meta_box": {
+    "rust": "admin::links::form::xfn (XFN fields)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/meta-boxes.php:link_advanced_meta_box": {
+    "rust": "admin::links::form::advanced (image, RSS, notes and rating)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/meta-boxes.php:xfn_check": {
+    "rust": "admin::links::form::xfn (checked relationships and none selections)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/template.php:wp_link_category_checklist": {
+    "rust": "admin::links::form::categories (all link categories and stored or default selection)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/template.php:wp_popular_terms_checklist": {
+    "rust": "admin::links::form::categories (Most Used link categories)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/link-manager.php:wp-admin/link-manager.php": {
+    "rust": "admin::links::manager::handle (enabled screen, search, sort, category filter, role denial and bulk delete; disabled responses via misc)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table": {
+    "rust": "admin::links::manager (core Links screen table and row actions)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/bookmark.php:get_bookmarks": {
+    "rust": "admin::links::manager::LinksTable::load (Links screen query, including hidden bookmarks, category, search and ordering)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/bookmark.php:wp_get_link_cats": {
+    "rust": "admin::links::manager::LinksTable::load (batched category IDs and names for the visible rows); admin::links::form::categories (stored IDs for the checked category list)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/bookmark.php:sanitize_bookmark_field": {
+    "rust": "admin::links::manager::display_text and render_row (core display filters used by the Links screen); admin::links::form::edit (edit context)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_edit_bookmark_link": {
+    "rust": "admin::links::manager::render_row (edit URL for a bookmark on the Links screen)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::__construct": {
+    "rust": "admin::links::manager::handle and render (bookmarks table for the Links screen)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::ajax_user_can": {
+    "rust": "admin::links::manager::handle (manage_links check for the rendered Links screen)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::prepare_items": {
+    "rust": "admin::links::manager::LinksTable::load",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::no_items": {
+    "rust": "admin::links::manager::render",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::get_bulk_actions": {
+    "rust": "admin::links::manager::tablenav",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::extra_tablenav": {
+    "rust": "admin::links::manager::tablenav",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::get_columns": {
+    "rust": "admin::links::manager::COLUMNS",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::get_sortable_columns": {
+    "rust": "admin::links::manager::COLUMNS",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::get_default_primary_column_name": {
+    "rust": "admin::links::manager::render",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_cb": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_name": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_url": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_categories": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_rel": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_visible": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_rating": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::display_rows": {
+    "rust": "admin::links::manager::render",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::handle_row_actions": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::get_primary_column_aria_label": {
+    "rust": "admin::links::manager::render_row",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/bookmark.php:sanitize_bookmark": {
+    "rust": "admin::links::manager::render_row (core bookmark display fields on the Links screen); admin::links::form::edit (object fields for Edit Link)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_js": {
+    "rust": "admin::links::manager::confirm_delete (JavaScript escaping for the Links screen confirmation)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
   "function:wp-admin/includes/post.php:get_sample_permalink": {
     "rust": "wprs-rest::posts::sample_permalink (plain permalinks; slug suffixes unsupported)",
     "cases": [
