@@ -159,13 +159,17 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Err(denied) => return Ok(denied),
     };
     let request = Request::parse(ctx, query)?;
-    let mut settings_updated = false;
-    for (key, value) in request.get.iter() {
-        if !matches!(key, Key::String(k) if k == b"settings-updated") {
-            return unsupported("options-permalink.php with query arguments");
-        }
-        settings_updated = value.to_bool();
+    if request
+        .get
+        .get(&Key::from_bytes(b"page".to_vec()))
+        .is_some()
+    {
+        return super::screens::access_denied(ctx);
     }
+    let settings_updated = request
+        .get
+        .get(&Key::from_bytes(b"settings-updated".to_vec()))
+        .is_some_and(Value::to_bool);
     if !admin.can(ctx, "manage_options")? {
         return super::screens::die(
             ctx,
@@ -208,6 +212,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Some(Value::String(s)) => Some(s.clone()),
         _ => None,
     };
+    let mut posted_category_base = None;
+    let mut posted_tag_base = None;
     if post("permalink_structure").is_some() || post("category_base").is_some() {
         if let Some(response) = super::terms::check_admin_referer(
             ctx,
@@ -219,59 +225,67 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             return Ok(response);
         }
         // $_POST values are used slashed, as the screen reads them.
-        let Some(submitted) = post("permalink_structure") else {
-            return unsupported("a permalink form without permalink_structure");
-        };
-        let mut structure = match post("selection") {
-            Some(selection) if selection != b"custom" => selection,
-            _ => submitted,
-        };
-        if !empty(&structure) {
-            structure = normalise_base(&structure);
+        let mut structure_updated = false;
+        if let Some(submitted) = post("permalink_structure") {
+            let mut structure = match post("selection") {
+                Some(selection) if selection != b"custom" => selection,
+                _ => submitted,
+            };
+            if !empty(&structure) {
+                structure = normalise_base(&structure);
+            }
+            let structure = sanitize(ctx, "permalink_structure", structure)?;
+            set_option(ctx, "permalink_structure", structure)?;
+            structure_updated = true;
         }
-        let structure = sanitize(ctx, "permalink_structure", structure)?;
-        set_option(ctx, "permalink_structure", structure)?;
         for name in ["category_base", "tag_base"] {
             if let Some(mut base) = post(name) {
                 if !empty(&base) {
                     base = normalise_base(&base);
                 }
+                if name == "category_base" {
+                    posted_category_base = Some(base.clone());
+                } else {
+                    posted_tag_base = Some(base.clone());
+                }
                 set_option(ctx, name, base)?;
             }
         }
-        // $writable, and using_index_permalinks() or a plain structure, keep
-        // the default message.
-        let mut error = PhpArray::new();
-        for (key, value) in [
-            ("setting", "general"),
-            ("code", "settings_updated"),
-            ("message", "Permalink structure updated."),
-            ("type", "success"),
-        ] {
-            error.insert(
-                Key::from_bytes(key.as_bytes().to_vec()),
-                Value::String(value.as_bytes().to_vec()),
-            );
+        if structure_updated {
+            // $writable, and using_index_permalinks() or a plain structure, keep
+            // the default message.
+            let mut error = PhpArray::new();
+            for (key, value) in [
+                ("setting", "general"),
+                ("code", "settings_updated"),
+                ("message", "Permalink structure updated."),
+                ("type", "success"),
+            ] {
+                error.insert(
+                    Key::from_bytes(key.as_bytes().to_vec()),
+                    Value::String(value.as_bytes().to_vec()),
+                );
+            }
+            let mut errors = PhpArray::new();
+            errors.insert(Key::Int(0), Value::Array(error));
+            wprs_options::transients::set(
+                ctx,
+                "settings_errors",
+                Value::Array(errors),
+                &Value::Int(30),
+            )
+            .map_err(|e| e.to_string())?;
+            let location =
+                login::admin_url(ctx, "options-permalink.php?settings-updated=true", "admin")?;
+            let headers = super::page::response_headers(ctx, &admin)?;
+            return login::redirect(ctx, headers, location, 302);
         }
-        let mut errors = PhpArray::new();
-        errors.insert(Key::Int(0), Value::Array(error));
-        wprs_options::transients::set(
-            ctx,
-            "settings_errors",
-            Value::Array(errors),
-            &Value::Int(30),
-        )
-        .map_err(|e| e.to_string())?;
-        let location =
-            login::admin_url(ctx, "options-permalink.php?settings-updated=true", "admin")?;
-        let headers = super::page::response_headers(ctx, &admin)?;
-        return login::redirect(ctx, headers, location, 302);
     }
     flush_rewrite_rules(ctx)?;
     admin.settings_updated = settings_updated;
     let menu_html = super::menu::output(ctx, &mut admin)?;
     let mut body = super::page::header(ctx, &mut admin, &menu_html)?;
-    body.extend(render(ctx)?.into_bytes());
+    body.extend(render(ctx, posted_category_base, posted_tag_base)?.into_bytes());
     body.extend(super::page::footer(ctx, &mut admin)?);
     let headers = super::page::response_headers(ctx, &admin)?;
     Ok(Response {
@@ -282,11 +296,21 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
 }
 
 /// options-permalink.php after admin-header.php.
-fn render(ctx: &mut Ctx) -> Result<String> {
+fn render(
+    ctx: &mut Ctx,
+    posted_category_base: Option<Vec<u8>>,
+    posted_tag_base: Option<Vec<u8>>,
+) -> Result<String> {
     super::settings::require_no_settings_sections(ctx)?;
     let structure = option_bytes(ctx, "permalink_structure")?;
-    let category_base = get_option(ctx, "category_base")?;
-    let tag_base = get_option(ctx, "tag_base")?;
+    let category_base = match posted_category_base {
+        Some(base) => base,
+        None => get_option(ctx, "category_base")?,
+    };
+    let tag_base = match posted_tag_base {
+        Some(base) => base,
+        None => get_option(ctx, "tag_base")?,
+    };
     let url_base = login::home_url(ctx, INDEX_PHP_PREFIX)?;
     let url_base_text = String::from_utf8_lossy(&url_base).into_owned();
     let now = wprs_auth::cookie::AuthContext::now(ctx);

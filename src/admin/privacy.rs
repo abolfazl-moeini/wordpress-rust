@@ -74,13 +74,21 @@ pub(crate) fn prepare(
             500,
         )?));
     }
+    if request
+        .get
+        .get(&wprs_php::Key::from_bytes(b"page".to_vec()))
+        .is_some()
+    {
+        return Ok(Err(super::screens::access_denied(ctx)?));
+    }
     let guide = matches!(
         request.get.get(&wprs_php::Key::from_bytes(b"tab".to_vec())),
         Some(Value::String(t)) if t == b"policyguide"
     );
-    if request.get.iter().count() != usize::from(guide) {
-        return unsupported("options-privacy.php with query arguments");
-    }
+    admin.settings_updated = request
+        .get
+        .get(&wprs_php::Key::from_bytes(b"settings-updated".to_vec()))
+        .is_some_and(Value::to_bool);
     if guide {
         // privacy-policy-guide.php: no help tabs and no parent file.
         admin.title = "Privacy Policy Guide".into();

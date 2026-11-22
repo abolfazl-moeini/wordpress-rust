@@ -54,10 +54,7 @@ impl wprs_formatting::texturize::TexturizeContext for Ctx {
         &mut self.texturize
     }
     fn shortcode_tags(&self) -> Vec<Vec<u8>> {
-        wprs_formatting::texturize::CORE_SHORTCODES
-            .iter()
-            .map(|s| s.as_bytes().to_vec())
-            .collect()
+        self.feed.shortcodes.registry.names()
     }
 }
 

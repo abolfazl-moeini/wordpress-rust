@@ -1,7 +1,7 @@
 //! wp-admin/options-reading.php (Settings > Reading).
 use super::page::{Admin, esc_attr, lossy, option, option_bytes};
 use super::profile::nonce_field;
-use super::{Result, require_unhooked, unsupported};
+use super::{Result, require_unhooked};
 use crate::Ctx;
 use wprs_php::Value;
 use wprs_query::QueryContext as _;
@@ -81,9 +81,8 @@ pub(crate) fn require_no_settings_sections(ctx: &mut Ctx) -> Result<()> {
 pub(crate) fn reading_render(ctx: &mut Ctx) -> Result<String> {
     require_no_settings_sections(ctx)?;
     let charset = option_bytes(ctx, "blog_charset")?;
-    if !(charset.eq_ignore_ascii_case(b"utf-8") || charset.eq_ignore_ascii_case(b"utf8")) {
-        return unsupported("the blog_charset reading field");
-    }
+    let utf8_charset =
+        charset.eq_ignore_ascii_case(b"utf-8") || charset.eq_ignore_ascii_case(b"utf8");
     let mut out = String::from(
         "<div class=\"wrap\">\n<h1>Reading Settings</h1>\n\n<form method=\"post\" action=\"options.php\">\n",
     );
@@ -97,41 +96,58 @@ pub(crate) fn reading_render(ctx: &mut Ctx) -> Result<String> {
         ),
     )
     .map_err(|e| e.to_string())?;
+    let mut show_on_front = option(ctx, "show_on_front")?;
     if pages.first().is_none_or(|n| n == b"0") {
-        // The hidden show_on_front field, which also resets the option.
-        return unsupported("the reading settings without published pages");
+        out.push_str("<input name=\"show_on_front\" type=\"hidden\" value=\"posts\" />\n<table class=\"form-table\" role=\"presentation\">\n\t");
+        if show_on_front != Value::String(b"posts".to_vec()) {
+            wprs_options::update(
+                ctx,
+                "show_on_front",
+                Value::String(b"posts".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    } else {
+        let page_on_front = option(ctx, "page_on_front")?;
+        let page_for_posts = option(ctx, "page_for_posts")?;
+        if show_on_front == Value::String(b"page".to_vec())
+            && !page_on_front.to_bool()
+            && !page_for_posts.to_bool()
+        {
+            wprs_options::update(
+                ctx,
+                "show_on_front",
+                Value::String(b"posts".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|e| e.to_string())?;
+            show_on_front = Value::String(b"posts".to_vec());
+        }
+        out.push_str("<table class=\"form-table\" role=\"presentation\">\n<tr>\n<th scope=\"row\">Your homepage displays</th>\n<td id=\"front-static-pages\"><fieldset>\n\t<legend class=\"screen-reader-text\"><span>Your homepage displays</span></legend>\n\t<p><label>\n\t\t<input name=\"show_on_front\" type=\"radio\" value=\"posts\" ");
+        out.push_str(checked("posts", &show_on_front));
+        out.push_str(" />\n\t\tYour latest posts\t</label>\n\t</p>\n\t<p><label>\n\t\t<input name=\"show_on_front\" type=\"radio\" value=\"page\" ");
+        out.push_str(checked("page", &show_on_front));
+        out.push_str(" />\n\t\tA <a href=\"edit.php?post_type=page\">static page</a> (select below)\t</label>\n\t</p>\n<ul>\n");
+        for (name, label, selected) in [
+            ("page_on_front", "Homepage", &page_on_front),
+            ("page_for_posts", "Posts page", &page_for_posts),
+        ] {
+            out.push_str(&format!(
+                "\t<li><label for=\"{name}\">\n\t{label}: <select name='{name}' id='{name}'>\n\t<option value=\"0\">&mdash; Select &mdash;</option>\n{}</select>\n</label></li>\n",
+                super::edit::page_options(ctx, "post_title ASC", selected.to_int())?
+            ));
+        }
+        out.push_str("</ul>\n\t");
+        if show_on_front == Value::String(b"page".to_vec()) && page_for_posts == page_on_front {
+            out.push_str("<div id=\"front-page-warning\" class=\"notice notice-warning inline\"><p><strong>Warning:</strong> these pages should not be the same!</p></div>");
+        }
+        let privacy = option(ctx, "wp_page_for_privacy_policy")?;
+        if privacy.to_bool() && (page_for_posts == privacy || page_on_front == privacy) {
+            out.push_str("<div id=\"privacy-policy-page-warning\" class=\"notice notice-warning inline\"><p><strong>Warning:</strong> these pages should not be the same as your Privacy Policy page!</p></div>");
+        }
+        out.push_str("</fieldset></td>\n</tr>\n");
     }
-    let show_on_front = option(ctx, "show_on_front")?;
-    let page_on_front = option(ctx, "page_on_front")?;
-    let page_for_posts = option(ctx, "page_for_posts")?;
-    if show_on_front == Value::String(b"page".to_vec())
-        && !page_on_front.to_bool()
-        && !page_for_posts.to_bool()
-    {
-        return unsupported("resetting show_on_front from the reading screen");
-    }
-    out.push_str("<table class=\"form-table\" role=\"presentation\">\n<tr>\n<th scope=\"row\">Your homepage displays</th>\n<td id=\"front-static-pages\"><fieldset>\n\t<legend class=\"screen-reader-text\"><span>Your homepage displays</span></legend>\n\t<p><label>\n\t\t<input name=\"show_on_front\" type=\"radio\" value=\"posts\" ");
-    out.push_str(checked("posts", &show_on_front));
-    out.push_str(" />\n\t\tYour latest posts\t</label>\n\t</p>\n\t<p><label>\n\t\t<input name=\"show_on_front\" type=\"radio\" value=\"page\" ");
-    out.push_str(checked("page", &show_on_front));
-    out.push_str(" />\n\t\tA <a href=\"edit.php?post_type=page\">static page</a> (select below)\t</label>\n\t</p>\n<ul>\n");
-    for (name, label, selected) in [
-        ("page_on_front", "Homepage", &page_on_front),
-        ("page_for_posts", "Posts page", &page_for_posts),
-    ] {
-        out.push_str(&format!(
-            "\t<li><label for=\"{name}\">\n\t{label}: <select name='{name}' id='{name}'>\n\t<option value=\"0\">&mdash; Select &mdash;</option>\n{}</select>\n</label></li>\n",
-            super::edit::page_options(ctx, "post_title ASC", selected.to_int())?
-        ));
-    }
-    out.push_str("</ul>\n\t");
-    let privacy = option(ctx, "wp_page_for_privacy_policy")?;
-    if (show_on_front == Value::String(b"page".to_vec()) && page_for_posts == page_on_front)
-        || (privacy.to_bool() && (page_for_posts == privacy || page_on_front == privacy))
-    {
-        return unsupported("the reading settings page warnings");
-    }
-    out.push_str("</fieldset></td>\n</tr>\n");
     let value = |ctx: &mut Ctx, name: &str| -> Result<String> {
         let raw = option_bytes(ctx, name)?;
         esc_attr(ctx, &raw)
@@ -141,7 +157,12 @@ pub(crate) fn reading_render(ctx: &mut Ctx) -> Result<String> {
     let excerpt = option(ctx, "rss_use_excerpt")?;
     out.push_str(&format!("<tr>\n<th scope=\"row\">For each post in a feed, include </th>\n<td><fieldset>\n\t<legend class=\"screen-reader-text\"><span>For each post in a feed, include</span></legend>\n\t<p>\n\t\t<label><input name=\"rss_use_excerpt\" type=\"radio\" value=\"0\" {}\t/> Full text</label><br />\n\t\t<label><input name=\"rss_use_excerpt\" type=\"radio\" value=\"1\" {} /> Excerpt</label>\n\t</p>\n\t<p class=\"description\">\n\t\tYour theme determines how content is displayed in browsers. <a href=\"https://developer.wordpress.org/advanced-administration/wordpress/feeds/\">Learn more about feeds</a>.\t</p>\n</fieldset></td>\n</tr>\n\n", checked("0", &excerpt), checked("1", &excerpt)));
     let public = option(ctx, "blog_public")?;
-    out.push_str(&format!("<tr class=\"option-site-visibility\">\n<th scope=\"row\">Search engine visibility </th>\n<td><fieldset>\n\t<legend class=\"screen-reader-text\"><span>Search engine visibility</span></legend>\n\t<label for=\"blog_public\"><input name=\"blog_public\" type=\"checkbox\" id=\"blog_public\" value=\"0\" {} />\n\tDiscourage search engines from indexing this site</label>\n\t<p class=\"description\">It is up to search engines to honor this request.</p>\n</fieldset></td>\n</tr>\n\n</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p></form>\n</div>\n", checked("0", &public)));
+    out.push_str(&format!("<tr class=\"option-site-visibility\">\n<th scope=\"row\">Search engine visibility </th>\n<td><fieldset>\n\t<legend class=\"screen-reader-text\"><span>Search engine visibility</span></legend>\n\t<label for=\"blog_public\"><input name=\"blog_public\" type=\"checkbox\" id=\"blog_public\" value=\"0\" {} />\n\tDiscourage search engines from indexing this site</label>\n\t<p class=\"description\">It is up to search engines to honor this request.</p>\n</fieldset></td>\n</tr>\n\n", checked("0", &public)));
+    if !utf8_charset {
+        let escaped_charset = esc_attr(ctx, &charset)?;
+        out.push_str(&format!("<tr><th scope=\"row\"><label for=\"blog_charset\">Encoding for pages and feeds</label></th><td><input name=\"blog_charset\" type=\"text\" id=\"blog_charset\" value=\"{escaped_charset}\" class=\"regular-text\" /><p class=\"description\">The <a href=\"https://wordpress.org/documentation/article/wordpress-glossary/#character-set\">character encoding</a> of your site (UTF-8 is recommended)</p></td></tr>"));
+    }
+    out.push_str("</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p></form>\n</div>\n");
     Ok(out)
 }
 
@@ -390,14 +411,19 @@ pub(crate) fn media_prepare(
     )? {
         return Ok(Err(message));
     }
+    let mut help = String::from(
+        "<p>You can set maximum sizes for images inserted into your written content; you can also insert an image as Full Size.</p>",
+    );
     if super::options::custom_upload_paths(ctx)? {
-        return unsupported("the custom upload path media settings");
+        help.push_str("<p>Uploading Files allows you to choose the folder and path for storing your uploaded files.</p>");
     }
-    admin.screen.help_tabs.push((
-        "overview".into(),
-        "Overview".into(),
-        "<p>You can set maximum sizes for images inserted into your written content; you can also insert an image as Full Size.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
-    ));
+    help.push_str(
+        "<p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>",
+    );
+    admin
+        .screen
+        .help_tabs
+        .push(("overview".into(), "Overview".into(), help));
     Ok(Ok(()))
 }
 
@@ -413,7 +439,20 @@ pub(crate) fn media_render(ctx: &mut Ctx) -> Result<String> {
     for (key, title) in [("medium", "Medium size"), ("large", "Large size")] {
         out.push_str(&format!("<tr>\n<th scope=\"row\">{title}</th>\n<td><fieldset><legend class=\"screen-reader-text\"><span>{title}</span></legend>\n<label for=\"{key}_size_w\">Max Width</label>\n<input name=\"{key}_size_w\" type=\"number\" step=\"1\" min=\"0\" id=\"{key}_size_w\" value=\"{}\" class=\"small-text\" />\n<br />\n<label for=\"{key}_size_h\">Max Height</label>\n<input name=\"{key}_size_h\" type=\"number\" step=\"1\" min=\"0\" id=\"{key}_size_h\" value=\"{}\" class=\"small-text\" />\n</fieldset></td>\n</tr>\n\n", form_option(ctx, &format!("{key}_size_w"))?, form_option(ctx, &format!("{key}_size_h"))?));
     }
-    out.push_str(&format!("</table>\n\n\n<h2 id=\"wp-settings-section-uploading-files\" class=\"title\">Uploading Files</h2>\n<table class=\"form-table\" role=\"presentation\">\n\t<tr>\n<td class=\"td-full\">\n<label for=\"uploads_use_yearmonth_folders\">\n<input name=\"uploads_use_yearmonth_folders\" type=\"checkbox\" id=\"uploads_use_yearmonth_folders\" value=\"1\"{} />\n\tOrganize my uploads into month- and year-based folders</label>\n</td>\n</tr>\n\n\t</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p>\n</form>\n\n</div>\n\n\n", checked_option(ctx, "1", "uploads_use_yearmonth_folders")?));
+    out.push_str("</table>\n\n\n<h2 id=\"wp-settings-section-uploading-files\" class=\"title\">Uploading Files</h2>\n<table class=\"form-table\" role=\"presentation\">\n\t");
+    if super::options::custom_upload_paths(ctx)? {
+        let upload_path = form_option(ctx, "upload_path")?;
+        let upload_url_path = form_option(ctx, "upload_url_path")?;
+        out.push_str(&format!(
+            "<tr>\n<th scope=\"row\"><label for=\"upload_path\">Store uploads in this folder</label></th>\n<td><input name=\"upload_path\" type=\"text\" id=\"upload_path\" value=\"{upload_path}\" class=\"regular-text code\" />\n<p class=\"description\">\n\t\tDefault is <code>wp-content/uploads</code></p>\n</td>\n</tr>\n\n<tr>\n<th scope=\"row\"><label for=\"upload_url_path\">Full URL path to files</label></th>\n<td><input name=\"upload_url_path\" type=\"text\" id=\"upload_url_path\" value=\"{upload_url_path}\" class=\"regular-text code\" />\n<p class=\"description\">Configuring this is optional. By default, it should be blank.</p>\n</td>\n</tr>\n<tr>\n<td colspan=\"2\" class=\"td-full\">\n"
+        ));
+    } else {
+        out.push_str("<tr>\n<td class=\"td-full\">\n");
+    }
+    out.push_str(&format!(
+        "<label for=\"uploads_use_yearmonth_folders\">\n<input name=\"uploads_use_yearmonth_folders\" type=\"checkbox\" id=\"uploads_use_yearmonth_folders\" value=\"1\"{} />\n\tOrganize my uploads into month- and year-based folders</label>\n</td>\n</tr>\n\n\t</table>\n\n\n<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"Save Changes\"  /></p>\n</form>\n\n</div>\n\n\n",
+        checked_option(ctx, "1", "uploads_use_yearmonth_folders")?
+    ));
     Ok(out)
 }
 
