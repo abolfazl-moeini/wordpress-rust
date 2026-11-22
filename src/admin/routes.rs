@@ -40,6 +40,7 @@ const TABLES: &[&[Screen]] = &[
     super::about::SCREENS,
     super::export::SCREENS,
     super::importers::SCREENS,
+    super::links::SCREENS,
     super::misc::SCREENS,
     super::permalink::SCREENS,
     super::plugin_install::SCREENS,
