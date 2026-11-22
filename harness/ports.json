@@ -5169,13 +5169,43 @@
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/media/(?P<id>[\\d]+)": {
-    "rust": "wprs-rest::media_writes::delete (force deletion including comments, classic menu links, edited-image backups and active theme options)",
+    "rust": "wprs-rest::media_writes::delete (force deletion including comments, term relationships, classic menu links, edited-image backups and active theme options)",
     "cases": [
       "media:upload"
     ]
   },
   "function:wp-includes/post.php:wp_delete_attachment": {
-    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion including comments and classic menu links; attachments with terms refuse)",
+    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion including comments, term relationships and classic menu links)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_delete_object_term_relationships": {
+    "rust": "wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_remove_object_terms": {
+    "rust": "wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_update_term_count": {
+    "rust": "wprs-rest::post_save::update_term_count (post and link taxonomy counts)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_update_term_count_now": {
+    "rust": "wprs-rest::post_save::update_term_count (immediate post and link taxonomy counts)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_update_post_term_count": {
+    "rust": "wprs-rest::post_save::update_term_count (published post count per term_taxonomy_id)",
     "cases": [
       "media:upload"
     ]

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 1 |
 | cli-command | 415 | 134 |
-| function | 4383 | 410 |
+| function | 4383 | 415 |
 | hook | 3110 | 0 |
 | method | 7528 | 278 |
 | rest-route | 257 | 58 |
@@ -5225,7 +5225,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_attachments | wp-includes/post.php | not started |  |
 | function | wp_count_posts | wp-includes/post.php | not started |  |
 | function | wp_create_initial_post_meta | wp-includes/post.php | not started |  |
-| function | wp_delete_attachment | wp-includes/post.php | verified | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion including comments and classic menu links; attachments with terms refuse); media:upload |
+| function | wp_delete_attachment | wp-includes/post.php | verified | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion including comments, term relationships and classic menu links); media:upload |
 | function | wp_delete_attachment_files | wp-includes/post.php | verified | wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups); media:upload |
 | function | wp_delete_auto_drafts | wp-includes/post.php | not started |  |
 | function | wp_delete_post | wp-includes/post.php | not started |  |
@@ -5720,7 +5720,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _prime_term_caches | wp-includes/taxonomy.php | not started |  |
 | function | _split_shared_term | wp-includes/taxonomy.php | not started |  |
 | function | _update_generic_term_count | wp-includes/taxonomy.php | not started |  |
-| function | _update_post_term_count | wp-includes/taxonomy.php | not started |  |
+| function | _update_post_term_count | wp-includes/taxonomy.php | verified | wprs-rest::post_save::update_term_count (published post count per term_taxonomy_id); media:upload |
 | function | _wp_batch_split_terms | wp-includes/taxonomy.php | not started |  |
 | function | _wp_check_for_scheduled_split_terms | wp-includes/taxonomy.php | not started |  |
 | function | _wp_check_split_default_terms | wp-includes/taxonomy.php | not started |  |
@@ -5779,7 +5779,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
 | function | wp_defer_term_counting | wp-includes/taxonomy.php | not started |  |
 | function | wp_delete_category | wp-includes/taxonomy.php | not started |  |
-| function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | not started |  |
+| function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | verified | wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion); media:upload |
 | function | wp_delete_term | wp-includes/taxonomy.php | not started |  |
 | function | wp_get_object_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items object filter (single object, name order); http:rest-categories-post |
 | function | wp_get_split_term | wp-includes/taxonomy.php | not started |  |
@@ -5787,13 +5787,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_term_taxonomy_parent_id | wp-includes/taxonomy.php | not started |  |
 | function | wp_insert_term | wp-includes/taxonomy.php | not started |  |
 | function | wp_lazyload_term_meta | wp-includes/taxonomy.php | not started |  |
-| function | wp_remove_object_terms | wp-includes/taxonomy.php | not started |  |
+| function | wp_remove_object_terms | wp-includes/taxonomy.php | verified | wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update); media:upload |
 | function | wp_set_object_terms | wp-includes/taxonomy.php | not started |  |
 | function | wp_term_is_shared | wp-includes/taxonomy.php | not started |  |
 | function | wp_unique_term_slug | wp-includes/taxonomy.php | not started |  |
 | function | wp_update_term | wp-includes/taxonomy.php | not started |  |
-| function | wp_update_term_count | wp-includes/taxonomy.php | not started |  |
-| function | wp_update_term_count_now | wp-includes/taxonomy.php | not started |  |
+| function | wp_update_term_count | wp-includes/taxonomy.php | verified | wprs-rest::post_save::update_term_count (post and link taxonomy counts); media:upload |
+| function | wp_update_term_count_now | wp-includes/taxonomy.php | verified | wprs-rest::post_save::update_term_count (immediate post and link taxonomy counts); media:upload |
 | function | _wp_is_template_path_allowed | wp-includes/template.php | not started |  |
 | function | get_404_template | wp-includes/template.php | not started |  |
 | function | get_archive_template | wp-includes/template.php | not started |  |
@@ -16729,7 +16729,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | DELETE /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::delete (force deletion including comments, classic menu links, edited-image backups and active theme options); media:upload |
+| rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::delete (force deletion including comments, term relationships, classic menu links, edited-image backups and active theme options); media:upload |
 | rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |

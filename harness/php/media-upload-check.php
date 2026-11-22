@@ -218,9 +218,22 @@ if ($mode === 'attachment-menu-items') {
     }
     // Even with the same stored object ID, the custom link must survive.
     update_post_meta($custom, '_menu_item_object_id', $attachment);
+    $cat = wp_insert_term('Media category fixture', 'category');
+    $tag = wp_insert_term('Media tag fixture', 'post_tag');
+    if (is_wp_error($cat) || is_wp_error($tag)) {
+        throw new RuntimeException('Attachment term fixture failed');
+    }
+    wp_set_object_terms($attachment, [(int)$cat['term_id']], 'category');
+    wp_set_object_terms($attachment, [(int)$tag['term_id']], 'post_tag');
+    wp_set_object_terms($data['ids']['published'], [(int)$cat['term_id']], 'category', true);
+    $wpdb->update($wpdb->term_taxonomy, ['count' => 5], ['term_taxonomy_id' => (int)$cat['term_taxonomy_id']]);
+    $wpdb->update($wpdb->term_taxonomy, ['count' => 3], ['term_taxonomy_id' => (int)$tag['term_taxonomy_id']]);
+    clean_term_cache([(int)$cat['term_id']], 'category');
+    clean_term_cache([(int)$tag['term_id']], 'post_tag');
     $data['ids'] += ['menu_attachment' => $attachment, 'attachment_menu' => $menu,
         'published_attachment_link' => $published, 'draft_attachment_link' => $draft,
-        'custom_attachment_link' => $custom];
+        'custom_attachment_link' => $custom,
+        'attachment_category' => (int)$cat['term_id'], 'attachment_tag' => (int)$tag['term_id']];
     $write();
     return;
 }
