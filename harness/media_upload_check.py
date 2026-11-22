@@ -1600,6 +1600,21 @@ def programs(data):
     ]
 
 
+def theme_option_programs(data):
+    ids = data['ids']
+    return [
+        ('delete-theme-site-logo', [
+            json_step('DELETE', f'/wp/v2/media/{ids["site_logo"]}&force=true'),
+            get(f'/wp/v2/media/{ids["site_logo"]}'),
+            get(f'/wp/v2/media/{ids["custom_logo"]}'),
+        ]),
+        ('delete-shadowed-custom-logo', [
+            json_step('DELETE', f'/wp/v2/media/{ids["custom_logo"]}&force=true'),
+            get(f'/wp/v2/media/{ids["site_logo"]}'),
+        ]),
+    ]
+
+
 def with_content_md5(step, checksum):
     step['headers']['Content-MD5'] = checksum
     return step
@@ -1658,6 +1673,16 @@ def cases(native, root, local, binary, config, selected, fetch):
                   *(json.dumps([str(part) for part in step]) for step in steps))
         return json.loads(state.read_text())
 
+    def all_programs(data):
+        yield from programs(data)
+        # Apply the theme options only after the existing programs finish.
+        current[0] = 'theme options setup'
+        native.wp('eval-file', str(php), 'theme-options', str(payload))
+        setup_state.unlink()
+        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
+        snapshot('transfer')
+        yield from theme_option_programs(json.loads(payload.read_text()))
+
     setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
@@ -1704,7 +1729,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             # True while the target already holds the transferred setup state
             # (the previous program's restore transferred it).
             synced = False
-            for name, steps in programs(data):
+            for name, steps in all_programs(data):
                 current[0] = name
                 for _attempt in range(3):
                     program_checkpoint.unlink(missing_ok=True)

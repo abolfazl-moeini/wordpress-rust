@@ -2515,24 +2515,6 @@ pub fn update_attachment_post_with<C: RestContext>(
 /// wp_delete_attachment( $id, true ): the branches this port refuses.
 fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
-    // _delete_attachment_theme_mod.
-    if wprs_options::get(ctx, "site_logo", None)?.to_int() == id {
-        return unsupported("deleting the site logo attachment");
-    }
-    let stylesheet = crate::string_of(wprs_options::get(ctx, "stylesheet", None)?, "stylesheet")?;
-    if let Value::Array(mods) = wprs_options::get(
-        ctx,
-        &format!("theme_mods_{}", String::from_utf8_lossy(&stylesheet)),
-        None,
-    )? && ["custom_logo", "header_image", "background_image"]
-        .iter()
-        .any(|name| {
-            mods.get(&Key::from_bytes(name.as_bytes().to_vec()))
-                .is_some()
-        })
-    {
-        return unsupported("deleting attachments with header, background or logo theme mods");
-    }
     for (sql, what) in [
         (
             format!("SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"),
@@ -2554,6 +2536,86 @@ fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), 
         if !ctx.query_column(&sql)?.is_empty() {
             return unsupported(format!("deleting {what}"));
         }
+    }
+    Ok(())
+}
+
+fn deletion_header_image<C: RestContext>(ctx: &mut C) -> Result<Value, RestError> {
+    use wprs_theme::classic::{mods::get_theme_mod, supports::get_theme_support};
+
+    let default = get_theme_support(ctx, "custom-header", &[text(b"default-image")]);
+    let header = get_theme_mod(ctx, "header_image", default)?;
+    if let Value::String(url) = &header {
+        match url.as_slice() {
+            b"remove-header" => return Ok(Value::Bool(false)),
+            b"random-default-image" | b"random-uploaded-image" => {
+                return unsupported("deleting attachments with a random header image");
+            }
+            _ => {}
+        }
+    }
+    let header = wprs_hooks::apply_filters(ctx, "get_header_image", header, &[]);
+    wprs_theme::classic::take_hook_error(ctx)?;
+    let Value::String(url) = header else {
+        return Ok(Value::Bool(false));
+    };
+    let url = wprs_formatting::protocols::trim(&url);
+    // set_url_scheme() uses HTTP in the server's plain-HTTP request context.
+    let scheme_end = url
+        .iter()
+        .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
+        .filter(|at| *at > 0 && url[*at..].starts_with(b"://"));
+    let url = if url.starts_with(b"//") {
+        [b"http:".as_slice(), url].concat()
+    } else if let Some(at) = scheme_end {
+        [b"http".as_slice(), &url[at..]].concat()
+    } else {
+        url.to_vec()
+    };
+    let url = wprs_hooks::apply_filters(
+        ctx,
+        "set_url_scheme",
+        Value::String(url),
+        &[text(b"http"), Value::Null],
+    );
+    let header = wprs_formatting::url::sanitize_url(ctx, url, Value::Null)
+        .map_err(|error| RestError::Unsupported(error.to_string()))?;
+    wprs_theme::classic::take_hook_error(ctx)?;
+    Ok(header)
+}
+
+/// theme.php::_delete_attachment_theme_mod(), run before the attachment row
+/// and metadata disappear.
+fn delete_attachment_theme_mods<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    use wprs_theme::classic::{
+        mods::{get_theme_mod, remove_theme_mod},
+        supports::get_theme_support,
+    };
+
+    let header = deletion_header_image(ctx)?;
+    let default = get_theme_support(ctx, "custom-background", &[text(b"default-image")]);
+    let background = get_theme_mod(ctx, "background_image", default)?;
+    let custom_logo = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?.to_int();
+    let site_logo = wprs_options::get(ctx, "site_logo", None)?.to_int();
+    let url = if header.to_bool() || background.to_bool() {
+        wprs_theme::attachment::wp_get_attachment_url(ctx, id)?.map(Value::String)
+    } else {
+        None
+    };
+
+    if custom_logo != 0 && custom_logo == id {
+        remove_theme_mod(ctx, "custom_logo")?;
+        remove_theme_mod(ctx, "header_text")?;
+    }
+    if site_logo != 0 && site_logo == id {
+        wprs_options::delete(ctx, "site_logo")?;
+    }
+    if header.to_bool() && url.as_ref() == Some(&header) {
+        remove_theme_mod(ctx, "header_image")?;
+        remove_theme_mod(ctx, "header_image_data")?;
+    }
+    if background.to_bool() && url.as_ref() == Some(&background) {
+        remove_theme_mod(ctx, "background_image")?;
     }
     Ok(())
 }
@@ -2620,6 +2682,7 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
         .unwrap_or_default();
     let meta = attachment_meta_array(ctx, id, "_wp_attachment_metadata")?;
     let backups = attachment_meta_array(ctx, id, "_wp_attachment_backup_sizes")?;
+    delete_attachment_theme_mods(ctx, id)?;
     // delete_metadata( 'post', null, '_thumbnail_id', $post_id, true ).
     ctx.query_column(&format!(
         "DELETE FROM {prefix}postmeta WHERE meta_key = '_thumbnail_id' AND meta_value = '{id}'"

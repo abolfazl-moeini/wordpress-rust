@@ -5055,19 +5055,37 @@
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/media/(?P<id>[\\d]+)": {
-    "rust": "wprs-rest::media_writes::delete (force deletion including edited-image backup cleanup)",
+    "rust": "wprs-rest::media_writes::delete (force deletion including edited-image backups and active theme options)",
     "cases": [
       "media:upload"
     ]
   },
   "function:wp-includes/post.php:wp_delete_attachment": {
-    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms, menu entries or theme references)",
+    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries)",
     "cases": [
       "media:upload"
     ]
   },
   "function:wp-includes/post.php:wp_delete_attachment_files": {
     "rust": "wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/theme.php:_delete_attachment_theme_mod": {
+    "rust": "wprs-rest::media_writes::delete_attachment_theme_mods (site logo, custom logo, fixed header and background)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/theme.php:get_header_image": {
+    "rust": "wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/theme.php:remove_theme_mod": {
+    "rust": "wprs-theme::classic::mods::remove_theme_mod (attachment cleanup)",
     "cases": [
       "media:upload"
     ]
