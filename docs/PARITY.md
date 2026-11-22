@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 134 |
-| function | 4383 | 404 |
+| function | 4383 | 407 |
 | hook | 3110 | 0 |
-| method | 7528 | 269 |
+| method | 7528 | 268 |
 | rest-route | 257 | 112 |
 | xmlrpc-method | 77 | 0 |
 
@@ -5225,7 +5225,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_attachments | wp-includes/post.php | not started |  |
 | function | wp_count_posts | wp-includes/post.php | not started |  |
 | function | wp_create_initial_post_meta | wp-includes/post.php | not started |  |
-| function | wp_delete_attachment | wp-includes/post.php | verified | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms, menu entries or theme references); media:upload |
+| function | wp_delete_attachment | wp-includes/post.php | verified | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries); media:upload |
 | function | wp_delete_attachment_files | wp-includes/post.php | verified | wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups); media:upload |
 | function | wp_delete_auto_drafts | wp-includes/post.php | not started |  |
 | function | wp_delete_post | wp-includes/post.php | not started |  |
@@ -5832,7 +5832,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _custom_background_cb | wp-includes/theme.php | not started |  |
 | function | _custom_header_background_just_in_time | wp-includes/theme.php | not started |  |
 | function | _custom_logo_header_styles | wp-includes/theme.php | not started |  |
-| function | _delete_attachment_theme_mod | wp-includes/theme.php | not started |  |
+| function | _delete_attachment_theme_mod | wp-includes/theme.php | verified | wprs-rest::media_writes::delete_attachment_theme_mods (site logo, custom logo, fixed header and background); media:upload |
 | function | _get_random_header_data | wp-includes/theme.php | not started |  |
 | function | _remove_theme_support | wp-includes/theme.php | not started |  |
 | function | _wp_customize_changeset_filter_insert_post_data | wp-includes/theme.php | not started |  |
@@ -5853,7 +5853,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_custom_header | wp-includes/theme.php | not started |  |
 | function | get_custom_header_markup | wp-includes/theme.php | not started |  |
 | function | get_editor_stylesheets | wp-includes/theme.php | not started |  |
-| function | get_header_image | wp-includes/theme.php | not started |  |
+| function | get_header_image | wp-includes/theme.php | verified | wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup); media:upload |
 | function | get_header_image_tag | wp-includes/theme.php | not started |  |
 | function | get_header_textcolor | wp-includes/theme.php | not started |  |
 | function | get_header_video_settings | wp-includes/theme.php | not started |  |
@@ -5892,7 +5892,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_theme_directory | wp-includes/theme.php | not started |  |
 | function | register_theme_feature | wp-includes/theme.php | not started |  |
 | function | remove_editor_styles | wp-includes/theme.php | not started |  |
-| function | remove_theme_mod | wp-includes/theme.php | not started |  |
+| function | remove_theme_mod | wp-includes/theme.php | verified | wprs-theme::classic::mods::remove_theme_mod (attachment cleanup); media:upload |
 | function | remove_theme_mods | wp-includes/theme.php | not started |  |
 | function | remove_theme_support | wp-includes/theme.php | not started |  |
 | function | require_if_theme_supports | wp-includes/theme.php | not started |  |
@@ -15553,7 +15553,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Templates_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
-| method | WP_REST_Templates_Controller::get_template_fallback | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | verified | wprs-rest::templates::lookup; editor:administrator:part-lookup-header, editor:editor:part-lookup-header, editor:author:part-lookup-header, editor:administrator:template-lookup-single, editor:editor:template-lookup-single, editor:author:template-lookup-single |
+| method | WP_REST_Templates_Controller::get_template_fallback | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_wp_templates_author_text_field | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_wp_templates_original_source_field | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
@@ -16729,7 +16729,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | DELETE /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::delete (force deletion including edited-image backup cleanup); media:upload |
+| rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::delete (force deletion including edited-image backups and active theme options); media:upload |
 | rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-delete, editor:administrator:menu-item-delete-draft, editor:administrator:menu-item-delete-edit, editor:administrator:menu-item-delete-force-false, editor:administrator:menu-item-delete-missing, editor:administrator:menu-item-delete-not-menu-item, editor:administrator:menu-item-delete-page-link, editor:administrator:menu-item-delete-unforced, editor:editor:menu-item-delete |
 | rest-route | DELETE /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms/term_writes (WP_REST_Menus_Controller on the nav_menu taxonomy); editor:administrator:menu-delete, editor:administrator:menu-delete-unforced |
 | rest-route | DELETE /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
