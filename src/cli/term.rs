@@ -218,7 +218,12 @@ fn get_term(cli: &mut Cli, id: i64, taxonomy: &str) -> Result<Option<Row>, Halt>
 }
 
 /// get_term_by( $field, $value, $taxonomy ) for 'id' and 'slug'.
-fn get_term_by(cli: &mut Cli, by: &str, value: &str, taxonomy: &str) -> Result<Option<Row>, Halt> {
+pub(super) fn get_term_by(
+    cli: &mut Cli,
+    by: &str,
+    value: &str,
+    taxonomy: &str,
+) -> Result<Option<Row>, Halt> {
     if !taxonomy_exists(taxonomy) {
         return Ok(None);
     }

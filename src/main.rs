@@ -262,6 +262,8 @@ struct Ctx {
     block_external_http: bool,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
+    /// _set_preview() added _wp_preview_meta_filter to get_post_metadata.
+    preview_meta_active: bool,
     /// wp_set_comment_status( ..., 'approve' ) added
     /// wp_new_comment_notify_postauthor to the wp_set_comment_status action.
     comment_status_notify: bool,
@@ -319,6 +321,7 @@ impl Ctx {
             wp_constants: Default::default(),
             block_external_http: false,
             show_post_preview: false,
+            preview_meta_active: false,
             comment_status_notify: false,
             mail: Default::default(),
         }

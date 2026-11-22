@@ -1,33 +1,19 @@
 //! `wp menu` and `wp menu location` (wp-cli/entity-command Menu_Command
 //! and Menu_Location_Command, WP-CLI 2.11.0).
 //!
-//! The `wp menu item` commands are listed so usage stays exact and fail
-//! explicitly.
+//! `wp menu item` is in menu_item.rs.
 
 use super::format::{Formatter, arg_string, out, truthy};
 use super::term::{query_error, rest_error, wp_term_vars};
 use super::{Assoc, Cli, Command, Halt, Param, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
-const FORMAT: Param = Param {
+pub(super) const FORMAT: Param = Param {
     name: "format",
     desc: "Render output in a particular format.",
     options: &["table", "csv", "json", "count", "ids", "yaml"],
     default: Some("table"),
 };
-
-/// A `wp menu item` command wprs has not ported yet.
-macro_rules! item {
-    ($path:literal, $synopsis:expr) => {
-        Command {
-            path: $path,
-            alias: None,
-            synopsis: $synopsis,
-            params: &[],
-            run: None,
-        }
-    };
-}
 
 pub(super) static COMMANDS: &[Command] = &[
     Command {
@@ -44,28 +30,6 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(delete),
     },
-    item!("menu item", "<command>"),
-    item!(
-        "menu item add-custom",
-        "<menu> <title> <link> [--description=<description>] [--attr-title=<attr-title>] [--target=<target>] [--classes=<classes>] [--position=<position>] [--parent-id=<parent-id>] [--porcelain]"
-    ),
-    item!(
-        "menu item add-post",
-        "<menu> <post-id> [--title=<title>] [--link=<link>] [--description=<description>] [--attr-title=<attr-title>] [--target=<target>] [--classes=<classes>] [--position=<position>] [--parent-id=<parent-id>] [--porcelain]"
-    ),
-    item!(
-        "menu item add-term",
-        "<menu> <taxonomy> <term-id> [--title=<title>] [--link=<link>] [--description=<description>] [--attr-title=<attr-title>] [--target=<target>] [--classes=<classes>] [--position=<position>] [--parent-id=<parent-id>] [--porcelain]"
-    ),
-    item!("menu item delete", "<db-id>..."),
-    item!(
-        "menu item list",
-        "<menu> [--fields=<fields>] [--format=<format>]"
-    ),
-    item!(
-        "menu item update",
-        "<db-id> [--title=<title>] [--link=<link>] [--description=<description>] [--attr-title=<attr-title>] [--target=<target>] [--classes=<classes>] [--position=<position>] [--parent-id=<parent-id>]"
-    ),
     Command {
         path: "menu list",
         alias: None,
@@ -109,7 +73,7 @@ pub(super) static COMMANDS: &[Command] = &[
 /// Menu_Command::$obj_fields.
 const FIELDS: &[&str] = &["term_id", "name", "slug", "locations", "count"];
 
-fn theme_error(e: wprs_theme::ThemeError) -> Halt {
+pub(super) fn theme_error(e: wprs_theme::ThemeError) -> Halt {
     match e {
         wprs_theme::ThemeError::Unsupported(part) => unsupported(part),
         e => super::error(&format!("wprs: the theme mod access failed: {e}")),

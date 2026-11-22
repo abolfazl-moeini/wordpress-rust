@@ -27,9 +27,10 @@ def requests(data):
         for kind in ['draft', 'future', 'published', 'private']:
             out.append((f'{role}:{kind}-preview', role, f'/?p={ids[kind]}&preview=true'))
         out.append((f'{role}:draft-plain', role, f'/?p={ids["draft"]}'))
-        for kind in ['draft', 'published']:
+        for kind in ['draft', 'published', 'footnotes']:
             out.append((f'{role}:{kind}-autosave', role,
                         f'/?p={ids[kind]}&preview=true&preview_id={ids[kind]}&preview_nonce={nonces[kind]}'))
+        out.append((f'{role}:footnotes-plain', role, f'/?p={ids["footnotes"]}'))
         out.append((f'{role}:bad-nonce', role, f'/?p={ids["draft"]}&preview=true&preview_id={ids["draft"]}&preview_nonce=0123456789'))
     return out
 
