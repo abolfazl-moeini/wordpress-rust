@@ -6571,5 +6571,17 @@
     "cases": [
       "admin:privacy-requests"
     ]
+  },
+  "function:wp-includes/functions.php:wp_privacy_delete_old_export_files": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs (delete_old_export_files)",
+    "cases": [
+      "cron:wp-cron"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_timestamp_as_date": {
+    "rust": "src/admin/privacy_requests.rs (timestamp_as_date)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
   }
 }
