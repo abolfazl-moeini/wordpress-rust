@@ -240,3 +240,144 @@ pub fn role_capabilities<C: RoleContext>(
         _ => None,
     })
 }
+
+/// `$wp_roles->roles` after WP_Roles::for_site: every role entry in option
+/// order (`name` and `capabilities` fields), and whether `use_db` is set.
+pub fn all<C: RoleContext>(ctx: &mut C) -> Result<(PhpArray, bool), OptionError> {
+    load(ctx)?;
+    let state = ctx.role_state();
+    Ok((state.data.clone().expect("loaded roles"), state.use_db))
+}
+
+fn is_set(roles: &PhpArray, role: &Key) -> bool {
+    roles.get(role).is_some_and(|v| !matches!(v, Value::Null))
+}
+
+/// Writes `$this->roles` back: `if ( $this->use_db ) update_option( $this->role_key, $this->roles[, $autoload] )`.
+fn save<C: RoleContext + OptionsWriteContext>(
+    ctx: &mut C,
+    roles: PhpArray,
+    autoload: &Value,
+) -> Result<(), OptionError> {
+    ctx.role_state().data = Some(roles.clone());
+    if ctx.role_state().use_db {
+        let name = ctx.role_key();
+        wprs_options::update(ctx, &name, Value::Array(roles), autoload)?;
+    }
+    Ok(())
+}
+
+/// class-wp-roles.php::WP_Roles::add_role. Returns false where the source
+/// returns null (an empty or existing role key).
+pub fn add_role<C: RoleContext + OptionsWriteContext>(
+    ctx: &mut C,
+    role: &[u8],
+    display_name: Value,
+    capabilities: PhpArray,
+) -> Result<bool, OptionError> {
+    load(ctx)?;
+    let mut roles = ctx.role_state().data.clone().expect("loaded roles");
+    let name = Key::from_bytes(role.to_vec());
+    if role.is_empty() || role == b"0" || is_set(&roles, &name) {
+        return Ok(false);
+    }
+    // wp_is_numeric_array( $capabilities ): array_fill_keys( $capabilities, true ).
+    let capabilities = if capabilities.iter().all(|(k, _)| matches!(k, Key::Int(_))) {
+        let mut filled = PhpArray::new();
+        for (_, cap) in capabilities.iter() {
+            let cap = match cap {
+                Value::Int(n) => Key::Int(*n),
+                Value::String(s) => Key::from_bytes(s.clone()),
+                _ => {
+                    return Err(OptionError::Unsupported(
+                        "a non-scalar capability name in add_role",
+                    ));
+                }
+            };
+            filled.insert(cap, Value::Bool(true));
+        }
+        filled
+    } else {
+        capabilities
+    };
+    let mut entry = PhpArray::new();
+    entry.insert(key("name"), display_name);
+    entry.insert(key("capabilities"), Value::Array(capabilities));
+    roles.insert(name, Value::Array(entry));
+    save(ctx, roles, &Value::Bool(true))?;
+    Ok(true)
+}
+
+/// class-wp-roles.php::WP_Roles::remove_role, including the reset of a
+/// `default_role` that named it.
+pub fn remove_role<C: RoleContext + OptionsWriteContext>(
+    ctx: &mut C,
+    role: &[u8],
+) -> Result<(), OptionError> {
+    load(ctx)?;
+    let mut roles = ctx.role_state().data.clone().expect("loaded roles");
+    let name = Key::from_bytes(role.to_vec());
+    if !is_set(&roles, &name) {
+        return Ok(());
+    }
+    roles.remove(&name);
+    save(ctx, roles, &Value::Null)?;
+    if wprs_options::get(ctx, "default_role", None)? == Value::String(role.to_vec()) {
+        wprs_options::update(
+            ctx,
+            "default_role",
+            Value::String(b"subscriber".to_vec()),
+            &Value::Null,
+        )?;
+    }
+    Ok(())
+}
+
+fn role_caps<'a>(
+    roles: &'a mut PhpArray,
+    role: &Key,
+) -> Result<Option<&'a mut PhpArray>, OptionError> {
+    match roles.get_mut(role) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(entry)) => match entry.get_mut(&key("capabilities")) {
+            Some(Value::Array(caps)) => Ok(Some(caps)),
+            _ => Err(OptionError::Unsupported(
+                "malformed role capability diagnostic adapter",
+            )),
+        },
+        Some(_) => Err(OptionError::Unsupported(
+            "malformed role entry diagnostic adapter",
+        )),
+    }
+}
+
+/// class-wp-roles.php::WP_Roles::add_cap (WP_Role::add_cap delegates here).
+pub fn add_cap<C: RoleContext + OptionsWriteContext>(
+    ctx: &mut C,
+    role: &[u8],
+    cap: &[u8],
+    grant: Value,
+) -> Result<(), OptionError> {
+    load(ctx)?;
+    let mut roles = ctx.role_state().data.clone().expect("loaded roles");
+    let Some(caps) = role_caps(&mut roles, &Key::from_bytes(role.to_vec()))? else {
+        return Ok(());
+    };
+    caps.insert(Key::from_bytes(cap.to_vec()), grant);
+    save(ctx, roles, &Value::Null)
+}
+
+/// class-wp-roles.php::WP_Roles::remove_cap (WP_Role::remove_cap delegates here).
+pub fn remove_cap<C: RoleContext + OptionsWriteContext>(
+    ctx: &mut C,
+    role: &[u8],
+    cap: &[u8],
+) -> Result<(), OptionError> {
+    load(ctx)?;
+    let mut roles = ctx.role_state().data.clone().expect("loaded roles");
+    let Some(caps) = role_caps(&mut roles, &Key::from_bytes(role.to_vec()))? else {
+        return Ok(());
+    };
+    caps.remove(&Key::from_bytes(cap.to_vec()));
+    save(ctx, roles, &Value::Null)
+}

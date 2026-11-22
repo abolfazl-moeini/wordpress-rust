@@ -11,10 +11,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 163 |
-| function | 4383 | 400 |
+| cli-command | 415 | 173 |
+| function | 4383 | 402 |
 | hook | 3110 | 0 |
-| method | 7526 | 215 |
+| method | 7526 | 221 |
 | rest-route | 257 | 19 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1298,10 +1298,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp cache set | WP-CLI 2.11.0 | verified | src/cli/cache.rs (Cache_Command::set); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache supports | WP-CLI 2.11.0 | verified | src/cli/cache.rs (Cache_Command::supports); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache type | WP-CLI 2.11.0 | verified | src/cli/cache.rs (Cache_Command::type); cli:cache:usage, cli:cache:commands |
-| cli-command | wp cap | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp cap add | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp cap list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp cap remove | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp cap | WP-CLI 2.11.0 | verified | src/cli/role.rs (wp cap usage); cli:role:manage |
+| cli-command | wp cap add | WP-CLI 2.11.0 | verified | src/cli/role.rs (Capabilities_Command::add); cli:role:manage |
+| cli-command | wp cap list | WP-CLI 2.11.0 | verified | src/cli/role.rs (Capabilities_Command::list_); cli:role:manage |
+| cli-command | wp cap remove | WP-CLI 2.11.0 | verified | src/cli/role.rs (Capabilities_Command::remove); cli:role:manage |
 | cli-command | wp cli | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp cli alias | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp cli alias add | WP-CLI 2.11.0 | not started |  |
@@ -1539,12 +1539,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp rewrite flush | WP-CLI 2.11.0 | verified | src/cli/rewrite.rs (Rewrite_Command::flush; --hard writes no .htaccess); cli:rewrite:usage, cli:rewrite:structure |
 | cli-command | wp rewrite list | WP-CLI 2.11.0 | verified | src/cli/rewrite.rs (Rewrite_Command::list_; source attribution via wprs-query Rewrite::rules_by_source); cli:rewrite:usage, cli:rewrite:list, cli:rewrite:structure |
 | cli-command | wp rewrite structure | WP-CLI 2.11.0 | verified | src/cli/rewrite.rs (Rewrite_Command::structure; runcommand flush runs in process); cli:rewrite:usage, cli:rewrite:structure |
-| cli-command | wp role | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp role create | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp role delete | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp role exists | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp role list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp role reset | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp role | WP-CLI 2.11.0 | verified | src/cli/role.rs (wp role usage); cli:role:manage |
+| cli-command | wp role create | WP-CLI 2.11.0 | verified | src/cli/role.rs (Role_Command::create); cli:role:manage |
+| cli-command | wp role delete | WP-CLI 2.11.0 | verified | src/cli/role.rs (Role_Command::delete); cli:role:manage |
+| cli-command | wp role exists | WP-CLI 2.11.0 | verified | src/cli/role.rs (Role_Command::exists); cli:role:manage |
+| cli-command | wp role list | WP-CLI 2.11.0 | verified | src/cli/role.rs (Role_Command::list_); cli:role:manage |
+| cli-command | wp role reset | WP-CLI 2.11.0 | verified | src/cli/role.rs (Role_Command::reset); cli:role:manage |
 | cli-command | wp scaffold | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp scaffold block | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp scaffold child-theme | WP-CLI 2.11.0 | not started |  |
@@ -3221,7 +3221,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | redirect_guess_404_permalink | wp-includes/canonical.php | not started |  |
 | function | strip_fragment_from_url | wp-includes/canonical.php | not started |  |
 | function | wp_redirect_admin_locations | wp-includes/canonical.php | not started |  |
-| function | add_role | wp-includes/capabilities.php | not started |  |
+| function | add_role | wp-includes/capabilities.php | verified | wp-includes/wprs-auth/src/roles.rs (add_role: wp_roles()->add_role); cli:role:manage |
 | function | author_can | wp-includes/capabilities.php | verified | wprs-auth::capabilities::author_can (post ID); suite:caps |
 | function | current_user_can | wp-includes/capabilities.php | verified | wprs-auth::capabilities::current_user_can; suite:caps |
 | function | current_user_can_for_site | wp-includes/capabilities.php | not started |  |
@@ -3230,7 +3230,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | grant_super_admin | wp-includes/capabilities.php | not started |  |
 | function | is_super_admin | wp-includes/capabilities.php | verified | wprs-auth::capabilities::is_super_admin (single site: delete_users); suite:caps |
 | function | map_meta_cap | wp-includes/capabilities.php | verified | wprs-auth::capabilities::map_meta_cap (single site; post/term objects by ID; custom_css *_page property warnings unsupported); suite:caps |
-| function | remove_role | wp-includes/capabilities.php | not started |  |
+| function | remove_role | wp-includes/capabilities.php | verified | wp-includes/wprs-auth/src/roles.rs (remove_role: wp_roles()->remove_role); cli:role:manage |
 | function | revoke_super_admin | wp-includes/capabilities.php | not started |  |
 | function | user_can | wp-includes/capabilities.php | verified | wprs-auth::capabilities::user_can (user ID); suite:caps |
 | function | user_can_for_site | wp-includes/capabilities.php | not started |  |
@@ -12906,14 +12906,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Rewrite::using_permalinks | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::wp_rewrite_rules | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Role::__construct | wp-includes/class-wp-role.php | not started |  |
-| method | WP_Role::add_cap | wp-includes/class-wp-role.php | not started |  |
+| method | WP_Role::add_cap | wp-includes/class-wp-role.php | verified | src/cli/role.rs + wp-includes/wprs-auth/src/roles.rs (add_cap); cli:role:manage |
 | method | WP_Role::has_cap | wp-includes/class-wp-role.php | not started |  |
-| method | WP_Role::remove_cap | wp-includes/class-wp-role.php | not started |  |
+| method | WP_Role::remove_cap | wp-includes/class-wp-role.php | verified | src/cli/role.rs + wp-includes/wprs-auth/src/roles.rs (remove_cap); cli:role:manage |
 | method | WP_Roles::__call | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::__construct | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::_init | wp-includes/class-wp-roles.php | not started |  |
-| method | WP_Roles::add_cap | wp-includes/class-wp-roles.php | not started |  |
-| method | WP_Roles::add_role | wp-includes/class-wp-roles.php | not started |  |
+| method | WP_Roles::add_cap | wp-includes/class-wp-roles.php | verified | wp-includes/wprs-auth/src/roles.rs (add_cap); cli:role:manage |
+| method | WP_Roles::add_role | wp-includes/class-wp-roles.php | verified | wp-includes/wprs-auth/src/roles.rs (add_role); cli:role:manage |
 | method | WP_Roles::for_site | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::get_names | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::get_role | wp-includes/class-wp-roles.php | not started |  |
@@ -12922,8 +12922,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Roles::init_roles | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Roles::is_role | wp-includes/class-wp-roles.php | verified | wprs-auth::roles::role_capabilities; suite:caps |
 | method | WP_Roles::reinit | wp-includes/class-wp-roles.php | not started |  |
-| method | WP_Roles::remove_cap | wp-includes/class-wp-roles.php | not started |  |
-| method | WP_Roles::remove_role | wp-includes/class-wp-roles.php | not started |  |
+| method | WP_Roles::remove_cap | wp-includes/class-wp-roles.php | verified | wp-includes/wprs-auth/src/roles.rs (remove_cap); cli:role:manage |
+| method | WP_Roles::remove_role | wp-includes/class-wp-roles.php | verified | wp-includes/wprs-auth/src/roles.rs (remove_role); cli:role:manage |
 | method | WP_Script_Modules::add_hooks | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::dequeue | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::deregister | wp-includes/class-wp-script-modules.php | not started |  |
