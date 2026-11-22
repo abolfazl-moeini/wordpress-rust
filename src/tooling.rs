@@ -898,6 +898,99 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
                 Err(e) => Err(e.to_string()),
             },
         },
+        Some("image_encode_quality") => {
+            let mime = call["mime"].as_str().unwrap_or("");
+            let dq = call.get("default_quality").and_then(|v| v.as_i64());
+            Ok(json!(wprs_media::editor::wp_get_image_encode_quality(
+                mime, dq
+            )))
+        }
+        Some("image_editor_output_format") => {
+            let filename = call.get("filename").and_then(|v| v.as_str());
+            let mime = call.get("mime").and_then(|v| v.as_str());
+            let mut map = serde_json::Map::new();
+            for (k, v) in wprs_media::editor::wp_get_image_editor_output_format(filename, mime) {
+                map.insert((*k).to_string(), json!(v));
+            }
+            Ok(serde_json::Value::Object(map))
+        }
+        Some("image_editor_probe") => {
+            let ext = call["ext"].as_str().unwrap_or(".png");
+            let path = std::path::PathBuf::from(format!("/tmp/sample{ext}"));
+            let Some(bytes) = decode_hex_arg(call) else {
+                return json!({"error": "image_no_editor"});
+            };
+            let Ok(Some(info)) = wprs_media::image::getimagesize(&bytes) else {
+                return json!({"error": "image_no_editor"});
+            };
+            if !wprs_media::editor::supports_mime_type(info.mime) {
+                return json!({"error": "image_no_editor"});
+            }
+            let Ok(mut ed) = wprs_media::editor::Editor::load(&path, &bytes, info.mime) else {
+                return json!({"error": "image_no_editor"});
+            };
+            let mut op_out = Vec::new();
+            for op in call["ops"].as_array().into_iter().flatten() {
+                let v = match op["op"].as_str() {
+                    Some("test") => json!(wprs_media::editor::Editor::test()),
+                    Some("get_default_quality") => {
+                        let m = op["mime"].as_str().unwrap_or("");
+                        json!(ed.get_default_quality(m))
+                    }
+                    Some("get_quality") => json!(ed.get_quality()),
+                    Some("set_quality") => {
+                        let q = op.get("quality").and_then(|v| v.as_i64());
+                        match ed.set_quality(q) {
+                            Ok(()) => json!(true),
+                            Err(_) => json!({"error": "invalid_image_quality"}),
+                        }
+                    }
+                    Some("get_extension") => {
+                        let m = op.get("mime").and_then(|v| v.as_str());
+                        match wprs_media::editor::Editor::get_extension(m) {
+                            Some(e) => json!(e),
+                            None => json!(false),
+                        }
+                    }
+                    Some("get_mime_type") => {
+                        let e = op.get("ext").and_then(|v| v.as_str());
+                        match wprs_media::editor::Editor::get_mime_type(e) {
+                            Some(m) => json!(m),
+                            None => json!(false),
+                        }
+                    }
+                    Some("get_output_format") => {
+                        let f = op.get("filename").and_then(|v| v.as_str());
+                        let m = op.get("mime").and_then(|v| v.as_str());
+                        let (out_f, out_ext, out_mime) = ed.get_output_format(f, m);
+                        json!([out_f, out_ext, out_mime])
+                    }
+                    Some("get_suffix") => match ed.get_suffix() {
+                        Some(s) => json!(s),
+                        None => json!(false),
+                    },
+                    Some("get_size") => json!({"width": ed.width(), "height": ed.height()}),
+                    Some("update_size") => {
+                        let w = op.get("width").and_then(|v| v.as_i64());
+                        let h = op.get("height").and_then(|v| v.as_i64());
+                        json!(ed.update_size(w, h))
+                    }
+                    Some("generate_filename") => {
+                        let s = op.get("suffix").and_then(|v| v.as_str());
+                        let e = op.get("ext").and_then(|v| v.as_str());
+                        let generated = ed.generate_filename_with_options(s, None, e);
+                        let base = generated
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        json!(base)
+                    }
+                    _ => json!(null),
+                };
+                op_out.push(v);
+            }
+            Ok(serde_json::Value::Array(op_out))
+        }
         _ => return json!({"error": "unknown call"}),
     };
     match result {

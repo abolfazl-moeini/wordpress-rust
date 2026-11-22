@@ -338,6 +338,79 @@ foreach ($programs as $program) {
                 $results[] = wp_read_image_metadata($path);
                 $cleanup_temp($dir);
                 break;
+            case 'image_encode_quality':
+                $dq = array_key_exists('default_quality', $call) ? $call['default_quality'] : null;
+                $results[] = wp_get_image_encode_quality($call['mime'], [], $dq);
+                break;
+            case 'image_editor_output_format':
+                $results[] = wp_get_image_editor_output_format(
+                    $call['filename'] ?? '',
+                    $call['mime'] ?? ''
+                );
+                break;
+            case 'image_editor_probe':
+                [$dir, $path] = $write_temp($call, $call['ext'] ?? '.png');
+                $ed = wp_get_image_editor($path);
+                if (is_wp_error($ed)) {
+                    $results[] = ['error' => $ed->get_error_code()];
+                } else {
+                    $inv = static function ($method, ...$args) use ($ed) {
+                        $rm = new ReflectionMethod($ed, $method);
+                        $rm->setAccessible(true);
+                        return $rm->invoke($ed, ...$args);
+                    };
+                    $op_out = [];
+                    foreach ($call['ops'] ?? [] as $op) {
+                        switch ($op['op'] ?? '') {
+                            case 'test':
+                                $op_out[] = (bool) $ed::test();
+                                break;
+                            case 'get_default_quality':
+                                $op_out[] = $inv('get_default_quality', $op['mime']);
+                                break;
+                            case 'get_quality':
+                                $op_out[] = $ed->get_quality();
+                                break;
+                            case 'set_quality':
+                                $q = array_key_exists('quality', $op) ? $op['quality'] : null;
+                                $r = $ed->set_quality($q);
+                                $op_out[] = is_wp_error($r) ? ['error' => $r->get_error_code()] : true;
+                                break;
+                            case 'get_extension':
+                                $m = array_key_exists('mime', $op) ? $op['mime'] : null;
+                                $op_out[] = $inv('get_extension', $m);
+                                break;
+                            case 'get_mime_type':
+                                $e = array_key_exists('ext', $op) ? $op['ext'] : null;
+                                $op_out[] = $inv('get_mime_type', $e);
+                                break;
+                            case 'get_output_format':
+                                $f = array_key_exists('filename', $op) ? $op['filename'] : null;
+                                $m = array_key_exists('mime', $op) ? $op['mime'] : null;
+                                $op_out[] = $inv('get_output_format', $f, $m);
+                                break;
+                            case 'get_suffix':
+                                $op_out[] = $ed->get_suffix();
+                                break;
+                            case 'get_size':
+                                $op_out[] = $ed->get_size();
+                                break;
+                            case 'update_size':
+                                $w = array_key_exists('width', $op) ? $op['width'] : null;
+                                $h = array_key_exists('height', $op) ? $op['height'] : null;
+                                $op_out[] = (bool) $inv('update_size', $w, $h);
+                                break;
+                            case 'generate_filename':
+                                $s = array_key_exists('suffix', $op) ? $op['suffix'] : null;
+                                $e = array_key_exists('ext', $op) ? $op['ext'] : null;
+                                $op_out[] = basename($ed->generate_filename($s, null, $e));
+                                break;
+                        }
+                    }
+                    $results[] = $op_out;
+                }
+                $cleanup_temp($dir);
+                break;
         }
     }
     $out[] = $results;

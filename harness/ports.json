@@ -17479,5 +17479,73 @@
     "cases": [
       "media:content-tags"
     ]
+  },
+  "function:wp-includes/media.php:wp_get_image_encode_quality": {
+    "rust": "wprs-media::editor::wp_get_image_encode_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_get_image_editor_output_format": {
+    "rust": "wprs-media::editor::wp_get_image_editor_output_format",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::__construct": {
+    "rust": "wprs-media::editor::Editor::load",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::test": {
+    "rust": "wprs-media::editor::Editor::test",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::get_default_quality": {
+    "rust": "wprs-media::editor::Editor::get_default_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::get_quality": {
+    "rust": "wprs-media::editor::Editor::get_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::set_quality": {
+    "rust": "wprs-media::editor::Editor::set_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::get_extension": {
+    "rust": "wprs-media::editor::Editor::get_extension",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::get_output_format": {
+    "rust": "wprs-media::editor::Editor::get_output_format",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::get_suffix": {
+    "rust": "wprs-media::editor::Editor::get_suffix",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::update_size": {
+    "rust": "wprs-media::editor::Editor::update_size",
+    "cases": [
+      "media:content-tags"
+    ]
   }
 }
