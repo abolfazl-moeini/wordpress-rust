@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod cookie;
+pub mod oembed;
 pub mod transport;
 pub mod validate;
 

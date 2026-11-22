@@ -103,6 +103,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Http::make_absolute_url", http_client),
     ("WP_Http::is_ip_address", http_client),
     ("wp_remote_request", http_client),
+    ("WP_oEmbed::get_provider", http_client),
+    ("WP_oEmbed::get_data", http_client),
+    ("WP_oEmbed::get_html", http_client),
+    ("wp_oembed_ensure_format", http_client),
     ("sanitize_text_field", escaping),
     ("sanitize_textarea_field", escaping),
     ("_wp_specialchars", escaping),
@@ -440,6 +444,56 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
                     "message": err.message,
                 })),
             }
+        }
+        "WP_oEmbed::get_provider" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            Ok(match oembed.get_provider(&mut ctx, url, discover) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            })
+        }
+        "WP_oEmbed::get_data" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(match oembed.get_data(&mut ctx, url, &args) {
+                Some(data) => Json::Object(data),
+                None => Json::Bool(false),
+            })
+        }
+        "WP_oEmbed::get_html" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(match oembed.get_html(&mut ctx, url, &args) {
+                Some(html) => Json::String(html),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_oembed_ensure_format" => {
+            let fmt = input.get("format").and_then(Json::as_str).unwrap_or("");
+            Ok(Json::String(
+                wprs_http_client::oembed::wp_oembed_ensure_format(fmt).to_string(),
+            ))
         }
         _ => Err(format!("unknown http_client vector {function}").into()),
     }

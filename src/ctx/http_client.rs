@@ -18,7 +18,10 @@ impl wprs_http_client::HttpContext for Ctx {
     }
 
     fn http_config(&self) -> wprs_http_client::HttpConfig {
-        wprs_http_client::HttpConfig::default()
+        wprs_http_client::HttpConfig {
+            block_external: self.block_external_http,
+            ..Default::default()
+        }
     }
 
     fn temp_dir(&self) -> std::path::PathBuf {

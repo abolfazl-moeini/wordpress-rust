@@ -6,6 +6,7 @@ license.workspace = true
 description = "WordPress WP_Http and wp_remote_* HTTP client API with SSRF validation"
 
 [dependencies]
+serde_json.workspace = true
 wprs-php = { path = "../wprs-php" }
 wprs-hooks = { path = "../wprs-hooks" }
 wprs-formatting = { path = "../wprs-formatting" }

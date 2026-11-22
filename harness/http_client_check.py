@@ -44,6 +44,64 @@ class _FixtureHandler(BaseHTTPRequestHandler):
             self._send(302, b'', [('Location', 'http://169.254.169.254/latest/meta-data/')])
         elif self.path == '/not-found':
             self._send(404, b'missing')
+        elif self.path == '/oembed-page-json':
+            host = self.headers.get('Host', '127.0.0.1')
+            html = (
+                f'<html><head><title>Json Page</title>'
+                f'<link rel="alternate" type="application/json+oembed" href="http://{host}/oembed-endpoint?src=1" />'
+                f'</head><body>hi</body></html>'
+            ).encode()
+            self._send(200, html, [('Content-Type', 'text/html')])
+        elif self.path == '/oembed-page-xml':
+            host = self.headers.get('Host', '127.0.0.1')
+            html = (
+                f'<html><head><title>Xml Page</title>'
+                f'<link rel="alternate" type="text/xml+oembed" href="http://{host}/oembed-xml-endpoint" />'
+                f'</head><body>hi</body></html>'
+            ).encode()
+            self._send(200, html, [('Content-Type', 'text/html')])
+        elif self.path == '/oembed-page-link':
+            host = self.headers.get('Host', '127.0.0.1')
+            html = (
+                f'<html><head><title>Link Page</title>'
+                f'<link rel="alternate" type="application/json+oembed" href="http://{host}/oembed-link-endpoint" />'
+                f'</head><body>hi</body></html>'
+            ).encode()
+            self._send(200, html, [('Content-Type', 'text/html')])
+        elif self.path.startswith('/oembed-link-endpoint'):
+            payload = json.dumps({
+                'version': '1.0',
+                'type': 'link',
+                'title': 'Sample Link & More',
+            }).encode()
+            self._send(200, payload, [('Content-Type', 'application/json')])
+        elif self.path.startswith('/oembed-endpoint'):
+            payload = json.dumps({
+                'version': '1.0',
+                'type': 'rich',
+                'provider_name': 'Local',
+                'title': 'Test Embed',
+                'width': 500,
+                'height': 300,
+                'html': '<iframe src="https://example.org/embed">\n</iframe>',
+            }).encode()
+            self._send(200, payload, [('Content-Type', 'application/json')])
+        elif self.path.startswith('/oembed-xml-endpoint'):
+            if 'format=json' in self.path:
+                self._send(501, b'Not Implemented')
+            else:
+                xml = (
+                    b'<?xml version="1.0" encoding="utf-8"?>'
+                    b'<oembed>'
+                    b'<version>1.0</version>'
+                    b'<type>photo</type>'
+                    b'<title>Sample Photo</title>'
+                    b'<url>https://example.org/photo.jpg</url>'
+                    b'<width>640</width>'
+                    b'<height>480</height>'
+                    b'</oembed>'
+                )
+                self._send(200, xml, [('Content-Type', 'text/xml')])
         else:
             self._send(200, f'path:{self.path}'.encode())
 
@@ -115,6 +173,19 @@ def cases(native, root, local, binary, config, selected, fetch):
             ('http_client:safe-head-same-host', 'wp_remote_request', {'url': f'{base}/head', 'method': 'HEAD', 'safe': True, 'home': base}),
             ('http_client:safe-rejects-loopback', 'wp_remote_request', {'url': f'{base}/ok', 'method': 'GET', 'safe': True, 'home': 'http://example.com'}),
             ('http_client:safe-rejects-unsafe-redirect', 'wp_remote_request', {'url': f'{base}/redirect-unsafe', 'method': 'GET', 'safe': True, 'home': base}),
+            ('http_client:oembed-provider-youtube', 'WP_oEmbed::get_provider', {'url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'discover': False}),
+            ('http_client:oembed-provider-vimeo', 'WP_oEmbed::get_provider', {'url': 'https://vimeo.com/12345', 'discover': False}),
+            ('http_client:oembed-provider-bluesky', 'WP_oEmbed::get_provider', {'url': 'https://bsky.app/profile/wp.org/post/123', 'discover': False}),
+            ('http_client:oembed-provider-unknown', 'WP_oEmbed::get_provider', {'url': 'http://example.com/page', 'discover': False}),
+            ('http_client:oembed-provider-discover-json', 'WP_oEmbed::get_provider', {'url': f'{base}/oembed-page-json', 'discover': True, 'home': base}),
+            ('http_client:oembed-provider-discover-xml', 'WP_oEmbed::get_provider', {'url': f'{base}/oembed-page-xml', 'discover': True, 'home': base}),
+            ('http_client:oembed-get-data-json', 'WP_oEmbed::get_data', {'url': f'{base}/oembed-page-json', 'discover': True, 'home': base}),
+            ('http_client:oembed-get-data-xml', 'WP_oEmbed::get_data', {'url': f'{base}/oembed-page-xml', 'discover': True, 'home': base}),
+            ('http_client:oembed-get-html-link', 'WP_oEmbed::get_html', {'url': f'{base}/oembed-page-link', 'discover': True, 'home': base}),
+            ('http_client:oembed-get-html-photo', 'WP_oEmbed::get_html', {'url': f'{base}/oembed-page-xml', 'discover': True, 'home': base}),
+            ('http_client:oembed-ensure-format-json', 'wp_oembed_ensure_format', {'format': 'json'}),
+            ('http_client:oembed-ensure-format-xml', 'wp_oembed_ensure_format', {'format': 'xml'}),
+            ('http_client:oembed-ensure-format-invalid', 'wp_oembed_ensure_format', {'format': 'yaml'}),
         ]
 
         selected_cases = [

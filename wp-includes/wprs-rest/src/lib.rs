@@ -162,6 +162,7 @@ pub trait RestContext:
     + wprs_model::RowContext
     + wprs_model::user::UserContext
     + wprs_mail::MailContext
+    + wprs_http_client::HttpContext
     + wprs_options::OptionsWriteContext
 {
     /// wp_set_current_user.

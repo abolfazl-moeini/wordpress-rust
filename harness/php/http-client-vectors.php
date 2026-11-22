@@ -105,6 +105,21 @@ foreach ($payload['cases'] as $case) {
                 ],
             ];
         }
+    } elseif ($fn === 'WP_oEmbed::get_provider') {
+        $oembed = new WP_oEmbed();
+        $res = $oembed->get_provider($input['url'] ?? '', ['discover' => $input['discover'] ?? true]);
+        $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'WP_oEmbed::get_data') {
+        $oembed = new WP_oEmbed();
+        $res = $oembed->get_data($input['url'] ?? '', ['discover' => $input['discover'] ?? true]);
+        $results[] = ['id' => $case['id'], 'result' => $res === false ? false : (array) $res];
+    } elseif ($fn === 'WP_oEmbed::get_html') {
+        $oembed = new WP_oEmbed();
+        $res = $oembed->get_html($input['url'] ?? '', ['discover' => $input['discover'] ?? true]);
+        $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'wp_oembed_ensure_format') {
+        $res = wp_oembed_ensure_format($input['format'] ?? '');
+        $results[] = ['id' => $case['id'], 'result' => $res];
     }
 
     if ($home_filter !== null) {
