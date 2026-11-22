@@ -124,6 +124,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("get_shortcode_tags_in_content", shortcodes),
     ("has_shortcode", shortcodes),
     ("strip_shortcodes", shortcodes),
+    ("do_shortcodes_in_html_tags", shortcodes),
+    ("do_shortcode", shortcodes),
     // Hooks, cache, options and transients.
     ("hooks", |_, input| Ok(crate::hook_vectors::replay(input)?)),
     ("cache", |_, input| Ok(crate::cache_vectors::replay(input)?)),

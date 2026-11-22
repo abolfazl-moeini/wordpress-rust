@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 454 |
+| function | 4383 | 456 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -5516,9 +5516,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _filter_do_shortcode_context | wp-includes/shortcodes.php | not started |  |
 | function | add_shortcode | wp-includes/shortcodes.php | not started |  |
 | function | apply_shortcodes | wp-includes/shortcodes.php | not started |  |
-| function | do_shortcode | wp-includes/shortcodes.php | not started |  |
+| function | do_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode / do_shortcode_tagged (registered callbacks through ShortcodeHost); suite:do_shortcode |
 | function | do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
-| function | do_shortcodes_in_html_tags | wp-includes/shortcodes.php | not started |  |
+| function | do_shortcodes_in_html_tags | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcodes_in_html_tags (callbacks and wp_kses_one_attr through ShortcodeHost); suite:do_shortcodes_in_html_tags |
 | function | get_shortcode_atts_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::SHORTCODE_ATTS_REGEX; suite:get_shortcode_atts_regex |
 | function | get_shortcode_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_regex_source; suite:get_shortcode_regex |
 | function | get_shortcode_tags_in_content | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_tags_in_content (registered tags passed in); suite:get_shortcode_tags_in_content |

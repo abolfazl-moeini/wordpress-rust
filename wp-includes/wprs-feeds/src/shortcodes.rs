@@ -106,7 +106,7 @@ pub fn strip_shortcodes_tagged(
     if tags.is_empty() {
         return Ok(input.to_vec());
     }
-    let input = escape_html_tags(input, true, &tags)?;
+    let input = escape_html_tags(input, &tags)?;
     let stripped =
         pcre::preg_replace_callback(&get_shortcode_regex(&tags), &input, None, |s, g, out| {
             out.extend(strip_shortcode_tag(s, g))
@@ -115,13 +115,19 @@ pub fn strip_shortcodes_tagged(
     Ok(unescape_invalid_shortcodes(&stripped))
 }
 fn present<C: FeedContext>(ctx: &C, input: &[u8]) -> Result<Vec<Vec<u8>>, FeedError> {
-    let found = pcre::preg_match_all(br"@\[([^<>&/\[\]\x00-\x20=]++)@", input)?;
-    Ok(
-        wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx)
-            .into_iter()
-            .filter(|t| found.iter().any(|g| group(input, g, 1) == t))
-            .collect(),
+    tags_present(
+        input,
+        wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx),
     )
+}
+/// do_shortcode()'s `array_intersect( array_keys( $shortcode_tags ),
+/// $matches[1] )`, in registration order.
+pub fn tags_present(input: &[u8], registered: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, FeedError> {
+    let found = pcre::preg_match_all(br"@\[([^<>&/\[\]\x00-\x20=]++)@", input)?;
+    Ok(registered
+        .into_iter()
+        .filter(|t| found.iter().any(|g| group(input, g, 1) == t))
+        .collect())
 }
 /// PHP stripcslashes(), including octal, hex and unknown escapes.
 fn stripcslashes(s: &[u8]) -> Vec<u8> {
@@ -246,125 +252,218 @@ pub fn shortcode_atts<C: FeedContext>(
         _ => unsupported("non-array shortcode_atts filter result"),
     }
 }
-fn matches<C: FeedContext>(
-    ctx: &mut C,
-    input: &[u8],
-    tags: &[Vec<u8>],
-    state: &mut Option<&mut State>,
-) -> Result<Vec<u8>, FeedError> {
+/// What do_shortcode() reaches through the `$shortcode_tags` global and KSES:
+/// do_shortcode_tag() for one match that is not `[[escaped]]`, and
+/// wp_kses_one_attr().
+pub trait ShortcodeHost {
+    fn tag(&mut self, subject: &[u8], groups: &pcre::Groups) -> Result<Vec<u8>, FeedError>;
+    fn one_attr(&mut self, attr: &[u8], element: &[u8]) -> Result<Vec<u8>, FeedError>;
+}
+/// A host for the paths that never call back (`$ignore_html` set).
+struct Refuse;
+impl ShortcodeHost for Refuse {
+    fn tag(&mut self, _: &[u8], _: &pcre::Groups) -> Result<Vec<u8>, FeedError> {
+        unsupported("do_shortcode_tag without a host")
+    }
+    fn one_attr(&mut self, _: &[u8], _: &[u8]) -> Result<Vec<u8>, FeedError> {
+        unsupported("wp_kses_one_attr without a host")
+    }
+}
+/// The request's registered callbacks and shortcode state.
+struct Live<'a, 'b, C> {
+    ctx: &'a mut C,
+    state: &'a mut Option<&'b mut State>,
+}
+impl<C: FeedContext> ShortcodeHost for Live<'_, '_, C> {
+    fn tag(&mut self, subject: &[u8], g: &pcre::Groups) -> Result<Vec<u8>, FeedError> {
+        do_shortcode_tag(self.ctx, subject, g, self.state)
+    }
+    fn one_attr(&mut self, attr: &[u8], element: &[u8]) -> Result<Vec<u8>, FeedError> {
+        match self.ctx.kses_one_attr(attr, element) {
+            Some(result) => result,
+            None => unsupported("wp_kses_one_attr"),
+        }
+    }
+}
+/// preg_replace_callback( "/$pattern/", 'do_shortcode_tag', $subject, -1,
+/// $count ): the result and the match count.
+fn replace_tags<H: ShortcodeHost>(
+    host: &mut H,
+    subject: &[u8],
+    pattern: &[u8],
+) -> Result<(Vec<u8>, usize), FeedError> {
+    let found = pcre::preg_match_all(pattern, subject)?;
     let mut out = Vec::new();
     let mut last = 0;
-    for g in pcre::preg_match_all(&get_shortcode_regex(tags), input)? {
+    for g in &found {
         let (start, end) = g[0].unwrap();
-        out.extend(&input[last..start]);
+        out.extend(&subject[last..start]);
         last = end;
-        if group(input, &g, 1) == b"[" && group(input, &g, 6) == b"]" {
-            out.extend(strip_shortcode_tag(input, &g));
-            continue;
+        // Allow [[foo]] syntax for escaping a tag.
+        if group(subject, g, 1) == b"[" && group(subject, g, 6) == b"]" {
+            out.extend(strip_shortcode_tag(subject, g));
+        } else {
+            out.extend(host.tag(subject, g)?);
         }
-        let tag = group(input, &g, 2);
-        let atts = shortcode_parse_atts(group(input, &g, 3))?;
-        let mut captures = PhpArray::new();
-        let last_group = g.iter().rposition(Option::is_some).unwrap_or(0);
-        for i in 0..=last_group {
-            captures.insert(Key::Int(i as i64), text(group(input, &g, i)));
-        }
-        let args = [
-            text(tag),
-            Value::Array(atts.clone()),
-            Value::Array(captures),
-        ];
-        let pre = apply_filters(ctx, "pre_do_shortcode_tag", Value::Bool(false), &args);
-        if pre != Value::Bool(false) {
-            out.extend(callback_output(&pre)?);
-            continue;
-        }
-        let content = g.get(5).copied().flatten().map(|(a, b)| &input[a..b]);
-        let rendered = match tag {
-            b"caption" | b"wp_caption" => {
-                img_caption_shortcode(ctx, atts, content.unwrap_or(b""), state)?
-            }
-            b"gallery" => match gallery(ctx, &atts, state) {
-                Some(rendered) => rendered?,
-                None => {
-                    return unsupported(
-                        "gallery shortcode: attachment-image/link helpers are theme-owned",
-                    );
-                }
-            },
-            b"playlist" => match ctx.playlist_shortcode(&atts) {
-                Some(rendered) => rendered?,
-                None => return unsupported("[playlist] shortcode callback"),
-            },
-            // WP_Embed registers [embed] as __return_false outside
-            // run_shortcode(): the tag renders nothing.
-            b"embed" => Vec::new(),
-            b"audio" => audio_shortcode(ctx, &atts, content, state)?,
-            b"video" => video_shortcode(ctx, &atts, content, state)?,
-            _ => {
-                return unsupported(format!(
-                    "[{}] shortcode callback",
-                    String::from_utf8_lossy(tag)
-                ));
-            }
-        };
-        let output = [group(input, &g, 1), &rendered, group(input, &g, 6)].concat();
-        out.extend(callback_output(&apply_filters(
-            ctx,
-            "do_shortcode_tag",
-            text(&output),
-            &args,
-        ))?);
     }
-    out.extend(&input[last..]);
-    Ok(out)
+    out.extend(&subject[last..]);
+    Ok((out, found.len()))
 }
-/// HTML placeholders use exactly the source's two-stage entity normalization.
-/// KSES for quoted shortcode attributes is deliberately not approximated.
-pub fn do_shortcodes_in_html_tags<C: FeedContext>(
-    _ctx: &mut C,
+/// do_shortcode_tag() after the `[[tag]]` check: pre_do_shortcode_tag, the
+/// registered callback and do_shortcode_tag.
+fn do_shortcode_tag<C: FeedContext>(
+    ctx: &mut C,
+    input: &[u8],
+    g: &pcre::Groups,
+    state: &mut Option<&mut State>,
+) -> Result<Vec<u8>, FeedError> {
+    let tag = group(input, g, 2);
+    let atts = shortcode_parse_atts(group(input, g, 3))?;
+    let mut captures = PhpArray::new();
+    let last_group = g.iter().rposition(Option::is_some).unwrap_or(0);
+    for i in 0..=last_group {
+        captures.insert(Key::Int(i as i64), text(group(input, g, i)));
+    }
+    let args = [
+        text(tag),
+        Value::Array(atts.clone()),
+        Value::Array(captures),
+    ];
+    let pre = apply_filters(ctx, "pre_do_shortcode_tag", Value::Bool(false), &args);
+    if pre != Value::Bool(false) {
+        return callback_output(&pre);
+    }
+    // `$m[5] ?? null`: PHP fills a skipped group with '' when a later one
+    // (the closing `\]?`) participated.
+    let content = (last_group >= 5).then(|| group(input, g, 5));
+    let rendered = match tag {
+        b"caption" | b"wp_caption" => {
+            img_caption_shortcode(ctx, atts, content.unwrap_or(b""), state)?
+        }
+        b"gallery" => match gallery(ctx, &atts, state) {
+            Some(rendered) => rendered?,
+            None => {
+                return unsupported(
+                    "gallery shortcode: attachment-image/link helpers are theme-owned",
+                );
+            }
+        },
+        b"playlist" => match ctx.playlist_shortcode(&atts) {
+            Some(rendered) => rendered?,
+            None => return unsupported("[playlist] shortcode callback"),
+        },
+        // WP_Embed registers [embed] as __return_false outside
+        // run_shortcode(): the tag renders nothing.
+        b"embed" => Vec::new(),
+        b"audio" => audio_shortcode(ctx, &atts, content, state)?,
+        b"video" => video_shortcode(ctx, &atts, content, state)?,
+        _ => {
+            return unsupported(format!(
+                "[{}] shortcode callback",
+                String::from_utf8_lossy(tag)
+            ));
+        }
+    };
+    let output = [group(input, g, 1), &rendered, group(input, g, 6)].concat();
+    callback_output(&apply_filters(
+        ctx,
+        "do_shortcode_tag",
+        text(&output),
+        &args,
+    ))
+}
+fn escape_brackets(s: &[u8]) -> Vec<u8> {
+    super::replace(&super::replace(s, b"[", b"&#91;"), b"]", b"&#93;")
+}
+/// do_shortcodes_in_html_tags(): placeholders for brackets inside HTML,
+/// with shortcodes in attribute values expanded and, inside quotes,
+/// filtered through wp_kses_one_attr().
+pub fn do_shortcodes_in_html_tags<H: ShortcodeHost>(
+    host: &mut H,
     input: &[u8],
     ignore_html: bool,
     tags: &[Vec<u8>],
 ) -> Result<Vec<u8>, FeedError> {
-    escape_html_tags(input, ignore_html, tags)
-}
-/// do_shortcodes_in_html_tags() without a context: with `ignore_html` it is
-/// complete; otherwise a shortcode inside an HTML tag is refused.
-pub fn escape_html_tags(
-    input: &[u8],
-    ignore_html: bool,
-    tags: &[Vec<u8>],
-) -> Result<Vec<u8>, FeedError> {
+    // Normalize entities in unfiltered HTML before adding placeholders.
     let input = super::replace(
         &super::replace(input, b"&#91;", b"&#091;"),
         b"&#93;",
         b"&#093;",
     );
+    let pattern = get_shortcode_regex(tags);
     let mut parts = wprs_formatting::autop::html_split(&input)?;
+    let kses = |e: wprs_formatting::protocols::ProtocolError| FeedError::Unsupported(e.0.into());
     for part in &mut parts {
         if part.first() != Some(&b'<') {
             continue;
         }
         let open = part.contains(&b'[');
         let close = part.contains(&b']');
-        if !open && !close {
+        if !open || !close {
+            // Encode a stray '[' or ']'.
+            if open != close {
+                *part = escape_brackets(part);
+            }
             continue;
         }
-        if open
-            && close
-            && !ignore_html
-            && !part.starts_with(b"<!--")
-            && !part.starts_with(b"<![CDATA[")
-            && !pcre::preg_match_all(&get_shortcode_regex(tags), part)?.is_empty()
-        {
-            return unsupported(
-                "shortcodes in HTML attributes: wp_kses_attr_parse/wp_kses_one_attr",
-            );
+        if ignore_html || part.starts_with(b"<!--") || part.starts_with(b"<![CDATA[") {
+            *part = escape_brackets(part);
+            continue;
         }
-        *part = super::replace(&super::replace(part, b"[", b"&#91;"), b"]", b"&#93;");
+        let Some(mut attributes) = wprs_formatting::kses::attr_parse(part).map_err(kses)? else {
+            // Some plugins are doing things like [name] <[email]>.
+            if pcre::preg_match(br"%^<\s*\[\[?[^\[\]]+\]%", part)?.is_some() {
+                *part = replace_tags(host, part, &pattern)?.0;
+            }
+            *part = escape_brackets(part);
+            continue;
+        };
+        let front = attributes.remove(0);
+        let back = attributes.pop().unwrap_or_default();
+        let elname = pcre::preg_match(br"%[a-zA-Z0-9]+%", &front)?
+            .and_then(|m| m[0])
+            .map_or(Vec::new(), |(a, b)| front[a..b].to_vec());
+        for attr in &mut attributes {
+            let find = |c: u8| attr.iter().position(|b| *b == c);
+            let (Some(open), Some(_)) = (find(b'['), find(b']')) else {
+                continue;
+            };
+            let (double, single) = (find(b'"'), find(b'\''));
+            if single.is_none_or(|s| open < s) && double.is_none_or(|d| open < d) {
+                // The shortcode is outside quotes: its output is the
+                // attribute name or an unquoted value.
+                *attr = replace_tags(host, attr, &pattern)?.0;
+            } else {
+                let (new_attr, count) = replace_tags(host, attr, &pattern)?;
+                if count > 0 {
+                    // Sanitize the shortcode output using KSES.
+                    let new_attr = host.one_attr(&new_attr, &elname)?;
+                    if !trim(&new_attr).is_empty() {
+                        *attr = new_attr;
+                    }
+                }
+            }
+        }
+        *part = escape_brackets(&[front, attributes.concat(), back].concat());
     }
     Ok(parts.concat())
+}
+/// do_shortcode() once the registered tag names present in `input` are known.
+pub fn do_shortcode_tagged<H: ShortcodeHost>(
+    host: &mut H,
+    input: &[u8],
+    ignore_html: bool,
+    tags: &[Vec<u8>],
+) -> Result<Vec<u8>, FeedError> {
+    let input = do_shortcodes_in_html_tags(host, input, ignore_html, tags)?;
+    let output = replace_tags(host, &input, &get_shortcode_regex(tags))?.0;
+    // Always restore square braces so we don't break things like <!--[if IE ]>.
+    Ok(unescape_invalid_shortcodes(&output))
+}
+/// do_shortcodes_in_html_tags( $content, true, $tagnames ), which never
+/// calls back.
+pub fn escape_html_tags(input: &[u8], tags: &[Vec<u8>]) -> Result<Vec<u8>, FeedError> {
+    do_shortcodes_in_html_tags(&mut Refuse, input, true, tags)
 }
 pub fn unescape_invalid_shortcodes(input: &[u8]) -> Vec<u8> {
     super::replace(&super::replace(input, b"&#91;", b"["), b"&#93;", b"]")
@@ -419,10 +518,7 @@ fn do_shortcode_inner<C: FeedContext>(
     if tags.is_empty() {
         return Ok(input.to_vec());
     }
-    let input = do_shortcodes_in_html_tags(ctx, input, ignore_html, &tags)?;
-    Ok(unescape_invalid_shortcodes(&matches(
-        ctx, &input, &tags, state,
-    )?))
+    do_shortcode_tagged(&mut Live { ctx, state }, input, ignore_html, &tags)
 }
 pub fn strip_shortcodes<C: FeedContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, FeedError> {
     if !input.contains(&b'[') {
