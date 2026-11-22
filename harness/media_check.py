@@ -1173,6 +1173,75 @@ def programs():
             tag='maybe-gen',
             png_hex=png_bytes(40, 30).hex(),
         ),
+        call(
+            'media_misc_probe',
+            ops=[
+                {'fn': 'wp_get_chromium_major_version', 'ua': None},
+                {'fn': 'wp_get_chromium_major_version', 'ua': ''},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Safari/537.36'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Chrome/136.0.0.0 Safari/537.36'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Chrome/137.0.0.0 Safari/537.36'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Chrome/abc Chrome/140.1.2'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Chrome/0'},
+                {
+                    'fn': 'wp_add_crossorigin_attributes',
+                    'html': (
+                        '<script src="http://127.0.0.1:8081/a.js"></script>'
+                        '<script src="https://cdn.example/b.js"></script>'
+                        '<link rel="stylesheet" href="/local.css">'
+                        '<link rel="stylesheet" href="https://cdn.example/c.css">'
+                        '<video src="https://cdn.example/v.mp4"></video>'
+                        '<video poster="https://cdn.example/p.jpg" src="/local.mp4"></video>'
+                        '<audio><source src="https://cdn.example/a.mp3"></audio>'
+                        '<video><source src="/local.mp4"></video>'
+                        '<source src="https://cdn.example/orphan.mp3">'
+                        '<script crossorigin src="https://cdn.example/x.js"></script>'
+                        '<video crossorigin="use-credentials" src="https://cdn.example/u.mp4"></video>'
+                        '<img src="https://cdn.example/i.png">'
+                        '<script src></script>'
+                    ),
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': '127.0.0.1:8081',
+                    'ua': 'Mozilla/5.0 Chrome/137.0.0.0',
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': 'localhost:8081',
+                    'ua': 'Mozilla/5.0 Safari/537.36',
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': 'localhost:8081',
+                    'ua': 'Mozilla/5.0 Chrome/136.0.0.0',
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': 'sub.localhost',
+                    'ua': 'Mozilla/5.0 Chrome/137.0.0.0',
+                },
+                {
+                    'fn': 'wp_start_cross_origin_isolation_output_buffer',
+                    'ua': 'Mozilla/5.0 Chrome/136.0.0.0',
+                    'html': '<script src="https://cdn.example/a.js"></script>',
+                },
+                {
+                    'fn': 'wp_start_cross_origin_isolation_output_buffer',
+                    'ua': 'Mozilla/5.0 Chrome/137.0.0.0',
+                    'html': '<script src="https://cdn.example/a.js"></script><link href="/local.css">',
+                },
+                {
+                    'fn': 'wp_show_heic_upload_error',
+                    'settings': {'runtimes': 'html5', 'url': '/wp-admin/async-upload.php'},
+                },
+                {
+                    'fn': 'wp_show_heic_upload_error',
+                    'settings': [],
+                },
+                {'fn': 'wpview_media_sandbox_styles'},
+            ],
+        ),
     ])
     return out
 

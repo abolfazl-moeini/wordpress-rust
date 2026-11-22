@@ -25741,5 +25741,41 @@
     "cases": [
       "media:content-tags"
     ]
+  },
+  "function:wp-includes/media.php:wp_get_chromium_major_version": {
+    "rust": "src/admin/cross_origin.rs::chromium_major_version",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_add_crossorigin_attributes": {
+    "rust": "src/admin/cross_origin.rs::add_crossorigin_attributes",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_set_client_side_media_processing_flag": {
+    "rust": "src/admin/cross_origin.rs::set_client_side_media_processing_flag",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_start_cross_origin_isolation_output_buffer": {
+    "rust": "src/admin/cross_origin.rs::apply_cross_origin_isolation_output_buffer",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_show_heic_upload_error": {
+    "rust": "wp-includes/wprs-media/src/editor.rs::wp_show_heic_upload_error",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wpview_media_sandbox_styles": {
+    "rust": "src/admin/cross_origin.rs::wpview_media_sandbox_styles",
+    "cases": [
+      "media:content-tags"
+    ]
   }
 }

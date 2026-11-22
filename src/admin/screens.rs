@@ -511,20 +511,7 @@ pub(crate) fn wp_version_check(ctx: &mut Ctx, force: bool) -> Result<()> {
 
 fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // wp_set_client_side_media_processing_flag.
-    if super::cross_origin::enabled(ctx) {
-        admin.scripts.add_inline_script(
-            "wp-block-editor",
-            "window.__clientSideMediaProcessing = true;",
-            false,
-        );
-        if super::cross_origin::chromium_major_version(ctx).is_some_and(|v| v >= 137) {
-            admin.scripts.add_inline_script(
-                "wp-block-editor",
-                "window.__documentIsolationPolicy = true;",
-                false,
-            );
-        }
-    }
+    super::cross_origin::set_client_side_media_processing_flag(ctx, &mut admin.scripts);
     // wp_admin_headers, send_frame_options_header: response_headers().
     // _maybe_update_core/_plugins/_themes: admin_init_events().
     // default_password_nag_handler: acts only on ?default_password_nag=0.
@@ -868,7 +855,7 @@ fn cross_origin_isolation(
         return Ok(false);
     }
     // wp_start_cross_origin_isolation_output_buffer.
-    Ok(super::cross_origin::chromium_major_version(ctx).is_some_and(|v| v >= 137))
+    Ok(super::cross_origin::should_start_cross_origin_isolation_output_buffer(ctx))
 }
 
 fn editor_response(

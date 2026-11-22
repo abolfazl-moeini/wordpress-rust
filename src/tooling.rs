@@ -1151,6 +1151,7 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
         Some("maybe_generate_metadata_probe") => {
             content_tags_maybe_generate_metadata_probe(ctx, call)
         }
+        Some("media_misc_probe") => content_tags_media_misc_probe(ctx, call),
         _ => return json!({"error": "unknown call"}),
     };
     match result {
@@ -2097,6 +2098,93 @@ fn content_tags_playlist_probe(
             ctx.cache
                 .clean_meta_cache(wprs_query::cache::MetaGroup::Post, *did);
         }
+    }
+    Ok(serde_json::Value::Array(op_out))
+}
+
+fn content_tags_media_misc_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let mut op_out = Vec::new();
+    for op in call["ops"].as_array().into_iter().flatten() {
+        let val = match op["fn"].as_str().unwrap_or("") {
+            "wp_get_chromium_major_version" => {
+                let prev_ua = ctx.user_agent.clone();
+                ctx.user_agent = op["ua"].as_str().map(|s| s.as_bytes().to_vec());
+                let res = crate::admin::cross_origin::chromium_major_version(ctx);
+                ctx.user_agent = prev_ua;
+                match res {
+                    Some(v) => json!(v),
+                    None => json!(null),
+                }
+            }
+            "wp_add_crossorigin_attributes" => {
+                let site_url = crate::login::site_url(ctx, "", None)?;
+                let html = op["html"].as_str().unwrap_or("");
+                let out = crate::admin::cross_origin::add_crossorigin_attributes(
+                    &site_url,
+                    html.as_bytes(),
+                );
+                json!(String::from_utf8_lossy(&out).into_owned())
+            }
+            "wp_set_client_side_media_processing_flag" => {
+                let prev_host = ctx.request_host.clone();
+                let prev_ua = ctx.user_agent.clone();
+                ctx.request_host = op["host"]
+                    .as_str()
+                    .unwrap_or("127.0.0.1:8081")
+                    .as_bytes()
+                    .to_vec();
+                ctx.user_agent = op["ua"].as_str().map(|s| s.as_bytes().to_vec());
+                let mut scripts =
+                    wprs_scripts::Dependencies::new(wprs_scripts::Kind::Scripts, "", "7.1.4", &[]);
+                scripts.add(wprs_scripts::Dependency::new(
+                    "wp-block-editor",
+                    Some("/wp-includes/js/dist/block-editor.min.js"),
+                    &[],
+                    wprs_scripts::Ver::Default,
+                    false,
+                ));
+                crate::admin::cross_origin::set_client_side_media_processing_flag(
+                    ctx,
+                    &mut scripts,
+                );
+                ctx.request_host = prev_host;
+                ctx.user_agent = prev_ua;
+                let before = scripts
+                    .get("wp-block-editor")
+                    .map(|d| d.before.clone())
+                    .unwrap_or_default();
+                json!(before)
+            }
+            "wp_start_cross_origin_isolation_output_buffer" => {
+                let prev_ua = ctx.user_agent.clone();
+                ctx.user_agent = op["ua"].as_str().map(|s| s.as_bytes().to_vec());
+                let site_url = crate::login::site_url(ctx, "", None)?;
+                let html = op["html"].as_str().unwrap_or("");
+                let (header, out) =
+                    crate::admin::cross_origin::apply_cross_origin_isolation_output_buffer(
+                        ctx,
+                        &site_url,
+                        html.as_bytes(),
+                    );
+                ctx.user_agent = prev_ua;
+                json!({
+                    "started": header.is_some(),
+                    "html": String::from_utf8_lossy(&out).into_owned(),
+                })
+            }
+            "wp_show_heic_upload_error" => {
+                wprs_media::editor::wp_show_heic_upload_error(op["settings"].clone())
+            }
+            "wpview_media_sandbox_styles" => {
+                let styles = crate::admin::cross_origin::wpview_media_sandbox_styles(ctx)?;
+                json!(styles)
+            }
+            _ => json!(null),
+        };
+        op_out.push(val);
     }
     Ok(serde_json::Value::Array(op_out))
 }

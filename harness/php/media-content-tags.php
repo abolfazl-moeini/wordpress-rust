@@ -1254,6 +1254,100 @@ foreach ($programs as $program) {
                 }
                 $results[] = $probe_out;
                 break;
+            case 'media_misc_probe':
+                $probe_out = [];
+                foreach (($call['ops'] ?? []) as $op) {
+                    $fn = $op['fn'] ?? '';
+                    if ($fn === 'wp_get_chromium_major_version') {
+                        $had_ua = array_key_exists('HTTP_USER_AGENT', $_SERVER);
+                        $prev_ua = $had_ua ? $_SERVER['HTTP_USER_AGENT'] : null;
+                        if (array_key_exists('ua', $op) && $op['ua'] !== null) {
+                            $_SERVER['HTTP_USER_AGENT'] = (string) $op['ua'];
+                        } else {
+                            unset($_SERVER['HTTP_USER_AGENT']);
+                        }
+                        $probe_out[] = wp_get_chromium_major_version();
+                        if ($had_ua) {
+                            $_SERVER['HTTP_USER_AGENT'] = $prev_ua;
+                        } else {
+                            unset($_SERVER['HTTP_USER_AGENT']);
+                        }
+                    } elseif ($fn === 'wp_add_crossorigin_attributes') {
+                        $probe_out[] = wp_add_crossorigin_attributes((string) ($op['html'] ?? ''));
+                    } elseif ($fn === 'wp_set_client_side_media_processing_flag') {
+                        $had_host = array_key_exists('HTTP_HOST', $_SERVER);
+                        $prev_host = $had_host ? $_SERVER['HTTP_HOST'] : null;
+                        $had_ua = array_key_exists('HTTP_USER_AGENT', $_SERVER);
+                        $prev_ua = $had_ua ? $_SERVER['HTTP_USER_AGENT'] : null;
+                        $_SERVER['HTTP_HOST'] = (string) ($op['host'] ?? '127.0.0.1:8081');
+                        if (array_key_exists('ua', $op) && $op['ua'] !== null) {
+                            $_SERVER['HTTP_USER_AGENT'] = (string) $op['ua'];
+                        } else {
+                            unset($_SERVER['HTTP_USER_AGENT']);
+                        }
+                        $scripts = wp_scripts();
+                        $prev_before = $scripts->get_data('wp-block-editor', 'before');
+                        if (isset($scripts->registered['wp-block-editor'])) {
+                            unset($scripts->registered['wp-block-editor']->extra['before']);
+                        }
+                        wp_set_client_side_media_processing_flag();
+                        $after = $scripts->get_data('wp-block-editor', 'before');
+                        $probe_out[] = is_array($after)
+                            ? array_values(array_filter($after, 'is_string'))
+                            : [];
+                        if (isset($scripts->registered['wp-block-editor'])) {
+                            if ($prev_before === false) {
+                                unset($scripts->registered['wp-block-editor']->extra['before']);
+                            } else {
+                                $scripts->registered['wp-block-editor']->extra['before'] = $prev_before;
+                            }
+                        }
+                        if ($had_host) {
+                            $_SERVER['HTTP_HOST'] = $prev_host;
+                        } else {
+                            unset($_SERVER['HTTP_HOST']);
+                        }
+                        if ($had_ua) {
+                            $_SERVER['HTTP_USER_AGENT'] = $prev_ua;
+                        } else {
+                            unset($_SERVER['HTTP_USER_AGENT']);
+                        }
+                    } elseif ($fn === 'wp_start_cross_origin_isolation_output_buffer') {
+                        $had_ua = array_key_exists('HTTP_USER_AGENT', $_SERVER);
+                        $prev_ua = $had_ua ? $_SERVER['HTTP_USER_AGENT'] : null;
+                        if (array_key_exists('ua', $op) && $op['ua'] !== null) {
+                            $_SERVER['HTTP_USER_AGENT'] = (string) $op['ua'];
+                        } else {
+                            unset($_SERVER['HTTP_USER_AGENT']);
+                        }
+                        $html = (string) ($op['html'] ?? '');
+                        ob_start();
+                        $level_before = ob_get_level();
+                        wp_start_cross_origin_isolation_output_buffer();
+                        if (ob_get_level() > $level_before) {
+                            echo $html;
+                            ob_end_flush();
+                            $out_html = ob_get_clean();
+                            $probe_out[] = ['started' => true, 'html' => $out_html];
+                        } else {
+                            ob_end_clean();
+                            $probe_out[] = ['started' => false, 'html' => $html];
+                        }
+                        if ($had_ua) {
+                            $_SERVER['HTTP_USER_AGENT'] = $prev_ua;
+                        } else {
+                            unset($_SERVER['HTTP_USER_AGENT']);
+                        }
+                    } elseif ($fn === 'wp_show_heic_upload_error') {
+                        $probe_out[] = wp_show_heic_upload_error($op['settings'] ?? []);
+                    } elseif ($fn === 'wpview_media_sandbox_styles') {
+                        $probe_out[] = wpview_media_sandbox_styles();
+                    } else {
+                        $probe_out[] = null;
+                    }
+                }
+                $results[] = $probe_out;
+                break;
         }
     }
     $out[] = $results;
