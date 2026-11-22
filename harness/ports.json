@@ -6891,6 +6891,9 @@
     "rust": "wprs-rest::widgets, widget_writes, widget_update (WP_REST_Widgets_Controller)",
     "cases": [
       "editor:administrator:widget-cloud-get",
+      "editor:administrator:widget-get",
+      "editor:administrator:widget-get-edit",
+      "editor:administrator:widget-get-missing",
       "editor:administrator:widget-html-get",
       "editor:administrator:widget-legacy-get-archives",
       "editor:administrator:widget-legacy-get-calendar",
@@ -6911,7 +6914,10 @@
       "editor:administrator:widget-text-get-legacy",
       "editor:administrator:widget-text-get-plain",
       "editor:administrator:widget-text-get-visual",
-      "editor:administrator:widget-text-get-visual-chrome"
+      "editor:administrator:widget-text-get-visual-chrome",
+      "editor:anonymous:widget-get",
+      "editor:editor:widget-get",
+      "editor:subscriber:widget-get"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/wp_pattern_category": {
@@ -7255,6 +7261,67 @@
     "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_page_cache; WP_Site_Health result, runtime facts per DEVIATIONS)",
     "cases": [
       "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/sidebars": {
+    "rust": "wprs-rest::sidebars (WP_REST_Sidebars_Controller)",
+    "cases": [
+      "editor:administrator:sidebars-list",
+      "editor:administrator:sidebars-list-edit",
+      "editor:administrator:sidebars-list-embed",
+      "editor:administrator:sidebars-list-fields",
+      "editor:anonymous:sidebars-list",
+      "editor:editor:sidebars-list",
+      "editor:subscriber:sidebars-list"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/sidebars/(?P<id>[\\w-]+)": {
+    "rust": "wprs-rest::sidebars (WP_REST_Sidebars_Controller)",
+    "cases": [
+      "editor:administrator:sidebar-get",
+      "editor:administrator:sidebar-get-edit",
+      "editor:administrator:sidebar-get-missing",
+      "editor:administrator:sidebar-get-sidebar-1",
+      "editor:anonymous:sidebar-get",
+      "editor:editor:sidebar-get",
+      "editor:subscriber:sidebar-get"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/widgets": {
+    "rust": "wprs-rest::widgets (WP_REST_Widgets_Controller)",
+    "cases": [
+      "editor:administrator:widgets-list",
+      "editor:administrator:widgets-list-edit",
+      "editor:administrator:widgets-list-fields",
+      "editor:administrator:widgets-list-sidebar",
+      "editor:administrator:widgets-list-sidebar-missing",
+      "editor:anonymous:widgets-list",
+      "editor:editor:widgets-list",
+      "editor:subscriber:widgets-list"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/widget-types": {
+    "rust": "wprs-rest::widget_types (WP_REST_Widget_Types_Controller)",
+    "cases": [
+      "editor:administrator:widget-types-list",
+      "editor:administrator:widget-types-list-edit",
+      "editor:administrator:widget-types-list-embed",
+      "editor:administrator:widget-types-list-fields",
+      "editor:anonymous:widget-types-list",
+      "editor:editor:widget-types-list",
+      "editor:subscriber:widget-types-list"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)": {
+    "rust": "wprs-rest::widget_types (WP_REST_Widget_Types_Controller)",
+    "cases": [
+      "editor:administrator:widget-type-get",
+      "editor:administrator:widget-type-get-block",
+      "editor:administrator:widget-type-get-missing",
+      "editor:administrator:widget-type-get-text",
+      "editor:anonymous:widget-type-get",
+      "editor:editor:widget-type-get",
+      "editor:subscriber:widget-type-get"
     ]
   }
 }

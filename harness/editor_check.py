@@ -782,6 +782,35 @@ def requests(data):
                     None, None, texts_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
+    # Widget-area reads: WP_REST_Sidebars_Controller, WP_REST_Widgets_Controller
+    # and WP_REST_Widget_Types_Controller get_items/get_item, with the
+    # permission checks by role.
+    rest = '/?rest_route=/wp/v2/'
+    for role in ['administrator', 'editor', 'subscriber', 'anonymous']:
+        get(f'{role}:sidebars-list', role, rest + 'sidebars')
+        get(f'{role}:sidebar-get', role, rest + 'sidebars/wp_inactive_widgets')
+        get(f'{role}:widgets-list', role, rest + 'widgets')
+        get(f'{role}:widget-get', role, rest + 'widgets/block-2')
+        get(f'{role}:widget-types-list', role, rest + 'widget-types')
+        get(f'{role}:widget-type-get', role, rest + 'widget-types/search')
+    get('administrator:sidebars-list-edit', 'administrator', rest + 'sidebars&context=edit')
+    get('administrator:sidebars-list-embed', 'administrator', rest + 'sidebars&context=embed')
+    get('administrator:sidebars-list-fields', 'administrator', rest + 'sidebars&_fields=id,name,widgets')
+    get('administrator:sidebar-get-edit', 'administrator', rest + 'sidebars/wp_inactive_widgets&context=edit')
+    get('administrator:sidebar-get-missing', 'administrator', rest + 'sidebars/nonexistent')
+    get('administrator:sidebar-get-sidebar-1', 'administrator', rest + 'sidebars/sidebar-1')
+    get('administrator:widgets-list-edit', 'administrator', rest + 'widgets&context=edit')
+    get('administrator:widgets-list-sidebar', 'administrator', rest + 'widgets&sidebar=wp_inactive_widgets')
+    get('administrator:widgets-list-sidebar-missing', 'administrator', rest + 'widgets&sidebar=nonexistent')
+    get('administrator:widgets-list-fields', 'administrator', rest + 'widgets&_fields=id,id_base,sidebar')
+    get('administrator:widget-get-edit', 'administrator', rest + 'widgets/block-2&context=edit')
+    get('administrator:widget-get-missing', 'administrator', rest + 'widgets/block-99')
+    get('administrator:widget-types-list-edit', 'administrator', rest + 'widget-types&context=edit')
+    get('administrator:widget-types-list-embed', 'administrator', rest + 'widget-types&context=embed')
+    get('administrator:widget-types-list-fields', 'administrator', rest + 'widget-types&_fields=id,name')
+    get('administrator:widget-type-get-text', 'administrator', rest + 'widget-types/text')
+    get('administrator:widget-type-get-block', 'administrator', rest + 'widget-types/block&context=edit')
+    get('administrator:widget-type-get-missing', 'administrator', rest + 'widget-types/nonexistent')
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
     # the widget's update callback; otherwise the widget moves to
     # wp_inactive_widgets), alone and through a batch.
