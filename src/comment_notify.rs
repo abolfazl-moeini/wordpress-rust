@@ -164,9 +164,6 @@ pub(crate) fn status_check(ctx: &mut Ctx, comment_id: i64, status: &[u8]) -> Res
         return Ok(());
     }
     let kind = field(&comment, "comment_type");
-    if matches!(kind.as_slice(), b"pingback" | b"trackback") {
-        return unsupported("post author notifications for pingbacks and trackbacks");
-    }
     if kind == b"note"
         && wprs_hooks::HookContext::hooks(ctx)
             .has("get_edit_post_link", None, None)
@@ -189,12 +186,46 @@ pub(crate) fn status_check(ctx: &mut Ctx, comment_id: i64, status: &[u8]) -> Res
     Ok(())
 }
 
+/// comment.php::wp_get_note_mentioned_user_ids( $content ).
+pub(crate) fn note_mentioned_user_ids(content: &[u8]) -> Vec<i64> {
+    if !content
+        .windows(b"wp-note-mention".len())
+        .any(|w| w == b"wp-note-mention")
+    {
+        return Vec::new();
+    }
+    let mut ids = Vec::new();
+    let mut processor = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"SPAN".to_vec()),
+        class_name: Some(b"wp-note-mention".to_vec()),
+        ..Default::default()
+    };
+    while processor.next_tag(Some(&query)) {
+        for class_name in processor.class_list() {
+            if let Some(digits) = class_name.strip_prefix(b"user-")
+                && !digits.is_empty()
+                && digits.iter().all(|b| b.is_ascii_digit())
+            {
+                if let Ok(s) = std::str::from_utf8(digits)
+                    && let Ok(user_id) = s.parse::<i64>()
+                    && user_id > 0
+                    && !ids.contains(&user_id)
+                {
+                    ids.push(user_id);
+                }
+                break;
+            }
+        }
+    }
+    ids
+}
+
 /// Before a REST note by `user_id` on `post_id` is inserted or updated: the
 /// rest_insert_comment callbacks wp_new_comment_via_rest_notify_postauthor
 /// (create and update) and wp_notify_note_mentions (create only) may email the
-/// post author and mentioned users. Mention emails are not ported, so a newly
-/// created note with a mention chip still refuses; post-author note emails
-/// check hooks and recipient locale before the write.
+/// post author and mentioned users. Check hooks and recipient locales before
+/// the write.
 pub(crate) fn note_check(
     ctx: &mut Ctx,
     user_id: i64,
@@ -220,28 +251,39 @@ pub(crate) fn note_check(
     if !notify {
         return Ok(());
     }
-    if creating
-        && content
-            .windows(b"wp-note-mention".len())
-            .any(|w| w == b"wp-note-mention")
-    {
-        return unsupported("note mention notifications");
-    }
-    if post_id == 0 {
-        return Ok(());
-    }
     let prefix = ctx.table_prefix();
-    let Some(post) = row(
-        ctx,
-        &format!("SELECT post_author FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
-    )?
-    else {
-        return Ok(());
+    let post_author = if post_id != 0 {
+        row(
+            ctx,
+            &format!("SELECT post_author FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
+        )?
+        .map(|p| int(&field(&p, "post_author")))
+        .unwrap_or(0)
+    } else {
+        0
     };
-    let author = int(&field(&post, "post_author"));
+    if creating {
+        for mentioned_id in note_mentioned_user_ids(content) {
+            if mentioned_id == user_id || mentioned_id == post_author {
+                continue;
+            }
+            if let Some(user) = row(
+                ctx,
+                &format!("SELECT user_email FROM {prefix}users WHERE ID = {mentioned_id} LIMIT 1"),
+            )? {
+                let email = field(&user, "user_email");
+                if !email.is_empty() && email != b"0" {
+                    require_site_locale(ctx, &email)?;
+                }
+            }
+        }
+    }
+    if post_id == 0 || post_author == 0 {
+        return Ok(());
+    }
     let Some(user) = row(
         ctx,
-        &format!("SELECT user_email FROM {prefix}users WHERE ID = {author} LIMIT 1"),
+        &format!("SELECT user_email FROM {prefix}users WHERE ID = {post_author} LIMIT 1"),
     )?
     else {
         return Ok(());
@@ -249,18 +291,19 @@ pub(crate) fn note_check(
     let email = field(&user, "user_email");
     if email.is_empty()
         || email == b"0"
-        || user_id == author
-        || ctx.current_user as i64 == author
-        || !can(ctx, author, b"read_post", &[Value::Int(post_id)])?
+        || user_id == post_author
+        || ctx.current_user as i64 == post_author
+        || !can(ctx, post_author, b"read_post", &[Value::Int(post_id)])?
     {
         return Ok(());
     }
     require_site_locale(ctx, &email)
 }
 
-/// comment.php::wp_new_comment_via_rest_notify_postauthor( $comment ), hooked
-/// to `rest_insert_comment`.
-pub(crate) fn rest_insert_comment(ctx: &mut Ctx, comment_id: i64) -> Result<()> {
+/// comment.php::wp_new_comment_via_rest_notify_postauthor( $comment ) and
+/// comment.php::wp_notify_note_mentions( $comment, $request, $creating ),
+/// hooked to `rest_insert_comment` in default-filters.php order.
+pub(crate) fn rest_insert_comment(ctx: &mut Ctx, comment_id: i64, creating: bool) -> Result<()> {
     let prefix = ctx.table_prefix();
     let Some(comment) = row(
         ctx,
@@ -274,7 +317,142 @@ pub(crate) fn rest_insert_comment(ctx: &mut Ctx, comment_id: i64) -> Result<()> 
         if maybe_notify_postauthor(ctx, &comment, &approved)? {
             notify_postauthor(ctx, &comment)?;
         }
+        if creating {
+            notify_note_mentions(ctx, &comment)?;
+        }
     }
+    Ok(())
+}
+
+/// comment.php::wp_notify_note_mentions( $comment, $request, true ).
+fn notify_note_mentions(ctx: &mut Ctx, comment: &Row) -> Result<()> {
+    let notify = wprs_options::get(ctx, "wp_notes_notify", Some(Value::Int(1)))
+        .map_err(|e| e.to_string())?
+        .to_bool();
+    if !notify {
+        return Ok(());
+    }
+    let mentioned = note_mentioned_user_ids(&field(comment, "comment_content"));
+    if mentioned.is_empty() {
+        return Ok(());
+    }
+    let prefix = ctx.table_prefix();
+    let comment_id = int(&field(comment, "comment_ID"));
+    let author_id = int(&field(comment, "user_id"));
+    let post_id = int(&field(comment, "comment_post_ID"));
+    let post = if post_id != 0 {
+        row(
+            ctx,
+            &format!("SELECT * FROM {prefix}posts WHERE ID = {post_id} LIMIT 1"),
+        )?
+    } else {
+        None
+    };
+    let post_author_id = post
+        .as_ref()
+        .map(|p| int(&field(p, "post_author")))
+        .unwrap_or(0);
+    for user_id in mentioned {
+        if user_id == author_id || user_id == post_author_id {
+            continue;
+        }
+        let Some(user) = row(
+            ctx,
+            &format!("SELECT user_email FROM {prefix}users WHERE ID = {user_id} LIMIT 1"),
+        )?
+        else {
+            continue;
+        };
+        let email = field(&user, "user_email");
+        if email.is_empty() || email == b"0" {
+            continue;
+        }
+        if !can(ctx, user_id, b"edit_comment", &[Value::Int(comment_id)])? {
+            continue;
+        }
+        send_note_notification(ctx, user_id, &email, comment, post.as_ref())?;
+    }
+    Ok(())
+}
+
+/// comment.php::wp_send_note_notification( $user, $comment, $post ).
+fn send_note_notification(
+    ctx: &mut Ctx,
+    user_id: i64,
+    user_email: &[u8],
+    comment: &Row,
+    post: Option<&Row>,
+) -> Result<()> {
+    let blogname = wp_specialchars_decode(
+        &login::bloginfo_display(ctx, "name", "blogname")?,
+        Quotes::Both,
+    );
+    let post_title = match post {
+        Some(p) => {
+            let raw = wprs_feeds::content::get_the_title(ctx, p).map_err(|e| e.to_string())?;
+            wp_specialchars_decode(&raw, Quotes::Both)
+        }
+        None => Vec::new(),
+    };
+    let comment_author = field(comment, "comment_author");
+    let author_name: &[u8] = if comment_author.is_empty() || comment_author == b"0" {
+        b"Someone"
+    } else {
+        &comment_author
+    };
+    let stripped = wprs_formatting::text::strip_all_tags::<String>(
+        &Value::String(field(comment, "comment_content")),
+        false,
+    )
+    .map_err(|e| e.to_string())?;
+    let content = wp_specialchars_decode(&stripped, Quotes::None);
+    let edit_link = match post {
+        Some(p) => {
+            let post_id = int(&field(p, "ID"));
+            edit_post_link_for(ctx, user_id, post_id, p)?
+        }
+        None => Vec::new(),
+    };
+    let message = [
+        author_name,
+        b" mentioned you in a note on \"",
+        &post_title,
+        b"\".",
+    ]
+    .concat();
+    let subject = [
+        b"[".as_slice(),
+        &blogname,
+        b"] You were mentioned in a note on \"",
+        &post_title,
+        b"\"",
+    ]
+    .concat();
+    let mut lines: Vec<Vec<u8>> = vec![message, Vec::new()];
+    if !content.is_empty() {
+        lines.push(content);
+    }
+    if !edit_link.is_empty() {
+        lines.push(Vec::new());
+        lines.push([b"Edit This: ".as_slice(), &edit_link].concat());
+    }
+    let body = lines.join(&b'\n');
+    let charset = option(ctx, "blog_charset")?;
+    let headers = [
+        b"Content-Type: text/plain; charset=\"".as_slice(),
+        &charset,
+        b"\"",
+    ]
+    .concat();
+    wprs_mail::wp_mail(
+        ctx,
+        Value::String(user_email.to_vec()),
+        Value::String(subject),
+        Value::String(body),
+        Value::String(headers),
+        Value::Array(PhpArray::new()),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -422,45 +600,112 @@ fn notify_moderator(ctx: &mut Ctx, comment: &Row) -> Result<()> {
     let title = field(&post, "post_title");
     let permalink = wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?;
     let parent = int(&field(comment, "comment_parent"));
+    let comment_type = field(comment, "comment_type");
     for email in emails {
         let mut message = Vec::new();
-        line(
-            &mut message,
-            &[
-                b"A new comment on the post \"",
-                &title,
-                b"\" is waiting for your approval",
-            ],
-        );
-        line(&mut message, &[&permalink, b"\r\n"]);
-        line(
-            &mut message,
-            &[
-                b"Author: ",
-                &field(comment, "comment_author"),
-                b" (IP address: ",
-                &field(comment, "comment_author_IP"),
-                b", ",
-                &domain,
-                b")",
-            ],
-        );
-        line(
-            &mut message,
-            &[b"Email: ", &field(comment, "comment_author_email")],
-        );
-        line(
-            &mut message,
-            &[b"URL: ", &field(comment, "comment_author_url")],
-        );
-        if parent != 0 {
-            let url = admin_url(
-                ctx,
-                &format!("comment.php?action=editcomment&c={parent}#wpbody-content"),
-            )?;
-            line(&mut message, &[b"In reply to: ", &url]);
+        match comment_type.as_slice() {
+            b"trackback" => {
+                line(
+                    &mut message,
+                    &[
+                        b"A new trackback on the post \"",
+                        &title,
+                        b"\" is waiting for your approval",
+                    ],
+                );
+                line(&mut message, &[&permalink, b"\r\n"]);
+                line(
+                    &mut message,
+                    &[
+                        b"Website: ",
+                        &field(comment, "comment_author"),
+                        b" (IP address: ",
+                        &field(comment, "comment_author_IP"),
+                        b", ",
+                        &domain,
+                        b")",
+                    ],
+                );
+                line(
+                    &mut message,
+                    &[b"URL: ", &field(comment, "comment_author_url")],
+                );
+                line(
+                    &mut message,
+                    &[b"Trackback excerpt: \r\n", &content, b"\r\n"],
+                );
+            }
+            b"pingback" => {
+                line(
+                    &mut message,
+                    &[
+                        b"A new pingback on the post \"",
+                        &title,
+                        b"\" is waiting for your approval",
+                    ],
+                );
+                line(&mut message, &[&permalink, b"\r\n"]);
+                line(
+                    &mut message,
+                    &[
+                        b"Website: ",
+                        &field(comment, "comment_author"),
+                        b" (IP address: ",
+                        &field(comment, "comment_author_IP"),
+                        b", ",
+                        &domain,
+                        b")",
+                    ],
+                );
+                line(
+                    &mut message,
+                    &[b"URL: ", &field(comment, "comment_author_url")],
+                );
+                line(
+                    &mut message,
+                    &[b"Pingback excerpt: \r\n", &content, b"\r\n"],
+                );
+            }
+            _ => {
+                line(
+                    &mut message,
+                    &[
+                        b"A new comment on the post \"",
+                        &title,
+                        b"\" is waiting for your approval",
+                    ],
+                );
+                line(&mut message, &[&permalink, b"\r\n"]);
+                line(
+                    &mut message,
+                    &[
+                        b"Author: ",
+                        &field(comment, "comment_author"),
+                        b" (IP address: ",
+                        &field(comment, "comment_author_IP"),
+                        b", ",
+                        &domain,
+                        b")",
+                    ],
+                );
+                line(
+                    &mut message,
+                    &[b"Email: ", &field(comment, "comment_author_email")],
+                );
+                line(
+                    &mut message,
+                    &[b"URL: ", &field(comment, "comment_author_url")],
+                );
+                if parent != 0 {
+                    let url = admin_url(
+                        ctx,
+                        &format!("comment.php?action=editcomment&c={parent}#wpbody-content"),
+                    )?;
+                    line(&mut message, &[b"In reply to: ", &url]);
+                }
+                line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
+            }
         }
-        line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
         let approve = admin_url(
             ctx,
             &format!("comment.php?action=approve&c={comment_id}#wpbody-content"),
@@ -521,12 +766,12 @@ fn php_urlencode(bytes: &[u8]) -> String {
 
 /// link-template.php::get_edit_post_link( $post_id, 'url' ).
 fn edit_post_link(ctx: &mut Ctx, post_id: i64, post: &Row) -> Result<Vec<u8>> {
-    if !can(
-        ctx,
-        ctx.current_user as i64,
-        b"edit_post",
-        &[Value::Int(post_id)],
-    )? {
+    let user_id = ctx.current_user as i64;
+    edit_post_link_for(ctx, user_id, post_id, post)
+}
+
+fn edit_post_link_for(ctx: &mut Ctx, user_id: i64, post_id: i64, post: &Row) -> Result<Vec<u8>> {
+    if !can(ctx, user_id, b"edit_post", &[Value::Int(post_id)])? {
         return Ok(Vec::new());
     }
     let post_type = field(post, "post_type");
@@ -651,68 +896,138 @@ fn notify_postauthor(ctx: &mut Ctx, comment: &Row) -> Result<()> {
         headers.push(b'\n');
     }
     let title = field(&post, "post_title");
-    let is_note = field(comment, "comment_type") == b"note";
+    let comment_type = field(comment, "comment_type");
     let mut message = Vec::new();
-    let subject = if is_note {
-        line(&mut message, &[b"New note on your post \"", &title, b"\""]);
-        line(
-            &mut message,
-            &[
-                b"Author: ",
-                &comment_author,
-                b" (IP address: ",
-                &field(comment, "comment_author_IP"),
-                b", ",
-                &domain,
-                b")",
-            ],
-        );
-        line(&mut message, &[b"Email: ", &author_email]);
-        let note_body: &[u8] = if content.is_empty() || content == b"0" {
-            b"resolved/reopened"
-        } else {
-            &content
-        };
-        line(&mut message, &[b"Note: \r\n", note_body, b"\r\n"]);
-        line(&mut message, &[b"You can see all notes on this post here:"]);
+    let subject = match comment_type.as_slice() {
+        b"trackback" => {
+            line(
+                &mut message,
+                &[b"New trackback on your post \"", &title, b"\""],
+            );
+            line(
+                &mut message,
+                &[
+                    b"Website: ",
+                    &comment_author,
+                    b" (IP address: ",
+                    &field(comment, "comment_author_IP"),
+                    b", ",
+                    &domain,
+                    b")",
+                ],
+            );
+            line(
+                &mut message,
+                &[b"URL: ", &field(comment, "comment_author_url")],
+            );
+            line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
+            line(
+                &mut message,
+                &[b"You can see all trackbacks on this post here:"],
+            );
+            [
+                b"[".as_slice(),
+                &blogname,
+                b"] Trackback: \"",
+                &title,
+                b"\"",
+            ]
+            .concat()
+        }
+        b"pingback" => {
+            line(
+                &mut message,
+                &[b"New pingback on your post \"", &title, b"\""],
+            );
+            line(
+                &mut message,
+                &[
+                    b"Website: ",
+                    &comment_author,
+                    b" (IP address: ",
+                    &field(comment, "comment_author_IP"),
+                    b", ",
+                    &domain,
+                    b")",
+                ],
+            );
+            line(
+                &mut message,
+                &[b"URL: ", &field(comment, "comment_author_url")],
+            );
+            line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
+            line(
+                &mut message,
+                &[b"You can see all pingbacks on this post here:"],
+            );
+            [b"[".as_slice(), &blogname, b"] Pingback: \"", &title, b"\""].concat()
+        }
+        b"note" => {
+            line(&mut message, &[b"New note on your post \"", &title, b"\""]);
+            line(
+                &mut message,
+                &[
+                    b"Author: ",
+                    &comment_author,
+                    b" (IP address: ",
+                    &field(comment, "comment_author_IP"),
+                    b", ",
+                    &domain,
+                    b")",
+                ],
+            );
+            line(&mut message, &[b"Email: ", &author_email]);
+            let note_body: &[u8] = if content.is_empty() || content == b"0" {
+                b"resolved/reopened"
+            } else {
+                &content
+            };
+            line(&mut message, &[b"Note: \r\n", note_body, b"\r\n"]);
+            line(&mut message, &[b"You can see all notes on this post here:"]);
+            [b"[".as_slice(), &blogname, b"] Note: \"", &title, b"\""].concat()
+        }
+        _ => {
+            let parent = int(&field(comment, "comment_parent"));
+            line(
+                &mut message,
+                &[b"New comment on your post \"", &title, b"\""],
+            );
+            line(
+                &mut message,
+                &[
+                    b"Author: ",
+                    &comment_author,
+                    b" (IP address: ",
+                    &field(comment, "comment_author_IP"),
+                    b", ",
+                    &domain,
+                    b")",
+                ],
+            );
+            line(&mut message, &[b"Email: ", &author_email]);
+            line(
+                &mut message,
+                &[b"URL: ", &field(comment, "comment_author_url")],
+            );
+            if parent != 0 && can(ctx, author, b"edit_comment", &[Value::Int(parent)])? {
+                let url = admin_url(
+                    ctx,
+                    &format!("comment.php?action=editcomment&c={parent}#wpbody-content"),
+                )?;
+                line(&mut message, &[b"In reply to: ", &url]);
+            }
+            line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
+            line(
+                &mut message,
+                &[b"You can see all comments on this post here:"],
+            );
+            [b"[".as_slice(), &blogname, b"] Comment: \"", &title, b"\""].concat()
+        }
+    };
+    if comment_type == b"note" {
         let edit_link = edit_post_link(ctx, post_id, &post)?;
         line(&mut message, &[&edit_link]);
-        [b"[".as_slice(), &blogname, b"] Note: \"", &title, b"\""].concat()
     } else {
-        let parent = int(&field(comment, "comment_parent"));
-        line(
-            &mut message,
-            &[b"New comment on your post \"", &title, b"\""],
-        );
-        line(
-            &mut message,
-            &[
-                b"Author: ",
-                &comment_author,
-                b" (IP address: ",
-                &field(comment, "comment_author_IP"),
-                b", ",
-                &domain,
-                b")",
-            ],
-        );
-        line(&mut message, &[b"Email: ", &author_email]);
-        line(
-            &mut message,
-            &[b"URL: ", &field(comment, "comment_author_url")],
-        );
-        if parent != 0 && can(ctx, author, b"edit_comment", &[Value::Int(parent)])? {
-            let url = admin_url(
-                ctx,
-                &format!("comment.php?action=editcomment&c={parent}#wpbody-content"),
-            )?;
-            line(&mut message, &[b"In reply to: ", &url]);
-        }
-        line(&mut message, &[b"Comment: \r\n", &content, b"\r\n"]);
-        line(
-            &mut message,
-            &[b"You can see all comments on this post here:"],
-        );
         let permalink =
             wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?;
         line(&mut message, &[&permalink, b"#comments\r\n"]);
@@ -730,8 +1045,7 @@ fn notify_postauthor(ctx: &mut Ctx, comment: &Row) -> Result<()> {
             )?;
             line(&mut message, &[b"Spam it: ", &spam]);
         }
-        [b"[".as_slice(), &blogname, b"] Comment: \"", &title, b"\""].concat()
-    };
+    }
     mail(ctx, &email, &subject, message, headers)
 }
 
@@ -741,5 +1055,25 @@ mod tests {
     fn number_format_groups_thousands() {
         assert_eq!(super::number_format(1), "1");
         assert_eq!(super::number_format(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn note_mentioned_user_ids_matches_wp_core() {
+        assert_eq!(
+            super::note_mentioned_user_ids(b"plain text"),
+            Vec::<i64>::new()
+        );
+        assert_eq!(
+            super::note_mentioned_user_ids(
+                b"Hi <span class=\"wp-note-mention user-4\">@ed</span> and <span class=\"user-2 wp-note-mention\">@au</span> and <span class=\"wp-note-mention user-4\">@ed</span>"
+            ),
+            vec![4, 2]
+        );
+        assert_eq!(
+            super::note_mentioned_user_ids(
+                b"<div class=\"wp-note-mention user-3\">not span</div><span class=\"wp-note-mention user-0\">zero</span><span class=\"user-5\">no class</span>"
+            ),
+            Vec::<i64>::new()
+        );
     }
 }

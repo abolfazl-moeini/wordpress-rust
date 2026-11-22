@@ -3394,7 +3394,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_comment_fields_max_lengths | wp-includes/comment.php | not started |  |
 | function | wp_get_comment_status | wp-includes/comment.php | not started |  |
 | function | wp_get_current_commenter | wp-includes/comment.php | not started |  |
-| function | wp_get_note_mentioned_user_ids | wp-includes/comment.php | not started |  |
+| function | wp_get_note_mentioned_user_ids | wp-includes/comment.php | implemented | src/comment_notify.rs (note_mentioned_user_ids); editor:administrator:note-mention-editor, editor:editor:note-mention-multi-and-postauthor |
 | function | wp_get_unapproved_comment_author_email | wp-includes/comment.php | not started |  |
 | function | wp_handle_comment_submission | wp-includes/comment.php | not started |  |
 | function | wp_insert_comment | wp-includes/comment.php | not started |  |
@@ -3403,13 +3403,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_maybe_disable_trackback_for_environment | wp-includes/comment.php | not started |  |
 | function | wp_maybe_disable_xmlrpc_pingback_for_environment | wp-includes/comment.php | not started |  |
 | function | wp_new_comment | wp-includes/comment.php | not started |  |
-| function | wp_new_comment_notify_moderator | wp-includes/comment.php | not started |  |
-| function | wp_new_comment_notify_postauthor | wp-includes/comment.php | not started |  |
-| function | wp_new_comment_via_rest_notify_postauthor | wp-includes/comment.php | not started |  |
-| function | wp_notify_note_mentions | wp-includes/comment.php | not started |  |
+| function | wp_new_comment_notify_moderator | wp-includes/comment.php | implemented | src/comment_notify.rs (new_comment_notify_moderator); comment:submission |
+| function | wp_new_comment_notify_postauthor | wp-includes/comment.php | implemented | src/comment_notify.rs (new_comment_notify_postauthor); comment:submission |
+| function | wp_new_comment_via_rest_notify_postauthor | wp-includes/comment.php | implemented | src/comment_notify.rs (rest_insert_comment); editor:editor:note-mention-multi-and-postauthor |
+| function | wp_notify_note_mentions | wp-includes/comment.php | implemented | src/comment_notify.rs (notify_note_mentions); editor:administrator:note-mention-editor, editor:editor:note-mention-multi-and-postauthor, editor:administrator:note-mention-notify-off |
 | function | wp_register_comment_personal_data_eraser | wp-includes/comment.php | implemented | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
 | function | wp_register_comment_personal_data_exporter | wp-includes/comment.php | implemented | src/admin/privacy_export.rs (comments_exporter); admin:privacy-requests |
-| function | wp_send_note_notification | wp-includes/comment.php | not started |  |
+| function | wp_send_note_notification | wp-includes/comment.php | implemented | src/comment_notify.rs (send_note_notification); editor:administrator:note-mention-editor, editor:editor:note-mention-multi-and-postauthor |
 | function | wp_set_comment_cookies | wp-includes/comment.php | not started |  |
 | function | wp_set_comment_status | wp-includes/comment.php | not started |  |
 | function | wp_should_disable_pings_for_environment | wp-includes/comment.php | not started |  |
@@ -5007,11 +5007,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_hash | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_hash (md5); suite:auth |
 | function | wp_hash_password | wp-includes/pluggable.php | verified | wprs-auth::pluggable::hash_password (pinned bcrypt default; algorithm/options filters pending); installer:fresh-site |
 | function | wp_logout | wp-includes/pluggable.php | not started |  |
-| function | wp_mail | wp-includes/pluggable.php | not started |  |
+| function | wp_mail | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation, login:password-mail, login:register, admin:settings-writes, admin:user-writes, editor:administrator:note-mention-editor |
 | function | wp_new_user_notification | wp-includes/pluggable.php | not started |  |
 | function | wp_nonce_tick | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_nonce_tick (even integer nonce_life); suite:auth |
-| function | wp_notify_moderator | wp-includes/pluggable.php | not started |  |
-| function | wp_notify_postauthor | wp-includes/pluggable.php | not started |  |
+| function | wp_notify_moderator | wp-includes/pluggable.php | implemented | src/comment_notify.rs (notify_moderator); comment:submission |
+| function | wp_notify_postauthor | wp-includes/pluggable.php | implemented | src/comment_notify.rs (notify_postauthor); comment:submission, admin:comment-moderation, editor:editor:note-mention-multi-and-postauthor |
 | function | wp_parse_auth_cookie | wp-includes/pluggable.php | verified | wprs-auth::cookie::wp_parse_auth_cookie (explicit cookie); http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
 | function | wp_password_change_notification | wp-includes/pluggable.php | not started |  |
 | function | wp_password_needs_rehash | wp-includes/pluggable.php | not started |  |
@@ -8395,7 +8395,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | password_needs_rehash | wp-includes/pluggable.php | not started |  |
 | hook | phpmailer_init | wp-includes/pluggable.php | not started |  |
 | hook | pre_get_avatar | wp-includes/pluggable.php | not started |  |
-| hook | pre_wp_mail | wp-includes/pluggable.php | not started |  |
+| hook | pre_wp_mail | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation |
 | hook | random_password | wp-includes/pluggable.php | not started |  |
 | hook | salt | wp-includes/pluggable.php | not started |  |
 | hook | secure_auth_cookie | wp-includes/pluggable.php | not started |  |
@@ -8409,14 +8409,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_hash_password_options | wp-includes/pluggable.php | not started |  |
 | hook | wp_login_failed | wp-includes/pluggable.php | not started |  |
 | hook | wp_logout | wp-includes/pluggable.php | not started |  |
-| hook | wp_mail | wp-includes/pluggable.php | not started |  |
-| hook | wp_mail_charset | wp-includes/pluggable.php | not started |  |
-| hook | wp_mail_content_type | wp-includes/pluggable.php | not started |  |
+| hook | wp_mail | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation, editor:administrator:note-mention-editor |
+| hook | wp_mail_charset | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation, editor:administrator:note-mention-editor |
+| hook | wp_mail_content_type | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation, editor:administrator:note-mention-editor |
 | hook | wp_mail_embed_args | wp-includes/pluggable.php | not started |  |
 | hook | wp_mail_failed | wp-includes/pluggable.php | not started |  |
-| hook | wp_mail_from | wp-includes/pluggable.php | not started |  |
-| hook | wp_mail_from_name | wp-includes/pluggable.php | not started |  |
-| hook | wp_mail_succeeded | wp-includes/pluggable.php | not started |  |
+| hook | wp_mail_from | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation |
+| hook | wp_mail_from_name | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation |
+| hook | wp_mail_succeeded | wp-includes/pluggable.php | implemented | wprs-mail::wp_mail; comment:submission, admin:comment-moderation, editor:administrator:note-mention-editor |
 | hook | wp_new_user_notification_email | wp-includes/pluggable.php | not started |  |
 | hook | wp_new_user_notification_email_admin | wp-includes/pluggable.php | not started |  |
 | hook | wp_password_change_notification_email | wp-includes/pluggable.php | not started |  |

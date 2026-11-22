@@ -16933,5 +16933,124 @@
     "cases": [
       "admin:settings"
     ]
+  },
+  "function:wp-includes/pluggable.php:wp_mail": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "login:password-mail",
+      "login:register",
+      "admin:settings-writes",
+      "admin:user-writes",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:pre_wp_mail": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_from": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_from_name": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_content_type": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_charset": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_succeeded": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_notify_postauthor": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_notify_moderator": {
+    "rust": "src/comment_notify.rs (notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment_notify_moderator": {
+    "rust": "src/comment_notify.rs (new_comment_notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment_notify_postauthor": {
+    "rust": "src/comment_notify.rs (new_comment_notify_postauthor)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment_via_rest_notify_postauthor": {
+    "rust": "src/comment_notify.rs (rest_insert_comment)",
+    "cases": [
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_get_note_mentioned_user_ids": {
+    "rust": "src/comment_notify.rs (note_mentioned_user_ids)",
+    "cases": [
+      "editor:administrator:note-mention-editor",
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_notify_note_mentions": {
+    "rust": "src/comment_notify.rs (notify_note_mentions)",
+    "cases": [
+      "editor:administrator:note-mention-editor",
+      "editor:editor:note-mention-multi-and-postauthor",
+      "editor:administrator:note-mention-notify-off"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_send_note_notification": {
+    "rust": "src/comment_notify.rs (send_note_notification)",
+    "cases": [
+      "editor:administrator:note-mention-editor",
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
   }
 }
