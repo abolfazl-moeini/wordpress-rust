@@ -4626,6 +4626,81 @@
       "http:rest-namespace-site-health"
     ]
   },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/themes": {
+    "rust": "wprs-rest::themes::get_items (installed compiled-in themes and status filters)",
+    "cases": [
+      "http:rest-themes-all",
+      "http:rest-themes-both-statuses",
+      "http:rest-themes-active",
+      "http:rest-themes-inactive",
+      "http:rest-themes-empty-statuses",
+      "http:rest-themes-nested-fields",
+      "http:rest-themes-support-fields"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/themes/(?P<stylesheet>[^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)": {
+    "rust": "wprs-rest::themes::get_item (installed compiled-in themes)",
+    "cases": [
+      "http:rest-themes-active-item",
+      "http:rest-themes-inactive-item",
+      "http:rest-themes-missing-item",
+      "http:rest-themes-decoded-item",
+      "http:rest-themes-inactive-editor",
+      "http:rest-themes-active-subscriber",
+      "http:rest-themes-active-anonymous",
+      "http:rest-themes-links-only"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::get_items": {
+    "rust": "wprs-rest::themes::get_items",
+    "cases": [
+      "http:rest-themes-all",
+      "http:rest-themes-both-statuses",
+      "http:rest-themes-active",
+      "http:rest-themes-inactive",
+      "http:rest-themes-empty-statuses"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::get_item": {
+    "rust": "wprs-rest::themes::get_item",
+    "cases": [
+      "http:rest-themes-active-item",
+      "http:rest-themes-inactive-item",
+      "http:rest-themes-missing-item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::themes::item_permission",
+    "cases": [
+      "http:rest-themes-active-item",
+      "http:rest-themes-inactive-editor",
+      "http:rest-themes-active-subscriber",
+      "http:rest-themes-active-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::_sanitize_stylesheet_callback": {
+    "rust": "wprs-rest::themes::requested_stylesheet",
+    "cases": [
+      "http:rest-themes-decoded-item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::themes::prepare (compiled-in themes)",
+    "cases": [
+      "http:rest-themes-active-item",
+      "http:rest-themes-inactive-item",
+      "http:rest-themes-nested-fields",
+      "http:rest-themes-support-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::prepare_links": {
+    "rust": "wprs-rest::themes::prepare (links for compiled-in themes)",
+    "cases": [
+      "http:rest-themes-all",
+      "http:rest-themes-inactive-item",
+      "http:rest-themes-links-only"
+    ]
+  },
   "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1": {
     "rust": "wprs-rest::index::get_namespace_index",
     "cases": [
@@ -5699,6 +5774,152 @@
     "rust": "src/cli/comment_write.rs (Comment_Command::update; wp_update_comment)",
     "cases": [
       "cli:comment:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient get": {
+    "rust": "src/cli/transient.rs (Transient_Command::get)",
+    "cases": [
+      "cli:transient:usage",
+      "cli:transient:get-set"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient set": {
+    "rust": "src/cli/transient.rs (Transient_Command::set)",
+    "cases": [
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient delete": {
+    "rust": "src/cli/transient.rs (Transient_Command::delete)",
+    "cases": [
+      "cli:transient:usage",
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient list": {
+    "rust": "src/cli/transient.rs (Transient_Command::list_)",
+    "cases": [
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient type": {
+    "rust": "src/cli/transient.rs (Transient_Command::type)",
+    "cases": [
+      "cli:transient:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache add": {
+    "rust": "src/cli/cache.rs (Cache_Command::add)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache decr": {
+    "rust": "src/cli/cache.rs (Cache_Command::decr)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache delete": {
+    "rust": "src/cli/cache.rs (Cache_Command::delete)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache flush": {
+    "rust": "src/cli/cache.rs (Cache_Command::flush)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache flush-group": {
+    "rust": "src/cli/cache.rs (Cache_Command::flush_group)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache get": {
+    "rust": "src/cli/cache.rs (Cache_Command::get)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache incr": {
+    "rust": "src/cli/cache.rs (Cache_Command::incr)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache replace": {
+    "rust": "src/cli/cache.rs (Cache_Command::replace)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache set": {
+    "rust": "src/cli/cache.rs (Cache_Command::set)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache supports": {
+    "rust": "src/cli/cache.rs (Cache_Command::supports)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache type": {
+    "rust": "src/cli/cache.rs (Cache_Command::type)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache": {
+    "rust": "src/cli/mod.rs (wp cache usage and subcommand suggestions)",
+    "cases": [
+      "cli:cache:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite": {
+    "rust": "src/cli/mod.rs (wp rewrite usage and subcommand suggestions)",
+    "cases": [
+      "cli:rewrite:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite flush": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::flush; --hard writes no .htaccess)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite list": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::list_; source attribution via wprs-query Rewrite::rules_by_source)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:list",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite structure": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::structure; runcommand flush runs in process)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:structure"
     ]
   }
 }

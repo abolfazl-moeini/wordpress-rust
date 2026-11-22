@@ -1298,17 +1298,36 @@ fn rest_date_shape(s: &[u8]) -> bool {
     }
 }
 
-/// rest_parse_date() validity for a REST `date-time` argument: whether the
-/// string has the REST shape and strtotime() accepts it. None when the
-/// answer is not modelled (a trailing newline, which PCRE's `$` accepts).
-pub fn rest_date_valid(s: &[u8]) -> Option<bool> {
+/// rest_parse_date( $date ) with the `$has_timezone` flag of
+/// rest_get_date_with_gmt():
+/// - `None` when the answer is not modelled (a trailing newline, which PCRE's
+///   `$` accepts);
+/// - `Some(None)` when `rest_parse_date()` returns `false`;
+/// - `Some(Some((timestamp, has_timezone)))` where `timestamp` is the UTC
+///   Unix timestamp `strtotime( $date )` returns (under WordPress's UTC
+///   default timezone) and `has_timezone` matches `#(Z|[+-]\d{2}(:\d{2})?)$#`.
+pub fn rest_parse_date(s: &[u8]) -> Option<Option<(i64, bool)>> {
     if s.ends_with(b"\n") {
         return None;
     }
     if !rest_date_shape(s) {
-        return Some(false);
+        return Some(None);
     }
-    Some(matches!(iso_datetime(s), Some(Some(_))))
+    let Some(Some((wall, offset))) = iso_datetime(s) else {
+        return Some(None);
+    };
+    let (timestamp, has_timezone) = match offset {
+        Some(off) => (wall - off, true),
+        None => (wall, false),
+    };
+    Some(Some((timestamp, has_timezone)))
+}
+
+/// rest_parse_date() validity for a REST `date-time` argument: whether the
+/// string has the REST shape and strtotime() accepts it. None when the
+/// answer is not modelled (a trailing newline, which PCRE's `$` accepts).
+pub fn rest_date_valid(s: &[u8]) -> Option<bool> {
+    rest_parse_date(s).map(|parsed| parsed.is_some())
 }
 
 #[cfg(test)]
@@ -1335,6 +1354,31 @@ mod tests {
         assert_eq!(format_datetime(w), "2020-03-02 23:59:59");
         assert_eq!(o, Some(5 * 3600));
         assert_eq!(rest_date_valid(b"2020-01-01T10:00:00z"), Some(false));
+        assert_eq!(
+            rest_parse_date(b"2026-11-23T07:03:00"),
+            Some(Some((1_795_417_380, false)))
+        );
+        assert_eq!(
+            rest_parse_date(b"2026-11-23T07:03:00.123Z"),
+            Some(Some((1_795_417_380, true)))
+        );
+        assert_eq!(
+            rest_parse_date(b"2026-11-23T07:03:00+02:00"),
+            Some(Some((1_795_410_180, true)))
+        );
+        assert_eq!(
+            rest_parse_date(b"2026-11-23T07:03:00-05:30"),
+            Some(Some((1_795_437_180, true)))
+        );
+        assert_eq!(
+            rest_parse_date(b"2026-11-23t07:03:00+02"),
+            Some(Some((1_795_410_180, true)))
+        );
+        assert_eq!(
+            rest_parse_date(b"2026-11-23 07:03:00"),
+            Some(Some((1_795_417_380, false)))
+        );
+        assert_eq!(rest_parse_date(b"not-a-date"), Some(None));
     }
 
     #[test]

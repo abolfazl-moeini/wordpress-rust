@@ -1,0 +1,69 @@
+//! Side effects of WordPress's `init` that every WP-CLI command triggers
+//! while it loads WordPress.
+
+use super::{Halt, unsupported};
+use crate::Ctx;
+use std::path::Path;
+use wprs_php::{Key, PhpArray, Value};
+
+/// $wp_version from the pinned wp-includes/version.php.
+const WP_VERSION: &[u8] = b"7.1.4";
+
+/// The transient half of blocks/index.php::register_core_block_style_handles
+/// (init, priority 9): re-glob the core block stylesheets and cache them in
+/// `wp_core_block_css_files` when the cached list is missing or stale.
+/// wprs never runs in development mode 'core', so the cache is always used.
+pub(super) fn core_block_css_files(ctx: &mut Ctx, root: &Path) -> Result<(), Halt> {
+    let name = "wp_core_block_css_files";
+    let cached = wprs_options::transients::get(ctx, name)
+        .map_err(|e| unsupported(format_args!("get_transient( '{name}' ) ({e})")))?;
+    if let Value::Array(cached) = &cached {
+        let version = cached.get(&Key::from_bytes(b"version".to_vec()));
+        let files = cached.get(&Key::from_bytes(b"files".to_vec()));
+        if version == Some(&Value::String(WP_VERSION.to_vec()))
+            && files.is_some_and(|f| !matches!(f, Value::Null))
+            && files.is_some_and(Value::to_bool)
+        {
+            return Ok(());
+        }
+    }
+    // glob( BLOCKS_PATH . '**/**.css' ): `**` is `*`, one directory deep,
+    // no dot files, sorted by byte order.
+    let blocks = root.join("wp-includes/blocks");
+    let mut files = Vec::new();
+    if let Ok(dirs) = std::fs::read_dir(&blocks) {
+        for dir in dirs.flatten() {
+            let dir_name = dir.file_name();
+            let Some(dir_name) = dir_name.to_str() else {
+                continue;
+            };
+            if dir_name.starts_with('.') {
+                continue;
+            }
+            let Ok(entries) = std::fs::read_dir(dir.path()) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let file = entry.file_name();
+                let Some(file) = file.to_str() else { continue };
+                if !file.starts_with('.') && file.ends_with(".css") {
+                    files.push(format!("{dir_name}/{file}"));
+                }
+            }
+        }
+    }
+    files.sort();
+    let mut list = PhpArray::new();
+    for (i, file) in files.into_iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::String(file.into_bytes()));
+    }
+    let mut value = PhpArray::new();
+    value.insert(
+        Key::from_bytes(b"version".to_vec()),
+        Value::String(WP_VERSION.to_vec()),
+    );
+    value.insert(Key::from_bytes(b"files".to_vec()), Value::Array(list));
+    wprs_options::transients::set(ctx, name, Value::Array(value), &Value::Int(0))
+        .map_err(|e| unsupported(format_args!("set_transient( '{name}' ) ({e})")))?;
+    Ok(())
+}

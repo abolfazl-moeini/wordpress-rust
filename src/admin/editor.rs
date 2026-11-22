@@ -1,6 +1,6 @@
 //! wp-admin/post-new.php and post.php's `edit` action, which load the block
 //! editor (wp-admin/edit-form-blocks.php) for posts and pages.
-use super::page::{Admin, lossy};
+use super::page::{Admin, esc_html, lossy};
 use super::{Result, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
 use wprs_php::{Key, Value};
@@ -56,6 +56,12 @@ fn edit_type(name: &[u8]) -> Option<&'static EditorType> {
 pub(crate) struct Request {
     /// post-new.php's `$_GET['post_type']`.
     pub post_type: Option<Vec<u8>>,
+    /// post-new.php's `$_GET['post_title']`.
+    pub post_title: Option<Vec<u8>>,
+    /// post-new.php's `$_GET['content']`.
+    pub content: Option<Vec<u8>>,
+    /// post-new.php's `$_GET['excerpt']`.
+    pub excerpt: Option<Vec<u8>>,
     /// post.php's `(int) $_GET['post']`.
     pub post_id: i64,
     pub action: Vec<u8>,
@@ -71,6 +77,9 @@ impl Request {
             wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query string")?;
         let mut request = Request {
             post_type: None,
+            post_title: None,
+            content: None,
+            excerpt: None,
             post_id: 0,
             action: Vec::new(),
             nonce: Vec::new(),
@@ -86,6 +95,9 @@ impl Request {
             };
             match (pagenow, name.as_str()) {
                 ("post-new.php", "post_type") => request.post_type = Some(value.clone()),
+                ("post-new.php", "post_title") => request.post_title = Some(value.clone()),
+                ("post-new.php", "content") => request.content = Some(value.clone()),
+                ("post-new.php", "excerpt") => request.excerpt = Some(value.clone()),
                 ("post.php", "post") => request.post_id = text(value).to_int(),
                 ("post.php", "action") => request.action = value.clone(),
                 ("post.php", "_wpnonce") => request.nonce = value.clone(),
@@ -191,10 +203,20 @@ pub(crate) fn prepare_new(
     let Some(mut post) = load_post(ctx, id)? else {
         return Err("auto-draft vanished".into());
     };
-    // get_default_post_to_edit: the in-memory post's empty defaults.
-    set_field(&mut post, "post_title", b"");
-    set_field(&mut post, "post_content", b"");
-    set_field(&mut post, "post_excerpt", b"");
+    // get_default_post_to_edit: esc_html( wp_unslash( $_REQUEST[...] ) ) when
+    // !empty(), else empty defaults on the in-memory auto-draft.
+    let initial = |ctx: &mut Ctx, raw: Option<&Vec<u8>>| -> Result<Vec<u8>> {
+        match raw {
+            Some(v) if text(v).to_bool() => Ok(esc_html(ctx, v)?.into_bytes()),
+            _ => Ok(Vec::new()),
+        }
+    };
+    let post_title = initial(ctx, request.post_title.as_ref())?;
+    let post_content = initial(ctx, request.content.as_ref())?;
+    let post_excerpt = initial(ctx, request.excerpt.as_ref())?;
+    set_field(&mut post, "post_title", &post_title);
+    set_field(&mut post, "post_content", &post_content);
+    set_field(&mut post, "post_excerpt", &post_excerpt);
     editor(ctx, admin, ty, post).map(Ok)
 }
 

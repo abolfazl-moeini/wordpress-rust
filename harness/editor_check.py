@@ -968,6 +968,46 @@ def requests(data):
                 'firefox', 'localhost'))
     out.append(('subscriber:localhost-screen-post-new-chrome', 'subscriber', 'GET', '/wp-admin/post-new.php', None,
                 'chrome', 'localhost'))
+    # REST ISO8601 dates with timezone/fractional seconds and null date reset
+    # (rest_parse_date / rest_get_date_with_gmt).
+    out.append(('administrator:post-date-iso-z-ms', 'administrator', 'POST', '/?rest_route=/wp/v2/posts',
+                {'title': 'Scheduled Z ms', 'status': 'future', 'date_gmt': '2030-06-15T12:34:56.789Z'}))
+    out.append(('administrator:post-date-offset-tz', 'administrator', 'POST', '/?rest_route=/wp/v2/posts',
+                {'title': 'Offset post', 'status': 'publish', 'date': '2026-05-01T14:30:00+02:00'},
+                None, None, [['option', 'update', 'timezone_string', 'America/New_York']]))
+    out.append(('administrator:flow-switch-scheduled-to-draft', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'title': 'Scheduled post', 'status': 'future', 'date_gmt': '2030-06-15T12:34:56.789Z'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'status': 'draft', 'date': None}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+    ]))
+    out.append(('administrator:comment-date-iso-z-ms', 'administrator', 'POST', '/?rest_route=/wp/v2/comments',
+                {'post': published, 'content': 'Dated comment', 'date_gmt': '2026-05-01T12:34:56.789Z'}))
+    # post-new.php initial edits (post_title, content, excerpt) and
+    # default_post_format / REST post format writes.
+    get('administrator:screen-post-new-initial-edits', 'administrator',
+        '/wp-admin/post-new.php?post_title=Hello+%26+%3Cb%3EWorld%3C%2Fb%3E&content=My+%22content%22&excerpt=My+excerpt')
+    get('administrator:screen-page-new-initial-edits', 'administrator',
+        '/wp-admin/post-new.php?post_type=page&post_title=My+Page&content=Page+body&excerpt=Ignored+excerpt')
+    get('administrator:screen-post-new-zero-title', 'administrator',
+        '/wp-admin/post-new.php?post_title=0&content=0&excerpt=0')
+    out.append(('administrator:screen-post-new-default-format-image', 'administrator', 'GET',
+                '/wp-admin/post-new.php', None, None, None,
+                [['option', 'update', 'default_post_format', 'image']]))
+    out.append(('administrator:screen-post-new-default-format-aside', 'administrator', 'GET',
+                '/wp-admin/post-new.php', None, None, None,
+                [['option', 'update', 'default_post_format', 'aside']]))
+    out.append(('administrator:screen-page-new-default-format-image', 'administrator', 'GET',
+                '/wp-admin/post-new.php?post_type=page', None, None, None,
+                [['option', 'update', 'default_post_format', 'image']]))
+    out.append(('administrator:flow-post-format-write', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'title': 'Image format post', 'status': 'publish', 'format': 'image'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'format': 'standard'}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+    ]))
     return out
 
 

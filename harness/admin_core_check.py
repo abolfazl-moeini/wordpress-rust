@@ -583,6 +583,9 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('mediasend', 'media-send-to-editor'),
                ('deletebookmark90210', 'delete-bookmark_90210'),
                ('deletebookmark999999', 'delete-bookmark_999999'),
+               ('addbookmark', 'add-bookmark'),
+               ('updatebookmark90210', 'update-bookmark_90210'),
+               ('bulkbookmarks', 'bulk-bookmarks'),
                ('resetpw2', 'reset-password-for-2'),
                ('resetpw999999', 'reset-password-for-999999')]
 
@@ -635,6 +638,20 @@ def quick_draft(role, title, content, nonce=None):
 
 
 AJAX = '/wp-admin/admin-ajax.php'
+LINK = '/wp-admin/link.php'
+
+
+def link_fixture(native, users=None):
+    native.wp('eval',
+              "update_option('link_manager_enabled', 1); update_option('gmt_offset', 5.5); "
+              "require_once ABSPATH . 'wp-admin/includes/bookmark.php'; "
+              "$cat = wp_insert_term('Friends of the site', 'link_category'); "
+              "global $wpdb; $wpdb->insert($wpdb->links, ['link_id' => 90210, "
+              "'link_name' => 'Existing Link', 'link_url' => 'https://example.com/old', "
+              "'link_notes' => 'Keep this note', 'link_rating' => 3]); "
+              "wp_set_link_cats(90210, [$cat['term_id']]);")
+
+
 PROGRAMS = [
     ('closed-postboxes', 'administrator', 'POST', AJAX,
      ajax('closed-postboxes', 'administrator', [('closed', 'dashboard_activity,,0,dashboard_right_now'),
@@ -1527,6 +1544,46 @@ PROGRAMS = [
      [('action', 'send-password-reset'), ('user_id', '2'), ('nonce', '{nonce:resetpw2}')]),
     ('ajax-send-password-reset-missing', 'administrator', 'POST', AJAX,
      [('action', 'send-password-reset'), ('user_id', '999999'), ('nonce', '{nonce:resetpw999999}')]),
+    ('link-actions-disabled', 'administrator', 'GET', LINK, None),
+    ('link-actions-author', 'author', 'GET', LINK, None, link_fixture),
+    ('link-actions-empty', 'administrator', 'GET', LINK, None, link_fixture),
+    ('link-edit-missing', 'administrator', 'GET', LINK + '?action=edit&link_id=999999', None, link_fixture),
+    ('link-add', 'administrator', 'POST', LINK,
+     [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
+      ('_wp_http_referer', '/wp-admin/link-add.php?from=test'),
+      ('link_url', 'example.com/path?x=1&y=2'), ('link_name', "Owner's <Site>"),
+      ('link_description', 'A <b>bold</b> description'), ('link_notes', "A 'note'"),
+      ('link_image', 'https://example.com/icon.png'), ('link_rss', 'https://example.com/feed'),
+      ('link_target', '_blank'), ('link_visible', 'N'), ('link_rating', '7'),
+      ('link_rel', 'friend met')],
+     {'setup': link_fixture, 'after': [('administrator', '/wp-admin/edit-tags.php?taxonomy=link_category')]}),
+    ('link-add-empty-url', 'administrator', 'POST', LINK,
+     [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
+      ('_wp_http_referer', '/wp-admin/link-add.php'), ('link_url', ''), ('link_name', 'No URL'),
+      ('link_image', ''), ('link_rss', '')], link_fixture),
+    ('link-add-long-description', 'administrator', 'POST', LINK,
+     [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
+      ('_wp_http_referer', '/wp-admin/link-add.php'), ('link_url', 'example.com'),
+      ('link_name', 'Title'), ('link_description', 'é' * 256),
+      ('link_image', ''), ('link_rss', '')], link_fixture),
+    ('link-save', 'administrator', 'POST', LINK,
+     [('action', 'save'), ('_wpnonce', '{nonce:updatebookmark90210}'), ('link_id', '90210'),
+      ('link_url', 'example.com/new'), ('link_name', ''), ('link_image', ''), ('link_rss', ''),
+      ('link_category[]', '-1'), ('link_category[]', '999999')], link_fixture),
+    ('link-save-keeps-category', 'administrator', 'POST', LINK,
+     [('action', 'save'), ('_wpnonce', '{nonce:updatebookmark90210}'), ('link_id', '90210'),
+      ('link_url', 'example.com/new'), ('link_name', 'Changed'), ('link_image', ''), ('link_rss', '')],
+     link_fixture),
+    ('link-delete', 'administrator', 'GET',
+     LINK + '?action=delete&link_id=90210&_wpnonce={nonce:deletebookmark90210}', None, link_fixture),
+    ('link-delete-bad-nonce', 'administrator', 'GET',
+     LINK + '?action=delete&link_id=90210&_wpnonce=0123456789', None, link_fixture),
+    ('link-delete-bulk', 'administrator', 'POST', LINK,
+     [('deletebookmarks', 'Delete'), ('_wpnonce', '{nonce:bulkbookmarks}'),
+      ('linkcheck[]', '90210'), ('linkcheck[]', '999999')], link_fixture),
+    ('link-move', 'administrator', 'POST', LINK,
+     [('move', 'Move'), ('_wpnonce', '{nonce:bulkbookmarks}'), ('linkcheck[]', '90210'), ('cat_id', '1')],
+     link_fixture),
 ]
 
 
