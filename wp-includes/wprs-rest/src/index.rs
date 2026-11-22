@@ -370,12 +370,20 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
         require_unhooked(ctx, "intermediate_image_sizes")?;
         let mut sizes = PhpArray::new();
         for size in crate::media_writes::registered_subsizes(ctx)? {
+            let crop = match size.crop {
+                wprs_media::editor::Crop::None => Value::Bool(false),
+                wprs_media::editor::Crop::Center => Value::Bool(true),
+                wprs_media::editor::Crop::Position(x, y) => crate::list(vec![
+                    Value::String(x.as_str().as_bytes().to_vec()),
+                    Value::String(y.as_str().as_bytes().to_vec()),
+                ]),
+            };
             sizes.insert(
                 key(&size.name),
                 assoc(vec![
                     ("width", Value::Int(size.width)),
                     ("height", Value::Int(size.height)),
-                    ("crop", Value::Bool(size.crop)),
+                    ("crop", crop),
                 ]),
             );
         }

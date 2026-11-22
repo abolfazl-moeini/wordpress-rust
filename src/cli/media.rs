@@ -83,7 +83,7 @@ pub(super) fn registered_subsizes(cli: &mut Cli) -> Result<Vec<wprs_media::edito
             name: name.clone(),
             width,
             height,
-            crop,
+            crop: wprs_media::editor::Crop::from_bool(crop),
         };
         match sizes.iter_mut().find(|s| s.name == name) {
             Some(slot) => *slot = size,
@@ -111,7 +111,7 @@ fn image_size(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
         item.insert(key("name"), string(&size.name));
         item.insert(key("width"), Value::Int(size.width));
         item.insert(key("height"), Value::Int(size.height));
-        let (crop, ratio) = if size.crop {
+        let (crop, ratio) = if size.crop.is_cropped() {
             ("hard", ratio(size.width, size.height))
         } else {
             ("soft", "N/A".to_string())

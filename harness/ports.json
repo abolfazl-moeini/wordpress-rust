@@ -14622,5 +14622,117 @@
     "cases": [
       "suite:sanitize_title_for_query"
     ]
+  },
+  "admin-ajax:wp-admin/admin-ajax.php:POST media-create-image-subsizes": {
+    "rust": "admin::media_ajax::media_create_image_subsizes (missing sub-sizes, legacy support, 10-minute failed-upload cleanup, X-WP-Upload-Attachment-ID header)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "ajax-callback:runtime:wp_ajax_media_create_image_subsizes": {
+    "rust": "admin::media_ajax::media_create_image_subsizes",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/ajax-actions.php:wp_ajax_media_create_image_subsizes": {
+    "rust": "admin::media_ajax::media_create_image_subsizes",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/image.php:wp_create_image_subsizes": {
+    "rust": "wprs-rest::media_writes::create_image_subsizes (big-image -scaled, EXIF -rotated, sub-size creation and metadata updates)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/image.php:wp_update_image_subsizes": {
+    "rust": "wprs-rest::media_writes::update_image_subsizes (empty-metadata fallback and missing sub-size generation)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/image.php:_wp_make_subsizes": {
+    "rust": "wprs-rest::media_writes::create_image_subsizes and update_image_subsizes (ordered sub-size creation with per-size metadata saves)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/image.php:_wp_image_meta_replace_original": {
+    "rust": "wprs-rest::media_writes::create_image_subsizes (-scaled/-rotated original_image replacement and orientation reset)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-admin/includes/image.php:wp_get_missing_image_subsizes": {
+    "rust": "wprs-rest::media_writes::update_image_subsizes and wprs-rest::media::missing_image_sizes",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:image_resize_dimensions": {
+    "rust": "wprs-media::editor::resize_dimensions and resize_dimensions_crop (soft resize, center and positional crops)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:wp_constrain_dimensions": {
+    "rust": "wprs-media::editor::constrain_dimensions and wprs-theme::attachment::constrain_dimensions",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:image_constrain_size_for_editor": {
+    "rust": "wprs-theme::attachment::constrain_for_editor",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:wp_get_registered_image_subsizes": {
+    "rust": "wprs-rest::media_writes::registered_subsizes and cli::media::registered_subsizes",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:get_intermediate_image_sizes": {
+    "rust": "wprs-rest::media_writes::registered_subsizes and cli::media_regenerate::intermediate_image_sizes",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:image_get_intermediate_size": {
+    "rust": "wprs-theme::attachment::intermediate_size_dims and image_downsize",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:image_downsize": {
+    "rust": "wprs-theme::attachment::image_downsize, image_downsize_array and image_downsize_dims",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/post.php:wp_attachment_is_image": {
+    "rust": "wprs-theme::attachment::wp_attachment_is_image",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/post.php:wp_get_original_image_path": {
+    "rust": "wprs-rest::media_writes::update_image_subsizes (original_image resolution)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/media.php:add_image_size": {
+    "rust": "wprs-theme::classic::add_image_size",
+    "cases": [
+      "cli:media:image-size"
+    ]
+  },
+  "function:wp-includes/media.php:image_make_intermediate_size": {
+    "rust": "wprs-media::editor::image_make_intermediate_size (unit-tested in wprs-media)",
+    "cases": []
   }
 }

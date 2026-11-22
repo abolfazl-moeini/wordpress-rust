@@ -778,6 +778,47 @@ def programs(data):
         ('rest-post-process-missing', [json_step('POST', '/wp/v2/media/999999/post-process', {'action': 'create-image-subsizes'})]),
         ('rest-post-process-author', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
                                                 {'action': 'create-image-subsizes'}, user='author')]),
+        # POST admin-ajax.php?action=media-create-image-subsizes (wp_ajax_media_create_image_subsizes):
+        # missing sub-sizes, legacy support, failed-upload cleanup, and error paths.
+        ('ajax-media-create-subsizes-missing', [
+            {**raw('wide.png', image['png-800x600'], 'image/png'),
+             'route': '/wp/v2/media&generate_sub_sizes=false'},
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-legacy', [
+            {**raw('wide.png', image['png-800x600'], 'image/png'),
+             'route': '/wp/v2/media&generate_sub_sizes=false'},
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_legacy_support': '1',
+                        '_ajax_nonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-cleanup', [
+            {**raw('wide.png', image['png-800x600'], 'image/png'),
+             'route': '/wp/v2/media&generate_sub_sizes=false'},
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_wp_upload_failed_cleanup': '1',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-cleanup-old', [
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': str(ids['sized']),
+                        '_wp_upload_failed_cleanup': '1',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-errors', [
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': str(ids['sized']),
+                        '_wpnonce': '0123456789'}),
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': str(ids['sized']),
+                        '_wpnonce': data['users']['subscriber']['media_nonce']}, user='subscriber'),
+            ajax(data, {'action': 'media-create-image-subsizes',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '999999',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+            raw('notes.txt', prose, 'text/plain'),
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+            admin_page(data, '/wp-admin/admin-ajax.php?action=media-create-image-subsizes'),
+        ]),
         # query-attachments post__in / post__not_in lists (the gallery
         # frame's selection order) and orderby=post__in.
         ('ajax-query-attachments-post-in', [raw('pixel.png', png, 'image/png'),
@@ -2083,7 +2124,11 @@ def run_program(steps, data, fetch, base, native=None):
                 path = step['path'].replace('{last}', str(last.get(side, 0)))
             else:
                 path = '/?rest_route=' + step['route'].replace('{last}', str(last.get(side, 0)))
-            responses[side] = fetch(origins[side], path, headers, step['method'], step['body'])
+            body = step['body']
+            if isinstance(body, bytes) and (b'{last}' in body or b'%7Blast%7D' in body):
+                replacement = str(last.get(side, 0)).encode()
+                body = body.replace(b'%7Blast%7D', replacement).replace(b'{last}', replacement)
+            responses[side] = fetch(origins[side], path, headers, step['method'], body)
             elapsed[side] = round(time.time() - started, 3)
         threads = [threading.Thread(target=send, args=(side,)) for side in origins]
         for thread in threads:

@@ -1059,6 +1059,30 @@ fn assoc_value(pairs: Vec<(&str, Value)>) -> PhpArray {
     array
 }
 
+fn parse_crop(value: &Value) -> wprs_media::editor::Crop {
+    use wprs_media::editor::{Crop, XCrop, YCrop};
+    if let Value::Array(arr) = value {
+        if arr.is_empty() {
+            return Crop::None;
+        }
+        if arr.iter().count() != 2 {
+            return Crop::Center;
+        }
+        let x = match arr.get(&Key::Int(0)) {
+            Some(Value::String(s)) if s == b"left" => XCrop::Left,
+            Some(Value::String(s)) if s == b"right" => XCrop::Right,
+            _ => XCrop::Center,
+        };
+        let y = match arr.get(&Key::Int(1)) {
+            Some(Value::String(s)) if s == b"top" => YCrop::Top,
+            Some(Value::String(s)) if s == b"bottom" => YCrop::Bottom,
+            _ => YCrop::Center,
+        };
+        return Crop::Position(x, y);
+    }
+    Crop::from_bool(value.to_bool())
+}
+
 /// wp_get_registered_image_subsizes() with the core sizes.
 pub fn registered_subsizes<C: RestContext>(
     ctx: &mut C,
@@ -1071,14 +1095,11 @@ pub fn registered_subsizes<C: RestContext>(
             continue;
         }
         let crop = wprs_options::get(ctx, &format!("{name}_crop"), None)?;
-        if matches!(crop, Value::Array(_)) {
-            return unsupported("positional image crops");
-        }
         sizes.push(wprs_media::editor::SubSize {
             name: name.into(),
             width,
             height,
-            crop: crop.to_bool(),
+            crop: parse_crop(&crop),
         });
     }
     for name in ["1536x1536", "2048x2048"] {
@@ -1087,16 +1108,17 @@ pub fn registered_subsizes<C: RestContext>(
             name: name.into(),
             width: edge,
             height: edge,
-            crop: false,
+            crop: wprs_media::editor::Crop::None,
         });
     }
     Ok(sizes)
 }
 
-/// wp_update_image_subsizes( $id ) for an attachment with metadata:
-/// wp_get_missing_image_subsizes(), then _wp_make_subsizes() for them and
-/// wp_update_attachment_metadata(). No missing size changes nothing.
-pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// wp_update_image_subsizes( $id ): wp_create_image_subsizes() when metadata
+/// is empty, otherwise wp_get_missing_image_subsizes(), _wp_make_subsizes()
+/// for them, and wp_update_attachment_metadata(). No missing size or
+/// non-image attachment changes nothing.
+pub fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     for hook in [
         "wp_get_missing_image_subsizes",
         "wp_generate_attachment_metadata",
@@ -1104,48 +1126,24 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         "intermediate_image_sizes_advanced",
         "wp_get_attachment_metadata",
         "get_attached_file",
+        "wp_get_original_image_path",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let mut meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
-        .into_iter()
-        .next()
-    {
-        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
-            Value::Array(meta) if !meta.is_empty() => meta,
-            _ => return unsupported("post-process for attachments without metadata"),
-        },
-        None => return unsupported("post-process for attachments without metadata"),
+    let Some(post) = posts::get_post(ctx, id)? else {
+        return Ok(());
     };
-    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
     let file = meta_rows(ctx, id, "_wp_attached_file")?
         .into_iter()
         .next()
         .unwrap_or_default();
     // wp_attachment_is_image().
-    if !field(&post, "post_mime_type").starts_with(b"image/") || file.is_empty() {
+    if field(&post, "post_type") != b"attachment"
+        || !field(&post, "post_mime_type").starts_with(b"image/")
+        || file.is_empty()
+    {
         return Ok(());
     }
-    let get = |meta: &PhpArray, name: &str| {
-        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
-            .cloned()
-    };
-    // wp_get_original_image_path(): the original beside a -scaled copy.
-    let original = match get(&meta, "original_image") {
-        Some(Value::String(name)) if !name.is_empty() && name != b"0" => {
-            if name.contains(&b'/')
-                || ctx
-                    .hooks()
-                    .has("wp_get_original_image_path", None, None)
-                    .to_bool()
-            {
-                return unsupported("original images outside the attachment's directory");
-            }
-            Some(name)
-        }
-        Some(v) if v.to_bool() => return unsupported("non-string original_image metadata"),
-        _ => None,
-    };
     let Some(basedir) = ctx.uploads_basedir() else {
         return unsupported("uploads without a configured content directory");
     };
@@ -1153,6 +1151,60 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
     if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
         return unsupported("attachment paths outside the uploads directory");
     }
+    let mut meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
+        .into_iter()
+        .next()
+    {
+        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
+            Value::Array(meta) if !meta.is_empty() => meta,
+            _ => {
+                let path = basedir.join(&relative);
+                if !path.is_file() {
+                    return Ok(());
+                }
+                let data = std::fs::read(&path)
+                    .map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+                if let Some(size) = wprs_media::image::getimagesize(&data)?
+                    && wprs_media::image::is_displayable(&size)
+                {
+                    let created =
+                        create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true)?;
+                    update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(created))?;
+                }
+                return Ok(());
+            }
+        },
+        None => {
+            let path = basedir.join(&relative);
+            if !path.is_file() {
+                return Ok(());
+            }
+            let data =
+                std::fs::read(&path).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+            if let Some(size) = wprs_media::image::getimagesize(&data)?
+                && wprs_media::image::is_displayable(&size)
+            {
+                let created = create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true)?;
+                update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(created))?;
+            }
+            return Ok(());
+        }
+    };
+    let get = |meta: &PhpArray, name: &str| {
+        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    // wp_get_original_image_path(): the original beside a -scaled copy.
+    let original = match get(&meta, "original_image") {
+        Some(Value::String(name)) if !name.is_empty() && name != b"0" => {
+            if name.contains(&b'/') {
+                return unsupported("original images outside the attachment's directory");
+            }
+            Some(name)
+        }
+        Some(v) if v.to_bool() => return unsupported("non-string original_image metadata"),
+        _ => None,
+    };
     let mut path = basedir.join(&relative);
     if let Some(name) = &original {
         path = path.with_file_name(String::from_utf8_lossy(name).into_owned());
@@ -1187,7 +1239,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         .into_iter()
         // Either orientation here; the rotated source decides below.
         .filter(|size| {
-            wprs_media::editor::resize_dimensions(
+            wprs_media::editor::resize_dimensions_crop(
                 full_width,
                 full_height,
                 size.width,
@@ -1195,7 +1247,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
                 size.crop,
             )
             .is_some()
-                || wprs_media::editor::resize_dimensions(
+                || wprs_media::editor::resize_dimensions_crop(
                     full_height,
                     full_width,
                     size.width,
@@ -1243,7 +1295,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         editor
     };
     missing.retain(|size| {
-        wprs_media::editor::resize_dimensions(
+        wprs_media::editor::resize_dimensions_crop(
             editor.width(),
             editor.height(),
             size.width,
