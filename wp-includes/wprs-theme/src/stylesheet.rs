@@ -8,49 +8,12 @@ pub fn kebab_case(text: &str) -> Result<String, ThemeError> {
     kebab(text)
 }
 
-/// The `_wp_to_kebab_case` pattern, composed as the pinned source does.
-fn kebab_pattern() -> &'static str {
-    static PATTERN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    PATTERN.get_or_init(|| {
-        let lower_range = r"a-z\xdf-\xf6\xf8-\xff";
-        let non_char_range = r"\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\xbf";
-        let punctuation_range = r"\x{2000}-\x{206f}";
-        let space_range = r" \t\x0b\f\xa0\x{feff}\n\r\x{2028}\x{2029}\x{1680}\x{180e}\x{2000}\x{2001}\x{2002}\x{2003}\x{2004}\x{2005}\x{2006}\x{2007}\x{2008}\x{2009}\x{200a}\x{202f}\x{205f}\x{3000}";
-        let upper_range = r"A-Z\xc0-\xd6\xd8-\xde";
-        let break_range = format!("{non_char_range}{punctuation_range}{space_range}");
-        let brk = format!("[{break_range}]");
-        let digits = r"\d+";
-        let lower = format!("[{lower_range}]");
-        let misc = format!("[^{break_range}{digits}{lower_range}{upper_range}]");
-        let upper = format!("[{upper_range}]");
-        let misc_lower = format!("(?:{lower}|{misc})");
-        let misc_upper = format!("(?:{upper}|{misc})");
-        let ord_lower = r"\d*(?:1st|2nd|3rd|(?![123])\dth)(?=\b|[A-Z_])";
-        let ord_upper = r"\d*(?:1ST|2ND|3RD|(?![123])\dTH)(?=\b|[a-z_])";
-        let alternatives = [
-            format!("{upper}?{lower}+(?={brk}|{upper}|$)"),
-            format!("{misc_upper}+(?={brk}|{upper}{misc_lower}|$)"),
-            format!("{upper}?{misc_lower}+"),
-            format!("{upper}+"),
-            ord_upper.to_owned(),
-            ord_lower.to_owned(),
-            digits.to_owned(),
-        ];
-        format!("/{}/u", alternatives.join("|"))
-    })
-}
-
 /// _wp_to_kebab_case: the words the lodash-derived pattern finds, joined by
 /// `-` and lowercased with PHP 8's ASCII-only strtolower.
 pub(crate) fn kebab(text: &str) -> Result<String, ThemeError> {
-    let subject = text.replace('\'', "");
-    let matches = wprs_php::pcre::preg_match_all(kebab_pattern().as_bytes(), subject.as_bytes())
-        .map_err(|e| ThemeError::Unsupported(format!("_wp_to_kebab_case: {e}")))?;
-    let words: Vec<&str> = matches
-        .iter()
-        .filter_map(|groups| groups[0].map(|(start, end)| &subject[start..end]))
-        .collect();
-    Ok(words.join("-").to_ascii_lowercase())
+    let bytes = wprs_php::functions_php::_wp_to_kebab_case(text.as_bytes())
+        .ok_or_else(|| ThemeError::Unsupported("_wp_to_kebab_case".into()))?;
+    String::from_utf8(bytes).map_err(|e| ThemeError::Unsupported(format!("_wp_to_kebab_case: {e}")))
 }
 
 fn scalar(value: &Value) -> Option<String> {
