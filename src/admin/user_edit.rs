@@ -788,7 +788,14 @@ fn confirm_new_email(
 /// re-renders the Add User form, which is not ported, so it refuses before
 /// the first write; so do the fields the model's wp_insert_user does not
 /// take yet (names, URL, a locale other than the site default).
-fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Response> {
+/// Creates a user from POST parameters (the create path of `edit_user()`).
+/// Returns `Ok(Ok(user_id))` on success, or `Ok(Err(message))` when the
+/// requested role is not editable (403).
+pub(crate) fn create_user_id(
+    ctx: &mut Ctx,
+    can_promote: bool,
+    request: &Request,
+) -> Result<std::result::Result<u64, &'static str>> {
     for hook in [
         "check_passwords",
         "user_profile_update_errors",
@@ -855,7 +862,7 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
     }
     let mut role = None;
     if let Some(posted) = post(request, "role")?
-        && admin.can(ctx, "promote_users")?
+        && can_promote
     {
         let new_role = text_field(ctx, &posted)?;
         let roles = super::users::editable_roles(ctx)?;
@@ -864,13 +871,7 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
                 .iter()
                 .any(|(r, _, _)| r.as_bytes() == new_role.as_slice())
         {
-            return super::screens::die(
-                ctx,
-                admin,
-                "Sorry, you are not allowed to give users that role.",
-                None,
-                403,
-            );
+            return Ok(Err("Sorry, you are not allowed to give users that role."));
         }
         role = Some(new_role);
     }
@@ -898,6 +899,15 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
     }
     // do_action( 'edit_user_created_user', $user_id, $notify ).
     crate::login::register::wp_new_user_notification(ctx, user_id, notify_user)?;
+    Ok(Ok(user_id))
+}
+
+fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Response> {
+    let can_promote = admin.can(ctx, "promote_users")?;
+    let user_id = match create_user_id(ctx, can_promote, request)? {
+        Ok(id) => id,
+        Err(msg) => return super::screens::die(ctx, admin, msg, None, 403),
+    };
     let location = if admin.can(ctx, "list_users")? {
         format!("users.php?update=add&id={user_id}").into_bytes()
     } else {

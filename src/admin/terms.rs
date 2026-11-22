@@ -2626,6 +2626,7 @@ pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     match action.as_str() {
         "add-tag" if posted("add-tag") => ajax_add_tag(ctx, &request),
         "add-link-category" if posted("add-link-category") => ajax_add_link_category(ctx, &request),
+        "add-user" if posted("add-user") => ajax_add_user(ctx, &request),
         "delete-tag" if posted("delete-tag") => ajax_delete_tag(ctx, &request),
         "inline-save-tax" if posted("inline-save-tax") => ajax_inline_save_tax(ctx, &request),
         // wp_ajax_rest_nonce(): exit( wp_create_nonce( 'wp_rest' ) ).
@@ -2686,6 +2687,33 @@ fn ajax_add_link_category(ctx: &mut Ctx, request: &Request) -> Result<Response> 
         ));
     }
     ajax_xml(ctx, &items)
+}
+
+/// wp_ajax_add_user().
+fn ajax_add_user(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "add-user", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "create_users", &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let can_promote = can(ctx, "promote_users", &[])?;
+    let user_id = match super::user_edit::create_user_id(ctx, can_promote, request)? {
+        Ok(id) => id,
+        Err(msg) => return ajax_die(ctx, 403, msg),
+    };
+    let (row_html, user_login, role) = super::users::ajax_single_row(ctx, user_id)?;
+    let show_link = format!(
+        "User <a href=\"#user-{user_id}\">{}</a> added",
+        esc_html(ctx, user_login.as_bytes())?
+    );
+    let item = format!(
+        "<response action='add-user_{user_id}'><user id='{user_id}' position='1'><response_data>{}</response_data><supplemental><show-link>{}</show-link><role>{}</role></supplemental></user></response>",
+        cdata(row_html.as_bytes())?,
+        cdata(show_link.as_bytes())?,
+        cdata(role.as_bytes())?,
+    );
+    ajax_xml(ctx, &[item])
 }
 
 fn trim_php_bytes(mut bytes: &[u8]) -> &[u8] {
