@@ -10,6 +10,12 @@ Updated: 2026-11-22 (query/REST: installed-theme collection and item reads suppo
 Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest; REST content routes Area 1 complete and verified across http:rest- and rest:user-create (media:upload rows await media_upload_check); advancing to Area 2: REST permission matrix).
 Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu/text widgets also save, show rendered_form and POST widget-types/<id>/encode; audio/image/video/gallery media widgets also save and show forms, empty-content ones render empty (media with content refuses: render_media not ported); text widgets with markup and no visual flag (DOM check), rss and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
+Updated: 2026-11-22 (parity backfill batch 0: multi-report `wprs parity` + cumulative `parity-report.json` + `./harness/run parity` + smoke REST routes; cli-command 0->109/415, rest-route 40->85/257, function 402/4383, method 268/7528).
+Updated: 2026-11-22 (parity backfill batch 1: core blocks; block 0->73/115).
+Updated: 2026-11-22 (parity backfill batch 2: admin-ajax + ajax-callback + wp_ajax_* functions; admin-ajax 0->65/96, ajax-callback 0->65/96, function 402->467/4383).
+Updated: 2026-11-22 (parity backfill batch 3: admin screens; admin-entry 0->66/135).
+Updated: 2026-11-22 (parity backfill batch 4: classes, dispatched hooks, WXR export & icons functions; class 0->85/824, hook 0->156/3110, function 467->484/4383, cli-command 109->117/415).
+Updated: 2026-11-22 (parity backfill batch 5: render_block_core_* and doc-comment functions/methods/classes; function 484->752/4383, method 268->400/7528, class 85->105/824; total 710->1884 verified).
 
 ## Scope and priority
 
