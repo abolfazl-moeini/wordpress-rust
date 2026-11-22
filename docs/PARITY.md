@@ -5531,7 +5531,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | strip_shortcode_tag | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::strip_shortcode_tag; suite:strip_shortcodes |
 | function | strip_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::strip_shortcodes / strip_shortcodes_tagged; suite:strip_shortcodes |
 | function | unescape_invalid_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::unescape_invalid_shortcodes; suite:unescape_invalid_shortcodes |
-| function | get_sitemap_url | wp-includes/sitemaps.php | not started |  |
+| function | get_sitemap_url | wp-includes/sitemaps.php | verified | wprs-feeds::sitemaps::get_sitemap_url; http:sitemap, http:sitemap-posts, http:sitemap-pages, http:sitemap-categories, http:sitemap-tags, http:sitemap-users, http:sitemap-users-unpaged |
 | function | wp_get_sitemap_providers | wp-includes/sitemaps.php | not started |  |
 | function | wp_register_sitemap_provider | wp-includes/sitemaps.php | not started |  |
 | function | wp_sitemaps_get_max_urls | wp-includes/sitemaps.php | verified | wprs-feeds::sitemaps::max_urls; http:sitemap, http:sitemap-posts, http:sitemap-pages, http:sitemap-categories, http:sitemap-tags, http:sitemap-users, http:sitemap-users-unpaged |
@@ -7790,7 +7790,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | deprecated_hook_run | wp-includes/functions.php | not started |  |
 | hook | deprecated_hook_trigger_error | wp-includes/functions.php | not started |  |
 | hook | do_faviconico | wp-includes/functions.php | not started |  |
-| hook | do_robotstxt | wp-includes/functions.php | not started |  |
+| hook | do_robotstxt | wp-includes/functions.php | verified | wprs-feeds::robots::serve; http:robots-query, http:robots-private |
 | hook | doing_it_wrong_run | wp-includes/functions.php | not started |  |
 | hook | doing_it_wrong_trigger_error | wp-includes/functions.php | not started |  |
 | hook | dynamic: "do_feed_{$feed}", $wp_query->is_comment_feed, $feed ); } /** * Loads the RDF RSS 0.91 Feed template. * * @since 2.1.0 * * @see load_template() */ function do_feed_rdf() { load_template( ABSPATH . WPINC . '/feed-rdf.php' ); } /** * Loads the RSS 1.0 Feed Template. * * @since 2.1.0 * * @see load_template() */ function do_feed_rss() { load_template( ABSPATH . WPINC . '/feed-rss.php' ); } /** * Loads either the RSS2 comment feed or the RSS2 posts feed. * * @since 2.1.0 * * @see load_template() * * @param bool $for_comments True for the comment feed, false for normal feed. */ function do_feed_rss2( $for_comments ) { if ( $for_comments ) { load_template( ABSPATH . WPINC . '/feed-rss2-comments.php' | wp-includes/functions.php | not started |  |
@@ -7811,7 +7811,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pre_wp_filesize | wp-includes/functions.php | not started |  |
 | hook | pre_wp_unique_filename_file_list | wp-includes/functions.php | not started |  |
 | hook | removable_query_args | wp-includes/functions.php | not started |  |
-| hook | robots_txt | wp-includes/functions.php | not started |  |
+| hook | robots_txt | wp-includes/functions.php | verified | wprs-feeds::robots::serve (WP_Sitemaps::add_robots registered at priority 0); http:robots-query, http:robots-private |
 | hook | send_site_admin_email_change_email | wp-includes/functions.php | not started |  |
 | hook | site_admin_email_change_email | wp-includes/functions.php | not started |  |
 | hook | smilies | wp-includes/functions.php | not started |  |
@@ -8793,23 +8793,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pre_do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
 | hook | strip_shortcodes_tagnames | wp-includes/shortcodes.php | not started |  |
 | hook | wp_sitemaps_init | wp-includes/sitemaps.php | not started |  |
-| hook | wp_sitemaps_max_urls | wp-includes/sitemaps.php | not started |  |
-| hook | wp_sitemaps_index_entry | wp-includes/sitemaps/class-wp-sitemaps-provider.php | not started |  |
+| hook | wp_sitemaps_max_urls | wp-includes/sitemaps.php | verified | wprs-feeds::sitemaps::max_urls; http:sitemap, http:sitemap-posts, http:sitemap-pages, http:sitemap-categories, http:sitemap-tags, http:sitemap-users, http:sitemap-users-unpaged |
+| hook | wp_sitemaps_index_entry | wp-includes/sitemaps/class-wp-sitemaps-provider.php | verified | wprs-feeds::sitemaps::sitemap_list; http:sitemap |
 | hook | wp_sitemaps_add_provider | wp-includes/sitemaps/class-wp-sitemaps-registry.php | not started |  |
-| hook | wp_sitemaps_stylesheet_index_url | wp-includes/sitemaps/class-wp-sitemaps-renderer.php | not started |  |
-| hook | wp_sitemaps_stylesheet_url | wp-includes/sitemaps/class-wp-sitemaps-renderer.php | not started |  |
-| hook | wp_sitemaps_stylesheet_content | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | not started |  |
-| hook | wp_sitemaps_stylesheet_css | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | not started |  |
-| hook | wp_sitemaps_stylesheet_index_content | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | not started |  |
-| hook | wp_sitemaps_enabled | wp-includes/sitemaps/class-wp-sitemaps.php | not started |  |
+| hook | wp_sitemaps_stylesheet_index_url | wp-includes/sitemaps/class-wp-sitemaps-renderer.php | verified | wprs-feeds::sitemaps::stylesheet_pi; http:sitemap |
+| hook | wp_sitemaps_stylesheet_url | wp-includes/sitemaps/class-wp-sitemaps-renderer.php | verified | wprs-feeds::sitemaps::stylesheet_pi; http:sitemap-posts, http:sitemap-categories, http:sitemap-users |
+| hook | wp_sitemaps_stylesheet_content | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | verified | wprs-feeds::sitemaps::stylesheet; http:sitemap-stylesheet |
+| hook | wp_sitemaps_stylesheet_css | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | verified | wprs-feeds::sitemaps::stylesheet; http:sitemap-stylesheet, http:sitemap-stylesheet-index |
+| hook | wp_sitemaps_stylesheet_index_content | wp-includes/sitemaps/class-wp-sitemaps-stylesheet.php | verified | wprs-feeds::sitemaps::stylesheet; http:sitemap-stylesheet-index |
+| hook | wp_sitemaps_enabled | wp-includes/sitemaps/class-wp-sitemaps.php | verified | wprs-feeds::robots::sitemaps_enabled; http:sitemap, http:sitemap-private, http:robots |
 | hook | wp_sitemaps_post_types | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
-| hook | wp_sitemaps_posts_entry | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
+| hook | wp_sitemaps_posts_entry | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | verified | wprs-feeds::sitemaps::posts_url_list; http:sitemap-posts, http:sitemap-pages |
 | hook | wp_sitemaps_posts_pre_max_num_pages | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
 | hook | wp_sitemaps_posts_pre_url_list | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
 | hook | wp_sitemaps_posts_query_args | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
 | hook | wp_sitemaps_posts_show_on_front_entry | wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php | not started |  |
 | hook | wp_sitemaps_taxonomies | wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php | not started |  |
-| hook | wp_sitemaps_taxonomies_entry | wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php | not started |  |
+| hook | wp_sitemaps_taxonomies_entry | wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php | verified | wprs-feeds::sitemaps::taxonomies_url_list; http:sitemap-categories, http:sitemap-tags |
 | hook | wp_sitemaps_taxonomies_pre_max_num_pages | wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php | not started |  |
 | hook | wp_sitemaps_taxonomies_pre_url_list | wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php | not started |  |
 | hook | wp_sitemaps_taxonomies_query_args | wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php | not started |  |
@@ -8890,7 +8890,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_update_term_data | wp-includes/taxonomy.php | not started |  |
 | hook | wp_update_term_parent | wp-includes/taxonomy.php | not started |  |
 | hook | do_favicon | wp-includes/template-loader.php | not started |  |
-| hook | do_robots | wp-includes/template-loader.php | not started |  |
+| hook | do_robots | wp-includes/template-loader.php | verified | wprs-feeds::robots::serve; http:robots-query, http:robots-private |
 | hook | exit_on_http_head | wp-includes/template-loader.php | not started |  |
 | hook | template_include | wp-includes/template-loader.php | not started |  |
 | hook | template_redirect | wp-includes/template-loader.php | not started |  |
