@@ -273,6 +273,42 @@ switch ($program) {
         delete_option('finished_updating_comment_type');
         $single($now - 60, 'wp_update_comment_type_batch');
         break;
+    case 'split-shared-term-batch':
+        $wpdb->insert($wpdb->terms, ['name' => 'Shared Cron Term', 'slug' => 'shared-cron-term', 'term_group' => 0]);
+        $shared_id = (int) $wpdb->insert_id;
+        if (!$shared_id) { throw new RuntimeException('Failed to insert shared term'); }
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $wpdb->insert($wpdb->terms, ['name' => 'Child Cron Term', 'slug' => 'child-cron-term', 'term_group' => 0]);
+        $child_id = (int) $wpdb->insert_id;
+        if (!$child_id) { throw new RuntimeException('Failed to insert child term'); }
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $child_id, 'taxonomy' => 'category', 'description' => '', 'parent' => $shared_id, 'count' => 0]);
+        clean_term_cache([$shared_id, $child_id], 'category');
+        clean_term_cache($shared_id, 'post_tag');
+        delete_option('term_split.lock');
+        delete_option('finished_splitting_shared_terms');
+        delete_option('_split_terms');
+        $single($now - 60, 'wp_split_shared_term_batch');
+        break;
+    case 'split-shared-term-done':
+        delete_option('term_split.lock');
+        delete_option('finished_splitting_shared_terms');
+        delete_option('_split_terms');
+        $single($now - 60, 'wp_split_shared_term_batch');
+        break;
+    case 'split-shared-term-locked':
+        $wpdb->insert($wpdb->terms, ['name' => 'Locked Shared Term', 'slug' => 'locked-shared-term', 'term_group' => 0]);
+        $shared_id = (int) $wpdb->insert_id;
+        if (!$shared_id) { throw new RuntimeException('Failed to insert shared term'); }
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]);
+        clean_term_cache($shared_id, 'category');
+        clean_term_cache($shared_id, 'post_tag');
+        update_option('term_split.lock', $now - 60, false);
+        delete_option('finished_splitting_shared_terms');
+        delete_option('_split_terms');
+        $single($now - 60, 'wp_split_shared_term_batch');
+        break;
     case 'update-user-counts':
         update_option('user_count', '999', false);
         $recurring($now - 60, 'twicedaily', 12 * HOUR_IN_SECONDS, 'wp_update_user_counts');

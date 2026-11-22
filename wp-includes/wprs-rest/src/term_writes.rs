@@ -23,7 +23,7 @@ fn int(bytes: &[u8]) -> i64 {
     Value::String(bytes.to_vec()).to_int()
 }
 
-fn quoted(value: &[u8]) -> String {
+pub(crate) fn quoted(value: &[u8]) -> String {
     format!("'{}'", String::from_utf8_lossy(&wprs_db::esc_sql(value)))
 }
 
@@ -221,7 +221,10 @@ fn sanitize_slug<C: RestContext>(
 
 /// clean_taxonomy_cache: a hierarchical taxonomy's `{$taxonomy}_children`
 /// option is deleted and rebuilt by _get_term_hierarchy.
-fn clean_taxonomy_cache<C: RestContext>(ctx: &mut C, tax: &Taxonomy) -> Result<(), RestError> {
+pub(crate) fn clean_taxonomy_cache<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+) -> Result<(), RestError> {
     if !tax.hierarchical {
         return Ok(());
     }
@@ -1417,7 +1420,7 @@ pub fn wp_delete_nav_menu<C: RestContext>(ctx: &mut C, id: i64) -> Result<Delete
 }
 
 /// set_theme_mod( 'nav_menu_locations', $locations ) on the active theme.
-fn set_nav_menu_locations<C: RestContext>(
+pub(crate) fn set_nav_menu_locations<C: RestContext>(
     ctx: &mut C,
     locations: PhpArray,
 ) -> Result<(), RestError> {

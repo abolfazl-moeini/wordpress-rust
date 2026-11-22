@@ -343,6 +343,7 @@ const PORTED_HOOKS: &[&str] = &[
     "wp_privacy_personal_data_cleanup_requests",
     "wp_site_health_scheduled_check",
     "wp_update_comment_type_batch",
+    "wp_split_shared_term_batch",
     "wp_update_user_counts",
 ];
 
@@ -432,6 +433,16 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     "wp_update_comment_type_batch" => {
                         crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
                         crate::require_unhooked(ctx, "clean_comment_cache")?;
+                    }
+                    "wp_split_shared_term_batch" => {
+                        require_unfiltered(
+                            ctx,
+                            &[
+                                "split_shared_term",
+                                "clean_term_cache",
+                                "clean_taxonomy_cache",
+                            ],
+                        )?;
                     }
                     _ => {}
                 }
@@ -826,6 +837,7 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
                 .map_err(RestError::Unsupported)?;
         }
         "wp_update_comment_type_batch" => update_comment_type_batch(ctx, now)?,
+        "wp_split_shared_term_batch" => split_shared_term_batch(ctx, now)?,
         "wp_update_user_counts" if !next_scheduled(ctx, "wp_update_user_counts", &[])? => {
             schedule_event(
                 ctx,
@@ -906,4 +918,313 @@ fn update_comment_type_batch<C: RestContext>(ctx: &mut C, now: i64) -> Result<()
 
     wprs_options::delete(ctx, lock_name)?;
     Ok(())
+}
+
+fn row_field<'a>(row: &'a [(String, Option<Vec<u8>>)], name: &str) -> &'a [u8] {
+    row.iter()
+        .find(|(col, _)| col == name)
+        .and_then(|(_, val)| val.as_deref())
+        .unwrap_or(b"")
+}
+
+fn row_int(row: &[(String, Option<Vec<u8>>)], name: &str) -> i64 {
+    Value::String(row_field(row, name).to_vec()).to_int()
+}
+
+/// `_wp_batch_split_terms()` (`wp-includes/taxonomy.php`).
+fn split_shared_term_batch<C: RestContext>(ctx: &mut C, now: i64) -> Result<(), RestError> {
+    let lock_name = "term_split.lock";
+    let prefix = ctx.table_prefix();
+    let has_lock = !ctx
+        .query_column(&format!(
+            "SELECT option_value FROM {prefix}options WHERE option_name = '{lock_name}' LIMIT 1"
+        ))?
+        .is_empty();
+    let now_bytes = now.to_string().into_bytes();
+    let got_lock = if has_lock {
+        ctx.query_column(&format!(
+            "INSERT IGNORE INTO {prefix}options (option_name, option_value, autoload) VALUES ('{lock_name}', '{now}', 'off')"
+        ))?;
+        false
+    } else {
+        ctx.insert_option_row(lock_name.as_bytes(), &now_bytes, b"off")?
+    };
+    if !got_lock {
+        let existing = wprs_options::get(ctx, lock_name, Some(Value::Bool(false)))?;
+        let lock_ts = existing.to_int();
+        if lock_ts == 0 || lock_ts > now - 3600 {
+            schedule_single_event(ctx, now + 300, "wp_split_shared_term_batch", &[])?;
+            return Ok(());
+        }
+    }
+    wprs_options::update(ctx, lock_name, Value::Int(now), &Value::Null)?;
+
+    let shared_terms = ctx.query_rows(&format!(
+        "SELECT tt.term_id, t.*, count(*) as term_tt_count FROM {prefix}term_taxonomy tt LEFT JOIN {prefix}terms t ON t.term_id = tt.term_id GROUP BY t.term_id HAVING term_tt_count > 1 LIMIT 10"
+    ))?;
+    if shared_terms.is_empty() {
+        wprs_options::update(
+            ctx,
+            "finished_splitting_shared_terms",
+            Value::Bool(true),
+            &Value::Null,
+        )?;
+        wprs_options::delete(ctx, lock_name)?;
+        return Ok(());
+    }
+
+    schedule_single_event(ctx, now + 120, "wp_split_shared_term_batch", &[])?;
+
+    let mut terms_by_id = std::collections::HashMap::new();
+    let mut id_list = Vec::new();
+    for row in shared_terms {
+        let term_id = row_int(&row, "term_id");
+        if term_id > 0 && !terms_by_id.contains_key(&term_id) {
+            id_list.push(term_id.to_string());
+            terms_by_id.insert(term_id, row);
+        }
+    }
+    if id_list.is_empty() {
+        wprs_options::delete(ctx, lock_name)?;
+        return Ok(());
+    }
+
+    let shared_tts = ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}term_taxonomy WHERE `term_id` IN ({})",
+        id_list.join(",")
+    ))?;
+
+    let mut split_term_data =
+        match wprs_options::get(ctx, "_split_terms", Some(Value::Array(PhpArray::new())))? {
+            Value::Array(arr) => arr,
+            _ => PhpArray::new(),
+        };
+    let mut skipped_first = std::collections::HashSet::new();
+    let mut taxonomies = Vec::new();
+    for tt in shared_tts {
+        let term_id = row_int(&tt, "term_id");
+        if skipped_first.insert(term_id) {
+            continue;
+        }
+        let Some(shared_term) = terms_by_id.get(&term_id) else {
+            continue;
+        };
+        let tax_bytes = row_field(&tt, "taxonomy").to_vec();
+        let tax_name = String::from_utf8_lossy(&tax_bytes).into_owned();
+        if !taxonomies.contains(&tax_name) {
+            taxonomies.push(tax_name.clone());
+        }
+        let new_term_id = split_shared_term(ctx, shared_term, &tt)?;
+        let mut by_tax = match split_term_data.get(&Key::Int(term_id)) {
+            Some(Value::Array(arr)) => arr.clone(),
+            _ => PhpArray::new(),
+        };
+        by_tax.insert(key(&tax_name), Value::Int(new_term_id));
+        split_term_data.insert(Key::Int(term_id), Value::Array(by_tax));
+    }
+
+    for tax_name in taxonomies {
+        if let Some(tax) = crate::terms::by_name(tax_name.as_bytes()) {
+            crate::term_writes::clean_taxonomy_cache(ctx, tax)?;
+        }
+    }
+    wprs_options::update(
+        ctx,
+        "_split_terms",
+        Value::Array(split_term_data),
+        &Value::Null,
+    )?;
+    wprs_options::delete(ctx, lock_name)?;
+    Ok(())
+}
+
+/// `_split_shared_term( $shared_term, $shared_tt, false )` (`wp-includes/taxonomy.php`).
+fn split_shared_term<C: RestContext>(
+    ctx: &mut C,
+    shared_term: &[(String, Option<Vec<u8>>)],
+    shared_tt: &[(String, Option<Vec<u8>>)],
+) -> Result<i64, RestError> {
+    require_unfiltered(
+        ctx,
+        &[
+            "split_shared_term",
+            "clean_term_cache",
+            "clean_taxonomy_cache",
+        ],
+    )?;
+    let prefix = ctx.table_prefix();
+    let term_id = row_int(shared_term, "term_id");
+    let tt_id = row_int(shared_tt, "term_taxonomy_id");
+    let tax_bytes = row_field(shared_tt, "taxonomy");
+    let tax_name = String::from_utf8_lossy(tax_bytes).into_owned();
+
+    let shared_tt_count = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}term_taxonomy tt WHERE tt.term_id = {term_id} AND tt.term_taxonomy_id != {tt_id}"
+        ))?
+        .into_iter()
+        .next()
+        .map_or(0, |b| Value::String(b).to_int());
+    if shared_tt_count == 0 {
+        return Ok(term_id);
+    }
+
+    let check_term_id = ctx
+        .query_column(&format!(
+            "SELECT term_id FROM {prefix}term_taxonomy WHERE term_taxonomy_id = {tt_id}"
+        ))?
+        .into_iter()
+        .next()
+        .map_or(0, |b| Value::String(b).to_int());
+    if check_term_id != term_id {
+        return Ok(check_term_id);
+    }
+
+    let name = row_field(shared_term, "name").to_vec();
+    let slug = row_field(shared_term, "slug").to_vec();
+    let term_group = row_int(shared_term, "term_group");
+
+    let new_term_id = ctx
+        .insert_row(
+            "terms",
+            &[
+                ("name", wprs_model::Field::Text(name)),
+                ("slug", wprs_model::Field::Text(slug)),
+                ("term_group", wprs_model::Field::Int(term_group)),
+            ],
+        )
+        .map_err(|e| RestError::Unsupported(e.to_string()))? as i64;
+
+    ctx.update_rows(
+        "term_taxonomy",
+        &[("term_id", wprs_model::Field::Int(new_term_id))],
+        &[("term_taxonomy_id", wprs_model::Field::Int(tt_id))],
+    )
+    .map_err(|e| RestError::Unsupported(e.to_string()))?;
+
+    let quoted_tax = crate::term_writes::quoted(tax_bytes);
+    let children_tt_ids = ctx.query_column(&format!(
+        "SELECT term_taxonomy_id FROM {prefix}term_taxonomy WHERE parent = {term_id} AND taxonomy = {quoted_tax}"
+    ))?;
+    if !children_tt_ids.is_empty() {
+        for raw_child in children_tt_ids {
+            let child_tt_id = Value::String(raw_child).to_int();
+            if child_tt_id == 0 {
+                continue;
+            }
+            ctx.update_rows(
+                "term_taxonomy",
+                &[("parent", wprs_model::Field::Int(new_term_id))],
+                &[("term_taxonomy_id", wprs_model::Field::Int(child_tt_id))],
+            )
+            .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let child_term_ids: Vec<i64> = ctx
+                .query_column(&format!(
+                    "SELECT term_id FROM {prefix}term_taxonomy WHERE term_taxonomy_id = {child_tt_id}"
+                ))?
+                .into_iter()
+                .map(|b| Value::String(b).to_int())
+                .filter(|&id| id > 0)
+                .collect();
+            wprs_query::cache::clean_term_cache(ctx, &child_term_ids);
+        }
+    } else {
+        wprs_query::cache::clean_term_cache(ctx, &[new_term_id]);
+    }
+    wprs_query::cache::clean_term_cache(ctx, &[term_id]);
+
+    let mut taxonomies_to_clean = vec![tax_name.clone()];
+    for raw_tax in ctx.query_column(&format!(
+        "SELECT taxonomy FROM {prefix}term_taxonomy WHERE term_id = {term_id}"
+    ))? {
+        let t = String::from_utf8_lossy(&raw_tax).into_owned();
+        if !taxonomies_to_clean.contains(&t) {
+            taxonomies_to_clean.push(t);
+        }
+    }
+    for tax_to_clean in taxonomies_to_clean {
+        if let Some(tax) = crate::terms::by_name(tax_to_clean.as_bytes()) {
+            crate::term_writes::clean_taxonomy_cache(ctx, tax)?;
+        }
+    }
+
+    let still_shared = !ctx
+        .query_column(&format!(
+            "SELECT tt.term_id FROM {prefix}term_taxonomy tt LEFT JOIN {prefix}terms t ON t.term_id = tt.term_id GROUP BY t.term_id HAVING count(*) > 1 LIMIT 1"
+        ))?
+        .is_empty();
+    if !still_shared {
+        wprs_options::update(
+            ctx,
+            "finished_splitting_shared_terms",
+            Value::Bool(true),
+            &Value::Null,
+        )?;
+    }
+
+    // Core `split_shared_term` callbacks from default-filters.php:
+    // 1. _wp_check_split_default_terms
+    if tax_name == "category" {
+        for opt in [
+            "default_category",
+            "default_link_category",
+            "default_email_category",
+        ] {
+            if wprs_options::get(ctx, opt, Some(Value::Int(-1)))?.to_int() == term_id {
+                wprs_options::update(ctx, opt, Value::Int(new_term_id), &Value::Null)?;
+            }
+        }
+    }
+
+    // 2. _wp_check_split_terms_in_menus
+    let menu_post_ids = ctx.query_column(&format!(
+        "SELECT m1.post_id FROM {prefix}postmeta AS m1 INNER JOIN {prefix}postmeta AS m2 ON (m2.post_id = m1.post_id) INNER JOIN {prefix}postmeta AS m3 ON (m3.post_id = m1.post_id) WHERE (m1.meta_key = '_menu_item_type' AND m1.meta_value = 'taxonomy') AND (m2.meta_key = '_menu_item_object' AND m2.meta_value = {quoted_tax}) AND (m3.meta_key = '_menu_item_object_id' AND m3.meta_value = {term_id})"
+    ))?;
+    if !menu_post_ids.is_empty() {
+        require_unfiltered(
+            ctx,
+            &[
+                "update_post_metadata",
+                "update_post_meta",
+                "updated_post_meta",
+            ],
+        )?;
+        let old_bytes = term_id.to_string().into_bytes();
+        let new_bytes = new_term_id.to_string().into_bytes();
+        for raw_pid in menu_post_ids {
+            let pid = Value::String(raw_pid).to_int();
+            if pid == 0 {
+                continue;
+            }
+            ctx.update_rows(
+                "postmeta",
+                &[("meta_value", wprs_model::Field::Text(new_bytes.clone()))],
+                &[
+                    ("post_id", wprs_model::Field::Int(pid)),
+                    ("meta_key", wprs_model::Field::text("_menu_item_object_id")),
+                    ("meta_value", wprs_model::Field::Text(old_bytes.clone())),
+                ],
+            )
+            .map_err(|e| RestError::Unsupported(e.to_string()))?;
+        }
+    }
+
+    // 3. _wp_check_split_nav_menu_terms
+    if tax_name == "nav_menu" {
+        let mut locations = wprs_theme::classic::menus::get_nav_menu_locations(ctx)
+            .map_err(|e| RestError::Unsupported(e.to_string()))?;
+        let mut updated = false;
+        let keys: Vec<Key> = locations.iter().map(|(k, _)| k.clone()).collect();
+        for k in keys {
+            if locations.get(&k).is_some_and(|v| v.to_int() == term_id) {
+                locations.insert(k, Value::Int(new_term_id));
+                updated = true;
+            }
+        }
+        if updated {
+            crate::term_writes::set_nav_menu_locations(ctx, locations)?;
+        }
+    }
+
+    Ok(new_term_id)
 }

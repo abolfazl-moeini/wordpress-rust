@@ -5718,14 +5718,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _get_term_hierarchy | wp-includes/taxonomy.php | verified | wprs-query::tax_query; query:main |
 | function | _pad_term_counts | wp-includes/taxonomy.php | not started |  |
 | function | _prime_term_caches | wp-includes/taxonomy.php | not started |  |
-| function | _split_shared_term | wp-includes/taxonomy.php | not started |  |
+| function | _split_shared_term | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/cron.rs::split_shared_term; cron:wp-cron |
 | function | _update_generic_term_count | wp-includes/taxonomy.php | not started |  |
 | function | _update_post_term_count | wp-includes/taxonomy.php | implemented | wprs-rest::post_save::update_term_count (published post count per term_taxonomy_id); media:upload |
-| function | _wp_batch_split_terms | wp-includes/taxonomy.php | not started |  |
+| function | _wp_batch_split_terms | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/cron.rs::split_shared_term_batch; cron:wp-cron |
 | function | _wp_check_for_scheduled_split_terms | wp-includes/taxonomy.php | not started |  |
-| function | _wp_check_split_default_terms | wp-includes/taxonomy.php | not started |  |
-| function | _wp_check_split_nav_menu_terms | wp-includes/taxonomy.php | not started |  |
-| function | _wp_check_split_terms_in_menus | wp-includes/taxonomy.php | not started |  |
+| function | _wp_check_split_default_terms | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/cron.rs::split_shared_term; cron:wp-cron |
+| function | _wp_check_split_nav_menu_terms | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/cron.rs::split_shared_term; cron:wp-cron |
+| function | _wp_check_split_terms_in_menus | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/cron.rs::split_shared_term; cron:wp-cron |
 | function | add_term_meta | wp-includes/taxonomy.php | not started |  |
 | function | clean_object_term_cache | wp-includes/taxonomy.php | not started |  |
 | function | clean_taxonomy_cache | wp-includes/taxonomy.php | not started |  |
