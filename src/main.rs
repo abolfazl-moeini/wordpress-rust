@@ -200,8 +200,8 @@ enum Command {
         inventory: PathBuf,
         #[arg(long, default_value = "harness/ports.json")]
         ports: PathBuf,
-        #[arg(long, default_value = "harness/.local/report.json")]
-        report: PathBuf,
+        #[arg(long)]
+        report: Vec<PathBuf>,
         #[arg(long, default_value = "docs/PARITY.md")]
         output: PathBuf,
     },
@@ -1002,7 +1002,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             report,
             output,
         } => {
-            parity::generate(&inventory, &ports, &report, &output)?;
+            let reports = if report.is_empty() {
+                vec![PathBuf::from("harness/.local/report.json")]
+            } else {
+                report
+            };
+            parity::generate(&inventory, &ports, &reports, &output)?;
         }
     }
     Ok(())

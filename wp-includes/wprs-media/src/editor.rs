@@ -109,6 +109,21 @@ pub fn constrain_dimensions(
     (w, h)
 }
 
+/// `wp_expand_dimensions( $example_width, $example_height, $max_width, $max_height )`.
+pub fn wp_expand_dimensions(
+    example_width: i64,
+    example_height: i64,
+    max_width: i64,
+    max_height: i64,
+) -> (i64, i64) {
+    constrain_dimensions(
+        example_width.saturating_mul(1_000_000),
+        example_height.saturating_mul(1_000_000),
+        max_width,
+        max_height,
+    )
+}
+
 /// The result of image_resize_dimensions: source origin and crop size, and
 /// the destination size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,6 +227,9 @@ pub fn resize_dimensions_crop(
 
 /// image_make_intermediate_size( $file, $width, $height, $crop ): resizes
 /// an image file on disk and writes the generated sub-size beside it.
+/// Returns `Ok(None)` when `$width` and `$height` are zero, the source file
+/// cannot be loaded as a supported image, or `image_resize_dimensions`
+/// refuses the target dimensions.
 pub fn image_make_intermediate_size(
     file: &Path,
     width: i64,
@@ -221,11 +239,15 @@ pub fn image_make_intermediate_size(
     if width == 0 && height == 0 {
         return Ok(None);
     }
-    let data = std::fs::read(file).map_err(|e| MediaError::Io(e.to_string()))?;
-    let Some(size) = crate::image::getimagesize(&data)? else {
+    let Ok(data) = std::fs::read(file) else {
         return Ok(None);
     };
-    let editor = Editor::load(file, &data, size.mime)?;
+    let Ok(Some(size)) = crate::image::getimagesize(&data) else {
+        return Ok(None);
+    };
+    let Ok(editor) = Editor::load(file, &data, size.mime) else {
+        return Ok(None);
+    };
     let Some(dims) = resize_dimensions_crop(editor.width(), editor.height(), width, height, crop)
     else {
         return Ok(None);
@@ -235,10 +257,49 @@ pub fn image_make_intermediate_size(
     editor.save(&image, &path).map(Some)
 }
 
+/// Default `wp_get_image_editor_output_format()` mappings (WP 6.7+).
+pub const DEFAULT_OUTPUT_FORMAT: &[(&str, &str)] = &[
+    ("image/heic", "image/jpeg"),
+    ("image/heif", "image/jpeg"),
+    ("image/heic-sequence", "image/jpeg"),
+    ("image/heif-sequence", "image/jpeg"),
+];
+
+/// `wp_get_image_editor_output_format( $filename, $mime_type )` without the
+/// `image_editor_output_format` filter.
+pub fn wp_get_image_editor_output_format(
+    _filename: Option<&str>,
+    _mime_type: Option<&str>,
+) -> &'static [(&'static str, &'static str)] {
+    DEFAULT_OUTPUT_FORMAT
+}
+
+/// `wp_get_image_encode_quality( $mime_type, $size, $default_quality )`
+/// without the `wp_editor_set_quality` / `jpeg_quality` filters.
+pub fn wp_get_image_encode_quality(mime_type: &str, default_quality: Option<i64>) -> i64 {
+    let default_quality = default_quality.unwrap_or(match mime_type {
+        "image/webp" => 86,
+        _ => 82,
+    });
+    let mut quality = default_quality;
+    if !(0..=100).contains(&quality) {
+        quality = default_quality;
+    }
+    if quality == 0 {
+        quality = 1;
+    }
+    quality
+}
+
 /// A loaded image (WP_Image_Editor for one attached file).
 pub struct Editor {
     file: PathBuf,
+    size: Option<(i64, i64)>,
     mime: &'static str,
+    output_mime_type: Option<&'static str>,
+    default_mime_type: &'static str,
+    quality: Option<i64>,
+    default_quality: i64,
     image: ::image::DynamicImage,
 }
 
@@ -254,35 +315,275 @@ pub struct Saved {
     pub filesize: i64,
 }
 
+/// `wp_image_editor_supports( array( 'mime_type' => $mime ) )` /
+/// `_wp_image_editor_choose()` / `WP_Image_Editor::supports_mime_type()`.
+pub fn supports_mime_type(mime: &str) -> bool {
+    matches!(
+        mime,
+        "image/jpeg" | "image/png" | "image/gif" | "image/webp"
+    )
+}
+
+/// `wp_get_image_editor( $path )`: reads the file, detects its MIME type,
+/// and loads an `Editor`.
+pub fn open(path: &Path) -> Result<Editor, MediaError> {
+    let data = std::fs::read(path).map_err(|e| MediaError::Io(e.to_string()))?;
+    let Some(size) = crate::image::getimagesize(&data)? else {
+        return Err(MediaError::Io("image_no_editor".into()));
+    };
+    if !supports_mime_type(size.mime) {
+        return Err(MediaError::Io("image_no_editor".into()));
+    }
+    Editor::load(path, &data, size.mime)
+}
+
+/// PHP `pathinfo( $path, PATHINFO_DIRNAME )` + `PATHINFO_EXTENSION` +
+/// `wp_basename( $path, ".$ext" )` for `WP_Image_Editor::get_output_format()`.
+fn split_path_dir_stem_ext(filename: &str) -> (String, String, String) {
+    let trimmed = filename.trim_end_matches('/');
+    let (dir, base) = match trimmed.rfind('/') {
+        Some(0) => ("/".to_string(), &trimmed[1..]),
+        Some(pos) => (trimmed[..pos].to_string(), &trimmed[pos + 1..]),
+        None => (".".to_string(), trimmed),
+    };
+    let (stem, ext) = match base.rfind('.') {
+        Some(dot) => (&base[..dot], &base[dot + 1..]),
+        None => (base, ""),
+    };
+    (dir, stem.to_string(), ext.to_string())
+}
+
 impl Editor {
+    /// `WP_Image_Editor::test()` for the built-in Rust image editor.
+    pub fn test() -> bool {
+        true
+    }
+
     pub fn load(file: &Path, data: &[u8], mime: &'static str) -> Result<Self, MediaError> {
         let image = ::image::load_from_memory(data).map_err(|e| MediaError::Io(e.to_string()))?;
+        let size = Some((i64::from(image.width()), i64::from(image.height())));
         Ok(Self {
             file: file.to_path_buf(),
+            size,
             mime,
+            output_mime_type: None,
+            default_mime_type: "image/jpeg",
+            quality: None,
+            default_quality: 82,
             image,
         })
     }
 
     pub fn width(&self) -> i64 {
-        i64::from(self.image.width())
+        self.size
+            .map(|(w, _)| w)
+            .unwrap_or_else(|| i64::from(self.image.width()))
     }
 
     pub fn height(&self) -> i64 {
-        i64::from(self.image.height())
+        self.size
+            .map(|(_, h)| h)
+            .unwrap_or_else(|| i64::from(self.image.height()))
+    }
+
+    pub fn mime(&self) -> &'static str {
+        self.mime
+    }
+
+    pub fn output_mime_type(&self) -> Option<&'static str> {
+        self.output_mime_type
+    }
+
+    /// `WP_Image_Editor::update_size( $width = null, $height = null )`.
+    pub fn update_size(&mut self, width: Option<i64>, height: Option<i64>) -> bool {
+        let w = width
+            .filter(|&v| v != 0)
+            .unwrap_or_else(|| i64::from(self.image.width()));
+        let h = height
+            .filter(|&v| v != 0)
+            .unwrap_or_else(|| i64::from(self.image.height()));
+        self.size = Some((w, h));
+        true
+    }
+
+    /// `WP_Image_Editor::get_default_quality( $mime_type )`.
+    pub fn get_default_quality(&self, mime_type: &str) -> i64 {
+        match mime_type {
+            "image/webp" => 86,
+            _ => self.default_quality,
+        }
+    }
+
+    /// `WP_Image_Editor::get_quality()`.
+    pub fn get_quality(&mut self) -> i64 {
+        if self.quality.is_none() {
+            let _ = self.set_quality(None);
+        }
+        self.quality.unwrap_or(self.default_quality)
+    }
+
+    /// `WP_Image_Editor::set_quality( $quality = null, $dims = array() )`.
+    pub fn set_quality(&mut self, quality: Option<i64>) -> Result<(), MediaError> {
+        let mime_type = self.output_mime_type.unwrap_or(self.mime);
+        let default_quality = self.get_default_quality(mime_type);
+        let mut q = match quality {
+            None => {
+                let q = default_quality;
+                if !(0..=100).contains(&q) {
+                    default_quality
+                } else {
+                    q
+                }
+            }
+            Some(q) => q,
+        };
+        if q == 0 {
+            q = 1;
+        }
+        if (1..=100).contains(&q) {
+            self.quality = Some(q);
+            Ok(())
+        } else {
+            Err(MediaError::Io("invalid_image_quality".into()))
+        }
+    }
+
+    /// `WP_Image_Editor::get_extension( $mime_type = null )`.
+    pub fn get_extension(mime_type: Option<&str>) -> Option<&'static str> {
+        let mime = mime_type.filter(|m| !m.is_empty())?;
+        crate::mime::default_extension_for_mime_type(mime.as_bytes())
+    }
+
+    /// `WP_Image_Editor::get_mime_type( $extension = null )`.
+    pub fn get_mime_type(extension: Option<&str>) -> Option<&'static str> {
+        let ext = extension.filter(|e| !e.is_empty() && *e != "0")?;
+        let ext_lower = ext.to_ascii_lowercase();
+        crate::mime::MIME_TYPES
+            .iter()
+            .find(|(key, _)| key.to_ascii_lowercase().contains(&ext_lower))
+            .map(|(_, mime)| *mime)
+    }
+
+    /// `WP_Image_Editor::get_suffix()`.
+    pub fn get_suffix(&self) -> Option<String> {
+        let (w, h) = self.size?;
+        Some(format!("{w}x{h}"))
+    }
+
+    /// `WP_Image_Editor::get_output_format( $filename = null, $mime_type = null )`.
+    /// Returns `(filename, extension, mime_type)` and updates `output_mime_type`
+    /// and `quality` on conversion, matching WordPress core.
+    pub fn get_output_format(
+        &mut self,
+        filename: Option<&str>,
+        mime_type: Option<&str>,
+    ) -> (Option<String>, String, &'static str) {
+        let filename = filename.filter(|f| !f.is_empty());
+        let requested_mime = mime_type.filter(|m| !m.is_empty());
+        let mut new_ext: Option<String> = requested_mime
+            .and_then(|m| Self::get_extension(Some(m)))
+            .map(str::to_string);
+
+        let (file_ext, file_mime): (String, Option<&'static str>) = if let Some(fname) = filename {
+            let (_, _, ext) = split_path_dir_stem_ext(fname);
+            let ext_lower = ext.to_ascii_lowercase();
+            let mime = Self::get_mime_type(Some(&ext_lower));
+            (ext_lower, mime)
+        } else {
+            let raw = self.file.to_string_lossy();
+            let (_, _, ext) = split_path_dir_stem_ext(&raw);
+            (ext.to_ascii_lowercase(), Some(self.mime))
+        };
+
+        let mut resolved_mime: Option<&str> = requested_mime;
+        if resolved_mime.is_none() || file_mime == resolved_mime {
+            resolved_mime = file_mime;
+            new_ext = Some(file_ext);
+        }
+
+        let output_format = wp_get_image_editor_output_format(filename, resolved_mime);
+        if let Some(m) = resolved_mime
+            && let Some((_, mapped)) = output_format.iter().find(|(src, _)| *src == m)
+            && supports_mime_type(mapped)
+        {
+            resolved_mime = Some(*mapped);
+            new_ext = Self::get_extension(Some(*mapped)).map(str::to_string);
+        }
+
+        let final_mime: &'static str = match resolved_mime {
+            Some("image/jpeg") => "image/jpeg",
+            Some("image/png") => "image/png",
+            Some("image/gif") => "image/gif",
+            Some("image/webp") => "image/webp",
+            _ => {
+                let fallback = self.default_mime_type;
+                new_ext = Self::get_extension(Some(fallback)).map(str::to_string);
+                fallback
+            }
+        };
+
+        let final_ext = new_ext.unwrap_or_default();
+        let out_filename = match (filename, final_ext.is_empty()) {
+            (Some(fname), false) => {
+                let (dir, stem, _ext) = split_path_dir_stem_ext(fname);
+                let dir_slash = if dir.ends_with('/') {
+                    dir
+                } else {
+                    format!("{dir}/")
+                };
+                Some(format!("{dir_slash}{stem}.{final_ext}"))
+            }
+            (Some(fname), true) => Some(fname.to_string()),
+            (None, _) => None,
+        };
+
+        if final_mime != self.mime {
+            if self.output_mime_type != Some(final_mime) {
+                self.output_mime_type = Some(final_mime);
+            }
+            let _ = self.set_quality(None);
+        } else if self.output_mime_type.is_some() {
+            self.output_mime_type = None;
+            let _ = self.set_quality(None);
+        }
+
+        (out_filename, final_ext, final_mime)
     }
 
     /// WP_Image_Editor::generate_filename( $suffix ) in the file's directory.
     pub fn generate_filename(&self, suffix: &str) -> PathBuf {
+        self.generate_filename_with_options(Some(suffix), None, None)
+    }
+
+    /// `WP_Image_Editor::generate_filename( $suffix = null, $dest_path = null, $extension = null )`.
+    pub fn generate_filename_with_options(
+        &self,
+        suffix: Option<&str>,
+        dest_path: Option<&Path>,
+        extension_override: Option<&str>,
+    ) -> PathBuf {
+        let suffix_part = match suffix {
+            Some("") => String::new(),
+            Some(s) if s != "0" => format!("-{s}"),
+            _ => format!("-{}", self.get_suffix().unwrap_or_default()),
+        };
         let raw = self.file.to_string_lossy().into_owned().into_bytes();
         let ext = extension(&raw).to_ascii_lowercase();
         let name = filename_stem(&raw);
-        let dir = self.file.parent().unwrap_or(Path::new("."));
+        let new_ext = match extension_override.filter(|e| !e.is_empty() && *e != "0") {
+            Some(e) => e.to_ascii_lowercase().into_bytes(),
+            None => ext,
+        };
+        let mut dir = self.file.parent().unwrap_or(Path::new(".")).to_path_buf();
+        if let Some(dp) = dest_path
+            && let Ok(real) = std::fs::canonicalize(dp)
+        {
+            dir = real;
+        }
         let mut out = name.to_vec();
-        out.push(b'-');
-        out.extend_from_slice(suffix.as_bytes());
+        out.extend_from_slice(suffix_part.as_bytes());
         out.push(b'.');
-        out.extend_from_slice(&ext);
+        out.extend_from_slice(&new_ext);
         dir.join(String::from_utf8_lossy(&out).into_owned())
     }
 
@@ -300,13 +601,18 @@ impl Editor {
         )
     }
 
-    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+    /// Encode the given image into bytes for the target MIME type.
+    fn encode_image(
+        image: &::image::DynamicImage,
+        mime: &'static str,
+        quality: u8,
+    ) -> Result<Vec<u8>, MediaError> {
         let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
         let mut bytes = Vec::new();
         let cursor = &mut std::io::Cursor::new(&mut bytes);
-        match self.mime {
+        match mime {
             "image/jpeg" => {
-                let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(cursor, 82);
+                let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(cursor, quality);
                 image
                     .to_rgb8()
                     .write_with_encoder(encoder)
@@ -324,6 +630,18 @@ impl Editor {
                 .map_err(|e| io(&e))?,
             other => return Err(MediaError::Unsupported(format!("saving {other} images"))),
         }
+        Ok(bytes)
+    }
+
+    fn effective_quality(&self, mime: &str) -> u8 {
+        self.quality
+            .unwrap_or_else(|| self.get_default_quality(mime))
+            .clamp(1, 100) as u8
+    }
+
+    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+        let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
+        let bytes = Self::encode_image(image, self.mime, self.effective_quality(self.mime))?;
         std::fs::write(path, &bytes).map_err(|e| io(&e))?;
         let file = path
             .file_name()
@@ -337,6 +655,127 @@ impl Editor {
             mime: self.mime,
             filesize: bytes.len() as i64,
         })
+    }
+
+    /// WP_Image_Editor::stream( $mime_type ): returns `(mime_type, bytes)`.
+    pub fn stream(&self, mime_type: Option<&str>) -> Result<(&'static str, Vec<u8>), MediaError> {
+        let mime = match mime_type {
+            Some("image/jpeg") => "image/jpeg",
+            Some("image/png") => "image/png",
+            Some("image/gif") => "image/gif",
+            Some("image/webp") => "image/webp",
+            Some(_) | None => self.mime,
+        };
+        let bytes = Self::encode_image(&self.image, mime, self.effective_quality(mime))?;
+        Ok((mime, bytes))
+    }
+
+    /// WP_Image_Editor::resize( $max_w, $max_h, $crop ).
+    pub fn resize(&mut self, max_w: i64, max_h: i64, crop: Crop) -> Result<(), MediaError> {
+        if self.width() == max_w && self.height() == max_h {
+            return Ok(());
+        }
+        let Some(dims) = resize_dimensions_crop(self.width(), self.height(), max_w, max_h, crop)
+        else {
+            return Err(MediaError::Io(
+                "Could not calculate resized image dimensions".into(),
+            ));
+        };
+        self.image = self.resized(dims);
+        self.update_size(None, None);
+        Ok(())
+    }
+
+    /// WP_Image_Editor::rotate( $angle ): counter-clockwise by `$angle` degrees.
+    pub fn rotate(&mut self, angle: i64) -> Result<(), MediaError> {
+        let cw = (-angle).rem_euclid(360);
+        self.image = match cw {
+            0 => return Ok(()),
+            90 => self.image.rotate90(),
+            180 => self.image.rotate180(),
+            270 => self.image.rotate270(),
+            _ => {
+                return Err(MediaError::Unsupported(
+                    "rotations by angles other than multiples of 90".into(),
+                ));
+            }
+        };
+        self.update_size(None, None);
+        Ok(())
+    }
+
+    /// WP_Image_Editor::flip( $horz, $vert ): flip along horizontal axis
+    /// (vertical mirror) for `horz`, along vertical axis (horizontal mirror)
+    /// for `vert`.
+    pub fn flip(&mut self, horz: bool, vert: bool) {
+        if horz {
+            self.image = self.image.flipv();
+        }
+        if vert {
+            self.image = self.image.fliph();
+        }
+    }
+
+    /// WP_Image_Editor::crop( $src_x, $src_y, $src_w, $src_h, $dst_w, $dst_h, $src_abs ).
+    #[allow(clippy::too_many_arguments)]
+    pub fn crop(
+        &mut self,
+        src_x: i64,
+        src_y: i64,
+        mut src_w: i64,
+        mut src_h: i64,
+        dst_w: Option<i64>,
+        dst_h: Option<i64>,
+        src_abs: bool,
+    ) -> Result<(), MediaError> {
+        if src_abs {
+            src_w -= src_x;
+            src_h -= src_y;
+        }
+        if src_x < 0
+            || src_y < 0
+            || src_w <= 0
+            || src_h <= 0
+            || src_x + src_w > self.width()
+            || src_y + src_h > self.height()
+        {
+            return Err(MediaError::Io("image_crop_error".into()));
+        }
+        let mut image = self
+            .image
+            .crop_imm(src_x as u32, src_y as u32, src_w as u32, src_h as u32);
+        if dst_w.is_some_and(|w| w > 0) || dst_h.is_some_and(|h| h > 0) {
+            let dw = dst_w.filter(|&w| w > 0).unwrap_or(src_w);
+            let dh = dst_h.filter(|&h| h > 0).unwrap_or(src_h);
+            image = image.resize_exact(
+                dw as u32,
+                dh as u32,
+                ::image::imageops::FilterType::Triangle,
+            );
+        }
+        self.image = image;
+        self.update_size(None, None);
+        Ok(())
+    }
+
+    /// WP_Image_Editor::save( $destfilename ): writes the file and updates
+    /// `self.file` so subsequent `multi_resize` derives filenames from it.
+    pub fn save_in_place(&mut self, path: &Path) -> Result<Saved, MediaError> {
+        let saved = self.save(&self.image, path)?;
+        self.file = saved.path.clone();
+        Ok(saved)
+    }
+
+    /// WP_Image_Editor::multi_resize( $sizes ): generates each sub-size from
+    /// the current image without mutating it.
+    pub fn multi_resize(&self, sizes: &[SubSize]) -> Result<Vec<(String, Saved)>, MediaError> {
+        let mut out = Vec::new();
+        for size in sizes {
+            if let Some(saved) = self.make_subsize(size)? {
+                out.push((size.name.clone(), saved));
+            }
+        }
+        Ok(out)
     }
 
     /// WP_Image_Editor_Imagick::make_subsize: None is the WP_Error of a size
@@ -380,9 +819,15 @@ impl Editor {
             8 => ccw90(&self.image),
             _ => return None,
         };
+        let size = Some((i64::from(image.width()), i64::from(image.height())));
         Some(Editor {
             file: self.file.clone(),
+            size,
             mime: self.mime,
+            output_mime_type: self.output_mime_type,
+            default_mime_type: self.default_mime_type,
+            quality: self.quality,
+            default_quality: self.default_quality,
             image,
         })
     }
@@ -415,7 +860,12 @@ impl Editor {
                 ));
             }
         };
-        Ok(Editor { image, ..self })
+        let size = Some((i64::from(image.width()), i64::from(image.height())));
+        Ok(Editor {
+            image,
+            size,
+            ..self
+        })
     }
 
     /// WP_Image_Editor_Imagick::crop( $x, $y, $w, $h ) without a
@@ -425,7 +875,12 @@ impl Editor {
             return Err(MediaError::Unsupported("crops outside the image".into()));
         }
         let image = self.image.crop_imm(x as u32, y as u32, w as u32, h as u32);
-        Ok(Editor { image, ..self })
+        let size = Some((i64::from(image.width()), i64::from(image.height())));
+        Ok(Editor {
+            image,
+            size,
+            ..self
+        })
     }
 
     /// save( $path ) of the current image.
@@ -453,10 +908,19 @@ impl Editor {
         else {
             return Ok(None);
         };
+        let resized_img = self.resized(dims);
         let resized = Editor {
             file: self.file.clone(),
+            size: Some((
+                i64::from(resized_img.width()),
+                i64::from(resized_img.height()),
+            )),
             mime: self.mime,
-            image: self.resized(dims),
+            output_mime_type: self.output_mime_type,
+            default_mime_type: self.default_mime_type,
+            quality: self.quality,
+            default_quality: self.default_quality,
+            image: resized_img,
         };
         let (image, rotated) = match resized.exif_rotated(orientation) {
             Some(turned) => (turned.image, true),
@@ -530,5 +994,91 @@ mod tests {
             ),
             (0, 200, 600, 600)
         );
+    }
+
+    #[test]
+    fn editor_operations() {
+        let img = ::image::DynamicImage::new_rgb8(800, 600);
+        let bytes = Editor::encode_image(&img, "image/png", 82).unwrap();
+        let dir = std::env::temp_dir().join(format!("wprs-editor-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("sample.png");
+        std::fs::write(&src, &bytes).unwrap();
+
+        let mut editor = Editor::load(&src, &bytes, "image/png").unwrap();
+        assert!(Editor::test());
+        assert_eq!((editor.width(), editor.height()), (800, 600));
+        assert_eq!(editor.get_suffix().as_deref(), Some("800x600"));
+        assert_eq!(editor.get_default_quality("image/jpeg"), 82);
+        assert_eq!(editor.get_default_quality("image/webp"), 86);
+        assert_eq!(editor.get_quality(), 82);
+        assert!(editor.set_quality(Some(0)).is_ok());
+        assert_eq!(editor.get_quality(), 1);
+        assert!(editor.set_quality(Some(101)).is_err());
+        assert!(editor.set_quality(Some(-1)).is_err());
+        assert!(editor.set_quality(None).is_ok());
+        assert_eq!(editor.get_quality(), 82);
+        assert_eq!(Editor::get_extension(Some("image/jpeg")), Some("jpg"));
+        assert_eq!(Editor::get_extension(Some("image/webp")), Some("webp"));
+        assert_eq!(Editor::get_extension(None), None);
+        assert_eq!(Editor::get_mime_type(Some("jpg")), Some("image/jpeg"));
+        assert_eq!(Editor::get_mime_type(Some("webp")), Some("image/webp"));
+        assert_eq!(Editor::get_mime_type(None), None);
+
+        let (fname, ext, mime) = editor.get_output_format(Some("/tmp/out.heic"), None);
+        assert_eq!(
+            (fname.as_deref(), ext.as_str(), mime),
+            (Some("/tmp/out.jpg"), "jpg", "image/jpeg")
+        );
+        assert_eq!(editor.output_mime_type(), Some("image/jpeg"));
+        let (_, ext2, mime2) = editor.get_output_format(None, Some("image/webp"));
+        assert_eq!((ext2.as_str(), mime2), ("webp", "image/webp"));
+        assert_eq!(editor.get_quality(), 86);
+        // Reset back to source mime clears output_mime_type and restores quality.
+        let (_, ext3, mime3) = editor.get_output_format(None, None);
+        assert_eq!((ext3.as_str(), mime3), ("png", "image/png"));
+        assert_eq!(editor.output_mime_type(), None);
+        assert_eq!(editor.get_quality(), 82);
+
+        assert!(editor.update_size(Some(320), Some(240)));
+        assert_eq!(editor.get_suffix().as_deref(), Some("320x240"));
+        assert!(editor.update_size(None, None));
+        assert_eq!(editor.get_suffix().as_deref(), Some("800x600"));
+        assert_eq!(
+            editor.generate_filename_with_options(Some(""), None, Some("WEBP")),
+            dir.join("sample.webp")
+        );
+
+        editor.rotate(90).unwrap();
+        assert_eq!((editor.width(), editor.height()), (600, 800));
+        editor.flip(true, true);
+        assert_eq!((editor.width(), editor.height()), (600, 800));
+        editor.crop(10, 20, 400, 300, None, None, false).unwrap();
+        assert_eq!((editor.width(), editor.height()), (400, 300));
+        editor.resize(200, 150, Crop::None).unwrap();
+        assert_eq!((editor.width(), editor.height()), (200, 150));
+        // Same-size resize is a no-op returning Ok(()).
+        editor.resize(200, 150, Crop::None).unwrap();
+        let (mime, streamed) = editor.stream(Some("image/jpeg")).unwrap();
+        assert_eq!(mime, "image/jpeg");
+        let streamed_info = crate::image::getimagesize(&streamed).unwrap().unwrap();
+        assert_eq!((streamed_info.width, streamed_info.height), (200, 150));
+
+        let edited = dir.join("sample-e1234567890123.png");
+        let saved = editor.save_in_place(&edited).unwrap();
+        assert_eq!((saved.width, saved.height), (200, 150));
+        let subs = editor
+            .multi_resize(&[SubSize {
+                name: "thumbnail".into(),
+                width: 100,
+                height: 100,
+                crop: Crop::Center,
+            }])
+            .unwrap();
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].0, "thumbnail");
+        assert_eq!(subs[0].1.file, b"sample-e1234567890123-100x100.png");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

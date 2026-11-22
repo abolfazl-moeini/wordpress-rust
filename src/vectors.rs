@@ -435,6 +435,21 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_strip_all_tags", escaping),
     ("wp_pre_kses_less_than", escaping),
     ("_sanitize_text_fields", escaping),
+    // HTTP client.
+    ("wp_http_validate_url", http_client),
+    ("WP_Http::is_ip_address", http_client),
+    ("wp_remote_request", http_client),
+    ("wp_remote_fopen", http_client),
+    ("wp_remote_retrieve_cookie", http_client),
+    ("wp_remote_retrieve_cookie_value", http_client),
+    ("WP_oEmbed::get_provider", http_client),
+    ("wp_oembed_add_provider", http_client),
+    ("wp_oembed_remove_provider", http_client),
+    ("WP_oEmbed::get_data", http_client),
+    ("WP_oEmbed::get_html", http_client),
+    ("wp_oembed_get", http_client),
+    ("wp_oembed_ensure_format", http_client),
+    ("WP_HTTP_Proxy", http_client),
     ("sanitize_text_field", escaping),
     ("sanitize_textarea_field", escaping),
     ("_wp_specialchars", escaping),
@@ -547,6 +562,9 @@ fn strings(function: &str, input: Json) -> Result<Json> {
 }
 
 fn url(function: &str, input: Json) -> Result<Json> {
+    if function == "WP_Http::make_absolute_url" && input.get("relative").is_some() {
+        return http_client(function, input);
+    }
     Ok(crate::url_vectors::replay(function, input)?)
 }
 
@@ -655,6 +673,323 @@ fn wxr_parse_vector(_: &str, input: Json) -> Result<Json> {
             "ok": false,
             "code": err.code(),
         })),
+    }
+}
+
+fn http_client(function: &str, input: Json) -> Result<Json> {
+    struct VectorHttpCtx {
+        hooks: wprs_hooks::Hooks<Self>,
+        home: String,
+        config: wprs_http_client::HttpConfig,
+    }
+    impl wprs_hooks::HookContext for VectorHttpCtx {
+        fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+            &mut self.hooks
+        }
+    }
+    impl wprs_http_client::HttpContext for VectorHttpCtx {
+        fn home_url(&mut self) -> String {
+            self.home.clone()
+        }
+        fn site_url(&mut self) -> String {
+            self.home.clone()
+        }
+        fn wp_version(&self) -> &str {
+            "7.1.4"
+        }
+        fn http_config(&self) -> wprs_http_client::HttpConfig {
+            self.config.clone()
+        }
+        fn temp_dir(&self) -> std::path::PathBuf {
+            std::env::temp_dir()
+        }
+    }
+
+    let home = input
+        .get("home")
+        .and_then(Json::as_str)
+        .unwrap_or("http://example.com")
+        .to_string();
+    let config = wprs_http_client::HttpConfig {
+        proxy_host: input
+            .get("proxy_host")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_port: input
+            .get("proxy_port")
+            .and_then(Json::as_u64)
+            .and_then(|p| u16::try_from(p).ok()),
+        proxy_username: input
+            .get("proxy_username")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_password: input
+            .get("proxy_password")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_bypass_hosts: input
+            .get("proxy_bypass_hosts")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        ..Default::default()
+    };
+    let mut ctx = VectorHttpCtx {
+        hooks: wprs_hooks::Hooks::new(std::sync::Arc::new(wprs_hooks::Registry::default())),
+        home,
+        config,
+    };
+
+    match function {
+        "wp_http_validate_url" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            Ok(
+                match wprs_http_client::wp_http_validate_url(&mut ctx, url) {
+                    Some(v) => Json::String(v),
+                    None => Json::Bool(false),
+                },
+            )
+        }
+        "WP_Http::make_absolute_url" => {
+            let rel = input.get("relative").and_then(Json::as_str).unwrap_or("");
+            let base = input.get("base").and_then(Json::as_str).unwrap_or("");
+            Ok(Json::String(wprs_http_client::make_absolute_url(rel, base)))
+        }
+        "WP_Http::is_ip_address" => {
+            let ip = input.get("ip").and_then(Json::as_str).unwrap_or("");
+            Ok(match wprs_http_client::is_ip_address(ip) {
+                Some(v) => json!(v),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_remote_request" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let method = input
+                .get("method")
+                .and_then(Json::as_str)
+                .unwrap_or("GET")
+                .to_string();
+            let safe = input.get("safe").and_then(Json::as_bool).unwrap_or(false);
+            let mut args = wprs_http_client::RequestArgs {
+                method,
+                ..Default::default()
+            };
+            if let Some(r) = input.get("redirection").and_then(Json::as_i64) {
+                args.redirection = Some(r as i32);
+            }
+            if let Some(b) = input.get("body").and_then(Json::as_str) {
+                args.body = Some(b.as_bytes().to_vec());
+            }
+            if let Some(hdrs) = input.get("headers").and_then(Json::as_object) {
+                for (k, v) in hdrs {
+                    if let Some(vs) = v.as_str() {
+                        args.headers.push((k.clone(), vs.to_string()));
+                    }
+                }
+            }
+            if safe {
+                args.reject_unsafe_urls = Some(true);
+            }
+            match wprs_http_client::wp_remote_request(&mut ctx, url, args) {
+                Ok(resp) => {
+                    let mut headers_obj = serde_json::Map::new();
+                    for (k, v) in resp.headers.iter() {
+                        match v {
+                            wprs_http_client::HeaderValue::Single(s) => {
+                                headers_obj.insert(k.to_string(), Json::String(s.clone()));
+                            }
+                            wprs_http_client::HeaderValue::Multiple(vec) => {
+                                headers_obj.insert(
+                                    k.to_string(),
+                                    Json::Array(vec.iter().cloned().map(Json::String).collect()),
+                                );
+                            }
+                        }
+                    }
+                    let cookies: Vec<Json> = resp
+                        .cookies
+                        .iter()
+                        .map(|c| {
+                            json!({
+                                "name": c.name,
+                                "value": c.value,
+                                "path": c.path,
+                            })
+                        })
+                        .collect();
+                    Ok(json!({
+                        "ok": true,
+                        "code": wprs_http_client::wp_remote_retrieve_response_code(&resp),
+                        "message": wprs_http_client::wp_remote_retrieve_response_message(&resp),
+                        "body": String::from_utf8_lossy(wprs_http_client::wp_remote_retrieve_body(&resp)),
+                        "headers": headers_obj,
+                        "cookies": cookies,
+                    }))
+                }
+                Err(err) => Ok(json!({
+                    "ok": false,
+                    "code": err.code,
+                    "message": err.message,
+                })),
+            }
+        }
+        "wp_remote_fopen" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            Ok(match wprs_http_client::wp_remote_fopen(&mut ctx, url) {
+                Some(body) => Json::String(String::from_utf8_lossy(&body).into_owned()),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_remote_retrieve_cookie" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let cookie_name = input
+                .get("cookie_name")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let resp = wprs_http_client::wp_remote_get(
+                &mut ctx,
+                url,
+                wprs_http_client::RequestArgs::default(),
+            );
+            Ok(match resp {
+                Ok(r) => match wprs_http_client::wp_remote_retrieve_cookie(&r, cookie_name) {
+                    Some(c) => json!({
+                        "name": c.name,
+                        "value": c.value,
+                        "path": c.path,
+                    }),
+                    None => Json::Null,
+                },
+                Err(_) => Json::Null,
+            })
+        }
+        "wp_remote_retrieve_cookie_value" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let cookie_name = input
+                .get("cookie_name")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let resp = wprs_http_client::wp_remote_get(
+                &mut ctx,
+                url,
+                wprs_http_client::RequestArgs::default(),
+            );
+            Ok(match resp {
+                Ok(r) => match wprs_http_client::wp_remote_retrieve_cookie_value(&r, cookie_name) {
+                    Some("") | None => Json::Null,
+                    Some(v) => Json::String(v.to_string()),
+                },
+                Err(_) => Json::Null,
+            })
+        }
+        "wp_oembed_add_provider" => {
+            let format = input.get("format").and_then(Json::as_str).unwrap_or("");
+            let provider = input.get("provider").and_then(Json::as_str).unwrap_or("");
+            let regex = input.get("regex").and_then(Json::as_bool).unwrap_or(false);
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let mut oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            oembed.add_provider(format, provider, regex);
+            Ok(match oembed.get_provider(&mut ctx, url, false) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_oembed_remove_provider" => {
+            let format = input.get("format").and_then(Json::as_str).unwrap_or("");
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let mut oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let removed = oembed.remove_provider(format);
+            let provider = match oembed.get_provider(&mut ctx, url, false) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            };
+            Ok(json!({
+                "removed": removed,
+                "provider": provider,
+            }))
+        }
+        "WP_oEmbed::get_provider" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            Ok(match oembed.get_provider(&mut ctx, url, discover) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            })
+        }
+        "WP_oEmbed::get_data" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(match oembed.get_data(&mut ctx, url, &args) {
+                Some(data) => Json::Object(data),
+                None => Json::Bool(false),
+            })
+        }
+        "WP_oEmbed::get_html" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(match oembed.get_html(&mut ctx, url, &args) {
+                Some(html) => Json::String(html),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_oembed_get" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(
+                match wprs_http_client::oembed::wp_oembed_get(&mut ctx, url, &args) {
+                    Some(html) => Json::String(html),
+                    None => Json::Bool(false),
+                },
+            )
+        }
+        "wp_oembed_ensure_format" => {
+            let fmt = input.get("format").and_then(Json::as_str).unwrap_or("");
+            Ok(Json::String(
+                wprs_http_client::oembed::wp_oembed_ensure_format(fmt).to_string(),
+            ))
+        }
+        "WP_HTTP_Proxy" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let proxy = wprs_http_client::WpHttpProxy::new(&ctx);
+            Ok(json!({
+                "is_enabled": proxy.is_enabled(),
+                "use_authentication": proxy.use_authentication(),
+                "host": proxy.host(),
+                "port": proxy.port(),
+                "username": proxy.username(),
+                "password": proxy.password(),
+                "authentication": proxy.authentication(),
+                "authentication_header": proxy.authentication_header(),
+                "send_through_proxy": proxy.send_through_proxy(&mut ctx, url),
+            }))
+        }
+        _ => Err(format!("unknown http_client vector {function}").into()),
     }
 }
 

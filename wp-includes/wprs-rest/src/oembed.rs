@@ -7,6 +7,7 @@ use crate::{
     text, unsupported,
 };
 use wprs_feeds::content;
+use wprs_http_client::oembed::{OEmbedArgs, WpOEmbed};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 
@@ -141,6 +142,53 @@ pub fn response_data_for_url<C: RestContext + 'static>(
         _ => Vec::new(),
     };
     Ok(Some(ResponseData { title, html }))
+}
+
+fn php_to_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(i) => serde_json::Value::Number((*i).into()),
+        Value::Float(f) => serde_json::Number::from_f64(*f)
+            .map_or(serde_json::Value::Null, serde_json::Value::Number),
+        Value::String(s) => serde_json::Value::String(String::from_utf8_lossy(s).into_owned()),
+        Value::Array(arr) => {
+            let mut map = serde_json::Map::new();
+            for (k, val) in arr.iter() {
+                let key = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                };
+                map.insert(key, php_to_json(val));
+            }
+            serde_json::Value::Object(map)
+        }
+        Value::Object { class, .. } => serde_json::Value::String(class.clone()),
+    }
+}
+
+/// `wp_filter_pre_oembed_result( $result, $url, $args )`.
+pub fn wp_filter_pre_oembed_result<C: RestContext + wprs_http_client::HttpContext + 'static>(
+    ctx: &mut C,
+    url: &str,
+    args: &OEmbedArgs,
+) -> Result<Option<String>, RestError> {
+    let Some(response) = oembed_response_data(ctx, url.as_bytes(), args.width.unwrap_or(0))? else {
+        return Ok(None);
+    };
+    let Value::Array(fields) = response.data else {
+        return Ok(None);
+    };
+    let mut data = wprs_http_client::oembed::OEmbedData::new();
+    for (k, v) in fields.iter() {
+        let key = match k {
+            Key::Int(i) => i.to_string(),
+            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+        };
+        data.insert(key, php_to_json(v));
+    }
+    let client = WpOEmbed::new(ctx);
+    Ok(client.data2html(ctx, &data, url))
 }
 
 /// wp_attachment_is( 'video', $post ).
@@ -388,33 +436,89 @@ fn proxy_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -> Out
     if let Some(response) = oembed_response_data(ctx, &url, width)? {
         return Ok(Ok(response));
     }
-    if wprs_php::pcre::preg_match(
-        b"#https?://(www.)?youtube\\.com/(?:v|embed)/([^/?]+)#i",
-        &url,
-    )
-    .map_err(|e| RestError::Unsupported(e.to_string()))?
-    .is_some()
-    {
-        return unsupported("YouTube embed URLs in oEmbed proxy");
+    proxy_remote(ctx, args, &url, width)
+}
+
+fn json_to_php(v: &serde_json::Value) -> Value {
+    match v {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(*b),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else if let Some(f) = n.as_f64() {
+                Value::Float(f)
+            } else {
+                Value::String(n.to_string().into_bytes())
+            }
+        }
+        serde_json::Value::String(s) => Value::String(s.as_bytes().to_vec()),
+        serde_json::Value::Array(arr) => {
+            let mut out = PhpArray::new();
+            for (idx, item) in arr.iter().enumerate() {
+                out.insert(Key::Int(idx as i64), json_to_php(item));
+            }
+            Value::Array(out)
+        }
+        serde_json::Value::Object(map) => {
+            let mut out = PhpArray::new();
+            for (k, val) in map {
+                out.insert(Key::String(k.as_bytes().to_vec()), json_to_php(val));
+            }
+            Value::Array(out)
+        }
     }
-    if !ctx.block_external_http() {
-        return unsupported("oEmbed proxy provider lookup without WP_HTTP_BLOCK_EXTERNAL");
+}
+
+fn proxy_remote<C: RestContext + 'static>(
+    ctx: &mut C,
+    args: &PhpArray,
+    url: &[u8],
+    width: i64,
+) -> Outcome {
+    for hook in ["oembed_result", "rest_oembed_ttl"] {
+        require_unhooked(ctx, hook)?;
     }
-    if discover && !crate::url_details::block_request(ctx, &url)? {
-        return unsupported("oEmbed proxy loopback discovery");
+    let url_str = String::from_utf8_lossy(url).into_owned();
+    let maxheight = get(args, "maxheight").map(|v| wprs_php::absint(v).to_int());
+    let discover = get(args, "discover").map(|v| v.to_bool()).unwrap_or(true);
+    let oembed_args = OEmbedArgs {
+        width: Some(width),
+        height: maxheight,
+        discover,
+    };
+    let client = WpOEmbed::new(ctx);
+    let Some(mut data) = client.get_data(ctx, &url_str, &oembed_args) else {
+        return Ok(Err(RestErrorResponse {
+            code: "oembed_invalid_url",
+            message: "Not Found",
+            status: 404,
+        }));
+    };
+    let html_val = match client.data2html(ctx, &data, &url_str) {
+        Some(h) => serde_json::Value::String(h),
+        None => serde_json::Value::Bool(false),
+    };
+    data.insert("html".to_string(), html_val);
+
+    let mut out = PhpArray::new();
+    for (k, v) in &data {
+        out.insert(Key::String(k.as_bytes().to_vec()), json_to_php(v));
     }
-    if wprs_php::pcre::preg_match(
-        b"#^https?://.+?\\.(mp3|ogg|flac|m4a|wav|mp4|m4v|webm|ogv|flv)$#i",
-        &url,
-    )
-    .map_err(|e| RestError::Unsupported(e.to_string()))?
-    .is_some()
-    {
-        return unsupported(
-            "oEmbed proxy audio/video embed handlers ($wp_scripts is null in REST requests)",
-        );
-    }
-    Ok(Err(not_found()))
+
+    let mut cache_args = args.clone();
+    cache_args.remove(&Key::from_bytes(b"_wpnonce".to_vec()));
+    let serialized = wprs_php::php_serialize(&Value::Array(cache_args))
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    let cache_key = format!("oembed_{}", wprs_php::functions::md5_hex(&serialized));
+    wprs_options::transients::set(
+        ctx,
+        &cache_key,
+        Value::Array(out.clone()),
+        &Value::Int(86_400),
+    )?;
+
+    Ok(Ok(RestResponse::new(Value::Array(out))))
 }
 
 /// esc_html() and then SimpleXMLElement::addChild()'s text: the escaped

@@ -7,6 +7,7 @@
 //! Image bytes written by the editor differ from PHP's GD/Imagick output
 //! (SPEC §2.3); dimensions, file names and stored metadata are ported.
 pub mod accents;
+pub mod avif;
 pub mod editor;
 pub mod exif;
 pub mod filename;

@@ -1168,7 +1168,7 @@ pub fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(),
                     && wprs_media::image::is_displayable(&size)
                 {
                     let created =
-                        create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true)?;
+                        create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true, &[])?;
                     update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(created))?;
                 }
                 return Ok(());
@@ -1184,7 +1184,8 @@ pub fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(),
             if let Some(size) = wprs_media::image::getimagesize(&data)?
                 && wprs_media::image::is_displayable(&size)
             {
-                let created = create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true)?;
+                let created =
+                    create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true, &[])?;
                 update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(created))?;
             }
             return Ok(());
@@ -1347,6 +1348,7 @@ fn saved_meta(saved: &wprs_media::editor::Saved) -> Value {
 }
 
 /// wp_create_image_subsizes( $file, $attachment_id ).
+#[allow(clippy::too_many_arguments)]
 fn create_image_subsizes<C: RestContext>(
     ctx: &mut C,
     id: i64,
@@ -1355,6 +1357,7 @@ fn create_image_subsizes<C: RestContext>(
     size: &wprs_media::image::ImageSize,
     basedir: &Path,
     generate_sub_sizes: bool,
+    extra_sizes: &[wprs_media::editor::SubSize],
 ) -> Result<PhpArray, RestError> {
     let mut meta = assoc_value(vec![
         ("width", Value::Int(size.width)),
@@ -1459,6 +1462,7 @@ fn create_image_subsizes<C: RestContext>(
     }
     // _wp_make_subsizes: medium, large, thumbnail, medium_large first.
     let mut sizes = registered_subsizes(ctx)?;
+    sizes.extend(extra_sizes.iter().cloned());
     let rank = |name: &str| match name {
         "medium" => 0,
         "large" => 1,
@@ -1497,7 +1501,7 @@ pub fn generate_attachment_metadata<C: RestContext>(
     mime: &str,
     basedir: &Path,
 ) -> Result<PhpArray, RestError> {
-    generate_attachment_metadata_with(ctx, id, file, mime, basedir, true)
+    generate_attachment_metadata_with_extra_sizes(ctx, id, file, mime, basedir, true, &[])
 }
 
 /// wp_generate_attachment_metadata, with the REST create route's
@@ -1510,6 +1514,28 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
     basedir: &Path,
     generate_sub_sizes: bool,
 ) -> Result<PhpArray, RestError> {
+    generate_attachment_metadata_with_extra_sizes(
+        ctx,
+        id,
+        file,
+        mime,
+        basedir,
+        generate_sub_sizes,
+        &[],
+    )
+}
+
+/// wp_generate_attachment_metadata with additional sub-sizes (e.g.
+/// `WP_Site_Icon::additional_sizes()`).
+pub fn generate_attachment_metadata_with_extra_sizes<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    file: &Path,
+    mime: &str,
+    basedir: &Path,
+    generate_sub_sizes: bool,
+    extra_sizes: &[wprs_media::editor::SubSize],
+) -> Result<PhpArray, RestError> {
     let data = std::fs::read(file)
         .map_err(|e| RestError::Unsupported(format!("reading the uploaded file: {e}")))?;
     if mime.starts_with("image/") {
@@ -1519,7 +1545,16 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
         if let Some(size) = wprs_media::image::getimagesize(&data)?
             && wprs_media::image::is_displayable(&size)
         {
-            return create_image_subsizes(ctx, id, file, &data, &size, basedir, generate_sub_sizes);
+            return create_image_subsizes(
+                ctx,
+                id,
+                file,
+                &data,
+                &size,
+                basedir,
+                generate_sub_sizes,
+                extra_sizes,
+            );
         }
     }
     if mime == "audio/mpeg"
