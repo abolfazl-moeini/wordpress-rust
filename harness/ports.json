@@ -6092,5 +6092,65 @@
     "cases": [
       "cli:menu:item"
     ]
+  },
+  "cli-command:WP-CLI:wp sidebar": {
+    "rust": "src/cli/mod.rs (wp sidebar usage)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp sidebar list": {
+    "rust": "src/cli/widget.rs (Sidebar_Command::list_)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget": {
+    "rust": "src/cli/mod.rs (wp widget usage)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget add": {
+    "rust": "src/cli/widget.rs (Widget_Command::add)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget deactivate": {
+    "rust": "src/cli/widget.rs (Widget_Command::deactivate)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget delete": {
+    "rust": "src/cli/widget.rs (Widget_Command::delete)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget list": {
+    "rust": "src/cli/widget.rs (Widget_Command::list_)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget move": {
+    "rust": "src/cli/widget.rs (Widget_Command::move)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget reset": {
+    "rust": "src/cli/widget.rs (Widget_Command::reset)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget update": {
+    "rust": "src/cli/widget.rs (Widget_Command::update)",
+    "cases": [
+      "cli:widget"
+    ]
   }
 }

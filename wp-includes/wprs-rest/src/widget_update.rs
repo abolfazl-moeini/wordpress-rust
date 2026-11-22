@@ -261,3 +261,32 @@ fn nav_menu<C: RestContext>(ctx: &mut C, new_instance: &PhpArray) -> Result<PhpA
     }
     Ok(instance)
 }
+
+/// `$widget->update( $new_instance, $old_instance )` for the
+/// $wp_widget_factory widget whose id_base is given, for callers outside
+/// the REST API (`wp widget add` and `wp widget update`). None: no
+/// registered widget class has this id_base.
+pub fn factory_update<C: RestContext>(
+    ctx: &mut C,
+    id_base: &[u8],
+    new_instance: &PhpArray,
+    old_instance: PhpArray,
+) -> Result<Option<PhpArray>, RestError> {
+    if !factory_has(id_base) {
+        return Ok(None);
+    }
+    if !ported(id_base) {
+        return Err(RestError::Unsupported(format!(
+            "updating the {} widget",
+            String::from_utf8_lossy(id_base)
+        )));
+    }
+    update(ctx, id_base, new_instance, old_instance).map(Some)
+}
+
+/// Whether $wp_widget_factory holds a widget class with this id_base.
+pub fn factory_has(id_base: &[u8]) -> bool {
+    crate::sidebars::CORE_WIDGETS
+        .iter()
+        .any(|(base, _, _)| base.as_bytes() == id_base)
+}
