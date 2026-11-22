@@ -208,9 +208,23 @@ on `HEAD /` via `core/site-logo`, breaking REST root discovery), with
   `switch-to-draft.spec.js` (8/8), `block-fields-pattern-overrides.spec.js`
   (all passed), and `change-detection.spec.js` (only `edit.php?trashed=`
   remains).
+- Editable post fields (`title`, `caption`, `description`, `alt_text`, `post`)
+  on `POST /wp/v2/media/<id>/edit`, ignoring unregistered attachment arguments
+  (such as Gutenberg's `type`) on `POST/PUT /wp/v2/media`, `url` parameter
+  validation and `create_item_from_url()` pre-fetch/blocked-HTTP paths on
+  `POST /wp/v2/media`, `OPTIONS` on `/wp/v2/templates/<id>` and
+  `/wp/v2/template-parts/<id>`, `edit.php` bulk-action notice arguments
+  (`updated`, `locked`, `deleted`, `trashed`, `untrashed`, `ids`, `skipped`)
+  with Undo/Edit links and `REQUEST_URI` stripping, and two-tick
+  `wp_verify_nonce()` verification in `async-upload.php`. Targeted spec check:
+  39/43 passed across `image.spec.js` and `change-detection.spec.js`
+  (`change-detection.spec.js` 100% pass; `image.spec.js` rotating modal and
+  Openverse drag-and-drop pass; only outbound HTTP sideload, a PHP test plugin,
+  and `emptytheme` fail).
 
 ### Next
 
-In order: image edit post fields / attachment `type`/`url` args (`image.spec.js`),
-`OPTIONS /wp/v2/templates/<id>`, `edit.php?trashed=` (`change-detection.spec.js`),
-re-run full M6, and outbound HTTP / oEmbed (Area 3).
+In order: re-run full M6 with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive`
+and fix any remaining wprs-only clusters (template autosaves,
+`OPTIONS /wp/v2/block-directory/search`, autosave previews with footnotes),
+then outbound HTTP / oEmbed (Area 3).
