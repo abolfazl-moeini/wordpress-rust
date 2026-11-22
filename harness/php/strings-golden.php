@@ -45,6 +45,22 @@ foreach ($inputs['cases'] as $case) {
         'sanitize_trackback_urls' => wprs_strings_filtered($function, $text, $in['filter']),
         'iso8601_timezone_to_offset' => wprs_url_transport(iso8601_timezone_to_offset($text)),
         'iso8601_to_datetime' => wprs_strings_iso8601_to_datetime($in),
+        'format_to_edit' => wprs_strings_format_to_edit($text, $in['rich_text'], $in['filter']),
+        'format_for_editor' => wprs_strings_format_for_editor($text, $in['default_editor'], $in['filter']),
+        'wp_pre_kses_less_than_callback' => wprs_url_transport(wp_pre_kses_less_than_callback([$text])),
+        '_wp_iso_convert' => wprs_url_transport(_wp_iso_convert(['=' . $text, $text])),
+        'wp_iso_descrambler' => wprs_url_transport(wp_iso_descrambler($text)),
+        '_wp_emoji_list' => wprs_url_transport(_wp_emoji_list($in['type'])),
+        'wp_encode_emoji' => wprs_url_transport(wp_encode_emoji($text)),
+        'wp_staticize_emoji' => wprs_strings_staticize_emoji($text, $in['emoji_url'], $in['emoji_ext']),
+        'wp_staticize_emoji_for_email' => wprs_strings_staticize_emoji_email($in),
+        'get_gmt_from_date', 'get_date_from_gmt' => wprs_strings_date_convert($function, $in),
+        'wp_sprintf' => wprs_strings_wp_sprintf($in),
+        'wp_sprintf_l' => wprs_strings_wp_sprintf_l($in),
+        'sanitize_file_name' => wprs_strings_sanitize_file_name($text, $in),
+        'esc_sql' => wprs_url_transport(esc_sql(wprs_strings_untransport($in['value']))),
+        'wp_init_targeted_link_rel_filters' => wprs_url_transport(wp_init_targeted_link_rel_filters()),
+        'wp_remove_targeted_link_rel_filters' => wprs_url_transport(wp_remove_targeted_link_rel_filters()),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -231,6 +247,132 @@ function wprs_strings_iso8601_to_datetime(array $in) {
         remove_filter('pre_option_timezone_string', $tz_cb, 10);
         remove_filter('pre_option_gmt_offset', $off_cb, 10);
     }
+}
+
+function wprs_strings_format_to_edit(string $text, bool $rich_text, ?string $filter): array {
+    $calls = [];
+    $observer = static function ($content) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($content)];
+        return null === $filter ? $content : hex2bin($filter);
+    };
+    add_filter('format_to_edit', $observer, 10, 1);
+    $result = format_to_edit($text, $rich_text);
+    remove_filter('format_to_edit', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_format_for_editor(string $text, ?string $default_editor, ?string $filter): array {
+    $calls = [];
+    $observer = static function ($value, $editor) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($value), wprs_url_transport($editor)];
+        return null === $filter ? $value : hex2bin($filter);
+    };
+    add_filter('format_for_editor', $observer, 10, 2);
+    $result = format_for_editor($text, $default_editor);
+    remove_filter('format_for_editor', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_staticize_emoji(string $text, ?string $url, ?string $ext): array {
+    $calls = [];
+    $url_cb = static function ($v) use (&$calls, $url) {
+        $calls[] = ['emoji_url', wprs_url_transport($v)];
+        return null === $url ? $v : hex2bin($url);
+    };
+    $ext_cb = static function ($v) use (&$calls, $ext) {
+        $calls[] = ['emoji_ext', wprs_url_transport($v)];
+        return null === $ext ? $v : hex2bin($ext);
+    };
+    add_filter('emoji_url', $url_cb, 10, 1);
+    add_filter('emoji_ext', $ext_cb, 10, 1);
+    $result = wp_staticize_emoji($text);
+    remove_filter('emoji_url', $url_cb, 10);
+    remove_filter('emoji_ext', $ext_cb, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_staticize_emoji_email(array $in): array {
+    $mail = ['to' => 'test@example.com'];
+    if ($in['has_message']) {
+        $mail['message'] = hex2bin($in['message']);
+    }
+    if ($in['has_headers']) {
+        $mail['headers'] = $in['headers_is_array'] ? $in['headers'] : hex2bin($in['headers']);
+    }
+    $calls = [];
+    $filter = $in['filter'];
+    $cb = static function ($ct) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($ct)];
+        return null === $filter ? $ct : hex2bin($filter);
+    };
+    add_filter('wp_mail_content_type', $cb, 10, 1);
+    $result = wp_staticize_emoji_for_email($mail);
+    remove_filter('wp_mail_content_type', $cb, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_date_convert(string $function, array $in) {
+    $tz_cb = static fn() => $in['tz_string'];
+    $off_cb = static fn() => $in['gmt_offset'];
+    add_filter('pre_option_timezone_string', $tz_cb, 10, 0);
+    add_filter('pre_option_gmt_offset', $off_cb, 10, 0);
+    try {
+        return wprs_url_transport($function(hex2bin($in['date']), $in['format']));
+    } finally {
+        remove_filter('pre_option_timezone_string', $tz_cb, 10);
+        remove_filter('pre_option_gmt_offset', $off_cb, 10);
+    }
+}
+
+function wprs_strings_wp_sprintf(array $in): array {
+    $calls = [];
+    $filter = $in['filter'];
+    $observer = static function ($frag, $arg) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($frag), wprs_url_transport($arg)];
+        return null === $filter ? $frag : hex2bin($filter);
+    };
+    add_filter('wp_sprintf', $observer, 20, 2);
+    set_error_handler(static fn() => true, E_WARNING);
+    try {
+        $result = wp_sprintf(hex2bin($in['pattern']), ...$in['args']);
+    } finally {
+        restore_error_handler();
+        remove_filter('wp_sprintf', $observer, 20);
+    }
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_wp_sprintf_l(array $in): array {
+    $calls = [];
+    $delims = $in['delimiters'];
+    $observer = static function ($l) use (&$calls, $delims) {
+        $calls[] = wprs_url_transport($l);
+        return null === $delims ? $l : $delims;
+    };
+    add_filter('wp_sprintf_l', $observer, 10, 1);
+    $result = wp_sprintf_l(hex2bin($in['pattern']), $in['args']);
+    remove_filter('wp_sprintf_l', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_sanitize_file_name(string $text, array $in): array {
+    $calls = [];
+    $chars_filter = $in['chars_filter'];
+    $name_filter = $in['name_filter'];
+    $chars_cb = static function ($chars, $raw) use (&$calls, $chars_filter) {
+        $calls[] = ['sanitize_file_name_chars', wprs_url_transport($chars), wprs_url_transport($raw)];
+        return null === $chars_filter ? $chars : $chars_filter;
+    };
+    $name_cb = static function ($name, $raw) use (&$calls, $name_filter) {
+        $calls[] = ['sanitize_file_name', wprs_url_transport($name), wprs_url_transport($raw)];
+        return null === $name_filter ? $name : hex2bin($name_filter);
+    };
+    add_filter('sanitize_file_name_chars', $chars_cb, 10, 2);
+    add_filter('sanitize_file_name', $name_cb, 10, 2);
+    $result = sanitize_file_name($text);
+    remove_filter('sanitize_file_name_chars', $chars_cb, 10);
+    remove_filter('sanitize_file_name', $name_cb, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
 }
 
 $ref_file = str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::'
