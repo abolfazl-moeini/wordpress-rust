@@ -909,7 +909,7 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
 
 /// wp_update_user()'s password change notice: "[site] Password Changed" to
 /// the user's (old) address.
-fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()> {
+pub(crate) fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()> {
     use wprs_mail::notify::{Quotes, wp_specialchars_decode};
     let blog_name =
         wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);
@@ -942,7 +942,7 @@ fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()> {
 
 /// wp_update_user()'s email change notice: "[site] Email Changed" to the
 /// old address.
-fn send_email_change_email(ctx: &mut Ctx, old: &Row, new_email: &[u8]) -> Result<()> {
+pub(crate) fn send_email_change_email(ctx: &mut Ctx, old: &Row, new_email: &[u8]) -> Result<()> {
     use wprs_mail::notify::{Quotes, wp_specialchars_decode};
     let blog_name =
         wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);

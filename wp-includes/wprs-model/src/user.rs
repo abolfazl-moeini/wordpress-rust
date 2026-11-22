@@ -158,6 +158,10 @@ pub struct NewUser<'a> {
     pub description: Option<&'a [u8]>,
     pub locale: Option<&'a [u8]>,
     pub skip_default_role: bool,
+    /// `role`: set instead of `default_role` (empty drops every role).
+    pub role: Option<&'a [u8]>,
+    /// `user_registered`; empty or `None` is the current GMT time.
+    pub user_registered: Option<&'a [u8]>,
     /// Create the user with an empty `user_pass` hash (SPEC §6.19 WXR import:
     /// imported users get no password and must use the reset flow).
     pub no_password: bool,
@@ -273,7 +277,10 @@ pub fn insert_new_user<C: UserContext>(
             "User URL may not be longer than 100 characters.",
         ));
     }
-    let user_registered = wprs_php::date::gmdate_mysql(ctx.unix_time()?);
+    let user_registered = match nonempty(input.user_registered) {
+        Some(value) => value.to_vec(),
+        None => wprs_php::date::gmdate_mysql(ctx.unix_time()?).into_bytes(),
+    };
 
     let mut meta = PhpArray::new();
     let nickname = pre_user_name(
@@ -355,8 +362,13 @@ pub fn insert_new_user<C: UserContext>(
             userdata.insert(key(name), text(value));
         }
     }
-    if input.skip_default_role {
+    if let Some(role) = input.role {
+        userdata.insert(key("role"), text(role));
+    } else if input.skip_default_role {
         userdata.insert(key("role"), Value::Bool(false));
+    }
+    if let Some(value) = input.user_registered {
+        userdata.insert(key("user_registered"), text(value));
     }
     let mut data = PhpArray::new();
     for (name, value) in [
@@ -364,7 +376,7 @@ pub fn insert_new_user<C: UserContext>(
         ("user_nicename", &nicename),
         ("user_email", &user_email),
         ("user_url", &user_url),
-        ("user_registered", user_registered.as_bytes()),
+        ("user_registered", user_registered.as_slice()),
         ("user_activation_key", b""),
         ("display_name", &display_name),
         ("user_login", &user_login),
@@ -437,7 +449,9 @@ pub fn insert_new_user<C: UserContext>(
         };
         meta::add(ctx, MetaType::User, user_id, name, value.clone(), false)?;
     }
-    let role = if input.skip_default_role {
+    let role = if let Some(role) = input.role {
+        role.to_vec()
+    } else if input.skip_default_role {
         Vec::new()
     } else {
         match wprs_options::get(ctx, "default_role", None)? {
@@ -904,6 +918,13 @@ pub struct UserUpdate<'a> {
     pub locale: Option<&'a [u8]>,
     /// `role => false`: WP_User::set_role( false ) drops every role.
     pub clear_roles: bool,
+    /// `role`: WP_User::set_role( $role ) after the meta (empty drops every
+    /// role).
+    pub role: Option<&'a [u8]>,
+    /// `user_registered`; empty is the current GMT time.
+    pub user_registered: Option<&'a [u8]>,
+    /// The `rich_editing` meta; empty is 'true'.
+    pub rich_editing: Option<&'a [u8]>,
 }
 
 /// user.php::wp_update_user for the fields of [`UserUpdate`]; everything else
@@ -923,6 +944,9 @@ pub fn update_user<C: UserContext>(
         update.locale,
         update.nicename,
         update.email,
+        update.role,
+        update.user_registered,
+        update.rich_editing,
     ]
     .into_iter()
     .flatten()
@@ -1151,7 +1175,10 @@ pub fn update_user<C: UserContext>(
             value
         }
     };
-    let rich_editing = meta_value(ctx, "rich_editing")?;
+    let rich_editing = match update.rich_editing {
+        Some(value) => value.to_vec(),
+        None => meta_value(ctx, "rich_editing")?,
+    };
     meta.push(("rich_editing", defaulted(rich_editing, b"true")));
     let syntax = meta_value(ctx, "syntax_highlighting")?;
     meta.push(("syntax_highlighting", defaulted(syntax, b"true")));
@@ -1205,6 +1232,13 @@ pub fn update_user<C: UserContext>(
     if let Some(key) = update.activation_key {
         columns.push(("user_activation_key", Field::text(key)));
     }
+    if let Some(value) = update.user_registered {
+        let value = match nonempty(Some(value)) {
+            Some(value) => value.to_vec(),
+            None => wprs_php::date::gmdate_mysql(ctx.unix_time()?).into_bytes(),
+        };
+        columns.push(("user_registered", Field::Text(value)));
+    }
     // A new email or password voids a pending activation or reset key.
     if new_pass.is_some() || new_email.as_ref().is_some_and(|value| *value != email) {
         columns.retain(|(name, _)| *name != "user_activation_key");
@@ -1239,9 +1273,18 @@ pub fn update_user<C: UserContext>(
             userdata.insert(key(name), text(value));
         }
     }
+    if let Some(value) = update.user_registered {
+        userdata.insert(key("user_registered"), text(value));
+    }
+    if let Some(value) = update.rich_editing {
+        userdata.insert(key("rich_editing"), text(value));
+    }
     if update.clear_roles {
         userdata.insert(key("role"), Value::Bool(false));
         set_role(ctx, user_id, b"")?;
+    } else if let Some(role) = update.role {
+        userdata.insert(key("role"), text(role));
+        set_role(ctx, user_id, role)?;
     }
     do_action(
         ctx,

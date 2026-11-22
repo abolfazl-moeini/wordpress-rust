@@ -5461,6 +5461,26 @@
       "cli:user:read"
     ]
   },
+  "cli-command:WP-CLI:wp user create": {
+    "rust": "src/cli/user_write.rs (User_Command::create over wp_insert_user, single site)",
+    "cases": [
+      "cli:user:create",
+      "cli:user:delete"
+    ]
+  },
+  "cli-command:WP-CLI:wp user update": {
+    "rust": "src/cli/user_write.rs (User_Command::update over wp_update_user)",
+    "cases": [
+      "cli:user:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp user delete": {
+    "rust": "src/cli/user_write.rs (User_Command::delete over wp_delete_user, single site)",
+    "cases": [
+      "cli:user:delete",
+      "cli:user:create"
+    ]
+  },
   "cli-command:WP-CLI:wp user set-role": {
     "rust": "src/cli/user_caps.rs (User_Command::set_role over WP_User::set_role)",
     "cases": [

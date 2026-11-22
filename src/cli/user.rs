@@ -41,14 +41,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user-login> <user-email> [--role=<role>] [--user_pass=<password>] [--user_registered=<yyyy-mm-dd-hh-ii-ss>] [--display_name=<name>] [--user_nicename=<nice_name>] [--user_url=<url>] [--nickname=<nickname>] [--first_name=<first_name>] [--last_name=<last_name>] [--description=<description>] [--rich_editing=<rich_editing>] [--send-email] [--porcelain]",
         params: &[],
-        run: None,
+        run: Some(super::user_write::create),
     },
     Command {
         path: "user delete",
         alias: None,
         synopsis: "<user>... [--network] [--reassign=<user-id>] [--yes]",
         params: &[],
-        run: None,
+        run: Some(super::user_write::delete),
     },
     Command {
         path: "user exists",
@@ -190,7 +190,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user>... [--user_pass=<password>] [--user_nicename=<nice_name>] [--user_url=<url>] [--user_email=<email>] [--display_name=<display_name>] [--nickname=<nickname>] [--first_name=<first_name>] [--last_name=<last_name>] [--description=<description>] [--rich_editing=<rich_editing>] [--user_registered=<yyyy-mm-dd-hh-ii-ss>] [--role=<role>] --<field>=<value> [--skip-email]",
         params: &[],
-        run: None,
+        run: Some(super::user_write::update),
     },
 ];
 
