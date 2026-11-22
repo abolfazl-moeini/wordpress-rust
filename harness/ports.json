@@ -8212,5 +8212,140 @@
     "cases": [
       "http:rest-abilities-run-delete"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/block-directory/search": {
+    "rust": "wprs-rest::block_directory::get_items (argument validation, install_plugins/activate_plugins permission, plugins_api() failing as a blocked WordPress.org request: plugins_api_failed 500 with additional_data; wordpress.org is never contacted, so listings stay Unsupported)",
+    "cases": [
+      "http:rest-block-directory-admin",
+      "http:rest-block-directory-admin-paged",
+      "http:rest-block-directory-admin-missing-term",
+      "http:rest-block-directory-admin-empty-term",
+      "http:rest-block-directory-admin-per-page",
+      "http:rest-block-directory-subscriber",
+      "http:rest-block-directory-anonymous",
+      "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::__construct": {
+    "rust": "wprs-rest::block_directory (route registration)",
+    "cases": [
+      "http:rest-block-directory-admin",
+      "http:rest-block-directory-admin-paged",
+      "http:rest-block-directory-admin-missing-term",
+      "http:rest-block-directory-admin-empty-term",
+      "http:rest-block-directory-admin-per-page",
+      "http:rest-block-directory-subscriber",
+      "http:rest-block-directory-anonymous",
+      "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::register_routes": {
+    "rust": "wprs-rest::block_directory::handlers + gated::rule",
+    "cases": [
+      "http:rest-block-directory-admin",
+      "http:rest-block-directory-admin-paged",
+      "http:rest-block-directory-admin-missing-term",
+      "http:rest-block-directory-admin-empty-term",
+      "http:rest-block-directory-admin-per-page",
+      "http:rest-block-directory-subscriber",
+      "http:rest-block-directory-anonymous",
+      "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::gated::rule (rest_block_directory_cannot_view)",
+    "cases": [
+      "http:rest-block-directory-admin",
+      "http:rest-block-directory-admin-paged",
+      "http:rest-block-directory-admin-missing-term",
+      "http:rest-block-directory-admin-empty-term",
+      "http:rest-block-directory-admin-per-page",
+      "http:rest-block-directory-subscriber",
+      "http:rest-block-directory-anonymous",
+      "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_collection_params": {
+    "rust": "wprs-rest::params (context view default, term required minLength 1, search unset)",
+    "cases": [
+      "http:rest-block-directory-admin",
+      "http:rest-block-directory-admin-paged",
+      "http:rest-block-directory-admin-missing-term",
+      "http:rest-block-directory-admin-empty-term",
+      "http:rest-block-directory-admin-per-page",
+      "http:rest-block-directory-subscriber",
+      "http:rest-block-directory-anonymous",
+      "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_items": {
+    "rust": "wprs-rest::block_directory::get_items (blocked request path only)",
+    "cases": [
+      "http:rest-block-directory-admin",
+      "http:rest-block-directory-admin-paged",
+      "http:rest-block-directory-admin-missing-term",
+      "http:rest-block-directory-admin-empty-term",
+      "http:rest-block-directory-admin-per-page",
+      "http:rest-block-directory-subscriber",
+      "http:rest-block-directory-anonymous",
+      "http:rest-block-directory-context-array"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1/url-details": {
+    "rust": "wprs-rest::url_details::parse_url_details (has_valid_params, permissions_check, no_response for blocked or unsafe hosts; fetching a document stays Unsupported)",
+    "cases": [
+      "http:rest-url-details-missing",
+      "http:rest-url-details-private-ip",
+      "http:rest-url-details-credentials",
+      "http:rest-url-details-bad-port",
+      "http:rest-url-details-blocked",
+      "http:rest-url-details-subscriber",
+      "http:rest-url-details-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::__construct": {
+    "rust": "wprs-rest::url_details (route registration)",
+    "cases": [
+      "http:rest-url-details-missing",
+      "http:rest-url-details-private-ip",
+      "http:rest-url-details-credentials",
+      "http:rest-url-details-bad-port",
+      "http:rest-url-details-blocked",
+      "http:rest-url-details-subscriber",
+      "http:rest-url-details-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::register_routes": {
+    "rust": "wprs-rest::url_details::handlers",
+    "cases": [
+      "http:rest-url-details-missing",
+      "http:rest-url-details-private-ip",
+      "http:rest-url-details-credentials",
+      "http:rest-url-details-bad-port",
+      "http:rest-url-details-blocked",
+      "http:rest-url-details-subscriber",
+      "http:rest-url-details-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::permissions_check": {
+    "rust": "wprs-rest::url_details::permission (rest_cannot_view_url_details)",
+    "cases": [
+      "http:rest-url-details-missing",
+      "http:rest-url-details-private-ip",
+      "http:rest-url-details-credentials",
+      "http:rest-url-details-bad-port",
+      "http:rest-url-details-blocked",
+      "http:rest-url-details-subscriber",
+      "http:rest-url-details-anonymous"
+    ]
+  },
+  "function:wp-includes/http.php:wp_http_validate_url": {
+    "rust": "wprs-rest::url_details::wp_http_validate_url (scheme, credentials, private ranges, ports)",
+    "cases": [
+      "http:rest-url-details-private-ip",
+      "http:rest-url-details-credentials",
+      "http:rest-url-details-bad-port",
+      "http:rest-url-details-blocked"
+    ]
   }
 }

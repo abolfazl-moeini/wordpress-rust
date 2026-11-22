@@ -464,6 +464,21 @@ foreach ([
     $add($case, $base . '/?rest_route=/wp-block-editor/v1/url-details' . $query);
     $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// /wp/v2/block-directory/search: arguments, then install_plugins and
+// activate_plugins; the wordpress.org lookup is blocked on both sides
+// (plugins_api_failed, status 500).
+foreach ([
+    'rest-block-directory-admin' => ['&term=wprs', $logged_in_cookie, 1],
+    'rest-block-directory-admin-paged' => ['&term=gallery&per_page=5&page=2', $logged_in_cookie, 1],
+    'rest-block-directory-admin-missing-term' => ['', $logged_in_cookie, 1],
+    'rest-block-directory-admin-empty-term' => ['&term=', $logged_in_cookie, 1],
+    'rest-block-directory-admin-per-page' => ['&term=wprs&per_page=0', $logged_in_cookie, 1],
+    'rest-block-directory-subscriber' => ['&term=wprs', $subscriber_cookie, $subscriber->ID],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/block-directory/search' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-block-directory-anonymous', $base . '/?rest_route=/wp/v2/block-directory/search&term=wprs');
 $add('rest-url-details-anonymous', $base . '/?rest_route=/wp-block-editor/v1/url-details&url=' . rawurlencode('https://example.com/'));
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];

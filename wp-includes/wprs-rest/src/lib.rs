@@ -86,6 +86,7 @@ pub use term_writes::{
     Deleted, TermError, TermUpdate, delete_menu_item_post, wp_delete_nav_menu, wp_delete_term,
     wp_insert_term, wp_update_nav_menu_name, wp_update_term,
 };
+mod block_directory;
 mod terms;
 mod themes;
 mod type_objects;

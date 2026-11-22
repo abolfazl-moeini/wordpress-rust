@@ -241,6 +241,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
         crate::terms::handlers(),
         crate::themes::handlers(),
         crate::url_details::handlers(),
+        crate::block_directory::handlers(),
         crate::users::handlers(),
         crate::view_config::handlers(),
         crate::widget_types::handlers(),
