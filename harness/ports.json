@@ -16934,5 +16934,11 @@
     "cases": [
       "site-editor:administrator:navigation-custom-overlay"
     ]
+  },
+  "cli-command:WP-CLI:wp post generate": {
+    "rust": "src/cli/post.rs (Post_Command::generate over wp_insert_post; --max_depth above 1 on pages and other post types stay Unsupported)",
+    "cases": [
+      "cli:post:generate"
+    ]
   }
 }

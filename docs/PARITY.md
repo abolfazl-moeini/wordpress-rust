@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 48 |
 | block | 115 | 115 |
 | class | 824 | 50 |
-| cli-command | 415 | 201 |
+| cli-command | 415 | 202 |
 | function | 4383 | 819 |
 | hook | 3110 | 86 |
 | method | 7528 | 686 |
@@ -1513,7 +1513,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp post delete | WP-CLI 2.11.0 | verified | src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post); cli:post:delete |
 | cli-command | wp post edit | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp post exists | WP-CLI 2.11.0 | verified | src/cli/post.rs (wp post exists, Fetchers\Post); cli:post:get |
-| cli-command | wp post generate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp post generate | WP-CLI 2.11.0 | verified | src/cli/post.rs (Post_Command::generate over wp_insert_post; --max_depth above 1 on pages and other post types stay Unsupported); cli:post:generate |
 | cli-command | wp post get | WP-CLI 2.11.0 | verified | src/cli/post.rs (wp post get, Formatter::display_item with the post prefix); cli:post:get |
 | cli-command | wp post list | WP-CLI 2.11.0 | verified | src/cli/post.rs (wp post list, WP_Query with Formatter::display_items); cli:post:list |
 | cli-command | wp post meta | WP-CLI 2.11.0 | verified | src/cli/mod.rs (nested composite dispatch and usage); cli:post:meta |

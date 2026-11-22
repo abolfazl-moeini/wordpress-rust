@@ -1503,6 +1503,23 @@ CASES = [
          '--orderby=comment_ID', '--order=desc', '--number=5', '--format=csv'],
         ['post', 'get', '1', '--field=comment_count'],
     ]),
+    ('post:generate', [
+        ['post', 'generate', '--post_type=nope'],
+        ['post', 'generate', '--post_author=nobody'],
+        {'argv': ['post', 'generate', '--count=2'], 'clock': True},
+        {'argv': ['post', 'generate', '--count=2', '--post_type=page', '--post_status=draft', '--format=ids'],
+         'clock': True},
+        {'argv': ['post', 'generate', '--count=2', '--post_title=Hello World', '--post_author=1',
+                  '--post_date=2024-03-05', '--format=ids'], 'clock': True},
+        {'argv': ['post', 'generate', '--count=1', '--post_date=2024-03-05-10:20:30', '--post_content',
+                  '--format=ids'], 'stdin': 'Generated <b>body</b>\n', 'clock': True},
+        {'argv': ['post', 'generate', '--count=0', '--format=ids'], 'clock': True},
+        ['post', 'list', '--post_type=post,page', '--post_status=any',
+         '--fields=post_title,post_name,post_status,post_author,post_date,post_date_gmt,post_parent,post_type',
+         '--orderby=ID', '--order=desc', '--posts_per_page=7', '--format=csv'],
+        ['post', 'list', '--post_type=post', '--orderby=ID', '--order=desc', '--posts_per_page=1',
+         '--field=post_content'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1517,7 +1534,8 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate'}
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate',
+                 'post:generate'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):
