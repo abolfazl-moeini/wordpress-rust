@@ -1,6 +1,6 @@
 //! WP_Widget::form() of the core widget classes whose forms are plain
 //! fields: search, meta, calendar, archives, categories, recent-posts,
-//! recent-comments and pages. Other classes refuse.
+//! recent-comments, pages and custom_html. Other classes refuse.
 use crate::{ThemeContext, ThemeError};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -59,6 +59,22 @@ fn selected(value: &[u8], option: &str) -> &'static str {
 
 fn attr<C: ThemeContext>(ctx: &mut C, value: &[u8]) -> Result<String, ThemeError> {
     Ok(String::from_utf8_lossy(&super::general::esc_attr(ctx, value)?).into_owned())
+}
+
+/// `esc_textarea()`: `htmlspecialchars( ENT_QUOTES )`.
+fn esc_textarea(value: &[u8]) -> String {
+    let mut out = String::new();
+    for c in String::from_utf8_lossy(value).chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// The `Title:` paragraph every plain form starts with.
@@ -187,6 +203,17 @@ pub(crate) fn form<C: ThemeContext>(
             );
             out.push_str(&format!(
                 "\t\t<p>\n\t\t\t<label for=\"{title_id}\">Title:</label>\n\t\t\t<input class=\"widefat\" id=\"{title_id}\" name=\"{title_name}\" type=\"text\" value=\"{title_value}\" />\n\t\t</p>\n\n\t\t<p>\n\t\t\t<label for=\"{sort_id}\">Sort by:</label>\n\t\t\t<select name=\"{sort_name}\" id=\"{sort_id}\" class=\"widefat\">\n\t\t\t\t<option value=\"post_title\"{s_title}>Page title</option>\n\t\t\t\t<option value=\"menu_order\"{s_order}>Page order</option>\n\t\t\t\t<option value=\"ID\"{s_id}>Page ID</option>\n\t\t\t</select>\n\t\t</p>\n\n\t\t<p>\n\t\t\t<label for=\"{ex_id}\">Exclude:</label>\n\t\t\t<input type=\"text\" value=\"{exclude}\" name=\"{ex_name}\" id=\"{ex_id}\" class=\"widefat\" />\n\t\t\t<br />\n\t\t\t<small>Page IDs, separated by commas.</small>\n\t\t</p>\n"
+            ));
+        }
+        "custom_html" => {
+            // wp_parse_args( (array) $instance, $this->default_instance ).
+            let content = string_of(instance.get(&key("content")))?;
+            let (id_t, name_t) = (fields.id("title"), fields.name("title"));
+            let (id_c, name_c) = (fields.id("content"), fields.name("content"));
+            let title = attr(ctx, &title)?;
+            let content = esc_textarea(&content);
+            out.push_str(&format!(
+                "\t\t<input id=\"{id_t}\" name=\"{name_t}\" class=\"title sync-input\" type=\"hidden\" value=\"{title}\" />\n\t\t<textarea id=\"{id_c}\" name=\"{name_c}\" class=\"content sync-input\" hidden>{content}</textarea>\n\t\t"
             ));
         }
         _ => return unsupported(format!("the {id_base} widget form")),

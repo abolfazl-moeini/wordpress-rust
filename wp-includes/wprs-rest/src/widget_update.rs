@@ -1,6 +1,6 @@
 //! WP_Widget::update() of the core widget classes with plain fields:
 //! search, meta, calendar, archives, categories, recent-posts,
-//! recent-comments and pages. Other classes refuse.
+//! recent-comments, pages and custom_html. Other classes refuse.
 use crate::{RestContext, RestError};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -21,6 +21,7 @@ pub(crate) fn ported(id_base: &[u8]) -> bool {
             | b"recent-posts"
             | b"recent-comments"
             | b"pages"
+            | b"custom_html"
     )
 }
 
@@ -59,6 +60,9 @@ pub(crate) fn update<C: RestContext>(
 ) -> Result<PhpArray, RestError> {
     if id_base == b"block" {
         return block(ctx, new_instance, old_instance);
+    }
+    if id_base == b"custom_html" {
+        return custom_html(ctx, new_instance, old_instance);
     }
     for (_, value) in new_instance.iter() {
         if matches!(
@@ -153,5 +157,41 @@ fn block<C: RestContext>(
         instance.insert(name.clone(), value.clone());
     }
     instance.insert(key("content"), Value::String(content));
+    Ok(instance)
+}
+
+/// WP_Widget_Custom_HTML::update().
+fn custom_html<C: RestContext>(
+    ctx: &mut C,
+    new_instance: &PhpArray,
+    old_instance: PhpArray,
+) -> Result<PhpArray, RestError> {
+    for name in ["title", "content"] {
+        if !matches!(new_instance.get(&key(name)), Some(Value::String(_))) {
+            return Err(RestError::Unsupported(
+                "a custom HTML widget instance without scalar title and content".into(),
+            ));
+        }
+    }
+    if !crate::can(ctx, b"unfiltered_html", &[])? {
+        return Err(RestError::Unsupported(
+            "wp_kses_post() on custom HTML widget content".into(),
+        ));
+    }
+    // array_merge( $this->default_instance, $old_instance ).
+    let mut instance = PhpArray::new();
+    instance.insert(key("title"), Value::String(Vec::new()));
+    instance.insert(key("content"), Value::String(Vec::new()));
+    for (name, value) in old_instance.iter() {
+        if matches!(name, Key::Int(_)) {
+            return Err(RestError::Unsupported(
+                "integer keys in a custom HTML widget instance".into(),
+            ));
+        }
+        instance.insert(name.clone(), value.clone());
+    }
+    let title = text_field(ctx, new_instance, "title")?;
+    instance.insert(key("title"), title);
+    instance.insert(key("content"), field(new_instance, "content").clone());
     Ok(instance)
 }
