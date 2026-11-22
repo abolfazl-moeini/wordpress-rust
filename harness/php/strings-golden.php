@@ -1,0 +1,62 @@
+<?php
+require_once __DIR__ . "/golden-output.php";
+// Test oracle only. Calls the real pinned formatting.php string helpers.
+$inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+$function = $inputs['function'];
+// seems_utf8() is deprecated; keep its notice out of the oracle output.
+add_filter('deprecated_function_trigger_error', '__return_false');
+$output = [];
+foreach ($inputs['cases'] as $case) {
+    $in = $case['input'];
+    $text = isset($in['hex']) ? hex2bin($in['hex']) : null;
+    $value = match ($function) {
+        'trailingslashit', 'untrailingslashit', 'backslashit', 'sanitize_hex_color', 'sanitize_hex_color_no_hash',
+        'maybe_hash_hex_color', 'seems_utf8', 'convert_invalid_entities' => wprs_url_transport($function($text)),
+        'zeroise' => wprs_url_transport(zeroise(is_int($in['number']) ? $in['number'] : hex2bin($in['number']), $in['threshold'])),
+        'wp_basename' => wprs_url_transport(wp_basename($text, hex2bin($in['suffix']))),
+        'url_shorten' => wprs_url_transport(null === $in['length'] ? url_shorten($text) : url_shorten($text, $in['length'])),
+        'remove_accents' => wprs_url_transport(remove_accents($text, $in['locale'])),
+        'utf8_uri_encode' => wprs_url_transport(utf8_uri_encode($text, $in['length'], $in['ascii'])),
+        'tag_escape', 'sanitize_mime_type', 'sanitize_locale_name' => wprs_strings_filtered($function, $text, $in['filter']),
+        'wp_kses_hair_parse', 'wp_kses_attr_parse' => wprs_url_transport($function($text)),
+        'wp_kses_one_attr' => wprs_url_transport(wp_kses_one_attr($text, hex2bin($in['element']))),
+        'wp_kses_uri_attributes' => wprs_strings_uri_attributes($in),
+        '_split_str_by_whitespace' => wprs_url_transport(_split_str_by_whitespace($text, $in['goal'])),
+        'normalize_whitespace', 'wp_make_link_relative', 'sanitize_sql_orderby' => wprs_url_transport($function($text)),
+        'wp_html_excerpt' => wprs_url_transport(wp_html_excerpt($text, $in['count'], null === $in['more'] ? null : hex2bin($in['more']))),
+        'sanitize_key' => wprs_strings_filtered($function, $text, $in['filter']),
+        'links_add_target' => wprs_url_transport(links_add_target($text, null === $in['target'] ? '_blank' : hex2bin($in['target']),
+            null === $in['tags'] ? array('a') : $in['tags'])),
+        'htmlentities2', 'get_url_in_content' => wprs_url_transport($function($text)),
+        'esc_textarea' => wprs_strings_filtered($function, $text, $in['filter']),
+        default => throw new RuntimeException('Unknown string golden function'),
+    };
+    $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+}
+
+function wprs_strings_filtered(string $function, string $text, ?string $filter): array {
+    $calls = [];
+    $observer = static function ($value, $original) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($value), wprs_url_transport($original)];
+        return null === $filter ? $value : hex2bin($filter);
+    };
+    add_filter($function, $observer, 10, 2);
+    $result = $function($text);
+    remove_filter($function, $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_uri_attributes(array $in): array {
+    $calls = [];
+    $observer = static function ($value) use (&$calls, $in) {
+        $calls[] = wprs_url_transport($value);
+        return array_key_exists('uris', $in) ? $in['uris'] : $value;
+    };
+    add_filter('wp_kses_uri_attributes', $observer, 10, 1);
+    $result = wp_kses_uri_attributes();
+    remove_filter('wp_kses_uri_attributes', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
+    'reference' => (str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::' : 'wp-includes/formatting.php::') . $function, 'cases' => $output]);

@@ -175,9 +175,9 @@ fn comments_exporter(ctx: &mut Ctx, email: &[u8], page_index: i64) -> Result<(Ve
     Ok((items, rows.len() < 500))
 }
 
-/// wp_media_personal_data_exporter( $email, $page ): attachments by the user
-/// with that email; users with attachments refuse.
-fn media_exporter(ctx: &mut Ctx, email: &[u8]) -> Result<(Vec<Json>, bool)> {
+/// wp_media_personal_data_exporter( $email, $page ): 50 attachments a page
+/// authored by the user with that email, ordered by ID ASC.
+fn media_exporter(ctx: &mut Ctx, email: &[u8], page: i64) -> Result<(Vec<Json>, bool)> {
     let p = ctx.table_prefix();
     let user = ctx
         .query_column(&format!(
@@ -188,17 +188,34 @@ fn media_exporter(ctx: &mut Ctx, email: &[u8]) -> Result<(Vec<Json>, bool)> {
     let Some(user) = user.first() else {
         return Ok((Vec::new(), true));
     };
+    let offset = (page - 1) * 50;
     let attachments = ctx
         .query_column(&format!(
-            "SELECT ID FROM {p}posts WHERE post_author = {} AND post_type = 'attachment' LIMIT 1",
+            "SELECT ID FROM {p}posts WHERE post_author = {} AND post_type = 'attachment' AND post_status NOT IN ('trash', 'auto-draft') ORDER BY ID ASC LIMIT {offset}, 51",
             text(user)
         ))
         .map_err(|e| e.to_string())?;
-    if !attachments.is_empty() {
-        return unsupported("exporting a user's media");
+    let done = attachments.len() <= 50;
+    let mut items = Vec::new();
+    for raw_id in attachments.into_iter().take(50) {
+        let post_id: i64 = text(&raw_id).parse().unwrap_or(0);
+        if post_id <= 0 {
+            continue;
+        }
+        if let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, post_id)
+            .map_err(|e| e.to_string())?
+            && !url.is_empty()
+        {
+            items.push(item(
+                "media",
+                "Media",
+                "User&#8217;s media data.",
+                format!("post-{post_id}"),
+                vec![("URL", text(&url))],
+            ));
+        }
     }
-    // max_num_pages ( 0 ) <= $page.
-    Ok((Vec::new(), true))
+    Ok((items, done))
 }
 
 /// A stored PHP value as JSON: lists (keys 0..n) as arrays, other arrays as
@@ -674,7 +691,7 @@ pub(crate) fn ajax_export(ctx: &mut Ctx, post: &PhpArray, get: &PhpArray) -> Res
     let (data, done) = match exporter {
         1 => user_exporter(ctx, &email)?,
         2 => comments_exporter(ctx, &email, page_index)?,
-        _ => media_exporter(ctx, &email)?,
+        _ => media_exporter(ctx, &email, page_index)?,
     };
     let mut response = Map::new();
     response.insert("data".into(), Json::Array(data.clone()));

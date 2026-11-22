@@ -100,6 +100,9 @@ pub(crate) fn user<C: ThemeContext>(ctx: &mut C) -> Result<Row, ThemeError> {
         .ok_or_else(|| ThemeError::Unsupported("missing current user".into()))
 }
 pub fn showing<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    if crate::customize_preview::hides_admin_bar(ctx) {
+        return Ok(false);
+    }
     let id = ctx.current_user_id();
     if id == 0 {
         return Ok(false);

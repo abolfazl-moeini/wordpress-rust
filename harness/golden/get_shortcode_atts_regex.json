@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","function":"get_shortcode_atts_regex","reference":"wp-includes/shortcodes.php::get_shortcode_atts_regex",
+"cases":[
+{"id":"golden:get_shortcode_atts_regex:0000","input":[],"expected":{"bytes":"2f285b5c772d5d2b295c732a3d5c732a22285b5e225d2a2922283f3a5c737c24297c285b5c772d5d2b295c732a3d5c732a27285b5e275d2a2927283f3a5c737c24297c285b5c772d5d2b295c732a3d5c732a285b5e5c7327225d2b29283f3a5c737c24297c22285b5e225d2a2922283f3a5c737c24297c27285b5e275d2a2927283f3a5c737c24297c285c532b29283f3a5c737c24292f"}}
+]}
