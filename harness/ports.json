@@ -3314,6 +3314,13 @@
     ],
     "rust": "src/admin/privacy_export.rs (comments_exporter)"
   },
+  "function:wp-includes/comment.php:wp_delete_comment": {
+    "rust": "wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion)",
+    "cases": [
+      "media:upload",
+      "admin:comment-moderation"
+    ]
+  },
   "function:wp-includes/comment.php:wp_register_comment_personal_data_eraser": {
     "rust": "src/admin/privacy_requests.rs (ajax_erase)",
     "cases": [
@@ -4446,6 +4453,18 @@
       "installer:fresh-site"
     ],
     "rust": "wprs-model::meta::update (user meta without prev_value)"
+  },
+  "function:wp-includes/nav-menu.php:_wp_delete_post_menu_item": {
+    "rust": "wprs-rest::term_writes::delete_post_menu_items (force deletion of post_type menu links on attachment deletion)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/nav-menu.php:wp_get_associated_nav_menu_items": {
+    "rust": "wprs-rest::term_writes::associated_nav_menu_items (post_type lookup for attachment deletion)",
+    "cases": [
+      "media:upload"
+    ]
   },
   "function:wp-includes/option.php:add_option": {
     "cases": [

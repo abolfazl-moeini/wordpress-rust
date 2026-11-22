@@ -147,4 +147,81 @@ if ($mode === 'theme-options') {
     $write();
     return;
 }
+if ($mode === 'attachment-comments') {
+    $attachment = wp_insert_attachment([
+        'post_title' => 'Attachment with comments',
+        'post_mime_type' => 'image/png',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/commented.png'),
+        'comment_status' => 'open',
+    ], false, $data['ids']['published'], true);
+    if (is_wp_error($attachment)) {
+        throw new RuntimeException($attachment->get_error_message());
+    }
+    $comment = [
+        'comment_post_ID' => $attachment,
+        'comment_content' => 'Attachment comment',
+        'comment_date' => '2020-02-15 10:00:00',
+        'comment_approved' => '1',
+    ];
+    $parent = wp_insert_comment($comment);
+    $child = wp_insert_comment(array_merge($comment, [
+        'comment_parent' => $parent,
+        'comment_approved' => '0',
+    ]));
+    $survivor = wp_insert_comment(array_merge($comment, [
+        'comment_post_ID' => $data['ids']['published'],
+        'comment_parent' => $child,
+    ]));
+    if (!$parent || !$child || !$survivor) {
+        throw new RuntimeException('Attachment comment fixture failed');
+    }
+    update_comment_meta($parent, 'media_deletion_fixture', 'parent meta');
+    update_comment_meta($child, 'media_deletion_fixture', 'child meta');
+    update_comment_meta($survivor, 'media_deletion_fixture', 'surviving meta');
+    $data['ids'] += ['commented_attachment' => $attachment, 'attachment_comment' => $parent,
+        'attachment_reply' => $child, 'external_reply' => $survivor];
+    $write();
+    return;
+}
+if ($mode === 'attachment-menu-items') {
+    $attachment = wp_insert_attachment([
+        'post_title' => 'Attachment linked from a menu',
+        'post_mime_type' => 'image/png',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/menu-attachment.png'),
+    ], false, $data['ids']['published'], true);
+    $menu = wp_create_nav_menu('Media deletion fixture');
+    if (is_wp_error($attachment) || is_wp_error($menu)) {
+        throw new RuntimeException('Attachment menu fixture failed');
+    }
+    $linked = [
+        'menu-item-type' => 'post_type',
+        'menu-item-object' => 'attachment',
+        'menu-item-object-id' => $attachment,
+        'menu-item-status' => 'publish',
+    ];
+    $published = wp_update_nav_menu_item($menu, 0, $linked);
+    $draft = wp_update_nav_menu_item($menu, 0, array_replace($linked, ['menu-item-status' => 'draft']));
+    $custom = wp_update_nav_menu_item($menu, 0, [
+        'menu-item-type' => 'custom',
+        'menu-item-title' => 'Custom link to the attachment',
+        'menu-item-url' => wp_get_attachment_url($attachment),
+        'menu-item-status' => 'publish',
+    ]);
+    foreach ([$published, $draft, $custom] as $item) {
+        if (is_wp_error($item) || !$item) {
+            throw new RuntimeException('Attachment menu item fixture failed');
+        }
+    }
+    // Even with the same stored object ID, the custom link must survive.
+    update_post_meta($custom, '_menu_item_object_id', $attachment);
+    $data['ids'] += ['menu_attachment' => $attachment, 'attachment_menu' => $menu,
+        'published_attachment_link' => $published, 'draft_attachment_link' => $draft,
+        'custom_attachment_link' => $custom];
+    $write();
+    return;
+}
 throw new RuntimeException('Unknown media contract mode');

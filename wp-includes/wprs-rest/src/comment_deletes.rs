@@ -52,7 +52,7 @@ fn comment_row<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<wprs_query
 }
 
 /// wp_delete_comment( $id, true ). `count` is false while the caller defers
-/// comment counting (wp_delete_post), which recounts a post it then deletes.
+/// comment counting (wp_delete_post or wp_delete_attachment).
 pub(crate) fn delete_comment<C: RestContext>(
     ctx: &mut C,
     id: i64,
