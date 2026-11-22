@@ -105,7 +105,11 @@ fn url_to_postid<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<i64, RestErr
         // Without rewrite rules nothing else matches.
         return Ok(0);
     }
-    unsupported("url_to_postid with pretty permalinks")
+    Ok(wprs_query::wp::url_to_postid_rewrite(
+        ctx,
+        &normalized,
+        &home,
+    )?)
 }
 
 /// wp_attachment_is( 'video', $post ).

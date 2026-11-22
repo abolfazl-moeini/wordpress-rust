@@ -1288,6 +1288,25 @@ def requests(data):
         '/?rest_route=/oembed/1.0/proxy&discover=false&url=' + quote(f'{ref_base}/?p=999999', safe=''))
     get('administrator:oembed-proxy-external-not-found', 'administrator',
         oembed_proxy + quote('https://example.org/watch?v=1', safe=''))
+    oembed_pretty_setup = [
+        ['option', 'update', 'permalink_structure', '/%postname%/'],
+        ['rewrite', 'flush'],
+        ['eval', (
+            "wp_insert_post(['import_id' => 990343, 'post_type' => 'post', 'post_status' => 'publish', "
+            "'post_title' => 'Pretty oEmbed Post', 'post_name' => 'oembed-pretty-post', 'post_author' => 1]); "
+            "wp_insert_post(['import_id' => 990344, 'post_type' => 'page', 'post_status' => 'publish', "
+            "'post_title' => 'Pretty oEmbed Page', 'post_name' => 'oembed-pretty-page', 'post_author' => 1]);"
+        )],
+    ]
+    out.append(('anonymous:oembed-embed-pretty-post', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/oembed-pretty-post/', safe=''),
+                None, None, None, oembed_pretty_setup))
+    out.append(('anonymous:oembed-embed-pretty-page', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/oembed-pretty-page/', safe=''),
+                None, None, None, oembed_pretty_setup))
+    out.append(('anonymous:oembed-embed-pretty-missing', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/no-such-pretty-post/', safe=''),
+                None, None, None, oembed_pretty_setup))
     # Content REST route coverage (posts, pages, categories, tags, comments,
     # users, block-types, block-renderer, plugins, icons).
     out.append(('administrator:post-put', 'administrator', 'PUT',

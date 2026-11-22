@@ -782,3 +782,108 @@ fn resolve_numeric_slug_conflicts<C: QueryContext>(
     );
     Ok(vars)
 }
+
+/// rewrite.php::url_to_postid() rewrite-rule matching branch.
+///
+/// Expects `normalized` to already have query/fragment stripped, scheme aligned
+/// to `home`, and `www.` normalized to match `home`.
+pub fn url_to_postid_rewrite<C: QueryContext>(
+    ctx: &mut C,
+    normalized: &[u8],
+    home: &[u8],
+) -> Result<i64, QueryError> {
+    let rw = Rewrite::load(ctx)?;
+    let rewrite = wp_rewrite_rules(ctx, &rw)?;
+    if rewrite.0.is_empty() {
+        return Ok(0);
+    }
+    let mut url = normalized.to_vec();
+    if !rw.using_index_permalinks() {
+        let index_prefix = [rw.index.as_bytes(), b"/"].concat();
+        url = replace_bytes(&url, &index_prefix, b"");
+    }
+    let mut home_no_slash = home.to_vec();
+    while home_no_slash.ends_with(b"/") {
+        home_no_slash.pop();
+    }
+    let home_with_slash = [home_no_slash.as_slice(), b"/"].concat();
+    let url_with_slash = if url.ends_with(b"/") {
+        url.clone()
+    } else {
+        [url.as_slice(), b"/"].concat()
+    };
+    let url = if url_with_slash
+        .windows(home_with_slash.len())
+        .any(|w| w == home_with_slash.as_slice())
+    {
+        replace_bytes(&url, &home_no_slash, b"")
+    } else {
+        let rest = home_with_slash
+            .windows(3)
+            .position(|w| w == b"://")
+            .map_or(home_with_slash.as_slice(), |i| &home_with_slash[i + 3..]);
+        let home_path = rest
+            .iter()
+            .position(|b| *b == b'/')
+            .map_or(b"/".as_slice(), |i| &rest[i..]);
+        url_with_slash
+            .strip_prefix(home_path)
+            .unwrap_or(&url_with_slash)
+            .to_vec()
+    };
+    let request = trim_slashes(&url);
+    for (rule, query) in &rewrite.0 {
+        let caps = match_rule(rule, &request)
+            .or_else(|| match_rule(rule, &wprs_php::functions::urldecode(&request)));
+        let Some(caps) = caps else { continue };
+        if rw.use_verbose_page_rules
+            && let Some(n) = pagename_index(query)
+        {
+            let path = caps.get(n).cloned().unwrap_or_default();
+            let Some(page) = get_page_by_path(ctx, &path, "page")? else {
+                continue;
+            };
+            let status = post_field(&page, "post_status").unwrap_or_default();
+            if let Some(st) = registry::post_status(status)
+                && !st.public
+                && !st.protected
+                && !st.private
+                && st.exclude_from_search
+            {
+                continue;
+            }
+        }
+        let query = match query.find('?') {
+            Some(i) => &query[i + 1..],
+            None => query.as_str(),
+        };
+        let query = apply_matches(query, &caps);
+        let Some(parsed) = wprs_php::functions::parse_str(query.as_bytes()) else {
+            return Err(QueryError::Unsupported("array rewrite query variables"));
+        };
+        let mut vars = PhpArray::new();
+        for (k, v) in parsed.iter() {
+            if let Key::String(k_bytes) = k
+                && let Ok(k_str) = std::str::from_utf8(k_bytes)
+                && PUBLIC_QUERY_VARS.contains(&k_str)
+            {
+                vars.insert(k.clone(), v.clone());
+                if let Some(pt) = registry::POST_TYPES
+                    .iter()
+                    .find(|t| t.query_var == Some(k_str))
+                {
+                    vars.insert(key("post_type"), text(pt.name.as_bytes()));
+                    vars.insert(key("name"), v.clone());
+                }
+            }
+        }
+        let vars = resolve_numeric_slug_conflicts(ctx, vars)?;
+        let mut wq = WpQuery::default();
+        wq.query(ctx, vars)?;
+        if !wq.posts.is_empty() && wq.flags.is_singular {
+            return Ok(crate::wp_query::post_id(&wq.posts[0]));
+        }
+        return Ok(0);
+    }
+    Ok(0)
+}

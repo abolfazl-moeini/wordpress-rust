@@ -5428,7 +5428,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | flush_rewrite_rules | wp-includes/rewrite.php | not started |  |
 | function | remove_permastruct | wp-includes/rewrite.php | not started |  |
 | function | remove_rewrite_tag | wp-includes/rewrite.php | not started |  |
-| function | url_to_postid | wp-includes/rewrite.php | verified | wprs-rest::oembed::url_to_postid (plain permalinks and static front page); editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-image-attachment |
+| function | url_to_postid | wp-includes/rewrite.php | verified | wprs-rest::oembed::url_to_postid + wprs-query::wp::url_to_postid_rewrite (plain and pretty permalinks, static front page); editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-pretty-post, editor:anonymous:oembed-embed-pretty-page, editor:anonymous:oembed-embed-pretty-missing |
 | function | wp_resolve_numeric_slug_conflicts | wp-includes/rewrite.php | not started |  |
 | function | wp_robots | wp-includes/robots-template.php | verified | wprs-theme::page::robots (core filters); http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | wp_robots_max_image_preview_large | wp-includes/robots-template.php | not started |  |
