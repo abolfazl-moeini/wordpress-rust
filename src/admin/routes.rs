@@ -39,11 +39,13 @@ impl Screen {
 const TABLES: &[&[Screen]] = &[
     super::about::SCREENS,
     super::authorize_application::SCREENS,
+    super::boot_pages::SCREENS,
     super::comment::SCREENS,
     super::customize::SCREENS,
     super::export::SCREENS,
     super::importers::SCREENS,
     super::links::SCREENS,
+    super::media_upload::SCREENS,
     super::misc::SCREENS,
     super::permalink::SCREENS,
     super::plugin_install::SCREENS,
