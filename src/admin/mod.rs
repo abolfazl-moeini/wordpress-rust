@@ -12,6 +12,8 @@ mod comments_bulk;
 mod comments_list;
 pub(crate) mod cron;
 mod cross_origin;
+pub(crate) mod customize;
+mod customize_ajax;
 mod dashboard;
 mod edit;
 mod edit_form_attachment;
@@ -230,6 +232,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = customize_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     terms::ajax(ctx, query)

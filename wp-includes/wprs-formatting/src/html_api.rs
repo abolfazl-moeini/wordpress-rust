@@ -37,3 +37,28 @@ pub fn set_attribute<C: UrlContext>(
     let mut escape = move |_: &[u8]| escaped.clone();
     Ok(processor.set_attribute_with(name, value, Some(&mut escape)))
 }
+
+/// formatting.php::get_url_in_content: the first `A` tag with a non-empty
+/// string href, passed through sanitize_url(); false when there is none.
+pub fn get_url_in_content<C: UrlContext>(
+    ctx: &mut C,
+    content: &[u8],
+) -> Result<Value, crate::protocols::ProtocolError> {
+    if content.is_empty() || content == b"0" {
+        return Ok(Value::Bool(false));
+    }
+    let mut processor = TagProcessor::new(content);
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"A".to_vec()),
+        ..Default::default()
+    };
+    while processor.next_tag(Some(&query)) {
+        if let Some(wprs_html::tag_processor::Attribute::Value(href)) =
+            processor.get_attribute(b"href")
+            && !href.is_empty()
+        {
+            return crate::url::sanitize_url(ctx, Value::String(href), Value::Null);
+        }
+    }
+    Ok(Value::Bool(false))
+}

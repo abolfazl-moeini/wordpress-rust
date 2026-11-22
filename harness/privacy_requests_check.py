@@ -140,6 +140,8 @@ EXPORT_PROGRAMS = [
     ('ajax-export-bad-nonce', 'administrator', [('commenter@example.test', 'confirmed')],
      ('STEPS', [[('action', 'wp-privacy-export-personal-data'), ('id', '{id0}'), ('exporter', '1'),
                  ('page', '1'), ('security', '0123456789')]]), 0),
+    ('ajax-export-media', 'administrator', [('admin@example.test', 'confirmed')],
+     export_steps(send_as_email=False, exporters=(3,)), 0),
 ]
 ERASE_EXPORT_PROGRAMS = [
     ('ajax-erase-export-request', 'administrator', [('confirmed@example.test', 'confirmed')], erase_ajax(), 0),
