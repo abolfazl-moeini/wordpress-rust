@@ -225,6 +225,20 @@ pub fn decode_entities(content: &[u8]) -> Result<Vec<u8>, ProtocolError> {
     }
     pass(&pass(content, false)?, true)
 }
+/// kses.php::_wp_kses_decode_entities_chr( $matches ) for `$matches[1]`.
+pub fn decode_entities_chr(digits: &[u8]) -> Vec<u8> {
+    vec![Value::String(digits.to_vec()).to_int() as u8]
+}
+/// kses.php::_wp_kses_decode_entities_chr_hexdec( $matches ) for `$matches[1]`.
+pub fn decode_entities_chr_hexdec(hexchars: &[u8]) -> Vec<u8> {
+    let mut value = 0_u64;
+    for &b in hexchars {
+        if let Some(d) = (b as char).to_digit(16) {
+            value = value.wrapping_mul(16).wrapping_add(u64::from(d));
+        }
+    }
+    vec![value as u8]
+}
 pub fn bad_protocol_once2(scheme: &[u8], allowed: &PhpArray) -> Result<Vec<u8>, ProtocolError> {
     let scheme = decode_entities(scheme)?;
     let scheme: Vec<_> = scheme
