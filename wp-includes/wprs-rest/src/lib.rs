@@ -74,6 +74,9 @@ mod templates;
 mod term_writes;
 mod widget_types;
 mod widget_update;
+pub use widget_update::{
+    factory_has as widget_factory_has, factory_update as widget_factory_update,
+};
 mod widget_writes;
 mod widgets;
 pub use term_writes::wp_get_nav_menu_object_id;
