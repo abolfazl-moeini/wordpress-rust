@@ -110,9 +110,9 @@ capabilities) and M5 (REST reads).
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
-  comment, auto-draft and recovery-key cleanup; update-check events run with
+  comment, auto-draft, export-file and recovery-key cleanup; update-check events run with
   no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
-  and export-file cleanup refuse before writing.
+  scheduled check refuses before writing.
 - Comment moderation covers row and bulk actions, status metadata, Undo,
   Empty Spam/Trash, and list views with user and post filters
   (`admin:comment-moderation`, 36 programs, `admin:edit-comments`, 29 screens).
@@ -143,6 +143,9 @@ capabilities) and M5 (REST reads).
   interactive actions are ported (Area 1 done); Customizer (`customize.php`,
   `WP_Customize_Manager`, changesets/AJAX, preview frames and selective refresh)
   is ported for bundled themes (Area 2 done; classic-theme widgets refuse);
+  Privacy tools (export/erase personal data requests end-to-end with mail, export-file cleanup)
+  and Site Health (Status/Info tabs, direct/async REST & Ajax tests, directory sizes) are ported
+  (Area 3 done; `wp_site_health_scheduled_check` cron callback refuses);
   image-editor/crop/upload/subsizes,
   oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
   update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
