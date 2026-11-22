@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","function":"wp_is_serving_rest_request","reference":"wp-includes/functions.php::wp_is_serving_rest_request",
+"cases":[
+{"id":"golden:wp_is_serving_rest_request:0000","input":[],"expected":false}
+]}
