@@ -14591,5 +14591,62 @@
       "http:rest-url-details-bad-port",
       "http:rest-url-details-blocked"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render": {
+    "rust": "wprs-rest::widget_types::render, wprs-theme::page::rest_legacy_widget_preview (WP_REST_Widget_Types_Controller::render)",
+    "cases": [
+      "editor:administrator:widget-type-render-archives",
+      "editor:administrator:widget-type-render-bad-instance",
+      "editor:administrator:widget-type-render-block",
+      "editor:administrator:widget-type-render-calendar",
+      "editor:administrator:widget-type-render-custom-html",
+      "editor:administrator:widget-type-render-meta",
+      "editor:administrator:widget-type-render-pages",
+      "editor:administrator:widget-type-render-recent-posts",
+      "editor:administrator:widget-type-render-search",
+      "editor:administrator:widget-type-render-search-instance",
+      "editor:administrator:widget-type-render-tag-cloud",
+      "editor:administrator:widget-type-render-unknown",
+      "editor:anonymous:widget-type-render-search",
+      "editor:editor:widget-type-render-search"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php:WP_REST_Widget_Types_Controller::render": {
+    "rust": "wprs-rest::widget_types::render",
+    "cases": [
+      "editor:administrator:widget-type-render-archives",
+      "editor:administrator:widget-type-render-bad-instance",
+      "editor:administrator:widget-type-render-block",
+      "editor:administrator:widget-type-render-calendar",
+      "editor:administrator:widget-type-render-custom-html",
+      "editor:administrator:widget-type-render-meta",
+      "editor:administrator:widget-type-render-pages",
+      "editor:administrator:widget-type-render-recent-posts",
+      "editor:administrator:widget-type-render-search",
+      "editor:administrator:widget-type-render-search-instance",
+      "editor:administrator:widget-type-render-tag-cloud",
+      "editor:administrator:widget-type-render-unknown",
+      "editor:anonymous:widget-type-render-search",
+      "editor:editor:widget-type-render-search"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php:WP_REST_Widget_Types_Controller::render_legacy_widget_preview_iframe": {
+    "rust": "wprs-theme::page::rest_legacy_widget_preview",
+    "cases": [
+      "editor:administrator:widget-type-render-archives",
+      "editor:administrator:widget-type-render-bad-instance",
+      "editor:administrator:widget-type-render-block",
+      "editor:administrator:widget-type-render-calendar",
+      "editor:administrator:widget-type-render-custom-html",
+      "editor:administrator:widget-type-render-meta",
+      "editor:administrator:widget-type-render-pages",
+      "editor:administrator:widget-type-render-recent-posts",
+      "editor:administrator:widget-type-render-search",
+      "editor:administrator:widget-type-render-search-instance",
+      "editor:administrator:widget-type-render-tag-cloud",
+      "editor:administrator:widget-type-render-unknown",
+      "editor:anonymous:widget-type-render-search",
+      "editor:editor:widget-type-render-search"
+    ]
   }
 }

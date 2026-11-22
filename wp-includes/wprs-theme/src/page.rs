@@ -2479,3 +2479,157 @@ fn random_password(length: usize) -> String {
         })
         .collect()
 }
+
+/// The legacy widget preview page of WP_REST_Widget_Types_Controller::render()
+/// (render_legacy_widget_preview_iframe): wp_head() and wp_footer() of a REST
+/// request, where no template is loaded and wp_should_load_block_assets_on_demand()
+/// is false, so wp_enqueue_registered_block_scripts_and_styles() queues every
+/// registered block's style handles. `content` is the already rendered
+/// core/legacy-widget block.
+pub fn rest_legacy_widget_preview<C: ThemeContext>(
+    ctx: &mut C,
+    content: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    for hook in [
+        "wp_head",
+        "wp_footer",
+        "wp_body_open",
+        "wp_enqueue_scripts",
+        "wp_print_styles",
+        "wp_print_footer_scripts",
+        "styles_inline_size_limit",
+        "wp_img_tag_add_auto_sizes",
+        "should_load_separate_core_block_assets",
+        "should_load_block_assets_on_demand",
+        "language_attributes",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let main = WpQuery::default();
+    let (queried, _) = get_queried_object(ctx, &main)?;
+    let site = site_url(ctx, "")?;
+    let resolved = crate::global_styles::merged_resolved(ctx)?;
+    let merged = resolved.data();
+    let theme = crate::bundled::active(ctx)?;
+
+    let mut styles = Styles::default();
+    // wp_head priority 1: wp_enqueue_scripts. Registered by the default
+    // filters: the auto-sizes fix first, then the emoji styles.
+    let mut auto_sizes = Styles::inline_only("wp-img-auto-sizes-contain");
+    auto_sizes.after.push(
+        "img:is([sizes=auto i],[sizes^=\"auto,\" i]){contain-intrinsic-size:3000px 1500px}".into(),
+    );
+    styles.register(auto_sizes);
+    styles.enqueue("wp-img-auto-sizes-contain");
+    let mut emoji = Styles::inline_only("wp-emoji-styles");
+    emoji.after.push("\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}".into());
+    styles.register(emoji);
+    styles.enqueue("wp-emoji-styles");
+    // wp_common_block_scripts_and_styles(): wp-block-library, with the
+    // theme's register_block_style() inline CSS.
+    let mut library = Style {
+        handle: "wp-block-library".into(),
+        src: Some(b"/wp-includes/css/dist/block-library/common.min.css".to_vec()),
+        file: Some(crate::assets::BLOCK_LIBRARY_COMMON),
+        ver: "7.1.4".into(),
+        deps: Vec::new(),
+        after: Vec::new(),
+        inlined_src: None,
+        media: None,
+    };
+    for (_, css) in theme.block_styles {
+        library.after.push((*css).into());
+    }
+    styles.register(library);
+    styles.enqueue("wp-block-library");
+    // wp_enqueue_registered_block_scripts_and_styles().
+    for block in wprs_blocks::registry::registration_order() {
+        for handle in &block.style_handles {
+            if let Some(style) = block_style(handle, &site) {
+                styles.register(style);
+                styles.enqueue(handle);
+            }
+        }
+    }
+    // wp_enqueue_global_styles.
+    require_unhooked(ctx, "wp_get_custom_css")?;
+    styles_for_blocks_cache(ctx, &resolved)?;
+    let mut global = Styles::inline_only("global-styles");
+    let base = resolved.global_base()?;
+    if !base.is_empty() {
+        global.after.push(base.to_owned());
+    }
+    for entry in resolved.block_node_styles()? {
+        if !entry.css.is_empty() {
+            global.after.push(entry.css.clone());
+        }
+    }
+    if !global.after.is_empty() {
+        styles.register(global);
+        styles.enqueue("global-styles");
+    }
+    // The theme's own stylesheet (twentytwentyfive_enqueue_styles).
+    if let Some(style) = &theme.style {
+        let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+        styles.register(Style {
+            handle: style.handle.into(),
+            src: Some(format!("{theme_uri}/{}", style.path).into_bytes()),
+            file: Some(style.css),
+            ver: style.ver.into(),
+            deps: Vec::new(),
+            after: Vec::new(),
+            inlined_src: None,
+            media: None,
+        });
+        styles.enqueue(style.handle);
+    }
+    styles.maybe_inline(40000);
+
+    let mut head = Vec::new();
+    head.extend(robots(ctx, &main)?);
+    head.extend(feeds(ctx, &main, &queried)?);
+    let queue = styles.queue.clone();
+    head.extend(print_styles(ctx, &mut styles, &queue)?);
+    head.extend(crate::comments::head_scripts(ctx)?);
+    head.extend(rest_output_link(ctx, &main, &queried)?);
+    head.extend(rsd_link(ctx)?);
+    head.extend(generator(ctx)?);
+    head.extend(canonical_and_shortlink(ctx, &main, &queried)?);
+    let (module_head, module_foot) = modules(ctx)?;
+    head.extend(module_head);
+    head.extend(font_faces(ctx, merged)?);
+    head.extend(site_icon_tags(ctx)?);
+    head.extend(crate::customize_preview::custom_css_tag(ctx)?);
+
+    let mut foot = Vec::new();
+    if styles.queue.iter().any(|h| !styles.done.contains(h)) {
+        return unsupported("styles enqueued after wp_head");
+    }
+    foot.extend(speculation_rules(ctx)?);
+    foot.extend(crate::duotone::output_footer_assets(ctx)?);
+    foot.extend(module_foot);
+    foot.extend(crate::comments::footer_scripts(ctx)?);
+    foot.extend(emoji_detection_script(ctx)?);
+
+    let charset = option(ctx, "blog_charset")?;
+    let charset = esc_attr(ctx, &charset)?;
+    let locale = option(ctx, "WPLANG")?;
+    if !locale.is_empty() && locale != b"en_US" {
+        return unsupported("localized language attributes");
+    }
+    let body_class = body_class(ctx, &main, &queried)?;
+    Ok([
+        b"\t\t<!doctype html>\n\t\t<html lang=\"en-US\">\n\t\t<head>\n\t\t\t<meta charset=\"".as_slice(),
+        &charset,
+        b"\" />\n\t\t\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n\t\t\t<link rel=\"profile\" href=\"https://gmpg.org/xfn/11\" />\n\t\t\t",
+        &head,
+        b"\t\t\t<style>\n\t\t\t\t/* Reset theme styles */\n\t\t\t\thtml, body, #page, #content {\n\t\t\t\t\tpadding: 0 !important;\n\t\t\t\t\tmargin: 0 !important;\n\t\t\t\t}\n\t\t\t</style>\n\t\t</head>\n\t\t<body class=\"",
+        &body_class,
+        b"\">\n\t\t<div id=\"page\" class=\"site\">\n\t\t\t<div id=\"content\" class=\"site-content\">\n\t\t\t\t",
+        content,
+        b"\t\t\t</div><!-- #content -->\n\t\t</div><!-- #page -->\n\t\t",
+        &foot,
+        b"\t\t</body>\n\t\t</html>\n\t\t",
+    ]
+    .concat())
+}
