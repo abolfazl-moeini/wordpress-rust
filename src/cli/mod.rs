@@ -27,6 +27,7 @@ mod rewrite;
 mod role;
 mod search_replace;
 mod site;
+mod taxonomy;
 mod term;
 mod term_meta;
 mod theme;
@@ -61,6 +62,7 @@ static TABLES: &[&[Command]] = &[
     role::COMMANDS,
     search_replace::COMMANDS,
     site::COMMANDS,
+    taxonomy::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
     theme::COMMANDS,

@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 183 |
+| cli-command | 415 | 186 |
 | function | 4383 | 406 |
 | hook | 3110 | 0 |
 | method | 7526 | 221 |
@@ -1596,9 +1596,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp super-admin add | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp super-admin list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp super-admin remove | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp taxonomy | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp taxonomy get | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp taxonomy list | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp taxonomy | WP-CLI 2.11.0 | verified | src/cli/taxonomy.rs (wp taxonomy usage); cli:taxonomy:list |
+| cli-command | wp taxonomy get | WP-CLI 2.11.0 | verified | src/cli/taxonomy.rs (Taxonomy_Command::get); wprs-rest type_objects::taxonomy_object; cli:taxonomy:get |
+| cli-command | wp taxonomy list | WP-CLI 2.11.0 | verified | src/cli/taxonomy.rs (Taxonomy_Command::list_, get_counts); cli:taxonomy:list |
 | cli-command | wp term | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp term create | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::create over wp_insert_term; ASCII slugs); cli:term:write |
 | cli-command | wp term delete | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::delete over wp_delete_term and report_batch_operation_results); cli:term:write |

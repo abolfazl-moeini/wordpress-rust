@@ -93,6 +93,7 @@ pub use term_writes::{
 mod terms;
 mod themes;
 mod type_objects;
+pub use type_objects::{TaxonomyObject, taxonomy_object};
 pub mod url;
 mod url_details;
 mod user_requests;

@@ -762,6 +762,8 @@ pub(crate) fn post_type_edit<C: RestContext>(
 pub(crate) struct TaxonomyArgs {
     pub name: &'static str,
     pub labels: &'static [(&'static str, &'static str)],
+    /// Labels registered as `null` (link_category).
+    pub null_labels: &'static [&'static str],
     pub public: bool,
     pub publicly_queryable: Option<bool>,
     pub hierarchical: bool,
@@ -776,6 +778,7 @@ pub(crate) const TAXONOMIES: &[TaxonomyArgs] = &[
     TaxonomyArgs {
         name: "category",
         labels: &[],
+        null_labels: &[],
         public: true,
         publicly_queryable: None,
         hierarchical: true,
@@ -793,6 +796,7 @@ pub(crate) const TAXONOMIES: &[TaxonomyArgs] = &[
     TaxonomyArgs {
         name: "post_tag",
         labels: &[],
+        null_labels: &[],
         public: true,
         publicly_queryable: None,
         hierarchical: false,
@@ -813,6 +817,7 @@ pub(crate) const TAXONOMIES: &[TaxonomyArgs] = &[
             ("name", "Navigation Menus"),
             ("singular_name", "Navigation Menu"),
         ],
+        null_labels: &[],
         public: false,
         publicly_queryable: None,
         hierarchical: false,
@@ -859,6 +864,7 @@ pub(crate) const TAXONOMIES: &[TaxonomyArgs] = &[
             ("update_item", "Update Pattern Category"),
             ("view_item", "View Pattern Category"),
         ],
+        null_labels: &[],
         public: false,
         publicly_queryable: Some(false),
         hierarchical: false,
@@ -866,6 +872,82 @@ pub(crate) const TAXONOMIES: &[TaxonomyArgs] = &[
         show_in_nav_menus: Some(false),
         show_admin_column: true,
         show_tagcloud: Some(false),
+        capabilities: &[],
+    },
+    TaxonomyArgs {
+        name: "link_category",
+        labels: &[
+            ("name", "Link Categories"),
+            ("singular_name", "Link Category"),
+            ("search_items", "Search Link Categories"),
+            ("all_items", "All Link Categories"),
+            ("edit_item", "Edit Link Category"),
+            ("update_item", "Update Link Category"),
+            ("add_new_item", "Add Link Category"),
+            ("new_item_name", "New Link Category Name"),
+            ("back_to_items", "&larr; Go to Link Categories"),
+        ],
+        null_labels: &[
+            "popular_items",
+            "separate_items_with_commas",
+            "add_or_remove_items",
+            "choose_from_most_used",
+        ],
+        public: false,
+        publicly_queryable: None,
+        hierarchical: false,
+        show_ui: Some(true),
+        show_in_nav_menus: None,
+        show_admin_column: false,
+        show_tagcloud: None,
+        capabilities: &[
+            ("manage_terms", "manage_links"),
+            ("edit_terms", "manage_links"),
+            ("delete_terms", "manage_links"),
+            ("assign_terms", "manage_links"),
+        ],
+    },
+    TaxonomyArgs {
+        name: "post_format",
+        labels: &[("name", "Formats"), ("singular_name", "Format")],
+        null_labels: &[],
+        public: true,
+        publicly_queryable: None,
+        hierarchical: false,
+        show_ui: Some(false),
+        // current_theme_supports( 'post-formats' ); no reader yet.
+        show_in_nav_menus: None,
+        show_admin_column: false,
+        show_tagcloud: None,
+        capabilities: &[],
+    },
+    TaxonomyArgs {
+        name: "wp_theme",
+        labels: &[("name", "Themes"), ("singular_name", "Theme")],
+        null_labels: &[],
+        public: false,
+        publicly_queryable: None,
+        hierarchical: false,
+        show_ui: Some(false),
+        show_in_nav_menus: Some(false),
+        show_admin_column: false,
+        show_tagcloud: None,
+        capabilities: &[],
+    },
+    TaxonomyArgs {
+        name: "wp_template_part_area",
+        labels: &[
+            ("name", "Template Part Areas"),
+            ("singular_name", "Template Part Area"),
+        ],
+        null_labels: &[],
+        public: false,
+        publicly_queryable: None,
+        hierarchical: false,
+        show_ui: Some(false),
+        show_in_nav_menus: Some(false),
+        show_admin_column: false,
+        show_tagcloud: None,
         capabilities: &[],
     },
 ];
@@ -982,11 +1064,12 @@ pub(crate) fn taxonomy_edit<C: RestContext>(
     tax: &TaxonomyArgs,
 ) -> Result<TaxonomyEdit, RestError> {
     require_unhooked(ctx, &format!("taxonomy_labels_{}", tax.name))?;
-    let own: Labels = tax
+    let mut own: Labels = tax
         .labels
         .iter()
         .map(|(k, v)| (*k, Some(v.to_string())))
         .collect();
+    own.extend(tax.null_labels.iter().map(|k| (*k, None)));
     let (mut labels, _) = custom_object_labels(
         tax.name,
         None,
@@ -1076,4 +1159,43 @@ pub(crate) fn taxonomy_singular_name<C: RestContext>(
             _ => Some(String::new()),
         },
     )
+}
+
+/// The WP_Taxonomy properties `wp taxonomy list|get` reads, for a core
+/// taxonomy this module carries.
+pub struct TaxonomyObject {
+    /// `label` (`labels->name`).
+    pub label: Value,
+    pub labels: Value,
+    pub cap: Value,
+    pub show_tagcloud: bool,
+    pub public: bool,
+    pub hierarchical: bool,
+}
+
+/// get_taxonomy( $name ) for a core taxonomy; None when this module does
+/// not carry its registration.
+pub fn taxonomy_object<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<Option<TaxonomyObject>, RestError> {
+    let Some(tax) = taxonomy_args(name) else {
+        return Ok(None);
+    };
+    let edit = taxonomy_edit(ctx, tax)?;
+    let label = match &edit.labels {
+        Value::Object { properties, .. } => properties
+            .get(&Key::from_bytes(b"name".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    Ok(Some(TaxonomyObject {
+        label,
+        labels: edit.labels,
+        cap: edit.capabilities,
+        show_tagcloud: edit.show_cloud,
+        public: tax.public,
+        hierarchical: tax.hierarchical,
+    }))
 }

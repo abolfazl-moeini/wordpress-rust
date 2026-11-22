@@ -1185,6 +1185,26 @@ CASES = [
         ['user', 'term', 'set', '1', 'user_group', 'x'], ['user', 'term', 'remove', '1', 'category', '--all'],
         ['term', 'list', 'category', '--fields=name,count', '--format=csv'],
     ]),
+    ('taxonomy:list', [
+        ['taxonomy'], ['taxonomy', 'list'], ['taxonomy', 'list', '--format=csv'],
+        ['taxonomy', 'list', '--format=json'], ['taxonomy', 'list', '--format=yaml'],
+        ['taxonomy', 'list', '--format=count'], ['taxonomy', 'list', '--field=name'],
+        ['taxonomy', 'list', '--fields=name,count', '--format=csv'],
+        ['taxonomy', 'list', '--object_type=post'], ['taxonomy', 'list', '--object_type=nope'],
+        ['taxonomy', 'list', '--object_type=post', '--strict', '--format=csv'],
+        ['taxonomy', 'list', '--public=1', '--format=csv'], ['taxonomy', 'list', '--hierarchical=1', '--format=csv'],
+        ['taxonomy', 'list', '--format=ids'], ['taxonomy', 'list', '--fields=name,nope'],
+    ]),
+    ('taxonomy:get', [
+        ['taxonomy', 'get'], ['taxonomy', 'get', 'category'], ['taxonomy', 'get', 'nope'],
+        ['taxonomy', 'get', 'post_tag', '--format=json'], ['taxonomy', 'get', 'nav_menu', '--format=yaml'],
+        ['taxonomy', 'get', 'link_category', '--format=json'], ['taxonomy', 'get', 'post_format', '--format=json'],
+        ['taxonomy', 'get', 'wp_theme', '--format=json'], ['taxonomy', 'get', 'wp_template_part_area', '--format=json'],
+        ['taxonomy', 'get', 'wp_pattern_category', '--format=json'],
+        ['taxonomy', 'get', 'category', '--field=cap'], ['taxonomy', 'get', 'category', '--fields=name,count'],
+        ['taxonomy', 'get', 'category', '--field=labels', '--format=json'],
+        ['taxonomy', 'get', 'post_tag', '--fields=name,object_type', '--format=csv'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme

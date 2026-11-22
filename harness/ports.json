@@ -7977,5 +7977,23 @@
     "cases": [
       "cli:post-term:manage"
     ]
+  },
+  "cli-command:WP-CLI:wp taxonomy": {
+    "rust": "src/cli/taxonomy.rs (wp taxonomy usage)",
+    "cases": [
+      "cli:taxonomy:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp taxonomy list": {
+    "rust": "src/cli/taxonomy.rs (Taxonomy_Command::list_, get_counts)",
+    "cases": [
+      "cli:taxonomy:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp taxonomy get": {
+    "rust": "src/cli/taxonomy.rs (Taxonomy_Command::get); wprs-rest type_objects::taxonomy_object",
+    "cases": [
+      "cli:taxonomy:get"
+    ]
   }
 }
