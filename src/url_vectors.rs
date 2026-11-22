@@ -434,6 +434,112 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             .map_err(|e| e.to_string())?;
         return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
     }
+    if function == "balanceTags" {
+        let force = program["force"]
+            .as_bool()
+            .ok_or("Missing balanceTags force")?;
+        let option = Value::from_json(program["option"].clone());
+        let result = wprs_formatting::balance::balance_tags::<std::convert::Infallible>(
+            &bytes(&program["hex"])?,
+            force,
+            || Ok(option),
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "human_time_diff" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "human_time_diff",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 4,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let from = program["from"].as_i64().ok_or("Missing from")?;
+        let to = program["to"].as_i64().ok_or("Missing to")?;
+        let result = wprs_formatting::time::human_time_diff(&mut ctx, from, to, || to);
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if let "wp_targeted_link_rel_callback" | "wp_targeted_link_rel" = function {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            Json::Bool(false) => Some(Value::Bool(false)),
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "wp_targeted_link_rel",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let input = bytes(&program["hex"])?;
+        let result = if function == "wp_targeted_link_rel_callback" {
+            wprs_formatting::rel::wp_targeted_link_rel_callback(&mut ctx, &input)
+        } else {
+            wprs_formatting::rel::wp_targeted_link_rel(&mut ctx, &input)
+        }
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
+    if function == "sanitize_trackback_urls" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "sanitize_trackback_urls",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result =
+            wprs_formatting::links::sanitize_trackback_urls(&mut ctx, &bytes(&program["hex"])?)
+                .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "iso8601_timezone_to_offset" {
+        let result = wprs_formatting::time::iso8601_timezone_to_offset(&bytes(&program["hex"])?);
+        return Ok(transport(&result));
+    }
+    if function == "iso8601_to_datetime" {
+        let tz_string = program["tz_string"].as_str().ok_or("Missing tz_string")?;
+        let gmt_offset = program["gmt_offset"].as_f64().ok_or("Missing gmt_offset")?;
+        let wp_tz = wprs_formatting::time::SiteZone::from_wp_options(tz_string, gmt_offset)
+            .ok_or("Invalid site timezone")?;
+        let result = wprs_formatting::time::iso8601_to_datetime(
+            &bytes(&program["date"])?,
+            &bytes(&program["timezone"])?,
+            wp_tz,
+        );
+        return Ok(transport(&result));
+    }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {
             Some(style) => {

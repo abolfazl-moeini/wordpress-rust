@@ -16347,5 +16347,66 @@
       "site-editor:administrator:navigation-never-ref",
       "site-editor:administrator:navigation-legacy-and-children"
     ]
+  },
+  "function:wp-includes/formatting.php:balanceTags": {
+    "rust": "wprs-formatting::balance::balance_tags",
+    "cases": [
+      "suite:balanceTags"
+    ]
+  },
+  "function:wp-includes/formatting.php:human_time_diff": {
+    "rust": "wprs-formatting::time::human_time_diff",
+    "cases": [
+      "suite:human_time_diff"
+    ]
+  },
+  "hook:wp-includes/formatting.php:human_time_diff": {
+    "rust": "wprs-formatting::time::human_time_diff",
+    "cases": [
+      "suite:human_time_diff"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_targeted_link_rel_callback": {
+    "rust": "wprs-formatting::rel::wp_targeted_link_rel_callback",
+    "cases": [
+      "suite:wp_targeted_link_rel_callback"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_targeted_link_rel": {
+    "rust": "wprs-formatting::rel::wp_targeted_link_rel",
+    "cases": [
+      "suite:wp_targeted_link_rel"
+    ]
+  },
+  "hook:wp-includes/formatting.php:wp_targeted_link_rel": {
+    "rust": "wprs-formatting::rel::wp_targeted_link_rel_callback",
+    "cases": [
+      "suite:wp_targeted_link_rel_callback",
+      "suite:wp_targeted_link_rel"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_trackback_urls": {
+    "rust": "wprs-formatting::links::sanitize_trackback_urls",
+    "cases": [
+      "suite:sanitize_trackback_urls"
+    ]
+  },
+  "hook:wp-includes/formatting.php:sanitize_trackback_urls": {
+    "rust": "wprs-formatting::links::sanitize_trackback_urls",
+    "cases": [
+      "suite:sanitize_trackback_urls"
+    ]
+  },
+  "function:wp-includes/formatting.php:iso8601_timezone_to_offset": {
+    "rust": "wprs-formatting::time::iso8601_timezone_to_offset",
+    "cases": [
+      "suite:iso8601_timezone_to_offset"
+    ]
+  },
+  "function:wp-includes/formatting.php:iso8601_to_datetime": {
+    "rust": "wprs-formatting::time::iso8601_to_datetime",
+    "cases": [
+      "suite:iso8601_to_datetime"
+    ]
   }
 }

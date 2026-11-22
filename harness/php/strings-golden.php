@@ -38,6 +38,13 @@ foreach ($inputs['cases'] as $case) {
         'links_add_base_url', '_links_add_base' => wprs_strings_links_base($function, $in),
         'wp_parse_str' => wprs_strings_parse_str($text, $in['filter']),
         'sanitize_title_for_query' => wprs_strings_sanitize_title_query($text, $in['filter']),
+        'balanceTags' => wprs_strings_balance_tags($text, $in['force'], $in['option']),
+        'human_time_diff' => wprs_strings_human_time_diff($in['from'], $in['to'], $in['filter']),
+        'wp_targeted_link_rel_callback' => wprs_strings_targeted_link_rel_cb($text, $in['filter']),
+        'wp_targeted_link_rel' => wprs_strings_targeted_link_rel($text, $in['filter']),
+        'sanitize_trackback_urls' => wprs_strings_filtered($function, $text, $in['filter']),
+        'iso8601_timezone_to_offset' => wprs_url_transport(iso8601_timezone_to_offset($text)),
+        'iso8601_to_datetime' => wprs_strings_iso8601_to_datetime($in),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -163,6 +170,67 @@ function wprs_strings_sanitize_title_query(string $text, $filter): array {
     $result = sanitize_title_for_query($text);
     remove_filter('sanitize_title', $observer, 10);
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_balance_tags(string $text, bool $force, $option) {
+    $opt_cb = static fn() => $option;
+    add_filter('pre_option_use_balanceTags', $opt_cb, 10, 0);
+    try {
+        return wprs_url_transport(balanceTags($text, $force));
+    } finally {
+        remove_filter('pre_option_use_balanceTags', $opt_cb, 10);
+    }
+}
+
+function wprs_strings_human_time_diff(int $from, int $to, ?string $filter): array {
+    $calls = [];
+    $observer = static function ($since, $diff, $f, $t) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($since), $diff, $f, $t];
+        return null === $filter ? $since : hex2bin($filter);
+    };
+    add_filter('human_time_diff', $observer, 10, 4);
+    $result = human_time_diff($from, $to);
+    remove_filter('human_time_diff', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_targeted_link_rel_cb(string $inner, $filter): array {
+    $calls = [];
+    $observer = static function ($rel, $link_html) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($rel), wprs_url_transport($link_html)];
+        if (false === $filter) { return false; }
+        return null === $filter ? $rel : hex2bin($filter);
+    };
+    add_filter('wp_targeted_link_rel', $observer, 10, 2);
+    $result = wp_targeted_link_rel_callback(['<a ' . $inner . '>', $inner]);
+    remove_filter('wp_targeted_link_rel', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_targeted_link_rel(string $text, $filter): array {
+    $calls = [];
+    $observer = static function ($rel, $link_html) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($rel), wprs_url_transport($link_html)];
+        if (false === $filter) { return false; }
+        return null === $filter ? $rel : hex2bin($filter);
+    };
+    add_filter('wp_targeted_link_rel', $observer, 10, 2);
+    $result = wp_targeted_link_rel($text);
+    remove_filter('wp_targeted_link_rel', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+function wprs_strings_iso8601_to_datetime(array $in) {
+    $tz_cb = static fn() => $in['tz_string'];
+    $off_cb = static fn() => $in['gmt_offset'];
+    add_filter('pre_option_timezone_string', $tz_cb, 10, 0);
+    add_filter('pre_option_gmt_offset', $off_cb, 10, 0);
+    try {
+        return wprs_url_transport(iso8601_to_datetime(hex2bin($in['date']), hex2bin($in['timezone'])));
+    } finally {
+        remove_filter('pre_option_timezone_string', $tz_cb, 10);
+        remove_filter('pre_option_gmt_offset', $off_cb, 10);
+    }
 }
 
 $ref_file = str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::'
