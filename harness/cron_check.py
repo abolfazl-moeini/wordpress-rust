@@ -63,6 +63,7 @@ PROGRAMS = [
     ('split-shared-term-done', 'GET', '', None),
     ('split-shared-term-locked', 'GET', '', None),
     ('update-user-counts', 'GET', '', None),
+    ('do-pings-empty', 'GET', '', None),
     # The reference answers wp-cron.php; the target runs the same events
     # from its in-process scheduler with no request at all.
     ('scheduler-single', 'SCHEDULER', '', None),

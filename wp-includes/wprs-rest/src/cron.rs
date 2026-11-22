@@ -345,6 +345,7 @@ const PORTED_HOOKS: &[&str] = &[
     "wp_update_comment_type_batch",
     "wp_split_shared_term_batch",
     "wp_update_user_counts",
+    "do_pings",
 ];
 
 /// Update checks and automatic updates are removed (SPEC §6.21): their
@@ -378,6 +379,41 @@ fn future_post_id(args: &Value) -> Result<Option<i64>, RestError> {
         }
         Some(_) => unsupported("publish_future_post with a non-integer argument"),
     }
+}
+
+/// Pre-flight checks for `do_pings` -> `do_all_pings()`: outgoing pings and
+/// enclosures are refused when pending `_pingme`/`_encloseme`/`_trackbackme`
+/// postmeta or non-empty `ping_sites` exist.
+fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    require_unfiltered(
+        ctx,
+        &["do_all_pings", "wp_should_disable_pings_for_environment"],
+    )?;
+    if std::env::var_os("WP_ENVIRONMENT_TYPE").is_some() {
+        return unsupported("WP_ENVIRONMENT_TYPE from the environment");
+    }
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT pm.meta_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key IN ('_pingme', '_encloseme', '_trackbackme') AND p.post_status = 'publish' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("do_all_pings with pending _pingme, _encloseme, or _trackbackme");
+    }
+    match wprs_options::get(ctx, "ping_sites", None)? {
+        Value::Null | Value::Bool(false) => {}
+        Value::String(bytes) => {
+            if bytes
+                .split(|&b| b == b'\n')
+                .any(|line| !line.trim_ascii().is_empty())
+            {
+                return unsupported("generic_ping with configured ping_sites");
+            }
+        }
+        _ => return unsupported("generic_ping with non-string ping_sites"),
+    }
+    Ok(())
 }
 
 /// Refuses, before anything is written, every due event whose callbacks the
@@ -444,6 +480,7 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                             ],
                         )?;
                     }
+                    "do_pings" => check_do_pings(ctx)?,
                     _ => {}
                 }
             }
@@ -847,6 +884,7 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
                 &Value::Array(PhpArray::new()),
             )?;
         }
+        "do_pings" => {}
         _ => {}
     }
     Ok(())

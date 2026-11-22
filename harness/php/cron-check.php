@@ -313,6 +313,10 @@ switch ($program) {
         update_option('user_count', '999', false);
         $recurring($now - 60, 'twicedaily', 12 * HOUR_IN_SECONDS, 'wp_update_user_counts');
         break;
+    case 'do-pings-empty':
+        update_option('ping_sites', '');
+        $single($now - 60, 'do_pings');
+        break;
     case 'scheduler-single':
         $expired_transient('wprs_cron_sched', 900);
         $single($now - 90, 'delete_expired_transients');

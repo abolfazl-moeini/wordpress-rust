@@ -8481,6 +8481,12 @@
       "editor:administrator:menu-item-patch"
     ]
   },
+  "hook:wp-includes/comment.php:do_all_pings": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::check_do_pings",
+    "cases": [
+      "cron:wp-cron"
+    ]
+  },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-autosaves-controller.php:rest_prepare_autosave": {
     "rust": "wprs-rest::revisions::prepare_revision",
     "cases": [
@@ -10136,6 +10142,12 @@
   },
   "function:wp-includes/comment.php:_wp_batch_update_comment_type": {
     "rust": "wp-includes/wprs-rest/src/cron.rs::update_comment_type_batch",
+    "cases": [
+      "cron:wp-cron"
+    ]
+  },
+  "function:wp-includes/comment.php:do_all_pings": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::check_do_pings",
     "cases": [
       "cron:wp-cron"
     ]
