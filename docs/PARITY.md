@@ -738,7 +738,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | AtomEntry | wp-includes/atomlib.php | not started |  |
 | class | AtomFeed | wp-includes/atomlib.php | not started |  |
 | class | AtomParser | wp-includes/atomlib.php | not started |  |
-| class | WP_Navigation_Block_Renderer | wp-includes/blocks/navigation.php | not started |  |
+| class | WP_Navigation_Block_Renderer | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::render_navigation; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children, site-editor:administrator:navigation-custom-overlay |
 | class | Avifinfo\Box | wp-includes/class-avif-info.php | not started |  |
 | class | Avifinfo\Chan_Prop | wp-includes/class-avif-info.php | not started |  |
 | class | Avifinfo\Dim_Prop | wp-includes/class-avif-info.php | not started |  |
@@ -2980,13 +2980,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_navigation_submenu_render_submenu_icon | wp-includes/blocks/navigation-submenu.php | not started |  |
 | function | register_block_core_navigation_submenu | wp-includes/blocks/navigation-submenu.php | not started |  |
 | function | render_block_core_navigation_submenu | wp-includes/blocks/navigation-submenu.php | implemented | wprs-theme::navigation_items render callback; theme:navigation-colors, theme:dynamic-blocks |
-| function | block_core_navigation_add_directives_to_overlay_close | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_add_directives_to_overlay_close | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::add_directives_to_overlay_close; site-editor:administrator:navigation-custom-overlay |
 | function | block_core_navigation_add_directives_to_submenu | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::add_directives_to_submenu; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | function | block_core_navigation_add_support_classes_to_container | wp-includes/blocks/navigation.php | implemented | wprs-theme::layout::navigation_container; site-editor:administrator:save-viewport |
 | function | block_core_navigation_block_contains_core_navigation | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_block_tree_has_block_type | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::block_tree_has_block_type; site-editor:administrator:navigation-never-ref |
 | function | block_core_navigation_build_css_colors | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::{navigation_css_colors,overlay_css_colors}; theme:dynamic-blocks, site-editor:administrator:navigation-legacy-and-children |
-| function | block_core_navigation_build_css_font_sizes | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::navigation_css_font_sizes; theme:dynamic-blocks, site-editor:administrator:navigation-legacy-and-children |
+| function | block_core_navigation_build_css_font_sizes | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation (named font size class; customFontSize unsupported); theme:dynamic-blocks, site-editor:administrator:navigation-legacy-and-children |
 | function | block_core_navigation_filter_out_empty_blocks | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::stored_navigation_blocks; site-editor:administrator:navigation-never-ref |
 | function | block_core_navigation_from_block_get_post_ids | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_get_classic_menu_fallback | wp-includes/blocks/navigation.php | not started |  |
@@ -2999,9 +2999,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_navigation_get_post_ids | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_get_submenu_visibility | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation_items::submenu_visibility; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | function | block_core_navigation_maybe_use_classic_menu_fallback | wp-includes/blocks/navigation.php | not started |  |
-| function | block_core_navigation_overlay_html_has_close_block | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_overlay_html_has_close_block | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::overlay_html_has_close_block; site-editor:administrator:navigation-custom-overlay |
 | function | block_core_navigation_parse_blocks_from_menu_items | wp-includes/blocks/navigation.php | not started |  |
-| function | block_core_navigation_set_overlay_image_fetch_priority | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_set_overlay_image_fetch_priority | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::set_overlay_image_fetch_priority; site-editor:administrator:navigation-custom-overlay |
 | function | block_core_navigation_sort_menu_items_by_parent_id | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_typographic_presets_backcompatibility | wp-includes/blocks/navigation.php | implemented | wprs-blocks::render (render_block_data filter); site-editor:administrator:navigation-legacy-and-children |
 | function | register_block_core_navigation | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::renderers; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
@@ -11677,7 +11677,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | anonymous@352::insert_before | wp-includes/block-template.php | not started |  |
 | method | anonymous@25::block_core_image_extract_empty_figcaption_element | wp-includes/blocks/image.php | not started |  |
 | method | anonymous@309::block_core_image_insert_after | wp-includes/blocks/image.php | not started |  |
-| method | WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::disable_overlay_menu_for_nested_navigation_blocks; site-editor:administrator:navigation-custom-overlay |
 | method | WP_Navigation_Block_Renderer::does_block_need_a_list_item_wrapper | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::does_block_need_a_list_item_wrapper; site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::get_classes | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::navigation_classes; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::get_inner_block_markup | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::render_navigation; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
@@ -11690,12 +11690,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Navigation_Block_Renderer::get_nav_attributes | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::render_navigation; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::get_nav_element_directives | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::render_navigation; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::get_navigation_name | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::navigation_name; site-editor:administrator:navigation-never-ref |
-| method | WP_Navigation_Block_Renderer::get_overlay_blocks_from_template_part | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::get_overlay_blocks_from_template_part | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::get_overlay_blocks_from_template_part; site-editor:administrator:navigation-custom-overlay |
 | method | WP_Navigation_Block_Renderer::get_overlay_inline_styles | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::responsive_container_markup; theme:dynamic-blocks |
 | method | WP_Navigation_Block_Renderer::get_responsive_container_classes | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::responsive_container_markup; theme:dynamic-blocks, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::get_responsive_container_markup | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::responsive_container_markup; theme:dynamic-blocks, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::get_styles | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::navigation_styles; theme:dynamic-blocks, site-editor:administrator:navigation-legacy-and-children |
-| method | WP_Navigation_Block_Renderer::get_template_part_blocks_html | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::get_template_part_blocks_html | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::get_template_part_blocks_html; site-editor:administrator:navigation-custom-overlay |
 | method | WP_Navigation_Block_Renderer::get_unique_navigation_name | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::unique_navigation_name; site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::handle_view_script_module_loading | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::render_navigation; site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | method | WP_Navigation_Block_Renderer::has_submenus | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::has_submenus; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
