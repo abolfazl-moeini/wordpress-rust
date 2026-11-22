@@ -1334,10 +1334,18 @@ fn filter_embed_oembed_html<C: FeedContext>(
             post_id_val,
         ],
     );
-    match filtered {
+    let out = match filtered {
         Value::String(s) => s,
         _ => html,
+    };
+    if pcre::preg_match(b"#<blockquote\\s[^>]*?wp-embedded-content#", &out)
+        .ok()
+        .flatten()
+        .is_some()
+    {
+        let _ = ctx.enqueue_wp_embed();
     }
+    out
 }
 
 fn parse_gmt_timestamp(gmt: &[u8]) -> Option<i64> {
@@ -1428,29 +1436,6 @@ fn oembed_lookup<C: FeedContext>(
         }
         if !cache.is_empty() && cache != b"0" {
             return Ok(filter_embed_oembed_html(ctx, cache, url, attr, post_id));
-        }
-    }
-
-    if ctx.block_external_http() {
-        let host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", url)?
-            .and_then(|g| {
-                g.get(1)
-                    .copied()
-                    .flatten()
-                    .map(|(a, b)| url[a..b].to_ascii_lowercase())
-            })
-            .unwrap_or_default();
-        let home = option_bytes(ctx, "home")?;
-        let home_host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", &home)?
-            .and_then(|g| {
-                g.get(1)
-                    .copied()
-                    .flatten()
-                    .map(|(a, b)| home[a..b].to_ascii_lowercase())
-            })
-            .unwrap_or_default();
-        if host.is_empty() || host == home_host || host == b"localhost" || host == b"127.0.0.1" {
-            return unsupported("oEmbed for local URLs");
         }
     }
 

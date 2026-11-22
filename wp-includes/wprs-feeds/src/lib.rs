@@ -161,6 +161,10 @@ pub trait FeedContext:
             "wp_get_attachment_url outside the theme layer".into(),
         ))
     }
+    /// `wp_maybe_enqueue_oembed_host_js` / `wp_oembed_add_host_js`.
+    fn enqueue_wp_embed(&mut self) -> Result<(), FeedError> {
+        Ok(())
+    }
     /// wp_oembed_get( $url, $args ) via wprs-http-client.
     fn oembed_get(
         &mut self,

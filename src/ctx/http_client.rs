@@ -27,4 +27,14 @@ impl wprs_http_client::HttpContext for Ctx {
     fn temp_dir(&self) -> std::path::PathBuf {
         std::env::temp_dir()
     }
+
+    fn pre_oembed_result(
+        &mut self,
+        url: &str,
+        args: &wprs_http_client::oembed::OEmbedArgs,
+    ) -> Option<String> {
+        wprs_rest::oembed::wp_filter_pre_oembed_result(self, url, args)
+            .ok()
+            .flatten()
+    }
 }

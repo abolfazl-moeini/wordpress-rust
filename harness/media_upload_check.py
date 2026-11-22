@@ -1121,6 +1121,12 @@ def programs(data):
                                             'title': 'Embeds', 'status': 'publish',
                                             'content': 'Watch:\n\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ&amp;t=5\n\n<p>https://example.org/article</p>'}),
                                         page('/?p={last}')]),
+        # Local-URL oEmbed (wp_filter_pre_oembed_result): embedding a local
+        # published post URL resolves without an HTTP loopback request.
+        ('front-media-oembed-local', [json_step('POST', '/wp/v2/posts', {
+                                          'title': 'Local Embeds', 'status': 'publish',
+                                          'content': f'See:\n\nhttp://127.0.0.1:8081/?p={ids["published"]}\n\n[embed]http://127.0.0.1:8081/?page_id={ids["page"]}[/embed]'}),
+                                      page('/?p={last}')]),
         # GET /oembed/1.0/embed for this site's posts (the html's secret is
         # masked): widths clamped to 200-600, a page, and the 404s.
         ('rest-oembed-embed', [get('/oembed/1.0/embed&url=' + quote(f'http://127.0.0.1:8081/?p={ids["published"]}', safe=''), user=None),
@@ -1744,6 +1750,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                         synced = False
                         errors, stable = run_program(steps, data, fetch, base, native)
                         if stable:
+                            if name == 'front-media-oembed-local':
+                                align_oembed_secrets(native)
                             errors.extend(compare_files(uploads, before))
                             # Read before the chained restore rewrites the
                             # options; reported only when the states differ.
@@ -1996,6 +2004,42 @@ def align_upload_times(reference, actual):
     if isinstance(reference.get('data'), dict) and isinstance(actual.get('data'), dict):
         actual['data'] = align_upload_times(reference['data'], actual['data'])
     return actual
+
+
+def align_oembed_secrets(native):
+    """Align the random 10-char wp_generate_password() oEmbed secret in
+    wp_postmeta._oembed_* rows when the rest of the cached HTML matches."""
+    pattern = re.compile(r'(#\?secret=|data-secret=")([A-Za-z0-9]{10})')
+    rows = {}
+    for side, db in (('reference', instance.REFERENCE_DB), ('wprs', instance.TARGET_DB)):
+        out = native.sql(
+            f"SELECT post_id, meta_key, HEX(meta_value) FROM {db}.wp_postmeta "
+            "WHERE meta_key LIKE '\\_oembed\\_%' AND meta_key NOT LIKE '\\_oembed\\_time\\_%'"
+        )
+        rows[side] = {}
+        for line in out.splitlines():
+            parts = line.split('\t')
+            if len(parts) == 3:
+                rows[side][(int(parts[0]), parts[1])] = bytes.fromhex(parts[2]).decode('utf-8', 'replace')
+    for key, wprs_val in rows['wprs'].items():
+        ref_val = rows['reference'].get(key)
+        if not ref_val or ref_val == wprs_val:
+            continue
+        if pattern.sub(r'\1__SECRET__', ref_val) != pattern.sub(r'\1__SECRET__', wprs_val):
+            continue
+        ref_secrets = [m.group(2) for m in pattern.finditer(ref_val)]
+        if not ref_secrets:
+            continue
+        it = iter(ref_secrets)
+        aligned = pattern.sub(lambda match: match.group(1) + next(it), wprs_val)
+        post_id, meta_key = key
+        hex_val = aligned.encode('utf-8').hex()
+        meta_key_hex = meta_key.encode('utf-8').hex()
+        native.sql(
+            f"UPDATE {instance.TARGET_DB}.wp_postmeta "
+            f"SET meta_value = UNHEX('{hex_val}') "
+            f"WHERE post_id = {post_id} AND meta_key = UNHEX('{meta_key_hex}')"
+        )
 
 
 def align_upload_rows(native, attachment_ids):

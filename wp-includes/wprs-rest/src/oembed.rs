@@ -58,7 +58,22 @@ fn url_to_postid<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<i64, RestErr
     unsupported("url_to_postid with pretty permalinks")
 }
 
-fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy: bool) -> Outcome {
+struct LocalOEmbedData {
+    provider_name: Vec<u8>,
+    provider_url: Vec<u8>,
+    author_name: Vec<u8>,
+    author_url: Vec<u8>,
+    title: Vec<u8>,
+    width: i64,
+    height: i64,
+    html: Vec<u8>,
+}
+
+fn local_oembed_data<C: RestContext>(
+    ctx: &mut C,
+    url: &[u8],
+    requested_width: i64,
+) -> Result<Option<LocalOEmbedData>, RestError> {
     for hook in [
         "oembed_request_post_id",
         "oembed_min_max_width",
@@ -67,10 +82,126 @@ fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy:
         "is_post_embeddable",
         "embed_html",
         "post_embed_url",
-        "rest_pre_serve_request",
     ] {
         require_unhooked(ctx, hook)?;
     }
+    let post_id = url_to_postid(ctx, url)?;
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(None);
+    };
+    // is_post_publicly_viewable() and is_post_embeddable().
+    let post_type = content::field(&post, "post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page") {
+        return unsupported("oEmbed data of other post types");
+    }
+    if content::field(&post, "post_status") != b"publish" {
+        return Ok(None);
+    }
+    if !content::field(&post, "post_password").is_empty() {
+        return unsupported("oEmbed data of protected posts");
+    }
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_thumbnail_id' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("oEmbed thumbnails");
+    }
+    let width = if requested_width <= 0 {
+        600
+    } else {
+        requested_width
+    }
+    .clamp(200, 600);
+    let height = ((width as f64 / 16.0 * 9.0).ceil() as i64).max(200);
+    let blogname = crate::string_of(wprs_options::get(ctx, "blogname", None)?, "blogname")?;
+    let home = crate::string_of(wprs_options::get(ctx, "home", None)?, "home")?;
+    let title = content::get_the_title(ctx, &post)?;
+    let author_id = Value::String(content::field(&post, "post_author")).to_int();
+    // get_userdata( $post->post_author ).
+    let users = ctx.query_rows(&format!(
+        "SELECT display_name, user_nicename FROM {prefix}users WHERE ID = {author_id}"
+    ))?;
+    let (author_name, author_url) = match users.into_iter().next() {
+        Some(user) => {
+            let nicename = content::field(&user, "user_nicename");
+            let url = wprs_feeds::permalinks::get_author_posts_url(ctx, author_id, &nicename)?;
+            (content::field(&user, "display_name"), url)
+        }
+        None => (blogname.clone(), home.clone()),
+    };
+    let html = wprs_theme::page::post_embed_html_for(ctx, &post, width, height)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    Ok(Some(LocalOEmbedData {
+        provider_name: blogname,
+        provider_url: home,
+        author_name,
+        author_url,
+        title,
+        width,
+        height,
+        html,
+    }))
+}
+
+/// `wp_filter_pre_oembed_result( $result, $url, $args )`.
+pub fn wp_filter_pre_oembed_result<C: RestContext + wprs_http_client::HttpContext>(
+    ctx: &mut C,
+    url: &str,
+    args: &OEmbedArgs,
+) -> Result<Option<String>, RestError> {
+    let Some(local) = local_oembed_data(ctx, url.as_bytes(), args.width.unwrap_or(0))? else {
+        return Ok(None);
+    };
+    let mut data = wprs_http_client::oembed::OEmbedData::new();
+    data.insert(
+        "version".to_string(),
+        serde_json::Value::String("1.0".to_string()),
+    );
+    data.insert(
+        "provider_name".to_string(),
+        serde_json::Value::String(String::from_utf8_lossy(&local.provider_name).into_owned()),
+    );
+    data.insert(
+        "provider_url".to_string(),
+        serde_json::Value::String(String::from_utf8_lossy(&local.provider_url).into_owned()),
+    );
+    data.insert(
+        "author_name".to_string(),
+        serde_json::Value::String(String::from_utf8_lossy(&local.author_name).into_owned()),
+    );
+    data.insert(
+        "author_url".to_string(),
+        serde_json::Value::String(String::from_utf8_lossy(&local.author_url).into_owned()),
+    );
+    data.insert(
+        "title".to_string(),
+        serde_json::Value::String(String::from_utf8_lossy(&local.title).into_owned()),
+    );
+    data.insert(
+        "type".to_string(),
+        serde_json::Value::String("rich".to_string()),
+    );
+    data.insert(
+        "width".to_string(),
+        serde_json::Value::Number(local.width.into()),
+    );
+    data.insert(
+        "height".to_string(),
+        serde_json::Value::Number(local.height.into()),
+    );
+    data.insert(
+        "html".to_string(),
+        serde_json::Value::String(String::from_utf8_lossy(&local.html).into_owned()),
+    );
+    let client = WpOEmbed::new(ctx);
+    Ok(client.data2html(ctx, &data, url))
+}
+
+fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy: bool) -> Outcome {
+    require_unhooked(ctx, "rest_pre_serve_request")?;
     let mut url = match get(args, "url") {
         Some(Value::String(url)) => url.clone(),
         _ => return unsupported("non-string oEmbed URLs"),
@@ -109,64 +240,23 @@ fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy:
             return Ok(Ok(RestResponse::new(Value::Array(cached))));
         }
     }
-    let post_id = url_to_postid(ctx, &url)?;
-    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+    let Some(local) = local_oembed_data(ctx, &url, width)? else {
         if proxy {
             return proxy_remote(ctx, args, &url, width);
         }
         return not_found();
     };
-    // is_post_publicly_viewable() and is_post_embeddable().
-    let post_type = content::field(&post, "post_type");
-    if !matches!(post_type.as_slice(), b"post" | b"page") {
-        return unsupported("oEmbed data of other post types");
-    }
-    if content::field(&post, "post_status") != b"publish" {
-        return not_found();
-    }
-    if !content::field(&post, "post_password").is_empty() {
-        return unsupported("oEmbed data of protected posts");
-    }
-    let prefix = ctx.table_prefix();
-    if !ctx
-        .query_column(&format!(
-            "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_thumbnail_id' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("oEmbed thumbnails");
-    }
-    let width = width.clamp(200, 600);
-    let height = ((width as f64 / 16.0 * 9.0).ceil() as i64).max(200);
-    let blogname = crate::string_of(wprs_options::get(ctx, "blogname", None)?, "blogname")?;
-    let home = crate::string_of(wprs_options::get(ctx, "home", None)?, "home")?;
-    let title = content::get_the_title(ctx, &post)?;
-    let author_id = Value::String(content::field(&post, "post_author")).to_int();
-    // get_userdata( $post->post_author ).
-    let users = ctx.query_rows(&format!(
-        "SELECT display_name, user_nicename FROM {prefix}users WHERE ID = {author_id}"
-    ))?;
-    let (author_name, author_url) = match users.into_iter().next() {
-        Some(user) => {
-            let nicename = content::field(&user, "user_nicename");
-            let url = wprs_feeds::permalinks::get_author_posts_url(ctx, author_id, &nicename)?;
-            (content::field(&user, "display_name"), url)
-        }
-        None => (blogname.clone(), home.clone()),
-    };
-    let html = wprs_theme::page::post_embed_html_for(ctx, &post, width, height)
-        .map_err(|e| RestError::Unsupported(e.to_string()))?;
     Ok(Ok(RestResponse::new(assoc(vec![
         ("version", text(b"1.0")),
-        ("provider_name", text(&blogname)),
-        ("provider_url", text(&home)),
-        ("author_name", text(&author_name)),
-        ("author_url", text(&author_url)),
-        ("title", text(&title)),
+        ("provider_name", text(&local.provider_name)),
+        ("provider_url", text(&local.provider_url)),
+        ("author_name", text(&local.author_name)),
+        ("author_url", text(&local.author_url)),
+        ("title", text(&local.title)),
         ("type", text(b"rich")),
-        ("width", Value::Int(width)),
-        ("height", Value::Int(height)),
-        ("html", text(&html)),
+        ("width", Value::Int(local.width)),
+        ("height", Value::Int(local.height)),
+        ("html", text(&local.html)),
     ]))))
 }
 

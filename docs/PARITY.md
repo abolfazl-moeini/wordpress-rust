@@ -3765,11 +3765,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_enqueue_embed_styles | wp-includes/embed.php | not started |  |
 | function | wp_filter_oembed_iframe_title_attribute | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute; http_client:oembed-get-html-rich-iframe |
 | function | wp_filter_oembed_result | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_filter_oembed_result; http_client:oembed-get-html-rich, http_client:oembed-get-html-rich-iframe |
-| function | wp_filter_pre_oembed_result | wp-includes/embed.php | not started |  |
-| function | wp_maybe_enqueue_oembed_host_js | wp-includes/embed.php | not started |  |
+| function | wp_filter_pre_oembed_result | wp-includes/embed.php | implemented | wprs-rest::oembed::wp_filter_pre_oembed_result; media:upload |
+| function | wp_maybe_enqueue_oembed_host_js | wp-includes/embed.php | implemented | wprs-feeds::content::filter_embed_oembed_html (enqueues wp-embed for blockquote.wp-embedded-content); media:upload |
 | function | wp_maybe_load_embeds | wp-includes/embed.php | not started |  |
 | function | wp_oembed_add_discovery_links | wp-includes/embed.php | not started |  |
-| function | wp_oembed_add_host_js | wp-includes/embed.php | not started |  |
+| function | wp_oembed_add_host_js | wp-includes/embed.php | implemented | wprs-feeds::content::filter_embed_oembed_html (enqueues wp-embed); media:upload |
 | function | wp_oembed_add_provider | wp-includes/embed.php | not started |  |
 | function | wp_oembed_ensure_format | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_ensure_format; http_client:oembed-ensure-format-json, http_client:oembed-ensure-format-xml, http_client:oembed-ensure-format-invalid |
 | function | wp_oembed_get | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_get; http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich, http_client:oembed-get-html-rich-iframe |

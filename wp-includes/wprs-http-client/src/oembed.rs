@@ -611,7 +611,11 @@ impl WpOEmbed {
             ],
         );
         match pre {
-            Value::Null => {}
+            Value::Null => {
+                if let Some(html) = ctx.pre_oembed_result(url, args) {
+                    return Some(html);
+                }
+            }
             Value::Bool(false) => return None,
             Value::String(s) => return Some(String::from_utf8_lossy(&s).into_owned()),
             _ => return None,
@@ -737,7 +741,7 @@ pub fn wp_filter_oembed_iframe_title_attribute<C: HttpContext>(
     {
         matched_tag = Some(result[a..b].to_string());
         if let Some((ia, ib)) = g.get(1).copied().flatten() {
-            for (k, v) in parse_html_atts(&result[ia..ib]) {
+            for (k, v) in parse_html_atts_ordered(&result[ia..ib]) {
                 if k == "title" && !v.is_empty() {
                     title = v.clone();
                 }
@@ -845,7 +849,8 @@ pub fn wp_filter_oembed_result<C: HttpContext>(
     {
         let whole = html[wa..wb].to_string();
         let q = html[qa..qb].to_string();
-        let src_url = html[ua..ub].to_string();
+        let src_url = String::from_utf8_lossy(&html_entity_decode_compat(&html.as_bytes()[ua..ub]))
+            .into_owned();
         let secret = generate_oembed_secret();
         let new_src = esc_url_basic(&format!("{src_url}#?secret={secret}"));
         let replacement = format!(" src={q}{new_src}{q} data-secret={q}{secret}{q}");
@@ -1064,6 +1069,7 @@ fn parse_html_atts_ordered(input: &str) -> Vec<(String, String)> {
             }
             input[v_start..i].to_string()
         };
+        let val = String::from_utf8_lossy(&html_entity_decode_compat(val.as_bytes())).into_owned();
         if let Some((_, existing)) = out.iter_mut().find(|(k, _)| *k == name) {
             *existing = val;
         } else {

@@ -7986,6 +7986,24 @@
       "http_client:oembed-get-html-rich-iframe"
     ]
   },
+  "function:wp-includes/embed.php:wp_filter_pre_oembed_result": {
+    "rust": "wprs-rest::oembed::wp_filter_pre_oembed_result",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_maybe_enqueue_oembed_host_js": {
+    "rust": "wprs-feeds::content::filter_embed_oembed_html (enqueues wp-embed for blockquote.wp-embedded-content)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_oembed_add_host_js": {
+    "rust": "wprs-feeds::content::filter_embed_oembed_html (enqueues wp-embed)",
+    "cases": [
+      "media:upload"
+    ]
+  },
   "hook:wp-includes/class-wp-embed.php:embed_cache_oembed_types": {
     "rust": "wprs-feeds::content::cache_oembed",
     "cases": [

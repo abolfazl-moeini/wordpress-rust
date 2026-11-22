@@ -39,6 +39,10 @@ pub trait HttpContext: HookContext {
     fn wp_version(&self) -> &str;
     fn http_config(&self) -> HttpConfig;
     fn temp_dir(&self) -> PathBuf;
+    /// `wp_filter_pre_oembed_result( $result, $url, $args )`.
+    fn pre_oembed_result(&mut self, _url: &str, _args: &oembed::OEmbedArgs) -> Option<String> {
+        None
+    }
 }
 
 /// Error returned by `wp_remote_*` (equivalent to `WP_Error`).
