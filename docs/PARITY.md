@@ -11,8 +11,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 143 |
-| function | 4383 | 407 |
+| cli-command | 415 | 146 |
+| function | 4383 | 409 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
 | rest-route | 257 | 40 |
@@ -1617,7 +1617,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp term recount | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp term update | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::update over wp_update_term); cli:term:write |
 | cli-command | wp theme | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp theme usage); cli:theme:mod |
-| cli-command | wp theme activate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme activate | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Command::activate); cli:theme:activate |
 | cli-command | wp theme auto-updates | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme auto-updates disable | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme auto-updates enable | WP-CLI 2.11.0 | not started |  |
@@ -1627,8 +1627,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp theme enable | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme get | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme install | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme is-active | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme is-installed | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme is-active | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Command::is_active); cli:theme:activate |
+| cli-command | wp theme is-installed | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Command::is_installed); cli:theme:activate |
 | cli-command | wp theme list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme mod | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp theme mod usage and subcommand suggestions); cli:theme:mod |
 | cli-command | wp theme mod get | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::get); cli:theme:mod |
@@ -5844,7 +5844,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | add_theme_support | wp-includes/theme.php | not started |  |
 | function | background_color | wp-includes/theme.php | not started |  |
 | function | background_image | wp-includes/theme.php | not started |  |
-| function | check_theme_switched | wp-includes/theme.php | not started |  |
+| function | check_theme_switched | wp-includes/theme.php | verified | src/admin/theme_switch.rs (check_theme_switched); cli:theme:activate |
 | function | create_initial_theme_features | wp-includes/theme.php | not started |  |
 | function | current_theme_supports | wp-includes/theme.php | not started |  |
 | function | display_header_text | wp-includes/theme.php | not started |  |
@@ -5898,7 +5898,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | require_if_theme_supports | wp-includes/theme.php | not started |  |
 | function | search_theme_directories | wp-includes/theme.php | not started |  |
 | function | set_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod); cli:theme:mod |
-| function | switch_theme | wp-includes/theme.php | not started |  |
+| function | switch_theme | wp-includes/theme.php | verified | src/admin/theme_switch.rs (switch_theme); cli:theme:activate |
 | function | the_custom_header_markup | wp-includes/theme.php | not started |  |
 | function | the_header_image_tag | wp-includes/theme.php | not started |  |
 | function | the_header_video_url | wp-includes/theme.php | not started |  |

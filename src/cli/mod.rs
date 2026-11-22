@@ -371,6 +371,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .0 = true;
     init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
+    init::check_theme_switched(&mut ctx)?;
     Ok(ctx)
 }
 

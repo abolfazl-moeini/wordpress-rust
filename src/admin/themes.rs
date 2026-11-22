@@ -868,7 +868,7 @@ fn action_request(
                 )
                 .map(Some);
             };
-            super::theme_switch::switch_theme(ctx, theme.stylesheet)?;
+            super::theme_switch::switch_theme(ctx, theme.stylesheet, true)?;
             redirect(ctx, admin, "themes.php?activated=true")
         }
         b"delete" => {

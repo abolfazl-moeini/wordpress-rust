@@ -962,7 +962,24 @@ CASES = [
     ('core:version', [['core'], ['core', 'version'], ['core', 'version', '--extra'],
                       ['core', 'version', 'extra'], ['core', 'is-installed'],
                       ['core', 'is-installed', '--network'], ['core', 'versoin'], ['core', 'is-installed', '--quiet']]),
+    ('theme:activate', [['theme', 'is-installed', 'twentytwentyfive'], ['theme', 'is-installed', 'twentytwentyfiv'],
+                        ['theme', 'is-installed', 'nope'], ['theme', 'is-installed'],
+                        ['theme', 'is-active', 'twentytwentyfive'], ['theme', 'is-active', 'twentytwentyfour'],
+                        ['theme', 'is-active', 'nope'], ['theme', 'activate'], ['theme', 'activate', 'nope'],
+                        ['theme', 'activate', 'Twentytwentyfour'], ['theme', 'activate', 'twentytwentyfiv'],
+                        ['theme', 'activate', 'twentytwentyfive'], ['theme', 'activate', 'twentytwentyfour'],
+                        ['theme', 'is-active', 'twentytwentyfour'], ['theme', 'is-active', 'twentytwentyfive'],
+                        ['option', 'get', 'stylesheet'], ['option', 'get', 'template'],
+                        ['option', 'get', 'theme_switched'], ['theme', 'activate', 'twentytwentyfour'],
+                        ['theme', 'activate', 'twentytwentythree'], ['theme', 'mod', 'list', '--format=json']]),
 ]
+
+# Cases whose reference re-creates theme pattern file caches after a theme
+# switch: docs/DEVIATIONS.md, "Theme pattern file caches are not stored".
+# Those rows are mirrored to the target after each invocation, as
+# admin_core_check does, so later rows get the same option IDs.
+MIRROR_PATTERN_CACHES = {'theme:activate'}
+
 
 def cases(native, root, local, binary, config, selected, fetch):
     prefix = 'cli:'
@@ -1010,6 +1027,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                 want, got = invoke(reference, step), invoke(target, step)
                 if want != got:
                     differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                if name in MIRROR_PATTERN_CACHES:
+                    import admin_core_check
+                    admin_core_check.mirror_pattern_caches(native)
             database = snapshot('compare')
             if not database['passed']:
                 differences.append({'database': database})

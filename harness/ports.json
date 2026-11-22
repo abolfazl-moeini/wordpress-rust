@@ -6236,5 +6236,35 @@
     "cases": [
       "cli:core:version"
     ]
+  },
+  "cli-command:WP-CLI:wp theme activate": {
+    "rust": "src/cli/theme.rs (Theme_Command::activate)",
+    "cases": [
+      "cli:theme:activate"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme is-active": {
+    "rust": "src/cli/theme.rs (Theme_Command::is_active)",
+    "cases": [
+      "cli:theme:activate"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme is-installed": {
+    "rust": "src/cli/theme.rs (Theme_Command::is_installed)",
+    "cases": [
+      "cli:theme:activate"
+    ]
+  },
+  "function:wp-includes/theme.php:switch_theme": {
+    "rust": "src/admin/theme_switch.rs (switch_theme)",
+    "cases": [
+      "cli:theme:activate"
+    ]
+  },
+  "function:wp-includes/theme.php:check_theme_switched": {
+    "rust": "src/admin/theme_switch.rs (check_theme_switched)",
+    "cases": [
+      "cli:theme:activate"
+    ]
   }
 }

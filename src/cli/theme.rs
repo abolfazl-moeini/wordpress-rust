@@ -20,7 +20,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<theme>",
         params: &[],
-        run: None,
+        run: Some(activate),
     },
     Command {
         path: "theme auto-updates",
@@ -69,14 +69,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<theme>",
         params: &[],
-        run: None,
+        run: Some(is_active),
     },
     Command {
         path: "theme is-installed",
         alias: None,
         synopsis: "<theme>",
         params: &[],
-        run: None,
+        run: Some(is_installed),
     },
     Command {
         path: "theme list",
@@ -260,4 +260,97 @@ fn mod_set(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
         cli.success(&format!("Could not update theme mod {name}."));
     }
     Ok(())
+}
+
+fn admin_error(e: String) -> Halt {
+    super::error(&format!("wprs: {e}"))
+}
+
+/// The installed themes (wp_get_themes( array( 'errors' => null ) )).
+fn installed(cli: &mut Cli) -> Result<Vec<crate::admin::themes::Installed>, Halt> {
+    crate::admin::themes::installed(&mut cli.ctx).map_err(admin_error)
+}
+
+/// get_option( $name ) as text (get_stylesheet() / get_template()).
+fn option_text(cli: &mut Cli, name: &str) -> Result<String, Halt> {
+    let value = wprs_options::get(&mut cli.ctx, name, None)
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+    Ok(match value {
+        Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+        _ => String::new(),
+    })
+}
+
+/// is_active_theme(): get_stylesheet_directory() is the theme's directory.
+fn is_active_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt> {
+    Ok(option_text(cli, "stylesheet")? == stylesheet)
+}
+
+/// is_active_parent_theme(): get_template_directory() is the theme's
+/// directory.
+fn is_active_parent_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt> {
+    Ok(option_text(cli, "template")? == stylesheet)
+}
+
+/// WP_CLI\Fetchers\Theme::get_check(): the installed theme named exactly,
+/// or the error with find_inexact_match()'s suggestion.
+fn fetch_check(cli: &mut Cli, name: &str) -> Result<crate::admin::themes::Installed, Halt> {
+    let themes = installed(cli)?;
+    if let Some(theme) = themes.iter().find(|t| t.stylesheet == name) {
+        return Ok(*theme);
+    }
+    let lower: Vec<String> = themes.iter().map(|t| t.stylesheet.to_lowercase()).collect();
+    let target = name.to_lowercase();
+    let options: Vec<&str> = lower.iter().map(String::as_str).collect();
+    let inexact = if options.contains(&target.as_str()) {
+        target.clone()
+    } else {
+        super::suggestion(&target, &options).to_string()
+    };
+    let mut msg = format!("The '{name}' theme could not be found.");
+    if !inexact.is_empty() {
+        msg.push_str(&format!(" Did you mean '{inexact}'?"));
+    }
+    Err(cli.error(&msg))
+}
+
+/// Theme_Command::is_installed: wp_get_theme( $theme )->exists().
+fn is_installed(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    if installed(cli)?.iter().any(|t| t.stylesheet == args[0]) {
+        Ok(())
+    } else {
+        Err(Halt(1))
+    }
+}
+
+/// Theme_Command::is_active.
+fn is_active(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let name = &args[0];
+    if !installed(cli)?.iter().any(|t| t.stylesheet == name) {
+        return Err(Halt(1));
+    }
+    if is_active_theme(cli, name)? || is_active_parent_theme(cli, name)? {
+        Ok(())
+    } else {
+        Err(Halt(1))
+    }
+}
+
+/// Theme_Command::activate. The compiled-in themes have no parent and no
+/// WP_Theme::errors().
+fn activate(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let theme = fetch_check(cli, &args[0])?;
+    let name = crate::admin::themes::file_header(&theme, "Name");
+    if is_active_theme(cli, theme.stylesheet)? {
+        cli.warning(&format!("The '{name}' theme is already active."));
+        return Ok(());
+    }
+    crate::admin::theme_switch::switch_theme(&mut cli.ctx, theme.stylesheet, false)
+        .map_err(admin_error)?;
+    if is_active_theme(cli, theme.stylesheet)? {
+        cli.success(&format!("Switched to '{name}' theme."));
+        Ok(())
+    } else {
+        Err(cli.error(&format!("Could not switch to '{name}' theme.")))
+    }
 }
