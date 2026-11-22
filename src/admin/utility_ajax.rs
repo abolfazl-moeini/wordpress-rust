@@ -14,7 +14,7 @@ use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
-const POST_ACTIONS: [&str; 13] = [
+const POST_ACTIONS: [&str; 14] = [
     "date_format",
     "time_format",
     "wp-remove-post-lock",
@@ -28,13 +28,15 @@ const POST_ACTIONS: [&str; 13] = [
     "send-password-reset",
     "generate-password",
     "toggle-auto-updates",
+    "oembed-cache",
 ];
 
-const GET_ACTIONS: [&str; 4] = [
+const GET_ACTIONS: [&str; 5] = [
     "ajax-tag-search",
     "autocomplete-user",
     "wp-compression-test",
     "logged-in",
+    "oembed-cache",
 ];
 
 /// `$_POST['action']` when it names one of these core POST actions.
@@ -76,6 +78,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             "autocomplete-user" => autocomplete_user(ctx)?,
             "wp-compression-test" => wp_compression_test(ctx, &request)?,
             "logged-in" => ajax_die(ctx, 200, "1")?,
+            "oembed-cache" => oembed_cache_ajax(ctx, &request)?,
             _ => unreachable!(),
         };
         return Ok(Some(response));
@@ -110,6 +113,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "send-password-reset" => send_password_reset_ajax(ctx, &request)?,
         "generate-password" => generate_password_ajax(ctx)?,
         "toggle-auto-updates" => toggle_auto_updates_ajax(ctx, &request)?,
+        "oembed-cache" => oembed_cache_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -1015,4 +1019,46 @@ fn toggle_auto_updates_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response
     }
     wprs_options::site::update(ctx, option, Value::Array(updated)).map_err(|e| e.to_string())?;
     send_json_success_empty(ctx)
+}
+
+/// `wp_ajax_oembed_cache()` / `WP_Embed::cache_oembed()`: caches oEmbed results
+/// for `$_GET['post']` when its post type has `show_ui => true`, then dies with `0`.
+fn oembed_cache_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    require_unhooked(ctx, "embed_cache_oembed_types")?;
+    let post_id: u64 = match query_val(request, "post") {
+        Some(Value::String(s)) => {
+            let trimmed = String::from_utf8_lossy(s);
+            trimmed.trim().parse::<u64>().unwrap_or(0)
+        }
+        Some(Value::Int(i)) if *i > 0 => *i as u64,
+        _ => 0,
+    };
+    if post_id > 0 {
+        let p = ctx.table_prefix();
+        if let Some(row) = ctx
+            .query_rows(&format!(
+                "SELECT post_type, post_content FROM {p}posts WHERE ID = {post_id} LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+        {
+            let post_type: &[u8] = row.first().and_then(|(_, v)| v.as_deref()).unwrap_or(b"");
+            let post_content: &[u8] = row.get(1).and_then(|(_, v)| v.as_deref()).unwrap_or(b"");
+            let show_ui = matches!(
+                post_type,
+                b"post" | b"page" | b"attachment" | b"wp_navigation"
+            );
+            if show_ui && !post_content.is_empty() {
+                let lower = post_content.to_ascii_lowercase();
+                if lower.windows(6).any(|w| w == b"[embed")
+                    || lower.windows(7).any(|w| w == b"http://")
+                    || lower.windows(8).any(|w| w == b"https://")
+                {
+                    return unsupported("WP_Embed::cache_oembed with embeddable URLs");
+                }
+            }
+        }
+    }
+    ajax_die(ctx, 200, "0")
 }
