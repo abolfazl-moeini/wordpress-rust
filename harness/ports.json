@@ -2767,6 +2767,20 @@
       "admin:core-writes"
     ]
   },
+  "admin-entry:wp-admin/comment.php:wp-admin/comment.php": {
+    "rust": "admin::comment::handle (editcomment, editedcomment, the Moderate Comment confirmation screen with cdc/mac/dt aliases and its redirects, and the moderation action links; POST moderation forms refuse)",
+    "cases": [
+      "admin:comment-moderation",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:comment_footer_die": {
+    "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
+    "cases": [
+      "admin:comment-moderation",
+      "admin:core-writes"
+    ]
+  },
   "admin-entry:wp-admin/link.php:wp-admin/link.php": {
     "rust": "admin::links::handle (Add, save, delete and bulk actions, Edit Link form and missing-link error)",
     "cases": [
