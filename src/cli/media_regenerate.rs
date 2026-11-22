@@ -508,8 +508,9 @@ fn intermediate_sizes_for_attachment(
         if !options.image_size.is_empty() && sub.name != options.image_size {
             continue;
         }
-        let dims =
-            wprs_media::editor::resize_dimensions(width, height, sub.width, sub.height, sub.crop);
+        let dims = wprs_media::editor::resize_dimensions_crop(
+            width, height, sub.width, sub.height, sub.crop,
+        );
         if (width != sub.width || height != sub.height)
             && let Some(dims) = dims
         {
