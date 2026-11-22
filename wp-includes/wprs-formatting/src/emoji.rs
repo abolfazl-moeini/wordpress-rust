@@ -179,6 +179,84 @@ pub fn wp_staticize_emoji<C: HookContext>(ctx: &mut C, text: &[u8]) -> Result<Ve
     Ok(str_replace(b"&#xfe0f;", b"", &output))
 }
 
+/// formatting.php::_wp_emoji_list: returns the full entities list for `"entities"`,
+/// otherwise the partials list.
+pub fn wp_emoji_list(kind: &[u8]) -> &'static [&'static str] {
+    if kind == b"entities" {
+        emoji_list::ENTITIES
+    } else {
+        emoji_list::PARTIALS
+    }
+}
+
+fn value_to_bytes(v: &Value) -> Vec<u8> {
+    match v {
+        Value::String(b) => b.clone(),
+        other => wprs_php::encode_stored(other).unwrap_or_default(),
+    }
+}
+
+/// formatting.php::wp_staticize_emoji_for_email: converts emoji in `$mail['message']`
+/// to static images when the email's Content-Type (after `wp_mail_content_type`)
+/// is `text/html`.
+pub fn wp_staticize_emoji_for_email<C: HookContext>(
+    ctx: &mut C,
+    mail: Value,
+) -> Result<Value, EmojiError> {
+    let Value::Array(mut entries) = mail else {
+        return Ok(mail);
+    };
+    let Some(msg_val) = entries.get_bytes(b"message") else {
+        return Ok(Value::Array(entries));
+    };
+    if matches!(msg_val, Value::Null) {
+        return Ok(Value::Array(entries));
+    }
+    let msg_bytes = value_to_bytes(msg_val);
+
+    let headers: Vec<Vec<u8>> = match entries.get_bytes(b"headers") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(list)) => list.iter().map(|(_, v)| value_to_bytes(v)).collect(),
+        Some(other) => {
+            let normalized = str_replace(b"\r\n", b"\n", &value_to_bytes(other));
+            normalized.split(|&b| b == b'\n').map(Vec::from).collect()
+        }
+    };
+
+    let mut content_type: Option<Vec<u8>> = None;
+    for header in headers {
+        if !header.contains(&b':') {
+            continue;
+        }
+        let trimmed = crate::protocols::trim(&header);
+        let Some(colon) = trimmed.iter().position(|&b| b == b':') else {
+            continue;
+        };
+        let name = crate::protocols::trim(&trimmed[..colon]);
+        let content = crate::protocols::trim(&trimmed[colon + 1..]);
+        if name.eq_ignore_ascii_case(b"content-type") {
+            let ct = match content.iter().position(|&b| b == b';') {
+                Some(semi) => crate::protocols::trim(&content[..semi]),
+                None => content,
+            };
+            content_type = Some(ct.to_vec());
+            break;
+        }
+    }
+
+    let ct = content_type.unwrap_or_else(|| b"text/plain".to_vec());
+    let filtered = apply_filters(ctx, "wp_mail_content_type", Value::String(ct), &[]);
+    if filtered == Value::String(b"text/html".to_vec()) {
+        let staticized = wp_staticize_emoji(ctx, &msg_bytes)?;
+        entries.insert(
+            wprs_php::Key::String(b"message".to_vec()),
+            Value::String(staticized),
+        );
+    }
+
+    Ok(Value::Array(entries))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

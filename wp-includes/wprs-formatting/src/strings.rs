@@ -590,6 +590,52 @@ fn strip_target_attrs(attrs: &[u8]) -> Vec<u8> {
     out
 }
 
+/// formatting.php::_wp_iso_convert: `chr( hexdec( strtolower( $matches[1] ) ) )`.
+pub fn wp_iso_convert(hex: &[u8]) -> Vec<u8> {
+    let mut acc: u64 = 0;
+    for &b in hex {
+        let d = match b {
+            b'0'..=b'9' => u64::from(b - b'0'),
+            b'a'..=b'f' => u64::from(b - b'a' + 10),
+            b'A'..=b'F' => u64::from(b - b'A' + 10),
+            _ => continue,
+        };
+        acc = acc.wrapping_mul(16).wrapping_add(d);
+    }
+    vec![(acc & 0xff) as u8]
+}
+
+/// formatting.php::wp_iso_descrambler: decodes RFC 2047 Q-encoded headers
+/// matching `#\=\?(.+)\?Q\?(.+)\?\=#i`.
+pub fn wp_iso_descrambler(subject: &[u8]) -> Result<Vec<u8>, wprs_php::pcre::PcreError> {
+    let Some(groups) = wprs_php::pcre::preg_match(br"#\=\?(.+)\?Q\?(.+)\?\=#i", subject)? else {
+        return Ok(subject.to_vec());
+    };
+    let Some(Some((start, end))) = groups.get(2) else {
+        return Ok(subject.to_vec());
+    };
+    let replaced: Vec<u8> = subject[*start..*end]
+        .iter()
+        .map(|&b| if b == b'_' { b' ' } else { b })
+        .collect();
+    let mut out = Vec::with_capacity(replaced.len());
+    let mut i = 0;
+    while i < replaced.len() {
+        if replaced[i] == b'='
+            && i + 2 < replaced.len()
+            && replaced[i + 1].is_ascii_hexdigit()
+            && replaced[i + 2].is_ascii_hexdigit()
+        {
+            out.extend_from_slice(&wp_iso_convert(&replaced[i + 1..i + 3]));
+            i += 3;
+        } else {
+            out.push(replaced[i]);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

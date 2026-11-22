@@ -21,6 +21,9 @@ COUNTS = {
     'balanceTags': 512, 'human_time_diff': 512, 'wp_targeted_link_rel_callback': 512,
     'wp_targeted_link_rel': 512, 'sanitize_trackback_urls': 512,
     'iso8601_timezone_to_offset': 256, 'iso8601_to_datetime': 512,
+    'format_to_edit': 512, 'format_for_editor': 512, 'wp_pre_kses_less_than_callback': 384,
+    '_wp_iso_convert': 256, 'wp_iso_descrambler': 512, '_wp_emoji_list': 4,
+    'wp_encode_emoji': 512, 'wp_staticize_emoji': 512, 'wp_staticize_emoji_for_email': 512,
 }
 DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
@@ -445,6 +448,72 @@ def programs(function):
             item = {'date': rng.choice(dates).encode().hex(),
                     'timezone': rng.choice(['user', 'gmt', 'USER', 'GMT', 'invalid', '']).encode().hex(),
                     'tz_string': tz_str, 'gmt_offset': gmt_off}
+        elif function == 'format_to_edit':
+            chunks = ['<b>hi</b>', '"quote"', "'apos'", '&amp;', '&', '<>', '0', '', 'café', '\n\t', 'x & y < z']
+            text = rng.choice(chunks) if len(out) < len(chunks) else ''.join(rng.choices(chunks, k=rng.randrange(0, 6)))
+            item = {'hex': text.encode().hex(), 'rich_text': rng.choice([False, True]),
+                    'filter': rng.choice([None, None, None, '', '<b>filtered</b>'.encode().hex()])}
+        elif function == 'format_for_editor':
+            chunks = ['', '0', '<b>hi</b>', '"quote"', "'apos'", '&amp;', '&', '<>', 'café', '\n\t', 'a & b < c > d']
+            text = chunks[len(out)] if len(out) < len(chunks) else ''.join(rng.choices(chunks, k=rng.randrange(0, 6)))
+            item = {'hex': text.encode().hex(),
+                    'default_editor': rng.choice([None, 'html', 'tinymce', 'custom', '']),
+                    'filter': rng.choice([None, None, None, '', 'edited'.encode().hex()])}
+        elif function == 'wp_pre_kses_less_than_callback':
+            chunks = ['<', '<a', '<a href="x">', '< 5', '<5 & 6', '<b>', 'plain', '', '<"quote\'&', 'café < x']
+            text = chunks[len(out)] if len(out) < len(chunks) else ''.join(rng.choices(chunks, k=rng.randrange(1, 5)))
+            item = {'hex': text.encode().hex()}
+        elif function == '_wp_iso_convert':
+            if len(out) < 64:
+                h = f'{(len(out) * 4) & 0xff:02x}'
+            elif len(out) < 128:
+                h = f'{((len(out) - 64) * 4 + 3) & 0xff:02X}'
+            else:
+                h = ''.join(rng.choices('0123456789abcdefABCDEFgZ ', k=rng.randrange(0, 5)))
+            item = {'hex': h.encode().hex()}
+        elif function == 'wp_iso_descrambler':
+            samples = ['plain subject', '=?ISO-8859-1?Q?Hello_World?=', '=?utf-8?q?caf=C3=A9_test?=',
+                       '=?ISO-8859-1?Q?a=20b=3Dc=3F?=', 'prefix =?ISO-8859-1?Q?mid_dle?= suffix',
+                       '=?ISO-8859-1?B?YmFzZTY0?=', '=?ISO-8859-1?Q?line1\nline2?=',
+                       '=?a?Q?=00=ff=FF=zz=1?=', '=?ISO-8859-1?Q?a?= =?ISO-8859-1?Q?b?=', '=?=']
+            if len(out) < len(samples):
+                s = samples[len(out)]
+            else:
+                parts = ['=?', 'ISO-8859-1', 'utf-8', '?Q?', '?q?', '?B?', '?=', '_', '=20', '=C3=A9', '=FF',
+                         '=0a', '=zz', 'hello', ' ', '\n', '=']
+                s = ''.join(rng.choices(parts, k=rng.randrange(1, 8)))
+            item = {'hex': s.encode().hex()}
+        elif function == '_wp_emoji_list':
+            item = {'type': ['entities', 'partials', '', 'other'][len(out)]}
+        elif function == 'wp_encode_emoji':
+            parts = ['hello ', 'café ', '😀', '❤️', '👨\u200d👩', '🇦🇺', '©', '™', '1️⃣', '👍🏽', '<b>', '</b>', '&#x1f600;', '\n']
+            s = ''.join(rng.choices(parts, k=rng.randrange(0, 8)))
+            item = {'hex': s.encode().hex()}
+        elif function == 'wp_staticize_emoji':
+            parts = ['hello ', 'café ', '😀', '❤️', '👨\u200d👩', '🇦🇺', '&#x1f600;', '&#x2764;&#xfe0f;', '&#xfe0f;',
+                     '<code>😀</code>', '<pre>😀</pre>', '<script>😀</script>', '<style>😀</style>',
+                     '<textarea>😀</textarea>', '<a title="😀">hi</a>', '<p>', '</p>', ' plain ']
+            s = ''.join(rng.choices(parts, k=rng.randrange(0, 7)))
+            item = {'hex': s.encode().hex(),
+                    'emoji_url': rng.choice([None, None, None, 'https://cdn.example/emoji/'.encode().hex()]),
+                    'emoji_ext': rng.choice([None, None, None, '.svg'.encode().hex()])}
+        elif function == 'wp_staticize_emoji_for_email':
+            msgs = [None, '', 'plain text', 'hello 😀 ❤️', '<p>😀</p> <code>😀</code>', 'café 🇦🇺']
+            hdrs = [None, '', 'Content-Type: text/html', 'Content-Type: text/html; charset=UTF-8',
+                    'content-type: text/html; charset=iso-8859-1', 'Content-Type: text/plain',
+                    'From: a@b.com\r\nContent-Type: text/html\r\nX-Test: 1',
+                    'From: a@b.com\nContent-Type: text/plain\nContent-Type: text/html',
+                    ['From: a@b.com', 'Content-Type: text/html; charset=utf-8'],
+                    ['NoColonHeader', '  Content-Type : text/html '],
+                    ['Content-Type: TEXT/HTML']]
+            msg = rng.choice(msgs)
+            hdr = rng.choice(hdrs)
+            item = {'has_message': msg is not None,
+                    'message': None if msg is None else msg.encode().hex(),
+                    'has_headers': hdr is not None,
+                    'headers': None if hdr is None else (hdr if isinstance(hdr, list) else hdr.encode().hex()),
+                    'headers_is_array': isinstance(hdr, list),
+                    'filter': rng.choice([None, None, None, 'text/html'.encode().hex(), 'text/plain'.encode().hex()])}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:
