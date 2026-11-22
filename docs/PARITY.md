@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 1 |
-| cli-command | 415 | 124 |
+| cli-command | 415 | 134 |
 | function | 4383 | 408 |
 | hook | 3110 | 0 |
 | method | 7528 | 287 |
@@ -1557,8 +1557,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp search-replace | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp server | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp shell | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp sidebar | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp sidebar list | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp sidebar | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp sidebar usage); cli:widget |
+| cli-command | wp sidebar list | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Sidebar_Command::list_); cli:widget |
 | cli-command | wp site | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site activate | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site archive | WP-CLI 2.11.0 | not started |  |
@@ -1693,14 +1693,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp user term set | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user unspam | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user update | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::update over wp_update_user); cli:user:update |
-| cli-command | wp widget | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget add | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget deactivate | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget delete | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget move | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget reset | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp widget update | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp widget | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp widget usage); cli:widget |
+| cli-command | wp widget add | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::add); cli:widget |
+| cli-command | wp widget deactivate | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::deactivate); cli:widget |
+| cli-command | wp widget delete | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::delete); cli:widget |
+| cli-command | wp widget list | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::list_); cli:widget |
+| cli-command | wp widget move | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::move); cli:widget |
+| cli-command | wp widget reset | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::reset); cli:widget |
+| cli-command | wp widget update | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Widget_Command::update); cli:widget |
 | function | do_activate_header | wp-activate.php | not started |  |
 | function | wpmu_activate_stylesheet | wp-activate.php | not started |  |
 | function | export_add_js | wp-admin/export.php | not started |  |
