@@ -621,7 +621,9 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('resetpw2', 'reset-password-for-2'),
                ('resetpw999999', 'reset-password-for-999999'),
                ('updates', 'updates'),
-               ('authapp', 'authorize_application_password')]
+               ('authapp', 'authorize_application_password'),
+               ('addlinkcat', 'add-link-category'),
+               ('adduser', 'add-user')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -1914,6 +1916,19 @@ PROGRAMS = [
     ('customize-render-partials-ok', 'administrator', 'POST', '/',
      [('wp_customize', 'on'), ('wp_customize_render_partials', '1'),
       ('partials', '{"blogname":[{}]}')], None),
+    # admin-ajax: add-link-category and add-user.
+    ('ajax-add-link-category-ok', 'administrator', 'POST', AJAX,
+     [('action', 'add-link-category'), ('_ajax_nonce', '{nonce:addlinkcat}'),
+      ('newcat', 'Fresh Link Cat')], None),
+    ('ajax-add-link-category-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'add-link-category'), ('_ajax_nonce', 'badnonce'),
+      ('newcat', 'Should Not Add')], None),
+    ('ajax-add-user-forbidden', 'subscriber', 'POST', AJAX,
+     [('action', 'add-user'), ('_ajax_nonce', '{nonce:adduser}'),
+      ('user_login', 'ajaxnewuser'), ('email', 'ajaxnewuser@example.test')], None),
+    ('ajax-add-user-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'add-user'), ('_ajax_nonce', 'badnonce'),
+      ('user_login', 'ajaxbaduser'), ('email', 'ajaxbaduser@example.test')], None),
 ]
 
 
