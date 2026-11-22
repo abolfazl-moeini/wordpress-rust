@@ -72,6 +72,7 @@ mod site_health;
 mod site_terms;
 mod templates;
 mod term_writes;
+mod widget_media;
 mod widget_types;
 mod widget_update;
 pub use widget_update::{
