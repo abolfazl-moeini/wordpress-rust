@@ -18,6 +18,7 @@ mod init;
 mod menu;
 mod menu_item;
 mod meta;
+mod object_terms;
 mod option;
 mod plugin;
 mod post;
@@ -51,6 +52,7 @@ static TABLES: &[&[Command]] = &[
     cron::COMMANDS,
     menu::COMMANDS,
     menu_item::COMMANDS,
+    object_terms::COMMANDS,
     option::COMMANDS,
     plugin::COMMANDS,
     post::COMMANDS,

@@ -7893,5 +7893,89 @@
     "cases": [
       "cli:role:manage"
     ]
+  },
+  "cli-command:WP-CLI:wp post term": {
+    "rust": "src/cli/mod.rs (nested composite dispatch and usage)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user term": {
+    "rust": "src/cli/mod.rs (nested composite dispatch and usage)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp post term add": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::add)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp post term list": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::list_)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp post term remove": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::remove)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp post term set": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::set)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user term add": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::add)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user term list": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::list_)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user term remove": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::remove)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user term set": {
+    "rust": "src/cli/object_terms.rs (CommandWithTerms::set)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:term_exists": {
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (term_exists)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_set_object_terms": {
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_remove_object_terms": {
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_delete_object_term_relationships": {
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships)",
+    "cases": [
+      "cli:post-term:manage"
+    ]
   }
 }
