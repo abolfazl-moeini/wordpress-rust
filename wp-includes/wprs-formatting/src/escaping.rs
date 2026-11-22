@@ -382,6 +382,25 @@ pub fn esc_attr_value<C: EscapeContext>(
     escaped_value(ctx, text, "attribute_escape")
 }
 
+/// formatting.php::esc_textarea: PHP's htmlspecialchars( $text, ENT_QUOTES,
+/// get_option( 'blog_charset' ) ) with double encoding, then the esc_textarea
+/// filter with the original text. The option value is not canonicalized, so a
+/// charset PHP does not know stays an explicit unsupported (warning) path.
+pub fn esc_textarea<C: EscapeContext>(
+    ctx: &mut C,
+    text: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    let charset = ctx.blog_charset().map_err(EscapeError::Context)?;
+    let charset = Charset::resolve(&charset_bytes(&charset)?)?;
+    let safe = htmlspecialchars(text, Quotes::from_value(&Value::Int(3)), charset, true);
+    Ok(apply_filters(
+        ctx,
+        "esc_textarea",
+        Value::String(safe),
+        &[Value::String(text.to_vec())],
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

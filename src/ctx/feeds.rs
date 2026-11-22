@@ -33,6 +33,16 @@ impl wprs_feeds::FeedContext for Ctx {
     fn is_admin(&self) -> bool {
         self.request_uri.starts_with(b"/wp-admin/")
     }
+    fn kses_one_attr(
+        &mut self,
+        attr: &[u8],
+        element: &[u8],
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_formatting::kses::one_attr(self, attr, element)
+                .map_err(|e| wprs_feeds::FeedError::Unsupported(e.to_string())),
+        )
+    }
     fn gallery_shortcode(
         &mut self,
         attr: &wprs_php::PhpArray,

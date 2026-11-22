@@ -1250,44 +1250,4 @@ fn meta_value_int(ctx: &mut Ctx, id: i64, key: &str) -> Result<i64> {
     })
 }
 
-/// human_readable_duration( $duration ) in English: false (None) unless
-/// the duration is `ii:ss` or `HH:ii:ss`.
-pub(crate) fn human_readable_duration(duration: &[u8]) -> Option<String> {
-    let duration = std::str::from_utf8(duration).ok()?;
-    if duration.is_empty() || duration == "0" {
-        return None;
-    }
-    let duration = duration.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
-    let duration = duration.strip_prefix('-').unwrap_or(duration);
-    let parts: Vec<&str> = duration.split(':').collect();
-    let digits = |s: &str, max: usize, bounded: bool| {
-        !s.is_empty()
-            && s.len() <= max
-            && s.bytes().all(|b| b.is_ascii_digit())
-            && (!bounded || s.len() < 2 || s.as_bytes()[0] <= b'5')
-    };
-    // PHP's `$` also matches before one final newline; trim removed it.
-    let (hour, minute, second) = match parts.as_slice() {
-        [h, m, s] if digits(h, usize::MAX, false) && digits(m, 2, true) && digits(s, 2, true) => {
-            (Some(*h), *m, *s)
-        }
-        [m, s] if digits(m, 2, true) && digits(s, 2, true) => (None, *m, *s),
-        _ => return None,
-    };
-    let unit = |value: &str, one: &str, many: &str| {
-        let n: i64 = value.parse().unwrap_or(i64::MAX);
-        // _n(): singular only for exactly 1.
-        if n == 1 {
-            format!("{n} {one}")
-        } else {
-            format!("{n} {many}")
-        }
-    };
-    let mut out = Vec::new();
-    if let Some(hour) = hour {
-        out.push(unit(hour, "hour", "hours"));
-    }
-    out.push(unit(minute, "minute", "minutes"));
-    out.push(unit(second, "second", "seconds"));
-    Some(out.join(", "))
-}
+pub(crate) use wprs_php::functions_php::human_readable_duration;

@@ -663,6 +663,176 @@ fn attr_check<C: KsesContext>(
     }
     Ok(Some(whole))
 }
+fn pcre_error(_: wprs_php::pcre::PcreError) -> ProtocolError {
+    ProtocolError("KSES attribute regular expression failed")
+}
+/// The attribute grammar shared by kses.php::wp_kses_hair_parse's
+/// validation and extraction patterns, verbatim from the pinned source.
+const HAIR_PARSE_REGEX: &str = r#"(?:
+				[_a-zA-Z][-_a-zA-Z0-9:.]* # Attribute name.
+			|
+				\[\[?[^\[\]]+\]\]?        # Shortcode in the name position implies unfiltered_html.
+		)
+		(?:                               # Attribute value.
+			\s*=\s*                       # All values begin with "=".
+			(?:
+				"[^"]*"                   # Double-quoted.
+			|
+				'[^']*'                # Single-quoted.
+			|
+				[^\s"']+                 # Non-quoted.
+				(?:\s|$)                  # Must have a space.
+			)
+		|
+			(?:\s|$)                      # If attribute has no value, space is required.
+		)
+		\s*                               # Trailing space is optional except as mentioned above.
+		"#;
+/// kses.php::wp_kses_hair_parse: the attribute string split into whole
+/// attributes, or None (PHP `false`) when it does not parse.
+pub fn hair_parse(attr: &[u8]) -> Result<Option<Vec<Vec<u8>>>, ProtocolError> {
+    if attr.is_empty() {
+        return Ok(Some(Vec::new()));
+    }
+    let validation = format!("/^({HAIR_PARSE_REGEX})+$/x");
+    if wprs_php::pcre::preg_match(validation.as_bytes(), attr)
+        .map_err(pcre_error)?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let extraction = format!("/{HAIR_PARSE_REGEX}/x");
+    Ok(Some(
+        wprs_php::pcre::preg_match_all(extraction.as_bytes(), attr)
+            .map_err(pcre_error)?
+            .into_iter()
+            .filter_map(|groups| groups[0].map(|(s, e)| attr[s..e].to_vec()))
+            .collect(),
+    ))
+}
+/// kses.php::wp_kses_attr_parse: front matter, each whole attribute and back
+/// matter, or None (PHP `false`) for closing tags and unparseable elements.
+pub fn attr_parse(element: &[u8]) -> Result<Option<Vec<Vec<u8>>>, ProtocolError> {
+    let Some(m) =
+        wprs_php::pcre::preg_match(br"%^(<\s*)(/\s*)?([a-zA-Z0-9]+\s*)([^>]*)(>?)$%", element)
+            .map_err(pcre_error)?
+    else {
+        return Ok(None);
+    };
+    let group = |i: usize| {
+        m.get(i)
+            .copied()
+            .flatten()
+            .map_or(&b""[..], |(s, e)| &element[s..e])
+    };
+    let (begin, slash, elname, mut attr, end) = (group(1), group(2), group(3), group(4), group(5));
+    if !slash.is_empty() {
+        return Ok(None);
+    }
+    let xhtml_slash = match wprs_php::pcre::preg_match(br"%\s*/\s*$%", attr).map_err(pcre_error)? {
+        Some(m) => {
+            let (s, e) = m[0].expect("group 0");
+            let found = attr[s..e].to_vec();
+            attr = &attr[..attr.len() - found.len()];
+            found
+        }
+        None => Vec::new(),
+    };
+    let Some(mut parts) = hair_parse(attr)? else {
+        return Ok(None);
+    };
+    parts.insert(0, [begin, slash, elname].concat());
+    parts.push([xhtml_slash.as_slice(), end].concat());
+    Ok(Some(parts))
+}
+/// PHP substr( $s, $start, -$trail ) with the PHP 8 empty-string results.
+fn trim_span(s: &[u8], start: usize, trail: usize) -> &[u8] {
+    let end = s.len().saturating_sub(trail);
+    if start >= s.len() || end < start {
+        &[]
+    } else {
+        &s[start..end]
+    }
+}
+/// kses.php::wp_kses_one_attr: one attribute filtered against the post
+/// policy, the URI attribute list and the allowed protocols.
+pub fn one_attr<C: KsesContext>(
+    ctx: &mut C,
+    attr: &[u8],
+    element: &[u8],
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    let unsupported = |e: ProtocolError| EscapeError::Unsupported(e.0);
+    let uris = uri_attributes(ctx);
+    let allowed_html = allowed_html_post(ctx).map_err(unsupported)?;
+    let allowed_protocols = protocols::allowed_protocols(ctx).map_err(unsupported)?;
+    let attr = protocols::no_null(attr, false);
+    let lead = attr.iter().take_while(|b| space(**b)).count();
+    let trail = attr.iter().rev().take_while(|b| space(**b)).count();
+    let (lead_bytes, trail_bytes) = (&attr[..lead], &attr[attr.len() - trail..]);
+    let body = if trail == 0 {
+        &attr[lead.min(attr.len())..]
+    } else {
+        trim_span(&attr, lead, trail)
+    };
+    let split =
+        wprs_php::pcre::preg_match(br"/\s*=\s*/", body).map_err(|e| unsupported(pcre_error(e)))?;
+    let (name, value, mut whole, vless): (&[u8], Vec<u8>, Vec<u8>, &[u8]) = match split {
+        Some(m) => {
+            let (s, e) = m[0].expect("group 0");
+            let name = &body[..s];
+            let mut value = &body[e..];
+            let quote = match value.first().copied() {
+                Some(q @ (b'"' | b'\'')) => {
+                    if value.last() != Some(&q) {
+                        return Ok(Vec::new());
+                    }
+                    value = if value.len() < 2 {
+                        &[]
+                    } else {
+                        &value[1..value.len() - 1]
+                    };
+                    vec![q]
+                }
+                // An empty or unquoted value is double-quoted.
+                _ => b"\"".to_vec(),
+            };
+            let mut value = match crate::escaping::esc_attr(ctx, value)? {
+                Value::String(escaped) => escaped,
+                _ => {
+                    return Err(EscapeError::Unsupported(
+                        "non-string esc_attr filter result",
+                    ));
+                }
+            };
+            let Value::Array(uris) = &uris else {
+                return Err(EscapeError::Unsupported(
+                    "non-array wp_kses_uri_attributes filter result",
+                ));
+            };
+            let lower = name.to_ascii_lowercase();
+            if uris
+                .iter()
+                .any(|(_, uri)| matches!(uri, Value::String(u) if *u == lower))
+            {
+                value = protocols::bad_protocol(&value, &allowed_protocols).map_err(unsupported)?;
+            }
+            let whole = [name, b"=", &quote, &value, &quote].concat();
+            (name, value, whole, b"n")
+        }
+        None => (body, Vec::new(), body.to_vec(), b"y"),
+    };
+    let attrs = match lookup(&allowed_html, &element.to_ascii_lowercase()) {
+        Some(Value::Array(attrs)) => Some(attrs.clone()),
+        _ => None,
+    };
+    whole = match attrs {
+        Some(attrs) => attr_check(ctx, name, &value, whole, vless, &attrs)
+            .map_err(unsupported)?
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    Ok([lead_bytes, &whole, trail_bytes].concat())
+}
 /// wp_kses_data using request-owned current-filter context and protocol state.
 /// Post policies, CSS and restricted attribute-value policies return errors until
 /// their dependencies are ported. Data defaults and boolean attribute maps work.

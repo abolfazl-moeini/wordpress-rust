@@ -426,6 +426,17 @@ pub fn php_unserialize(bytes: &[u8]) -> Result<Value, StorageError> {
     Ok(value)
 }
 
+/// PHP 8.3+ `unserialize()`: bytes after the first complete value only
+/// raise a warning, and the value is still returned.
+pub fn php_unserialize_prefix(bytes: &[u8]) -> Result<Value, StorageError> {
+    let mut parser = PhpUnserializer {
+        src: bytes,
+        pos: 0,
+        vars: Vec::new(),
+    };
+    parser.parse_value(0)
+}
+
 /// WordPress `maybe_unserialize()` for PHP-serialized WXR meta values (SPEC §6.19).
 /// If `is_serialized(bytes, true)` is false, returns `Value::String(bytes.to_vec())`.
 /// If true, attempts `php_unserialize(trim(bytes))`, returning `Value::Bool(false)`
@@ -652,6 +663,10 @@ impl<'a> PhpUnserializer<'a> {
                     .clone()
                     .ok_or_else(|| self.err("cyclic reference in serialized data"))?;
                 if tag == b'r' {
+                    // PHP's `r:` (object reference) fails unless it names an object.
+                    if !matches!(target, Value::Object { .. }) {
+                        return Err(self.err("object reference to a non-object"));
+                    }
                     self.vars.push(Some(target.clone()));
                 }
                 Ok(target)
@@ -672,7 +687,13 @@ fn parse_php_serialized_int(raw: &[u8]) -> Option<i64> {
     if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    std::str::from_utf8(raw).ok()?.parse::<i64>().ok()
+    // ZEND_STRTOL saturates out-of-range values.
+    Some(
+        std::str::from_utf8(raw)
+            .ok()?
+            .parse::<i64>()
+            .unwrap_or(if raw[0] == b'-' { i64::MIN } else { i64::MAX }),
+    )
 }
 
 fn parse_php_serialized_float(raw: &[u8]) -> Option<f64> {
@@ -720,7 +741,9 @@ mod php_unserialize_tests {
 
     #[test]
     fn handles_references_and_escaped_strings() {
-        let v = php_unserialize(br#"a:2:{i:0;s:3:"foo";i:1;r:2;}"#).expect("ref");
+        // PHP 8 only lets `r:` name an object; `R:` may name any value.
+        assert!(php_unserialize(br#"a:2:{i:0;s:3:"foo";i:1;r:2;}"#).is_err());
+        let v = php_unserialize(br#"a:2:{i:0;s:3:"foo";i:1;R:2;}"#).expect("ref");
         let Value::Array(arr) = v else {
             panic!("expected array");
         };
