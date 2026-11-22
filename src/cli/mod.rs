@@ -11,6 +11,7 @@ mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod cron;
 mod format;
 mod init;
 mod meta;
@@ -35,6 +36,7 @@ static TABLES: &[&[Command]] = &[
     cache::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    cron::COMMANDS,
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
@@ -356,6 +358,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .features
         .get_mut::<wprs_rest::KsesFiltersRemoved>()
         .0 = true;
+    init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
     Ok(ctx)
 }

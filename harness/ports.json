@@ -5921,5 +5921,66 @@
       "cli:rewrite:usage",
       "cli:rewrite:structure"
     ]
+  },
+  "cli-command:WP-CLI:wp cron": {
+    "rust": "src/cli/mod.rs (wp cron usage and subcommand suggestions)",
+    "cases": [
+      "cli:cron:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event": {
+    "rust": "src/cli/mod.rs (wp cron event usage)",
+    "cases": [
+      "cli:cron:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron schedule": {
+    "rust": "src/cli/mod.rs (wp cron schedule usage)",
+    "cases": [
+      "cli:cron:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event list": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::list_)",
+    "cases": [
+      "cli:cron:list",
+      "cli:cron:schedule",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event schedule": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::schedule; strtotime() subset: now, +N unit, Y-m-d H:i:s)",
+    "cases": [
+      "cli:cron:schedule",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event unschedule": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::unschedule, wp_unschedule_hook)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event delete": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::delete)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event run": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::run; hooks with callbacks refuse)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron schedule list": {
+    "rust": "src/cli/cron.rs (Cron_Schedule_Command::list_)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:schedule-list"
+    ]
   }
 }
