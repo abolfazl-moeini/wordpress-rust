@@ -578,7 +578,9 @@ impl WpOEmbed {
             _ => return None,
         };
 
-        let stripped = strip_newlines(&html);
+        let titled = wp_filter_oembed_iframe_title_attribute(ctx, &html, data, url);
+        let sanitized = wp_filter_oembed_result(ctx, self, &titled, data, url)?;
+        let stripped = strip_newlines(&sanitized);
         let filtered = apply_filters(
             ctx,
             "oembed_dataparse",
@@ -706,6 +708,252 @@ fn decode_xml_text(raw: &str) -> String {
     String::from_utf8_lossy(&html_entity_decode_compat(raw.as_bytes())).into_owned()
 }
 
+/// `wp_oembed_get( $url, $args )`.
+pub fn wp_oembed_get<C: HttpContext>(ctx: &mut C, url: &str, args: &OEmbedArgs) -> Option<String> {
+    WpOEmbed::new(ctx).get_html(ctx, url, args)
+}
+
+/// `wp_filter_oembed_iframe_title_attribute( $result, $data, $url )`.
+pub fn wp_filter_oembed_iframe_title_attribute<C: HttpContext>(
+    ctx: &mut C,
+    result: &str,
+    data: &OEmbedData,
+    url: &str,
+) -> String {
+    let kind = data.get("type").and_then(Json::as_str).unwrap_or("");
+    if !matches!(kind, "rich" | "video") {
+        return result.to_string();
+    }
+    let mut title = data
+        .get("title")
+        .and_then(Json::as_str)
+        .unwrap_or("")
+        .to_string();
+
+    let mut matched_tag = None;
+    let mut attrs_list: Vec<(String, String)> = Vec::new();
+    if let Ok(Some(g)) = preg_match(b"`<iframe([^>]*)>`i", result.as_bytes())
+        && let Some((a, b)) = g.first().copied().flatten()
+    {
+        matched_tag = Some(result[a..b].to_string());
+        if let Some((ia, ib)) = g.get(1).copied().flatten() {
+            for (k, v) in parse_html_atts(&result[ia..ib]) {
+                if k == "title" && !v.is_empty() {
+                    title = v.clone();
+                }
+                attrs_list.push((k, v));
+            }
+        }
+    }
+
+    let filtered_title = apply_filters(
+        ctx,
+        "oembed_iframe_title_attribute",
+        Value::String(title.as_bytes().to_vec()),
+        &[
+            Value::String(result.as_bytes().to_vec()),
+            Value::Null,
+            Value::String(url.as_bytes().to_vec()),
+        ],
+    );
+    let title = match filtered_title {
+        Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+        _ => title,
+    };
+    if title.is_empty() {
+        return result.to_string();
+    }
+
+    let mut out = result.to_string();
+    if let Some(full_match) = matched_tag
+        && attrs_list.iter().any(|(k, _)| k == "title")
+    {
+        let rebuilt = attrs_list
+            .iter()
+            .filter(|(k, _)| k != "title")
+            .map(|(k, v)| format!("{k}=\"{}\"", esc_attr_basic(v)))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let replacement = if rebuilt.is_empty() {
+            "<iframe>".to_string()
+        } else {
+            format!("<iframe {rebuilt}>")
+        };
+        out = out.replacen(&full_match, &replacement, 1);
+    }
+
+    if let Some(idx) = find_ascii_ci(&out, "<iframe ") {
+        let prefix = &out[..idx];
+        let suffix = &out[idx + "<iframe ".len()..];
+        format!(
+            "{prefix}<iframe title=\"{}\" {suffix}",
+            esc_attr_basic(&title)
+        )
+    } else if let Some(idx) = find_ascii_ci(&out, "<iframe>") {
+        let prefix = &out[..idx];
+        let suffix = &out[idx + "<iframe>".len()..];
+        format!(
+            "{prefix}<iframe title=\"{}\">{suffix}",
+            esc_attr_basic(&title)
+        )
+    } else {
+        out
+    }
+}
+
+/// `wp_filter_oembed_result( $result, $data, $url )`.
+pub fn wp_filter_oembed_result<C: HttpContext>(
+    ctx: &mut C,
+    oembed: &WpOEmbed,
+    result: &str,
+    data: &OEmbedData,
+    url: &str,
+) -> Option<String> {
+    let kind = data.get("type").and_then(Json::as_str).unwrap_or("");
+    if !matches!(kind, "rich" | "video") {
+        return Some(result.to_string());
+    }
+    if oembed.get_provider(ctx, url, false).is_some() {
+        return Some(result.to_string());
+    }
+
+    let allowed = sanitize_oembed_html(result);
+    let m = preg_match(
+        b"|(<blockquote>.*?</blockquote>)?.*(<iframe.*?></iframe>)|ms",
+        allowed.as_bytes(),
+    )
+    .ok()??;
+    let iframe_span = m.get(2).copied().flatten()?;
+    let iframe_html = &allowed[iframe_span.0..iframe_span.1];
+    if iframe_html.is_empty() {
+        return None;
+    }
+    let blockquote_html = m
+        .get(1)
+        .copied()
+        .flatten()
+        .map(|(a, b)| &allowed[a..b])
+        .unwrap_or("");
+    let mut html = format!("{blockquote_html}{iframe_html}");
+
+    if let Ok(Some(src_m)) = preg_match(b"/ src=([\'\"])(.*?)\\1/", html.as_bytes())
+        && let (Some((wa, wb)), Some((qa, qb)), Some((ua, ub))) = (
+            src_m.first().copied().flatten(),
+            src_m.get(1).copied().flatten(),
+            src_m.get(2).copied().flatten(),
+        )
+    {
+        let whole = html[wa..wb].to_string();
+        let q = html[qa..qb].to_string();
+        let src_url = html[ua..ub].to_string();
+        let secret = generate_oembed_secret();
+        let new_src = esc_url_basic(&format!("{src_url}#?secret={secret}"));
+        let replacement = format!(" src={q}{new_src}{q} data-secret={q}{secret}{q}");
+        html = html.replacen(&whole, &replacement, 1);
+        html = html.replace(
+            "<blockquote",
+            &format!("<blockquote data-secret=\"{secret}\""),
+        );
+    }
+
+    if !blockquote_html.is_empty() {
+        html = html.replace(
+            "<iframe",
+            "<iframe style=\"position: absolute; visibility: hidden;\"",
+        );
+        html = html.replace("<blockquote", "<blockquote class=\"wp-embedded-content\"");
+    }
+
+    if let Some(idx) = find_ascii_ci(&html, "<iframe") {
+        let prefix = &html[..idx];
+        let suffix = &html[idx + "<iframe".len()..];
+        html = format!(
+            "{prefix}<iframe class=\"wp-embedded-content\" sandbox=\"allow-scripts\" security=\"restricted\"{suffix}"
+        );
+    }
+
+    Some(html)
+}
+
+fn generate_oembed_secret() -> String {
+    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(1);
+    let mut state = (nanos as u64) ^ 0x9e37_79b9_7f4a_7c15;
+    let mut out = String::with_capacity(10);
+    for _ in 0..10 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let idx = ((state >> 33) as usize) % CHARS.len();
+        out.push(CHARS[idx] as char);
+    }
+    out
+}
+
+fn sanitize_oembed_html(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        let after_lt = &rest[lt + 1..];
+        let Some(gt) = after_lt.find('>') else {
+            break;
+        };
+        let tag_body = after_lt[..gt].trim();
+        rest = &after_lt[gt + 1..];
+        let is_close = tag_body.starts_with('/');
+        let name_part = tag_body.trim_start_matches('/').trim_end_matches('/');
+        let tag_name = name_part
+            .split(|c: char| c.is_ascii_whitespace())
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !matches!(tag_name.as_str(), "a" | "blockquote" | "iframe") {
+            continue;
+        }
+        if is_close {
+            out.push_str(&format!("</{tag_name}>"));
+            continue;
+        }
+        let attr_str = name_part[tag_name.len()..].trim();
+        let attrs = parse_html_atts_ordered(attr_str);
+        let allowed_attrs: &[&str] = match tag_name.as_str() {
+            "a" => &["href"],
+            "blockquote" => &[],
+            "iframe" => &[
+                "src",
+                "width",
+                "height",
+                "frameborder",
+                "marginwidth",
+                "marginheight",
+                "scrolling",
+                "title",
+            ],
+            _ => &[],
+        };
+        let mut kept = Vec::new();
+        for (k, v) in attrs {
+            if allowed_attrs.contains(&k.as_str()) {
+                let val = if matches!(k.as_str(), "href" | "src") {
+                    esc_url_basic(&v)
+                } else {
+                    esc_attr_basic(&v)
+                };
+                kept.push(format!("{k}=\"{val}\""));
+            }
+        }
+        if kept.is_empty() {
+            out.push_str(&format!("<{tag_name}>"));
+        } else {
+            out.push_str(&format!("<{tag_name} {}>", kept.join(" ")));
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// `WP_oEmbed::_strip_newlines`: strip `\r\n` and `\n` outside `<pre>...</pre>`.
 pub fn strip_newlines(html: &str) -> String {
     if !html.contains('\n') {
@@ -762,6 +1010,14 @@ fn extract_link_tags(html: &str) -> Vec<&str> {
 
 fn parse_html_atts(input: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
+    for (k, v) in parse_html_atts_ordered(input) {
+        out.insert(k, v);
+    }
+    out
+}
+
+fn parse_html_atts_ordered(input: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
     let bytes = input.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -808,7 +1064,11 @@ fn parse_html_atts(input: &str) -> BTreeMap<String, String> {
             }
             input[v_start..i].to_string()
         };
-        out.insert(name, val);
+        if let Some((_, existing)) = out.iter_mut().find(|(k, _)| *k == name) {
+            *existing = val;
+        } else {
+            out.push((name, val));
+        }
     }
     out
 }

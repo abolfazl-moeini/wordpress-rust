@@ -1578,6 +1578,10 @@ PROGRAMS = [
       ('src', 'example.com/files/song.mp3'), ('link_text', '')]),
     ('ajax-send-link-to-editor-empty', 'administrator', 'POST', AJAX,
      [('action', 'send-link-to-editor'), ('nonce', '{nonce:mediasend}'), ('src', '')]),
+    ('ajax-oembed-cache-get', 'administrator', 'GET',
+     AJAX + '?action=oembed-cache&post=1', None),
+    ('ajax-oembed-cache-post', 'administrator', 'POST',
+     AJAX + '?post=1', [('action', 'oembed-cache')]),
     ('ajax-delete-link-ok', 'administrator', 'POST', AJAX,
      [('action', 'delete-link'), ('id', '90210'), ('_ajax_nonce', '{nonce:deletebookmark90210}')],
      lambda native, users=None: native.wp(

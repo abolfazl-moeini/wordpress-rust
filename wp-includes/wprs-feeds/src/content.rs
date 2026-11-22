@@ -1128,13 +1128,24 @@ fn embed_shortcode<C: FeedContext>(
             .filter(|v| v.to_bool())
             .map(Value::to_int)
     };
+    let width = dimension("width").unwrap_or(default_width);
+    let height = dimension("height").unwrap_or(default_height);
     let video_dimensions = match (dimension("width"), dimension("height")) {
         (Some(w), Some(h)) => format!("width=\"{w}\" height=\"{h}\" "),
         _ => String::new(),
     };
-    let serialized = wprs_php::storage::php_serialize(&Value::Array(attr))
+    let serialized = wprs_php::storage::php_serialize(&Value::Array(attr.clone()))
         .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-    embed_url_with(ctx, &url, &video_dimensions, &serialized, true)
+    embed_url_with(
+        ctx,
+        &url,
+        &video_dimensions,
+        &serialized,
+        &attr,
+        width,
+        height,
+        true,
+    )
 }
 fn autoembed_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&autoembed(ctx, &arg(a))?))
@@ -1200,18 +1211,35 @@ fn embed_defaults<C: FeedContext>(ctx: &mut C) -> Result<(i64, i64), FeedError> 
 /// refuse.
 fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
     let (width, height) = embed_defaults(ctx)?;
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let mut attr = PhpArray::new();
+    attr.insert(key("width"), Value::Int(width));
+    attr.insert(key("height"), Value::Int(height));
     let serialized = format!("a:2:{{s:5:\"width\";i:{width};s:6:\"height\";i:{height};}}");
-    embed_url_with(ctx, url, "", serialized.as_bytes(), false)
+    embed_url_with(
+        ctx,
+        url,
+        "",
+        serialized.as_bytes(),
+        &attr,
+        width,
+        height,
+        false,
+    )
 }
 
 /// WP_Embed::shortcode() from the handlers on: `video_dimensions` is the
 /// wp_embed_handler_video dimensions, `serialized` the serialized $attr of
 /// the cache key, `linkify` $this->linkifunknown.
+#[allow(clippy::too_many_arguments)]
 fn embed_url_with<C: FeedContext>(
     ctx: &mut C,
     url: &[u8],
     video_dimensions: &str,
     serialized: &[u8],
+    attr: &PhpArray,
+    width: i64,
+    height: i64,
     linkify: bool,
 ) -> Result<Vec<u8>, FeedError> {
     for hook in [
@@ -1254,109 +1282,245 @@ fn embed_url_with<C: FeedContext>(
         ]
         .concat());
     }
-    oembed_offline(ctx, &url, serialized, linkify)
+    oembed_lookup(ctx, &url, serialized, attr, width, height, linkify)
 }
 
-/// The rest of WP_Embed::shortcode() for a URL no internal handler takes,
-/// with outbound HTTP blocked (WP_HTTP_BLOCK_EXTERNAL): the cache is read
-/// (usecache), wp_oembed_get() fails because both the provider request and
-/// discovery are blocked, `{{unknown}}` is cached for the post, and
-/// maybe_make_link() returns the URL (linkifunknown is off in autoembed).
-fn oembed_offline<C: FeedContext>(
+fn maybe_make_link<C: FeedContext>(
     ctx: &mut C,
     url: &[u8],
-    serialized: &[u8],
     linkify: bool,
 ) -> Result<Vec<u8>, FeedError> {
-    if !ctx.block_external_http() {
-        return unsupported(
-            "oEmbed provider requests (no HTTP client; WP_HTTP_BLOCK_EXTERNAL off)",
-        );
-    }
-    for hook in [
-        "oembed_ttl",
-        "embed_oembed_discover",
-        "pre_oembed_result",
-        "embed_oembed_html",
-        "embed_maybe_make_link",
-        "oembed_providers",
-        "oembed_fetch_url",
-        "oembed_remote_get_args",
-        "oembed_result",
-        "pre_http_request",
-        "http_request_host_is_external",
-        "update_post_metadata",
-        "added_post_meta",
-        "updated_post_meta",
-    ] {
-        if ctx.hooks().has(hook, None, None).to_bool() {
-            return unsupported(format!("{hook} callbacks"));
-        }
-    }
-    // Local URLs are not blocked, and wp_filter_pre_oembed_result() embeds
-    // this site's own posts.
-    let host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", url)?
-        .and_then(|g| {
-            g.get(1)
-                .copied()
-                .flatten()
-                .map(|(a, b)| url[a..b].to_ascii_lowercase())
-        })
-        .unwrap_or_default();
-    let home = option_bytes(ctx, "home")?;
-    let home_host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", &home)?
-        .and_then(|g| {
-            g.get(1)
-                .copied()
-                .flatten()
-                .map(|(a, b)| home[a..b].to_ascii_lowercase())
-        })
-        .unwrap_or_default();
-    if host.is_empty() || host == home_host || host == b"localhost" || host == b"127.0.0.1" {
-        return unsupported("oEmbed for local URLs");
-    }
-    let post_id = ctx
-        .feed_state()
-        .post
-        .as_ref()
-        .map_or(0, |p| Value::String(field(p, "ID")).to_int());
-    if post_id == 0 {
-        return unsupported("oEmbed caches outside a post (oembed_cache posts)");
-    }
-    // md5( $url . serialize( wp_parse_args( $attr, wp_embed_defaults( $url ) ) ) ).
-    let suffix = wprs_php::functions::md5_hex(&[url, serialized].concat());
-    let cachekey = format!("_oembed_{suffix}");
-    let cache = wprs_query::cache::get_meta_single(
-        ctx,
-        wprs_query::cache::MetaGroup::Post,
-        post_id,
-        cachekey.as_bytes(),
-    )?
-    .unwrap_or_default();
-    // maybe_make_link(): a link for [embed], the bare URL for autoembed.
-    let make_link = |ctx: &mut C| -> Result<Vec<u8>, FeedError> {
-        if !linkify {
-            return Ok(url.to_vec());
-        }
+    let output = if !linkify {
+        url.to_vec()
+    } else {
         let href = esc_url(ctx, url)?;
         let label = match wprs_formatting::escaping::esc_html(ctx, url) {
             Ok(v) => bytes(&v),
             Err(e) => return unsupported(e.to_string()),
         };
-        Ok([b"<a href=\"".as_slice(), &href, b"\">", &label, b"</a>"].concat())
+        [b"<a href=\"".as_slice(), &href, b"\">", &label, b"</a>"].concat()
     };
-    if cache == b"{{unknown}}" {
-        return make_link(ctx);
+    let filtered = apply_filters(
+        ctx,
+        "embed_maybe_make_link",
+        Value::String(output.clone()),
+        &[Value::String(url.to_vec())],
+    );
+    Ok(match filtered {
+        Value::String(s) => s,
+        _ => output,
+    })
+}
+
+fn filter_embed_oembed_html<C: FeedContext>(
+    ctx: &mut C,
+    html: Vec<u8>,
+    url: &[u8],
+    attr: &PhpArray,
+    post_id: i64,
+) -> Vec<u8> {
+    let post_id_val = if post_id != 0 {
+        Value::Int(post_id)
+    } else {
+        Value::Null
+    };
+    let filtered = apply_filters(
+        ctx,
+        "embed_oembed_html",
+        Value::String(html.clone()),
+        &[
+            Value::String(url.to_vec()),
+            Value::Array(attr.clone()),
+            post_id_val,
+        ],
+    );
+    match filtered {
+        Value::String(s) => s,
+        _ => html,
     }
-    if !cache.is_empty() && cache != b"0" {
-        // A cached embed (filtered through embed_oembed_html, refused above).
-        return Ok(cache);
+}
+
+fn parse_gmt_timestamp(gmt: &[u8]) -> Option<i64> {
+    let s = std::str::from_utf8(gmt).ok()?;
+    chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .map(|dt| dt.and_utc().timestamp())
+}
+
+/// The rest of WP_Embed::shortcode() for a URL no internal handler takes:
+/// checks postmeta (`post_id != 0`) or `oembed_cache` posts (`post_id == 0`),
+/// respects `oembed_ttl` and `embed_bypass_cache` (`usecache`), calls
+/// `wp_oembed_get()`, and caches results or `{{unknown}}`.
+fn oembed_lookup<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+    serialized: &[u8],
+    attr: &PhpArray,
+    width: i64,
+    height: i64,
+    linkify: bool,
+) -> Result<Vec<u8>, FeedError> {
+    let post_id = ctx
+        .feed_state()
+        .post
+        .as_ref()
+        .map_or(0, |p| Value::String(field(p, "ID")).to_int());
+    let suffix = wprs_php::functions::md5_hex(&[url, serialized].concat());
+    let cachekey = format!("_oembed_{suffix}");
+    let cachekey_time = format!("_oembed_time_{suffix}");
+
+    let ttl_val = apply_filters(
+        ctx,
+        "oembed_ttl",
+        Value::Int(86400),
+        &[
+            Value::String(url.to_vec()),
+            Value::Array(attr.clone()),
+            if post_id != 0 {
+                Value::Int(post_id)
+            } else {
+                Value::Null
+            },
+        ],
+    );
+    let ttl = ttl_val.to_int();
+    let now = ctx.query_time()?;
+
+    let mut cache = Vec::new();
+    let mut cache_time = 0_i64;
+    let mut cached_post_id = None;
+
+    if post_id != 0 {
+        cache = wprs_query::cache::get_meta_single(
+            ctx,
+            wprs_query::cache::MetaGroup::Post,
+            post_id,
+            cachekey.as_bytes(),
+        )?
+        .unwrap_or_default();
+        cache_time = wprs_query::cache::get_meta_single(
+            ctx,
+            wprs_query::cache::MetaGroup::Post,
+            post_id,
+            cachekey_time.as_bytes(),
+        )?
+        .map(|b| Value::String(b).to_int())
+        .unwrap_or(0);
+    } else {
+        let posts_table = format!("{}posts", ctx.table_prefix());
+        let rows = ctx.query_rows(&format!(
+            "SELECT ID, post_content, post_modified_gmt FROM {posts_table} WHERE post_type = 'oembed_cache' AND post_status = 'publish' AND post_name = '{suffix}' LIMIT 1"
+        ))?;
+        if let Some(row) = rows.first() {
+            let cid = Value::String(field(row, "ID")).to_int();
+            if cid > 0 {
+                cached_post_id = Some(cid);
+                cache = field(row, "post_content");
+                cache_time = parse_gmt_timestamp(&field(row, "post_modified_gmt")).unwrap_or(0);
+            }
+        }
     }
-    // wp_oembed_get() fails offline; nothing was cached, so cache the failure.
+
+    let cached_recently = (now - cache_time) < ttl;
+    if !ctx.feed_state().embed_bypass_cache || cached_recently {
+        if cache == b"{{unknown}}" {
+            return maybe_make_link(ctx, url, linkify);
+        }
+        if !cache.is_empty() && cache != b"0" {
+            return Ok(filter_embed_oembed_html(ctx, cache, url, attr, post_id));
+        }
+    }
+
+    if ctx.block_external_http() {
+        let host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", url)?
+            .and_then(|g| {
+                g.get(1)
+                    .copied()
+                    .flatten()
+                    .map(|(a, b)| url[a..b].to_ascii_lowercase())
+            })
+            .unwrap_or_default();
+        let home = option_bytes(ctx, "home")?;
+        let home_host = pcre::preg_match(b"#^https?://([^/:?\\#]+)#i", &home)?
+            .and_then(|g| {
+                g.get(1)
+                    .copied()
+                    .flatten()
+                    .map(|(a, b)| home[a..b].to_ascii_lowercase())
+            })
+            .unwrap_or_default();
+        if host.is_empty() || host == home_host || host == b"localhost" || host == b"127.0.0.1" {
+            return unsupported("oEmbed for local URLs");
+        }
+    }
+
+    let discover = apply_filters(ctx, "embed_oembed_discover", Value::Bool(true), &[]).to_bool();
+    let url_str = String::from_utf8_lossy(url);
+    let html = ctx.oembed_get(&url_str, width, height, discover)?;
+
+    if let Some(h) = html {
+        if post_id != 0 {
+            ctx.update_post_meta(post_id, &cachekey, &h)?;
+            ctx.update_post_meta(post_id, &cachekey_time, now.to_string().as_bytes())?;
+        } else {
+            ctx.upsert_oembed_cache_post(cached_post_id, &suffix, &h)?;
+        }
+        return Ok(filter_embed_oembed_html(ctx, h, url, attr, post_id));
+    }
+
     if cache.is_empty() || cache == b"0" {
-        ctx.update_post_meta(post_id, &cachekey, b"{{unknown}}")?;
+        if post_id != 0 {
+            ctx.update_post_meta(post_id, &cachekey, b"{{unknown}}")?;
+        } else {
+            ctx.upsert_oembed_cache_post(None, &suffix, b"{{unknown}}")?;
+        }
     }
-    make_link(ctx)
+    maybe_make_link(ctx, url, linkify)
+}
+
+/// `WP_Embed::cache_oembed( $post_id )`: warms oEmbed postmeta for a post.
+pub fn cache_oembed<C: FeedContext>(ctx: &mut C, post_id: i64) -> Result<(), FeedError> {
+    if post_id <= 0 {
+        return Ok(());
+    }
+    let posts_table = format!("{}posts", ctx.table_prefix());
+    let rows = ctx.query_rows(&format!(
+        "SELECT * FROM {posts_table} WHERE ID = {post_id} LIMIT 1"
+    ))?;
+    let Some(post) = rows.into_iter().next() else {
+        return Ok(());
+    };
+    let post_type = field(&post, "post_type");
+    let mut allowed = PhpArray::new();
+    for (idx, pt) in ["post", "page", "attachment"].iter().enumerate() {
+        allowed.insert(Key::Int(idx as i64), Value::String(pt.as_bytes().to_vec()));
+    }
+    let filtered = apply_filters(ctx, "embed_cache_oembed_types", Value::Array(allowed), &[]);
+    let is_allowed = match filtered {
+        Value::Array(arr) => arr
+            .iter()
+            .any(|(_, v)| matches!(v, Value::String(s) if s == &post_type)),
+        _ => false,
+    };
+    if !is_allowed {
+        return Ok(());
+    }
+    let post_content = field(&post, "post_content");
+    if post_content.is_empty() {
+        return Ok(());
+    }
+    let prev_post = ctx.feed_state().post.take();
+    let prev_bypass = ctx.feed_state().embed_bypass_cache;
+    ctx.feed_state().post = Some(post);
+    ctx.feed_state().embed_bypass_cache = true;
+    let res = (|| -> Result<(), FeedError> {
+        let after_shortcodes = run_shortcode(ctx, post_content)?;
+        let _ = autoembed(ctx, &after_shortcodes)?;
+        Ok(())
+    })();
+    ctx.feed_state().embed_bypass_cache = prev_bypass;
+    ctx.feed_state().post = prev_post;
+    res
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);

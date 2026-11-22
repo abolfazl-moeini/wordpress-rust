@@ -7905,5 +7905,121 @@
       "editor:editor:widget-legacy-update-search",
       "editor:editor:widget-update-raw"
     ]
+  },
+  "ajax-callback:runtime:wp_ajax_oembed_cache": {
+    "rust": "src/admin/post_ajax.rs::oembed_cache_ajax",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get",
+      "admin:core-writes:ajax-oembed-cache-post"
+    ]
+  },
+  "function:wp-admin/includes/ajax-actions.php:wp_ajax_oembed_cache": {
+    "rust": "src/admin/post_ajax.rs::oembed_cache_ajax",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get",
+      "admin:core-writes:ajax-oembed-cache-post"
+    ]
+  },
+  "class:wp-includes/class-wp-embed.php:WP_Embed": {
+    "rust": "wprs-feeds::content (run_shortcode, autoembed, oembed_lookup, cache_oembed, oembed_cache posts)",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get",
+      "admin:core-writes:ajax-oembed-cache-post"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::cache_oembed": {
+    "rust": "wprs-feeds::content::cache_oembed",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get",
+      "admin:core-writes:ajax-oembed-cache-post"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::shortcode": {
+    "rust": "wprs-feeds::content::embed_shortcode",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed": {
+    "rust": "wprs-feeds::content::autoembed",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::run_shortcode": {
+    "rust": "wprs-feeds::content::run_shortcode",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::maybe_make_link": {
+    "rust": "wprs-feeds::content::maybe_make_link",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::find_oembed_post_id": {
+    "rust": "wprs-feeds::content::oembed_lookup (oembed_cache post query)",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_oembed_get": {
+    "rust": "wprs-http-client::oembed::wp_oembed_get",
+    "cases": [
+      "http_client:oembed-get-html-link",
+      "http_client:oembed-get-html-photo",
+      "http_client:oembed-get-html-rich",
+      "http_client:oembed-get-html-rich-iframe"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_filter_oembed_result": {
+    "rust": "wprs-http-client::oembed::wp_filter_oembed_result",
+    "cases": [
+      "http_client:oembed-get-html-rich",
+      "http_client:oembed-get-html-rich-iframe"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_filter_oembed_iframe_title_attribute": {
+    "rust": "wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute",
+    "cases": [
+      "http_client:oembed-get-html-rich-iframe"
+    ]
+  },
+  "hook:wp-includes/class-wp-embed.php:embed_cache_oembed_types": {
+    "rust": "wprs-feeds::content::cache_oembed",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "hook:wp-includes/class-wp-embed.php:embed_maybe_make_link": {
+    "rust": "wprs-feeds::content::maybe_make_link",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "hook:wp-includes/class-wp-embed.php:embed_oembed_discover": {
+    "rust": "wprs-feeds::content::oembed_lookup",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "hook:wp-includes/class-wp-embed.php:embed_oembed_html": {
+    "rust": "wprs-feeds::content::filter_embed_oembed_html",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "hook:wp-includes/class-wp-embed.php:oembed_ttl": {
+    "rust": "wprs-feeds::content::oembed_lookup",
+    "cases": [
+      "admin:core-writes:ajax-oembed-cache-get"
+    ]
+  },
+  "hook:wp-includes/embed.php:oembed_iframe_title_attribute": {
+    "rust": "wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute",
+    "cases": [
+      "http_client:oembed-get-html-rich-iframe"
+    ]
   }
 }

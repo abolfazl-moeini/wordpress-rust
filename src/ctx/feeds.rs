@@ -91,4 +91,72 @@ impl wprs_feeds::FeedContext for Ctx {
         }
         Ok(())
     }
+    fn oembed_get(
+        &mut self,
+        url: &str,
+        width: i64,
+        height: i64,
+        discover: bool,
+    ) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
+        let args = wprs_http_client::oembed::OEmbedArgs {
+            width: Some(width),
+            height: Some(height),
+            discover,
+        };
+        Ok(wprs_http_client::oembed::wp_oembed_get(self, url, &args).map(|s| s.into_bytes()))
+    }
+    fn upsert_oembed_cache_post(
+        &mut self,
+        cached_post_id: Option<i64>,
+        key_suffix: &str,
+        content: &[u8],
+    ) -> Result<(), wprs_feeds::FeedError> {
+        use wprs_model::{Field, RowContext as _};
+        let now_local = wprs_query::QueryContext::query_current_time(self)?;
+        let now_gmt =
+            chrono::DateTime::from_timestamp(wprs_query::QueryContext::query_time(self)?, 0)
+                .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string().into_bytes())
+                .unwrap_or_else(|| now_local.clone());
+        if let Some(id) = cached_post_id {
+            self.update_rows(
+                "posts",
+                &[
+                    ("post_content", Field::text(content)),
+                    ("post_modified", Field::text(&now_local)),
+                    ("post_modified_gmt", Field::text(&now_gmt)),
+                ],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(|_| wprs_feeds::FeedError::Database)?;
+        } else {
+            self.insert_row(
+                "posts",
+                &[
+                    ("post_author", Field::Int(0)),
+                    ("post_date", Field::text(&now_local)),
+                    ("post_date_gmt", Field::text(&now_gmt)),
+                    ("post_content", Field::text(content)),
+                    ("post_content_filtered", Field::text(b"")),
+                    ("post_title", Field::text(b"")),
+                    ("post_excerpt", Field::text(b"")),
+                    ("post_status", Field::text(b"publish")),
+                    ("post_type", Field::text(b"oembed_cache")),
+                    ("comment_status", Field::text(b"closed")),
+                    ("ping_status", Field::text(b"closed")),
+                    ("post_password", Field::text(b"")),
+                    ("post_name", Field::text(key_suffix.as_bytes())),
+                    ("to_ping", Field::text(b"")),
+                    ("pinged", Field::text(b"")),
+                    ("post_modified", Field::text(&now_local)),
+                    ("post_modified_gmt", Field::text(&now_gmt)),
+                    ("post_parent", Field::Int(0)),
+                    ("menu_order", Field::Int(0)),
+                    ("post_mime_type", Field::text(b"")),
+                    ("guid", Field::text(b"")),
+                ],
+            )
+            .map_err(|_| wprs_feeds::FeedError::Database)?;
+        }
+        Ok(())
+    }
 }

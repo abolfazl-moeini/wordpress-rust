@@ -308,7 +308,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_meta_box_order | runtime | not started |  |
 | ajax-callback | wp_ajax_nopriv_generate_password | runtime | not started |  |
 | ajax-callback | wp_ajax_nopriv_heartbeat | runtime | not started |  |
-| ajax-callback | wp_ajax_oembed_cache | runtime | not started |  |
+| ajax-callback | wp_ajax_oembed_cache | runtime | implemented | src/admin/post_ajax.rs::oembed_cache_ajax; admin:core-writes:ajax-oembed-cache-get, admin:core-writes:ajax-oembed-cache-post |
 | ajax-callback | wp_ajax_parse_embed | runtime | not started |  |
 | ajax-callback | wp_ajax_parse_media_shortcode | runtime | not started |  |
 | ajax-callback | wp_ajax_press_this_add_category | runtime | not started |  |
@@ -795,7 +795,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | _WP_Dependency | wp-includes/class-wp-dependency.php | not started |  |
 | class | WP_Duotone | wp-includes/class-wp-duotone.php | not started |  |
 | class | _WP_Editors | wp-includes/class-wp-editor.php | not started |  |
-| class | WP_Embed | wp-includes/class-wp-embed.php | not started |  |
+| class | WP_Embed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content (run_shortcode, autoembed, oembed_lookup, cache_oembed, oembed_cache posts); admin:core-writes:ajax-oembed-cache-get, admin:core-writes:ajax-oembed-cache-post |
 | class | WP_Error | wp-includes/class-wp-error.php | not started |  |
 | class | WP_Exception | wp-includes/class-wp-exception.php | not started |  |
 | class | WP_Fatal_Error_Handler | wp-includes/class-wp-fatal-error-handler.php | not started |  |
@@ -1764,7 +1764,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_meta_box_order | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_nopriv_generate_password | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_nopriv_heartbeat | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_oembed_cache | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_oembed_cache | wp-admin/includes/ajax-actions.php | implemented | src/admin/post_ajax.rs::oembed_cache_ajax; admin:core-writes:ajax-oembed-cache-get, admin:core-writes:ajax-oembed-cache-post |
 | function | wp_ajax_parse_embed | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_parse_media_shortcode | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_query_attachments | wp-admin/includes/ajax-actions.php | not started |  |
@@ -3763,8 +3763,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_embed_register_handler | wp-includes/embed.php | not started |  |
 | function | wp_embed_unregister_handler | wp-includes/embed.php | not started |  |
 | function | wp_enqueue_embed_styles | wp-includes/embed.php | not started |  |
-| function | wp_filter_oembed_iframe_title_attribute | wp-includes/embed.php | not started |  |
-| function | wp_filter_oembed_result | wp-includes/embed.php | not started |  |
+| function | wp_filter_oembed_iframe_title_attribute | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute; http_client:oembed-get-html-rich-iframe |
+| function | wp_filter_oembed_result | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_filter_oembed_result; http_client:oembed-get-html-rich, http_client:oembed-get-html-rich-iframe |
 | function | wp_filter_pre_oembed_result | wp-includes/embed.php | not started |  |
 | function | wp_maybe_enqueue_oembed_host_js | wp-includes/embed.php | not started |  |
 | function | wp_maybe_load_embeds | wp-includes/embed.php | not started |  |
@@ -3772,7 +3772,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_oembed_add_host_js | wp-includes/embed.php | not started |  |
 | function | wp_oembed_add_provider | wp-includes/embed.php | not started |  |
 | function | wp_oembed_ensure_format | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_ensure_format; http_client:oembed-ensure-format-json, http_client:oembed-ensure-format-xml, http_client:oembed-ensure-format-invalid |
-| function | wp_oembed_get | wp-includes/embed.php | not started |  |
+| function | wp_oembed_get | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_get; http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich, http_client:oembed-get-html-rich-iframe |
 | function | wp_oembed_register_route | wp-includes/embed.php | not started |  |
 | function | wp_oembed_remove_provider | wp-includes/embed.php | not started |  |
 | function | wp_get_extension_error_description | wp-includes/error-protection.php | not started |  |
@@ -7188,12 +7188,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_link_query_args | wp-includes/class-wp-editor.php | not started |  |
 | hook | wp_mce_translation | wp-includes/class-wp-editor.php | not started |  |
 | hook | wp_tiny_mce_init | wp-includes/class-wp-editor.php | not started |  |
-| hook | embed_cache_oembed_types | wp-includes/class-wp-embed.php | not started |  |
+| hook | embed_cache_oembed_types | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::cache_oembed; admin:core-writes:ajax-oembed-cache-get |
 | hook | embed_handler_html | wp-includes/class-wp-embed.php | not started |  |
-| hook | embed_maybe_make_link | wp-includes/class-wp-embed.php | not started |  |
-| hook | embed_oembed_discover | wp-includes/class-wp-embed.php | not started |  |
-| hook | embed_oembed_html | wp-includes/class-wp-embed.php | not started |  |
-| hook | oembed_ttl | wp-includes/class-wp-embed.php | not started |  |
+| hook | embed_maybe_make_link | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::maybe_make_link; admin:core-writes:ajax-oembed-cache-get |
+| hook | embed_oembed_discover | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::oembed_lookup; admin:core-writes:ajax-oembed-cache-get |
+| hook | embed_oembed_html | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::filter_embed_oembed_html; admin:core-writes:ajax-oembed-cache-get |
+| hook | oembed_ttl | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::oembed_lookup; admin:core-writes:ajax-oembed-cache-get |
 | hook | wp_error_added | wp-includes/class-wp-error.php | not started |  |
 | hook | wp_php_error_args | wp-includes/class-wp-fatal-error-handler.php | not started |  |
 | hook | wp_php_error_message | wp-includes/class-wp-fatal-error-handler.php | not started |  |
@@ -7659,7 +7659,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | load_default_embeds | wp-includes/embed.php | not started |  |
 | hook | oembed_discovery_links | wp-includes/embed.php | not started |  |
 | hook | oembed_endpoint_url | wp-includes/embed.php | not started |  |
-| hook | oembed_iframe_title_attribute | wp-includes/embed.php | not started |  |
+| hook | oembed_iframe_title_attribute | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute; http_client:oembed-get-html-rich-iframe |
 | hook | oembed_min_max_width | wp-includes/embed.php | not started |  |
 | hook | oembed_request_post_id | wp-includes/embed.php | not started |  |
 | hook | oembed_response_data | wp-includes/embed.php | not started |  |
@@ -12364,17 +12364,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | _WP_Editors::wp_link_query | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::wp_mce_translation | wp-includes/class-wp-editor.php | not started |  |
 | method | WP_Embed::__construct | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::autoembed | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::autoembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; admin:core-writes:ajax-oembed-cache-get |
 | method | WP_Embed::autoembed_callback | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::cache_oembed | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::cache_oembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::cache_oembed; admin:core-writes:ajax-oembed-cache-get, admin:core-writes:ajax-oembed-cache-post |
 | method | WP_Embed::delete_oembed_caches | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::find_oembed_post_id | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::find_oembed_post_id | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::oembed_lookup (oembed_cache post query); admin:core-writes:ajax-oembed-cache-get |
 | method | WP_Embed::get_embed_handler_html | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::maybe_make_link | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::maybe_make_link | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::maybe_make_link; admin:core-writes:ajax-oembed-cache-get |
 | method | WP_Embed::maybe_run_ajax_cache | wp-includes/class-wp-embed.php | not started |  |
 | method | WP_Embed::register_handler | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::run_shortcode | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::shortcode | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::run_shortcode | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::run_shortcode; admin:core-writes:ajax-oembed-cache-get |
+| method | WP_Embed::shortcode | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::embed_shortcode; admin:core-writes:ajax-oembed-cache-get |
 | method | WP_Embed::unregister_handler | wp-includes/class-wp-embed.php | not started |  |
 | method | WP_Error::__construct | wp-includes/class-wp-error.php | not started |  |
 | method | WP_Error::add | wp-includes/class-wp-error.php | not started |  |

@@ -93,6 +93,8 @@ pub struct FeedState {
     pub link_headers: Option<Vec<(String, String)>>,
     /// The `$content_width` global a classic theme sets.
     pub content_width: Option<i64>,
+    /// When true, `WP_Embed::$usecache` is false (set by `cache_oembed`).
+    pub embed_bypass_cache: bool,
 }
 
 use wprs_php::PhpArray;
@@ -157,6 +159,29 @@ pub trait FeedContext:
     fn attachment_url(&mut self, _id: i64) -> Result<Option<Vec<u8>>, FeedError> {
         Err(FeedError::Unsupported(
             "wp_get_attachment_url outside the theme layer".into(),
+        ))
+    }
+    /// wp_oembed_get( $url, $args ) via wprs-http-client.
+    fn oembed_get(
+        &mut self,
+        _url: &str,
+        _width: i64,
+        _height: i64,
+        _discover: bool,
+    ) -> Result<Option<Vec<u8>>, FeedError> {
+        Err(FeedError::Unsupported(
+            "oEmbed provider requests outside the host".into(),
+        ))
+    }
+    /// Insert or update an `oembed_cache` post when no post ID is in context.
+    fn upsert_oembed_cache_post(
+        &mut self,
+        _cached_post_id: Option<i64>,
+        _key_suffix: &str,
+        _content: &[u8],
+    ) -> Result<(), FeedError> {
+        Err(FeedError::Unsupported(
+            "oembed_cache post writes outside the host".into(),
         ))
     }
 }

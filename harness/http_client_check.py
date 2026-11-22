@@ -68,6 +68,25 @@ class _FixtureHandler(BaseHTTPRequestHandler):
                 f'</head><body>hi</body></html>'
             ).encode()
             self._send(200, html, [('Content-Type', 'text/html')])
+        elif self.path == '/oembed-page-rich-iframe':
+            host = self.headers.get('Host', '127.0.0.1')
+            html = (
+                f'<html><head><title>Rich Iframe Page</title>'
+                f'<link rel="alternate" type="application/json+oembed" href="http://{host}/oembed-rich-iframe-endpoint" />'
+                f'</head><body>hi</body></html>'
+            ).encode()
+            self._send(200, html, [('Content-Type', 'text/html')])
+        elif self.path.startswith('/oembed-rich-iframe-endpoint'):
+            payload = json.dumps({
+                'version': '1.0',
+                'type': 'rich',
+                'provider_name': 'Local',
+                'title': 'Rich Embed',
+                'width': 500,
+                'height': 300,
+                'html': '<blockquote><a href="https://example.org/post">Post</a></blockquote>\n<iframe src="https://example.org/embed"></iframe>',
+            }).encode()
+            self._send(200, payload, [('Content-Type', 'application/json')])
         elif self.path.startswith('/oembed-link-endpoint'):
             payload = json.dumps({
                 'version': '1.0',
@@ -183,6 +202,8 @@ def cases(native, root, local, binary, config, selected, fetch):
             ('http_client:oembed-get-data-xml', 'WP_oEmbed::get_data', {'url': f'{base}/oembed-page-xml', 'discover': True, 'home': base}),
             ('http_client:oembed-get-html-link', 'WP_oEmbed::get_html', {'url': f'{base}/oembed-page-link', 'discover': True, 'home': base}),
             ('http_client:oembed-get-html-photo', 'WP_oEmbed::get_html', {'url': f'{base}/oembed-page-xml', 'discover': True, 'home': base}),
+            ('http_client:oembed-get-html-rich', 'WP_oEmbed::get_html', {'url': f'{base}/oembed-page-json', 'discover': True, 'home': base}),
+            ('http_client:oembed-get-html-rich-iframe', 'WP_oEmbed::get_html', {'url': f'{base}/oembed-page-rich-iframe', 'discover': True, 'home': base}),
             ('http_client:oembed-ensure-format-json', 'wp_oembed_ensure_format', {'format': 'json'}),
             ('http_client:oembed-ensure-format-xml', 'wp_oembed_ensure_format', {'format': 'xml'}),
             ('http_client:oembed-ensure-format-invalid', 'wp_oembed_ensure_format', {'format': 'yaml'}),
@@ -232,6 +253,11 @@ def cases(native, root, local, binary, config, selected, fetch):
             if fn == 'wp_remote_request':
                 exp_cmp = _normalize_http_result(exp)
                 got_cmp = _normalize_http_result(got)
+            elif cid in ('http_client:oembed-get-html-rich', 'http_client:oembed-get-html-rich-iframe'):
+                import re
+                norm = lambda s: re.sub(r'(#\?secret=|data-secret=")[A-Za-z0-9]{10}', r'\1<SECRET>', s) if isinstance(s, str) else s
+                exp_cmp = norm(exp)
+                got_cmp = norm(got)
             else:
                 exp_cmp = exp
                 got_cmp = got
