@@ -120,14 +120,14 @@ const TERM_VARS: &[&str] = &[
     "count",
 ];
 
-fn query_error(e: wprs_query::QueryError) -> Halt {
+pub(super) fn query_error(e: wprs_query::QueryError) -> Halt {
     match e {
         wprs_query::QueryError::Unsupported(what) => unsupported(format_args!("{what}")),
         e => super::error(&format!("wprs: the term query failed: {e}")),
     }
 }
 
-fn rest_error(e: wprs_rest::RestError) -> Halt {
+pub(super) fn rest_error(e: wprs_rest::RestError) -> Halt {
     match e {
         wprs_rest::RestError::Unsupported(part) => unsupported(part),
         wprs_rest::RestError::Database => super::error("wprs: the term write failed."),
@@ -144,6 +144,15 @@ fn int(bytes: &[u8]) -> i64 {
 
 /// get_object_vars( WP_Term ) plus the `url` WP-CLI adds.
 fn term_vars(cli: &mut Cli, row: &Row) -> Result<PhpArray, Halt> {
+    let mut vars = wp_term_vars(row);
+    let url = wprs_feeds::permalinks::get_term_link(&mut cli.ctx, row)
+        .map_err(|e| unsupported(format_args!("get_term_link here ({e})")))?;
+    vars.insert(Key::from_bytes(b"url".to_vec()), Value::String(url));
+    Ok(vars)
+}
+
+/// get_object_vars( WP_Term ) of a raw term.
+pub(super) fn wp_term_vars(row: &Row) -> PhpArray {
     let mut vars = PhpArray::new();
     for name in TERM_VARS {
         let bytes = text(row, name);
@@ -161,10 +170,7 @@ fn term_vars(cli: &mut Cli, row: &Row) -> Result<PhpArray, Halt> {
         Key::from_bytes(b"filter".to_vec()),
         Value::String(b"raw".to_vec()),
     );
-    let url = wprs_feeds::permalinks::get_term_link(&mut cli.ctx, row)
-        .map_err(|e| unsupported(format_args!("get_term_link here ({e})")))?;
-    vars.insert(Key::from_bytes(b"url".to_vec()), Value::String(url));
-    Ok(vars)
+    vars
 }
 
 fn slug_error(e: wprs_formatting::escaping::EscapeError<()>) -> Halt {
