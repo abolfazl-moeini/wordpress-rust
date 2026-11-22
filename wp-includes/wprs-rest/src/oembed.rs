@@ -57,48 +57,39 @@ fn url_to_postid<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<i64, RestErr
     unsupported("url_to_postid with pretty permalinks")
 }
 
-fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy: bool) -> Outcome {
+/// The default rich response of get_oembed_response_data().
+pub struct ResponseData {
+    pub blogname: Vec<u8>,
+    pub home: Vec<u8>,
+    pub author_name: Vec<u8>,
+    pub author_url: Vec<u8>,
+    pub title: Vec<u8>,
+    pub width: i64,
+    pub height: i64,
+    pub html: Vec<u8>,
+}
+
+/// get_oembed_response_data_for_url( $url, array( 'width' => $width ) ):
+/// None where it returns false (no local post, or one that is not publicly
+/// viewable).
+pub fn response_data_for_url<C: RestContext>(
+    ctx: &mut C,
+    url: &[u8],
+    width: i64,
+) -> Result<Option<ResponseData>, RestError> {
     for hook in [
         "oembed_request_post_id",
         "oembed_min_max_width",
         "oembed_response_data",
-        "oembed_default_width",
         "is_post_embeddable",
         "embed_html",
         "post_embed_url",
-        "rest_pre_serve_request",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let mut url = match get(args, "url") {
-        Some(Value::String(url)) => url.clone(),
-        _ => return unsupported("non-string oEmbed URLs"),
-    };
-    if proxy {
-        let sanitized = wprs_formatting::url::sanitize_url(ctx, Value::String(url), Value::Null)
-            .map_err(|error| RestError::Unsupported(error.to_string()))?;
-        url = crate::string_of(sanitized, "oEmbed proxy URL")?;
-    }
-    // maxwidth: absint, default apply_filters( 'oembed_default_width', 600 ).
-    let width = match get(args, "maxwidth") {
-        Some(v) => wprs_php::absint(v).to_int(),
-        None => 600,
-    };
-    let not_found = || {
-        if proxy {
-            // The proxy falls through to provider lookup when the URL does
-            // not yield local embed data.
-            return unsupported("oEmbed proxy provider lookup and discovery");
-        }
-        Ok(Err(RestErrorResponse {
-            code: "oembed_invalid_url",
-            message: "Not Found",
-            status: 404,
-        }))
-    };
-    let post_id = url_to_postid(ctx, &url)?;
+    let post_id = url_to_postid(ctx, url)?;
     let Some(post) = crate::posts::get_post(ctx, post_id)? else {
-        return not_found();
+        return Ok(None);
     };
     // is_post_publicly_viewable() and is_post_embeddable().
     let post_type = content::field(&post, "post_type");
@@ -106,7 +97,7 @@ fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy:
         return unsupported("oEmbed data of other post types");
     }
     if content::field(&post, "post_status") != b"publish" {
-        return not_found();
+        return Ok(None);
     }
     if !content::field(&post, "post_password").is_empty() {
         return unsupported("oEmbed data of protected posts");
@@ -120,7 +111,7 @@ fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy:
     {
         return unsupported("oEmbed thumbnails");
     }
-    let width = width.clamp(200, 600);
+    let width = width.abs().clamp(200, 600);
     let height = ((width as f64 / 16.0 * 9.0).ceil() as i64).max(200);
     let blogname = crate::string_of(wprs_options::get(ctx, "blogname", None)?, "blogname")?;
     let home = crate::string_of(wprs_options::get(ctx, "home", None)?, "home")?;
@@ -140,17 +131,59 @@ fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy:
     };
     let html = wprs_theme::page::post_embed_html_for(ctx, &post, width, height)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    Ok(Some(ResponseData {
+        blogname,
+        home,
+        author_name,
+        author_url,
+        title,
+        width,
+        height,
+        html,
+    }))
+}
+
+fn local_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray, proxy: bool) -> Outcome {
+    for hook in ["oembed_default_width", "rest_pre_serve_request"] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut url = match get(args, "url") {
+        Some(Value::String(url)) => url.clone(),
+        _ => return unsupported("non-string oEmbed URLs"),
+    };
+    if proxy {
+        let sanitized = wprs_formatting::url::sanitize_url(ctx, Value::String(url), Value::Null)
+            .map_err(|error| RestError::Unsupported(error.to_string()))?;
+        url = crate::string_of(sanitized, "oEmbed proxy URL")?;
+    }
+    // maxwidth: absint, default apply_filters( 'oembed_default_width', 600 ).
+    let width = match get(args, "maxwidth") {
+        Some(v) => wprs_php::absint(v).to_int(),
+        None => 600,
+    };
+    let Some(data) = response_data_for_url(ctx, &url, width)? else {
+        if proxy {
+            // The proxy falls through to provider lookup when the URL does
+            // not yield local embed data.
+            return unsupported("oEmbed proxy provider lookup and discovery");
+        }
+        return Ok(Err(RestErrorResponse {
+            code: "oembed_invalid_url",
+            message: "Not Found",
+            status: 404,
+        }));
+    };
     Ok(Ok(RestResponse::new(assoc(vec![
         ("version", text(b"1.0")),
-        ("provider_name", text(&blogname)),
-        ("provider_url", text(&home)),
-        ("author_name", text(&author_name)),
-        ("author_url", text(&author_url)),
-        ("title", text(&title)),
+        ("provider_name", text(&data.blogname)),
+        ("provider_url", text(&data.home)),
+        ("author_name", text(&data.author_name)),
+        ("author_url", text(&data.author_url)),
+        ("title", text(&data.title)),
         ("type", text(b"rich")),
-        ("width", Value::Int(width)),
-        ("height", Value::Int(height)),
-        ("html", text(&html)),
+        ("width", Value::Int(data.width)),
+        ("height", Value::Int(data.height)),
+        ("html", text(&data.html)),
     ]))))
 }
 

@@ -8629,5 +8629,71 @@
     "cases": [
       "synced_blocks_check:footnotes"
     ]
+  },
+  "block:wp-includes/blocks/embed/block.json:core/embed": {
+    "rust": "static block; WP_Embed::autoembed through the_content (wprs-feeds::content::autoembed)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_filter_pre_oembed_result": {
+    "rust": "wprs-feeds::content::oembed_offline (this site's posts, plain permalinks)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "function:wp-includes/embed.php:get_oembed_response_data_for_url": {
+    "rust": "wprs-rest::oembed::response_data_for_url (single site, plain permalinks; thumbnails and protected posts unsupported)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_filter_oembed_iframe_title_attribute": {
+    "rust": "wprs-feeds::content::filter_oembed_iframe_title_attribute",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_filter_oembed_result": {
+    "rust": "wprs-feeds::content::filter_oembed_result (untrusted local provider)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_maybe_enqueue_oembed_host_js": {
+    "rust": "wprs-feeds::content::maybe_enqueue_oembed_host_js (block themes; classic late enqueue unsupported)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "function:wp-includes/embed.php:wp_oembed_get": {
+    "rust": "wprs-feeds::content::oembed_offline (local posts; providers with WP_HTTP_BLOCK_EXTERNAL)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "method:wp-includes/class-wp-oembed.php:WP_oEmbed::get_html": {
+    "rust": "wprs-feeds::content::oembed_offline (pre_oembed_result; provider fetches blocked)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed": {
+    "rust": "wprs-feeds::content::autoembed",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed_callback": {
+    "rust": "wprs-feeds::content::autoembed",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
+  },
+  "method:wp-includes/class-wp-embed.php:WP_Embed::shortcode": {
+    "rust": "wprs-feeds::content::embed_url_with (post meta cache; oembed_cache posts unsupported)",
+    "cases": [
+      "synced_blocks_check:embed"
+    ]
   }
 }
