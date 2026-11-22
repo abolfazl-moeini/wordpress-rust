@@ -292,6 +292,20 @@ def cases(native, root, local, binary, config, selected, fetch):
                 'format': '#https?://((m|www)\\.)?youtube\\.com/watch.*#i',
                 'url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
             }),
+            ('http_client:oembed-get-json', 'wp_oembed_get', {
+                'url': f'{base}/oembed-page-link',
+                'discover': True,
+                'home': base,
+            }),
+            ('http_client:oembed-get-xml', 'wp_oembed_get', {
+                'url': f'{base}/oembed-page-xml',
+                'discover': True,
+                'home': base,
+            }),
+            ('http_client:oembed-get-unknown', 'wp_oembed_get', {
+                'url': 'http://example.com/no-oembed',
+                'discover': False,
+            }),
         ]
 
         selected_cases = [

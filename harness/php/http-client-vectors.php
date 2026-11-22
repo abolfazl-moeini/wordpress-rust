@@ -148,6 +148,9 @@ foreach ($payload['cases'] as $case) {
         $oembed = new WP_oEmbed();
         $res = $oembed->get_html($input['url'] ?? '', ['discover' => $input['discover'] ?? true]);
         $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'wp_oembed_get') {
+        $res = wp_oembed_get($input['url'] ?? '', ['discover' => $input['discover'] ?? true]);
+        $results[] = ['id' => $case['id'], 'result' => $res];
     } elseif ($fn === 'wp_oembed_ensure_format') {
         $res = wp_oembed_ensure_format($input['format'] ?? '');
         $results[] = ['id' => $case['id'], 'result' => $res];

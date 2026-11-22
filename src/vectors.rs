@@ -111,6 +111,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_oembed_remove_provider", http_client),
     ("WP_oEmbed::get_data", http_client),
     ("WP_oEmbed::get_html", http_client),
+    ("wp_oembed_get", http_client),
     ("wp_oembed_ensure_format", http_client),
     ("WP_HTTP_Proxy", http_client),
     ("sanitize_text_field", escaping),
@@ -594,6 +595,23 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
                 Some(html) => Json::String(html),
                 None => Json::Bool(false),
             })
+        }
+        "wp_oembed_get" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(
+                match wprs_http_client::oembed::wp_oembed_get(&mut ctx, url, &args) {
+                    Some(html) => Json::String(html),
+                    None => Json::Bool(false),
+                },
+            )
         }
         "wp_oembed_ensure_format" => {
             let fmt = input.get("format").and_then(Json::as_str).unwrap_or("");
