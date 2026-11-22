@@ -950,9 +950,8 @@ fn image_tag<C: ThemeContext>(
     post_thumbnail: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     let alt = post_meta(ctx, id, "_wp_attachment_image_alt")?.unwrap_or_default();
-    if alt.contains(&b'<') {
-        return unsupported("attachment alt text with tags");
-    }
+    // trim( strip_tags( get_post_meta( $attachment_id, '_wp_attachment_image_alt', true ) ) ).
+    let alt = wprs_php::tags::strip_tags(&alt);
     let alt = wprs_formatting::protocols::trim(&alt).to_vec();
     let class = [b"attachment-".as_slice(), size, b" size-", size].concat();
     // wp_parse_args( $attr, $default_attr ): defaults first, then new keys.

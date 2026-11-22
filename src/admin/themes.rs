@@ -20,7 +20,7 @@ pub(crate) struct Installed {
     pub stylesheet: &'static str,
     style_css: &'static str,
     /// WP_Theme::get_screenshot( 'relative' ).
-    screenshot: &'static str,
+    pub screenshot: &'static str,
     pub bundled: Option<&'static Bundled>,
 }
 
@@ -176,8 +176,8 @@ pub(crate) struct ThemeData {
     pub theme: Installed,
     pub name: String,
     pub version: String,
-    description: String,
-    author: String,
+    pub description: String,
+    pub author: String,
     author_uri: String,
     tags: String,
     requires_wp: String,
@@ -244,7 +244,7 @@ pub(crate) fn theme_data(ctx: &mut Ctx, theme: Installed) -> Result<ThemeData> {
 
 impl ThemeData {
     /// display( 'Author' ) with markup.
-    fn author_and_uri(&self) -> String {
+    pub(crate) fn author_and_uri(&self) -> String {
         if self.author_uri.is_empty() {
             if self.author.is_empty() {
                 return "Anonymous".into();
@@ -868,7 +868,7 @@ fn action_request(
                 )
                 .map(Some);
             };
-            super::theme_switch::switch_theme(ctx, theme.stylesheet)?;
+            super::theme_switch::switch_theme(ctx, theme.stylesheet, true)?;
             redirect(ctx, admin, "themes.php?activated=true")
         }
         b"delete" => {

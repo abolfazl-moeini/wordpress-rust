@@ -2905,6 +2905,13 @@ const SCRIPTS: &[Script] = &[
         footer: true,
     },
     Script {
+        handle: "wp-embed",
+        src: Some("/wp-includes/js/wp-embed.min.js"),
+        ver: None,
+        deps: &[],
+        footer: false,
+    },
+    Script {
         handle: "comment-reply",
         src: Some("/wp-includes/js/comment-reply.min.js"),
         ver: None,
@@ -3054,7 +3061,8 @@ fn do_item<C: ThemeContext>(ctx: &mut C, entry: &Script) -> Result<Vec<u8>, Them
     let version = ctx.version().to_string();
     let ver = entry.ver.unwrap_or(&version);
     if entry.handle == "comment-reply" || entry.handle == "wp-embed" {
-        // An async/defer script: wp_script_attributes with its strategy.
+        // An async (comment-reply) or defer (wp-embed) script:
+        // wp_script_attributes with its strategy.
         let base = site_url(ctx, b"")?;
         let url = [
             base.strip_suffix(b"/").unwrap_or(&base),
@@ -3064,10 +3072,10 @@ fn do_item<C: ThemeContext>(ctx: &mut C, entry: &Script) -> Result<Vec<u8>, Them
         ]
         .concat();
         let url = content::esc_url(ctx, &url)?;
-        if entry.handle == "comment-reply" {
-            out.extend(b"<script async data-wp-strategy=\"async\" fetchpriority=\"low\" id=\"comment-reply-js\" src=\"");
-        } else {
+        if entry.handle == "wp-embed" {
             out.extend(b"<script defer data-wp-strategy=\"defer\" id=\"wp-embed-js\" src=\"");
+        } else {
+            out.extend(b"<script async data-wp-strategy=\"async\" fetchpriority=\"low\" id=\"comment-reply-js\" src=\"");
         }
         out.extend(url);
         out.extend(b"\"></script>\n");

@@ -6,6 +6,8 @@ COUNTS = {
     'get_shortcode_regex': 128, 'get_shortcode_atts_regex': 1, 'shortcode_parse_atts': 1024,
     'unescape_invalid_shortcodes': 256, 'get_shortcode_tags_in_content': 512, 'has_shortcode': 512,
     'strip_shortcodes': 1024, 'do_shortcodes_in_html_tags': 1024, 'do_shortcode': 1024,
+    'add_shortcode': 256, 'remove_shortcode': 256, 'remove_all_shortcodes': 128, 'shortcode_exists': 256,
+    'shortcode_atts': 512,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -121,3 +123,49 @@ def programs(function):
                 item['tag'] = rng.choice(registered + ['nope', 'fo']).encode().hex()
         out.append(item)
     return out
+
+
+# Registry names: valid, numeric (integer array keys) and reserved-character names.
+NAMES_REG = [b'foo', b'Foo', b'bar', b'a-b', b'x_y', b'0', b'1', b'01', b'-1', b'1.5', b'\xc3\xa9', b'\xff', b'a\x7f',
+             b'', b' ', b'\t', b'\x0b', b'\x00', b'a b', b' foo', b'foo ', b'a/b', b'a=b', b'[x]', b'<x>', b'a&b',
+             b'a\x00', b'a\x1f', b'a!b', b'a"b', b"a'b", b'a.b']
+EMPHASIS = {'add_shortcode': 'add', 'remove_shortcode': 'remove', 'remove_all_shortcodes': 'remove_all',
+            'shortcode_exists': 'exists'}
+ATT_KEYS = [b'id', b'size', b'0', b'1', b'Size', b'a-b', b'', b' ', b'\xc3\xa9', b'01', b'-1', b'x']
+ATT_VALUES = [{'hex': ''}, {'hex': '30'}, {'hex': '78'}, {'hex': '3c623e'}, 0, 1, -1, True, False, None, 1.5]
+SHORTCODE_NAMES = [b'', b'0', b'00', b'foo', b'x', b'a-b', b'\xc3\xa9', b'gallery', b' ']
+
+
+def registry_ops(rng, function):
+    ops = []
+    for _ in range(rng.randrange(1, 12)):
+        op = EMPHASIS[function] if rng.random() < .4 else rng.choice(['add', 'add', 'remove', 'exists', 'remove_all'])
+        if op == 'remove_all' and rng.random() < .7 and function != 'remove_all_shortcodes':
+            op = 'add'
+        item = {'op': op}
+        if op != 'remove_all':
+            item['tag'] = rng.choice(NAMES_REG).hex()
+        ops.append(item)
+    return {'ops': ops}
+
+
+def att_pairs(rng, most):
+    return [[rng.choice(ATT_KEYS).hex(), rng.choice(ATT_VALUES)] for _ in range(rng.randrange(0, most))]
+
+
+def atts_program(rng):
+    atts = rng.choice([{'hex': ''}, {'hex': '78'}, None, 0]) if rng.random() < .15 else att_pairs(rng, 6)
+    return {'pairs': att_pairs(rng, 6), 'atts': atts, 'shortcode': rng.choice(SHORTCODE_NAMES).hex()}
+
+
+_programs = programs
+
+
+def programs(function):
+    if function in EMPHASIS:
+        rng = random.Random(20261123 + list(COUNTS).index(function))
+        return [registry_ops(rng, function) for _ in range(COUNTS[function])]
+    if function == 'shortcode_atts':
+        rng = random.Random(20261123 + list(COUNTS).index(function))
+        return [atts_program(rng) for _ in range(COUNTS[function])]
+    return _programs(function)

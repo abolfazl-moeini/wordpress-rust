@@ -235,10 +235,11 @@ fn prepare_revision<C: RestContext + 'static>(
         ("content", "post_content"),
         ("excerpt", "post_excerpt"),
     ] {
-        if ty.name == "nav_menu_item" && matches!(name, "content" | "excerpt") {
-            continue;
-        }
-        if !includes(name) || (q.embed && matches!(name, "guid" | "content")) {
+        if !includes(name)
+            || (q.embed && matches!(name, "guid" | "content"))
+            || (name == "excerpt" && !ty.excerpt())
+            || (matches!(name, "content" | "excerpt") && ty.name == "nav_menu_item")
+        {
             continue;
         }
         let raw = field(revision, column);
@@ -256,34 +257,61 @@ fn prepare_revision<C: RestContext + 'static>(
             };
             data.push(("rendered", rendered));
         }
+        // The menu items schema declares guid without sub-properties, so its
+        // raw value survives the context filter of the autosaves controller.
         if name == "guid" && (edit || ty.name == "nav_menu_item") && includes("guid.raw") {
             data.push(("raw", text(&raw)));
         }
         fields.push((name, assoc(data)));
     }
     if !q.embed && includes("meta") {
-        if ty.name == "nav_menu_item" {
+        require_unhooked(ctx, "default_post_metadata")?;
+        require_unhooked(ctx, "get_post_metadata")?;
+        let prefix = ctx.table_prefix();
+        let footnotes = ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'footnotes' ORDER BY meta_id ASC LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        // The stored value as get_post_meta() returns it (SPEC 5.3).
+        let footnotes = match wprs_php::decode_stored(&footnotes) {
+            Value::String(text) => text,
+            _ => return unsupported("non-string footnotes meta"),
+        };
+        if matches!(ty.name, "wp_navigation" | "nav_menu_item") {
+            // No meta is registered for the type: an empty PHP array.
             fields.push(("meta", list(Vec::new())));
-        } else {
-            require_unhooked(ctx, "default_post_metadata")?;
-            require_unhooked(ctx, "get_post_metadata")?;
-            let prefix = ctx.table_prefix();
-            let footnotes = ctx
+        } else if ty.synced_pattern {
+            // wp_pattern_sync_status: the enum partial|unsynced, else null.
+            let status = ctx
                 .query_column(&format!(
-                    "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'footnotes' ORDER BY meta_id ASC LIMIT 1"
+                    "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'wp_pattern_sync_status' ORDER BY meta_id ASC LIMIT 1"
                 ))?
                 .into_iter()
-                .next()
-                .unwrap_or_default();
-            // The stored value as get_post_meta() returns it (SPEC 5.3).
-            let footnotes = match wprs_php::decode_stored(&footnotes) {
-                Value::String(text) => text,
-                _ => return unsupported("non-string footnotes meta"),
+                .next();
+            let status = match status {
+                Some(value) if value == b"partial" || value == b"unsynced" => text(&value),
+                _ => Value::Null,
             };
+            fields.push((
+                "meta",
+                assoc(vec![
+                    ("footnotes", text(&footnotes)),
+                    ("wp_pattern_sync_status", status),
+                ]),
+            ));
+        } else {
             fields.push(("meta", assoc(vec![("footnotes", text(&footnotes))])));
         }
     }
-    if autosave && edit && exact("preview_link") {
+    if autosave && edit && exact("preview_link") && !ty.viewable {
+        // get_preview_post_link() of a type that is not viewable: the
+        // empty default after the preview_post_link filter.
+        require_unhooked(ctx, "preview_post_link")?;
+        fields.push(("preview_link", text(b"")));
+    } else if autosave && edit && exact("preview_link") {
         // wp_is_post_autosave: the parent of an autosave revision.
         let name = field(revision, "post_name");
         let marker = format!("{parent}-autosave");
@@ -977,6 +1005,45 @@ fn attach_revisioned_meta<C: RestContext>(
     Ok(())
 }
 
+/// wp_delete_post( $id, true ) for a revision or autosave: the hooks that
+/// would run must be unused, then its meta, term relationships and row go.
+pub(crate) fn delete_revision_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post",
+        "deleted_post",
+        "after_delete_post",
+        "delete_post_revision",
+        "deleted_post_revision",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_term_relationships",
+        "deleted_term_relationships",
+        "rest_delete_revision",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let prefix = ctx.table_prefix();
+    for table in [
+        "postmeta WHERE post_id",
+        "term_relationships WHERE object_id",
+    ] {
+        ctx.query_column(&format!("DELETE FROM {prefix}{table} = {id}"))?;
+    }
+    ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
+    Ok(())
+}
+
+/// The trashing error of WP_REST_Revisions_Controller::delete_item.
+pub(crate) fn trash_not_supported() -> RestErrorResponse {
+    RestErrorResponse {
+        code: "rest_trash_not_supported",
+        message: "Revisions do not support trashing. Set 'force=true' to delete.",
+        status: 501,
+    }
+}
+
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, Handler, READABLE};
@@ -1041,6 +1108,66 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
             READABLE,
             |ctx, c| get_autosave(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| get_items(ctx, &posts::WP_BLOCK, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &posts::WP_BLOCK, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| get_autosaves(ctx, &posts::WP_BLOCK, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/blocks/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| create_autosave(ctx, &posts::WP_BLOCK, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_autosave(ctx, &posts::WP_BLOCK, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions",
+            READABLE,
+            |ctx, c| get_items(ctx, &posts::WP_NAVIGATION, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_item(ctx, &posts::WP_NAVIGATION, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| get_autosaves(ctx, &posts::WP_NAVIGATION, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/navigation/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| create_autosave(ctx, &posts::WP_NAVIGATION, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_autosave(ctx, &posts::WP_NAVIGATION, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_item(ctx, &posts::WP_BLOCK, c.matched, c.args, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_item(ctx, &posts::WP_NAVIGATION, c.matched, c.args, c.query),
         ),
     ]
 }

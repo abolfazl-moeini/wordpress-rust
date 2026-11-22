@@ -23,26 +23,7 @@ pub fn get_theme_mods<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeErr
     let name = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
     let mods = wprs_options::get(ctx, &name, None)?;
     let mods = if mods == Value::Bool(false) {
-        let theme_name = match wprs_options::get(ctx, "current_theme", None)? {
-            Value::String(s) => s,
-            Value::Bool(false) => {
-                // wp_get_theme()->get( 'Name' )
-                let slug_str = String::from_utf8_lossy(&slug);
-                if let Some(theme) = crate::bundled::by_stylesheet(&slug_str) {
-                    crate::theme_info::file_header(theme, "Name").into_bytes()
-                } else if let Some(theme) = ctx
-                    .classic_themes()
-                    .iter()
-                    .copied()
-                    .find(|t| t.stylesheet() == slug_str.as_ref())
-                {
-                    crate::theme_info::style_header(theme.style_css(), "Name").into_bytes()
-                } else {
-                    return unsupported("theme mods without the current_theme option");
-                }
-            }
-            _ => return unsupported("non-string current_theme option"),
-        };
+        let theme_name = old_style_theme_name(ctx, &slug)?;
         let name = format!("mods_{}", String::from_utf8_lossy(&theme_name));
         wprs_options::get(ctx, &name, None)?
     } else {
@@ -52,6 +33,68 @@ pub fn get_theme_mods<C: ThemeContext>(ctx: &mut C) -> Result<PhpArray, ThemeErr
         Value::Array(mods) => mods,
         _ => PhpArray::new(),
     })
+}
+
+/// The old-style theme name: `get_option( 'current_theme' )`, or
+/// `wp_get_theme()->get( 'Name' )` when that option is missing.
+fn old_style_theme_name<C: ThemeContext>(ctx: &mut C, slug: &[u8]) -> Result<Vec<u8>, ThemeError> {
+    match wprs_options::get(ctx, "current_theme", None)? {
+        Value::String(s) => Ok(s),
+        Value::Bool(false) => {
+            let slug_str = String::from_utf8_lossy(slug);
+            if let Some(theme) = crate::bundled::by_stylesheet(&slug_str) {
+                Ok(crate::theme_info::file_header(theme, "Name").into_bytes())
+            } else if let Some(theme) = ctx
+                .classic_themes()
+                .iter()
+                .copied()
+                .find(|t| t.stylesheet() == slug_str.as_ref())
+            {
+                Ok(crate::theme_info::style_header(theme.style_css(), "Name").into_bytes())
+            } else {
+                unsupported("theme mods without the current_theme option")
+            }
+        }
+        _ => unsupported("non-string current_theme option"),
+    }
+}
+
+fn stylesheet<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    match wprs_options::get(ctx, "stylesheet", None)? {
+        Value::String(s) => Ok(s),
+        _ => unsupported("non-string stylesheet option"),
+    }
+}
+
+/// remove_theme_mod( $name ).
+pub fn remove_theme_mod<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<(), ThemeError> {
+    let mut mods = get_theme_mods(ctx)?;
+    // isset(): a null value counts as unset.
+    if matches!(mods.get(&key(name)), None | Some(Value::Null)) {
+        return Ok(());
+    }
+    mods.remove(&key(name));
+    if mods.is_empty() {
+        return remove_theme_mods(ctx);
+    }
+    let option = format!("theme_mods_{}", String::from_utf8_lossy(&stylesheet(ctx)?));
+    wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
+    Ok(())
+}
+
+/// remove_theme_mods().
+pub fn remove_theme_mods<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let slug = stylesheet(ctx)?;
+    wprs_options::delete(
+        ctx,
+        &format!("theme_mods_{}", String::from_utf8_lossy(&slug)),
+    )?;
+    let theme_name = old_style_theme_name(ctx, &slug)?;
+    wprs_options::delete(
+        ctx,
+        &format!("mods_{}", String::from_utf8_lossy(&theme_name)),
+    )?;
+    Ok(())
 }
 
 /// get_theme_mod( $name, $default_value ).
@@ -104,30 +147,6 @@ pub fn set_theme_mod<C: ThemeContext>(
     };
     let option = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
     wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
-    Ok(())
-}
-
-/// remove_theme_mod( $name ).
-pub fn remove_theme_mod<C: ThemeContext + wprs_options::OptionsWriteContext>(
-    ctx: &mut C,
-    name: &str,
-) -> Result<(), ThemeError> {
-    let mut mods = get_theme_mods(ctx)?;
-    let key = key(name);
-    if matches!(mods.get(&key), None | Some(Value::Null)) {
-        return Ok(());
-    }
-    mods.remove(&key);
-    let slug = match wprs_options::get(ctx, "stylesheet", None)? {
-        Value::String(s) => s,
-        _ => return unsupported("non-string stylesheet option"),
-    };
-    let option = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
-    if mods.is_empty() {
-        wprs_options::delete(ctx, &option)?;
-    } else {
-        wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
-    }
     Ok(())
 }
 

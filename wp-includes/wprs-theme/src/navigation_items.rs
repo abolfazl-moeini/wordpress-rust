@@ -3,7 +3,7 @@ use crate::blocks::{attribute, boolean, escaped, string, wrap, wrapper};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
@@ -32,17 +32,77 @@ fn default_locale<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     }
     Ok(())
 }
-fn no_colors<C: ThemeContext>(ctx: &mut C, names: &[&str]) -> Result<(), ThemeError> {
-    for name in names {
-        if context(ctx, name).is_some() {
-            return unsupported("navigation item inherited colors");
+/// `$block->block_type->supports['color'] = true` set on core/navigation-
+/// submenu by its render callback; it lasts for the rest of the request.
+#[derive(Debug, Default)]
+pub(crate) struct SubmenuColorSupport(bool);
+
+pub(crate) fn submenu_color_support<C: ThemeContext>(ctx: &mut C) -> bool {
+    ctx.theme_state()
+        .features
+        .get_mut::<SubmenuColorSupport>()
+        .0
+}
+
+/// sprintf( '%s', $value ) for a context colour.
+fn sprintf_value(value: &Value) -> Result<Vec<u8>, ThemeError> {
+    match value {
+        Value::String(s) => Ok(s.clone()),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        _ => unsupported("non-scalar home-link context color"),
+    }
+}
+
+/// block_core_home_link_build_css_colors( $block->context ): the classes
+/// and inline style inherited from the navigation block's colours.
+fn home_css_colors<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
+    let style = context(ctx, "style");
+    // isset( $context['style']['color'][ $key ] ).
+    let style_color = |key: &str| -> Option<Value> {
+        let Some(Value::Array(style)) = &style else {
+            return None;
+        };
+        let value = wprs_blocks::registry::array_get(style, &["color", key])?;
+        (!matches!(value, Value::Null)).then(|| value.clone())
+    };
+    let mut classes = Vec::new();
+    let mut inline = Vec::new();
+    for (named_key, style_key, has_class, class_suffix, property) in [
+        ("textColor", "text", "has-text-color", "-color", "color"),
+        (
+            "backgroundColor",
+            "background",
+            "has-background",
+            "-background-color",
+            "background-color",
+        ),
+    ] {
+        let named = context(ctx, named_key);
+        let custom = style_color(style_key);
+        if named.is_some() || custom.is_some() {
+            classes.push(has_class.as_bytes().to_vec());
+        }
+        if let Some(color) = &named {
+            classes.push(
+                [
+                    b"has-".as_slice(),
+                    &sprintf_value(color)?,
+                    class_suffix.as_bytes(),
+                ]
+                .concat(),
+            );
+        } else if let Some(color) = &custom {
+            inline.extend([property.as_bytes(), b": ", &sprintf_value(color)?, b";"].concat());
         }
     }
-    Ok(())
+    Ok((classes, inline))
 }
+
 pub fn home<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    no_colors(ctx, &["textColor", "backgroundColor", "style"])?;
+    let (mut color_classes, color_style) = home_css_colors(ctx)?;
     let main = ctx
         .theme_state()
         .main
@@ -74,12 +134,18 @@ pub fn home<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
             .concat(),
         );
     }
-    let classes = if active {
-        b"wp-block-navigation-item current-menu-item".as_slice()
-    } else {
-        b"wp-block-navigation-item"
-    };
-    let attrs = wrapper(ctx, block, classes)?;
+    // block_core_home_link_build_li_wrapper_attributes.
+    color_classes.push(b"wp-block-navigation-item".to_vec());
+    if active {
+        color_classes.push(b"current-menu-item".to_vec());
+    }
+    let attrs = crate::blocks::wrapper_attributes(
+        ctx,
+        block,
+        &color_classes.join(&b' '),
+        &color_style,
+        None,
+    )?;
     let home = content::home_url(ctx, b"")?;
     Ok([
         b"<li ".as_slice(),
@@ -136,16 +202,6 @@ pub fn submenu<C: ThemeContext>(
     default_locale(ctx)?;
     if !should_render(ctx, block)? {
         return Ok(Vec::new());
-    }
-    no_colors(
-        ctx,
-        &["customOverlayTextColor", "customOverlayBackgroundColor"],
-    )?;
-    if attribute(block, &["textColor"]).is_some()
-        || attribute(block, &["backgroundColor"]).is_some()
-        || attribute(block, &["style", "color"]).is_some()
-    {
-        return unsupported("navigation submenu colors");
     }
     let Some(label) = string(block, "label").filter(|s| !s.is_empty() && s != b"0") else {
         return Ok(Vec::new());
@@ -324,49 +380,110 @@ pub fn submenu<C: ThemeContext>(
             }
             html = tags.get_updated_html();
         }
-        // The overlay colors become the container's colors
-        // (wp_apply_colors_support with named colors).
-        let mut container = b"wp-block-navigation__submenu-container".to_vec();
-        let named = |ctx: &mut C, name: &str| -> Result<Option<Vec<u8>>, ThemeError> {
-            match context(ctx, name) {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::String(color)) if color.is_empty() => Ok(None),
-                Some(Value::String(color)) => Ok(Some(
-                    crate::stylesheet::kebab(&String::from_utf8_lossy(&color))?.into_bytes(),
-                )),
-                Some(_) => unsupported("non-string navigation overlay colors"),
-            }
+        // Copy the overlay colours from the parent navigation's context into
+        // the attributes, force colour support on the block type (for the rest
+        // of the request) and run wp_apply_colors_support on them.
+        let mut colored = block.clone();
+        if matches!(colored.attrs, Value::Null) {
+            colored.attrs = Value::Array(PhpArray::new());
+        }
+        let Value::Array(attrs) = &mut colored.attrs else {
+            return unsupported("non-array navigation submenu attributes");
         };
-        if let Some(text) = named(ctx, "overlayTextColor")? {
-            container.extend([b" has-text-color has-".as_slice(), &text, b"-color"].concat());
+        for (context_name, attr) in [
+            ("overlayTextColor", "textColor"),
+            ("overlayBackgroundColor", "backgroundColor"),
+        ] {
+            match context(ctx, context_name) {
+                None => {}
+                Some(value @ Value::String(_)) => {
+                    attrs.insert(Key::from_bytes(attr.as_bytes().to_vec()), value);
+                }
+                Some(_) => return unsupported("non-string navigation overlay colors"),
+            }
         }
-        if let Some(background) = named(ctx, "overlayBackgroundColor")? {
-            container.extend(
-                [
-                    b" has-background has-".as_slice(),
-                    &background,
-                    b"-background-color",
-                ]
-                .concat(),
-            );
+        for (context_name, side) in [
+            ("customOverlayTextColor", "text"),
+            ("customOverlayBackgroundColor", "background"),
+        ] {
+            let Some(value) = context(ctx, context_name) else {
+                continue;
+            };
+            if !matches!(value, Value::String(_)) {
+                return unsupported("non-string navigation custom overlay colors");
+            }
+            let mut style = match attrs.get_bytes(b"style") {
+                None => PhpArray::new(),
+                Some(Value::Array(style)) => style.clone(),
+                Some(_) => return unsupported("non-array navigation submenu style"),
+            };
+            let mut color = match style.get_bytes(b"color") {
+                None => PhpArray::new(),
+                Some(Value::Array(color)) => color.clone(),
+                Some(_) => return unsupported("non-array navigation submenu color style"),
+            };
+            color.insert(Key::from_bytes(side.as_bytes().to_vec()), value);
+            style.insert(Key::from_bytes(b"color".to_vec()), Value::Array(color));
+            attrs.insert(Key::from_bytes(b"style".to_vec()), Value::Array(style));
         }
-        let attrs = wrapper(ctx, block, &container)?;
+        ctx.theme_state()
+            .features
+            .get_mut::<SubmenuColorSupport>()
+            .0 = true;
+        let colors = crate::supports::colors(ctx, &colored)?;
+        let mut container = b"wp-block-navigation__submenu-container".to_vec();
+        if !colors.class.is_empty() {
+            container.push(b' ');
+            container.extend(&colors.class);
+        }
+        let attrs = crate::blocks::wrapper_attributes(ctx, block, &container, &colors.style, None)?;
         html.extend(wrap("ul", &attrs, &inner));
     }
     html.extend(b"</li>");
     Ok(html)
 }
+/// block_core_social_link_get_color_classes (without its leading space) and
+/// block_core_social_link_get_color_styles, from the social-links context.
+fn social_colors<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+    let mut classes: Vec<Vec<u8>> = Vec::new();
+    if let Some(color) = context(ctx, "iconColor") {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &crate::widgets::strval(&color)?,
+                b"-color",
+            ]
+            .concat(),
+        );
+    }
+    if let Some(color) = context(ctx, "iconBackgroundColor") {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &crate::widgets::strval(&color)?,
+                b"-background-color",
+            ]
+            .concat(),
+        );
+    }
+    let mut styles = Vec::new();
+    if let Some(color) = context(ctx, "iconColorValue") {
+        styles.extend([b"color:".as_slice(), &crate::widgets::strval(&color)?, b";"].concat());
+    }
+    if let Some(color) = context(ctx, "iconBackgroundColorValue") {
+        styles.extend(
+            [
+                b"background-color:".as_slice(),
+                &crate::widgets::strval(&color)?,
+                b";",
+            ]
+            .concat(),
+        );
+    }
+    Ok((classes.join(&b' '), styles))
+}
 pub fn social<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    no_colors(
-        ctx,
-        &[
-            "iconColor",
-            "iconColorValue",
-            "iconBackgroundColor",
-            "iconBackgroundColorValue",
-        ],
-    )?;
     let Some(mut url) = string(block, "url").filter(|s| !s.is_empty() && s != b"0") else {
         return Ok(Vec::new());
     };
@@ -412,8 +529,15 @@ pub fn social<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         Value::String(s) => s,
         _ => return unsupported("social label filter coercion"),
     };
-    let classes = [b"wp-social-link wp-social-link-".as_slice(), &service, b" "].concat();
-    let attrs = wrapper(ctx, block, &classes)?;
+    let (color_classes, color_styles) = social_colors(ctx)?;
+    let classes = [
+        b"wp-social-link wp-social-link-".as_slice(),
+        &service,
+        b" ",
+        &color_classes,
+    ]
+    .concat();
+    let attrs = crate::blocks::wrapper_attributes(ctx, block, &classes, &color_styles, None)?;
     let rel = string(block, "rel").unwrap_or_default();
     let open = context(ctx, "openInNewTab").is_some_and(|v| v.to_bool());
     let show = context(ctx, "showLabels").is_some_and(|v| v.to_bool());

@@ -155,6 +155,27 @@ switch ($program) {
                 $program === 'unapprove-notify' ? '1' : '0');
         }
         break;
+    case 'confirm-approve-pending': case 'confirm-mac-trashed':
+        $target = $add($post, 'Held, to confirm', '0');
+        if ($program === 'confirm-mac-trashed') { wp_trash_comment($target); }
+        break;
+    case 'confirm-trash-approved': case 'confirm-same': case 'confirm-denied': case 'moderate-denied':
+        $target = $add($post, 'Approved, to confirm');
+        break;
+    case 'confirm-dt-spam-reply':
+        $parent = $add($post, 'The parent comment');
+        $target = wp_insert_comment(['comment_post_ID' => $post, 'comment_content' => "A reply with a link\n\nSecond paragraph",
+            'comment_approved' => '1', 'comment_parent' => $parent, 'comment_author' => "Visitor's site",
+            'comment_author_email' => 'site@example.test', 'comment_author_url' => 'https://example.test/visitor',
+            'comment_date' => '2024-02-01 15:30:00', 'comment_date_gmt' => '2024-02-01 15:30:00']);
+        break;
+    case 'confirm-cdc-spam':
+        $target = wp_insert_comment(['comment_post_ID' => $post, 'comment_content' => 'Spam, no email', 'comment_approved' => 'spam',
+            'comment_author' => 'Spammer', 'comment_date' => '2024-02-01 09:00:00', 'comment_date_gmt' => '2024-02-01 09:00:00']);
+        break;
+    case 'confirm-missing': case 'moderate-missing':
+        $target = 999999;
+        break;
     default:
         throw new RuntimeException('Unknown moderation program ' . $program);
 }
@@ -162,7 +183,7 @@ $data['target'] = $target;
 $data['post'] = $post;
 // Nonces for each role's session, for this comment.
 $data['nonces'] = [];
-foreach (['administrator', 'editor'] as $role) {
+foreach (['administrator', 'editor', 'author'] as $role) {
     $user = $role === 'administrator' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $role);
     $token = 'wprs-admin-screen-' . $role . '-token-' . str_repeat('0', 16);
     $_COOKIE[LOGGED_IN_COOKIE] = wp_generate_auth_cookie($user->ID, 2000000000, 'logged_in', $token);

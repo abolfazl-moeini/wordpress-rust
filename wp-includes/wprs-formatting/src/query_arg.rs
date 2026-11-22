@@ -99,6 +99,13 @@ fn build_query_prefixed(qs: &PhpArray, prefix: &[u8]) -> Result<Vec<u8>, QueryAr
     Ok(parts.join(&b'&'))
 }
 
+/// formatting.php::wp_parse_str: parses `input` with PHP's `parse_str`
+/// semantics and passes the resulting array through the `wp_parse_str` filter.
+pub fn wp_parse_str<C: HookContext>(ctx: &mut C, input: &[u8]) -> Value {
+    let parsed = wprs_php::functions::parse_str_arrays(input);
+    wprs_hooks::apply_filters(ctx, "wp_parse_str", Value::Array(parsed), &[])
+}
+
 /// functions.php::add_query_arg with an explicit URL.
 pub fn add_query_arg<C: HookContext>(
     ctx: &mut C,

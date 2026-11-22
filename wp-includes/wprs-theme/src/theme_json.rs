@@ -527,40 +527,9 @@ fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
     Ok(tree)
 }
 
-fn normalize(
-    tree: Value,
-    origin: &str,
-    c: &Value,
-    partials: &[Value],
-) -> Result<Value, ThemeError> {
-    let mut tree = migrate(tree, origin)?;
-    if let Some(shared) = tree
-        .pointer("/styles/variations")
-        .and_then(Value::as_object)
-        .cloned()
-    {
-        for block in registry::registration_order() {
-            for name in variation_names(block.name, partials) {
-                if let Some(styles) = shared.get(&name) {
-                    let mut styles = styles.clone();
-                    if let Some(local) =
-                        tree["styles"]["blocks"][block.name]["variations"].get(&name)
-                    {
-                        replace(&mut styles, local);
-                    }
-                    set(
-                        &mut tree,
-                        &["styles", "blocks", block.name, "variations", &name],
-                        styles,
-                    );
-                }
-            }
-        }
-        tree["styles"]
-            .as_object_mut()
-            .unwrap()
-            .shift_remove("variations");
-    }
+/// WP_Theme_JSON::sanitize: top-level keys, the styles and settings
+/// schemas, and `var:` references.
+pub(crate) fn sanitize(tree: &mut Value, c: &Value, partials: &[Value]) {
     tree.as_object_mut().unwrap().retain(|key, _| {
         c["VALID_TOP_LEVEL_KEYS"]
             .as_array()
@@ -609,6 +578,43 @@ fn normalize(
             css_variables(subtree);
         }
     }
+}
+
+pub(crate) fn normalize(
+    tree: Value,
+    origin: &str,
+    c: &Value,
+    partials: &[Value],
+) -> Result<Value, ThemeError> {
+    let mut tree = migrate(tree, origin)?;
+    if let Some(shared) = tree
+        .pointer("/styles/variations")
+        .and_then(Value::as_object)
+        .cloned()
+    {
+        for block in registry::registration_order() {
+            for name in variation_names(block.name, partials) {
+                if let Some(styles) = shared.get(&name) {
+                    let mut styles = styles.clone();
+                    if let Some(local) =
+                        tree["styles"]["blocks"][block.name]["variations"].get(&name)
+                    {
+                        replace(&mut styles, local);
+                    }
+                    set(
+                        &mut tree,
+                        &["styles", "blocks", block.name, "variations", &name],
+                        styles,
+                    );
+                }
+            }
+        }
+        tree["styles"]
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("variations");
+    }
+    sanitize(&mut tree, c, partials);
     for node in setting_nodes(&tree) {
         let path: Vec<&str> = node.iter().map(String::as_str).collect();
         let mut settings = get(&tree, &path).clone();

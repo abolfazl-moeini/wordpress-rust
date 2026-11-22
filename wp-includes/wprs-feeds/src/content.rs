@@ -1318,7 +1318,7 @@ fn filter_embed_oembed_html<C: FeedContext>(
     url: &[u8],
     attr: &PhpArray,
     post_id: i64,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, FeedError> {
     let post_id_val = if post_id != 0 {
         Value::Int(post_id)
     } else {
@@ -1345,7 +1345,7 @@ fn filter_embed_oembed_html<C: FeedContext>(
     {
         let _ = ctx.enqueue_wp_embed();
     }
-    out
+    maybe_enqueue_oembed_host_js(ctx, out)
 }
 
 fn parse_gmt_timestamp(gmt: &[u8]) -> Option<i64> {
@@ -1435,7 +1435,7 @@ fn oembed_lookup<C: FeedContext>(
             return maybe_make_link(ctx, url, linkify);
         }
         if !cache.is_empty() && cache != b"0" {
-            return Ok(filter_embed_oembed_html(ctx, cache, url, attr, post_id));
+            return filter_embed_oembed_html(ctx, cache, url, attr, post_id);
         }
     }
 
@@ -1450,7 +1450,7 @@ fn oembed_lookup<C: FeedContext>(
         } else {
             ctx.upsert_oembed_cache_post(cached_post_id, &suffix, &h)?;
         }
-        return Ok(filter_embed_oembed_html(ctx, h, url, attr, post_id));
+        return filter_embed_oembed_html(ctx, h, url, attr, post_id);
     }
 
     if cache.is_empty() || cache == b"0" {
@@ -1507,6 +1507,25 @@ pub fn cache_oembed<C: FeedContext>(ctx: &mut C, post_id: i64) -> Result<(), Fee
     ctx.feed_state().post = prev_post;
     res
 }
+
+/// wp_maybe_enqueue_oembed_host_js( $html ) on embed_oembed_html.
+fn maybe_enqueue_oembed_host_js<C: FeedContext>(
+    ctx: &mut C,
+    html: Vec<u8>,
+) -> Result<Vec<u8>, FeedError> {
+    // has_action( 'wp_head', 'wp_oembed_add_host_js' ): block themes build
+    // the default wp_head without the registry, so an empty one has it.
+    let hooked = ctx
+        .hooks()
+        .has("wp_head", Some("wp_oembed_add_host_js"), None)
+        .to_bool()
+        || !ctx.hooks().has("wp_head", None, None).to_bool();
+    if hooked && pcre::preg_match(b"/<blockquote\\s[^>]*?wp-embedded-content/", &html)?.is_some() {
+        ctx.enqueue_script("wp-embed")?;
+    }
+    Ok(html)
+}
+
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);
     let (output, has_blocks) = wprs_blocks::render::do_blocks(ctx, &content)?;

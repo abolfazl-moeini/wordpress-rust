@@ -245,6 +245,45 @@ HEADER_WITH_NAV = ('<!-- wp:group {"align":"full","layout":{"type":"default"}} -
                    '<!-- wp:site-title {"level":0} /-->\n'
                    '<!-- wp:navigation {"ref":4,"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
                    '</div>\n<!-- /wp:group -->')
+NAV_NEVER_CONTENT = ('<!-- wp:navigation {"ref":4,"overlayMenu":"never"} /-->\n'
+                     '<!-- wp:navigation {"ref":4,"overlayMenu":"never","ariaLabel":"Custom"} /-->\n'
+                     '<!-- wp:navigation {"ref":999,"overlayMenu":"never"} /-->\n'
+                     '<!-- wp:navigation {"overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} /-->\n'
+                     '<!-- wp:navigation {"ref":4} /-->')
+NAV_LEGACY_CHILDREN_CONTENT = (
+    # Legacy navigationMenuId ref (renders post 4, does not set aria-label),
+    # deprecated rgbTextColor/rgbBackgroundColor -> custom colors, customFontSize,
+    # styles, __unstableLocation (core no-op), and typographic preset migration
+    # with textDecoration class.
+    '<!-- wp:navigation {"navigationMenuId":4,"overlayMenu":"never",'
+    '"rgbTextColor":"#123456","rgbBackgroundColor":"#eeeeee","customFontSize":18,'
+    '"styles":"letter-spacing: 2px;","__unstableLocation":"primary",'
+    '"style":{"typography":{"fontStyle":"var:preset|font-style|italic",'
+    '"fontWeight":"var:preset|font-weight|700",'
+    '"textDecoration":"var:preset|text-decoration|strikethrough",'
+    '"textTransform":"var:preset|text-transform|uppercase"}}} /-->\n'
+    # Named textColor/fontSize win over rgbTextColor/customFontSize.
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast","rgbTextColor":"#990000",'
+    '"fontSize":"small","customFontSize":24} -->'
+    '<!-- wp:navigation-link {"label":"First","url":"http://127.0.0.1:8081/"} /-->'
+    '<!-- wp:site-title {"level":0} /-->'
+    '<!-- wp:site-logo /-->'
+    '<!-- wp:social-links --><ul class="wp-block-social-links">'
+    '<!-- wp:social-link {"url":"https://example.org/","service":"wordpress"} /-->'
+    '</ul><!-- /wp:social-links -->'
+    '<!-- wp:search {"label":"Find","buttonText":"Go"} /-->'
+    '<!-- wp:navigation-link {"label":"After","url":"http://127.0.0.1:8081/?p=1"} /-->'
+    '<!-- /wp:navigation -->\n'
+    # Responsive navigation with mixed listable (site-title, social-links) and
+    # non-listable (spacer) children.
+    '<!-- wp:navigation {"rgbTextColor":"#224466","customFontSize":16} -->'
+    '<!-- wp:site-title {"level":0} /-->'
+    '<!-- wp:spacer {"width":"20px"} --><div style="height:100px;width:20px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->'
+    '<!-- wp:navigation-link {"label":"End","url":"http://127.0.0.1:8081/"} /-->'
+    '<!-- /wp:navigation -->\n'
+    # _isWithinOverlayTemplatePart renders a div wrapper without incrementing unique names.
+    '<!-- wp:navigation {"ref":4,"overlayMenu":"never","_isWithinOverlayTemplatePart":true} /-->'
+)
 FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b3c4-0000-4000-8000-000000000001" class="fn">'
                     '<a href="#f1a2b3c4-0000-4000-8000-000000000001" id="f1a2b3c4-0000-4000-8000-000000000001-link">1</a></sup></p>\n'
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
@@ -795,6 +834,23 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
+    # core/navigation that never collapses into an overlay: its menu from
+    # the wp_navigation post named by ref (and that post's title as its
+    # aria-label), the fallback menu for a missing ref or no inner blocks,
+    # and nothing for a menu that contains a navigation block.
+    ('navigation-never-ref', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_NEVER_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/navigation/4',
+         {'id': 4, 'content': '<!-- wp:navigation-link {"label":"Loop","url":"#"} /--><!-- wp:navigation {"ref":4} /-->'}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('navigation-legacy-and-children', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_LEGACY_CHILDREN_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
 ]
 
 
@@ -866,6 +922,128 @@ FONT_SAVES = [
         ('GET', '/?rest_route=/wp/v2/font-families/{font}&context=edit', None),
     ]),
 ]
+def tpl_body(text):
+    return f'<!-- wp:paragraph -->\n<p>{text}</p>\n<!-- /wp:paragraph -->'
+
+
+TPL = '/?rest_route=/wp/v2/templates/twentytwentyfive//wprs-method'
+PART = '/?rest_route=/wp/v2/template-parts/twentytwentyfive//wprs-part'
+# Every method a site-building route registers (POST, PUT, PATCH, DELETE),
+# the revisions and autosaves under it, one resource at a time.
+METHOD_SAVES = [
+    ('method-templates', [
+        ('POST', '/?rest_route=/wp/v2/templates', {'slug': 'wprs-method', 'title': 'Method', 'content': tpl_body('One')}),
+        ('PUT', TPL, {'content': tpl_body('Two')}),
+        ('PATCH', TPL, {'title': 'Method patched', 'content': tpl_body('Three')}),
+        ('GET', TPL + '/revisions&context=edit', None),
+        ('GET', TPL + '/revisions/{tplrev}&context=edit', None),
+        ('GET', TPL + '/revisions/999999&context=edit', None),
+        ('POST', TPL + '/autosaves', {'id': 'twentytwentyfive//wprs-method', 'content': tpl_body('Auto')}),
+        ('GET', TPL + '/autosaves&context=edit', None),
+        ('GET', TPL + '/autosaves/{tplauto}&context=edit', None),
+        ('DELETE', TPL + '/revisions/{tplrev}', None),
+        ('DELETE', TPL + '/revisions/{tplrev}&force=true', None),
+        ('DELETE', TPL + '/revisions/{tplrev}&force=true', None),
+        ('DELETE', TPL + '&force=true', None),
+        ('GET', TPL + '&context=edit', None),
+    ]),
+    ('method-template-parts', [
+        ('POST', '/?rest_route=/wp/v2/template-parts', {'slug': 'wprs-part', 'title': 'Part', 'area': 'footer',
+                                                       'content': tpl_body('One')}),
+        ('PUT', PART, {'content': tpl_body('Two')}),
+        ('PATCH', PART, {'title': 'Part patched', 'content': tpl_body('Three')}),
+        ('GET', PART + '/revisions&context=edit', None),
+        ('GET', PART + '/revisions/{partrev}&context=edit', None),
+        ('POST', PART + '/autosaves', {'id': 'twentytwentyfive//wprs-part', 'content': tpl_body('Auto')}),
+        ('GET', PART + '/autosaves&context=edit', None),
+        ('GET', PART + '/autosaves/{partauto}&context=edit', None),
+        ('DELETE', PART + '/revisions/{partrev}&force=true', None),
+        ('DELETE', PART + '&force=true', None),
+        ('GET', PART + '&context=edit', None),
+    ]),
+    ('method-navigation', [
+        ('POST', '/?rest_route=/wp/v2/navigation', {'title': 'Method nav', 'status': 'publish', 'content': tpl_body('One')}),
+        ('PUT', '/?rest_route=/wp/v2/navigation/{navnew}', {'content': tpl_body('Two')}),
+        ('PATCH', '/?rest_route=/wp/v2/navigation/{navnew}', {'title': 'Method nav', 'content': tpl_body('Three')}),
+        ('POST', '/?rest_route=/wp/v2/navigation/{navnew}', {'title': 'Method nav', 'content': tpl_body('Post')}),
+        ('GET', '/?rest_route=/wp/v2/navigation/{navnew}/revisions&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/navigation/{navnew}/revisions/{navrev}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/navigation/{navnew}/autosaves', {'id': '{navnew}', 'content': tpl_body('Auto')}),
+        ('GET', '/?rest_route=/wp/v2/navigation/{navnew}/autosaves&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/navigation/{navnew}/autosaves/{navauto}&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/navigation/{navnew}/revisions/{navrev}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/navigation/{navnew}', None),
+        ('DELETE', '/?rest_route=/wp/v2/navigation/{navnew}&force=true', None),
+    ]),
+    ('method-blocks', [
+        ('POST', '/?rest_route=/wp/v2/blocks', {'title': 'Method block', 'status': 'publish', 'content': tpl_body('One')}),
+        ('PATCH', '/?rest_route=/wp/v2/blocks/{blknew}', {'content': tpl_body('Two')}),
+        ('PUT', '/?rest_route=/wp/v2/blocks/{blknew}', {'content': tpl_body('Three'), 'title': 'Method block'}),
+        ('POST', '/?rest_route=/wp/v2/blocks/{blknew}', {'content': tpl_body('Post')}),
+        ('GET', '/?rest_route=/wp/v2/blocks/{blknew}&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/blocks/{blknew}/revisions&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/blocks/{blknew}/revisions/{blkrev}&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/blocks/{blknew}/autosaves', {'id': '{blknew}', 'content': tpl_body('Auto')}),
+        ('GET', '/?rest_route=/wp/v2/blocks/{blknew}/autosaves&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/blocks/{blknew}/autosaves/{blkauto}&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/blocks/{blknew}/revisions/{blkrev}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/blocks/{blknew}&force=true', None),
+    ]),
+    ('method-global-styles', [
+        ('PUT', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'text': '#111111'}}}),
+        ('PATCH', '/?rest_route=/wp/v2/global-styles/{gs}', {'id': '{gs}', 'styles': {'color': {'text': '#222222'}}}),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions/{gsrev}&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions/{gsrev}', None),
+        ('GET', '/?rest_route=/wp/v2/global-styles/{gs}/revisions/999999', None),
+    ]),
+    ('method-posts', [
+        ('POST', '/?rest_route=/wp/v2/posts', {'title': 'Method post', 'status': 'publish', 'content': tpl_body('One')}),
+        ('PUT', '/?rest_route=/wp/v2/posts/{mpost}', {'content': tpl_body('Two')}),
+        ('GET', '/?rest_route=/wp/v2/posts/{mpost}/revisions&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{mpost}/revisions/{mpostrev}', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{mpost}/revisions/{mpostrev}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{mpost}/revisions/{mpostrev}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/posts/{mpost}&force=true', None),
+    ]),
+    ('method-pages', [
+        ('POST', '/?rest_route=/wp/v2/pages', {'title': 'Method page', 'status': 'publish', 'content': tpl_body('One')}),
+        ('PUT', '/?rest_route=/wp/v2/pages/{mpage}', {'content': tpl_body('Two')}),
+        ('GET', '/?rest_route=/wp/v2/pages/{mpage}/revisions&context=edit', None),
+        ('DELETE', '/?rest_route=/wp/v2/pages/{mpage}/revisions/{mpagerev}', None),
+        ('DELETE', '/?rest_route=/wp/v2/pages/{mpage}/revisions/{mpagerev}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/pages/{mpage}/revisions/{mpagerev}&force=true', None),
+        ('DELETE', '/?rest_route=/wp/v2/pages/{mpage}&force=true', None),
+    ]),
+    ('method-pattern-categories', [
+        ('POST', '/?rest_route=/wp/v2/wp_pattern_category', {'name': 'Method cat'}),
+        ('PUT', '/?rest_route=/wp/v2/wp_pattern_category/{patcat}', {'description': 'Put'}),
+        ('PATCH', '/?rest_route=/wp/v2/wp_pattern_category/{patcat}', {'description': 'Patch'}),
+        ('DELETE', '/?rest_route=/wp/v2/wp_pattern_category/{patcat}', None),
+        ('DELETE', '/?rest_route=/wp/v2/wp_pattern_category/{patcat}&force=true', None),
+    ]),
+    ('method-settings', [
+        ('PATCH', '/?rest_route=/wp/v2/settings', {'title': 'Patched title', 'posts_per_page': 7}),
+        ('PUT', '/?rest_route=/wp/v2/settings', {'description': 'Put tagline'}),
+        ('GET', '/?rest_route=/wp/v2/settings', None),
+    ]),
+    ('method-menus', [
+        ('PUT', '/?rest_route=/wp/v2/menus/{menu}', {'description': 'Put menu'}),
+        ('PATCH', '/?rest_route=/wp/v2/menus/{menu}', {'name': 'Patched menu'}),
+        ('GET', '/?rest_route=/wp/v2/menus/{menu}&context=edit', None),
+    ]),
+    ('method-sidebars', [
+        ('PATCH', '/?rest_route=/wp/v2/sidebars/wp_inactive_widgets', {'widgets': []}),
+        ('GET', '/?rest_route=/wp/v2/sidebars/wp_inactive_widgets&context=edit', None),
+    ]),
+]
+FONT_METHODS = [
+    ('font-methods', [
+        ('PATCH', '/?rest_route=/wp/v2/font-families/{font}', {'font_family_settings': family(name='Patched Sans')}),
+        ('GET', '/?rest_route=/wp/v2/font-families/{font}&context=edit', None),
+    ]),
+]
+
 FACES = '/?rest_route=/wp/v2/font-families/{font}/font-faces'
 # Font face installs (Manage fonts > Upload, and collection installs, which
 # upload the downloaded files) and their validation.
@@ -1294,6 +1472,21 @@ PLACEHOLDERS = {
     '{font2}': 'echo (int) get_page_by_path( "wprs-serif", OBJECT, "wp_font_family" )->ID;',
     '{patcat}': 'echo (int) ( get_term_by( "slug", "promos", "wp_pattern_category" )->term_id ?? 0 );',
     '{pattern}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Promo banner", "numberposts" => 1, "fields" => "ids" ) )[0] ?? get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Renamed promo", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{mpost}': 'echo (int) ( get_posts( array( "post_type" => "post", "post_status" => "any", "title" => "Method post", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{mpostrev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => get_posts( array( "post_type" => "post", "post_status" => "any", "title" => "Method post", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{mpage}': 'echo (int) ( get_posts( array( "post_type" => "page", "post_status" => "any", "title" => "Method page", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{mpagerev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => get_posts( array( "post_type" => "page", "post_status" => "any", "title" => "Method page", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{tplauto}': 'echo (int) ( wp_get_post_autosave( get_posts( array( "post_type" => "wp_template", "name" => "wprs-method", "post_status" => "any", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, 0 )->ID ?? 0 );',
+    '{partauto}': 'echo (int) ( wp_get_post_autosave( get_posts( array( "post_type" => "wp_template_part", "name" => "wprs-part", "post_status" => "any", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, 0 )->ID ?? 0 );',
+    '{tplrev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => get_posts( array( "post_type" => "wp_template", "name" => "wprs-method", "post_status" => "any", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{partrev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => get_posts( array( "post_type" => "wp_template_part", "name" => "wprs-part", "post_status" => "any", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{navnew}': 'echo (int) ( get_posts( array( "post_type" => "wp_navigation", "post_status" => "any", "title" => "Method nav", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{navrev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => get_posts( array( "post_type" => "wp_navigation", "post_status" => "any", "title" => "Method nav", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{navauto}': 'echo (int) ( wp_get_post_autosave( get_posts( array( "post_type" => "wp_navigation", "post_status" => "any", "title" => "Method nav", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, 0 )->ID ?? 0 );',
+    '{blknew}': 'echo (int) ( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Method block", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{blkrev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Method block", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
+    '{blkauto}': 'echo (int) ( wp_get_post_autosave( get_posts( array( "post_type" => "wp_block", "post_status" => "any", "title" => "Method block", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0, 0 )->ID ?? 0 );',
+    '{gsrev}': 'echo (int) ( get_posts( array( "post_type" => "revision", "post_status" => "inherit", "post_parent" => WP_Theme_JSON_Resolver::get_user_global_styles_post_id(), "orderby" => "ID", "order" => "DESC", "numberposts" => 1, "fields" => "ids" ) )[0] ?? 0 );',
     '{font3}': 'echo (int) get_page_by_path( "wprs-mono", OBJECT, "wp_font_family" )->ID;',
     '{bound}': 'echo (int) ( get_page_by_path( "wprs-bound-page", OBJECT, "page" )->ID ?? 0 );',
     '{card}': 'echo (int) ( get_page_by_path( "wprs-card-page", OBJECT, "page" )->ID ?? 0 );',
@@ -1422,7 +1615,7 @@ def site_editor_requests():
     out.append(('editor:user-item-edit-denied', 'editor', 'GET', '/?rest_route=/wp/v2/users/1&context=edit', None, 'site-editor'))
     out.append(('editor:template-autosave-denied', 'editor', 'POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home/autosaves',
                 {'content': '<p>Denied</p>'}, 'site-editor'))
-    for name, steps in SAVES:
+    for name, steps in SAVES + METHOD_SAVES:
         out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
     for role in ['administrator', 'editor', 'author']:
@@ -1466,7 +1659,7 @@ def site_editor_requests():
                            ('page-new', '/wp-admin/post-new.php?post_type=page'),
                            ('post-edit', '/wp-admin/post.php?post=1&action=edit')]:
             out.append((f'administrator:{state}:{name}', 'administrator', 'GET', path, None, state))
-    for name, steps in FONT_SAVES + FONT_UPLOADS:
+    for name, steps in FONT_SAVES + FONT_UPLOADS + FONT_METHODS:
         out.append((f'administrator:fonts:{name}', 'administrator', 'STEPS', '', steps, 'fonts'))
     for role in ['editor', 'author', 'anonymous']:
         out.append((f'{role}:fonts:font-writes', role, 'STEPS', '', FONT_DENIED, 'fonts'))

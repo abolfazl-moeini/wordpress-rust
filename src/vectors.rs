@@ -91,6 +91,33 @@ const VECTORS: &[(&str, Replay)] = &[
     ("links_add_target", url),
     ("htmlentities2", url),
     ("esc_textarea", url),
+    ("esc_xml", url),
+    ("esc_js", url),
+    ("wp_specialchars_decode", url),
+    ("wp_slash", url),
+    ("wp_unslash", url),
+    ("stripslashes_deep", url),
+    ("stripslashes_from_strings_only", url),
+    ("urlencode_deep", url),
+    ("rawurlencode_deep", url),
+    ("urldecode_deep", url),
+    ("map_deep", url),
+    ("WP_Http::make_absolute_url", url),
+    ("links_add_base_url", url),
+    ("_links_add_base", url),
+    ("wp_parse_str", url),
+    ("sanitize_title_for_query", url),
+    ("balanceTags", url),
+    ("human_time_diff", url),
+    ("wp_targeted_link_rel_callback", url),
+    ("wp_targeted_link_rel", url),
+    ("sanitize_trackback_urls", url),
+    ("iso8601_timezone_to_offset", url),
+    ("iso8601_to_datetime", url),
+    ("wp_rel_callback", url),
+    ("wp_rel_nofollow_callback", url),
+    ("wp_rel_nofollow", url),
+    ("wp_rel_ugc", url),
     ("get_url_in_content", url),
     // Context-free functions.php helpers.
     ("is_serialized", functions_php),
@@ -136,6 +163,11 @@ const VECTORS: &[(&str, Replay)] = &[
     ("strip_shortcodes", shortcodes),
     ("do_shortcodes_in_html_tags", shortcodes),
     ("do_shortcode", shortcodes),
+    ("add_shortcode", shortcodes),
+    ("remove_shortcode", shortcodes),
+    ("remove_all_shortcodes", shortcodes),
+    ("shortcode_exists", shortcodes),
+    ("shortcode_atts", shortcodes),
     // Hooks, cache, options and transients.
     ("hooks", |_, input| Ok(crate::hook_vectors::replay(input)?)),
     ("cache", |_, input| Ok(crate::cache_vectors::replay(input)?)),
@@ -175,7 +207,6 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_sanitize_text_fields", escaping),
     // HTTP client.
     ("wp_http_validate_url", http_client),
-    ("WP_Http::make_absolute_url", http_client),
     ("WP_Http::is_ip_address", http_client),
     ("wp_remote_request", http_client),
     ("wp_remote_fopen", http_client),
@@ -297,6 +328,9 @@ fn strings(function: &str, input: Json) -> Result<Json> {
 }
 
 fn url(function: &str, input: Json) -> Result<Json> {
+    if function == "WP_Http::make_absolute_url" && input.get("relative").is_some() {
+        return http_client(function, input);
+    }
     Ok(crate::url_vectors::replay(function, input)?)
 }
 

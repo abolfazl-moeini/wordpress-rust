@@ -42,7 +42,17 @@ pub fn colors<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, Th
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
-    let support = registry::array_get(&block_type.supports, &["color"]);
+    // render_block_core_navigation_submenu sets
+    // `$block->block_type->supports['color'] = true` on the shared block type
+    // for the rest of the request.
+    let forced = Value::Bool(true);
+    let support = if block.name.as_deref() == Some(b"core/navigation-submenu")
+        && crate::navigation_items::submenu_color_support(ctx)
+    {
+        Some(&forced)
+    } else {
+        registry::array_get(&block_type.supports, &["color"])
+    };
     let is_array = matches!(support, Some(Value::Array(_)));
     if is_array && registry::should_skip_serialization(Some(block_type), "color", None) {
         return Ok(Applied::default());

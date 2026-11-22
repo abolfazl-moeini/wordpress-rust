@@ -1635,6 +1635,41 @@ pub(crate) fn get_revision<C: RestContext + 'static>(
     prepare_revision(ctx, ty, &revision, context_name(q)).map(Ok)
 }
 
+/// WP_REST_Revisions_Controller::delete_item for template revisions.
+pub(crate) fn delete_revision<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    args: &PhpArray,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let revision = if id > 0 {
+        crate::posts::get_post(ctx, id)?
+    } else {
+        None
+    };
+    let Some(revision) =
+        revision.filter(|r| wprs_feeds::content::field(r, "post_type") == b"revision")
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid revision ID.",
+            status: 404,
+        }));
+    };
+    if !crate::post_deletes::force(args)? {
+        return Ok(Err(crate::revisions::trash_not_supported()));
+    }
+    let previous = prepare_revision(ctx, ty, &revision, context_name(q))?.data;
+    crate::revisions::delete_revision_rows(ctx, id)?;
+    Ok(Ok(RestResponse::new(crate::assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
+}
+
 /// WP_REST_Template_Revisions_Controller::delete_item_permissions_check.
 pub(crate) fn revision_delete_permission<C: RestContext>(
     ctx: &mut C,
@@ -1828,6 +1863,12 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         }),
         Handler::new(PART_REVISION, READABLE, |ctx, c| {
             get_revision(ctx, &WP_TEMPLATE_PART, c.matched, c.query)
+        }),
+        Handler::new(TEMPLATE_REVISION, DELETABLE, |ctx, c| {
+            delete_revision(ctx, &WP_TEMPLATE, c.matched, c.args, c.query)
+        }),
+        Handler::new(PART_REVISION, DELETABLE, |ctx, c| {
+            delete_revision(ctx, &WP_TEMPLATE_PART, c.matched, c.args, c.query)
         }),
         Handler::new(TEMPLATE_AUTOSAVES, READABLE, |ctx, c| {
             get_autosaves(ctx, &WP_TEMPLATE, c.matched, c.query, c.head)
