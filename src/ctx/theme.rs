@@ -27,6 +27,16 @@ impl wprs_theme::ThemeContext for Ctx {
         wprs_options::transients::TransientContext::unix_time(self)
             .map_err(wprs_theme::ThemeError::Option)
     }
+    fn theme_user_can_richedit(&mut self) -> Result<bool, wprs_theme::ThemeError> {
+        let user_id = wprs_auth::capabilities::CapabilityContext::current_user_id(self);
+        if user_id == 0 {
+            return Err(wprs_theme::ThemeError::Unsupported(
+                "user_can_richedit() for a logged-out request".into(),
+            ));
+        }
+        crate::admin::edit_form_blocks::user_can_richedit_for(self, user_id)
+            .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))
+    }
     fn theme_can(
         &mut self,
         cap: &str,

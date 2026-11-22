@@ -341,7 +341,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
             ("post_type", Arg::Str),
         ]);
     }
-    if route == "/wp/v2/templates/lookup" {
+    if route == "/wp/v2/templates/lookup" || route == "/wp/v2/template-parts/lookup" {
         return Some(vec![
             ("slug", Arg::Str),
             ("is_custom", Arg::Bool),

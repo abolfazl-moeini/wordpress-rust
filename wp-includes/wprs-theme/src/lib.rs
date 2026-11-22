@@ -191,6 +191,10 @@ pub trait ThemeContext:
     fn navigation_fallback(&mut self) -> Result<Option<i64>, ThemeError> {
         Err(ThemeError::Unsupported("navigation fallback posts".into()))
     }
+    /// user_can_richedit() for the current user.
+    fn theme_user_can_richedit(&mut self) -> Result<bool, ThemeError> {
+        Err(ThemeError::Unsupported("user_can_richedit()".into()))
+    }
     fn theme_can(&mut self, cap: &str, args: &[Value]) -> Result<bool, ThemeError> {
         if self.current_user_id() == 0 {
             return Ok(false);

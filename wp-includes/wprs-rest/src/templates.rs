@@ -328,8 +328,14 @@ fn sanitize<C: RestContext>(ctx: &mut C, value: Value) -> Result<Value, RestErro
         .map_err(|e| RestError::Unsupported(format!("{e:?}")))
 }
 
-/// WP_REST_Templates_Controller::get_template_fallback for wp_template.
-pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+/// WP_REST_Templates_Controller::get_template_fallback (the controller of
+/// either route base; the fallback is always resolved as a wp_template and
+/// prepared by the controller `ty`).
+pub(crate) fn lookup<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    q: &crate::params::Query,
+) -> Outcome {
     for hook in [
         "pre_get_block_templates",
         "get_block_templates",
@@ -367,7 +373,7 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
             .is_none_or(|t| t.content.is_empty() || t.content == "0");
         if hierarchy.is_empty() || !empty {
             return match found {
-                Some(template) => prepare_template(ctx, &WP_TEMPLATE, template, "view").map(Ok),
+                Some(template) => prepare_template(ctx, ty, template, "view").map(Ok),
                 None => Ok(Ok(RestResponse::new(Value::Object {
                     class: "stdClass".into(),
                     properties: PhpArray::new(),
@@ -702,11 +708,13 @@ pub(crate) fn prepare_template<C: RestContext + 'static>(
         ("wp_id", Value::Int(template.wp_id.unwrap_or(0))),
         ("has_theme_file", Value::Bool(template.has_theme_file)),
     ];
-    if template.kind == "wp_template" {
+    // filter_response_by_context drops what the controller's schema lacks:
+    // the parts controller has no is_custom (nor the templates one an area).
+    if template.kind == "wp_template" && ty.name == "wp_template" {
         data.push(("is_custom", Value::Bool(template.is_custom)));
     }
     data.push(("author", Value::Int(template.author.unwrap_or(0))));
-    if template.kind == "wp_template_part" {
+    if template.kind == "wp_template_part" && ty.name == "wp_template_part" {
         data.push((
             "area",
             template
@@ -1697,7 +1705,11 @@ pub(crate) fn validate_params(
     args: &PhpArray,
 ) -> Result<Option<RestResponse>, RestError> {
     let create = method == "POST" && matches!(route, "/wp/v2/templates" | "/wp/v2/template-parts");
-    let lookup = method == "GET" && route == "/wp/v2/templates/lookup";
+    let lookup = method == "GET"
+        && matches!(
+            route,
+            "/wp/v2/templates/lookup" | "/wp/v2/template-parts/lookup"
+        );
     if !create && !lookup {
         return Ok(None);
     }
@@ -1770,7 +1782,10 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
     vec![
         Handler::new("/wp/v2/templates/lookup", READABLE, |ctx, c| {
-            lookup(ctx, c.query)
+            lookup(ctx, &WP_TEMPLATE, c.query)
+        }),
+        Handler::new("/wp/v2/template-parts/lookup", READABLE, |ctx, c| {
+            lookup(ctx, &WP_TEMPLATE_PART, c.query)
         }),
         Handler::new("/wp/v2/templates", READABLE, |ctx, c| {
             get_items(ctx, &WP_TEMPLATE, c.query)
@@ -1848,6 +1863,7 @@ pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>>
         Validator::new("/wp/v2/templates", CREATABLE, check),
         Validator::new("/wp/v2/template-parts", CREATABLE, check),
         Validator::new("/wp/v2/templates/lookup", READABLE, check),
+        Validator::new("/wp/v2/template-parts/lookup", READABLE, check),
     ]
 }
 
