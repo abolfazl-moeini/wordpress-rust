@@ -5,7 +5,7 @@ use crate::{
 };
 use wprs_hooks::apply_filters;
 use wprs_php::{Value, encode_stored, tags::strip_tags};
-fn bytes<E>(value: &Value) -> Result<Vec<u8>, EscapeError<E>> {
+pub(crate) fn bytes<E>(value: &Value) -> Result<Vec<u8>, EscapeError<E>> {
     match value {
         Value::String(v) => Ok(v.clone()),
         Value::Array(_) | Value::Object { .. } => {

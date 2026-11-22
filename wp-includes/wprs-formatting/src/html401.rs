@@ -254,6 +254,76 @@ pub(crate) const HTML401: &[(&str, &str)] = &[
     ("zwnj", "\u{200C}"),
 ];
 
+/// formatting.php::htmlentities2: strtr with get_html_translation_table(
+/// HTML_ENTITIES, ENT_QUOTES) (HTML 4.01 names plus `'` => `&#039;`) where
+/// `&` maps to itself, then `&` not starting an entity-like reference becomes
+/// `&amp;` (`/&(?![A-Za-z]{0,4}\w{2,3};|#[0-9]{2,3};)/`, ASCII `\w`).
+pub fn htmlentities2(text: &[u8]) -> Vec<u8> {
+    let mut translated = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        let width = match text[i] {
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf7 => 4,
+            _ => 1,
+        };
+        // UTF-8 keys are prefix-free, so at most one table key starts here.
+        let entity = text
+            .get(i..i + width)
+            .and_then(|c| std::str::from_utf8(c).ok())
+            .and_then(|c| {
+                if c == "'" {
+                    return Some("#039");
+                }
+                if c == "&" {
+                    return None;
+                }
+                HTML401.iter().find(|(_, v)| *v == c).map(|(name, _)| *name)
+            });
+        match entity {
+            Some(name) => {
+                translated.push(b'&');
+                translated.extend_from_slice(name.as_bytes());
+                translated.push(b';');
+                i += width;
+            }
+            None => {
+                translated.push(text[i]);
+                i += 1;
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(translated.len());
+    for (i, byte) in translated.iter().enumerate() {
+        out.push(*byte);
+        if *byte == b'&' && !entity_like(&translated[i + 1..]) {
+            out.extend_from_slice(b"amp;");
+        }
+    }
+    out
+}
+
+fn entity_like(rest: &[u8]) -> bool {
+    let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
+    let named = (0..=4).any(|letters| {
+        rest.len() >= letters
+            && rest[..letters].iter().all(u8::is_ascii_alphabetic)
+            && (2..=3).any(|n| {
+                rest.get(letters..letters + n)
+                    .is_some_and(|w| w.iter().all(word))
+                    && rest.get(letters + n) == Some(&b';')
+            })
+    });
+    named
+        || (rest.first() == Some(&b'#')
+            && (2..=3).any(|n| {
+                rest.get(1..1 + n)
+                    .is_some_and(|d| d.iter().all(u8::is_ascii_digit))
+                    && rest.get(1 + n) == Some(&b';')
+            }))
+}
+
 /// PHP html_entity_decode( $string, ENT_COMPAT, 'UTF-8' ): HTML 4.01 named
 /// references (with `&quot;` but never a single quote), and numeric
 /// references to code points HTML 4.01 allows.

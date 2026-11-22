@@ -222,6 +222,111 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             .map_err(|e| e.to_string())?;
         return Ok(json!({"result":transport(&Value::Array(result)),"calls":ctx.calls}));
     }
+    if let "wp_kses_hair_parse" | "wp_kses_attr_parse" = function {
+        let input = bytes(&program["hex"])?;
+        let parsed = if function == "wp_kses_hair_parse" {
+            wprs_formatting::kses::hair_parse(&input)
+        } else {
+            wprs_formatting::kses::attr_parse(&input)
+        }
+        .map_err(|e| e.to_string())?;
+        return Ok(match parsed {
+            Some(parts) => {
+                let mut list = wprs_php::PhpArray::new();
+                for (i, part) in parts.into_iter().enumerate() {
+                    list.insert(wprs_php::Key::Int(i as i64), Value::String(part));
+                }
+                transport(&Value::Array(list))
+            }
+            None => json!(false),
+        });
+    }
+    if function == "htmlentities2" {
+        let result = wprs_formatting::html401::htmlentities2(&bytes(&program["hex"])?);
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "get_url_in_content" {
+        let mut ctx = Context::default();
+        let result =
+            wprs_formatting::html_api::get_url_in_content(&mut ctx, &bytes(&program["hex"])?)
+                .map_err(|e| e.to_string())?;
+        return Ok(transport(&result));
+    }
+    if function == "esc_textarea" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            function,
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result = wprs_formatting::escaping::esc_textarea(&mut ctx, &bytes(&program["hex"])?)
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "links_add_target" {
+        let mut ctx = Context::default();
+        let target = match &program["target"] {
+            Json::Null => b"_blank".to_vec(),
+            value => bytes(value)?,
+        };
+        let tags = match &program["tags"] {
+            Json::Null => vec![b"a".to_vec()],
+            Json::Array(list) => list
+                .iter()
+                .map(|tag| tag.as_str().map(|t| t.as_bytes().to_vec()))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("links_add_target tags must be strings")?,
+            _ => return Err("links_add_target tags must be a list".into()),
+        };
+        let result = wprs_formatting::strings::links_add_target(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &target,
+            &tags,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_kses_one_attr" {
+        let mut ctx = Context::default();
+        let result = wprs_formatting::kses::one_attr(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &bytes(&program["element"])?,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_kses_uri_attributes" {
+        let mut ctx = Context::default();
+        let replacement = program.get("uris").cloned().map(Value::from_json);
+        ctx.hooks.add(
+            "wp_kses_uri_attributes",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(transport(&args[0]));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result = wprs_formatting::kses::uri_attributes(&mut ctx);
+        return Ok(json!({"result":transport(&result),"calls":ctx.calls}));
+    }
     let content = bytes(&program["hex"])?;
     let allowed = match Value::from_json(program["allowed"].clone()) {
         Value::Array(array) => array,
