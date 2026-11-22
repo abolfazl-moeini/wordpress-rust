@@ -17,6 +17,24 @@ foreach (['published', 'draft'] as $kind) {
     $result = wp_create_post_autosave(['post_ID' => $ids[$kind], 'post_title' => 'Autosaved ' . $kind . ' title', 'post_content' => '<!-- wp:paragraph --><p>Autosaved ' . $kind . ' body &amp; more.</p><!-- /wp:paragraph -->', 'post_excerpt' => 'Autosaved excerpt']);
     if (is_wp_error($result)) { throw new RuntimeException('Autosave fixture failed'); }
 }
+// Published post with footnotes and an autosave carrying updated footnotes meta.
+$fn_id = wp_insert_post([
+    'post_title' => 'Footnoted published',
+    'post_content' => '<!-- wp:paragraph --><p>Published<sup data-fn="fn-1" class="fn"><a href="#fn-1" id="fn-1-link">1</a></sup></p><!-- /wp:paragraph --><!-- wp:footnotes /-->',
+    'post_status' => 'publish',
+    'post_author' => 1,
+], true);
+if (is_wp_error($fn_id)) { throw new RuntimeException('Footnotes fixture failed'); }
+update_post_meta($fn_id, 'footnotes', wp_slash('[{"content":"Published note","id":"fn-1"}]'));
+$fn_as = wp_create_post_autosave([
+    'post_ID' => $fn_id,
+    'post_title' => 'Footnoted autosaved',
+    'post_content' => '<!-- wp:paragraph --><p>Autosaved<sup data-fn="fn-2" class="fn"><a href="#fn-2" id="fn-2-link">1</a></sup></p><!-- /wp:paragraph --><!-- wp:footnotes /-->',
+]);
+if (is_wp_error($fn_as)) { throw new RuntimeException('Footnotes autosave fixture failed'); }
+update_metadata('post', $fn_as, 'footnotes', wp_slash('[{"content":"Autosaved note","id":"fn-2"}]'));
+$ids['footnotes'] = $fn_id;
+$data['ids'] = $ids;
 $data['users'] = [];
 foreach (['administrator', 'editor', 'author', 'subscriber'] as $role) {
     $user = get_user_by('login', 'wprs_' . $role);
