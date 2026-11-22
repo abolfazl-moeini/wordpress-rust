@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 77 |
 | ajax-callback | 96 | 67 |
 | block | 115 | 115 |
-| class | 824 | 148 |
+| class | 824 | 153 |
 | cli-command | 419 | 191 |
-| function | 4383 | 1132 |
+| function | 4383 | 1135 |
 | hook | 3110 | 241 |
-| method | 7526 | 848 |
+| method | 7526 | 890 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1261,11 +1261,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ParagonIE_Sodium_File | wp-includes/sodium_compat/src/File.php | not started |  |
 | class | SplFixedArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
 | class | SodiumException | wp-includes/sodium_compat/src/SodiumException.php | not started |  |
-| class | WP_Style_Engine_CSS_Declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| class | WP_Style_Engine_CSS_Rule | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| class | WP_Style_Engine_CSS_Rules_Store | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| class | WP_Style_Engine_Processor | wp-includes/style-engine/class-wp-style-engine-processor.php | not started |  |
-| class | WP_Style_Engine | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
+| class | WP_Style_Engine_CSS_Declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations; theme:style-engine |
+| class | WP_Style_Engine_CSS_Rule | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule; theme:style-engine |
+| class | WP_Style_Engine_CSS_Rules_Store | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::CssRulesStore; theme:style-engine |
+| class | WP_Style_Engine_Processor | wp-includes/style-engine/class-wp-style-engine-processor.php | verified | wprs-theme::style_engine::StyleEngineProcessor; theme:style-engine |
+| class | WP_Style_Engine | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine; theme:style-engine |
 | class | WP_Nav_Menu_Widget | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
 | class | WP_Widget_Archives | wp-includes/widgets/class-wp-widget-archives.php | not started |  |
 | class | WP_Widget_Block | wp-includes/widgets/class-wp-widget-block.php | not started |  |
@@ -5715,9 +5715,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_speculation_rules_default_configuration | wp-includes/speculative-loading.php | not started |  |
 | function | wp_get_speculative_loading_override | wp-includes/speculative-loading.php | not started |  |
 | function | wp_print_speculation_rules | wp-includes/speculative-loading.php | not started |  |
-| function | wp_style_engine_get_styles | wp-includes/style-engine.php | not started |  |
-| function | wp_style_engine_get_stylesheet_from_context | wp-includes/style-engine.php | not started |  |
-| function | wp_style_engine_get_stylesheet_from_css_rules | wp-includes/style-engine.php | not started |  |
+| function | wp_style_engine_get_styles | wp-includes/style-engine.php | verified | wprs-theme::style_engine::wp_style_engine_get_styles; theme:style-engine |
+| function | wp_style_engine_get_stylesheet_from_context | wp-includes/style-engine.php | verified | wprs-theme::style_engine::wp_style_engine_get_stylesheet_from_context; theme:style-engine |
+| function | wp_style_engine_get_stylesheet_from_css_rules | wp-includes/style-engine.php | verified | wprs-theme::style_engine::wp_style_engine_get_stylesheet_from_css_rules; theme:style-engine |
 | function | _get_term_children | wp-includes/taxonomy.php | not started |  |
 | function | _get_term_hierarchy | wp-includes/taxonomy.php | verified | wprs-query::tax_query; query:main |
 | function | _pad_term_counts | wp-includes/taxonomy.php | not started |  |
@@ -16564,48 +16564,48 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SplFixedArray::setSize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
 | method | SplFixedArray::toArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
 | method | SplFixedArray::valid | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::__construct | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::add_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::add_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::filter_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::get_declaration_options | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::get_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::get_declarations_string | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::remove_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::remove_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Declarations::sanitize_property | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::__construct | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::add_declarations | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::get_css | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::get_declarations | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::get_rules_group | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::get_selector | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::set_rules_group | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rule::set_selector | wp-includes/style-engine/class-wp-style-engine-css-rule.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::add_rule | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::get_all_rules | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::get_name | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::get_store | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::get_stores | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::remove_all_stores | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::remove_rule | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_CSS_Rules_Store::set_name | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | not started |  |
-| method | WP_Style_Engine_Processor::add_rules | wp-includes/style-engine/class-wp-style-engine-processor.php | not started |  |
-| method | WP_Style_Engine_Processor::add_store | wp-includes/style-engine/class-wp-style-engine-processor.php | not started |  |
-| method | WP_Style_Engine_Processor::combine_rules_selectors | wp-includes/style-engine/class-wp-style-engine-processor.php | not started |  |
-| method | WP_Style_Engine_Processor::get_css | wp-includes/style-engine/class-wp-style-engine-processor.php | not started |  |
-| method | WP_Style_Engine::compile_css | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::compile_stylesheet_from_css_rules | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_classnames | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_css_declarations | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_css_var_value | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_individual_property_css_declarations | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_slug_from_preset_value | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_store | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::get_url_or_value_css_declaration | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::is_valid_style_value | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::parse_block_styles | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
-| method | WP_Style_Engine::store_css_rule | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
+| method | WP_Style_Engine_CSS_Declarations::__construct | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::new; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::add_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::add_declaration; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::add_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::add_declarations; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::filter_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::filter_declaration; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::get_declaration_options | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::get_declaration_options; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::get_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::get_declarations; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::get_declarations_string | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::get_declarations_string; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::remove_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::remove_declaration; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::remove_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::remove_declarations; theme:style-engine |
+| method | WP_Style_Engine_CSS_Declarations::sanitize_property | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::sanitize_property; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::__construct | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::new; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::add_declarations | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::add_declarations; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::get_css | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::get_css; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::get_declarations | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::get_declarations; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::get_rules_group | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::get_rules_group; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::get_selector | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::get_selector; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::set_rules_group | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::set_rules_group; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rule::set_selector | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule::set_selector; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::add_rule | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::CssRulesStore::add_rule; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::get_all_rules | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::CssRulesStore::get_all_rules; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::get_name | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::CssRulesStore::get_name; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::get_store | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::StyleEngineStores::get_store; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::get_stores | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::StyleEngineStores::get_stores; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::remove_all_stores | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::StyleEngineStores::remove_all_stores; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::remove_rule | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::CssRulesStore::remove_rule; theme:style-engine |
+| method | WP_Style_Engine_CSS_Rules_Store::set_name | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | verified | wprs-theme::style_engine::CssRulesStore::set_name; theme:style-engine |
+| method | WP_Style_Engine_Processor::add_rules | wp-includes/style-engine/class-wp-style-engine-processor.php | verified | wprs-theme::style_engine::StyleEngineProcessor::add_rules; theme:style-engine |
+| method | WP_Style_Engine_Processor::add_store | wp-includes/style-engine/class-wp-style-engine-processor.php | verified | wprs-theme::style_engine::StyleEngineProcessor::add_store; theme:style-engine |
+| method | WP_Style_Engine_Processor::combine_rules_selectors | wp-includes/style-engine/class-wp-style-engine-processor.php | verified | wprs-theme::style_engine::StyleEngineProcessor::combine_rules_selectors; theme:style-engine |
+| method | WP_Style_Engine_Processor::get_css | wp-includes/style-engine/class-wp-style-engine-processor.php | verified | wprs-theme::style_engine::StyleEngineProcessor::get_css; theme:style-engine |
+| method | WP_Style_Engine::compile_css | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::compile_css; theme:style-engine |
+| method | WP_Style_Engine::compile_stylesheet_from_css_rules | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::compile_stylesheet_from_css_rules; theme:style-engine |
+| method | WP_Style_Engine::get_classnames | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::classnames; theme:style-engine |
+| method | WP_Style_Engine::get_css_declarations | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::css_declarations; theme:style-engine |
+| method | WP_Style_Engine::get_css_var_value | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::get_css_var_value; theme:style-engine |
+| method | WP_Style_Engine::get_individual_property_css_declarations | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::individual_declarations; theme:style-engine |
+| method | WP_Style_Engine::get_slug_from_preset_value | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::get_slug_from_preset_value; theme:style-engine |
+| method | WP_Style_Engine::get_store | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::get_store; theme:style-engine |
+| method | WP_Style_Engine::get_url_or_value_css_declaration | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::css_declarations; theme:style-engine |
+| method | WP_Style_Engine::is_valid_style_value | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::is_valid_style_value; theme:style-engine |
+| method | WP_Style_Engine::parse_block_styles | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::parse_block_styles; theme:style-engine |
+| method | WP_Style_Engine::store_css_rule | wp-includes/style-engine/class-wp-style-engine.php | verified | wprs-theme::style_engine::store_css_rule; theme:style-engine |
 | method | WP_Nav_Menu_Widget::__construct | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
 | method | WP_Nav_Menu_Widget::form | wp-includes/widgets/class-wp-nav-menu-widget.php | verified | wprs-theme::classic::widget_forms::form (nav_menu arm); editor:administrator:widget-nav-get, editor:administrator:widget-nav-get-nomenu, editor:administrator:widget-type-encode-nav-menu |
 | method | WP_Nav_Menu_Widget::update | wp-includes/widgets/class-wp-nav-menu-widget.php | verified | wprs-rest::widget_update::nav_menu; editor:administrator:widget-nav-update, editor:administrator:widget-nav-create, editor:administrator:widget-nav-form-data |

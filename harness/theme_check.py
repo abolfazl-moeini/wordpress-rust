@@ -865,12 +865,14 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers', 'theme:style-engine'}:
         return []
     if selected == 'theme:remove-insecure-properties':
         return [_remove_insecure_properties_case(native, root, local, binary)]
     if selected == 'theme:global-helpers':
         return [_global_helpers_case(native, root, local, binary)]
+    if selected == 'theme:style-engine':
+        return [_style_engine_case(native, root, local, binary)]
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
         result = subprocess.run([str(binary), 'vectors', 'theme-json-constants'], input='null\n',
@@ -1009,7 +1011,8 @@ def json_cases(native, root, local, binary, selected):
             {'id': 'theme:json-constants', 'kind': 'theme',
              'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())},
             _remove_insecure_properties_case(native, root, local, binary),
-            _global_helpers_case(native, root, local, binary)]
+            _global_helpers_case(native, root, local, binary),
+            _style_engine_case(native, root, local, binary)]
 
 
 def _remove_insecure_properties_case(native, root, local, binary):
@@ -1322,6 +1325,153 @@ def _global_helpers_case(native, root, local, binary):
     differences = [{'case': c, 'reference': want, 'wprs': got}
                    for c, want, got in zip(cases, expected, actual) if want != got]
     return {'id': 'theme:global-helpers', 'kind': 'theme',
+            'passed': len(actual) == len(cases) and not differences,
+            'programs': len(cases), 'differences': differences}
+
+
+def _style_engine_case(native, root, local, binary):
+    cases = [
+        # WP_Style_Engine_CSS_Declarations: add, add_many, remove, remove_many, sanitize_property, important, prettify
+        {'op': 'declarations',
+         'init': {'Color': '  #112233  ', 'margin-top': '10px', 'bad!prop': '1em', 'empty': '   ', 'num': 42},
+         'ops': [
+             {'action': 'add', 'property': 'padding', 'value': '1rem', 'options': {'important': True}},
+             {'action': 'add', 'property': 'border-color', 'value': '<b>red</b>', 'options': {'important': True}},
+             {'action': 'add_many', 'declarations': {'background-color': 'blue', 'line-height': '1.5'}},
+             {'action': 'remove', 'property': 'margin-top'},
+             {'action': 'remove_many', 'properties': ['line-height', 'missing']},
+         ],
+         'prettify': False, 'indent': 0},
+        {'op': 'declarations',
+         'init': {'color': 'red', 'padding': '2rem'},
+         'ops': [
+             {'action': 'add', 'property': 'color', 'value': 'green', 'options': {'important': True}},
+             {'action': 'add', 'property': 'color', 'value': 'blue', 'options': {'important': False}},
+             {'action': 'add', 'property': 'margin', 'value': '0', 'options': {'important': True}},
+             {'action': 'add', 'property': 'background', 'value': 'expression(alert(1))', 'options': {'important': True}},
+         ],
+         'prettify': True, 'indent': 0},
+        {'op': 'declarations',
+         'init': {'color': '#fff', 'padding-left': '12px'},
+         'ops': [{'action': 'add', 'property': 'margin-top', 'value': '4px', 'options': {'important': True}}],
+         'prettify': True, 'indent': 2},
+        # WP_Style_Engine_CSS_Rule: raw, object with important, set_selector, set_rules_group, multi-selector prettify
+        {'op': 'css_rule', 'selector': '.a,  .b , .c', 'declarations': {'color': 'red', 'margin': '0'}, 'prettify': False},
+        {'op': 'css_rule', 'selector': '.a,  .b , .c', 'declarations': {'color': 'red', 'margin': '0'}, 'prettify': True, 'indent': 0},
+        {'op': 'css_rule', 'selector': '.box', 'rules_group': '@media (min-width: 80rem)',
+         'declarations_object': {'init': {'color': 'navy'}, 'ops': [
+             {'action': 'add', 'property': 'padding', 'value': '1rem', 'options': {'important': True}},
+         ]},
+         'extra_declarations': {'margin': '2rem'},
+         'extra_declarations_object': {'init': {}, 'ops': [
+             {'action': 'add', 'property': 'display', 'value': 'flex', 'options': {'important': True}},
+         ]},
+         'prettify': True, 'indent': 1},
+        {'op': 'css_rule', 'selector': '.old', 'set_selector': '.new', 'set_rules_group': '@layer base',
+         'declarations': {'font-size': '16px'}, 'prettify': False},
+        {'op': 'css_rule', 'selector': '.empty', 'declarations': {'color': ''}, 'prettify': False},
+        # WP_Style_Engine_CSS_Rules_Store: get_store, get_stores, set_name, get_name, add_rule, get_all_rules, remove_rule
+        {'op': 'store', 'store_name': ''},
+        {'op': 'store', 'store_name': 'block-supports', 'rename': 'renamed-store',
+         'rules': [
+             {'selector': '  .one  ', 'declarations': {'color': 'red'}},
+             {'selector': '.one', 'declarations': {'background-color': 'white'}},
+             {'selector': '.two', 'rules_group': '@media (max-width: 600px)', 'declarations': {'padding': '10px'}},
+             {'selector': '   ', 'declarations': {'color': 'blue'}},
+             {'selector': '.drop-me', 'declarations': {'margin': '1px'}},
+         ],
+         'remove': ['.drop-me']},
+        # WP_Style_Engine_Processor: add_store, add_rules, get_css, combine_rules_selectors (optimize + important distinction)
+        {'op': 'processor',
+         'stores': [{
+             'name': 'ctx-a',
+             'rules': [
+                 {'selector': '.alpha', 'declarations': {'color': 'red', 'margin': '0'}},
+                 {'selector': '.beta', 'declarations': {'margin': '0', 'color': 'red'}},
+                 {'selector': '.gamma', 'declarations_object': {'init': {'margin': '0'}, 'ops': [
+                     {'action': 'add', 'property': 'color', 'value': 'red', 'options': {'important': True}},
+                 ]}},
+                 {'selector': '.delta', 'declarations': {'padding': '4px'}, 'rules_group': '@media (min-width: 40rem)'},
+             ],
+         }],
+         'rules': [
+             {'selector': '.alpha', 'declarations': {'color': 'red'}},
+             {'selector': '.delta', 'declarations': {'margin': '2px'}, 'rules_group': '@media (min-width: 40rem)'},
+         ],
+         'options': {'optimize': True, 'prettify': False}},
+        {'op': 'processor',
+         'rules': [
+             {'selector': '.one', 'declarations': {'color': '#111', 'padding': '1rem'}},
+             {'selector': '.two', 'declarations': {'padding': '1rem', 'color': '#111'}},
+         ],
+         'options': {'optimize': True, 'prettify': True}},
+        # wp_style_engine_get_styles: full metadata coverage (color, border sides, spacing, typography, dimensions, shadow, background)
+        {'op': 'get_styles',
+         'block_styles': {
+             'color': {'text': 'var:preset|color|vividCyanBlue', 'background': '#fefefe'},
+             'spacing': {'padding': {'top': 'var:preset|spacing|50', 'bottom': '0'}, 'margin': '1rem'},
+             'border': {
+                 'radius': {'topLeft': '4px', 'bottomRight': 'var:preset|border-radius|large'},
+                 'top': {'color': 'var:preset|color|contrast', 'width': '2px', 'style': 'solid'},
+             },
+             'typography': {
+                 'fontSize': 'var:preset|font-size|large',
+                 'fontFamily': 'var:preset|font-family|body',
+                 'fontWeight': '700', 'lineHeight': '1.5', 'textColumns': '2',
+                 'textIndent': '1em', 'writingMode': 'vertical-rl',
+             },
+             'dimensions': {'aspectRatio': '16/9', 'minHeight': 'var:preset|dimension|small'},
+             'shadow': 'var:preset|shadow|natural',
+             'background': {
+                 'backgroundImage': {'url': 'https://example.com/a.jpg'},
+                 'gradient': 'var:preset|gradient|vivid',
+                 'backgroundPosition': '50% 50%',
+                 'backgroundRepeat': 'no-repeat',
+                 'backgroundSize': 'cover',
+                 'backgroundAttachment': 'fixed',
+             },
+         },
+         'options': {'selector': '.wp-block-group', 'context': 'block-supports', 'convert_vars_to_classnames': False}},
+        {'op': 'get_styles',
+         'block_styles': {
+             'color': {'text': 'var:preset|color|primary', 'gradient': 'var:preset|gradient|cool'},
+             'typography': {'fontSize': 'var:preset|font-size|small'},
+         },
+         'options': {'convert_vars_to_classnames': True}},
+        {'op': 'get_styles',
+         'block_styles': {'background': {'backgroundImage': 'linear-gradient(red, blue)'}},
+         'options': {}},
+        {'op': 'get_styles', 'block_styles': {}, 'options': {}},
+        # wp_style_engine_get_stylesheet_from_css_rules + wp_style_engine_get_stylesheet_from_context
+        {'op': 'stylesheet_from_rules',
+         'css_rules': [
+             {'selector': '.a', 'declarations': {'color': 'red', 'width': '3em'}},
+             {'selector': '.b', 'declarations': {'width': '3em', 'color': 'red'}},
+             {'selector': '.c', 'rules_group': '@layer test',
+              'declarations_object': {'init': {'padding': '0'}, 'ops': [
+                  {'action': 'add', 'property': 'color', 'value': 'blue', 'options': {'important': True}},
+              ]}},
+             {'selector': '', 'declarations': {'color': 'green'}},
+             {'selector': '.no-decls', 'declarations': {}},
+         ],
+         'options': {'context': 'my-context', 'optimize': True, 'prettify': False},
+         'context_options': {'optimize': False, 'prettify': True}},
+        {'op': 'stylesheet_from_rules', 'css_rules': [], 'options': {}},
+        # WP_Style_Engine::compile_css
+        {'op': 'compile_css', 'declarations': {'color': 'red', 'padding': '10px'}, 'selector': '.btn'},
+        {'op': 'compile_css', 'declarations': {'color': 'red', 'padding': '10px'}, 'selector': ''},
+        {'op': 'compile_css', 'declarations': {}, 'selector': '.btn'},
+    ]
+    inputs = local / 'theme-style-engine-inputs.json'
+    inputs.write_text(json.dumps(cases))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-style-engine.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'theme-style-engine'],
+                            input=''.join(json.dumps(c) + '\n' for c in cases),
+                            text=True, capture_output=True, timeout=60, check=True)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'case': c, 'reference': want, 'wprs': got}
+                   for c, want, got in zip(cases, expected, actual) if want != got]
+    return {'id': 'theme:style-engine', 'kind': 'theme',
             'passed': len(actual) == len(cases) and not differences,
             'programs': len(cases), 'differences': differences}
 
