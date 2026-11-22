@@ -2493,25 +2493,15 @@ pub fn update_attachment_post_with<C: RestContext>(
 /// wp_delete_attachment( $id, true ): the branches this port refuses.
 fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
-    for (sql, what) in [
-        (
-            format!(
-                "SELECT object_id FROM {prefix}term_relationships WHERE object_id = {id} LIMIT 1"
-            ),
-            "attachments with terms",
-        ),
-        (
-            format!(
-                "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
-            ),
-            "attachments in navigation menus",
-        ),
-    ] {
-        if !ctx.query_column(&sql)?.is_empty() {
-            return unsupported(format!("deleting {what}"));
-        }
+    if !ctx
+        .query_column(&format!(
+            "SELECT object_id FROM {prefix}term_relationships WHERE object_id = {id} LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting attachments with terms");
     }
-    Ok(())
+    crate::term_writes::delete_post_menu_items_check(ctx, id)
 }
 
 fn deletion_header_image<C: RestContext>(ctx: &mut C) -> Result<Value, RestError> {
@@ -2685,6 +2675,8 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     ctx.query_column(&format!(
         "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
     ))?;
+    // delete_post runs _wp_delete_post_menu_item before the attachment row goes.
+    crate::term_writes::delete_post_menu_items(ctx, id)?;
     ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
     // wp_delete_attachment_files.
     let basedir = ctx.uploads_basedir();

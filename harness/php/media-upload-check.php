@@ -185,4 +185,43 @@ if ($mode === 'attachment-comments') {
     $write();
     return;
 }
+if ($mode === 'attachment-menu-items') {
+    $attachment = wp_insert_attachment([
+        'post_title' => 'Attachment linked from a menu',
+        'post_mime_type' => 'image/png',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/menu-attachment.png'),
+    ], false, $data['ids']['published'], true);
+    $menu = wp_create_nav_menu('Media deletion fixture');
+    if (is_wp_error($attachment) || is_wp_error($menu)) {
+        throw new RuntimeException('Attachment menu fixture failed');
+    }
+    $linked = [
+        'menu-item-type' => 'post_type',
+        'menu-item-object' => 'attachment',
+        'menu-item-object-id' => $attachment,
+        'menu-item-status' => 'publish',
+    ];
+    $published = wp_update_nav_menu_item($menu, 0, $linked);
+    $draft = wp_update_nav_menu_item($menu, 0, array_replace($linked, ['menu-item-status' => 'draft']));
+    $custom = wp_update_nav_menu_item($menu, 0, [
+        'menu-item-type' => 'custom',
+        'menu-item-title' => 'Custom link to the attachment',
+        'menu-item-url' => wp_get_attachment_url($attachment),
+        'menu-item-status' => 'publish',
+    ]);
+    foreach ([$published, $draft, $custom] as $item) {
+        if (is_wp_error($item) || !$item) {
+            throw new RuntimeException('Attachment menu item fixture failed');
+        }
+    }
+    // Even with the same stored object ID, the custom link must survive.
+    update_post_meta($custom, '_menu_item_object_id', $attachment);
+    $data['ids'] += ['menu_attachment' => $attachment, 'attachment_menu' => $menu,
+        'published_attachment_link' => $published, 'draft_attachment_link' => $draft,
+        'custom_attachment_link' => $custom];
+    $write();
+    return;
+}
 throw new RuntimeException('Unknown media contract mode');
