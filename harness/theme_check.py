@@ -37,7 +37,8 @@ def block_cases(native, root, local, binary, config, selected):
             + gallery_dynamic_cases(native, root, local, binary, config, selected)
             + static_block_cases(native, root, local, binary, config, selected)
             + site_block_cases(native, root, local, binary, config, selected)
-            + rss_block_cases(native, root, local, binary, config, selected))
+            + rss_block_cases(native, root, local, binary, config, selected)
+            + custom_css_block_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -383,6 +384,33 @@ def rss_block_cases(native, root, local, binary, config, selected):
     return [_probe_blocks(native, root, local, binary, config, suite, RSS_BLOCK_PATHS, [(0, block) for block in RSS_BLOCKS])]
 
 
+# block-supports/custom-css.php: the wp-custom-css-<hash> class (md5 of the
+# filtered parsed block), the has-custom-css class on the first tag, and the
+# scoped CSS added to the wp-block-custom-css handle (custom_css field).
+CUSTOM_CSS_BLOCK_PATHS = ['/', '/?p=5']
+CUSTOM_CSS_BLOCKS = [
+    '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Red</p><!-- /wp:paragraph -->',
+    '<!-- wp:paragraph {"className":"lead","style":{"css":"color:red; & a{color:blue} & strong { font-weight: 900 }"}} --><p class="lead">A <a href="#">b</a> <strong>c</strong></p><!-- /wp:paragraph -->',
+    '<!-- wp:heading {"style":{"css":"&::before{content:\\"\\u00e9 / x\\"} & > em::after{content:\\"!\\"}"}} --><h2 class="wp-block-heading">Head <em>x</em></h2><!-- /wp:heading -->',
+    '<!-- wp:paragraph {"style":{"css":"</style><script>x()</script>"}} --><p>Markup</p><!-- /wp:paragraph -->',
+    '<!-- wp:paragraph {"style":{"css":" \\n\\t "}} --><p>Blank</p><!-- /wp:paragraph -->',
+    '<!-- wp:paragraph {"style":{"css":"color:green"}} --><p>Same</p><!-- /wp:paragraph --><!-- wp:paragraph {"style":{"css":"color:green"}} --><p>Same</p><!-- /wp:paragraph -->',
+    '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"css":"margin:0","typography":{"fontSize":"2rem"}}} --><p style="font-size:2rem">Inner</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+    '<!-- wp:group {"style":{"css":"& .x{padding:1px}","elements":{"link":{"color":{"text":"#ff0000"}}}}} --><div class="wp-block-group"><p class="x"><a href="#">L</a></p></div><!-- /wp:group -->',
+    '<!-- wp:post-title {"className":"t","style":{"css":"letter-spacing:1px","typography":{"fontWeight":"300"}}} /-->',
+    '<!-- wp:site-title {"style":{"css":"&:hover{opacity:.5}"}} /-->',
+    '<!-- wp:paragraph {"style":{"css":0}} --><p>Number</p><!-- /wp:paragraph -->',
+]
+
+
+def custom_css_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:custom-css-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, CUSTOM_CSS_BLOCK_PATHS,
+                          [(0, block) for block in CUSTOM_CSS_BLOCKS], script='theme-custom-css-check.php')]
+
+
 def media_block_cases(native, root, local, binary, config, selected):
     suite = 'theme:media-blocks'
     if selected is not None and selected != suite:
@@ -616,7 +644,7 @@ def dynamic_block_cases(native, root, local, binary, config, selected):
     return [_probe_blocks(native, root, local, binary, config, suite, paths, block_runs)]
 
 
-def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs):
+def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs, script='theme-blocks-check.php'):
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
     # call: concurrent harness runs share harness/.local). Results keep order.
@@ -628,7 +656,7 @@ def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs)
         inputs = local / f'theme-block-inputs-{os.getpid()}-{next(counter)}.json'
         inputs.write_text(json.dumps(block_paths))
         try:
-            args = [str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block]
+            args = [str(root / 'harness/php' / script), str(inputs), block]
             if user_id:
                 args.append(str(user_id))
             return json.loads(native.wp('eval-file', *args))

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 462 |
+| function | 4383 | 464 |
 | hook | 3110 | 0 |
 | method | 7526 | 219 |
 | rest-route | 257 | 19 |
@@ -2691,8 +2691,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_custom_css_remove_filters | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_enqueue_block_custom_css | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_register_custom_css_support | wp-includes/block-supports/custom-css.php | not started |  |
-| function | wp_render_custom_css_class_name | wp-includes/block-supports/custom-css.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
-| function | wp_render_custom_css_support_styles | wp-includes/block-supports/custom-css.php | not started |  |
+| function | wp_render_custom_css_class_name | wp-includes/block-supports/custom-css.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks, theme:custom-css-blocks |
+| function | wp_render_custom_css_support_styles | wp-includes/block-supports/custom-css.php | verified | wprs-theme::custom_css::support_styles (render_block_data; md5 class, scoped CSS into the wp-block-custom-css handle data); theme:custom-css-blocks |
 | function | wp_strip_custom_css_from_blocks | wp-includes/block-supports/custom-css.php | not started |  |
 | function | wp_apply_dimensions_support | wp-includes/block-supports/dimensions.php | not started |  |
 | function | wp_is_explicit_aspect_ratio_value | wp-includes/block-supports/dimensions.php | verified | wprs-blocks::render::is_explicit_aspect_ratio; theme:dynamic-blocks |
@@ -4147,7 +4147,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_trigger_error | wp-includes/functions.php | not started |  |
 | function | wp_unique_filename | wp-includes/functions.php | not started |  |
 | function | wp_unique_id | wp-includes/functions.php | not started |  |
-| function | wp_unique_id_from_values | wp-includes/functions.php | not started |  |
+| function | wp_unique_id_from_values | wp-includes/functions.php | verified | wprs-theme::custom_css::unique_id_from_values (wp_json_encode default flags through json_encode_decoded; refuses floats PHP prints with exponents); theme:custom-css-blocks |
 | function | wp_unique_prefixed_id | wp-includes/functions.php | not started |  |
 | function | wp_update_php_annotation | wp-includes/functions.php | not started |  |
 | function | wp_upload_bits | wp-includes/functions.php | not started |  |

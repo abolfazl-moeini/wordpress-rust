@@ -22,6 +22,7 @@ mod categories;
 pub mod classic;
 pub mod comment_feed;
 pub mod comments;
+pub mod custom_css;
 pub mod date;
 pub mod duotone;
 pub mod elements;

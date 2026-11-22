@@ -543,9 +543,7 @@ fn query_check(
         ctx.theme.main = Some(main.clone());
         ctx.feed.post = main.posts.first().cloned();
         return match wprs_theme::canvas::template_html(ctx, &main) {
-            Ok(html) => {
-                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css(), "variation_css": ctx.theme.variation_styles.join("\n")})
-            }
+            Ok(html) => block_probe_output(ctx, path, &html),
             Err(error) => json!({"path": path, "error": error.to_string()}),
         };
     }
@@ -553,9 +551,7 @@ fn query_check(
         ctx.theme.main = Some(main.clone());
         ctx.feed.post = main.posts.first().cloned();
         return match wprs_blocks::render::do_blocks(ctx, block.as_bytes()) {
-            Ok((html, _)) => {
-                json!({"path": path, "html": String::from_utf8_lossy(&html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css(), "variation_css": ctx.theme.variation_styles.join("\n")})
-            }
+            Ok((html, _)) => block_probe_output(ctx, path, &html),
             Err(error) => json!({"path": path, "error": error.to_string()}),
         };
     }
@@ -712,4 +708,15 @@ pub fn import_wxr(
     let report = import_wxr_file(&mut ctx, file, &options)?;
     println!("{}", serde_json::to_string(&report)?);
     Ok(())
+}
+
+/// One `query-check --block`/`--canvas` row. `custom_css` (the inline data of
+/// the wp-block-custom-css handle) is present only when non-empty.
+fn block_probe_output(ctx: &mut Ctx, path: &str, html: &[u8]) -> serde_json::Value {
+    let mut row = json!({"path": path, "html": String::from_utf8_lossy(html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css(), "variation_css": ctx.theme.variation_styles.join("\n")});
+    let custom_css = wprs_theme::custom_css::styles(ctx).join("\n");
+    if !custom_css.is_empty() {
+        row["custom_css"] = json!(custom_css);
+    }
+    row
 }

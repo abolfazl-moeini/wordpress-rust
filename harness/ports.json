@@ -1523,7 +1523,8 @@
   "function:wp-includes/block-supports/custom-css.php:wp_render_custom_css_class_name": {
     "rust": "wprs-blocks::render default render_block callback",
     "cases": [
-      "suite:do_blocks"
+      "suite:do_blocks",
+      "theme:custom-css-blocks"
     ]
   },
   "function:wp-includes/block-template.php:_block_template_render_without_post_block_context": {
@@ -8712,6 +8713,18 @@
     "rust": "wprs-theme::blocks::render (registered without a render callback)",
     "cases": [
       "theme:rss-blocks"
+    ]
+  },
+  "function:wp-includes/block-supports/custom-css.php:wp_render_custom_css_support_styles": {
+    "rust": "wprs-theme::custom_css::support_styles (render_block_data; md5 class, scoped CSS into the wp-block-custom-css handle data)",
+    "cases": [
+      "theme:custom-css-blocks"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_unique_id_from_values": {
+    "rust": "wprs-theme::custom_css::unique_id_from_values (wp_json_encode default flags through json_encode_decoded; refuses floats PHP prints with exponents)",
+    "cases": [
+      "theme:custom-css-blocks"
     ]
   }
 }

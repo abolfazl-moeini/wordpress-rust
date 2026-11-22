@@ -1471,6 +1471,15 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
         styles.register(style);
         styles.enqueue("block-style-variation-styles");
     }
+    // wp_enqueue_block_custom_css (priority 1, after the variation styles).
+    let custom_css = crate::custom_css::styles(ctx);
+    if !custom_css.is_empty() {
+        let mut style = Styles::inline_only(crate::custom_css::HANDLE);
+        style.deps = vec!["wp-block-library".into(), "global-styles".into()];
+        style.after = custom_css;
+        styles.register(style);
+        styles.enqueue(crate::custom_css::HANDLE);
+    }
     let mut emoji = Styles::inline_only("wp-emoji-styles");
     emoji.after.push("\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}".into());
     styles.register(emoji);

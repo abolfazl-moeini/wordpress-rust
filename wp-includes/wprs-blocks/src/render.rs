@@ -233,6 +233,11 @@ pub trait RenderContext: HookContext {
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("element styles")
     }
+    /// wp_render_custom_css_support_styles for a registered block with a
+    /// non-blank string `style.css` and customCSS support.
+    fn custom_css_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
+        unsupported("custom CSS block support")
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -1721,13 +1726,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_custom_css_support_styles",
         10,
         1,
-        |_, a| {
+        |ctx, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if let Some(Value::String(css)) = attr(&block, &["style", "css"])
                 && css.iter().any(|c| !b" \t\n\r\0\x0b".contains(c))
                 && block_has_support(block_type_of(&block), &["customCSS"], true)
             {
-                return unsupported("custom CSS block support");
+                return ctx.custom_css_support_styles(block);
             }
             Ok(block)
         },

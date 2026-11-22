@@ -960,7 +960,7 @@ fn owned_ruleset(selector: &str, declarations: &[(String, String)]) -> String {
 }
 
 /// WP_Theme_JSON::process_blocks_custom_css.
-fn blocks_custom_css(css: &str, selector: &str) -> Result<String, ThemeError> {
+pub(crate) fn blocks_custom_css(css: &str, selector: &str) -> Result<String, ThemeError> {
     let mut out = String::new();
     for part in css.split('&') {
         if part.is_empty() || part == "0" {
