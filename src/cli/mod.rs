@@ -15,6 +15,7 @@ mod cron;
 mod format;
 mod init;
 mod menu;
+mod menu_item;
 mod meta;
 mod option;
 mod post;
@@ -40,6 +41,7 @@ static TABLES: &[&[Command]] = &[
     comment_meta::COMMANDS,
     cron::COMMANDS,
     menu::COMMANDS,
+    menu_item::COMMANDS,
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
