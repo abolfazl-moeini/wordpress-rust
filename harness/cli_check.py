@@ -1421,6 +1421,18 @@ CASES = [
         ['user', 'meta', 'get', 'wprs_editor', '_application_passwords', '--format=json'],
         ['user', 'meta', 'delete', 'wprs_editor', '_application_passwords'],
     ]),
+    # Writes ABSPATH/.maintenance (the reference site and this checkout) and
+    # ends with it removed; every step on the fixed clock, which stamps it.
+    ('maintenance-mode', [{'argv': argv, 'clock': True} for argv in [
+        ['maintenance-mode'], ['maintenance-mode', 'status'], ['maintenance-mode', 'is-active'],
+        ['maintenance-mode', 'deactivate'], ['maintenance-mode', 'activate', '--quiet', '--bogus'],
+        ['maintenance-mode', 'activate'], ['maintenance-mode', 'status'], ['maintenance-mode', 'is-active'],
+        ['maintenance-mode', 'activate'], ['maintenance-mode', 'activate', '--force'],
+        ['maintenance-mode', 'activate', '--force=0'], ['maintenance-mode', 'status', 'extra'],
+        ['maintenance-mode', 'deactivate', '--quiet'], ['maintenance-mode', 'status'],
+        ['maintenance-mode', 'is-active'], ['maintenance-mode', 'deactivate'],
+        ['maintenance-mode', 'activate', '--quiet'], ['maintenance-mode', 'deactivate'],
+    ]]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme

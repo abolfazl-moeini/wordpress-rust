@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 5 |
-| cli-command | 415 | 206 |
+| cli-command | 415 | 211 |
 | function | 4383 | 546 |
 | hook | 3110 | 41 |
 | method | 7526 | 341 |
@@ -1437,11 +1437,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp language theme list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp language theme uninstall | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp language theme update | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp maintenance-mode | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp maintenance-mode activate | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp maintenance-mode deactivate | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp maintenance-mode is-active | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp maintenance-mode status | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp maintenance-mode | WP-CLI 2.11.0 | verified | src/cli/maintenance_mode.rs (MaintenanceModeCommand; CompositeCommand::show_usage); cli:maintenance-mode |
+| cli-command | wp maintenance-mode activate | WP-CLI 2.11.0 | verified | src/cli/maintenance_mode.rs (MaintenanceModeCommand::activate over WP_Upgrader::init and maintenance_mode( true )); cli:maintenance-mode |
+| cli-command | wp maintenance-mode deactivate | WP-CLI 2.11.0 | verified | src/cli/maintenance_mode.rs (MaintenanceModeCommand::deactivate over WP_Upgrader::maintenance_mode( false )); cli:maintenance-mode |
+| cli-command | wp maintenance-mode is-active | WP-CLI 2.11.0 | verified | src/cli/maintenance_mode.rs (MaintenanceModeCommand::is_active over get_maintenance_mode_status); cli:maintenance-mode |
+| cli-command | wp maintenance-mode status | WP-CLI 2.11.0 | verified | src/cli/maintenance_mode.rs (MaintenanceModeCommand::status over get_maintenance_mode_status); cli:maintenance-mode |
 | cli-command | wp media | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp media fix-orientation | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp media image-size | WP-CLI 2.11.0 | verified | src/cli/media.rs (Media_Command::image_size, get_registered_image_sizes, get_ratio); cli:media:image-size |

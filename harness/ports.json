@@ -16811,5 +16811,35 @@
     "cases": [
       "cli:user:application-password"
     ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand; CompositeCommand::show_usage)",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode activate": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::activate over WP_Upgrader::init and maintenance_mode( true ))",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode deactivate": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::deactivate over WP_Upgrader::maintenance_mode( false ))",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode is-active": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::is_active over get_maintenance_mode_status)",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode status": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::status over get_maintenance_mode_status)",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
   }
 }

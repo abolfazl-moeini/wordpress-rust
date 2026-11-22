@@ -16,6 +16,7 @@ mod cron;
 mod export;
 mod format;
 mod init;
+mod maintenance_mode;
 mod media;
 mod media_regenerate;
 mod menu;
@@ -58,6 +59,7 @@ static TABLES: &[&[Command]] = &[
     core::COMMANDS,
     cron::COMMANDS,
     export::COMMANDS,
+    maintenance_mode::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,
     menu_item::COMMANDS,
