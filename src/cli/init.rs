@@ -67,3 +67,29 @@ pub(super) fn core_block_css_files(ctx: &mut Ctx, root: &Path) -> Result<(), Hal
         .map_err(|e| unsupported(format_args!("set_transient( '{name}' ) ({e})")))?;
     Ok(())
 }
+
+/// The cron events WordPress schedules while it loads, in load order:
+/// WP_Recovery_Mode::initialize (wp-settings.php), then on `init`
+/// wp_schedule_delete_old_privacy_export_files,
+/// wp_schedule_personal_data_cleanup_requests and wp_schedule_update_checks,
+/// then WP_Site_Health::maybe_create_scheduled_event. Each schedules its
+/// event only when wp_next_scheduled() finds none (WP-CLI never installs).
+pub(super) fn core_cron_events(ctx: &mut Ctx) -> Result<(), Halt> {
+    use crate::admin::cron;
+    let events: [(&str, &str, i64); 7] = [
+        ("recovery_mode_clean_expired_keys", "daily", 0),
+        ("wp_privacy_delete_old_export_files", "hourly", 0),
+        ("wp_privacy_personal_data_cleanup_requests", "daily", 0),
+        ("wp_version_check", "twicedaily", 0),
+        ("wp_update_plugins", "twicedaily", 0),
+        ("wp_update_themes", "twicedaily", 0),
+        ("wp_site_health_scheduled_check", "weekly", 86400),
+    ];
+    for (hook, recurrence, delay) in events {
+        let scheduled = cron::next_scheduled(ctx, hook).map_err(unsupported)?;
+        if scheduled.is_none() {
+            cron::schedule_event_at(ctx, delay, recurrence, hook).map_err(unsupported)?;
+        }
+    }
+    Ok(())
+}

@@ -9,7 +9,7 @@ mod comment;
 mod comment_ajax;
 mod comments_bulk;
 mod comments_list;
-mod cron;
+pub(crate) mod cron;
 mod cross_origin;
 mod dashboard;
 mod edit;
