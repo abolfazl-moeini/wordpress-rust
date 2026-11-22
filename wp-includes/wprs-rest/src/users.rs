@@ -73,10 +73,11 @@ fn count_user_posts<C: RestContext>(ctx: &mut C, user_id: i64) -> Result<i64, Re
     .to_int())
 }
 
-/// WP_REST_Users_Controller::get_item_permissions_check for a logged-out user.
+/// WP_REST_Users_Controller::get_item_permissions_check.
 pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let invalid = RestErrorResponse {
         code: "rest_user_invalid_id",
@@ -97,9 +98,18 @@ pub(crate) fn get_item_permission<C: RestContext>(
         return Ok(Err(invalid));
     }
     let viewer = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if viewer != 0 && viewer as i64 == id {
+        return Ok(Ok(()));
+    }
+    if q.edit && !crate::can(ctx, b"edit_user", &[Value::Int(id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit this user.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
     if viewer != 0
-        && (viewer as i64 == id
-            || crate::can(ctx, b"edit_user", &[Value::Int(id)])?
+        && (crate::can(ctx, b"edit_user", &[Value::Int(id)])?
             || crate::can(ctx, b"list_users", &[])?)
     {
         return Ok(Ok(()));
@@ -567,7 +577,11 @@ pub(crate) fn get_item<C: RestContext>(
             status: 404,
         }));
     };
-    let mut response = prepare_item(ctx, &user)?;
+    let mut response = if q.edit {
+        prepare_item_edit(ctx, &user)?
+    } else {
+        prepare_item(ctx, &user)?
+    };
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }
@@ -1170,7 +1184,7 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         }),
         Permission::new("/wp/v2/users", CREATABLE, |ctx, _| create_permission(ctx)),
         Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
-            get_item_permission(ctx, c.matched)
+            get_item_permission(ctx, c.matched, c.query)
         }),
         Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
             crate::users_update::permission(ctx, c.matched, c.args)
