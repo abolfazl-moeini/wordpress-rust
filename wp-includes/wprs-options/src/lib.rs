@@ -901,3 +901,60 @@ pub fn set_option_autoload<C: OptionsWriteContext>(
         .next()
         .is_some_and(|(_, value)| value.to_bool()))
 }
+
+/// wp-includes/functions.php::_delete_option_fresh_site().
+pub fn delete_option_fresh_site<C: OptionsWriteContext>(ctx: &mut C) -> Result<bool, OptionError> {
+    update(
+        ctx,
+        "fresh_site",
+        Value::String(b"0".to_vec()),
+        &Value::Bool(false),
+    )
+}
+
+/// wp-includes/functions.php::is_blog_installed().
+/// Returns `Ok(Some(true))` if installed (or `WP_REPAIRING`), `Ok(Some(false))` if
+/// clean installation is allowed (no WP tables exist), or `Ok(None)` when one or more
+/// WP tables exist without `siteurl` (where PHP calls `wp_die()` suggesting repair).
+pub fn is_blog_installed<C: OptionsContext>(
+    ctx: &mut C,
+    wp_repairing: bool,
+    any_table_exists: bool,
+) -> Result<Option<bool>, OptionError> {
+    if ctx
+        .cache()
+        .get(&string(b"is_blog_installed"), b"default", false)
+        .expect("internal nonempty cache key")
+        .value
+        .to_bool()
+    {
+        return Ok(Some(true));
+    }
+    let installed_val = if !ctx.option_flags().installing {
+        let all = load_all(ctx, false)?;
+        if let Some(v) = lookup(&all, b"siteurl") {
+            Some(v)
+        } else {
+            ctx.option_value(b"siteurl")?.map(Value::String)
+        }
+    } else {
+        ctx.option_value(b"siteurl")?.map(Value::String)
+    };
+    let installed = installed_val.is_some_and(|v| v.to_bool());
+    ctx.cache()
+        .set(
+            &string(b"is_blog_installed"),
+            Value::Bool(installed),
+            b"default",
+            0,
+        )
+        .expect("internal nonempty cache key");
+    if installed || wp_repairing {
+        return Ok(Some(true));
+    }
+    if any_table_exists {
+        Ok(None)
+    } else {
+        Ok(Some(false))
+    }
+}

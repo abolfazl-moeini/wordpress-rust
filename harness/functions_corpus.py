@@ -96,6 +96,17 @@ COUNTS = {
     'update_metadata_by_mid': 32, 'delete_metadata_by_mid': 32,
     'delete_metadata': 64, 'update_meta_cache': 32,
     'get_meta_sql': 32, 'wp_metadata_lazyloader': 32,
+    # wp-includes/functions.php + wp-includes/load.php remaining helpers
+    'wp_get_server_protocol': 16, 'wp_convert_hr_to_bytes': 64,
+    'wp_is_ini_value_changeable': 16, 'status_header': 64,
+    'wp_get_nocache_headers': 16, 'get_dirsize': 16,
+    'clean_dirsize_cache': 32, '_delete_option_fresh_site': 8,
+    'wp_raise_memory_limit': 32, 'wp_debug_backtrace_summary': 32,
+    'wp_auth_check_load': 32, 'wp_auth_check_html': 32,
+    'wp_maybe_load_widgets': 16, 'wp_widgets_add_menu': 16,
+    'wp_schedule_delete_old_privacy_export_files': 8,
+    'wp_schedule_personal_data_cleanup_requests': 8,
+    'is_blog_installed': 8,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -138,13 +149,17 @@ META = {
     'delete_metadata', 'update_meta_cache',
     'get_meta_sql', 'wp_metadata_lazyloader',
 }
+LOAD = {
+    'wp_get_server_protocol', 'wp_convert_hr_to_bytes', 'wp_is_ini_value_changeable',
+}
 FUNCTIONS = {
     name: ('wp-includes/plugin.php' if name in PLUGIN else
            'wp-includes/utf8.php' if name in UTF8 else
            'wp-includes/compat-utf8.php' if name in COMPAT_UTF8 else
            'wp-includes/link-template.php' if name in LINK_TEMPLATE else
            'wp-includes/option.php' if name in OPTION else
-           'wp-includes/meta.php' if name in META else SOURCE, count)
+           'wp-includes/meta.php' if name in META else
+           'wp-includes/load.php' if name in LOAD else SOURCE, count)
     for name, count in COUNTS.items()
 }
 
@@ -2031,6 +2046,146 @@ def programs(function):
                     {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'lazy1'.hex()}},
                     {'object_id': 990002, 'key': b'k1'.hex(), 'value': {'hex': b'lazy2'.hex()}},
                 ] if ot in ('term', 'comment') else [],
+            }
+        elif function == 'wp_get_server_protocol':
+            protos = [None, '', 'HTTP/1.0', 'HTTP/1.1', 'HTTP/2', 'HTTP/2.0', 'HTTP/3',
+                      'HTTP/1.2', 'http/1.1', 'HTTP/2.1', 'FTP/1.0', ' HTTP/1.1']
+            p = rng.choice(protos)
+            item = {'server_protocol': None if p is None else p.encode().hex()}
+        elif function == 'wp_convert_hr_to_bytes':
+            vals = ['0', '-1', '128', '1K', '1k', '64M', '64m', '256M', '1G', '2g',
+                    ' 512M ', '128MB', '2GB', '10KB', '1.5M', 'abc', '', '999999999999G',
+                    '100gm', '100mk', '42k', '+64M', '-64M', '0G', '8g']
+            item = {'value': rng.choice(vals).encode().hex()}
+        elif function == 'wp_is_ini_value_changeable':
+            # Standard PHP 8 ini access levels: INI_ALL=7, INI_PERDIR=2, INI_SYSTEM=4
+            ini_table = [
+                ('memory_limit', 7), ('display_errors', 7), ('max_execution_time', 7),
+                ('error_reporting', 7), ('upload_max_filesize', 2), ('post_max_size', 2),
+                ('file_uploads', 4), ('expose_php', 4), ('allow_url_fopen', 4),
+            ]
+            names = [k for k, _ in ini_table] + ['nonexistent_setting_xyz', '']
+            item = {
+                'setting': rng.choice(names).encode().hex(),
+                'ini_all': [{'k': k.encode().hex(), 'a': a} for k, a in ini_table],
+            }
+        elif function == 'status_header':
+            code = rng.choice([200, 201, 301, 302, 400, 403, 404, 418, 500, 503, 999, 0])
+            desc = rng.choice(['', 'Custom OK', '0', 'Not Found Here'])
+            proto = rng.choice([None, 'HTTP/1.0', 'HTTP/1.1', 'HTTP/2', 'HTTP/3', 'BOGUS'])
+            suf = rng.choice([None, ' [filtered]'])
+            item = {
+                'code': code,
+                'description': desc.encode().hex(),
+                'server_protocol': None if proto is None else proto.encode().hex(),
+                'filter_suffix': None if suf is None else suf.encode().hex(),
+            }
+        elif function == 'wp_get_nocache_headers':
+            item = {
+                'add_extra': rng.choice([False, True]),
+                'override_lm': rng.choice([False, True]),
+            }
+        elif function == 'get_dirsize':
+            item = {
+                'target': rng.choice(['root', 'sub', 'missing']),
+                'cached': rng.choice([None, 42, 0]),
+            }
+        elif function == 'clean_dirsize_cache':
+            base_cache = {'array': [
+                [{'hex': b'/a/b/c'.hex()}, 100],
+                [{'hex': b'/a/b'.hex()}, 200],
+                [{'hex': b'/a'.hex()}, 300],
+                [{'hex': b'/'.hex()}, 400],
+                [{'hex': b'/other'.hex()}, 500],
+                [{'hex': b'plain'.hex()}, 600],
+            ]}
+            paths = [
+                {'hex': b'/a/b/c'.hex()},
+                {'hex': b'/a/b/c/'.hex()},
+                {'hex': b'/a/b'.hex()},
+                {'hex': b'plain'.hex()},
+                {'hex': b'/missing/path'.hex()},
+                {'hex': b''.hex()},
+                {'hex': b'0'.hex()},
+                None,
+                False,
+                123,
+            ]
+            item = {
+                'path': rng.choice(paths),
+                'cache': rng.choice([base_cache, {'array': []}, False]),
+            }
+        elif function == '_delete_option_fresh_site':
+            init = rng.choice([None, '1', '0', 'yes'])
+            item = {
+                'initial': None if init is None else init.encode().hex(),
+                'initial_autoload': rng.choice(['on', 'off']),
+            }
+        elif function == 'wp_raise_memory_limit':
+            ctx = rng.choice(['admin', 'image', 'cron', 'custom'])
+            cur = rng.choice(['128M', '256M', '512M', '-1'])
+            ov = rng.choice([None, '384M', '128M', '-1', '512M'])
+            item = {
+                'context': ctx.encode().hex(),
+                'current_limit': cur.encode().hex(),
+                'wp_max_limit': b'256M'.hex(),
+                'filter_override': None if ov is None else ov.encode().hex(),
+            }
+        elif function == 'wp_debug_backtrace_summary':
+            item = {
+                'ignore_class': rng.choice([None, b'WprsBtHelper'.hex(), b'WP_Hook'.hex(), b'OtherClass'.hex()]),
+                'skip_frames': rng.choice([0, 1, 2]),
+                'pretty': rng.choice([True, False]),
+                'via_hook': rng.choice([False, True]),
+            }
+        elif function == 'wp_auth_check_load':
+            is_admin = rng.choice([False, True, True, True])
+            logged_in = False if not is_admin else rng.choice([False, True])
+            screen_id = rng.choice(['dashboard', 'edit-post', 'update', 'update-core',
+                                    'upgrade', 'network', 'options-general'])
+            item = {
+                'is_admin': is_admin,
+                'logged_in': logged_in,
+                'screen_id': screen_id.encode().hex(),
+                'filter_val': rng.choice([None, True, False]),
+            }
+        elif function == 'wp_auth_check_html':
+            item = {
+                'login_url': rng.choice([
+                    'http://example.com/wp-login.php',
+                    'https://example.com/wp-login.php',
+                    'https://auth.example.com/wp-login.php',
+                ]).encode().hex(),
+                'http_host': rng.choice(['example.com', 'other.example.com']).encode().hex(),
+                'is_ssl': rng.choice([False, True]),
+                'filter_same': rng.choice([None, True, False]),
+            }
+        elif function == 'wp_maybe_load_widgets':
+            item = {'filter_val': rng.choice([None, True, False])}
+        elif function == 'wp_widgets_add_menu':
+            sub_choices = [
+                {'array': []},
+                {'array': [
+                    [{'hex': b'themes.php'.hex()}, {'array': [
+                        [5, {'array': [[0, {'hex': b'Themes'.hex()}]]}],
+                        [15, {'array': [[0, {'hex': b'Editor'.hex()}]]}],
+                    ]}],
+                ]},
+            ]
+            item = {
+                'supports_widgets': rng.choice([False, True]),
+                'is_block_theme': True,
+                'submenu': rng.choice(sub_choices),
+            }
+        elif function == 'wp_schedule_delete_old_privacy_export_files':
+            item = {'already_scheduled': rng.choice([False, True])}
+        elif function == 'wp_schedule_personal_data_cleanup_requests':
+            item = {'already_scheduled': rng.choice([False, True])}
+        elif function == 'is_blog_installed':
+            item = {
+                'cached': rng.choice([False, True]),
+                'has_siteurl': True,
+                'siteurl_autoload': rng.choice([True, False]),
             }
         else:
             code = rng.choice(CODES)
