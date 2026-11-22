@@ -596,7 +596,8 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('updatecomment1', 'update-comment_1'),
                ('bulkbookmarks', 'bulk-bookmarks'),
                ('resetpw2', 'reset-password-for-2'),
-               ('resetpw999999', 'reset-password-for-999999')]
+               ('resetpw999999', 'reset-password-for-999999'),
+               ('updates', 'updates')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -1601,6 +1602,22 @@ PROGRAMS = [
      [('action', 'send-password-reset'), ('user_id', '2'), ('nonce', '{nonce:resetpw2}')]),
     ('ajax-send-password-reset-missing', 'administrator', 'POST', AJAX,
      [('action', 'send-password-reset'), ('user_id', '999999'), ('nonce', '{nonce:resetpw999999}')]),
+    ('ajax-toggle-auto-updates-theme-enable', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'enable')]),
+    ('ajax-toggle-auto-updates-theme-disable', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'disable')],
+     lambda native, users=None: native.wp('option', 'update', 'auto_update_themes', '["twentytwentyfive"]', '--format=json')),
+    ('ajax-toggle-auto-updates-missing-item', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'no-such-theme'), ('state', 'enable')]),
+    ('ajax-toggle-auto-updates-bad-state', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'bogus')]),
+    ('ajax-toggle-auto-updates-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '0123456789'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'enable')]),
     ('comment-edit-approved', 'administrator', 'GET', COMMENT_EDIT, None,
      {'setup': comment_edit_fixture, 'headers': {'Referer': '/wp-admin/edit-comments.php?comment_status=approved'}}),
     ('comment-edit-threading-off', 'administrator', 'GET', COMMENT_EDIT, None,

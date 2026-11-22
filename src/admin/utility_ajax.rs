@@ -14,7 +14,7 @@ use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
-const POST_ACTIONS: [&str; 12] = [
+const POST_ACTIONS: [&str; 13] = [
     "date_format",
     "time_format",
     "wp-remove-post-lock",
@@ -27,6 +27,7 @@ const POST_ACTIONS: [&str; 12] = [
     "delete-link",
     "send-password-reset",
     "generate-password",
+    "toggle-auto-updates",
 ];
 
 const GET_ACTIONS: [&str; 4] = [
@@ -108,6 +109,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "delete-link" => delete_link_ajax(ctx, &request)?,
         "send-password-reset" => send_password_reset_ajax(ctx, &request)?,
         "generate-password" => generate_password_ajax(ctx)?,
+        "toggle-auto-updates" => toggle_auto_updates_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -894,4 +896,123 @@ fn send_json(ctx: &mut Ctx, success: bool, data: serde_json::Value) -> Result<Re
     obj.insert("data".into(), data);
     let body = wp_json_encode(&serde_json::Value::Object(obj)).into_bytes();
     ajax_response(ctx, 200, "application/json", body)
+}
+
+fn send_json_success_empty(ctx: &mut Ctx) -> Result<Response> {
+    require_unhooked(ctx, "wp_send_json")?;
+    let mut obj = serde_json::Map::new();
+    obj.insert("success".into(), serde_json::Value::Bool(true));
+    let body = wp_json_encode(&serde_json::Value::Object(obj)).into_bytes();
+    ajax_response(ctx, 200, "application/json", body)
+}
+
+fn send_json_error_msg(ctx: &mut Ctx, message: &str) -> Result<Response> {
+    let mut data = serde_json::Map::new();
+    data.insert("error".into(), serde_json::Value::String(message.into()));
+    send_json(ctx, false, serde_json::Value::Object(data))
+}
+
+/// wp_ajax_toggle_auto_updates().
+fn toggle_auto_updates_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "updates", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let item_type = posted_text(request, "type")?;
+    let raw_asset = posted_text(request, "asset")?;
+    let state = posted_text(request, "state")?;
+    let is_empty = |v: &Option<Vec<u8>>| {
+        v.as_ref()
+            .is_none_or(|b| b.is_empty() || b.as_slice() == b"0")
+    };
+    if is_empty(&item_type) || is_empty(&raw_asset) || is_empty(&state) {
+        return send_json_error_msg(ctx, "Invalid data. No selected item.");
+    }
+    let decoded_asset = wprs_php::functions::urldecode(raw_asset.as_deref().unwrap_or_default());
+    let asset = match wprs_formatting::text::sanitize_text_field(ctx, Value::String(decoded_asset))
+        .map_err(|e| e.to_string())?
+    {
+        Value::String(s) => s,
+        _ => return unsupported("non-string sanitize_text_field result"),
+    };
+    let state = state.unwrap_or_default();
+    if state != b"enable" && state != b"disable" {
+        return send_json_error_msg(ctx, "Invalid data. Unknown state.");
+    }
+    let item_type = item_type.unwrap_or_default();
+    let (option, all_keys): (&str, Vec<Vec<u8>>) = match item_type.as_slice() {
+        b"plugin" => {
+            if !can(ctx, "update_plugins", &[])? {
+                return send_json_error_msg(ctx, "Sorry, you are not allowed to modify plugins.");
+            }
+            require_unhooked(ctx, "all_plugins")?;
+            ("auto_update_plugins", Vec::new())
+        }
+        b"theme" => {
+            if !can(ctx, "update_themes", &[])? {
+                return send_json_error_msg(ctx, "Sorry, you are not allowed to modify themes.");
+            }
+            let themes = super::themes::installed(ctx)?;
+            (
+                "auto_update_themes",
+                themes
+                    .into_iter()
+                    .map(|t| t.stylesheet.as_bytes().to_vec())
+                    .collect(),
+            )
+        }
+        _ => return send_json_error_msg(ctx, "Invalid data. Unknown type."),
+    };
+    if !all_keys.iter().any(|k| k == &asset) {
+        return send_json_error_msg(ctx, "Invalid data. The item does not exist.");
+    }
+    let existing = match wprs_options::site::get(ctx, option, Value::Array(PhpArray::new()))
+        .map_err(|e| e.to_string())?
+    {
+        Value::Array(a) => a,
+        other => {
+            let mut a = PhpArray::new();
+            if !matches!(other, Value::Null) {
+                a.insert(Key::Int(0), other);
+            }
+            a
+        }
+    };
+    let mut updated = PhpArray::new();
+    let mut next_int: i64 = 0;
+    for (k, _) in existing.iter() {
+        if let Key::Int(i) = k {
+            next_int = next_int.max(i.saturating_add(1));
+        }
+    }
+    let val_bytes = |v: &Value| -> Vec<u8> {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Int(i) => i.to_string().into_bytes(),
+            _ => Vec::new(),
+        }
+    };
+    if state == b"disable" {
+        for (k, v) in existing.iter() {
+            let s = val_bytes(v);
+            if s != asset && all_keys.iter().any(|valid| valid == &s) {
+                updated.insert(k.clone(), v.clone());
+            }
+        }
+    } else {
+        let mut seen = Vec::new();
+        for (k, v) in existing.iter() {
+            let s = val_bytes(v);
+            if !seen.iter().any(|prev| prev == &s) {
+                seen.push(s.clone());
+                if all_keys.iter().any(|valid| valid == &s) {
+                    updated.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        if !seen.iter().any(|prev| prev == &asset) {
+            updated.insert(Key::Int(next_int), Value::String(asset));
+        }
+    }
+    wprs_options::site::update(ctx, option, Value::Array(updated)).map_err(|e| e.to_string())?;
+    send_json_success_empty(ctx)
 }
