@@ -342,6 +342,7 @@ const PORTED_HOOKS: &[&str] = &[
     "wp_privacy_delete_old_export_files",
     "wp_privacy_personal_data_cleanup_requests",
     "wp_site_health_scheduled_check",
+    "wp_update_comment_type_batch",
     "wp_update_user_counts",
 ];
 
@@ -427,6 +428,10 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     "wp_site_health_scheduled_check" => {
                         ctx.site_health_scheduled_check(false)
                             .map_err(RestError::Unsupported)?;
+                    }
+                    "wp_update_comment_type_batch" => {
+                        crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
+                        crate::require_unhooked(ctx, "clean_comment_cache")?;
                     }
                     _ => {}
                 }
@@ -820,6 +825,7 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
             ctx.site_health_scheduled_check(true)
                 .map_err(RestError::Unsupported)?;
         }
+        "wp_update_comment_type_batch" => update_comment_type_batch(ctx, now)?,
         "wp_update_user_counts" if !next_scheduled(ctx, "wp_update_user_counts", &[])? => {
             schedule_event(
                 ctx,
@@ -831,5 +837,73 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
         }
         _ => {}
     }
+    Ok(())
+}
+
+/// `_wp_batch_update_comment_type()` (`wp-includes/comment.php`).
+fn update_comment_type_batch<C: RestContext>(ctx: &mut C, now: i64) -> Result<(), RestError> {
+    let lock_name = "update_comment_type.lock";
+    let prefix = ctx.table_prefix();
+    let has_lock = !ctx
+        .query_column(&format!(
+            "SELECT option_value FROM {prefix}options WHERE option_name = '{lock_name}' LIMIT 1"
+        ))?
+        .is_empty();
+    let now_bytes = now.to_string().into_bytes();
+    let got_lock = if has_lock {
+        ctx.query_column(&format!(
+            "INSERT IGNORE INTO {prefix}options (option_name, option_value, autoload) VALUES ('{lock_name}', '{now}', 'no')"
+        ))?;
+        false
+    } else {
+        ctx.insert_option_row(lock_name.as_bytes(), &now_bytes, b"no")?
+    };
+    if !got_lock {
+        let existing = wprs_options::get(ctx, lock_name, Some(Value::Bool(false)))?;
+        let lock_ts = existing.to_int();
+        if lock_ts == 0 || lock_ts > now - 3600 {
+            schedule_single_event(ctx, now + 300, "wp_update_comment_type_batch", &[])?;
+            return Ok(());
+        }
+    }
+    wprs_options::update(ctx, lock_name, Value::Int(now), &Value::Null)?;
+
+    let has_empty = !ctx
+        .query_column(&format!(
+            "SELECT comment_ID FROM {prefix}comments WHERE comment_type = '' LIMIT 1"
+        ))?
+        .is_empty();
+    if !has_empty {
+        wprs_options::update(
+            ctx,
+            "finished_updating_comment_type",
+            Value::Bool(true),
+            &Value::Null,
+        )?;
+        wprs_options::delete(ctx, lock_name)?;
+        return Ok(());
+    }
+
+    schedule_single_event(ctx, now + 120, "wp_update_comment_type_batch", &[])?;
+    crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
+    crate::require_unhooked(ctx, "clean_comment_cache")?;
+
+    let raw_ids = ctx.query_column(&format!(
+        "SELECT comment_ID FROM {prefix}comments WHERE comment_type = '' ORDER BY comment_ID DESC LIMIT 100"
+    ))?;
+    let ids: Vec<i64> = raw_ids
+        .into_iter()
+        .map(|b| Value::String(b).to_int())
+        .filter(|&id| id > 0)
+        .collect();
+    if !ids.is_empty() {
+        let id_list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        ctx.query_column(&format!(
+            "UPDATE {prefix}comments SET comment_type = 'comment' WHERE comment_type = '' AND comment_ID IN ({id_list})"
+        ))?;
+        wprs_query::cache::clean_comment_cache(ctx, &ids);
+    }
+
+    wprs_options::delete(ctx, lock_name)?;
     Ok(())
 }

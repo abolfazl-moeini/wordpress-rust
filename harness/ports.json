@@ -10134,6 +10134,12 @@
       "admin:privacy-requests"
     ]
   },
+  "function:wp-includes/comment.php:_wp_batch_update_comment_type": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::update_comment_type_batch",
+    "cases": [
+      "cron:wp-cron"
+    ]
+  },
   "function:wp-includes/functions.php:wp_is_uuid": {
     "cases": [
       "admin:core",

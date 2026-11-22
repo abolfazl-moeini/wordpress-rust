@@ -3345,7 +3345,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _close_comments_for_old_post | wp-includes/comment.php | not started |  |
 | function | _close_comments_for_old_posts | wp-includes/comment.php | not started |  |
 | function | _prime_comment_caches | wp-includes/comment.php | not started |  |
-| function | _wp_batch_update_comment_type | wp-includes/comment.php | not started |  |
+| function | _wp_batch_update_comment_type | wp-includes/comment.php | implemented | wp-includes/wprs-rest/src/cron.rs::update_comment_type_batch; cron:wp-cron |
 | function | _wp_check_for_scheduled_update_comment_type | wp-includes/comment.php | not started |  |
 | function | add_comment_meta | wp-includes/comment.php | not started |  |
 | function | check_comment | wp-includes/comment.php | not started |  |

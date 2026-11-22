@@ -237,6 +237,42 @@ switch ($program) {
     case 'site-health-scheduled-check':
         $recurring($now - 60, 'weekly', WEEK_IN_SECONDS, 'wp_site_health_scheduled_check');
         break;
+    case 'update-comment-type-batch':
+        $cid = wp_insert_comment([
+            'comment_post_ID' => $ids['published'],
+            'comment_author' => 'Legacy Commenter',
+            'comment_author_email' => 'legacy@example.test',
+            'comment_content' => 'Comment with empty type',
+            'comment_approved' => 1,
+        ]);
+        if (!$cid) { throw new RuntimeException('Failed to insert comment'); }
+        $wpdb->update($wpdb->comments, ['comment_type' => ''], ['comment_ID' => $cid]);
+        clean_comment_cache($cid);
+        delete_option('update_comment_type.lock');
+        delete_option('finished_updating_comment_type');
+        $single($now - 60, 'wp_update_comment_type_batch');
+        break;
+    case 'update-comment-type-done':
+        $wpdb->query("UPDATE {$wpdb->comments} SET comment_type = 'comment' WHERE comment_type = ''");
+        delete_option('update_comment_type.lock');
+        delete_option('finished_updating_comment_type');
+        $single($now - 60, 'wp_update_comment_type_batch');
+        break;
+    case 'update-comment-type-locked':
+        $cid = wp_insert_comment([
+            'comment_post_ID' => $ids['published'],
+            'comment_author' => 'Locked Commenter',
+            'comment_author_email' => 'locked@example.test',
+            'comment_content' => 'Comment while locked',
+            'comment_approved' => 1,
+        ]);
+        if (!$cid) { throw new RuntimeException('Failed to insert comment'); }
+        $wpdb->update($wpdb->comments, ['comment_type' => ''], ['comment_ID' => $cid]);
+        clean_comment_cache($cid);
+        update_option('update_comment_type.lock', $now - 60, false);
+        delete_option('finished_updating_comment_type');
+        $single($now - 60, 'wp_update_comment_type_batch');
+        break;
     case 'update-user-counts':
         update_option('user_count', '999', false);
         $recurring($now - 60, 'twicedaily', 12 * HOUR_IN_SECONDS, 'wp_update_user_counts');
