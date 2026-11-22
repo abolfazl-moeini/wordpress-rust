@@ -8966,5 +8966,59 @@
     "cases": [
       "theme:block-supports"
     ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_inner_blocks": {
+    "rust": "wprs-theme::navigation::inner_blocks",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_inner_blocks_from_navigation_post": {
+    "rust": "wprs-theme::navigation::inner_blocks, stored_navigation_blocks",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_inner_blocks_from_fallback": {
+    "rust": "wprs-theme::navigation::fallback_blocks",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_navigation_name": {
+    "rust": "wprs-theme::navigation::navigation_name",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_unique_navigation_name": {
+    "rust": "wprs-theme::blocks::render (core/navigation arm), navigation::responsive (navigation_names)",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::render": {
+    "rust": "wprs-theme::blocks::render (core/navigation arm), navigation::responsive",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_block_tree_has_block_type": {
+    "rust": "wprs-theme::navigation::block_tree_has_block_type",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_get_fallback_blocks": {
+    "rust": "wprs-theme::navigation::fallback_blocks",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_filter_out_empty_blocks": {
+    "rust": "wprs-theme::navigation::stored_navigation_blocks",
+    "cases": [
+      "site-editor:administrator:navigation-never-ref"
+    ]
   }
 }

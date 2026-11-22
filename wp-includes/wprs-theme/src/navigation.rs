@@ -484,6 +484,10 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
         attribute(block, &["submenuVisibility"]),
     ) == b"hover";
     let children = inner_blocks(ctx, block)?;
+    // Prevent navigation blocks referencing themselves from rendering.
+    if block_tree_has_block_type(&children, b"core/navigation") {
+        return Ok(Vec::new());
+    }
     let rendered = render_children(ctx, block, &children)?;
     // get_classes(): block_core_navigation_build_css_colors, then
     // block_core_navigation_build_css_font_sizes classes come first.
@@ -879,7 +883,10 @@ pub(crate) fn add_directives_to_submenu(html: Vec<u8>, open_on_hover: bool) -> V
 /// WP_Navigation_Block_Renderer::get_inner_blocks: the `ref` navigation
 /// post's blocks (published only), else the block's own inner blocks, else
 /// block_core_navigation_get_fallback_blocks().
-fn inner_blocks<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<Block>, ThemeError> {
+pub(crate) fn inner_blocks<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<Block>, ThemeError> {
     if ctx
         .hooks()
         .has("block_core_navigation_render_inner_blocks", None, None)
@@ -890,19 +897,25 @@ fn inner_blocks<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<Block
     let mut blocks = block.inner_blocks.clone();
     if let Some(reference) = attribute(block, &["ref"]) {
         blocks = Vec::new();
-        let id = reference.to_int();
-        let p = ctx.table_prefix();
-        let rows = if id > 0 {
-            ctx.query_rows(&format!(
-                "SELECT ID, post_status, post_content FROM {p}posts WHERE ID = {id} LIMIT 1"
-            ))?
-        } else {
-            Vec::new()
+        let id = match reference {
+            Value::Int(id) if *id > 0 => *id,
+            // get_post( 0 ) and the like fall back to the global post.
+            _ => return unsupported("non-positive navigation ref"),
         };
-        if let Some(post) = rows.first()
-            && content::field(post, "post_status") == b"publish"
-        {
-            blocks = stored_navigation_blocks(ctx, post)?;
+        let p = ctx.table_prefix();
+        let rows = ctx.query_rows(&format!(
+            "SELECT ID, post_status, post_content FROM {p}posts WHERE ID = {id} LIMIT 1"
+        ))?;
+        match rows.first() {
+            // get_inner_blocks_from_navigation_post() returns a WP_Block_List
+            // for a missing or published post: an object, never empty(), so
+            // no fallback runs even when it holds no blocks.
+            None => return Ok(blocks),
+            Some(post) if content::field(post, "post_status") == b"publish" => {
+                return stored_navigation_blocks(ctx, post);
+            }
+            // Unpublished: it returns null and the fallback renders.
+            Some(_) => {}
         }
     }
     if blocks.is_empty() {
@@ -959,7 +972,10 @@ fn fallback_blocks<C: ThemeContext>(ctx: &mut C) -> Result<Vec<Block>, ThemeErro
 
 /// WP_Navigation_Block_Renderer::get_navigation_name: the aria label, else
 /// the published `ref` menu's title.
-fn navigation_name<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn navigation_name<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+) -> Result<Vec<u8>, ThemeError> {
     let label = string(block, "ariaLabel").unwrap_or_default();
     if !label.is_empty() && label != b"0" {
         return Ok(label);
@@ -981,6 +997,14 @@ fn navigation_name<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
         }
     }
     Ok(label)
+}
+
+/// block_core_navigation_block_tree_has_block_type() without skipped types.
+pub(crate) fn block_tree_has_block_type(blocks: &[Block], block_type: &[u8]) -> bool {
+    blocks.iter().any(|block| {
+        block.name.as_deref() == Some(block_type)
+            || block_tree_has_block_type(&block.inner_blocks, block_type)
+    })
 }
 
 /// The blocks get_markup_for_inner_block renders, with the navigation's

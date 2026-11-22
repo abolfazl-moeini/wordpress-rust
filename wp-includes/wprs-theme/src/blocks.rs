@@ -477,7 +477,7 @@ pub fn render<C: ThemeContext>(
                 return Ok(Some(crate::navigation::responsive(ctx, block)?));
             }
             for property in [
-                "ref",
+                "navigationMenuId",
                 "rgbTextColor",
                 "rgbBackgroundColor",
                 "customFontSize",
@@ -489,8 +489,12 @@ pub fn render<C: ThemeContext>(
                     return unsupported(format!("navigation {property}"));
                 }
             }
-            if block.inner_blocks.is_empty() {
-                return unsupported("navigation fallback");
+            // get_inner_blocks(): the wp_navigation post named by ref, else
+            // the fallback when there are no inner blocks.
+            let children = crate::navigation::inner_blocks(ctx, block)?;
+            // Prevent navigation blocks referencing themselves from rendering.
+            if crate::navigation::block_tree_has_block_type(&children, b"core/navigation") {
+                return Ok(Some(Vec::new()));
             }
             // get_classes(): block_core_navigation_build_css_colors, then
             // block_core_navigation_build_css_font_sizes classes come first.
@@ -531,12 +535,12 @@ pub fn render<C: ThemeContext>(
                 }
                 classes.extend(b"no-wrap");
             }
-            let has_submenus = crate::navigation::has_submenus(ctx, &block.inner_blocks)?;
+            let has_submenus = crate::navigation::has_submenus(ctx, &children)?;
             let visibility = crate::navigation_items::submenu_visibility(
                 attribute(block, &["openSubmenusOnClick"]),
                 attribute(block, &["submenuVisibility"]),
             );
-            for child in &block.inner_blocks {
+            for child in &children {
                 if !matches!(
                     child.name.as_deref(),
                     Some(
@@ -571,7 +575,7 @@ pub fn render<C: ThemeContext>(
             }
             let rendered = (|| -> Result<Vec<Vec<u8>>, ThemeError> {
                 let mut out = Vec::new();
-                for child in &block.inner_blocks {
+                for child in &children {
                     out.push(
                         wprs_blocks::render::render(ctx, child)
                             .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
@@ -592,7 +596,7 @@ pub fn render<C: ThemeContext>(
                 html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
                 crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
             }
-            let name = string(block, "ariaLabel").unwrap_or_default();
+            let name = crate::navigation::navigation_name(ctx, block)?;
             let names = &mut ctx.theme_state().navigation_names;
             let count = if let Some((_, count)) =
                 names.iter_mut().find(|(existing, _)| existing == &name)

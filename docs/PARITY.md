@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 500 |
+| function | 4383 | 503 |
 | hook | 3110 | 0 |
-| method | 7526 | 223 |
+| method | 7526 | 229 |
 | rest-route | 257 | 19 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2984,14 +2984,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_navigation_add_directives_to_submenu | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_add_support_classes_to_container | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_block_contains_core_navigation | wp-includes/blocks/navigation.php | not started |  |
-| function | block_core_navigation_block_tree_has_block_type | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_block_tree_has_block_type | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::block_tree_has_block_type; site-editor:administrator:navigation-never-ref |
 | function | block_core_navigation_build_css_colors | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_build_css_font_sizes | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation (named font size class; customFontSize unsupported); theme:dynamic-blocks |
-| function | block_core_navigation_filter_out_empty_blocks | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_filter_out_empty_blocks | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::stored_navigation_blocks; site-editor:administrator:navigation-never-ref |
 | function | block_core_navigation_from_block_get_post_ids | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_get_classic_menu_fallback | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_get_classic_menu_fallback_blocks | wp-includes/blocks/navigation.php | not started |  |
-| function | block_core_navigation_get_fallback_blocks | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_get_fallback_blocks | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::fallback_blocks; site-editor:administrator:navigation-never-ref |
 | function | block_core_navigation_get_inner_blocks_from_unstable_location | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_get_layout_custom_property_declarations | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_get_menu_items_at_location | wp-includes/blocks/navigation.php | not started |  |
@@ -11681,27 +11681,27 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Navigation_Block_Renderer::does_block_need_a_list_item_wrapper | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_classes | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_inner_block_markup | wp-includes/blocks/navigation.php | not started |  |
-| method | WP_Navigation_Block_Renderer::get_inner_blocks | wp-includes/blocks/navigation.php | not started |  |
-| method | WP_Navigation_Block_Renderer::get_inner_blocks_from_fallback | wp-includes/blocks/navigation.php | not started |  |
-| method | WP_Navigation_Block_Renderer::get_inner_blocks_from_navigation_post | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::get_inner_blocks | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::inner_blocks; site-editor:administrator:navigation-never-ref |
+| method | WP_Navigation_Block_Renderer::get_inner_blocks_from_fallback | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::fallback_blocks; site-editor:administrator:navigation-never-ref |
+| method | WP_Navigation_Block_Renderer::get_inner_blocks_from_navigation_post | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::inner_blocks, stored_navigation_blocks; site-editor:administrator:navigation-never-ref |
 | method | WP_Navigation_Block_Renderer::get_inner_blocks_html | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_layout_class | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_markup_for_inner_block | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_nav_attributes | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_nav_element_directives | wp-includes/blocks/navigation.php | not started |  |
-| method | WP_Navigation_Block_Renderer::get_navigation_name | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::get_navigation_name | wp-includes/blocks/navigation.php | verified | wprs-theme::navigation::navigation_name; site-editor:administrator:navigation-never-ref |
 | method | WP_Navigation_Block_Renderer::get_overlay_blocks_from_template_part | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_overlay_inline_styles | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_responsive_container_classes | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_responsive_container_markup | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_styles | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::get_template_part_blocks_html | wp-includes/blocks/navigation.php | not started |  |
-| method | WP_Navigation_Block_Renderer::get_unique_navigation_name | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::get_unique_navigation_name | wp-includes/blocks/navigation.php | verified | wprs-theme::blocks::render (core/navigation arm), navigation::responsive (navigation_names); site-editor:administrator:navigation-never-ref |
 | method | WP_Navigation_Block_Renderer::handle_view_script_module_loading | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::has_submenus | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::is_interactive | wp-includes/blocks/navigation.php | not started |  |
 | method | WP_Navigation_Block_Renderer::is_responsive | wp-includes/blocks/navigation.php | not started |  |
-| method | WP_Navigation_Block_Renderer::render | wp-includes/blocks/navigation.php | not started |  |
+| method | WP_Navigation_Block_Renderer::render | wp-includes/blocks/navigation.php | verified | wprs-theme::blocks::render (core/navigation arm), navigation::responsive; site-editor:administrator:navigation-never-ref |
 | method | anonymous@143::block_core_playlist_insert_after | wp-includes/blocks/playlist.php | not started |  |
 | method | Avifinfo\Box::parse | wp-includes/class-avif-info.php | not started |  |
 | method | Avifinfo\Features::get_item_features | wp-includes/class-avif-info.php | not started |  |

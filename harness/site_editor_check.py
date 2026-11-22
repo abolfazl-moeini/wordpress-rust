@@ -245,6 +245,11 @@ HEADER_WITH_NAV = ('<!-- wp:group {"align":"full","layout":{"type":"default"}} -
                    '<!-- wp:site-title {"level":0} /-->\n'
                    '<!-- wp:navigation {"ref":4,"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
                    '</div>\n<!-- /wp:group -->')
+NAV_NEVER_CONTENT = ('<!-- wp:navigation {"ref":4,"overlayMenu":"never"} /-->\n'
+                     '<!-- wp:navigation {"ref":4,"overlayMenu":"never","ariaLabel":"Custom"} /-->\n'
+                     '<!-- wp:navigation {"ref":999,"overlayMenu":"never"} /-->\n'
+                     '<!-- wp:navigation {"overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} /-->\n'
+                     '<!-- wp:navigation {"ref":4} /-->')
 FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b3c4-0000-4000-8000-000000000001" class="fn">'
                     '<a href="#f1a2b3c4-0000-4000-8000-000000000001" id="f1a2b3c4-0000-4000-8000-000000000001-link">1</a></sup></p>\n'
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
@@ -793,6 +798,18 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
          {'id': '{gs}', 'settings': DUOTONE_CSS_SETTINGS, 'styles': DUOTONE_CSS_STYLES}),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # core/navigation that never collapses into an overlay: its menu from
+    # the wp_navigation post named by ref (and that post's title as its
+    # aria-label), the fallback menu for a missing ref or no inner blocks,
+    # and nothing for a menu that contains a navigation block.
+    ('navigation-never-ref', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_NEVER_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/navigation/4',
+         {'id': 4, 'content': '<!-- wp:navigation-link {"label":"Loop","url":"#"} /--><!-- wp:navigation {"ref":4} /-->'}),
         ('GET', '/?p=1', None),
     ]),
 ]
