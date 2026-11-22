@@ -7214,5 +7214,47 @@
       "editor:editor:widget-legacy-update-search",
       "editor:editor:widget-update-raw"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/directory-sizes": {
+    "rust": "wprs-rest::site_health sizes (WP_REST_Site_Health_Controller::get_directory_sizes; walks wprs install, runtime byte counts)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/authorization-header": {
+    "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_authorization_header; WP_Site_Health result, runtime facts per DEVIATIONS)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/background-updates": {
+    "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_background_updates; WP_Site_Health result, runtime facts per DEVIATIONS)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/dotorg-communication": {
+    "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_dotorg_communication; WP_Site_Health result, runtime facts per DEVIATIONS)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/https-status": {
+    "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_https_status; WP_Site_Health result, runtime facts per DEVIATIONS)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/loopback-requests": {
+    "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_loopback_requests; WP_Site_Health result, runtime facts per DEVIATIONS)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/page-cache": {
+    "rust": "wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_page_cache; WP_Site_Health result, runtime facts per DEVIATIONS)",
+    "cases": [
+      "admin:core-writes"
+    ]
   }
 }

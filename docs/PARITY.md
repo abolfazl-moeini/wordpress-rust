@@ -15,7 +15,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | 4383 | 407 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
-| rest-route | 257 | 112 |
+| rest-route | 257 | 119 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -16765,13 +16765,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp-block-editor/v1/navigation-fallback | wp-includes/rest-api/ | verified | wprs-rest::navigation_fallback (WP_REST_Navigation_Fallback_Controller); editor:administrator:navigation-fallback-classic-menu, editor:administrator:navigation-fallback-classic-menu-primary-location, editor:administrator:navigation-fallback-classic-menu-primary-slug, site-editor:administrator:navigation-fallback, site-editor:administrator:no-navigation:navigation-fallback |
 | rest-route | GET /wp-block-editor/v1/url-details | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-site-health/v1 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-site-health |
-| rest-route | GET /wp-site-health/v1/directory-sizes | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1/tests/authorization-header | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1/tests/background-updates | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1/tests/dotorg-communication | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1/tests/https-status | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1/tests/loopback-requests | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1/tests/page-cache | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp-site-health/v1/directory-sizes | wp-includes/rest-api/ | verified | wprs-rest::site_health sizes (WP_REST_Site_Health_Controller::get_directory_sizes; walks wprs install, runtime byte counts); admin:core-writes |
+| rest-route | GET /wp-site-health/v1/tests/authorization-header | wp-includes/rest-api/ | verified | wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_authorization_header; WP_Site_Health result, runtime facts per DEVIATIONS); admin:core-writes |
+| rest-route | GET /wp-site-health/v1/tests/background-updates | wp-includes/rest-api/ | verified | wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_background_updates; WP_Site_Health result, runtime facts per DEVIATIONS); admin:core-writes |
+| rest-route | GET /wp-site-health/v1/tests/dotorg-communication | wp-includes/rest-api/ | verified | wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_dotorg_communication; WP_Site_Health result, runtime facts per DEVIATIONS); admin:core-writes |
+| rest-route | GET /wp-site-health/v1/tests/https-status | wp-includes/rest-api/ | verified | wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_https_status; WP_Site_Health result, runtime facts per DEVIATIONS); admin:core-writes |
+| rest-route | GET /wp-site-health/v1/tests/loopback-requests | wp-includes/rest-api/ | verified | wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_loopback_requests; WP_Site_Health result, runtime facts per DEVIATIONS); admin:core-writes |
+| rest-route | GET /wp-site-health/v1/tests/page-cache | wp-includes/rest-api/ | verified | wprs-rest::site_health::test (WP_REST_Site_Health_Controller::test_page_cache; WP_Site_Health result, runtime facts per DEVIATIONS); admin:core-writes |
 | rest-route | GET /wp/v2 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index (anonymous, view context, en_US); http:rest-namespace-wp, http:rest-namespace-param, http:rest-namespace-invalid |
 | rest-route | GET /wp/v2/block-directory/search | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/block-patterns/categories | wp-includes/rest-api/ | verified | wprs-rest::registries::pattern_categories (core + Twenty Twenty-Five, en_US); http:rest-pattern-categories-anonymous, http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields, http:rest-subscriber-pattern-categories |
