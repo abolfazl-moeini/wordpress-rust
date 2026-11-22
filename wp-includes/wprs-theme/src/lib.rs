@@ -24,6 +24,7 @@ pub mod classic;
 pub mod comment_feed;
 pub mod comments;
 pub mod custom_css;
+pub mod customize_preview;
 pub mod date;
 pub mod duotone;
 pub mod elements;
@@ -491,9 +492,12 @@ pub(crate) fn document_headers<C: ThemeContext>(
     {
         headers.push(header);
     }
-    // WP::send_headers: nocache for logged-in viewers and protected singulars.
+    // WP::send_headers: nocache for logged-in viewers, protected singulars,
+    // and Customizer preview frames.
+    let previewing = customize_preview::is_active(ctx);
     let sent_404 = ctx.theme_state().sent_404;
-    if sent_404
+    if previewing
+        || sent_404
         || ctx.current_user_id() != 0
         || main.flags.is_singular
             && !main.flags.is_404
@@ -525,6 +529,15 @@ pub(crate) fn document_headers<C: ThemeContext>(
         headers.push((
             "Cache-Control".into(),
             "max-age=600, must-revalidate".into(),
+        ));
+    }
+    if previewing {
+        headers.push(("X-Robots".into(), "noindex, nofollow, noarchive".into()));
+        headers.push(("X-Robots-Tag".into(), "noindex, nofollow, noarchive".into()));
+        headers.push(("X-Frame-Options".into(), "SAMEORIGIN".into()));
+        headers.push((
+            "Content-Security-Policy".into(),
+            "frame-ancestors 'self'".into(),
         ));
     }
     Ok(headers)

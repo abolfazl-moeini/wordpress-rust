@@ -1060,7 +1060,7 @@ fn assoc_value(pairs: Vec<(&str, Value)>) -> PhpArray {
 }
 
 /// wp_get_registered_image_subsizes() with the core sizes.
-pub(crate) fn registered_subsizes<C: RestContext>(
+pub fn registered_subsizes<C: RestContext>(
     ctx: &mut C,
 ) -> Result<Vec<wprs_media::editor::SubSize>, RestError> {
     let mut sizes = Vec::new();
@@ -2514,14 +2514,25 @@ pub fn update_attachment_post_with<C: RestContext>(
 
 /// wp_delete_attachment( $id, true ): the branches this port refuses.
 fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    for hook in [
+        "wp_get_object_terms",
+        "get_object_terms",
+        "wp_get_object_terms_args",
+        "update_term_count",
+        "update_post_term_count_statuses",
+        "edit_term_taxonomy",
+        "edited_term_taxonomy",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
     let prefix = ctx.table_prefix();
     if !ctx
         .query_column(&format!(
-            "SELECT object_id FROM {prefix}term_relationships WHERE object_id = {id} LIMIT 1"
+            "SELECT tr.object_id FROM {prefix}term_relationships AS tr INNER JOIN {prefix}term_taxonomy AS tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy NOT IN ('category', 'post_tag') LIMIT 1"
         ))?
         .is_empty()
     {
-        return unsupported("deleting attachments with terms");
+        return unsupported("deleting attachments with non-core terms");
     }
     crate::term_writes::delete_post_menu_items_check(ctx, id)
 }
@@ -2681,6 +2692,22 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
         require_unhooked(ctx, "edit_post_attachment")?;
     }
     delete_attachment_theme_mods(ctx, id)?;
+    // wp_delete_object_term_relationships( $post_id, array( 'category', 'post_tag' ) )
+    // and get_object_taxonomies( 'attachment' ) (empty in core).
+    for taxonomy in ["category", "post_tag"] {
+        let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
+        if !tt_ids.is_empty() {
+            let list = tt_ids
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join("', '");
+            ctx.query_column(&format!(
+                "DELETE FROM {prefix}term_relationships WHERE object_id = {id} AND term_taxonomy_id IN ('{list}')"
+            ))?;
+            crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+        }
+    }
     // delete_metadata( 'post', null, '_thumbnail_id', $post_id, true ).
     ctx.query_column(&format!(
         "DELETE FROM {prefix}postmeta WHERE meta_key = '_thumbnail_id' AND meta_value = '{id}'"

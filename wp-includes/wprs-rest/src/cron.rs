@@ -417,7 +417,7 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
                     "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
                     "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
-                    "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx)?,
+                    "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
                     _ => {}
                 }
             }
@@ -593,15 +593,77 @@ fn clean_recovery_keys<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), Res
     Ok(())
 }
 
-/// wp_privacy_delete_old_export_files(): nothing to do without an exports
-/// directory; removing expired export files is not ported.
-fn delete_old_export_files<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    require_unfiltered(ctx, &["wp_privacy_exports_dir", "upload_dir"])?;
+/// list_files( $folder, $levels, $exclusions, false ) from wp-admin/includes/file.php.
+fn list_files(
+    folder: &std::path::Path,
+    levels: usize,
+    exclusions: &[&str],
+) -> Vec<std::path::PathBuf> {
+    if levels == 0 {
+        return Vec::new();
+    }
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if name_str.starts_with('.') || exclusions.contains(&name_str) {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            let sub = list_files(&path, levels - 1, &[]);
+            if !sub.is_empty() {
+                files.extend(sub);
+            }
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// wp_privacy_delete_old_export_files(): deletes export files older than
+/// `wp_privacy_export_expiration` (3 days), skipping `index.php` and hidden files.
+fn delete_old_export_files<C: RestContext>(ctx: &mut C, run: bool) -> Result<(), RestError> {
+    require_unfiltered(
+        ctx,
+        &[
+            "wp_privacy_exports_dir",
+            "upload_dir",
+            "wp_privacy_export_expiration",
+        ],
+    )?;
     let Some(basedir) = ctx.uploads_basedir() else {
         return unsupported("wp_privacy_delete_old_export_files without an uploads directory");
     };
-    if basedir.join("wp-personal-data-exports").is_dir() {
-        return unsupported("deleting expired personal data export files");
+    let exports_dir = basedir.join("wp-personal-data-exports");
+    if !exports_dir.is_dir() {
+        return Ok(());
+    }
+    if !run {
+        return Ok(());
+    }
+    const EXPIRATION: i64 = 3 * 86_400;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    for export_file in list_files(&exports_dir, 100, &["index.php"]) {
+        let Ok(meta) = std::fs::metadata(&export_file) else {
+            continue;
+        };
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
+        let Ok(mtime) = modified.duration_since(std::time::UNIX_EPOCH) else {
+            continue;
+        };
+        let file_age_in_seconds = now - mtime.as_secs() as i64;
+        if EXPIRATION < file_age_in_seconds {
+            let _ = std::fs::remove_file(&export_file);
+        }
     }
     Ok(())
 }
@@ -739,7 +801,7 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
         "wp_scheduled_delete" => scheduled_delete(ctx, true)?,
         "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, true)?,
         "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, true)?,
-        "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx)?,
+        "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, true)?,
         _ => {}
     }
     Ok(())

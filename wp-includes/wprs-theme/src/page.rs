@@ -358,6 +358,10 @@ pub(crate) fn robots<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec
     if public {
         directives.push("max-image-preview:large".into());
     }
+    if crate::customize_preview::is_active(ctx) && !directives.iter().any(|d| d == "noindex") {
+        directives.push("noindex".into());
+        directives.push(if public { "follow" } else { "nofollow" }.into());
+    }
     // default-filters.php adds wp_robots_no_robots for comment reply links
     // and unapproved comment previews (isset on both query arguments).
     let get = crate::comments::get_params(ctx)?;
@@ -1497,28 +1501,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     styles.enqueue("wp-block-library");
     // wp_enqueue_global_styles and wp_add_global_styles_for_blocks.
     require_unhooked(ctx, "wp_get_custom_css")?;
-    // wp_get_custom_css_post via the custom_css_post_id theme mod.
-    let theme = crate::bundled::active(ctx)?;
-    let mods = wprs_options::get(ctx, &format!("theme_mods_{}", theme.stylesheet), None)?;
-    let post_id_mod = match &mods {
-        Value::Array(mods) => mods
-            .get(&Key::from_bytes(b"custom_css_post_id".to_vec()))
-            .map(Value::to_int),
-        _ => None,
-    };
-    match post_id_mod {
-        Some(-1) => {}
-        Some(_) | None => {
-            let p = ctx.table_prefix();
-            if !ctx
-                .query_column(&format!("SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{}' LIMIT 1", theme.stylesheet))?
-                .is_empty()
-                || post_id_mod.is_some_and(|id| id > 0)
-            {
-                return unsupported("Customizer custom CSS");
-            }
-        }
-    }
     styles_for_blocks_cache(ctx, &resolved)?;
     let mut global = Styles::inline_only("global-styles");
     let base = resolved.global_base()?;
@@ -1589,6 +1571,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // Priority 8: wp_print_styles.
     let queue = styles.queue.clone();
     head.extend(print_styles(ctx, &mut styles, &queue)?);
+    head.extend(crate::customize_preview::preview_style_tag(ctx)?);
     // Priority 9: wp_print_head_scripts.
     head.extend(crate::comments::head_scripts(ctx)?);
     // Priority 10.
@@ -1596,6 +1579,10 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     head.extend(rsd_link(ctx)?);
     head.extend(generator(ctx)?);
     head.extend(canonical_and_shortlink(ctx, main, &queried)?);
+    if crate::customize_preview::is_active(ctx) {
+        head.extend(crate::customize_preview::loading_style());
+        head.extend(crate::customize_preview::remove_frameless_script(ctx));
+    }
     let (module_head, module_foot) = modules(ctx)?;
     head.extend(module_head);
     // wp_enqueue_block_support_styles closures, added while blocks rendered.
@@ -1604,6 +1591,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     head.extend(font_faces(ctx, merged)?);
     // Priority 99: wp_site_icon.
     head.extend(site_icon_tags(ctx)?);
+    // Priority 101: wp_custom_css_cb.
+    head.extend(crate::customize_preview::custom_css_tag(ctx)?);
 
     // wp_footer: late styles and footer scripts.
     let mut foot = Vec::new();
@@ -1627,7 +1616,9 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     foot.extend(module_foot);
     foot.extend(crate::admin_bar::scripts(ctx)?);
     foot.extend(crate::comments::footer_scripts(ctx)?);
+    foot.extend(crate::customize_preview::preview_footer_scripts(ctx)?);
     foot.extend(emoji_detection_script(ctx)?);
+    foot.extend(crate::customize_preview::preview_settings_script(ctx)?);
 
     let toolbar = crate::admin_bar::render(ctx, main)?;
     let charset = option(ctx, "blog_charset")?;

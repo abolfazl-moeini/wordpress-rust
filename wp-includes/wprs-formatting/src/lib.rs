@@ -1,10 +1,13 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
+pub mod accents;
 pub mod autop;
 pub mod balance;
 pub mod chars;
 pub mod comment;
 pub mod css;
+pub mod decode;
+pub mod deep;
 pub mod email;
 pub mod emoji;
 pub mod entities;
@@ -13,10 +16,13 @@ pub mod escaping;
 pub mod html401;
 pub mod html_api;
 pub mod kses;
+pub mod numbers;
 pub mod protocols;
 pub mod query_arg;
+pub mod rel;
 pub mod slug;
 pub mod smilies;
+pub mod strings;
 pub mod text;
 pub mod texturize;
 pub mod url;

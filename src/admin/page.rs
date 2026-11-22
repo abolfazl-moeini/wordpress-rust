@@ -45,16 +45,14 @@ pub(crate) fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<String> {
         .map_err(|e| e.to_string())
 }
 
-/// esc_js() for text without characters it would change.
+/// formatting.php::esc_js().
 pub(crate) fn esc_js(ctx: &mut Ctx, value: &str) -> Result<String> {
-    require_unhooked(ctx, "js_escape")?;
-    if value
-        .bytes()
-        .any(|b| b"&<>\"'\\\r\n".contains(&b) || b >= 0x80)
-    {
-        return unsupported("esc_js for text it would change");
+    let escaped =
+        wprs_formatting::escaping::esc_js(ctx, value.as_bytes()).map_err(|e| e.to_string())?;
+    match escaped {
+        Value::String(bytes) => Ok(lossy(&bytes)),
+        _ => unsupported("js_escape filter returning a non-string"),
     }
-    Ok(value.into())
 }
 
 /// sanitize_html_class( $class, $fallback ).
@@ -449,6 +447,9 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     if matches!(admin.pagenow, "post.php" | "post-new.php") {
         heartbeat_settings.push(("suspension".into(), l("disable")));
     }
+    if admin.pagenow == "customize.php" {
+        heartbeat_settings.push(("screenId".into(), l("customize")));
+    }
     admin
         .scripts
         .localize("heartbeat", "heartbeatSettings", heartbeat_settings)
@@ -800,7 +801,6 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 pub(crate) const UNPORTED_EXTRA: &[&str] = &[
     "comment-reply",
     "json2",
-    "customize-controls",
     "wp-embed",
     "wp-customize-widgets",
     "customize-loader",
@@ -1476,7 +1476,21 @@ fn refuse_unported_extra(admin: &Admin) -> Result<()> {
 
 /// wp_user_settings(): sets the settings cookies unless the browser already
 /// sent the stored value.
-fn wp_user_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+pub(crate) fn set_colors_style(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    let scheme = color_scheme(ctx, admin.user_id)?;
+    let colors = match scheme.url {
+        Some(dir) => {
+            let url = login::admin_url(ctx, &format!("css/colors/{dir}/colors.min.css"), "admin")?;
+            let url = login::add_query_arg(ctx, &[("ver", text(b"7.1.4"))], &url)?;
+            lossy(&url)
+        }
+        None => String::new(),
+    };
+    admin.styles.set_bool_src("colors", colors);
+    Ok(scheme.name)
+}
+
+pub(crate) fn wp_user_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     let uid = admin.user_id;
     let stored = match user_option(ctx, uid, "user-settings")? {
         Value::String(s) => lossy(&s),

@@ -98,6 +98,92 @@ fn replay_escape(function: &str, program: Json) -> Result<Json, String> {
     .map_err(|e| e.to_string())?;
     Ok(json!({"result":transport(&result), "calls":ctx.calls}))
 }
+/// wp_rel_*: wp_internal_hosts is replaced by the fixed list the PHP oracle
+/// installs, so the home host (instance-specific there) never decides a case.
+fn replay_rel(function: &str, program: &Json) -> Result<Json, String> {
+    use wprs_formatting::rel;
+    let mut ctx = Context::default();
+    ctx.hooks.add(
+        "wp_internal_hosts",
+        "fixed",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 1,
+            function: std::sync::Arc::new(|_: &mut Context, _| {
+                let mut hosts = wprs_php::PhpArray::new();
+                for (i, host) in ["Internal.TEST", "sub.internal.test", "internal.test", ""]
+                    .into_iter()
+                    .enumerate()
+                {
+                    hosts.insert(Key::Int(i as i64), Value::String(host.as_bytes().to_vec()));
+                }
+                Value::Array(hosts)
+            }),
+        },
+    );
+    let mut home = |_: &mut Context| Ok::<_, String>(b"http://home.test/".to_vec());
+    let text = bytes(&program["hex"])?;
+    let result = match function {
+        "wp_rel_callback" => {
+            rel::wp_rel_callback(&mut ctx, &text, &bytes(&program["rel"])?, &mut home)
+        }
+        "wp_rel_nofollow_callback" => rel::wp_rel_nofollow_callback(&mut ctx, &text, &mut home),
+        "wp_rel_nofollow" => rel::wp_rel_nofollow(&mut ctx, &text, &mut home),
+        _ => rel::wp_rel_ugc(&mut ctx, &text, &mut home),
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(transport(&Value::String(result)))
+}
+/// Inverse of `transport` for the deep-mapping inputs.
+fn untransport(value: &Json) -> Result<Value, String> {
+    if let Some(hex) = value.get("bytes") {
+        return Ok(Value::String(bytes(hex)?));
+    }
+    if let Some(entries) = value.get("array").and_then(Json::as_array) {
+        let mut array = wprs_php::PhpArray::new();
+        for entry in entries {
+            let key = match untransport(&entry[0])? {
+                Value::Int(n) => Key::Int(n),
+                Value::String(b) => Key::from_bytes(b),
+                _ => return Err("Invalid array key".into()),
+            };
+            array.insert(key, untransport(&entry[1])?);
+        }
+        return Ok(Value::Array(array));
+    }
+    Ok(Value::from_json(value.clone()))
+}
+
+fn replay_deep(function: &str, program: &Json) -> Option<Result<Json, String>> {
+    use wprs_formatting::deep;
+    let apply: fn(Value) -> Value = match function {
+        "wp_slash" => deep::wp_slash,
+        "wp_unslash" => deep::wp_unslash,
+        "stripslashes_deep" => deep::stripslashes_deep,
+        "stripslashes_from_strings_only" => deep::stripslashes_from_strings_only,
+        "urlencode_deep" => deep::urlencode_deep,
+        "rawurlencode_deep" => deep::rawurlencode_deep,
+        "urldecode_deep" => deep::urldecode_deep,
+        "map_deep" => |v| v,
+        _ => return None,
+    };
+    Some((|| {
+        let value = untransport(&program["value"])?;
+        if function != "map_deep" {
+            return Ok(transport(&apply(value)));
+        }
+        let callback: fn(Value) -> Value = match program["callback"].as_str() {
+            Some("absint") => |v| wprs_php::absint(&v),
+            Some("rawurlencode") => deep::rawurlencode_deep,
+            Some("urldecode") => deep::urldecode_deep,
+            Some("stripslashes_from_strings_only") => deep::stripslashes_from_strings_only,
+            Some("wp_slash") => deep::wp_slash,
+            _ => return Err("Unknown map_deep callback".into()),
+        };
+        Ok(transport(&deep::map_deep(value, &mut |v| callback(v))))
+    })())
+}
+
 fn replay_protocols(program: Json) -> Result<Json, String> {
     let mut ctx = Context::default();
     let mut replacement: Option<Value> = None;
@@ -221,6 +307,142 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         let result = wprs_formatting::kses::hair(&mut ctx, &bytes(&program["hex"])?, &allowed)
             .map_err(|e| e.to_string())?;
         return Ok(json!({"result":transport(&Value::Array(result)),"calls":ctx.calls}));
+    }
+    if let "wp_kses_hair_parse" | "wp_kses_attr_parse" = function {
+        let input = bytes(&program["hex"])?;
+        let parsed = if function == "wp_kses_hair_parse" {
+            wprs_formatting::kses::hair_parse(&input)
+        } else {
+            wprs_formatting::kses::attr_parse(&input)
+        }
+        .map_err(|e| e.to_string())?;
+        return Ok(match parsed {
+            Some(parts) => {
+                let mut list = wprs_php::PhpArray::new();
+                for (i, part) in parts.into_iter().enumerate() {
+                    list.insert(wprs_php::Key::Int(i as i64), Value::String(part));
+                }
+                transport(&Value::Array(list))
+            }
+            None => json!(false),
+        });
+    }
+    if function == "htmlentities2" {
+        let result = wprs_formatting::html401::htmlentities2(&bytes(&program["hex"])?);
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "get_url_in_content" {
+        let mut ctx = Context::default();
+        let result =
+            wprs_formatting::html_api::get_url_in_content(&mut ctx, &bytes(&program["hex"])?)
+                .map_err(|e| e.to_string())?;
+        return Ok(transport(&result));
+    }
+    if let "wp_rel_callback" | "wp_rel_nofollow_callback" | "wp_rel_nofollow" | "wp_rel_ugc" =
+        function
+    {
+        return replay_rel(function, &program);
+    }
+    if let Some(result) = replay_deep(function, &program) {
+        return result;
+    }
+    if function == "wp_specialchars_decode" {
+        let style = match program.get("quote_style") {
+            Some(style) => {
+                wprs_formatting::decode::Quotes::from_style(&Value::from_json(style.clone()))
+            }
+            None => wprs_formatting::decode::Quotes::None,
+        };
+        let result =
+            wprs_formatting::decode::wp_specialchars_decode(&bytes(&program["hex"])?, style);
+        return Ok(transport(&Value::String(result)));
+    }
+    if let "esc_textarea" | "esc_xml" | "esc_js" = function {
+        let hook = if function == "esc_js" {
+            "js_escape"
+        } else {
+            function
+        };
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            hook,
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let text = bytes(&program["hex"])?;
+        let result = if function == "esc_xml" {
+            wprs_formatting::escaping::esc_xml(&mut ctx, &text)
+        } else if function == "esc_js" {
+            wprs_formatting::escaping::esc_js(&mut ctx, &text)
+        } else {
+            wprs_formatting::escaping::esc_textarea(&mut ctx, &text)
+        }
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "links_add_target" {
+        let mut ctx = Context::default();
+        let target = match &program["target"] {
+            Json::Null => b"_blank".to_vec(),
+            value => bytes(value)?,
+        };
+        let tags = match &program["tags"] {
+            Json::Null => vec![b"a".to_vec()],
+            Json::Array(list) => list
+                .iter()
+                .map(|tag| tag.as_str().map(|t| t.as_bytes().to_vec()))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("links_add_target tags must be strings")?,
+            _ => return Err("links_add_target tags must be a list".into()),
+        };
+        let result = wprs_formatting::strings::links_add_target(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &target,
+            &tags,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_kses_one_attr" {
+        let mut ctx = Context::default();
+        let result = wprs_formatting::kses::one_attr(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &bytes(&program["element"])?,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_kses_uri_attributes" {
+        let mut ctx = Context::default();
+        let replacement = program.get("uris").cloned().map(Value::from_json);
+        ctx.hooks.add(
+            "wp_kses_uri_attributes",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(transport(&args[0]));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result = wprs_formatting::kses::uri_attributes(&mut ctx);
+        return Ok(json!({"result":transport(&result),"calls":ctx.calls}));
     }
     let content = bytes(&program["hex"])?;
     let allowed = match Value::from_json(program["allowed"].clone()) {

@@ -134,11 +134,100 @@ pub(super) fn link_disabled_message(ctx: &mut Ctx) -> Result<String> {
     })
 }
 
-/// admin-post.php for a logged-in user with no admin_post handlers
-/// registered: an empty answer without an action, wp_die( '', 400 ) for any
-/// named one.
+/// get_http_origin() from wp-includes/http.php.
+pub(crate) fn get_http_origin(ctx: &mut Ctx) -> Result<String> {
+    require_unhooked(ctx, "http_origin")?;
+    Ok(ctx
+        .http_origin
+        .as_deref()
+        .filter(|o| !o.is_empty())
+        .map(lossy)
+        .unwrap_or_default())
+}
+
+/// get_allowed_http_origins() from wp-includes/http.php: the admin and home
+/// hosts with http and https schemes (without ports), deduplicated in order.
+pub(crate) fn get_allowed_http_origins(ctx: &mut Ctx) -> Result<Vec<String>> {
+    require_unhooked(ctx, "allowed_http_origins")?;
+    require_unhooked(ctx, "home_url")?;
+    let admin = crate::login::admin_url(ctx, "", "admin")?;
+    let home = page::option_bytes(ctx, "home")?;
+    let host = |url: &[u8]| match wprs_formatting::url_parse::wp_parse_url(url, 1) {
+        Value::String(h) => lossy(&h),
+        _ => String::new(),
+    };
+    let admin_host = host(&admin);
+    let home_host = host(&home);
+    let mut origins = Vec::with_capacity(4);
+    for candidate in [
+        format!("http://{admin_host}"),
+        format!("https://{admin_host}"),
+        format!("http://{home_host}"),
+        format!("https://{home_host}"),
+    ] {
+        if !origins.contains(&candidate) {
+            origins.push(candidate);
+        }
+    }
+    Ok(origins)
+}
+
+/// is_allowed_http_origin() from wp-includes/http.php.
+pub(crate) fn is_allowed_http_origin(ctx: &mut Ctx, origin: Option<&str>) -> Result<String> {
+    require_unhooked(ctx, "allowed_http_origin")?;
+    let origin = match origin {
+        Some(value) => value.to_string(),
+        None => get_http_origin(ctx)?,
+    };
+    if origin.is_empty() {
+        return Ok(String::new());
+    }
+    let allowed = get_allowed_http_origins(ctx)?;
+    if allowed.iter().any(|candidate| candidate == &origin) {
+        Ok(origin)
+    } else {
+        Ok(String::new())
+    }
+}
+
+enum OriginOutcome {
+    Continue(Vec<(String, String)>),
+    Exit(Response),
+}
+
+/// send_origin_headers() from wp-includes/http.php.
+fn send_origin_headers(ctx: &mut Ctx) -> Result<OriginOutcome> {
+    let origin = get_http_origin(ctx)?;
+    let allowed = is_allowed_http_origin(ctx, Some(&origin))?;
+    if !allowed.is_empty() {
+        let mut headers = vec![
+            ("Access-Control-Allow-Origin".into(), allowed),
+            ("Access-Control-Allow-Credentials".into(), "true".into()),
+        ];
+        if ctx.method == "OPTIONS" {
+            headers.push(("Content-Type".into(), "text/html; charset=UTF-8".into()));
+            return Ok(OriginOutcome::Exit(Response {
+                status: 200,
+                headers,
+                body: Vec::new(),
+            }));
+        }
+        return Ok(OriginOutcome::Continue(headers));
+    }
+    if ctx.method == "OPTIONS" {
+        return Ok(OriginOutcome::Exit(Response {
+            status: 403,
+            headers: vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            body: Vec::new(),
+        }));
+    }
+    Ok(OriginOutcome::Continue(Vec::new()))
+}
+
+/// wp-admin/admin-post.php for logged-in and logged-out requests:
+/// send_origin_headers(), nocache_headers(), admin_init, sanitize_text_field()
+/// on $_REQUEST['action'], and admin_post[_nopriv][_action] dispatch.
 pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let request = super::options::Request::parse(ctx, query)?;
     if let Some(constant) = ctx.unported_login_constant {
         return Err(format!("admin-post.php with {constant}"));
     }
@@ -148,57 +237,80 @@ pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     {
         return unsupported("admin-post.php after a database upgrade");
     }
+    let origin_headers = match send_origin_headers(ctx)? {
+        OriginOutcome::Exit(response) => return Ok(response),
+        OriginOutcome::Continue(headers) => headers,
+    };
     for hook in [
         "nocache_headers",
         "admin_init",
-        "allowed_http_origin",
         "wp_die_handler",
+        "sanitize_text_field",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    if ctx.http_origin.as_ref().is_some_and(|o| !o.is_empty()) {
-        return unsupported("admin-post.php with an Origin header");
+    let get =
+        crate::login::add_magic_quotes(wprs_php::functions::parse_str_arrays(query.as_bytes()));
+    if get
+        .get(&Key::from_bytes(b"legacy-widget-preview".to_vec()))
+        .is_some()
+        || get.get(&Key::from_bytes(b"page".to_vec())).is_some()
+    {
+        return unsupported("admin_init screen intercepts on admin-post.php");
     }
     // is_user_logged_in(): the auth cookie under WP_ADMIN.
-    let Some(user) = super::auth_cookie_user(ctx)? else {
-        return unsupported("logged-out admin-post.php requests");
-    };
-    ctx.current_user = user;
+    ctx.current_user = super::auth_cookie_user(ctx)?.unwrap_or(0);
     super::screens::admin_init_events(ctx)?;
-    let action = match request.request_value_slashed("action") {
-        None => Vec::new(),
-        Some(Value::String(a)) => super::options::unslash(&a),
-        Some(_) => return unsupported("array admin-post.php actions"),
-    };
-    // sanitize_text_field() of plain action names.
-    if !action
-        .iter()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-    {
-        return unsupported("admin-post.php actions outside plain names");
-    }
-    let empty = action.is_empty() || action == b"0";
-    let hook = if empty {
-        "admin_post".to_string()
+    let post = if ctx.method == "POST" && !ctx.rest_body.0.is_empty() {
+        let form = ctx.rest_body.1.as_ref().is_some_and(|v| {
+            v.split(|b| *b == b';').next().is_some_and(|v| {
+                v.trim_ascii()
+                    .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
+            })
+        });
+        if !form {
+            return unsupported("non-form admin-post.php POST requests");
+        }
+        crate::login::add_magic_quotes(wprs_php::functions::parse_str_arrays(&ctx.rest_body.0))
     } else {
-        format!("admin_post_{}", lossy(&action))
+        wprs_php::PhpArray::new()
+    };
+    // $_REQUEST (request_order "GP"): POST overrides GET.
+    let key = Key::from_bytes(b"action".to_vec());
+    let raw_action = post.get(&key).or_else(|| get.get(&key)).cloned();
+    // ! empty( $_REQUEST['action'] ) ? sanitize_text_field( $_REQUEST['action'] ) : ''
+    let action = match raw_action {
+        None => Vec::new(),
+        Some(value) if !value.to_bool() => Vec::new(),
+        Some(value) => match wprs_formatting::text::sanitize_text_field(ctx, value) {
+            Ok(Value::String(s)) => s,
+            Ok(_) => return unsupported("non-string sanitize_text_field result"),
+            Err(error) => return Err(format!("sanitize_text_field: {error:?}")),
+        },
+    };
+    let empty = action.is_empty() || action == b"0";
+    let hook = match (ctx.current_user != 0, empty) {
+        (false, true) => "admin_post_nopriv".to_string(),
+        (false, false) => format!("admin_post_nopriv_{}", lossy(&action)),
+        (true, true) => "admin_post".to_string(),
+        (true, false) => format!("admin_post_{}", lossy(&action)),
     };
     require_unhooked(ctx, &hook)?;
     let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
     if empty {
+        let mut headers = origin_headers;
+        headers.push((
+            "Content-Type".into(),
+            format!("text/html; charset={charset}"),
+        ));
+        headers.push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
         return Ok(Response {
             status: 200,
-            headers: vec![
-                (
-                    "Content-Type".into(),
-                    format!("text/html; charset={charset}"),
-                ),
-                ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
-                (
-                    "Cache-Control".into(),
-                    "no-cache, must-revalidate, max-age=0, no-store, private".into(),
-                ),
-            ],
+            headers,
             body: Vec::new(),
         });
     }
@@ -209,6 +321,11 @@ pub(crate) fn admin_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
     );
     response.body = body.into_bytes();
     response.status = 400;
+    if !origin_headers.is_empty() {
+        let mut headers = origin_headers;
+        headers.extend(response.headers);
+        response.headers = headers;
+    }
     Ok(response)
 }
 

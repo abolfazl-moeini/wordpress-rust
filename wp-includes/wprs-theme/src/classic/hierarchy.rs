@@ -28,51 +28,15 @@ pub fn sanitize_type(kind: &str) -> String {
         .collect()
 }
 
-/// wp_normalize_path(): backslashes become slashes, repeated slashes after
-/// the first character collapse, and a Windows drive letter is uppercased.
+/// wp_normalize_path(), as proven in `wprs_php::functions_php`.
 pub fn normalize_path(path: &[u8]) -> Vec<u8> {
-    let slashed: Vec<u8> = path
-        .iter()
-        .map(|&byte| if byte == b'\\' { b'/' } else { byte })
-        .collect();
-    // `|(?<=.)/+|` -> `/`: a run of slashes that starts after the first
-    // character becomes one slash.
-    let mut out: Vec<u8> = Vec::with_capacity(slashed.len());
-    for (index, &byte) in slashed.iter().enumerate() {
-        if byte == b'/' && index >= 2 && slashed[index - 1] == b'/' {
-            continue;
-        }
-        out.push(byte);
-    }
-    if out.get(1) == Some(&b':') {
-        out[0] = out[0].to_ascii_uppercase();
-    }
-    out
+    wprs_php::functions_php::wp_normalize_path(path)
 }
 
 /// functions.php::validate_file( $file ) without an allow list: 0 when
 /// valid, 1 for a `../` traversal, 2 for a Windows drive path.
 pub fn validate_file(file: &[u8]) -> i32 {
-    if file.is_empty() {
-        return 0;
-    }
-    let file = normalize_path(file);
-    if file == b"../" {
-        return 1;
-    }
-    let traversals = file.windows(3).filter(|w| *w == b"../").count();
-    if traversals > 1 {
-        return 1;
-    }
-    // `../` which does not occur at the end of the path is not allowed. One
-    // occurrence that is the last three characters is allowed.
-    if traversals == 1 && !file.ends_with(b"../") {
-        return 1;
-    }
-    if file.get(1) == Some(&b':') {
-        return 2;
-    }
-    0
+    wprs_php::functions_php::validate_file(file, &[])
 }
 
 /// get_archive_template: the non-empty `post_type` query values.

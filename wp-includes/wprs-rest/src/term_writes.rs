@@ -177,6 +177,33 @@ fn sanitize_name<C: RestContext>(ctx: &mut C, name: &[u8]) -> Result<Vec<u8>, Re
     Ok(stripslashes(&name))
 }
 
+/// WP_Term_Query's `name` argument: sanitize_term_field( 'name', $name,
+/// 0, $taxonomy, 'db' ) on the unslashed name (the pre_term_name
+/// defaults), then stripslashes().
+pub(crate) fn query_name<C: RestContext>(ctx: &mut C, name: &[u8]) -> Result<Vec<u8>, RestError> {
+    let Value::String(name) =
+        wprs_formatting::text::sanitize_text_field(ctx, Value::String(name.to_vec()))
+            .map_err(escape_error)?
+    else {
+        return unsupported("non-string sanitize_text_field result");
+    };
+    let name = wprs_formatting::kses::data(ctx, &stripslashes(&name)).map_err(escape_error)?;
+    let name = wprs_formatting::escaping::specialchars(
+        ctx,
+        &addslashes(&name),
+        &Value::Int(0),
+        &Value::Bool(false),
+        false,
+    )
+    .map_err(escape_error)?;
+    Ok(stripslashes(&name))
+}
+
+/// wp_unslash() of a string.
+pub(crate) fn unslash(value: &[u8]) -> Vec<u8> {
+    stripslashes(value)
+}
+
 /// pre_term_description: wp_filter_kses, whose context is the current
 /// filter (the anchor policy adds rel and target).
 fn sanitize_description<C: RestContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, RestError> {

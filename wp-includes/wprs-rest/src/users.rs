@@ -623,6 +623,54 @@ pub(crate) fn user_locale<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<u8
     })
 }
 
+/// The `core/get-user-info` ability's execute callback for the current user:
+/// every field, in the order the ability registers them.
+pub(crate) fn ability_user_info<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Vec<(&'static str, Value)>, RestError> {
+    let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    let prefix = ctx.table_prefix();
+    let Some(user) = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    else {
+        return crate::unsupported("a current user without a users row");
+    };
+    let caps_user = wprs_auth::capabilities::get_userdata(ctx, &Value::Int(id))
+        .map_err(|e| RestError::Unsupported(format!("{e:?}")))?
+        .ok_or_else(|| RestError::Unsupported("a current user without capabilities".into()))?;
+    let roles = list(
+        caps_user
+            .roles
+            .iter()
+            .map(|role| match role {
+                Key::String(s) => text(s),
+                Key::Int(n) => Value::Int(*n),
+            })
+            .collect(),
+    );
+    let locale = user_locale(ctx, id)?;
+    let first_name = user_meta(ctx, id, "first_name")?.unwrap_or_default();
+    let last_name = user_meta(ctx, id, "last_name")?.unwrap_or_default();
+    let nickname = user_meta(ctx, id, "nickname")?.unwrap_or_default();
+    Ok(vec![
+        ("id", Value::Int(id)),
+        ("display_name", text(&field(&user, "display_name"))),
+        ("user_nicename", text(&field(&user, "user_nicename"))),
+        ("user_login", text(&field(&user, "user_login"))),
+        ("roles", roles),
+        ("locale", text(&locale)),
+        ("first_name", text(&first_name)),
+        ("last_name", text(&last_name)),
+        ("nickname", text(&nickname)),
+        ("description", text(&description(ctx, id)?)),
+        ("user_url", text(&field(&user, "user_url"))),
+    ])
+}
+
 /// WP_REST_Users_Controller::prepare_item_for_response in the edit context.
 pub(crate) fn prepare_item_edit<C: RestContext>(
     ctx: &mut C,
