@@ -1,0 +1,37 @@
+<?php
+require_once __DIR__ . "/golden-output.php";
+// Test oracle only. Calls the real pinned formatting.php string helpers.
+$inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+$function = $inputs['function'];
+// seems_utf8() is deprecated; keep its notice out of the oracle output.
+add_filter('deprecated_function_trigger_error', '__return_false');
+$output = [];
+foreach ($inputs['cases'] as $case) {
+    $in = $case['input'];
+    $text = isset($in['hex']) ? hex2bin($in['hex']) : null;
+    $value = match ($function) {
+        'trailingslashit', 'untrailingslashit', 'backslashit', 'sanitize_hex_color', 'sanitize_hex_color_no_hash',
+        'maybe_hash_hex_color', 'seems_utf8', 'convert_invalid_entities' => wprs_url_transport($function($text)),
+        'zeroise' => wprs_url_transport(zeroise(is_int($in['number']) ? $in['number'] : hex2bin($in['number']), $in['threshold'])),
+        'wp_basename' => wprs_url_transport(wp_basename($text, hex2bin($in['suffix']))),
+        'url_shorten' => wprs_url_transport(null === $in['length'] ? url_shorten($text) : url_shorten($text, $in['length'])),
+        'tag_escape', 'sanitize_mime_type', 'sanitize_locale_name' => wprs_strings_filtered($function, $text, $in['filter']),
+        default => throw new RuntimeException('Unknown string golden function'),
+    };
+    $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+}
+
+function wprs_strings_filtered(string $function, string $text, ?string $filter): array {
+    $calls = [];
+    $observer = static function ($value, $original) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($value), wprs_url_transport($original)];
+        return null === $filter ? $value : hex2bin($filter);
+    };
+    add_filter($function, $observer, 10, 2);
+    $result = $function($text);
+    remove_filter($function, $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
+    'reference' => 'wp-includes/formatting.php::' . $function, 'cases' => $output]);

@@ -17,6 +17,7 @@ pub mod protocols;
 pub mod query_arg;
 pub mod slug;
 pub mod smilies;
+pub mod strings;
 pub mod text;
 pub mod texturize;
 pub mod url;

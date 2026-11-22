@@ -1,0 +1,76 @@
+"""Inputs for the formatting.php string helpers; results come from pinned PHP."""
+import random
+
+SOURCE = 'wp-includes/formatting.php'
+COUNTS = {
+    'trailingslashit': 256, 'untrailingslashit': 256, 'backslashit': 256, 'zeroise': 256,
+    'sanitize_hex_color': 256, 'sanitize_hex_color_no_hash': 256, 'maybe_hash_hex_color': 256,
+    'tag_escape': 256, 'sanitize_mime_type': 256, 'sanitize_locale_name': 256, 'seems_utf8': 512,
+    'wp_basename': 512, 'url_shorten': 256, 'convert_invalid_entities': 256,
+}
+FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
+
+PATH = ['/', '\\', '//', '\\/', 'a', 'dir', 'file.jpg', '.', '..', ' ', '+', '%2F', '%5C', '%20', 'é', '日本',
+        '\n', '\0', 'x.php', '.jpg', '?q=1', '#f', 'C:', '~']
+LETTERS = ['a', 'Z', '0', '7', '9', '.', ' ', '\\', '\n', '\t', '\x01', '\x7f', 'é', '"', "'", '$', '{', 'n', 'x']
+HEX = ['#', '##', 'fff', 'FFF', 'abc', 'a1B2c3', '0', '000', 'ffff', 'g', 'G', ' ', '\n', '\r', '-', '12', '3',
+       'abcdef', 'ABCDEF0', 'é']
+TAGS = ['div', 'DiV', 'h1', 'my-el', 'x:y', '_', '<', '>', ' ', 'é', '\0', 'script', '/', '"', 'A', '9', '-', ':']
+MIME = ['image/jpeg', 'TEXT/HTML', '; charset=utf-8', 'application/vnd.ms-excel', '+xml', '*', '/', '.', ' ',
+        'é', '"', '<', '\n', 'x-', '%', '_', '=', ',']
+LOCALE = ['en_US', 'de-DE', 'pt_BR', '.formal', '../', 'x', ' ', 'é', '\0', '@', 'ja', '_', '-', '%2F', 'ZH']
+URL = ['https://', 'http://', 'www.', 'example.com', '/', '\\', 'path', '?q=1', '#x', 'HTTPS://', 'ftp://',
+       'wwww.', 'a', 'é', ' ', 'http:/', 'httpS://']
+ENTITY = ['&#128;', '&#129;', '&#130;', '&#141;', '&#150;', '&#159;', '&#160;', '&#127;', '&#1', '&#12', '&#100;',
+          '&#1500;', '&#13;', '&#140;', '&#15', 'x', ' ', '&', ';', '#', '&#x80;', '&#0128;']
+
+
+def pieces(rng, items, most):
+    return ''.join(rng.choice(items) for _ in range(rng.randrange(0, most))).encode()
+
+
+def utf8_bytes(rng):
+    out = bytearray()
+    for _ in range(rng.randrange(0, 8)):
+        kind = rng.random()
+        if kind < .3:
+            out += rng.choice(['a', 'é', '€', '😀', '日']).encode()
+        elif kind < .5:
+            out.append(rng.choice([0x80, 0xbf, 0xc0, 0xc3, 0xe2, 0xed, 0xf0, 0xf4, 0xf8, 0xfc, 0xfd, 0xfe, 0xff]))
+        else:
+            lead = rng.choice([0xc2, 0xe0, 0xf0, 0xf8, 0xfc])
+            width = {0xc2: 1, 0xe0: 2, 0xf0: 3, 0xf8: 4, 0xfc: 5}[lead]
+            out.append(lead)
+            out += bytes(rng.choice([0x80, 0xbf, 0x41]) for _ in range(rng.randrange(0, width + 1)))
+    return bytes(out)
+
+
+def programs(function):
+    rng = random.Random(20261122 + list(COUNTS).index(function))
+    out = []
+    for _ in range(COUNTS[function]):
+        if function in ('trailingslashit', 'untrailingslashit'):
+            item = {'hex': pieces(rng, PATH, 6).hex()}
+        elif function == 'backslashit':
+            item = {'hex': pieces(rng, LETTERS, 8).hex()}
+        elif function == 'zeroise':
+            number = rng.choice([rng.randrange(-1000, 100000), pieces(rng, LETTERS + ['5', '-'], 5).hex()])
+            item = {'number': number, 'threshold': rng.choice([-4, -1, 0, 1, 2, 3, 4, 6, 10])}
+        elif function.endswith('hex_color') or function == 'sanitize_hex_color_no_hash':
+            item = {'hex': pieces(rng, HEX, 4).hex()}
+        elif function == 'seems_utf8':
+            item = {'hex': utf8_bytes(rng).hex()}
+        elif function == 'wp_basename':
+            path = pieces(rng, PATH, 7)
+            suffix = rng.choice([b'', b'.jpg', b'.php', b'g', b'%2F', b' x', path[-3:], path])
+            item = {'hex': path.hex(), 'suffix': suffix.hex()}
+        elif function == 'url_shorten':
+            item = {'hex': pieces(rng, URL, 9).hex(), 'length': rng.choice([None, 0, 1, 2, 3, 4, 10, 20, 35])}
+        elif function == 'convert_invalid_entities':
+            item = {'hex': pieces(rng, ENTITY, 8).hex()}
+        else:
+            words = {'tag_escape': TAGS, 'sanitize_mime_type': MIME, 'sanitize_locale_name': LOCALE}[function]
+            item = {'hex': pieces(rng, words, 6).hex(),
+                    'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        out.append(item)
+    return out

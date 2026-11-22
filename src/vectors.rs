@@ -65,6 +65,21 @@ const VECTORS: &[(&str, Replay)] = &[
     ("convert_chars", texturize),
     ("wp_trim_words", texturize),
     ("convert_smilies", texturize),
+    // formatting.php string helpers.
+    ("trailingslashit", strings),
+    ("untrailingslashit", strings),
+    ("backslashit", strings),
+    ("zeroise", strings),
+    ("sanitize_hex_color", strings),
+    ("sanitize_hex_color_no_hash", strings),
+    ("maybe_hash_hex_color", strings),
+    ("tag_escape", strings),
+    ("sanitize_mime_type", strings),
+    ("sanitize_locale_name", strings),
+    ("seems_utf8", strings),
+    ("wp_basename", strings),
+    ("url_shorten", strings),
+    ("convert_invalid_entities", strings),
     // Hooks, cache, options and transients.
     ("hooks", |_, input| Ok(crate::hook_vectors::replay(input)?)),
     ("cache", |_, input| Ok(crate::cache_vectors::replay(input)?)),
@@ -191,6 +206,10 @@ fn theme_pattern(_: &str, input: Json) -> Result<Json> {
 
 fn texturize(function: &str, input: Json) -> Result<Json> {
     Ok(crate::texturize_vectors::replay(function, input)?)
+}
+
+fn strings(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::strings_vectors::replay(function, input)?)
 }
 
 fn url(function: &str, input: Json) -> Result<Json> {

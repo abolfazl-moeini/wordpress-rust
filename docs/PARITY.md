@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 134 |
-| function | 4383 | 407 |
+| function | 4383 | 421 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
 | rest-route | 257 | 58 |
@@ -3840,11 +3840,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_specialchars | wp-includes/formatting.php | verified | wprs-formatting::escaping::specialchars (byte API; charset diagnostics explicit); suite:_wp_specialchars |
 | function | _wptexturize_pushpop_element | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | antispambot | wp-includes/formatting.php | not started |  |
-| function | backslashit | wp-includes/formatting.php | not started |  |
+| function | backslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::backslashit; suite:backslashit |
 | function | balanceTags | wp-includes/formatting.php | not started |  |
 | function | capital_P_dangit | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:capital_P_dangit |
 | function | convert_chars | wp-includes/formatting.php | verified | wprs-formatting::chars::convert_chars (no $deprecated); suite:convert_chars |
-| function | convert_invalid_entities | wp-includes/formatting.php | not started |  |
+| function | convert_invalid_entities | wp-includes/formatting.php | verified | wprs-formatting::comment::convert_invalid_entities; suite:convert_invalid_entities |
 | function | convert_smilies | wp-includes/formatting.php | verified | wprs-formatting::smilies::convert_smilies; suite:convert_smilies |
 | function | ent2ncr | wp-includes/formatting.php | verified | wprs-formatting::chars::ent2ncr; suite:ent2ncr |
 | function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_attr |
@@ -3871,19 +3871,19 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | links_add_target | wp-includes/formatting.php | not started |  |
 | function | make_clickable | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes); http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | map_deep | wp-includes/formatting.php | not started |  |
-| function | maybe_hash_hex_color | wp-includes/formatting.php | not started |  |
+| function | maybe_hash_hex_color | wp-includes/formatting.php | verified | wprs-formatting::strings::maybe_hash_hex_color; suite:maybe_hash_hex_color |
 | function | normalize_whitespace | wp-includes/formatting.php | not started |  |
 | function | print_emoji_detection_script | wp-includes/formatting.php | not started |  |
 | function | rawurlencode_deep | wp-includes/formatting.php | not started |  |
 | function | remove_accents | wp-includes/formatting.php | not started |  |
 | function | sanitize_email | wp-includes/formatting.php | verified | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
 | function | sanitize_file_name | wp-includes/formatting.php | not started |  |
-| function | sanitize_hex_color | wp-includes/formatting.php | not started |  |
-| function | sanitize_hex_color_no_hash | wp-includes/formatting.php | not started |  |
+| function | sanitize_hex_color | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_hex_color; suite:sanitize_hex_color |
+| function | sanitize_hex_color_no_hash | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_hex_color_no_hash; suite:sanitize_hex_color_no_hash |
 | function | sanitize_html_class | wp-includes/formatting.php | verified | wprs-rest::posts::sanitize_html_class; http:rest-post, http:rest-posts |
 | function | sanitize_key | wp-includes/formatting.php | not started |  |
-| function | sanitize_locale_name | wp-includes/formatting.php | not started |  |
-| function | sanitize_mime_type | wp-includes/formatting.php | not started |  |
+| function | sanitize_locale_name | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_locale_name; suite:sanitize_locale_name |
+| function | sanitize_mime_type | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_mime_type; suite:sanitize_mime_type |
 | function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (implemented numeric/charset/status/GMT/email/text/URL/path/list branches; installer default-role lookup and empty timezone; remaining diagnostics and locale/zone branches explicit); suite:sanitize-option |
 | function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
 | function | sanitize_text_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_text_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_text_field |
@@ -3894,19 +3894,19 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
 | function | sanitize_url | wp-includes/formatting.php | verified | wprs-formatting::url::sanitize_url (byte/scalar API; coercion diagnostics explicit); suite:sanitize_url |
 | function | sanitize_user | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending); installer:fresh-site |
-| function | seems_utf8 | wp-includes/formatting.php | not started |  |
+| function | seems_utf8 | wp-includes/formatting.php | verified | wprs-formatting::strings::seems_utf8; suite:seems_utf8 |
 | function | shortcode_unautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:shortcode_unautop |
 | function | stripslashes_deep | wp-includes/formatting.php | not started |  |
 | function | stripslashes_from_strings_only | wp-includes/formatting.php | not started |  |
-| function | tag_escape | wp-includes/formatting.php | not started |  |
-| function | trailingslashit | wp-includes/formatting.php | not started |  |
+| function | tag_escape | wp-includes/formatting.php | verified | wprs-formatting::strings::tag_escape; suite:tag_escape |
+| function | trailingslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::trailingslashit; suite:trailingslashit |
 | function | translate_smiley | wp-includes/formatting.php | verified | wprs-formatting::smilies; suite:convert_smilies |
-| function | untrailingslashit | wp-includes/formatting.php | not started |  |
-| function | url_shorten | wp-includes/formatting.php | not started |  |
+| function | untrailingslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::untrailingslashit; suite:untrailingslashit |
+| function | url_shorten | wp-includes/formatting.php | verified | wprs-formatting::strings::url_shorten; suite:url_shorten |
 | function | urldecode_deep | wp-includes/formatting.php | not started |  |
 | function | urlencode_deep | wp-includes/formatting.php | verified | wprs-rest::url::urlencode_flat (flat scalar arrays); http:rest-post, http:rest-posts |
 | function | utf8_uri_encode | wp-includes/formatting.php | not started |  |
-| function | wp_basename | wp-includes/formatting.php | not started |  |
+| function | wp_basename | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_basename; suite:wp_basename |
 | function | wp_check_invalid_utf8 | wp-includes/formatting.php | verified | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | wp_encode_emoji | wp-includes/formatting.php | not started |  |
 | function | wp_enqueue_emoji_styles | wp-includes/formatting.php | not started |  |
@@ -3941,7 +3941,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wpautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | wptexturize | wp-includes/formatting.php | verified | wprs-formatting::texturize::wptexturize (English strings; $wp_cockneyreplace override pending); suite:wptexturize |
 | function | wptexturize_primes | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
-| function | zeroise | wp-includes/formatting.php | not started |  |
+| function | zeroise | wp-includes/formatting.php | verified | wprs-formatting::strings::zeroise; suite:zeroise |
 | function | __return_empty_array | wp-includes/functions.php | not started |  |
 | function | __return_empty_string | wp-includes/functions.php | not started |  |
 | function | __return_false | wp-includes/functions.php | not started |  |
