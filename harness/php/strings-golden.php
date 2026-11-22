@@ -28,7 +28,12 @@ foreach ($inputs['cases'] as $case) {
         'links_add_target' => wprs_url_transport(links_add_target($text, null === $in['target'] ? '_blank' : hex2bin($in['target']),
             null === $in['tags'] ? array('a') : $in['tags'])),
         'htmlentities2', 'get_url_in_content' => wprs_url_transport($function($text)),
-        'esc_textarea' => wprs_strings_filtered($function, $text, $in['filter']),
+        'wp_specialchars_decode' => wprs_url_transport(array_key_exists('quote_style', $in)
+            ? wp_specialchars_decode($text, $in['quote_style']) : wp_specialchars_decode($text)),
+        'esc_textarea', 'esc_xml', 'esc_js' => wprs_strings_filtered($function, $text, $in['filter']),
+        'wp_rel_callback', 'wp_rel_nofollow_callback', 'wp_rel_nofollow', 'wp_rel_ugc' => wprs_strings_rel($function, $text, $in),
+        'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
+        'rawurlencode_deep', 'urldecode_deep', 'map_deep' => wprs_strings_deep($function, $in),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -40,10 +45,50 @@ function wprs_strings_filtered(string $function, string $text, ?string $filter):
         $calls[] = [wprs_url_transport($value), wprs_url_transport($original)];
         return null === $filter ? $value : hex2bin($filter);
     };
-    add_filter($function, $observer, 10, 2);
+    $hook = 'esc_js' === $function ? 'js_escape' : $function;
+    add_filter($hook, $observer, 10, 2);
     $result = $function($text);
-    remove_filter($function, $observer, 10);
+    remove_filter($hook, $observer, 10);
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+// wp_internal_hosts() caches its first result in a static, so the fixed host
+// list is installed before the first call; the instance's home host never shows.
+function wprs_strings_rel(string $function, string $text, array $in) {
+    static $hosts = false;
+    if (!$hosts) {
+        add_filter('wp_internal_hosts', static fn() => ['Internal.TEST', 'sub.internal.test', 'internal.test', '']);
+        $hosts = true;
+    }
+    return wprs_url_transport(match ($function) {
+        'wp_rel_callback' => wp_rel_callback(['<a ' . $text . '>', $text], hex2bin($in['rel'])),
+        'wp_rel_nofollow_callback' => wp_rel_nofollow_callback(['<a ' . $text . '>', $text]),
+        default => $function($text),
+    });
+}
+
+// Inverse of wprs_url_transport for the deep-mapping inputs.
+function wprs_strings_untransport($value) {
+    if (is_array($value) && array_key_exists('bytes', $value)) { return hex2bin($value['bytes']); }
+    if (is_array($value) && array_key_exists('array', $value)) {
+        $result = [];
+        foreach ($value['array'] as [$key, $item]) { $result[wprs_strings_untransport($key)] = wprs_strings_untransport($item); }
+        return $result;
+    }
+    return $value;
+}
+
+// urlencode(null) and friends raise E_DEPRECATED on PHP 8.1+; the returned value
+// is what is compared, so the notice is kept out of the oracle output.
+function wprs_strings_deep(string $function, array $in) {
+    $value = wprs_strings_untransport($in['value']);
+    set_error_handler(static fn() => true, E_DEPRECATED);
+    try {
+        $result = 'map_deep' === $function ? map_deep($value, $in['callback']) : $function($value);
+    } finally {
+        restore_error_handler();
+    }
+    return wprs_url_transport($result);
 }
 
 function wprs_strings_uri_attributes(array $in): array {

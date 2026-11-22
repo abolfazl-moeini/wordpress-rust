@@ -12,7 +12,13 @@ COUNTS = {
     '_split_str_by_whitespace': 512, 'normalize_whitespace': 384, 'wp_make_link_relative': 512,
     'sanitize_sql_orderby': 768, 'wp_html_excerpt': 768, 'sanitize_key': 256, 'links_add_target': 768,
     'htmlentities2': 512, 'esc_textarea': 384, 'get_url_in_content': 512,
+    'esc_xml': 512, 'wp_rel_callback': 768, 'wp_rel_nofollow_callback': 256, 'wp_rel_nofollow': 512, 'wp_rel_ugc': 512,
+    'esc_js': 768, 'wp_specialchars_decode': 768,
+    'wp_slash': 512, 'wp_unslash': 512, 'stripslashes_deep': 384, 'stripslashes_from_strings_only': 384,
+    'urlencode_deep': 384, 'rawurlencode_deep': 384, 'urldecode_deep': 384, 'map_deep': 512,
 }
+DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
+        'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
 
@@ -73,11 +79,37 @@ ANCHORS = ['<a href="http://x.test/">', '<A HREF=\'/p?q=1&amp;r=2\'>', '<a href=
            '<!-- <a href="http://c.test"> -->', '<script><a href="http://s.test"></script>', '<textarea><a href="t"></textarea>',
            '<a href="é">', '<a href="http://x.test/%zz[]">', 'text', ' ', '0', '<b>', '<a href="1" href="2">', '<a',
            '<a href="http://x.test', '<img src="i">', '<a href="#frag">', '<a href="?q">']
+XML = ['<![CDATA[', ']]>', '<![CDATA[x]]>', '<![CDATA[<b>&amp;</b>]]>', '<![cdata[', ']]', '<', '>', '&', '&amp;',
+       '&nbsp;', '&#39;', '&#x27;', '&apos;', '&bogus;', '"', "'", 'text', ' ', '\n', 'é', '\u00a0', b'\xc3', b'\xff', '\0',
+       '<![CDATA[\n]]>', '<![CDATA[]]>']
+REL_ATTRS = ['href="http://internal.test/x"', 'href="https://INTERNAL.test"', 'href="http://ext.test/"', 'rel="external"',
+             'rel="nofollow"', 'rel=" a  b "', 'rel="ugc nofollow"', 'rel=""', "title=\"x'y\"", 'checked', 'data-x=1',
+             'HREF="http://sub.internal.test"', 'href="javascript:alert(1)"', 'href="//internal.test/"',
+             'href="mailto:a@internal.test"', 'href="ftp://internal.test"', "href='http://internal.test'", '9="n"',
+             'rel="0"', 'href="http://internal.test:8080/"', 'href="http://user@internal.test/"', 'href="&amp;x"',
+             'title="é"', 'rel', 'x=<y>', 'REL="Sponsored"', 'href="http://other.test"', 'rel="nofollow nofollow"',
+             'href="http://internal.test" href="http://ext.test"', 'class="a&b"', 'href=http://ext.test/a?b=1&c=2']
+REL_VALUES = ['nofollow', 'nofollow ugc', 'ugc', '', 'sponsored  nofollow', '0', 'a"b', ' nofollow ', 'nofollownofollow']
+REL_TEXT = ['<a ', '<A ', '>', ' ', '\\', "\\'", '\\"', '"', 'text', '\n', '<a>', '</a>', '<abbr ', '<a\t', 'é']
 TAG_LISTS = [None, None, ['a'], ['A'], ['a', 'img'], ['img', 'a'], ['abbr', 'a'], ['a', 'abbr'], ['span'], [], ['b', 'B']]
 
 NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
 VALUES = ['"v"', "'v'", 'v', '""', "''", '"a b"', "'a\"b'", '"a\'b"', 'v"', "v'", '"', '[x]', '"\n"', 'a=b', '=',
           '"<b>"', 'é']
+
+JS = ['a', ' ', '"', "'", '\\', '\\0', '\\n', '\r', '\n', '\r\n', '&', '&amp;', '&#39;', '&#039;', '&#x27;',
+      '&#X0027;', '&#39', '&#x27', '&#3', '&#x2', '&#0039;;', '&#x039;', '<', '>', 'é', b'\xff', b'\xc3', '&quot;',
+      '&#34;', '\0', '</script>', '&lt;', '&#8217;', '&nbsp;', '&bogus;', 'x']
+DECODE = ['a', ' ', '&', ';', '#', '&amp;', '&AMP;', '&lt;', '&gt;', '&quot;', '&#039;', '&#39;', '&#0039;', '&#x27;',
+          '&#X27;', '&#x0027;', '&#034;', '&#34;', '&#x22;', '&#X0022;', '&#060;', '&#60;', '&#00060;', '&#062;',
+          '&#62;', '&#038;', '&#38;', '&#x26;', '&#X026;', '&#0;', '&#039', '&#x;', '&nbsp;', '&amp;lt;', '<', '"',
+          "'", 'é', b'\xff']
+QUOTE_STYLES = [None, None, 0, 2, 3, 'single', 'double', '', '0', 1, 'x', 8, True, False, 'SINGLE', '2']
+
+
+def mixed(rng, items, most):
+    return b''.join(x if isinstance(x, bytes) else x.encode()
+                    for x in (rng.choice(items) for _ in range(rng.randrange(0, most))))
 
 
 def hair(rng):
@@ -92,6 +124,35 @@ def hair(rng):
             out += rng.choice(['=', ' =', '= ', ' = ', '=\t']) + rng.choice(values)
         out += rng.choice([' ', ' ', '', '\n', '  ', '\t'] if rng.random() < .2 else [' ', '\n', '  ', '\t'])
     return out.encode()
+
+
+SLASHED = ['a', 'é', ' ', '\\', '\\\\', "\\'", '\\"', '\\0', '\\x', "'", '"', '\0', '%', '%20', '%2', '%zz', '+',
+           '%E9', '%C3%A9', '%00', '~', '-', '_', '.', '/', '?', '&', '=', '#', '日']
+FLOATS = [0.0, -0.0, 1.5, -2.25, 0.1, 1e20, 1e-5, 123456789012345.0, 3.0, 1 / 3]
+DEEP_KEYS = [0, 1, 2, 5, -1, 'a', 'key', "k'", 'k\\', '', ' ', 'é', '%41', '01', 'x y']
+
+
+def deep_value(rng, depth=0):
+    """A PHP value in golden transport form: scalars, {'bytes'} strings and nested {'array'} lists."""
+    kind = rng.random()
+    if kind < .45 or depth >= 3:
+        return {'bytes': pieces(rng, SLASHED, 6).hex()}
+    if kind < .55:
+        return rng.choice([0, 1, -7, 42, 1 << 40])
+    if kind < .6:
+        return rng.choice(FLOATS)
+    if kind < .67:
+        return rng.choice([True, False])
+    if kind < .72:
+        return None
+    entries, used = [], set()
+    for _ in range(rng.randrange(0, 5)):
+        key = rng.choice(DEEP_KEYS)
+        if key in used:
+            continue
+        used.add(key)
+        entries.append([key if isinstance(key, int) else {'bytes': key.encode().hex()}, deep_value(rng, depth + 1)])
+    return {'array': entries}
 
 
 def pieces(rng, items, most):
@@ -207,6 +268,36 @@ def programs(function):
                     'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
         elif function == 'get_url_in_content':
             item = {'hex': pieces(rng, ANCHORS, 5).hex()}
+        elif function == 'esc_xml':
+            item = {'hex': b''.join(x if isinstance(x, bytes) else x.encode()
+                                    for x in (rng.choice(XML) for _ in range(rng.randrange(0, 9)))).hex(),
+                    'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function in ('wp_rel_callback', 'wp_rel_nofollow_callback'):
+            inner = (rng.choice([' ', '  ', '\t']).join(rng.choice(REL_ATTRS) for _ in range(rng.randrange(1, 5)))
+                     + rng.choice(['', '', ' ', '/']))
+            item = {'hex': inner.encode().hex()}
+            if function == 'wp_rel_callback':
+                item['rel'] = rng.choice(REL_VALUES).encode().hex()
+        elif function in ('wp_rel_nofollow', 'wp_rel_ugc'):
+            text = ''
+            for _ in range(rng.randrange(0, 6)):
+                if rng.random() < .5:
+                    text += rng.choice(REL_TEXT)
+                else:
+                    text += (rng.choice(['<a ', '<A ']) + ' '.join(rng.choice(REL_ATTRS)
+                             for _ in range(rng.randrange(1, 4))) + rng.choice(['>', '>', ' >', '']))
+            item = {'hex': text.encode().hex()}
+        elif function == 'esc_js':
+            item = {'hex': mixed(rng, JS, 9).hex(), 'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function == 'wp_specialchars_decode':
+            item = {'hex': mixed(rng, DECODE, 9).hex()}
+            if (style := rng.choice(QUOTE_STYLES)) is not None:
+                item['quote_style'] = style
+        elif function in DEEP:
+            item = {'value': deep_value(rng)}
+            if function == 'map_deep':
+                item['callback'] = rng.choice(['absint', 'rawurlencode', 'stripslashes_from_strings_only', 'wp_slash',
+                                               'urldecode'])
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:
