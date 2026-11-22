@@ -110,8 +110,8 @@ capabilities) and M5 (REST reads).
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
-  comment, auto-draft, export-file and recovery-key cleanup; update-check events run with
-  no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
+  comment, auto-draft, export-file, personal-data-cleanup-requests and recovery-key cleanup; update-check events run with
+  no callbacks (SPEC 6.21). `cron:wp-cron`, 30 state programs. Site Health
   scheduled check refuses before writing.
 - Comment moderation covers row and bulk actions, status metadata, Undo,
   Empty Spam/Trash, and list views with user and post filters

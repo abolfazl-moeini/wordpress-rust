@@ -54,6 +54,7 @@ PROGRAMS = [
     ('recovery-keys', 'GET', '', None),
     ('recovery-keys-missing', 'GET', '', None),
     ('privacy-exports-absent', 'GET', '', None),
+    ('privacy-cleanup-requests', 'GET', '', None),
     # The reference answers wp-cron.php; the target runs the same events
     # from its in-process scheduler with no request at all.
     ('scheduler-single', 'SCHEDULER', '', None),

@@ -176,6 +176,23 @@ switch ($program) {
         if (is_dir($dir)) { throw new RuntimeException('Reference has a personal data exports directory'); }
         $recurring($now - 60, 'hourly', HOUR_IN_SECONDS, 'wp_privacy_delete_old_export_files');
         break;
+    case 'privacy-cleanup-requests':
+        foreach ([['expired-privacy@example.test', DAY_IN_SECONDS + 60], ['fresh-privacy@example.test', 60]] as [$email, $age]) {
+            $id = wp_insert_post([
+                'post_type'     => 'user_request',
+                'post_status'   => 'request-pending',
+                'post_title'    => $email,
+                'post_name'     => 'export_personal_data',
+                'post_password' => 'wprs-secret-key',
+            ], true);
+            if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+            $modified = wp_date('Y-m-d H:i:s', $now - $age);
+            $modified_gmt = gmdate('Y-m-d H:i:s', $now - $age);
+            $wpdb->update($wpdb->posts, ['post_modified' => $modified, 'post_modified_gmt' => $modified_gmt], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_privacy_personal_data_cleanup_requests');
+        break;
     case 'scheduler-single':
         $expired_transient('wprs_cron_sched', 900);
         $single($now - 90, 'delete_expired_transients');

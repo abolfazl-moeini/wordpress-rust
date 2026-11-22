@@ -340,6 +340,7 @@ const PORTED_HOOKS: &[&str] = &[
     "wp_scheduled_auto_draft_delete",
     "recovery_mode_clean_expired_keys",
     "wp_privacy_delete_old_export_files",
+    "wp_privacy_personal_data_cleanup_requests",
 ];
 
 /// Update checks and automatic updates are removed (SPEC §6.21): their
@@ -418,6 +419,9 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
                     "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
                     "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
+                    "wp_privacy_personal_data_cleanup_requests" => {
+                        crate::require_unhooked(ctx, "user_request_key_expiration")?;
+                    }
                     _ => {}
                 }
             }
@@ -802,6 +806,9 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
         "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, true)?,
         "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, true)?,
         "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, true)?,
+        "wp_privacy_personal_data_cleanup_requests" => {
+            crate::user_requests::wp_personal_data_cleanup_requests(ctx)?;
+        }
         _ => {}
     }
     Ok(())
