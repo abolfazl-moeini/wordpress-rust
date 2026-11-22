@@ -4770,7 +4770,7 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_build_css_font_sizes": {
-    "rust": "wprs-theme::navigation::navigation_css_font_sizes",
+    "rust": "wprs-theme::navigation (named font size class; customFontSize unsupported)",
     "cases": [
       "theme:dynamic-blocks",
       "site-editor:administrator:navigation-legacy-and-children"
@@ -16888,6 +16888,51 @@
     "rust": "src/cli/db.rs (DB_Command::tables over Utils\\wp_get_table_names with --scope)",
     "cases": [
       "cli:db:read"
+    ]
+  },
+  "class:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer": {
+    "rust": "wprs-theme::navigation::render_navigation",
+    "cases": [
+      "theme:dynamic-blocks",
+      "site-editor:administrator:navigation-never-ref",
+      "site-editor:administrator:navigation-legacy-and-children",
+      "site-editor:administrator:navigation-custom-overlay"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks": {
+    "rust": "wprs-theme::navigation::disable_overlay_menu_for_nested_navigation_blocks",
+    "cases": [
+      "site-editor:administrator:navigation-custom-overlay"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_overlay_blocks_from_template_part": {
+    "rust": "wprs-theme::navigation::get_overlay_blocks_from_template_part",
+    "cases": [
+      "site-editor:administrator:navigation-custom-overlay"
+    ]
+  },
+  "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::get_template_part_blocks_html": {
+    "rust": "wprs-theme::navigation::get_template_part_blocks_html",
+    "cases": [
+      "site-editor:administrator:navigation-custom-overlay"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_overlay_html_has_close_block": {
+    "rust": "wprs-theme::navigation::overlay_html_has_close_block",
+    "cases": [
+      "site-editor:administrator:navigation-custom-overlay"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_add_directives_to_overlay_close": {
+    "rust": "wprs-theme::navigation::add_directives_to_overlay_close",
+    "cases": [
+      "site-editor:administrator:navigation-custom-overlay"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_set_overlay_image_fetch_priority": {
+    "rust": "wprs-theme::navigation::set_overlay_image_fetch_priority",
+    "cases": [
+      "site-editor:administrator:navigation-custom-overlay"
     ]
   }
 }
