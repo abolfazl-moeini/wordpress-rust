@@ -284,6 +284,31 @@ NAV_LEGACY_CHILDREN_CONTENT = (
     # _isWithinOverlayTemplatePart renders a div wrapper without incrementing unique names.
     '<!-- wp:navigation {"ref":4,"overlayMenu":"never","_isWithinOverlayTemplatePart":true} /-->'
 )
+NAV_OVERLAY_CUSTOM_PART = (
+    '<!-- wp:group {"layout":{"type":"constrained"}} -->'
+    '<div class="wp-block-group">'
+    '<!-- wp:navigation-overlay-close {"displayMode":"both","text":"Dismiss"} /-->'
+    '<!-- wp:navigation {"ref":4,"overlayMenu":"always"} /-->'
+    '<!-- wp:image --><figure class="wp-block-image">'
+    '<img src="https://example.org/banner.jpg" alt="Banner"/>'
+    '</figure><!-- /wp:image -->'
+    '<!-- wp:paragraph --><p>Custom overlay body</p><!-- /wp:paragraph -->'
+    '</div><!-- /wp:group -->'
+)
+NAV_OVERLAY_NO_CLOSE_PART = (
+    '<!-- wp:paragraph --><p>Overlay without close block</p><!-- /wp:paragraph -->'
+)
+NAV_CUSTOM_OVERLAY_CONTENT = (
+    '<!-- wp:navigation {"ref":4,"overlayMenu":"always",'
+    '"overlay":"twentytwentyfive//nav-overlay-custom",'
+    '"overlayBackgroundColor":"contrast","overlayTextColor":"base",'
+    '"customOverlayBackgroundColor":"#112233"} /-->\n'
+    '<!-- wp:navigation {"ref":4,"overlay":"nav-overlay-no-close"} /-->\n'
+    '<!-- wp:navigation {"ref":4,"overlay":"twentytwentyfive//sidebar"} /-->\n'
+    '<!-- wp:navigation {"ref":4,"overlay":"other-theme//nav-overlay-custom",'
+    '"overlayBackgroundColor":"contrast"} /-->\n'
+    '<!-- wp:navigation {"ref":4,"overlay":"twentytwentyfive//does-not-exist"} /-->'
+)
 FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b3c4-0000-4000-8000-000000000001" class="fn">'
                     '<a href="#f1a2b3c4-0000-4000-8000-000000000001" id="f1a2b3c4-0000-4000-8000-000000000001-link">1</a></sup></p>\n'
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
@@ -849,6 +874,23 @@ SAVES = [
     ('navigation-legacy-and-children', [
         ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_LEGACY_CHILDREN_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('navigation-custom-overlay', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/template-parts', {
+            'slug': 'nav-overlay-custom',
+            'title': 'Nav Overlay Custom',
+            'area': 'navigation-overlay',
+            'content': NAV_OVERLAY_CUSTOM_PART,
+        }),
+        ('POST', '/?rest_route=/wp/v2/template-parts', {
+            'slug': 'nav-overlay-no-close',
+            'title': 'Nav Overlay No Close',
+            'area': 'navigation-overlay',
+            'content': NAV_OVERLAY_NO_CLOSE_PART,
+        }),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_CUSTOM_OVERLAY_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
 ]

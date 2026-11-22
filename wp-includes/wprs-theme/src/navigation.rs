@@ -629,9 +629,6 @@ pub fn render_navigation<C: ThemeContext>(
     }
     let is_responsive = string(&nav, "overlayMenu").as_deref() != Some(b"never")
         || attribute(&nav, &["isResponsive"]).is_some_and(Value::to_bool);
-    if is_responsive && attribute(&nav, &["overlay"]).is_some_and(Value::to_bool) {
-        return unsupported("navigation custom overlay template part");
-    }
     let (children, from_inline) = inner_blocks(ctx, &nav)?;
     // Prevent navigation blocks referencing themselves from rendering.
     if block_tree_has_block_type(&children, b"core/navigation") {
@@ -677,13 +674,13 @@ pub fn render_navigation<C: ThemeContext>(
         None,
     )?;
     let context_source = if from_inline { block } else { &nav };
-    let rendered = render_children(ctx, context_source, &children)?;
+    let rendered = render_children(ctx, context_source, &children, from_inline)?;
     let mut inner_html = group_list_items(&container, rendered);
     if has_sub && is_interactive {
         inner_html = add_directives_to_submenu(inner_html, visibility == b"hover");
     }
     let body = if is_responsive {
-        responsive_container_markup(ctx, &nav, inner_html)?
+        responsive_container_markup(ctx, &nav, inner_html, is_interactive)?
     } else {
         inner_html
     };
@@ -691,15 +688,203 @@ pub fn render_navigation<C: ThemeContext>(
     Ok(wrap(tag_name, &attrs, &body))
 }
 
+/// WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks().
+fn disable_overlay_menu_for_nested_navigation_blocks(blocks: &mut [Block]) {
+    for block in blocks {
+        if block.name.is_none() {
+            continue;
+        }
+        if block.name.as_deref() == Some(b"core/navigation") {
+            let attrs = match &mut block.attrs {
+                Value::Array(attrs) => attrs,
+                other => {
+                    *other = Value::Array(PhpArray::new());
+                    match other {
+                        Value::Array(attrs) => attrs,
+                        _ => unreachable!(),
+                    }
+                }
+            };
+            attrs.insert(
+                Key::from_bytes(b"overlayMenu".to_vec()),
+                Value::String(b"never".to_vec()),
+            );
+            attrs.insert(
+                Key::from_bytes(b"_isWithinOverlayTemplatePart".to_vec()),
+                Value::Bool(true),
+            );
+        }
+        if !block.inner_blocks.is_empty() {
+            disable_overlay_menu_for_nested_navigation_blocks(&mut block.inner_blocks);
+        }
+    }
+}
+
+/// WP_Navigation_Block_Renderer::get_overlay_blocks_from_template_part().
+fn get_overlay_blocks_from_template_part<C: ThemeContext>(
+    ctx: &mut C,
+    overlay_template_part_id: &[u8],
+) -> Result<Vec<Block>, ThemeError> {
+    let overlay_id = String::from_utf8(overlay_template_part_id.to_vec())
+        .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation overlay id".into()))?;
+    let (theme, slug) = match overlay_id.split_once("//") {
+        Some((theme, slug)) => (theme.to_owned(), slug.to_owned()),
+        None => {
+            let stylesheet = match wprs_options::get(ctx, "stylesheet", None)? {
+                Value::String(s) => String::from_utf8(s)
+                    .map_err(|_| ThemeError::Unsupported("non-UTF8 stylesheet".into()))?,
+                _ => return unsupported("non-string stylesheet"),
+            };
+            (stylesheet, overlay_id)
+        }
+    };
+    let Some(part) = crate::template::get_published_part(ctx, &theme, &slug)? else {
+        return Ok(Vec::new());
+    };
+    let run_shortcodes = |ctx: &mut C, input: &[u8]| -> Result<Vec<u8>, ThemeError> {
+        let unautop = wprs_formatting::autop::shortcode_unautop(ctx, input)
+            .map_err(|e| ThemeError::Unsupported(format!("shortcode_unautop: {e:?}")))?;
+        let mut state = std::mem::take(&mut ctx.feed_state().shortcodes);
+        let result = content::shortcodes::do_shortcode_with_state(ctx, &unautop, false, &mut state);
+        ctx.feed_state().shortcodes = state;
+        Ok(result?)
+    };
+    let mut blocks = if part.source == "theme" {
+        let expanded = run_shortcodes(ctx, part.content.as_bytes())?;
+        wprs_blocks::Parser::new(&expanded)
+            .parse()
+            .into_iter()
+            .filter(|b| b.name.is_some())
+            .collect()
+    } else {
+        let parsed: Vec<Block> = wprs_blocks::Parser::new(part.content.as_bytes())
+            .parse()
+            .into_iter()
+            .filter(|b| b.name.is_some())
+            .collect();
+        let markup = wprs_blocks::serialize::blocks(&parsed)
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+        let expanded = run_shortcodes(ctx, &markup)?;
+        wprs_blocks::Parser::new(&expanded).parse()
+    };
+    disable_overlay_menu_for_nested_navigation_blocks(&mut blocks);
+    Ok(blocks)
+}
+
+/// WP_Navigation_Block_Renderer::get_template_part_blocks_html().
+fn get_template_part_blocks_html<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    overlay_blocks: &[Block],
+) -> Result<Vec<u8>, ThemeError> {
+    if overlay_blocks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let saved_context = ctx.render_state().context.clone();
+    let nav_type = wprs_blocks::registry::get_registered(b"core/navigation")
+        .ok_or_else(|| ThemeError::Unsupported("unregistered core/navigation".into()))?;
+    for (name, attr) in &nav_type.provides_context {
+        if let Some(value) = attribute(block, &[attr]).cloned().or_else(|| {
+            nav_type
+                .attribute_defaults
+                .get(&Key::from_bytes(attr.as_bytes().to_vec()))
+                .cloned()
+        }) {
+            ctx.render_state()
+                .context
+                .insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+        }
+    }
+    let mut html = Vec::new();
+    let mut failure = None;
+    for child in overlay_blocks {
+        match wprs_blocks::render::render(ctx, child) {
+            Ok(rendered) => html.extend(rendered),
+            Err(error) => {
+                failure = Some(ThemeError::Unsupported(error.to_string()));
+                break;
+            }
+        }
+    }
+    ctx.render_state().context = saved_context;
+    match failure {
+        Some(error) => Err(error),
+        None => Ok(html),
+    }
+}
+
+/// block_core_navigation_overlay_html_has_close_block().
+fn overlay_html_has_close_block(html: &[u8]) -> bool {
+    let mut tags = TagProcessor::new(html.to_vec());
+    tags.next_tag(Some(&wprs_html::tag_processor::Query {
+        tag_name: Some(b"BUTTON".to_vec()),
+        class_name: Some(b"wp-block-navigation-overlay-close".to_vec()),
+        match_offset: 1,
+        visit_closers: false,
+    }))
+}
+
+/// block_core_navigation_add_directives_to_overlay_close().
+fn add_directives_to_overlay_close(html: Vec<u8>) -> Vec<u8> {
+    let mut tags = TagProcessor::new(html);
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"BUTTON".to_vec()),
+        class_name: Some(b"wp-block-navigation-overlay-close".to_vec()),
+        match_offset: 1,
+        visit_closers: false,
+    };
+    while tags.next_tag(Some(&query)) {
+        tags.set_attribute(
+            b"data-wp-on--click",
+            wprs_html::tag_processor::AttributeValue::Text(b"actions.closeMenuOnClick".to_vec()),
+        );
+    }
+    tags.get_updated_html()
+}
+
+/// block_core_navigation_set_overlay_image_fetch_priority().
+fn set_overlay_image_fetch_priority(html: Vec<u8>) -> Vec<u8> {
+    let mut tags = TagProcessor::new(html);
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"IMG".to_vec()),
+        class_name: None,
+        match_offset: 1,
+        visit_closers: false,
+    };
+    while tags.next_tag(Some(&query)) {
+        tags.set_attribute(
+            b"fetchpriority",
+            wprs_html::tag_processor::AttributeValue::Text(b"low".to_vec()),
+        );
+    }
+    tags.get_updated_html()
+}
+
 /// WP_Navigation_Block_Renderer::get_responsive_container_markup().
 fn responsive_container_markup<C: ThemeContext>(
     ctx: &mut C,
     block: &Block,
     inner_blocks_html: Vec<u8>,
+    is_interactive: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     ctx.theme_state().unique_id += 1;
     let modal = format!("modal-{}", ctx.theme_state().unique_id);
     let always = string(block, "overlayMenu").as_deref() == Some(b"always");
+    let mut has_custom_overlay_close_block = false;
+    let mut overlay_blocks_html = Vec::new();
+    if let Some(Value::String(overlay_id)) = attribute(block, &["overlay"])
+        && !overlay_id.is_empty()
+        && overlay_id != b"0"
+    {
+        let overlay_blocks = get_overlay_blocks_from_template_part(ctx, overlay_id)?;
+        overlay_blocks_html = get_template_part_blocks_html(ctx, block, &overlay_blocks)?;
+        has_custom_overlay_close_block = overlay_html_has_close_block(&overlay_blocks_html);
+        if has_custom_overlay_close_block && is_interactive {
+            overlay_blocks_html = add_directives_to_overlay_close(overlay_blocks_html);
+        }
+        overlay_blocks_html = set_overlay_image_fetch_priority(overlay_blocks_html);
+    }
+    let has_custom_overlay = !overlay_blocks_html.is_empty() && overlay_blocks_html != b"0";
     let open_classes = if always {
         "wp-block-navigation__responsive-container-open always-shown"
     } else {
@@ -710,20 +895,27 @@ fn responsive_container_markup<C: ThemeContext>(
         overlay_classes.extend(b" hidden-by-default");
     }
     // block_core_navigation_build_css_colors overlay halves: the classes are
-    // imploded into one entry of $responsive_container_classes.
+    // imploded into one entry of $responsive_container_classes unless a custom
+    // overlay template part is active.
     let (overlay_css_classes, overlay_inline) = overlay_css_colors(block)?;
-    if !overlay_css_classes.is_empty() {
+    if has_custom_overlay {
+        overlay_classes.extend(b" disable-default-overlay");
+    } else if !overlay_css_classes.is_empty() {
         overlay_classes.push(b' ');
         overlay_classes.extend(overlay_css_classes.join(&b' '));
     }
     // get_overlay_inline_styles(): esc_attr( safecss_filter_attr( ... ) ).
-    let overlay_style = crate::style_engine::safecss(ctx, &overlay_inline)?;
-    let overlay_style = escaped(ctx, &overlay_style)?;
-    let overlay_style = if overlay_style.is_empty() {
+    let overlay_style = if has_custom_overlay {
         String::new()
     } else {
-        String::from_utf8([b"style=\"".as_slice(), &overlay_style, b"\""].concat())
-            .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation overlay style".into()))?
+        let overlay_style = crate::style_engine::safecss(ctx, &overlay_inline)?;
+        let overlay_style = escaped(ctx, &overlay_style)?;
+        if overlay_style.is_empty() {
+            String::new()
+        } else {
+            String::from_utf8([b"style=\"".as_slice(), &overlay_style, b"\""].concat())
+                .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation overlay style".into()))?
+        }
     };
     let overlay_classes = String::from_utf8(escaped(ctx, &overlay_classes)?)
         .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation classes".into()))?;
@@ -746,6 +938,22 @@ fn responsive_container_markup<C: ThemeContext>(
     } else {
         ""
     };
+    let custom_overlay_markup = if has_custom_overlay {
+        let html = String::from_utf8(overlay_blocks_html)
+            .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation overlay markup".into()))?;
+        format!(r#"<div class="wp-block-navigation__overlay-container">{html}</div>"#)
+    } else {
+        String::new()
+    };
+    let close_button_markup = if !has_custom_overlay_close_block {
+        format!(
+            r#"<button {close_label} class="wp-block-navigation__responsive-container-close" 
+				data-wp-on--click="actions.closeMenuOnClick"
+			>{close_content}</button>"#
+        )
+    } else {
+        String::new()
+    };
     let pages = String::from_utf8(inner_blocks_html)
         .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation inner markup".into()))?;
     let overlay = format!(
@@ -767,14 +975,12 @@ fn responsive_container_markup<C: ThemeContext>(
 				data-wp-bind--aria-label="state.ariaLabel"
 				data-wp-bind--role="state.roleAttribute"
 			>
-							<button {close_label} class="wp-block-navigation__responsive-container-close" 
-				data-wp-on--click="actions.closeMenuOnClick"
-			>{close_content}</button>
+							{close_button_markup}
 							<div class="wp-block-navigation__responsive-container-content" 
 				data-wp-watch="callbacks.focusFirstElement"
 			 id="{modal}-content">
 								{pages}
-								
+								{custom_overlay_markup}
 							</div>
 						</div>
 					</div>
@@ -1165,6 +1371,7 @@ fn render_children<C: ThemeContext>(
     ctx: &mut C,
     block: &Block,
     children: &[Block],
+    from_inline: bool,
 ) -> Result<Vec<Vec<u8>>, ThemeError> {
     if ctx
         .hooks()
@@ -1177,15 +1384,16 @@ fn render_children<C: ThemeContext>(
     let nav_type = wprs_blocks::registry::get_registered(b"core/navigation")
         .ok_or_else(|| ThemeError::Unsupported("unregistered core/navigation".into()))?;
     for (name, attr) in &nav_type.provides_context {
+        let key = Key::from_bytes(name.as_bytes().to_vec());
         if let Some(value) = attribute(block, &[attr]).cloned().or_else(|| {
             nav_type
                 .attribute_defaults
                 .get(&Key::from_bytes(attr.as_bytes().to_vec()))
                 .cloned()
         }) {
-            ctx.render_state()
-                .context
-                .insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            ctx.render_state().context.insert(key, value);
+        } else if !from_inline {
+            ctx.render_state().context.remove(&key);
         }
     }
     let mut out = Vec::new();
