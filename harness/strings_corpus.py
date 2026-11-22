@@ -27,10 +27,35 @@ COUNTS = {
     'get_gmt_from_date': 512, 'get_date_from_gmt': 512,
     'wp_sprintf': 512, 'wp_sprintf_l': 256, 'sanitize_file_name': 512, 'esc_sql': 512,
     'wp_init_targeted_link_rel_filters': 1, 'wp_remove_targeted_link_rel_filters': 1,
+    'wp_pre_kses_block_attributes': 256,
+    'wp_kses_version': 1, 'wp_kses_stripslashes': 256, 'wp_kses_html_error': 256,
+    'wp_kses_array_lc': 256, '_wp_add_global_attributes': 128,
+    '_wp_kses_decode_entities_chr': 256, '_wp_kses_decode_entities_chr_hexdec': 256,
+    'wp_kses_named_entities': 256, 'wp_kses_xml_named_entities': 256,
+    'wp_kses_normalize_entities2': 256, 'wp_kses_normalize_entities3': 256,
+    '_wp_kses_allow_note_mention_span': 128, '_wp_kses_sanitize_note_mention_classes': 256,
+    '_wp_kses_restricts_attribute_values': 128, '_wp_kses_directive_binds_value_restricted_attribute': 256,
+    '_wp_kses_allow_pdf_objects': 128, 'wp_kses_check_attr_val': 512,
+    'safecss_filter_attr': 512, 'wp_kses_allowed_html': 128, 'wp_kses_hook': 128,
+    'wp_kses_attr_check': 512, 'wp_kses_attr': 512,
+    'wp_kses_split2': 512, '_wp_kses_split_callback': 256, 'wp_kses_split': 512,
+    'wp_kses': 512, 'wp_kses_post': 512, 'wp_kses_post_deep': 256,
+    'wp_filter_kses': 256, 'wp_filter_post_kses': 256, 'wp_filter_nohtml_kses': 256,
+    'kses_init_filters': 2, 'kses_remove_filters': 2, 'kses_init': 2,
 }
 DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
-KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
+KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes',
+        'wp_kses_version', 'wp_kses_stripslashes', 'wp_kses_html_error', 'wp_kses_array_lc',
+        '_wp_add_global_attributes', '_wp_kses_decode_entities_chr', '_wp_kses_decode_entities_chr_hexdec',
+        'wp_kses_named_entities', 'wp_kses_xml_named_entities', 'wp_kses_normalize_entities2',
+        'wp_kses_normalize_entities3', '_wp_kses_allow_note_mention_span', '_wp_kses_sanitize_note_mention_classes',
+        '_wp_kses_restricts_attribute_values', '_wp_kses_directive_binds_value_restricted_attribute',
+        '_wp_kses_allow_pdf_objects', 'wp_kses_check_attr_val', 'safecss_filter_attr',
+        'wp_kses_allowed_html', 'wp_kses_hook', 'wp_kses_attr_check', 'wp_kses_attr',
+        'wp_kses_split2', '_wp_kses_split_callback', 'wp_kses_split', 'wp_kses',
+        'wp_kses_post', 'wp_kses_post_deep', 'wp_filter_kses', 'wp_filter_post_kses',
+        'wp_filter_nohtml_kses', 'kses_init_filters', 'kses_remove_filters', 'kses_init'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else
                     'wp-includes/class-wp-http.php' if name == 'WP_Http::make_absolute_url' else SOURCE, count)
              for name, count in COUNTS.items()}
@@ -603,8 +628,273 @@ def programs(function):
                 return {'array': [[rng.choice([0, 1, {'bytes': b'k'.hex()}, {'bytes': b"a'b".hex()}]), esc_val(depth + 1)]
                                   for _ in range(rng.randrange(0, 4))]}
             item = {'value': esc_val()}
-        elif function in ('wp_init_targeted_link_rel_filters', 'wp_remove_targeted_link_rel_filters'):
+        elif function in ('wp_init_targeted_link_rel_filters', 'wp_remove_targeted_link_rel_filters', 'wp_kses_version'):
             item = {}
+        elif function in ('kses_init_filters', 'kses_remove_filters', 'kses_init'):
+            item = {'unfiltered_html': bool(len(out) % 2)}
+        elif function == 'wp_pre_kses_block_attributes':
+            blocks = [
+                '<!-- wp:paragraph {"align":"center","className":"<b>hi</b>"} --><p>Hello</p><!-- /wp:paragraph -->',
+                '<!-- wp:template-part {"slug":"header","tagName":"header"} /-->',
+                '<!-- wp:template-part {"slug":"header","tagName":"script"} /-->',
+                '<!-- wp:group {"metadata":{"name":"<a href=\\"javascript:x\\">link</a><em>ok</em>"}} --><div><!-- wp:heading {"level":2} --><h2>Title</h2><!-- /wp:heading --></div><!-- /wp:group -->',
+                'plain text without blocks <b>bold</b>',
+                '<!-- wp:custom {"x":["<b>1</b>","<script>2</script>",3,true,null]} /-->',
+            ]
+            ctxs = ['post', 'data', 'strip', 'user_description', {'b': {}, 'em': {}, 'header': {}}]
+            prots = [['http', 'https'], ['https', 'mailto'], []]
+            raw = (blocks[len(out) % len(blocks)] if len(out) < len(blocks)
+                   else ''.join(rng.choices(blocks, k=rng.randrange(1, 3))))
+            item = {'hex': raw.encode().hex(), 'context': rng.choice(ctxs), 'protocols': rng.choice(prots)}
+        elif function == 'wp_kses_stripslashes':
+            parts = ['\\"', '"', '\\', "\\'", '\\\\"', 'a\\"b', '<a href=\\"http://x\\">', 'plain', '\n', '0', '']
+            item = {'hex': ''.join(rng.choices(parts, k=rng.randrange(0, 7))).encode().hex()}
+        elif function == 'wp_kses_html_error':
+            parts = ['"quoted" rest', '"unclosed rest', "'single' rest", "'unclosed rest", 'token rest',
+                     '   leading', 'a="1" b="2"', '"a"\'b\'c d=1', '', '   ']
+            s = parts[len(out)] if len(out) < len(parts) else ''.join(rng.choices(parts + ATTR, k=rng.randrange(1, 5)))
+            item = {'hex': s.encode().hex()}
+        elif function == 'wp_kses_array_lc':
+            tags = ['A', 'div', 'SPAN', 'H1', 'Custom-Tag', '0', 'p']
+            attrs = ['HREF', 'Class', 'data-X', 'STYLE', 'Title', '0', 'id']
+            vals = [True, False, [], {'MaxLen': 10, 'Valueless': 'y'}, '']
+            if len(out) == 0:
+                val = {'bytes': b'scalar'.hex()}
+            else:
+                outer = []
+                for _ in range(rng.randrange(0, 5)):
+                    tk = rng.choice(tags)
+                    tk_key = 0 if tk == '0' else {'bytes': tk.encode().hex()}
+                    if rng.random() < 0.15:
+                        inner_val = True
+                    else:
+                        inner = []
+                        for _ in range(rng.randrange(0, 4)):
+                            ak = rng.choice(attrs)
+                            ak_key = 0 if ak == '0' else {'bytes': ak.encode().hex()}
+                            inner.append([ak_key, rng.choice([True, False, 1])])
+                        inner_val = {'array': inner}
+                    outer.append([tk_key, inner_val])
+                val = {'array': outer}
+            item = {'value': val}
+        elif function == '_wp_add_global_attributes':
+            pool = [
+                True, False, None, 'scalar',
+                {'array': []},
+                {'array': [[{'bytes': b'href'.hex()}, True], [{'bytes': b'target'.hex()}, True]]},
+                {'array': [[{'bytes': b'class'.hex()}, False], [{'bytes': b'id'.hex()}, {'array': [[{'bytes': b'required'.hex()}, True]]}]]},
+                {'array': [[0, True], [{'bytes': b'src'.hex()}, True]]},
+            ]
+            if len(out) < len(pool):
+                v = pool[len(out)]
+            else:
+                entries = [[{'bytes': rng.choice(['href', 'src', 'class', 'style', 'data-*', 'role', 'custom', 'title']).encode().hex()},
+                            rng.choice([True, False])] for _ in range(rng.randrange(0, 5))]
+                v = {'array': entries}
+            item = {'value': v}
+        elif function == '_wp_kses_decode_entities_chr':
+            nums = ['0', '9', '10', '13', '32', '58', '65', '97', '127', '128', '255', '256', '1000', '65535']
+            s = nums[len(out)] if len(out) < len(nums) else str(rng.randrange(0, 2000))
+            item = {'hex': s.encode().hex()}
+        elif function == '_wp_kses_decode_entities_chr_hexdec':
+            hexs = ['0', '9', 'a', 'A', '20', '3a', '3A', '41', '61', '7f', '80', 'ff', 'FF', '100', 'ffff']
+            s = hexs[len(out)] if len(out) < len(hexs) else f'{rng.randrange(0, 4096):x}'
+            item = {'hex': s.encode().hex()}
+        elif function in ('wp_kses_named_entities', 'wp_kses_xml_named_entities'):
+            names = ['', '0', 'amp', 'lt', 'gt', 'apos', 'quot', 'nbsp', 'copy', 'hellip', 'euro', 'mdash',
+                     'Agrave', 'szlig', 'frac12', 'there4', 'unknown', 'AMP', 'bogus12', 'sup1', 'hearts']
+            s = names[len(out)] if len(out) < len(names) else rng.choice(names) + rng.choice(['', '', '1', 'x'])
+            item = {'hex': s.encode().hex()}
+        elif function == 'wp_kses_normalize_entities2':
+            nums = ['', '0', '9', '10', '13', '09', '00058', '65', '128', '55295', '55296', '57343', '57344',
+                    '65533', '65534', '65535', '65536', '1114111', '1114112', '9999999']
+            s = nums[len(out)] if len(out) < len(nums) else ('0' * rng.randrange(0, 4)) + str(rng.randrange(0, 1200000))
+            item = {'hex': s.encode().hex()}
+        elif function == 'wp_kses_normalize_entities3':
+            hexs = ['', '0', '9', 'a', 'A', 'd', '1f', '20', '003a', '003A', '41', 'd7ff', 'd800', 'dfff',
+                    'e000', 'fffd', 'fffe', 'ffff', '10000', '10ffff', '110000']
+            s = hexs[len(out)] if len(out) < len(hexs) else ('0' * rng.randrange(0, 3)) + f'{rng.randrange(0, 0x120000):x}'
+            item = {'hex': s.encode().hex()}
+        elif function == '_wp_kses_allow_note_mention_span':
+            ctxs = ['pre_comment_content', 'post', 'data', 'strip', '']
+            alloweds = [
+                {'array': []},
+                {'array': [[{'bytes': b'a'.hex()}, {'array': [[{'bytes': b'href'.hex()}, True]]}]]},
+                {'array': [[{'bytes': b'span'.hex()}, {'array': [[{'bytes': b'id'.hex()}, True]]}]]},
+                {'array': [[{'bytes': b'span'.hex()}, True]]},
+                None, False,
+            ]
+            item = {'allowed': rng.choice(alloweds), 'context': rng.choice(ctxs)}
+        elif function == '_wp_kses_sanitize_note_mention_classes':
+            samples = [
+                '<span class="wp-note-mention user-1">@admin</span>',
+                '<span class="wp-note-mention user-42 evil-class">@bob</span>',
+                '<span class="evil-only">text</span>',
+                '<span class="user-0 user-01 user-99 wp-note-mention">@x</span>',
+                '<span class=\\"wp-note-mention user-7 bad\\">@slashed</span>',
+                '<p class="keep-me"><span class="drop-me">hi</span></p>',
+                'plain text', '',
+            ]
+            s = samples[len(out) % len(samples)] if len(out) < len(samples) * 2 else ''.join(rng.choices(samples, k=2))
+            item = {'hex': s.encode().hex(), 'active': rng.random() < 0.75, 'non_string': rng.random() < 0.05}
+        elif function in ('_wp_kses_restricts_attribute_values', '_wp_kses_directive_binds_value_restricted_attribute'):
+            policies = [
+                False, True, {'array': []},
+                {'array': [[{'bytes': b'href'.hex()}, True], [{'bytes': b'data-*'.hex()}, True]]},
+                {'array': [[{'bytes': b'download'.hex()}, {'array': [[{'bytes': b'valueless'.hex()}, {'bytes': b'y'.hex()}]]}]]},
+                {'array': [[{'bytes': b'type'.hex()}, {'array': [[{'bytes': b'required'.hex()}, True], [{'bytes': b'values'.hex()}, {'array': [[0, {'bytes': b'application/pdf'.hex()}]]}]]}],
+                           [{'bytes': b'id'.hex()}, True], [{'bytes': b'data-*'.hex()}, True], [{'bytes': b'disabled'.hex()}, False]]},
+                {'array': [[{'bytes': b'width'.hex()}, {'array': [[{'bytes': b'maxval'.hex()}, 100]]}],
+                           [{'bytes': b'title'.hex()}, True], [{'bytes': b'data-*'.hex()}, {'array': [[{'bytes': b'maxlen'.hex()}, 10]]}]]},
+            ]
+            directives = [
+                'data-wp-bind--id', 'data-wp-bind--type', 'data-wp-bind--href', 'data-wp-bind--disabled',
+                'data-wp-bind--unknown', 'data-wp-bind--data-foo', 'data-wp-bind--data-BAD',
+                'data-wp-bind--id---unique', 'data-wp-bind--type---unique', 'data-wp-text', 'class', '',
+            ]
+            item = {'attrs': rng.choice(policies), 'directive': rng.choice(directives).encode().hex()}
+        elif function == '_wp_kses_allow_pdf_objects':
+            urls = [
+                'http://127.0.0.1:8081/wp-content/uploads/2026/01/doc.pdf',
+                'https://127.0.0.1:8081/wp-content/uploads/doc.pdf',
+                'http://127.0.0.1:8081/wp-content/uploads/doc.pdf?x=1',
+                'http://127.0.0.1:8081/wp-content/uploads/doc.pdf#page=2',
+                'http://127.0.0.1:8081/wp-content/uploads/doc.txt',
+                'http://evil.example.com/doc.pdf',
+                'https://uploads.example.test:8443/files/report.pdf',
+                '/wp-content/uploads/doc.pdf', '',
+            ]
+            uploads = [
+                'http://127.0.0.1:8081/wp-content/uploads',
+                'https://uploads.example.test:8443/files',
+                'http://example.com/wp-content/uploads',
+            ]
+            item = {'url': rng.choice(urls).encode().hex(), 'upload_url': rng.choice(uploads).encode().hex()}
+        elif function == 'wp_kses_check_attr_val':
+            checks = [
+                ('maxlen', 5), ('maxlen', 0), ('minlen', 3), ('minlen', 0),
+                ('maxval', 100), ('maxval', 0), ('minval', 10), ('minval', 1),
+                ('valueless', 'y'), ('valueless', 'Y'), ('valueless', 'n'), ('valueless', 'N'),
+                ('values', ['left', 'right', 'center']), ('values', ['application/pdf']),
+                ('value_callback', '_wp_kses_allow_pdf_objects'),
+                ('unknown_check', 1), ('MAXLEN', 4),
+            ]
+            vals = ['', 'a', 'abc', 'abcdef', '0', '10', '100', '999999', '1000000', '  42  ', '42\n',
+                    '       1', '-5', 'left', 'LEFT', 'top',
+                    'http://127.0.0.1:8081/wp-content/uploads/a.pdf', 'http://evil.com/a.pdf']
+            chk, cval = checks[len(out) % len(checks)] if len(out) < len(checks) else rng.choice(checks)
+            val = rng.choice(vals)
+            vless = rng.choice(['y', 'n'])
+            item = {'value': val.encode().hex(), 'vless': vless.encode().hex(),
+                    'checkname': chk.encode().hex(), 'checkvalue': cval}
+        elif function == 'safecss_filter_attr':
+            css_samples = [
+                'color: red', 'color: red; font-size: 12px;', 'width: 100px; height: calc(100% - 20px)',
+                'background-image: url(http://example.com/a.png)',
+                'background-image: url("https://example.com/a.png"), linear-gradient(red, blue)',
+                'background-image: url(javascript:alert(1))',
+                'background: repeating-radial-gradient(circle, var(--a), rgb(1, 2, 3))',
+                '--custom-var: 10px; color: var(--custom-var, red)',
+                '--bg-url: url(https://example.com/bg.jpg)',
+                '--bad-url: url(javascript:bad)',
+                'transform: rotate(45deg) scale(1.5) translate3d(1px, 2px, 3px)',
+                'clip-path: polygon(0 0, 100% 0, 100% 100%)',
+                'unknown-prop: 10px; color: blue',
+                'color: expression(alert(1))', 'color: red /* comment */', 'color: a\\b',
+                'border: 1px solid #000;\n\tpadding: 4px;\rmargin: 0;',
+                'just-a-token-no-colon', '', '   ;  ; ',
+            ]
+            s = (css_samples[len(out)] if len(out) < len(css_samples)
+                 else '; '.join(rng.choices(css_samples, k=rng.randrange(1, 4))))
+            allow_filter = rng.choice([None, None, None, True, False])
+            style_filter = rng.choice([None, None, None, [], ['color', 'width', '--*']])
+            item = {'hex': s.encode().hex(), 'allow_filter': allow_filter, 'style_filter': style_filter}
+        elif function == 'wp_kses_allowed_html':
+            ctxs = [
+                '', 'post', 'data', 'strip', 'entities', 'user_description',
+                'pre_term_description', 'pre_user_description', 'custom_ctx',
+                {'a': {'href': True}, 'b': {}},
+            ]
+            filter_modes = [None, None, 'add_input', 'add_custom']
+            item = {'context': ctxs[len(out) % len(ctxs)], 'filter_mode': rng.choice(filter_modes)}
+        elif function == 'wp_kses_hook':
+            ctxs = ['post', 'data', 'strip', {'a': {'href': True}}]
+            prots = [['http', 'https'], ['mailto']]
+            s = pieces(rng, ATTR + TAGS, 6)
+            item = {'hex': s.hex(), 'context': rng.choice(ctxs),
+                    'protocols': rng.choice(prots),
+                    'filter': rng.choice([None, None, 'filtered'.encode().hex()])}
+        elif function == 'wp_kses_attr_check':
+            names = ['href', 'HREF', 'title', 'class', 'style', 'data-foo', 'data-BAD!', 'data-',
+                     'download', 'type', 'onclick', 'data-wp-bind--type', 'data-wp-bind--id']
+            vals = ['http://example.com/', 'color: red', 'color: expression(1)', 'application/pdf',
+                    'text/html', 'my-class', '', 'val']
+            el = rng.choice(['a', 'span', 'div', 'object', 'unknown'])
+            nm = rng.choice(names)
+            vl = rng.choice(vals)
+            vless = rng.choice(['n', 'n', 'y'])
+            whole = nm if vless == 'y' else f'{nm}="{vl}"'
+            item = {'name': nm.encode().hex(), 'value': vl.encode().hex(), 'whole': whole.encode().hex(),
+                    'vless': vless.encode().hex(), 'element': el.encode().hex()}
+        elif function == 'wp_kses_attr':
+            els = ['a', 'A', 'img', 'div', 'span', 'p', 'object', 'script', 'br', 'hr']
+            attrs_pool = [
+                '', ' href="http://example.com" title="hi"', ' href="javascript:alert(1)"',
+                ' style="color: red; bad: 1" class="c"', ' style="bad: 1"',
+                ' data-x="1" data-y="2" onclick="evil()"', ' download', ' download="file"',
+                ' data="http://127.0.0.1:8081/wp-content/uploads/a.pdf" type="application/pdf"',
+                ' data="http://evil.com/a.pdf" type="application/pdf"',
+                ' type="application/pdf" /', ' class="x" /',
+            ]
+            item = {'element': rng.choice(els).encode().hex(),
+                    'attr': rng.choice(attrs_pool).encode().hex(),
+                    'context': rng.choice(['post', 'data', 'strip'])}
+        elif function in ('wp_kses_split2', '_wp_kses_split_callback'):
+            tokens = [
+                '>', '<a href="http://example.com" onclick="x">link', '<a href=\\"http://example.com\\">',
+                '</a>', '</ a >', '<div class="c" style="color:red">', '<script>', '</script>',
+                '<!-- a comment -->', '<!-- a -- b --->', '<!-- <script>alert(1)</script> -->',
+                '<!-->', '</1bad>', '</1bad <b title="x">>', '<!invalid <a href="http://e.com">>',
+                '<!DOCTYPE html>', '<:::>', '<img src="http://example.com/a.png" />',
+                '<object data="http://evil/a.pdf" type="application/pdf" />',
+                '<object data="http://evil/a.pdf" type="application/pdf">',
+            ]
+            tok = tokens[len(out) % len(tokens)] if len(out) < len(tokens) else rng.choice(tokens)
+            item = {'hex': tok.encode().hex(), 'context': rng.choice(['post', 'data', 'strip'])}
+        elif function in ('wp_kses_split', 'wp_kses', 'wp_kses_post', 'wp_filter_kses', 'wp_filter_post_kses', 'wp_filter_nohtml_kses'):
+            snippets = [
+                '<p class="lead">Hello <b>world</b> &amp; friends!</p>',
+                '<a href="javascript:alert(1)" title="click">bad</a> <a href="https://example.com">good</a>',
+                '<div style="color: red; width: calc(100% - 10px); evil: expression(1)">styled</div>',
+                'Stray > and < and <!-- comment -- with --- dashes -->',
+                '</1bogus <b>tag</b>> and <!lower <a href="http://x.com">link</a>>',
+                'Slashed \\"quotes\\" and \\\'single\\\' and \\\\backslash',
+                'Entities &copy; &#00058; &#x003a; &unknown; \x00control\x07',
+                '<span class="wp-note-mention user-5 extra">@user</span>',
+                '<!-- wp:paragraph {"className":"<b>x</b>"} --><p>Block</p><!-- /wp:paragraph -->',
+                '',
+            ]
+            s = (snippets[len(out) % len(snippets)] if len(out) < len(snippets)
+                 else ' '.join(rng.choices(snippets, k=rng.randrange(1, 4))))
+            ctx = rng.choice(['post', 'data', 'strip', 'pre_comment_content', 'user_description'])
+            item = {'hex': s.encode().hex(), 'context': ctx}
+        elif function == 'wp_kses_post_deep':
+            leaves = [
+                '<b>bold</b> <script>bad()</script>',
+                '<a href="javascript:x">link</a>',
+                'plain &amp; text',
+                123, True, False, None,
+            ]
+            if len(out) < len(leaves):
+                v = {'bytes': leaves[len(out)].encode().hex()} if isinstance(leaves[len(out)], str) else leaves[len(out)]
+            else:
+                arr = []
+                for i in range(rng.randrange(0, 4)):
+                    lv = rng.choice(leaves)
+                    val = {'bytes': lv.encode().hex()} if isinstance(lv, str) else lv
+                    arr.append([{'bytes': f'k{i}'.encode().hex()}, val])
+                v = {'array': arr}
+            item = {'value': v}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:
