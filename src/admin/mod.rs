@@ -22,6 +22,7 @@ mod editor;
 mod export;
 mod general;
 mod iframe_assets;
+mod image_edit;
 mod importers;
 mod links;
 mod list_table;
@@ -232,6 +233,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = image_edit::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = customize_ajax::serve(ctx, query)? {
