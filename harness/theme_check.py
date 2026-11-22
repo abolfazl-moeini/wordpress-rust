@@ -39,7 +39,8 @@ def block_cases(native, root, local, binary, config, selected):
             + site_block_cases(native, root, local, binary, config, selected)
             + rss_block_cases(native, root, local, binary, config, selected)
             + custom_css_block_cases(native, root, local, binary, config, selected)
-            + block_settings_cases(native, root, local, binary, config, selected))
+            + block_settings_cases(native, root, local, binary, config, selected)
+            + block_supports_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -437,6 +438,93 @@ def block_settings_cases(native, root, local, binary, config, selected):
                           [(0, block) for block in BLOCK_SETTINGS_BLOCKS], script='theme-block-settings-check.php')]
 
 
+# Block supports through get_block_wrapper_attributes and the render_block
+# filters: colors, typography (fluid sizes), border, spacing, dimensions,
+# shadow, align/className/anchor/ariaLabel, elements, background, position,
+# layout (flow, constrained, flex, grid, child layout), states and viewport
+# visibility, with the block-supports stylesheet they add.
+BLOCK_SUPPORTS_PATHS = ['/', '/?p=5']
+_WRAPPER_SUPPORTS = [
+    {'textColor': 'accent-3'},
+    {'textColor': 'contrast', 'backgroundColor': 'accent-1'},
+    {'gradient': 'vivid-cyan-blue-to-vivid-purple'},
+    {'style': {'color': {'background': '#00ff00', 'text': '#111'}}},
+    {'style': {'color': {'gradient': 'linear-gradient(135deg,rgb(6,147,227) 0%,rgb(155,81,224) 100%)'}}},
+    {'textColor': 'accent-2', 'style': {'color': {'text': '#123456'}}},
+    {'borderColor': 'accent-4', 'style': {'border': {'width': '2px'}}},
+    {'style': {'border': {'color': '#abcdef', 'width': '3px', 'style': 'dashed', 'radius': '8px'}}},
+    {'style': {'border': {'radius': 4, 'width': 1}}},
+    {'style': {'border': {'radius': {'topLeft': '1px', 'bottomRight': '2em'}}}},
+    {'style': {'border': {'top': {'color': 'var:preset|color|accent-5', 'width': '1px', 'style': 'solid'}, 'bottom': {'color': '#000'}}}},
+    {'fontSize': 'small', 'fontFamily': 'fira-code', 'style': {'typography': {'fontStyle': 'italic', 'textAlign': 'center'}}},
+    {'style': {'typography': {'fontSize': '2.5rem'}}},
+    {'style': {'typography': {'fontSize': '12px', 'lineHeight': '1.5', 'letterSpacing': '2px', 'textTransform': 'uppercase'}}},
+    {'style': {'typography': {'fontSize': 'clamp(1rem, 2vw, 3rem)', 'fontFamily': 'var:preset|font-family|manrope', 'fontWeight': '700', 'textDecoration': 'underline'}}},
+    {'style': {'typography': {'fontSize': 32}}},
+    {'style': {'spacing': {'padding': {'top': 'var:preset|spacing|30', 'left': '2px'}, 'margin': {'bottom': '1em'}}}},
+    {'style': {'spacing': {'padding': '10px', 'margin': 'var:preset|spacing|20'}}},
+    {'style': {'dimensions': {'minHeight': '100px'}, 'shadow': 'var:preset|shadow|natural'}},
+    {'style': {'shadow': '6px 6px 9px rgba(0, 0, 0, 0.2)'}},
+    {'align': 'wide', 'className': 'custom extra custom', 'anchor': 'the-id', 'ariaLabel': 'Label "x"'},
+    {'align': 'full', 'className': ''},
+    {'style': {'elements': {'link': {'color': {'text': '#ff00ff'}, ':hover': {'color': {'text': 'var:preset|color|contrast'}}}}}},
+]
+_SUPPORT_BLOCKS = ['core/post-title', 'core/site-tagline', 'core/post-date']
+
+
+def _group(attrs, inner='<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->', tag='div', style=''):
+    opener = f'<{tag} class="wp-block-group"' + (f' style="{style}"' if style else '') + '>'
+    return f'<!-- wp:group {json.dumps(attrs)} -->{opener}{inner}</{tag}><!-- /wp:group -->'
+
+
+def _para(attrs, text='P'):
+    return f'<!-- wp:paragraph {json.dumps(attrs)} --><p>{text}</p><!-- /wp:paragraph -->'
+
+
+BLOCK_SUPPORTS_BLOCKS = [_site_block(name, attrs) for name in _SUPPORT_BLOCKS for attrs in _WRAPPER_SUPPORTS] + [
+    # Elements.
+    _group({'style': {'elements': {'heading': {'color': {'text': '#333', 'background': 'var:preset|color|base'}}, 'h2': {'color': {'text': 'red'}}}}}),
+    _group({'style': {'elements': {'button': {'color': {'text': '#fff', 'background': '#000'}}, 'link': {'typography': {'textDecoration': 'none'}}}}}),
+    '<!-- wp:paragraph {"style":{"elements":{"link":{"color":{"text":"#0000ff"}}}}} --><p class="has-link-color">A <a href="#">link</a></p><!-- /wp:paragraph -->',
+    # Fluid typography on static blocks.
+    '<!-- wp:paragraph {"style":{"typography":{"fontSize":"2.5rem"}}} --><p style="font-size:2.5rem">Fluid</p><!-- /wp:paragraph -->',
+    '<!-- wp:heading {"level":3,"style":{"typography":{"fontSize":"48px"}}} --><h3 class="wp-block-heading" style="font-size:48px">H</h3><!-- /wp:heading -->',
+    # Background and position.
+    _group({'style': {'background': {'backgroundImage': {'url': 'http://127.0.0.1:8081/bg.png'}, 'backgroundSize': 'contain'}}}, style='padding-top:1rem'),
+    _group({'style': {'background': {'backgroundImage': {'url': 'https://example.com/a b.png'}, 'backgroundSize': 'contain', 'backgroundPosition': '0% 100%', 'backgroundRepeat': 'no-repeat', 'backgroundAttachment': 'fixed'}}}),
+    _group({'style': {'background': {'gradient': 'var:preset|gradient|vivid-cyan-blue-to-vivid-purple', 'backgroundImage': {'url': 'http://127.0.0.1:8081/x.png'}}}}),
+    _group({'style': {'position': {'type': 'sticky', 'top': '0px'}}}),
+    _group({'style': {'position': {'type': 'sticky', 'top': '20px'}}}),
+    _group({'style': {'position': {'type': 'fixed', 'top': '1rem', 'left': '0'}}}),
+    # Layout: flow, constrained, flex, grid, gaps and child layout.
+    _group({'layout': {'type': 'default'}}),
+    _group({'layout': {'type': 'constrained'}}),
+    _group({'layout': {'type': 'constrained', 'contentSize': '600px', 'wideSize': '900px', 'justifyContent': 'left'}}),
+    _group({'layout': {'type': 'flex', 'flexWrap': 'nowrap', 'justifyContent': 'space-between', 'verticalAlignment': 'center'}}),
+    _group({'layout': {'type': 'flex', 'orientation': 'vertical', 'justifyContent': 'right'}, 'style': {'spacing': {'blockGap': '2rem'}}}),
+    _group({'layout': {'type': 'grid', 'columnCount': 3, 'minimumColumnWidth': '12rem'}}),
+    _group({'layout': {'type': 'grid', 'minimumColumnWidth': None}, 'style': {'spacing': {'blockGap': {'top': '1rem', 'left': 'var:preset|spacing|30'}}}}),
+    _group({'layout': {'type': 'flex'}}, _para({'style': {'layout': {'selfStretch': 'fixed', 'flexSize': '200px'}}}) + _para({'style': {'layout': {'selfStretch': 'fill'}}})),
+    _group({'layout': {'type': 'grid', 'columnCount': 4}}, _para({'style': {'layout': {'columnSpan': 2, 'rowSpan': 2}}}) + _para({'style': {'layout': {'columnStart': 2, 'rowStart': 1}}})),
+    _group({'layout': {'type': 'constrained'}}, _group({'align': 'wide', 'layout': {'type': 'flex'}, 'style': {'spacing': {'blockGap': '0'}}})),
+    # ariaLabel on a dynamic block that supports it.
+    _site_block('icon', {'ariaLabel': 'Star "icon"', 'anchor': 'star'}),
+    _site_block('icon', {'ariaLabel': ''}),
+    # States and viewport visibility.
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"style":{":hover":{"color":{"text":"#ff0000","background":"#0000ff"}},":focus":{"border":{"color":"#000","width":"2px"}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+    _group({'metadata': {'blockVisibility': {'viewport': {'mobile': False}}}}),
+    _group({'metadata': {'blockVisibility': {'viewport': {'mobile': False, 'tablet': False, 'desktop': True}}}}),
+]
+
+
+def block_supports_cases(native, root, local, binary, config, selected):
+    suite = 'theme:block-supports'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, BLOCK_SUPPORTS_PATHS,
+                          [(0, block) for block in BLOCK_SUPPORTS_BLOCKS])]
+
+
 def media_block_cases(native, root, local, binary, config, selected):
     suite = 'theme:media-blocks'
     if selected is not None and selected != suite:
@@ -690,7 +778,7 @@ def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs,
             inputs.unlink(missing_ok=True)
 
     def expected_for(user_id, block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block or '"displayAsDropdown"' in block or 'wp:gallery' in block or 'wp:media-text' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block or '"displayAsDropdown"' in block or 'wp:gallery' in block or 'wp:media-text' in block or '"type": "sticky"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(user_id, block, group) for group in groups]
 
