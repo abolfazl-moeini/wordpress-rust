@@ -4,6 +4,7 @@
 mod about;
 mod ajax;
 mod anonymous;
+mod authorize_application;
 mod block_editor_settings;
 mod comment;
 mod comment_ajax;

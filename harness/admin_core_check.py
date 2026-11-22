@@ -102,6 +102,26 @@ SCREENS = [
     ('plugin-editor', 'administrator', '/wp-admin/plugin-editor.php'),
     ('plugin-editor-editor', 'editor', '/wp-admin/plugin-editor.php'),
     ('include-link-parse-opml', 'administrator', '/wp-admin/link-parse-opml.php'),
+    ('authorize-application', 'administrator', '/wp-admin/authorize-application.php'),
+    ('authorize-application-subscriber', 'subscriber',
+     '/wp-admin/authorize-application.php?app_name=Demo&success_url=https%3A%2F%2Fexample.com%2Fcb'),
+    ('authorize-application-loopback', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=http%3A%2F%2F127.0.0.1%3A8080%2Fcb'
+     '&reject_url=http%3A%2F%2F%5B%3A%3A1%5D%2Freject&app_id=550e8400-e29b-41d4-a716-446655440000'),
+    ('authorize-application-custom-scheme', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=myapp%3A%2F%2Fcallback'),
+    ('authorize-application-bad-url', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=not-a-url'),
+    ('authorize-application-bad-scheme', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=http%3A%2F%2Fexample.com%2Fcb'
+     '&reject_url=https%3A%2F%2Fexample.com%2Fno'),
+    ('authorize-application-js-url', 'administrator',
+     '/wp-admin/authorize-application.php?reject_url=javascript%3A%2F%2Fexample.com'),
+    ('authorize-application-bad-app-id', 'administrator',
+     '/wp-admin/authorize-application.php?app_id=not-a-uuid'),
+    ('authorize-application-multi-error', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=http%3A%2F%2Fexample.com%2Fcb'
+     '&reject_url=data%3A%2F%2Fexample.com&app_id=bad'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
@@ -588,7 +608,8 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('updatecomment1', 'update-comment_1'),
                ('bulkbookmarks', 'bulk-bookmarks'),
                ('resetpw2', 'reset-password-for-2'),
-               ('resetpw999999', 'reset-password-for-999999')]
+               ('resetpw999999', 'reset-password-for-999999'),
+               ('authapp', 'authorize_application_password')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -1683,6 +1704,22 @@ PROGRAMS = [
     ('link-move', 'administrator', 'POST', LINK,
      [('move', 'Move'), ('_wpnonce', '{nonce:bulkbookmarks}'), ('linkcheck[]', '90210'), ('cat_id', '1')],
      link_fixture),
+    ('authorize-application-basic-auth', 'administrator', 'GET',
+     '/wp-admin/authorize-application.php?reject_url=https%3A%2F%2Fexample.com%2Freject', None,
+     {'headers': {'Authorization': 'Basic dXNlcjpwd2Q='}}),
+    ('authorize-application-reject', 'administrator', 'POST', '/wp-admin/authorize-application.php',
+     [('action', 'authorize_application_password'), ('_wpnonce', '{nonce:authapp}'),
+      ('reject', 'No, I do not approve of this connection'),
+      ('reject_url', 'https://example.com/rejected'), ('success_url', ''),
+      ('app_name', 'Demo'), ('app_id', '')]),
+    ('authorize-application-reject-default', 'administrator', 'POST', '/wp-admin/authorize-application.php',
+     [('action', 'authorize_application_password'), ('_wpnonce', '{nonce:authapp}'),
+      ('reject', 'No'), ('reject_url', ''), ('success_url', ''),
+      ('app_name', ''), ('app_id', '')]),
+    ('authorize-application-bad-nonce', 'administrator', 'POST', '/wp-admin/authorize-application.php',
+     [('action', 'authorize_application_password'), ('_wpnonce', '0123456789'),
+      ('reject', 'No'), ('reject_url', ''), ('success_url', ''),
+      ('app_name', ''), ('app_id', '')]),
 ]
 
 

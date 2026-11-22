@@ -2781,6 +2781,38 @@
       "admin:core-writes"
     ]
   },
+  "admin-entry:wp-admin/authorize-application.php:wp-admin/authorize-application.php": {
+    "rust": "admin::authorize_application::handle (request validation, Basic Auth check, plain-HTTP unavailability with Go Back link, and POST reject redirects; POST approve refuses)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_password_request_valid": {
+    "rust": "admin::authorize_application::validate_request",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_redirect_url_valid": {
+    "rust": "admin::authorize_application::validate_redirect_url",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_is_uuid": {
+    "rust": "admin::authorize_application::wp_is_uuid",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/load.php:wp_is_site_protected_by_basic_auth": {
+    "rust": "admin::authorize_application::is_site_protected_by_basic_auth",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
   "admin-entry:wp-admin/link.php:wp-admin/link.php": {
     "rust": "admin::links::handle (Add, save, delete and bulk actions, Edit Link form and missing-link error)",
     "cases": [
