@@ -16841,5 +16841,29 @@
     "cases": [
       "cli:maintenance-mode"
     ]
+  },
+  "cli-command:WP-CLI:wp db": {
+    "rust": "src/cli/db.rs (DB_Command; CompositeCommand::show_usage)",
+    "cases": [
+      "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db columns": {
+    "rust": "src/cli/db.rs (DB_Command::columns over Utils\\wp_get_table_names and SHOW COLUMNS)",
+    "cases": [
+      "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db prefix": {
+    "rust": "src/cli/db.rs (DB_Command::prefix)",
+    "cases": [
+      "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db tables": {
+    "rust": "src/cli/db.rs (DB_Command::tables over Utils\\wp_get_table_names with --scope)",
+    "cases": [
+      "cli:db:read"
+    ]
   }
 }

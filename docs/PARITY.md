@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 5 |
-| cli-command | 415 | 211 |
+| cli-command | 415 | 215 |
 | function | 4383 | 546 |
 | hook | 3110 | 41 |
 | method | 7526 | 341 |
@@ -1378,23 +1378,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp cron schedule | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp cron schedule usage); cli:cron:usage |
 | cli-command | wp cron schedule list | WP-CLI 2.11.0 | verified | src/cli/cron.rs (Cron_Schedule_Command::list_); cli:cron:usage, cli:cron:schedule-list |
 | cli-command | wp cron test | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp db | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp db | WP-CLI 2.11.0 | verified | src/cli/db.rs (DB_Command; CompositeCommand::show_usage); cli:db:read |
 | cli-command | wp db check | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db clean | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db cli | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp db columns | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp db columns | WP-CLI 2.11.0 | verified | src/cli/db.rs (DB_Command::columns over Utils\wp_get_table_names and SHOW COLUMNS); cli:db:read |
 | cli-command | wp db create | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db drop | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db export | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db import | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db optimize | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp db prefix | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp db prefix | WP-CLI 2.11.0 | verified | src/cli/db.rs (DB_Command::prefix); cli:db:read |
 | cli-command | wp db query | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db repair | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db reset | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db search | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp db size | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp db tables | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp db tables | WP-CLI 2.11.0 | verified | src/cli/db.rs (DB_Command::tables over Utils\wp_get_table_names with --scope); cli:db:read |
 | cli-command | wp embed | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp embed cache | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp embed cache clear | WP-CLI 2.11.0 | not started |  |

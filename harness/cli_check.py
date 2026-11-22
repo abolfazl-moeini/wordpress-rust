@@ -1433,6 +1433,23 @@ CASES = [
         ['maintenance-mode', 'is-active'], ['maintenance-mode', 'deactivate'],
         ['maintenance-mode', 'activate', '--quiet'], ['maintenance-mode', 'deactivate'],
     ]]),
+    ('db:read', [
+        ['db'], ['db', 'prefix'], ['db', 'prefix', 'extra', '--quiet'], ['db', 'tables'],
+        ['db', 'tables', '--scope=blog'], ['db', 'tables', '--scope=global', '--format=csv'],
+        ['db', 'tables', '--scope=bogus'], ['db', 'tables', '--scope=old'],
+        ['db', 'tables', '--scope=ms_global'], ['db', 'tables', '--scope'],
+        ['db', 'tables', '--network', '--format=csv'],
+        ['db', 'tables', '--all-tables', '--format=csv'],
+        ['db', 'tables', '--all-tables-with-prefix', '--format=csv'],
+        ['db', 'tables', 'wp_post*', 'wp_users'], ['db', 'tables', 'wp_?sers', '--scope=blog'],
+        ['db', 'tables', 'nope', 'wp_nope*'], ['db', 'tables', '--format=json'],
+        ['db', 'columns'], ['db', 'columns', 'wp_term_taxonomy'],
+        ['db', 'columns', 'wp_term_taxonomy', '--format=json'],
+        ['db', 'columns', 'wp_users', '--format=csv'], ['db', 'columns', 'wp_posts', '--format=yaml'],
+        ['db', 'columns', 'wp_options', '--format'],
+        ['db', 'columns', 'wp_options', '--no-format'], ['db', 'columns', 'wp_options', '--fields=Field'],
+        ['db', 'columns', 'nope'], ['db', 'columns', 'WP_OPTIONS'], ['db', 'nope'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
