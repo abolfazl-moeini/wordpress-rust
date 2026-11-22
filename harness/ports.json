@@ -6415,5 +6415,143 @@
     "cases": [
       "admin:core-writes"
     ]
+  },
+  "function:wp-includes/media.php:wp_media_personal_data_exporter": {
+    "rust": "src/admin/privacy_export.rs (media_exporter)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-includes/user.php:wp_user_personal_data_exporter": {
+    "rust": "src/admin/privacy_export.rs (user_exporter)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_comments_personal_data_exporter": {
+    "rust": "src/admin/privacy_export.rs (comments_exporter)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_comments_personal_data_eraser": {
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "admin-ajax:wp-admin/admin-ajax.php:POST wp-privacy-export-personal-data": {
+    "rust": "src/admin/privacy_export.rs (ajax_export)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "admin-ajax:wp-admin/admin-ajax.php:POST wp-privacy-erase-personal-data": {
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "ajax-callback:runtime:wp_ajax_wp_privacy_export_personal_data": {
+    "rust": "src/admin/privacy_export.rs (ajax_export)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "ajax-callback:runtime:wp_ajax_wp_privacy_erase_personal_data": {
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_privacy_export_personal_data": {
+    "rust": "src/admin/privacy_export.rs (ajax_export)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_privacy_erase_personal_data": {
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "admin-entry:wp-admin/export-personal-data.php:wp-admin/export-personal-data.php": {
+    "rust": "src/admin/privacy_requests.rs (export_screen)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "admin-entry:wp-admin/erase-personal-data.php:wp-admin/erase-personal-data.php": {
+    "rust": "src/admin/privacy_requests.rs (erase_screen)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_generate_personal_data_export_file": {
+    "rust": "src/admin/privacy_export.rs (generate_export_file)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_process_personal_data_export_page": {
+    "rust": "src/admin/privacy_export.rs (ajax_export)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_process_personal_data_erasure_page": {
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_send_personal_data_export_email": {
+    "rust": "src/admin/privacy_export.rs (send_export_email)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_personal_data_cleanup_requests": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_personal_data_handle_actions": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_privacy_completed_request": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_privacy_resend_request": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_privacy_anonymize_ip": {
+    "rust": "src/admin/privacy_requests.rs (anonymize_ip)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-includes/user.php:_wp_privacy_send_erasure_fulfillment_notification": {
+    "rust": "src/admin/privacy_requests.rs (erasure_fulfillment_notification)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-includes/user.php:_wp_privacy_send_request_confirmation_notification": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ]
   }
 }
