@@ -1,6 +1,6 @@
 //! WP_Widget::update() of the core widget classes with plain fields:
 //! search, meta, calendar, archives, categories, recent-posts,
-//! recent-comments, pages, custom_html, tag_cloud and nav_menu. Other classes refuse.
+//! recent-comments, pages, custom_html, tag_cloud, nav_menu and text. Other classes refuse.
 use crate::{RestContext, RestError};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -24,6 +24,7 @@ pub(crate) fn ported(id_base: &[u8]) -> bool {
             | b"custom_html"
             | b"tag_cloud"
             | b"nav_menu"
+            | b"text"
     )
 }
 
@@ -71,6 +72,9 @@ pub(crate) fn update<C: RestContext>(
     }
     if id_base == b"nav_menu" {
         return nav_menu(ctx, new_instance);
+    }
+    if id_base == b"text" {
+        return text(ctx, new_instance, old_instance);
     }
     for (_, value) in new_instance.iter() {
         if matches!(
@@ -258,6 +262,68 @@ fn nav_menu<C: RestContext>(ctx: &mut C, new_instance: &PhpArray) -> Result<PhpA
             key("nav_menu"),
             Value::Int(field(new_instance, "nav_menu").to_int()),
         );
+    }
+    Ok(instance)
+}
+
+/// WP_Widget_Text::update().
+fn text<C: RestContext>(
+    ctx: &mut C,
+    new_instance: &PhpArray,
+    old_instance: PhpArray,
+) -> Result<PhpArray, RestError> {
+    for name in ["title", "text", "filter", "visual"] {
+        match new_instance.get(&key(name)) {
+            None | Some(Value::Null | Value::Bool(_) | Value::Int(_) | Value::String(_)) => {}
+            Some(_) => {
+                return Err(RestError::Unsupported(
+                    "a non-scalar text widget instance value".into(),
+                ));
+            }
+        }
+    }
+    // wp_parse_args() only fills missing keys; a null stays null.
+    let present = |name: &str| new_instance.get(&key(name)).is_some();
+    let new_text = if present("text") {
+        field(new_instance, "text").clone()
+    } else {
+        Value::String(Vec::new())
+    };
+    let mut instance = old_instance.clone();
+    let title = if present("title") {
+        text_field(ctx, new_instance, "title")?
+    } else {
+        Value::String(Vec::new())
+    };
+    instance.insert(key("title"), title);
+    if crate::can(ctx, b"unfiltered_html", &[])? {
+        instance.insert(key("text"), new_text);
+    } else {
+        return Err(RestError::Unsupported(
+            "wp_kses_post() on text widget content".into(),
+        ));
+    }
+    let new_filter = if present("filter") {
+        field(new_instance, "filter").clone()
+    } else {
+        Value::Bool(false)
+    };
+    instance.insert(key("filter"), Value::Bool(new_filter.to_bool()));
+    let content = |v: &Value| matches!(v, Value::String(s) if s == b"content");
+    if matches!(old_instance.get(&key("filter")), Some(f) if content(f)) {
+        instance.insert(key("visual"), Value::Bool(true));
+    }
+    if content(&new_filter) {
+        instance.insert(key("visual"), Value::Bool(true));
+    }
+    if let Some(visual) = new_instance
+        .get(&key("visual"))
+        .filter(|v| !matches!(v, Value::Null))
+    {
+        instance.insert(key("visual"), Value::Bool(visual.to_bool()));
+    }
+    if instance.get(&key("visual")).is_some_and(Value::to_bool) {
+        instance.insert(key("filter"), Value::Bool(true));
     }
     Ok(instance)
 }

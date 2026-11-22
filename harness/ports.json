@@ -6002,5 +6002,74 @@
       "cli:cron:usage",
       "cli:cron:schedule-list"
     ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::form": {
+    "rust": "wprs-theme::classic::widget_forms::text_form (markup text without a visual flag refuses: DOM inspection not ported)",
+    "cases": [
+      "editor:administrator:widget-text-get-visual",
+      "editor:administrator:widget-text-get-visual-chrome",
+      "editor:administrator:widget-text-get-legacy",
+      "editor:administrator:widget-text-get-filter-content",
+      "editor:administrator:widget-text-get-plain"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::update": {
+    "rust": "wprs-rest::widget_update::text (users without unfiltered_html refuse)",
+    "cases": [
+      "editor:administrator:widget-text-update",
+      "editor:administrator:widget-text-update-visual-off",
+      "editor:administrator:widget-text-update-upgrade",
+      "editor:administrator:widget-text-create",
+      "editor:administrator:widget-text-form-data",
+      "editor:administrator:widget-type-encode-text"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::form": {
+    "rust": "wprs-theme::classic::widget_forms::form (custom_html arm)",
+    "cases": [
+      "editor:administrator:widget-html-get",
+      "editor:administrator:widget-html-update"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::update": {
+    "rust": "wprs-rest::widget_update::custom_html (users without unfiltered_html refuse)",
+    "cases": [
+      "editor:administrator:widget-html-update",
+      "editor:administrator:widget-html-create",
+      "editor:administrator:widget-html-form-data",
+      "editor:administrator:widget-type-encode-custom-html"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::form": {
+    "rust": "wprs-theme::classic::widget_forms::form (tag_cloud arm)",
+    "cases": [
+      "editor:administrator:widget-cloud-get",
+      "editor:administrator:widget-cloud-update",
+      "editor:administrator:widget-type-encode-tag-cloud"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::update": {
+    "rust": "wprs-rest::widget_update::tag_cloud",
+    "cases": [
+      "editor:administrator:widget-cloud-update",
+      "editor:administrator:widget-cloud-create",
+      "editor:administrator:widget-cloud-form-data"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-nav-menu-widget.php:WP_Nav_Menu_Widget::form": {
+    "rust": "wprs-theme::classic::widget_forms::form (nav_menu arm)",
+    "cases": [
+      "editor:administrator:widget-nav-get",
+      "editor:administrator:widget-nav-get-nomenu",
+      "editor:administrator:widget-type-encode-nav-menu"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-nav-menu-widget.php:WP_Nav_Menu_Widget::update": {
+    "rust": "wprs-rest::widget_update::nav_menu",
+    "cases": [
+      "editor:administrator:widget-nav-update",
+      "editor:administrator:widget-nav-create",
+      "editor:administrator:widget-nav-form-data"
+    ]
   }
 }

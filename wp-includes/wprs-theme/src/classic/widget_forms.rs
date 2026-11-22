@@ -113,6 +113,136 @@ fn number_of(instance: &PhpArray) -> Result<String, ThemeError> {
     }
 }
 
+/// PHP `trim()` with its default character list.
+fn php_trim(value: &[u8]) -> &[u8] {
+    let is_space = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = value
+        .iter()
+        .position(|b| !is_space(b))
+        .unwrap_or(value.len());
+    let end = value
+        .iter()
+        .rposition(|b| !is_space(b))
+        .map_or(start, |i| i + 1);
+    &value[start..end]
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// WP_Widget_Text::is_legacy_instance() for an instance with `text` set.
+/// The DOMDocument inspection of markup is not ported: text with a `<`
+/// that no earlier rule decided refuses.
+fn text_is_legacy(instance: &PhpArray, text: &[u8]) -> Result<bool, ThemeError> {
+    if let Some(visual) = instance
+        .get(&key("visual"))
+        .filter(|v| !matches!(v, Value::Null))
+    {
+        return Ok(!visual.to_bool());
+    }
+    if matches!(instance.get(&key("filter")), Some(Value::String(f)) if f == b"content") {
+        return Ok(false);
+    }
+    if text.is_empty() || text == b"0" {
+        return Ok(false);
+    }
+    let wpautop = flag(instance, "filter") == b"1";
+    if !wpautop && php_trim(text).contains(&b'\n') {
+        return Ok(true);
+    }
+    if contains(text, b"<!--") {
+        return Ok(true);
+    }
+    if !text.contains(&b'<') {
+        return Ok(false);
+    }
+    unsupported("DOM inspection of a text widget with markup")
+}
+
+/// WP_Widget_Text::form().
+fn text_form<C: ThemeContext>(
+    ctx: &mut C,
+    fields: &Fields,
+    instance: &PhpArray,
+    title: &[u8],
+    out: &mut String,
+) -> Result<(), ThemeError> {
+    let text = string_of(instance.get(&key("text")))?;
+    let (id_t, name_t) = (fields.id("title"), fields.name("title"));
+    let (id_x, name_x) = (fields.id("text"), fields.name("text"));
+    let (id_f, name_f) = (fields.id("filter"), fields.name("filter"));
+    let (id_v, name_v) = (fields.id("visual"), fields.name("visual"));
+    let title_value = attr(ctx, title)?;
+    out.push_str("\t\t");
+    if !text_is_legacy(instance, &text)? {
+        crate::comments::require_unhooked(
+            ctx,
+            &[
+                "user_can_richedit",
+                "the_editor_content",
+                "format_for_editor",
+            ],
+        )?;
+        let text = if ctx.theme_user_can_richedit()? {
+            format_for_editor(&text)
+        } else {
+            text
+        };
+        // preg_replace( '#</textarea#i', '&lt;/textarea', $text ).
+        let mut escaped = Vec::new();
+        let mut i = 0;
+        while i < text.len() {
+            if text[i..].len() >= 10 && text[i..i + 10].eq_ignore_ascii_case(b"</textarea") {
+                escaped.extend_from_slice(b"&lt;/textarea");
+                i += 10;
+            } else {
+                escaped.push(text[i]);
+                i += 1;
+            }
+        }
+        let escaped = String::from_utf8_lossy(&escaped).into_owned();
+        out.push_str(&format!(
+            "\t\t\t\t\t<input id=\"{id_t}\" name=\"{name_t}\" class=\"title sync-input\" type=\"hidden\" value=\"{title_value}\">\n\t\t\t<textarea id=\"{id_x}\" name=\"{name_x}\" class=\"text sync-input\" hidden>{escaped}</textarea>\n\t\t\t<input id=\"{id_f}\" name=\"{name_f}\" class=\"filter sync-input\" type=\"hidden\" value=\"on\">\n\t\t\t<input id=\"{id_v}\" name=\"{name_v}\" class=\"visual sync-input\" type=\"hidden\" value=\"on\">\n\t\t"
+        ));
+        return Ok(());
+    }
+    crate::comments::require_unhooked(
+        ctx,
+        &[
+            "wp_admin_notice",
+            "wp_admin_notice_args",
+            "wp_admin_notice_markup",
+        ],
+    )?;
+    let message = if matches!(instance.get(&key("visual")), None | Some(Value::Null)) {
+        "This widget may contain code that may work better in the &#8220;Custom HTML&#8221; widget. How about trying that widget instead?"
+    } else {
+        "This widget may have contained code that may work better in the &#8220;Custom HTML&#8221; widget. If you have not yet, how about trying that widget instead?"
+    };
+    let content = esc_textarea(&text);
+    let check = checked(flag(instance, "filter"));
+    out.push_str(&format!(
+        "\t\t\t<input id=\"{id_v}\" name=\"{name_v}\" class=\"visual\" type=\"hidden\" value=\"\">\n\t\t\t<p>\n\t\t\t\t<label for=\"{id_t}\">Title:</label>\n\t\t\t\t<input class=\"widefat\" id=\"{id_t}\" name=\"{name_t}\" type=\"text\" value=\"{title_value}\" />\n\t\t\t</p>\n\t\t\t<div class=\"notice notice-info notice-alt inline\"><p>{message}</p></div>\t\t\t<p>\n\t\t\t\t<label for=\"{id_x}\">Content:</label>\n\t\t\t\t<textarea class=\"widefat\" rows=\"16\" cols=\"20\" id=\"{id_x}\" name=\"{name_x}\">{content}</textarea>\n\t\t\t</p>\n\t\t\t<p>\n\t\t\t\t<input id=\"{id_f}\" name=\"{name_f}\" type=\"checkbox\"{check} />&nbsp;<label for=\"{id_f}\">Automatically add paragraphs</label>\n\t\t\t</p>\n\t\t\t"
+    ));
+    Ok(())
+}
+
+/// format_for_editor() with no filters: `htmlspecialchars( ENT_NOQUOTES )`,
+/// an empty string for invalid UTF-8.
+fn format_for_editor(text: &[u8]) -> Vec<u8> {
+    if text.is_empty() || text == b"0" {
+        return text.to_vec();
+    }
+    let Ok(text) = std::str::from_utf8(text) else {
+        return Vec::new();
+    };
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .into_bytes()
+}
+
 /// The form of a ported core widget instance for `widget-<id_base>-<number>`.
 pub(crate) fn form<C: ThemeContext>(
     ctx: &mut C,
@@ -282,6 +412,7 @@ pub(crate) fn form<C: ThemeContext>(
                 "\t\t<p class=\"nav-menu-widget-no-menus-message\" {not_empty_style}>\n\t\t\tNo menus have been created yet. <a href=\"{url}\">Create some</a>.\t\t</p>\n\t\t<div class=\"nav-menu-widget-form-controls\" {empty_style}>\n\t\t\t<p>\n\t\t\t\t<label for=\"{title_id}\">Title:</label>\n\t\t\t\t<input type=\"text\" class=\"widefat\" id=\"{title_id}\" name=\"{title_name}\" value=\"{title_value}\" />\n\t\t\t</p>\n\t\t\t<p>\n\t\t\t\t<label for=\"{menu_id}\">Select Menu:</label>\n\t\t\t\t<select id=\"{menu_id}\" name=\"{menu_name}\">\n\t\t\t\t\t<option value=\"0\">&mdash; Select &mdash;</option>\n\t\t\t\t\t{options}\t\t\t\t</select>\n\t\t\t</p>\n\t\t\t\t\t</div>\n\t\t"
             ));
         }
+        "text" => text_form(ctx, &fields, instance, &title, &mut out)?,
         _ => return unsupported(format!("the {id_base} widget form")),
     }
     Ok(out.into_bytes())

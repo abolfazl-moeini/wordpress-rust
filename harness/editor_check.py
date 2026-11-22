@@ -925,6 +925,37 @@ def requests(data):
     out.append(('administrator:widget-type-encode-nav-menu', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/widget-types/nav_menu/encode',
                 {'form_data': 'widget-nav_menu[2][title]=Hi&widget-nav_menu[2][nav_menu]=7'}))
+    # WP_Widget_Text form() and update().
+    tv = seed_widget('text', "array('title' => 'T\"x', 'text' => 'Hi & <b>you</b></textarea>', 'filter' => true, 'visual' => true)")
+    tl = seed_widget('text', "array('title' => 'Old', 'text' => \"line1\\nline2 <b>\\\"q\\\"</b>\", 'filter' => false)")
+    t4 = seed_widget('text', "array('title' => 'Four', 'text' => '<p>x</p>', 'filter' => 'content')")
+    tn = seed_widget('text', "array('title' => 'Plain', 'text' => 'just text')")
+    out.append(('administrator:widget-text-get-visual', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tv))
+    out.append(('administrator:widget-text-get-visual-chrome', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, 'chrome', None, tv))
+    out.append(('administrator:widget-text-get-legacy', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tl))
+    out.append(('administrator:widget-text-get-filter-content', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, 'firefox', None, t4))
+    out.append(('administrator:widget-text-get-plain', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tn))
+    out.append(('administrator:widget-text-update', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'text': 'New <em>text</em>', 'filter': True}}},
+                None, None, tv))
+    out.append(('administrator:widget-text-update-visual-off', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'title': 'T', 'text': 'a', 'visual': False}}}, None, None, tv))
+    out.append(('administrator:widget-text-update-upgrade', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'text': 'b'}}}, None, None, t4))
+    out.append(('administrator:widget-text-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'text', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'text': 'Body', 'filter': 'content'}}}, None, None, tv))
+    out.append(('administrator:widget-text-form-data', 'administrator', 'PUT', widget + 'text-2',
+                {'form_data': 'widget-text[2][title]=Posted&widget-text[2][text]=Some+text&widget-text[2][filter]=on&widget-text[2][visual]=on'},
+                None, None, tv))
+    out.append(('administrator:widget-type-encode-text', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/text/encode',
+                {'form_data': 'widget-text[2][title]=Hi&widget-text[2][text]=A+b&widget-text[2][filter]=on'}))
     # WP_REST_Widget_Types_Controller::encode_form_data().
     encode = '/?rest_route=/wp/v2/widget-types/'
     for name, id, body in [

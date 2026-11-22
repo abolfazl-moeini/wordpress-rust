@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
-| method | 7528 | 268 |
+| method | 7528 | 276 |
 | rest-route | 257 | 40 |
 | xmlrpc-method | 77 | 0 |
 
@@ -16605,8 +16605,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Style_Engine::parse_block_styles | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
 | method | WP_Style_Engine::store_css_rule | wp-includes/style-engine/class-wp-style-engine.php | not started |  |
 | method | WP_Nav_Menu_Widget::__construct | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
-| method | WP_Nav_Menu_Widget::form | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
-| method | WP_Nav_Menu_Widget::update | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
+| method | WP_Nav_Menu_Widget::form | wp-includes/widgets/class-wp-nav-menu-widget.php | verified | wprs-theme::classic::widget_forms::form (nav_menu arm); editor:administrator:widget-nav-get, editor:administrator:widget-nav-get-nomenu, editor:administrator:widget-type-encode-nav-menu |
+| method | WP_Nav_Menu_Widget::update | wp-includes/widgets/class-wp-nav-menu-widget.php | verified | wprs-rest::widget_update::nav_menu; editor:administrator:widget-nav-update, editor:administrator:widget-nav-create, editor:administrator:widget-nav-form-data |
 | method | WP_Nav_Menu_Widget::widget | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
 | method | WP_Widget_Archives::__construct | wp-includes/widgets/class-wp-widget-archives.php | not started |  |
 | method | WP_Widget_Archives::form | wp-includes/widgets/class-wp-widget-archives.php | not started |  |
@@ -16631,9 +16631,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Custom_HTML::_register_one | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | method | WP_Widget_Custom_HTML::add_help_text | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | method | WP_Widget_Custom_HTML::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
-| method | WP_Widget_Custom_HTML::form | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
+| method | WP_Widget_Custom_HTML::form | wp-includes/widgets/class-wp-widget-custom-html.php | verified | wprs-theme::classic::widget_forms::form (custom_html arm); editor:administrator:widget-html-get, editor:administrator:widget-html-update |
 | method | WP_Widget_Custom_HTML::render_control_template_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
-| method | WP_Widget_Custom_HTML::update | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
+| method | WP_Widget_Custom_HTML::update | wp-includes/widgets/class-wp-widget-custom-html.php | verified | wprs-rest::widget_update::custom_html (users without unfiltered_html refuse); editor:administrator:widget-html-update, editor:administrator:widget-html-create, editor:administrator:widget-html-form-data, editor:administrator:widget-type-encode-custom-html |
 | method | WP_Widget_Custom_HTML::widget | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | method | WP_Widget_Links::__construct | wp-includes/widgets/class-wp-widget-links.php | not started |  |
 | method | WP_Widget_Links::form | wp-includes/widgets/class-wp-widget-links.php | not started |  |
@@ -16708,19 +16708,19 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Search::widget | wp-includes/widgets/class-wp-widget-search.php | not started |  |
 | method | WP_Widget_Tag_Cloud::__construct | wp-includes/widgets/class-wp-widget-tag-cloud.php | not started |  |
 | method | WP_Widget_Tag_Cloud::_get_current_taxonomy | wp-includes/widgets/class-wp-widget-tag-cloud.php | not started |  |
-| method | WP_Widget_Tag_Cloud::form | wp-includes/widgets/class-wp-widget-tag-cloud.php | not started |  |
-| method | WP_Widget_Tag_Cloud::update | wp-includes/widgets/class-wp-widget-tag-cloud.php | not started |  |
+| method | WP_Widget_Tag_Cloud::form | wp-includes/widgets/class-wp-widget-tag-cloud.php | verified | wprs-theme::classic::widget_forms::form (tag_cloud arm); editor:administrator:widget-cloud-get, editor:administrator:widget-cloud-update, editor:administrator:widget-type-encode-tag-cloud |
+| method | WP_Widget_Tag_Cloud::update | wp-includes/widgets/class-wp-widget-tag-cloud.php | verified | wprs-rest::widget_update::tag_cloud; editor:administrator:widget-cloud-update, editor:administrator:widget-cloud-create, editor:administrator:widget-cloud-form-data |
 | method | WP_Widget_Tag_Cloud::widget | wp-includes/widgets/class-wp-widget-tag-cloud.php | not started |  |
 | method | WP_Widget_Text::__construct | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::_filter_gallery_shortcode_attrs | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::_register_one | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::enqueue_preview_scripts | wp-includes/widgets/class-wp-widget-text.php | not started |  |
-| method | WP_Widget_Text::form | wp-includes/widgets/class-wp-widget-text.php | not started |  |
+| method | WP_Widget_Text::form | wp-includes/widgets/class-wp-widget-text.php | verified | wprs-theme::classic::widget_forms::text_form (markup text without a visual flag refuses: DOM inspection not ported); editor:administrator:widget-text-get-visual, editor:administrator:widget-text-get-visual-chrome, editor:administrator:widget-text-get-legacy, editor:administrator:widget-text-get-filter-content, editor:administrator:widget-text-get-plain |
 | method | WP_Widget_Text::inject_video_max_width_style | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::is_legacy_instance | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::render_control_template_scripts | wp-includes/widgets/class-wp-widget-text.php | not started |  |
-| method | WP_Widget_Text::update | wp-includes/widgets/class-wp-widget-text.php | not started |  |
+| method | WP_Widget_Text::update | wp-includes/widgets/class-wp-widget-text.php | verified | wprs-rest::widget_update::text (users without unfiltered_html refuse); editor:administrator:widget-text-update, editor:administrator:widget-text-update-visual-off, editor:administrator:widget-text-update-upgrade, editor:administrator:widget-text-create, editor:administrator:widget-text-form-data, editor:administrator:widget-type-encode-text |
 | method | WP_Widget_Text::widget | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | rest-route | DELETE /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
