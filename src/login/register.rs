@@ -21,10 +21,6 @@ const HOOKS: &[&str] = &[
     "register_new_user",
     "random_password",
     "validate_username",
-    "wp_send_new_user_notification_to_admin",
-    "wp_new_user_notification_email_admin",
-    "wp_send_new_user_notification_to_user",
-    "wp_new_user_notification_email",
     "add_user_metadata",
     "update_user_metadata",
     "sanitize_user_meta_default_password_nag",
@@ -214,15 +210,10 @@ fn require_site_locale(ctx: &mut Ctx, condition: &str) -> Result<()> {
 /// pluggable.php::wp_new_user_notification( $user_id, null, $notify ) for
 /// 'both' (`to_user`) or 'admin'.
 pub(crate) fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64, to_user: bool) -> Result<()> {
-    for hook in [
-        "wp_send_new_user_notification_to_admin",
-        "wp_new_user_notification_email_admin",
-        "wp_send_new_user_notification_to_user",
-        "wp_new_user_notification_email",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    use wprs_mail::notify::{Quotes, rawurlencode, wp_specialchars_decode};
+    use wprs_mail::notify::{
+        Quotes, email_array, email_field_bytes, email_field_value, rawurlencode, sprintf_one,
+        wp_specialchars_decode, wp_user_object,
+    };
     use wprs_query::QueryContext;
     let prefix = ctx.table_prefix();
     let row = ctx
@@ -239,14 +230,15 @@ pub(crate) fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64, to_user: boo
             .to_vec()
     };
     let (login, email) = (column("user_login"), column("user_email"));
+    let user_obj = wp_user_object(user_id, &login, &email);
     let blogname = wp_specialchars_decode(&option_bytes(ctx, "blogname")?, Quotes::Both);
-    let send = |subject: Vec<u8>, to: Vec<u8>, message: Vec<u8>, ctx: &mut Ctx| {
+    let send = |to: Value, subject: Vec<u8>, message: Vec<u8>, headers: Value, ctx: &mut Ctx| {
         wprs_mail::wp_mail(
             ctx,
-            Value::String(to),
+            to,
             Value::String(wp_specialchars_decode(&subject, Quotes::None)),
             Value::String(message),
-            Value::String(Vec::new()),
+            headers,
             Value::Array(PhpArray::new()),
         )
         .map(|_| ())
@@ -254,23 +246,56 @@ pub(crate) fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64, to_user: boo
     };
 
     // To the site administrator.
-    let admin_email = option_bytes(ctx, "admin_email")?;
-    let escaped = String::from_utf8(wprs_db::esc_sql(&admin_email))
-        .map_err(|_| "non-UTF-8 admin_email".to_string())?;
-    require_site_locale(ctx, &format!("u.user_email = '{escaped}'"))?;
-    let message = [
-        b"New user registration on your site ".as_slice(),
-        &blogname,
-        b":\r\n\r\nUsername: ",
-        &login,
-        b"\r\n\r\nEmail: ",
-        &email,
-        b"\r\n",
-    ]
-    .concat();
-    let subject = [b"[".as_slice(), &blogname, b"] New User Registration"].concat();
-    send(subject, admin_email, message, ctx)?;
-    if !to_user {
+    let send_to_admin = apply_filters(
+        ctx,
+        "wp_send_new_user_notification_to_admin",
+        Value::Bool(true),
+        std::slice::from_ref(&user_obj),
+    ) == Value::Bool(true);
+    if send_to_admin {
+        let admin_email = option_bytes(ctx, "admin_email")?;
+        let escaped = String::from_utf8(wprs_db::esc_sql(&admin_email))
+            .map_err(|_| "non-UTF-8 admin_email".to_string())?;
+        require_site_locale(ctx, &format!("u.user_email = '{escaped}'"))?;
+        let message = [
+            b"New user registration on your site ".as_slice(),
+            &blogname,
+            b":\r\n\r\nUsername: ",
+            &login,
+            b"\r\n\r\nEmail: ",
+            &email,
+            b"\r\n",
+        ]
+        .concat();
+        let defaults = email_array(
+            admin_email.clone(),
+            b"[%s] New User Registration".to_vec(),
+            message.clone(),
+            Vec::new(),
+        );
+        let filtered = apply_filters(
+            ctx,
+            "wp_new_user_notification_email_admin",
+            Value::Array(defaults),
+            &[user_obj.clone(), Value::String(blogname.clone())],
+        );
+        let to = email_field_value(&filtered, "to", Value::String(admin_email));
+        let subject = sprintf_one(
+            &email_field_bytes(&filtered, "subject", b"[%s] New User Registration".to_vec()),
+            &blogname,
+        );
+        let message = email_field_bytes(&filtered, "message", message);
+        let headers = email_field_value(&filtered, "headers", Value::String(Vec::new()));
+        send(to, subject, message, headers, ctx)?;
+    }
+
+    let send_to_user = apply_filters(
+        ctx,
+        "wp_send_new_user_notification_to_user",
+        Value::Bool(true),
+        std::slice::from_ref(&user_obj),
+    ) == Value::Bool(true);
+    if !to_user || !send_to_user {
         return Ok(());
     }
 
@@ -292,8 +317,26 @@ pub(crate) fn wp_new_user_notification(ctx: &mut Ctx, user_id: u64, to_user: boo
         b"\r\n",
     ]
     .concat();
-    let subject = [b"[".as_slice(), &blogname, b"] Login Details"].concat();
-    send(subject, email, message, ctx)
+    let defaults = email_array(
+        email.clone(),
+        b"[%s] Login Details".to_vec(),
+        message.clone(),
+        Vec::new(),
+    );
+    let filtered = apply_filters(
+        ctx,
+        "wp_new_user_notification_email",
+        Value::Array(defaults),
+        &[user_obj, Value::String(blogname.clone())],
+    );
+    let to = email_field_value(&filtered, "to", Value::String(email));
+    let subject = sprintf_one(
+        &email_field_bytes(&filtered, "subject", b"[%s] Login Details".to_vec()),
+        &blogname,
+    );
+    let message = email_field_bytes(&filtered, "message", message);
+    let headers = email_field_value(&filtered, "headers", Value::String(Vec::new()));
+    send(to, subject, message, headers, ctx)
 }
 
 impl Login {

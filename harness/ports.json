@@ -24989,5 +24989,345 @@
     "cases": [
       "suite:recurse_dirsize"
     ]
+  },
+  "function:wp-includes/pluggable.php:wp_mail": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "login:password-mail",
+      "login:register",
+      "admin:settings-writes",
+      "admin:user-writes",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:pre_wp_mail": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_from": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_from_name": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_content_type": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_charset": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_mail_succeeded": {
+    "rust": "wprs-mail::wp_mail",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:administrator:note-mention-editor"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_notify_postauthor": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation",
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_notify_moderator": {
+    "rust": "src/comment_notify.rs (notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment_notify_moderator": {
+    "rust": "src/comment_notify.rs (new_comment_notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment_notify_postauthor": {
+    "rust": "src/comment_notify.rs (new_comment_notify_postauthor)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment_via_rest_notify_postauthor": {
+    "rust": "src/comment_notify.rs (rest_insert_comment)",
+    "cases": [
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_get_note_mentioned_user_ids": {
+    "rust": "src/comment_notify.rs (note_mentioned_user_ids)",
+    "cases": [
+      "editor:administrator:note-mention-editor",
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_notify_note_mentions": {
+    "rust": "src/comment_notify.rs (notify_note_mentions)",
+    "cases": [
+      "editor:administrator:note-mention-editor",
+      "editor:editor:note-mention-multi-and-postauthor",
+      "editor:administrator:note-mention-notify-off"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_send_note_notification": {
+    "rust": "src/comment_notify.rs (send_note_notification)",
+    "cases": [
+      "editor:administrator:note-mention-editor",
+      "editor:editor:note-mention-multi-and-postauthor"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:update_option_new_admin_email": {
+    "rust": "src/admin/options.rs (update_option_new_admin_email)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_site_admin_email_change_notification": {
+    "rust": "src/admin/options.rs (wp_site_admin_email_change_notification)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_new_user_notification": {
+    "rust": "src/login/register.rs (wp_new_user_notification)",
+    "cases": [
+      "login:register",
+      "admin:user-writes"
+    ]
+  },
+  "function:wp-includes/pluggable.php:wp_password_change_notification": {
+    "rust": "src/login/reset.rs (wp_password_change_notification)",
+    "cases": [
+      "login:password-mail"
+    ]
+  },
+  "function:wp-includes/user.php:send_confirmation_on_profile_email": {
+    "rust": "src/admin/user_edit.rs (send_confirmation_on_profile_email)",
+    "cases": [
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-admin/includes/misc.php:new_admin_email_content": {
+    "rust": "src/admin/options.rs (update_option_new_admin_email)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "hook:wp-admin/includes/misc.php:new_admin_email_subject": {
+    "rust": "src/admin/options.rs (update_option_new_admin_email)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "hook:wp-includes/comment.php:notify_moderator": {
+    "rust": "src/comment_notify.rs (comment_post)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "hook:wp-includes/comment.php:notify_post_author": {
+    "rust": "src/comment_notify.rs (maybe_notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/functions.php:send_site_admin_email_change_email": {
+    "rust": "src/admin/options.rs (wp_site_admin_email_change_notification)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "hook:wp-includes/functions.php:site_admin_email_change_email": {
+    "rust": "src/admin/options.rs (wp_site_admin_email_change_notification)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_moderation_headers": {
+    "rust": "src/comment_notify.rs (notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_moderation_recipients": {
+    "rust": "src/comment_notify.rs (notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_moderation_subject": {
+    "rust": "src/comment_notify.rs (notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_moderation_text": {
+    "rust": "src/comment_notify.rs (notify_moderator)",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_notification_headers": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_notification_notify_author": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_notification_recipients": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_notification_subject": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:comment_notification_text": {
+    "rust": "src/comment_notify.rs (notify_postauthor)",
+    "cases": [
+      "comment:submission",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_new_user_notification_email": {
+    "rust": "src/login/register.rs (wp_new_user_notification)",
+    "cases": [
+      "login:register",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_new_user_notification_email_admin": {
+    "rust": "src/login/register.rs (wp_new_user_notification)",
+    "cases": [
+      "login:register",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_password_change_notification_email": {
+    "rust": "src/login/reset.rs (wp_password_change_notification)",
+    "cases": [
+      "login:password-mail"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_send_new_user_notification_to_admin": {
+    "rust": "src/login/register.rs (wp_new_user_notification)",
+    "cases": [
+      "login:register",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/pluggable.php:wp_send_new_user_notification_to_user": {
+    "rust": "src/login/register.rs (wp_new_user_notification)",
+    "cases": [
+      "login:register",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/user.php:email_change_email": {
+    "rust": "src/admin/user_edit.rs (send_email_change_email)",
+    "cases": [
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/user.php:new_user_email_content": {
+    "rust": "src/admin/user_edit.rs (send_confirmation_on_profile_email)",
+    "cases": [
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/user.php:password_change_email": {
+    "rust": "src/admin/user_edit.rs (send_password_change_email)",
+    "cases": [
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/user.php:retrieve_password_key": {
+    "rust": "src/login.rs (get_password_reset_key)",
+    "cases": [
+      "login:password-mail"
+    ]
+  },
+  "hook:wp-includes/user.php:retrieve_password_message": {
+    "rust": "src/login.rs (retrieve_password)",
+    "cases": [
+      "login:password-mail"
+    ]
+  },
+  "hook:wp-includes/user.php:retrieve_password_notification_email": {
+    "rust": "src/login.rs (retrieve_password)",
+    "cases": [
+      "login:password-mail"
+    ]
+  },
+  "hook:wp-includes/user.php:retrieve_password_title": {
+    "rust": "src/login.rs (retrieve_password)",
+    "cases": [
+      "login:password-mail"
+    ]
+  },
+  "hook:wp-includes/user.php:send_email_change_email": {
+    "rust": "src/admin/user_edit.rs (send_email_change_email)",
+    "cases": [
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/user.php:send_password_change_email": {
+    "rust": "src/admin/user_edit.rs (send_password_change_email)",
+    "cases": [
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/user.php:send_retrieve_password_email": {
+    "rust": "src/login.rs (retrieve_password)",
+    "cases": [
+      "login:password-mail"
+    ]
   }
 }

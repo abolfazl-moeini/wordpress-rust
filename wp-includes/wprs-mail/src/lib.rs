@@ -330,7 +330,7 @@ pub fn wp_mail<C: MailContext>(
     if attachments.iter().any(|a| !a.is_empty()) {
         return Err(MailError::Unsupported("mail attachments"));
     }
-    if !embeds.is_empty() {
+    if embeds.iter().any(|e| !e.is_empty()) {
         return Err(MailError::Unsupported("embedded mail images"));
     }
 
@@ -522,5 +522,39 @@ mod tests {
         );
         assert_eq!(split_recipient(b"jo@example.test"), None);
         assert_eq!(split_recipient(b"<>"), None);
+    }
+
+    #[test]
+    fn header_parsing_handles_arrays_reply_to_bcc_and_multipart() {
+        let mut arr = PhpArray::new();
+        arr.insert(Key::Int(0), text(b"From: plain@example.test"));
+        arr.insert(
+            Key::Int(1),
+            text(b"Reply-To: \"Help\" <help@example.test>, desk@example.test"),
+        );
+        arr.insert(Key::Int(2), text(b"Bcc: secret@example.test"));
+        arr.insert(
+            Key::Int(3),
+            text(b"Content-Type: multipart/Alternative; boundary=\"abc123\""),
+        );
+        let parsed = parse_headers(&Value::Array(arr)).unwrap();
+        assert_eq!(parsed.from_name, None);
+        assert_eq!(
+            parsed.from_email.as_deref(),
+            Some(&b"plain@example.test"[..])
+        );
+        assert_eq!(
+            parsed.reply_to,
+            vec![
+                b"\"Help\" <help@example.test>".to_vec(),
+                b" desk@example.test".to_vec()
+            ]
+        );
+        assert_eq!(parsed.bcc, vec![b"secret@example.test".to_vec()]);
+        assert_eq!(
+            parsed.content_type.as_deref(),
+            Some(&b"multipart/alternative; boundary=\"abc123\""[..])
+        );
+        assert_eq!(parsed.charset.as_deref(), Some(&b""[..]));
     }
 }
