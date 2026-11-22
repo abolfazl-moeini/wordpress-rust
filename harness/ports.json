@@ -6037,6 +6037,18 @@
       "cli:user:delete"
     ]
   },
+  "cli-command:WP-CLI:wp term generate": {
+    "rust": "src/cli/term.rs (Term_Command::generate over wp_insert_term under suspended cache invalidation; max_depth 1)",
+    "cases": [
+      "cli:term:generate"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment generate": {
+    "rust": "src/cli/comment_write.rs (Comment_Command::generate over wp_insert_comment)",
+    "cases": [
+      "cli:comment:generate"
+    ]
+  },
   "cli-command:WP-CLI:wp user generate": {
     "rust": "src/cli/user_write.rs (User_Command::generate over wp_insert_user, single site)",
     "cases": [

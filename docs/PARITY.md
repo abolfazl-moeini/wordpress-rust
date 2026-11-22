@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 5 |
-| cli-command | 415 | 217 |
+| cli-command | 415 | 219 |
 | function | 4383 | 546 |
 | hook | 3110 | 41 |
 | method | 7526 | 341 |
@@ -1327,7 +1327,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp comment create | WP-CLI 2.11.0 | verified | src/cli/comment_write.rs (Comment_Command::create; wp_insert_comment); cli:comment:create |
 | cli-command | wp comment delete | WP-CLI 2.11.0 | verified | src/cli/comment.rs (Comment_Command::delete over CommandWithDBObject::_delete; wp_delete_comment); cli:comment:status |
 | cli-command | wp comment exists | WP-CLI 2.11.0 | verified | src/cli/comment.rs (Comment_Command::exists over the Comment fetcher); cli:comment:read |
-| cli-command | wp comment generate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp comment generate | WP-CLI 2.11.0 | verified | src/cli/comment_write.rs (Comment_Command::generate over wp_insert_comment); cli:comment:generate |
 | cli-command | wp comment get | WP-CLI 2.11.0 | verified | src/cli/comment.rs (Comment_Command::get; get_comment plus get_comment_link); cli:comment:read |
 | cli-command | wp comment list | WP-CLI 2.11.0 | verified | src/cli/comment_list.rs (Comment_Command::list_; WP_Comment_Query::get_comment_ids without meta query or hierarchy); cli:comment:list |
 | cli-command | wp comment meta | WP-CLI 2.11.0 | not started |  |
@@ -1602,7 +1602,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp term | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp term create | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::create over wp_insert_term; ASCII slugs); cli:term:write |
 | cli-command | wp term delete | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::delete over wp_delete_term and report_batch_operation_results); cli:term:write |
-| cli-command | wp term generate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp term generate | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::generate over wp_insert_term under suspended cache invalidation; max_depth 1); cli:term:generate |
 | cli-command | wp term get | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::get over get_term_by id/slug and get_term_link); cli:term:read |
 | cli-command | wp term list | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::list_ over get_terms: include/exclude/parent/slug/number/offset/orderby/order/hide_empty for non-hierarchical taxonomies); cli:term:read |
 | cli-command | wp term meta | WP-CLI 2.11.0 | not started |  |

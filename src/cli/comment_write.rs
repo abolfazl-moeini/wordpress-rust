@@ -295,3 +295,77 @@ fn update_comment(cli: &mut Cli, raw_id: &str, assoc: &Assoc) -> Result<bool, Ha
     wprs_rest::update_comment_count(&mut cli.ctx, int(&post_id)).map_err(rest_error)?;
     Ok(changed > 0)
 }
+
+/// A whole-number `--count` or `--post_id`; anything PHP would juggle
+/// otherwise stays unported.
+fn whole_number(assoc: &Assoc, name: &str, default: i64) -> Result<i64, Halt> {
+    match assoc.get(name) {
+        None => Ok(default),
+        Some(value) => {
+            let text = arg_string(value);
+            match text.parse::<i64>() {
+                Ok(n) if text.trim() == text => Ok(n),
+                _ => Err(unsupported(format!("wp comment generate --{name}={text}"))),
+            }
+        }
+    }
+}
+
+/// Comment_Command::generate: `count` comments "Comment {index}" over
+/// wp_insert_comment, numbered from wp_count_comments()->total_comments.
+pub(super) fn generate(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let count = whole_number(assoc, "count", 100)?;
+    let post_id = whole_number(assoc, "post_id", 0)?;
+    let format = assoc
+        .get("format")
+        .map_or_else(|| "progress".to_owned(), arg_string);
+    if format == "progress" && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        return Err(unsupported(
+            "wp comment generate's progress bar on a terminal",
+        ));
+    }
+    crate::comment_post::require_object_hooks_unhooked(&mut cli.ctx, &[]).map_err(port_error)?;
+    let [approved, moderated, spam, _, _] = super::comment::comment_counts(cli, 0)?;
+    let total = approved + moderated + spam;
+    let limit = total + count;
+    let mut out = Vec::new();
+    for index in total..limit {
+        let date = wprs_theme::date::current_time_mysql(&mut cli.ctx, false)
+            .map_err(port_error)?
+            .into_bytes();
+        let date_gmt = wprs_rest::gmt_from_date(&mut cli.ctx, &date).map_err(rest_error)?;
+        let fields = vec![
+            column("comment_post_ID", post_id.to_string().into_bytes()),
+            column("comment_author_IP", Vec::new()),
+            column("comment_author", Vec::new()),
+            column("comment_author_email", Vec::new()),
+            column("comment_author_url", Vec::new()),
+            column("comment_date", date),
+            column("comment_date_gmt", date_gmt),
+            column("comment_content", format!("Comment {index}").into_bytes()),
+            column("comment_karma", b"0".to_vec()),
+            column("comment_approved", b"1".to_vec()),
+            column("comment_agent", Vec::new()),
+            column("comment_type", b"comment".to_vec()),
+            column("comment_parent", b"0".to_vec()),
+            column("user_id", b"0".to_vec()),
+        ];
+        let id = cli
+            .ctx
+            .insert_row("comments", &fields)
+            .map_err(|e| port_error(format_args!("{e:?}")))? as i64;
+        wprs_rest::update_comment_count(&mut cli.ctx, post_id).map_err(rest_error)?;
+        wprs_query::cache::clean_comment_cache(&mut cli.ctx, &[id]);
+        if format == "ids" {
+            out.extend_from_slice(id.to_string().as_bytes());
+            if index < limit - 1 {
+                out.push(b' ');
+            }
+        }
+    }
+    if !out.is_empty() {
+        use std::io::Write as _;
+        let _ = std::io::stdout().lock().write_all(&out);
+    }
+    Ok(())
+}

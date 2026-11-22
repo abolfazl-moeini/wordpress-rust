@@ -1481,6 +1481,28 @@ CASES = [
         ['db', 'columns', 'wp_options', '--no-format'], ['db', 'columns', 'wp_options', '--fields=Field'],
         ['db', 'columns', 'nope'], ['db', 'columns', 'WP_OPTIONS'], ['db', 'nope'],
     ]),
+    ('term:generate', [
+        ['term', 'generate'], ['term', 'generate', 'nope'],
+        {'argv': ['term', 'generate', 'category', '--count=3'], 'clock': True},
+        {'argv': ['term', 'generate', 'post_tag', '--count=2', '--format=ids'], 'clock': True},
+        {'argv': ['term', 'generate', 'link_category', '--count=1', '--format=json'], 'clock': True},
+        {'argv': ['term', 'generate', 'category', '--count=0', '--format=ids'], 'clock': True},
+        ['term', 'list', 'category', '--fields=term_id,name,slug,parent,count', '--format=csv'],
+        ['term', 'list', 'post_tag', '--fields=name,slug,description', '--format=csv'],
+        ['term', 'list', 'link_category', '--fields=name,slug', '--format=csv'],
+        ['option', 'get', 'category_children', '--format=json'],
+    ]),
+    ('comment:generate', [
+        ['comment', 'count'],
+        {'argv': ['comment', 'generate', '--count=2'], 'clock': True},
+        {'argv': ['comment', 'generate', '--count=2', '--post_id=1', '--format=ids'], 'clock': True},
+        {'argv': ['comment', 'generate', '--count=1', '--format=json'], 'clock': True},
+        {'argv': ['comment', 'generate', '--count=0', '--format=ids'], 'clock': True},
+        ['comment', 'count'], ['comment', 'count', '1'],
+        ['comment', 'list', '--fields=comment_post_ID,comment_content,comment_approved,comment_type,comment_date',
+         '--orderby=comment_ID', '--order=desc', '--number=5', '--format=csv'],
+        ['post', 'get', '1', '--field=comment_count'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1495,7 +1517,7 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate'}
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):
