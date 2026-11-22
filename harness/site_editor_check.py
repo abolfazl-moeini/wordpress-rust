@@ -1682,7 +1682,7 @@ def site_editor_requests():
         out.append((f'administrator:private-styles:{name}', 'administrator', 'GET', '/?rest_route=' + route, None,
                     'private-styles'))
     # User global styles saved with an older schema (WP_Theme_JSON_Schema).
-    for state in ['v1-styles', 'unversioned-styles', 'spacing-scale-styles', 'spacing-scale-string-styles', 'preset-names-styles']:
+    for state in ['v1-styles', 'unversioned-styles', 'spacing-scale-styles', 'spacing-scale-string-styles', 'preset-names-styles', 'unsafe-css-styles']:
         out.append((f'administrator:{state}:styles', 'administrator', 'GET',
                     '/?rest_route=/wp/v2/global-styles/{gs}&context=edit', None, state))
         out.append((f'anonymous:{state}:front-page', 'anonymous', 'GET', '/', None, state))
@@ -1833,7 +1833,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             if not snapshot('transfer')['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
                         elif state in ('site-editor', 'private-styles', 'v1-styles', 'unversioned-styles',
-                                       'spacing-scale-styles', 'spacing-scale-string-styles', 'preset-names-styles'):
+                                       'spacing-scale-styles', 'spacing-scale-string-styles', 'preset-names-styles', 'unsafe-css-styles'):
                             # The state script writes the user global styles
                             # post's ID (`{gs}`; private in private-styles)
                             # in the same WP-CLI process.
@@ -1844,7 +1844,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             if not then_transfer(state_php, 'state', state)['passed']:
                                 raise RuntimeError('Site editor state transfer differs')
                         styles = styles_id.read_text() if state in ('site-editor', 'private-styles', 'v1-styles', 'unversioned-styles',
-                                                                    'spacing-scale-styles', 'spacing-scale-string-styles', 'preset-names-styles') else ''
+                                                                    'spacing-scale-styles', 'spacing-scale-string-styles', 'preset-names-styles', 'unsafe-css-styles') else ''
                         steps = body if method == 'STEPS' else [(method, path, body)]
                         for step_method, step_path, step_body in steps:
                             step_path = step_path.replace('{gs}', styles)

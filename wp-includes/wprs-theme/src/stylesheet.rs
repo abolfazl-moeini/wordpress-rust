@@ -269,8 +269,18 @@ fn root_layout_with(data: &Value, base_layout_styles: bool) -> Result<String, Th
     let content = layout.get("contentSize").filter(|v| !v.is_null());
     let wide = layout.get("wideSize").filter(|v| !v.is_null());
     if let Some(content) = content.or(wide) {
-        let content = crate::layout::css_value(content)?;
-        let wide = crate::layout::css_value(wide.unwrap_or(&layout["contentSize"]))?;
+        let content_raw = scalar(content).unwrap_or_default();
+        let content = if is_safe_css_declaration("max-width", &content_raw)? {
+            content_raw
+        } else {
+            "initial".into()
+        };
+        let wide_raw = scalar(wide.unwrap_or(&layout["contentSize"])).unwrap_or_default();
+        let wide = if is_safe_css_declaration("max-width", &wide_raw)? {
+            wide_raw
+        } else {
+            "initial".into()
+        };
         css.push_str(&format!(":root {{ --wp--style--global--content-size: {content};--wp--style--global--wide-size: {wide}; }}"));
     }
     css.push_str(":where(body) { margin: 0; }");
@@ -293,9 +303,7 @@ fn root_layout_with(data: &Value, base_layout_styles: bool) -> Result<String, Th
         let gap = if gap.is_object() || gap.is_array() {
             "Array".to_owned()
         } else {
-            let gap = scalar(gap).unwrap_or_default();
-            crate::layout::css_value(&Value::String(gap.clone()))?;
-            gap
+            scalar(gap).unwrap_or_default()
         };
         css.push_str(&format!(
             ":where(.wp-site-blocks) > * {{ margin-block-start: {gap}; margin-block-end: 0; }}"
@@ -308,8 +316,8 @@ fn root_layout_with(data: &Value, base_layout_styles: bool) -> Result<String, Th
         if gap.is_object() {
             match (gap.get("top"), gap.get("left")) {
                 (Some(row), Some(column)) => {
-                    let row = crate::layout::css_value(row)?;
-                    let column = crate::layout::css_value(column)?;
+                    let row = scalar(row).unwrap_or_default();
+                    let column = scalar(column).unwrap_or_default();
                     Some(if row == column {
                         row
                     } else {
@@ -325,7 +333,6 @@ fn root_layout_with(data: &Value, base_layout_styles: bool) -> Result<String, Th
         Some("0.5em".into())
     };
     if let Some(gap) = gap {
-        crate::layout::css_value(&Value::String(gap.clone()))?;
         for kind in ["flow", "constrained", "flex", "grid"] {
             if !gap_support && matches!(kind, "flow" | "constrained") {
                 continue;
@@ -344,14 +351,13 @@ fn root_layout_with(data: &Value, base_layout_styles: bool) -> Result<String, Th
                     &format!("{prefix} > :last-child"),
                     &[("margin-block-end", "0".into())],
                 ));
-                css.push_str(&ruleset(
-                    &format!("{prefix} > *"),
-                    &[
-                        ("margin-block-start", gap.clone()),
-                        ("margin-block-end", "0".into()),
-                    ],
-                ));
-            } else {
+                let mut decls = Vec::new();
+                if is_safe_css_declaration("margin-block-start", &gap)? {
+                    decls.push(("margin-block-start", gap.clone()));
+                }
+                decls.push(("margin-block-end", "0".into()));
+                css.push_str(&ruleset(&format!("{prefix} > *"), &decls));
+            } else if is_safe_css_declaration("gap", &gap)? {
                 css.push_str(&ruleset(&prefix, &[("gap", gap.clone())]));
             }
         }
@@ -493,11 +499,6 @@ fn declarations(
                 &data["settings"],
             )
             .unwrap_or(value);
-        }
-        if value.contains(['<', '>', '{', '}', ';', '\0']) {
-            return Err(ThemeError::Unsupported(
-                "CSS declaration sanitization".into(),
-            ));
         }
         if property == "aspect-ratio" {
             declarations.push(("min-height".into(), "unset".into()));
@@ -993,13 +994,32 @@ pub(crate) fn blocks_custom_css(css: &str, selector: &str) -> Result<String, The
     Ok(out)
 }
 
-fn safe_declaration(value: &str) -> Result<(), ThemeError> {
-    if value.contains(['<', '>', '{', '}', ';', '\\', '\0']) {
-        return Err(ThemeError::Unsupported(
-            "CSS declaration sanitization".into(),
-        ));
+/// WP_Theme_JSON::is_safe_css_declaration: validates `$property_name . ': ' . $property_value`
+/// through `safecss_filter_attr` (default hooks/protocols) and `esc_html` (valid UTF-8 preserves
+/// emptiness), returning true iff the trimmed filtered result is non-empty.
+#[derive(Default)]
+struct CssFilterContext {
+    hooks: wprs_hooks::Hooks<Self>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+}
+impl wprs_hooks::HookContext for CssFilterContext {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
     }
-    Ok(())
+}
+impl wprs_formatting::protocols::ProtocolContext for CssFilterContext {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+
+pub(crate) fn is_safe_css_declaration(property: &str, value: &str) -> Result<bool, ThemeError> {
+    let mut ctx = CssFilterContext::default();
+    let style = format!("{property}: {value}");
+    let filtered = wprs_formatting::css::safecss_filter_attr(&mut ctx, style.as_bytes())
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    let trimmed = wprs_formatting::protocols::trim(&filtered);
+    Ok(!trimmed.is_empty() && trimmed != b"0")
 }
 
 /// WP_Theme_JSON::get_layout_styles for a non-root block node.
@@ -1043,7 +1063,6 @@ fn block_layout_styles(
     else {
         return Ok(String::new());
     };
-    safe_declaration(&gap)?;
     let mut css = String::new();
     let definitions: [(&str, &str, SpacingRules); 4] = [
         (
@@ -1084,12 +1103,13 @@ fn block_layout_styles(
             continue;
         }
         for (suffix, properties) in rules {
-            let declarations: Vec<(&str, String)> = properties
-                .iter()
-                .map(|(property, value)| {
-                    (*property, value.map_or_else(|| gap.clone(), str::to_owned))
-                })
-                .collect();
+            let mut declarations: Vec<(&str, String)> = Vec::new();
+            for (property, value) in properties {
+                let val = value.map_or_else(|| gap.clone(), str::to_owned);
+                if is_safe_css_declaration(property, &val)? {
+                    declarations.push((property, val));
+                }
+            }
             let layout_selector = if gap_support {
                 format!(":root :where({selector}-{class}){suffix}")
             } else {
@@ -1126,15 +1146,12 @@ struct VariationNode {
 }
 
 fn style_nodes(data: &Value) -> Result<Vec<StyleNode>, ThemeError> {
-    style_nodes_with(data, None)
+    style_nodes_with(data, false)
 }
 
-/// get_style_nodes; `registered` is the (block, variation) pair registered
-/// in WP_Block_Styles_Registry when include_block_style_variations is set.
-fn style_nodes_with(
-    data: &Value,
-    registered: Option<(&str, &str)>,
-) -> Result<Vec<StyleNode>, ThemeError> {
+/// get_style_nodes; `include_variations` mirrors
+/// `options['include_block_style_variations']`.
+fn style_nodes_with(data: &Value, include_variations: bool) -> Result<Vec<StyleNode>, ThemeError> {
     let c = theme_json::constants();
     let mut nodes = Vec::new();
     let styles = &data["styles"];
@@ -1191,29 +1208,13 @@ fn style_nodes_with(
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        for key in block.as_object().into_iter().flatten().map(|(k, _)| k) {
-            if (key.starts_with(':') && !pseudos.contains(&key.as_str()))
-                || (key.starts_with('-') && !custom_states.contains(&key.as_str()))
-            {
-                return Err(ThemeError::Unsupported(
-                    "block pseudo-selector or state not valid for the block".into(),
-                ));
-            }
-        }
         let meta = block_meta(name);
         let duotone = duotone_selector(name, &meta.selector)
             .as_str()
             .map(str::to_owned);
         let mut variations = Vec::new();
-        if let Some(registered) = registered
-            && let Some(names) = block["variations"].as_object()
-        {
+        if include_variations && let Some(names) = block["variations"].as_object() {
             for variation in names.keys() {
-                if registered != (name.as_str(), variation.as_str()) {
-                    return Err(ThemeError::Unsupported(
-                        "nested block style variations inside a variation".into(),
-                    ));
-                }
                 variations.push(VariationNode {
                     name: variation.clone(),
                     path: [
@@ -1242,16 +1243,8 @@ fn style_nodes_with(
         // Responsive block nodes: one per breakpoint that has styles, right
         // after the base node (.block{} then @media{.block{}}).
         for (breakpoint, query) in &queries {
-            let Some(state) = block.get(*breakpoint) else {
+            if block.get(*breakpoint).is_none() {
                 continue;
-            };
-            if state.as_object().is_some_and(|m| {
-                m.keys()
-                    .any(|k| k.starts_with(':') && !pseudos.contains(&k.as_str()))
-            }) {
-                return Err(ThemeError::Unsupported(
-                    "responsive block pseudo-selector not valid for the block".into(),
-                ));
             }
             nodes.push(StyleNode {
                 path: vec![
@@ -2091,7 +2084,7 @@ pub fn variation_instance_styles(
     // layout rules).
     let scope = format!(".is-style-{instance}");
     let mut css = String::new();
-    for mut node in style_nodes_with(&data, Some((block_name, instance)))? {
+    for mut node in style_nodes_with(&data, true)? {
         node.selector = scope_selector(&scope, &node.selector);
         if let Some(features) = node.selectors.as_object_mut() {
             for value in features.values_mut() {
@@ -2245,5 +2238,57 @@ mod kebab_tests {
         ] {
             assert_eq!(super::kebab(input).unwrap(), expected, "{input}");
         }
+    }
+
+    #[test]
+    fn safe_css_declaration_and_layout_sanitization() {
+        assert!(super::is_safe_css_declaration("max-width", "645px").unwrap());
+        assert!(super::is_safe_css_declaration("gap", "var(--wp--preset--spacing--40)").unwrap());
+        assert!(!super::is_safe_css_declaration("max-width", "expression(alert(1))").unwrap());
+        assert!(!super::is_safe_css_declaration("gap", "1rem } body { color: red").unwrap());
+        assert!(super::is_safe_css_declaration("gap", "1rem; } body { color: red").unwrap());
+        assert!(
+            !super::is_safe_css_declaration("margin-block-start", "url(javascript:alert(1))")
+                .unwrap()
+        );
+
+        let data = serde_json::json!({
+            "settings": {
+                "layout": {
+                    "contentSize": "expression(alert(1))",
+                    "wideSize": "1200px"
+                },
+                "spacing": { "blockGap": true }
+            },
+            "styles": {
+                "spacing": { "blockGap": "expression(alert(1))" },
+                "blocks": {
+                    "core/group": {
+                        "spacing": { "blockGap": "expression(alert(1))" },
+                        ":bogus": { "color": { "text": "#111" } },
+                        "-bogus": { "color": { "text": "#222" } },
+                        "@mobile": {
+                            ":bogus": { "color": { "text": "#333" } }
+                        }
+                    }
+                }
+            }
+        });
+        let root = super::root_layout(&data).unwrap();
+        assert!(root.contains(
+            "--wp--style--global--content-size: initial;--wp--style--global--wide-size: 1200px;"
+        ));
+        assert!(root.contains(":root :where(.is-layout-flow) > *{margin-block-end: 0;}"));
+        assert!(!root.contains(":root :where(.is-layout-flex){gap:"));
+        assert!(!root.contains(":root :where(.is-layout-grid){gap:"));
+
+        let blocks = super::block_node_styles(&data).unwrap();
+        assert_eq!(blocks.len(), 2);
+        assert!(
+            blocks[0]
+                .1
+                .contains(":root :where(.wp-block-group-is-layout-flow) > *{margin-block-end: 0;}")
+        );
+        assert!(!blocks[0].1.contains("gap: expression"));
     }
 }

@@ -3355,9 +3355,10 @@
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_layout_styles": {
-    "rust": "wprs-theme::stylesheet::block_layout_styles (block nodes)",
+    "rust": "wprs-theme::stylesheet::{root_layout_with,block_layout_styles}",
     "cases": [
-      "theme:css-styles"
+      "theme:css-styles",
+      "site-editor:anonymous:unsafe-css-styles:front-page"
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::process_blocks_custom_css": {
@@ -15804,9 +15805,10 @@
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::is_safe_css_declaration": {
-    "rust": "wprs-theme::block_settings::is_safe_css_declaration (safecss_filter_attr then esc_html)",
+    "rust": "wprs-theme::{block_settings,stylesheet}::is_safe_css_declaration (safecss_filter_attr then esc_html)",
     "cases": [
-      "theme:block-settings"
+      "theme:block-settings",
+      "site-editor:anonymous:unsafe-css-styles:front-page"
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::remove_insecure_settings": {
@@ -17275,7 +17277,16 @@
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_root_layout_rules": {
     "rust": "wprs-theme::stylesheet::root_layout",
     "cases": [
-      "theme:css-root-layout"
+      "theme:css-root-layout",
+      "site-editor:anonymous:unsafe-css-styles:front-page"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_block_nodes": {
+    "rust": "wprs-theme::stylesheet::style_nodes_with",
+    "cases": [
+      "theme:css-styles",
+      "site-editor:anonymous:unsafe-css-styles:front-page",
+      "site-editor:administrator:save-pseudo-styles"
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_blocks_metadata": {
