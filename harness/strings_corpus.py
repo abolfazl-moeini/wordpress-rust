@@ -11,6 +11,7 @@ COUNTS = {
     'wp_kses_hair_parse': 512, 'wp_kses_attr_parse': 512, 'wp_kses_one_attr': 768, 'wp_kses_uri_attributes': 6,
     '_split_str_by_whitespace': 512, 'normalize_whitespace': 384, 'wp_make_link_relative': 512,
     'sanitize_sql_orderby': 768, 'wp_html_excerpt': 768, 'sanitize_key': 256, 'links_add_target': 768,
+    'htmlentities2': 512, 'esc_textarea': 384, 'get_url_in_content': 512,
 }
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
@@ -63,6 +64,15 @@ TAGGED = ['<a>', '<A>', '<a href="x">', "<a href='x'>", '<a target="_self">', "<
           '<a\nhref="x">', '<img src="i">', '<IMG>', '<b>', 'text', ' ', '<>', '< >', '<a target=x>', '<a  target="q">',
           '<span class="a">', '<a target="1" target="2">', '"', "'", '\n', '<a href="x" target=\'y">']
 TARGETS = [None, None, '_self', '_top', '', 'a"b', '<x>', '&amp;', 'é', 'new window']
+ENTITY = ['&', '&amp;', '&amp', '&#39;', '&#039;', '&#1234;', '&#x27;', '&nbsp;', '&a1;', '&ab_;', '&abcdef;', '&abcdefgh;',
+          '&_x;', '&é;', '#12;', '; ', '<', '>', '"', "'", 'a', ' ', 'é', '©', '€', '—', '😀', '\u00a0', '\u2329', 'ÿ', 'Ω',
+          b'\xc3', b'\xa9', b'\xe2\x82', b'\xff', '\0', '&&', '9', 'Z']
+ANCHORS = ['<a href="http://x.test/">', '<A HREF=\'/p?q=1&amp;r=2\'>', '<a href="">', '<a href>', '<a name="n">', '<a>',
+           '</a>', '<abbr href="http://abbr.test">', '<a href=javascript:alert(1)>', '<a href="  //h.test/a b">',
+           '<a href="ftp://f.test">', '<a href="mailto:x@y.test">', '<a\nhref="http://nl.test">', '<a href="&quot;x">',
+           '<!-- <a href="http://c.test"> -->', '<script><a href="http://s.test"></script>', '<textarea><a href="t"></textarea>',
+           '<a href="é">', '<a href="http://x.test/%zz[]">', 'text', ' ', '0', '<b>', '<a href="1" href="2">', '<a',
+           '<a href="http://x.test', '<img src="i">', '<a href="#frag">', '<a href="?q">']
 TAG_LISTS = [None, None, ['a'], ['A'], ['a', 'img'], ['img', 'a'], ['abbr', 'a'], ['a', 'abbr'], ['span'], [], ['b', 'B']]
 
 NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
@@ -188,6 +198,15 @@ def programs(function):
             target = rng.choice(TARGETS)
             item = {'hex': pieces(rng, TAGGED, 7).hex(), 'target': None if target is None else target.encode().hex(),
                     'tags': rng.choice(TAG_LISTS)}
+        elif function == 'htmlentities2':
+            item = {'hex': b''.join(x if isinstance(x, bytes) else x.encode()
+                                    for x in (rng.choice(ENTITY) for _ in range(rng.randrange(0, 9)))).hex()}
+        elif function == 'esc_textarea':
+            item = {'hex': b''.join(x if isinstance(x, bytes) else x.encode()
+                                    for x in (rng.choice(ENTITY) for _ in range(rng.randrange(0, 8)))).hex(),
+                    'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function == 'get_url_in_content':
+            item = {'hex': pieces(rng, ANCHORS, 5).hex()}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

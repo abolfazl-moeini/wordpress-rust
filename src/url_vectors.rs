@@ -241,6 +241,40 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             None => json!(false),
         });
     }
+    if function == "htmlentities2" {
+        let result = wprs_formatting::html401::htmlentities2(&bytes(&program["hex"])?);
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "get_url_in_content" {
+        let mut ctx = Context::default();
+        let result =
+            wprs_formatting::html_api::get_url_in_content(&mut ctx, &bytes(&program["hex"])?)
+                .map_err(|e| e.to_string())?;
+        return Ok(transport(&result));
+    }
+    if function == "esc_textarea" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            function,
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result = wprs_formatting::escaping::esc_textarea(&mut ctx, &bytes(&program["hex"])?)
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
     if function == "links_add_target" {
         let mut ctx = Context::default();
         let target = match &program["target"] {

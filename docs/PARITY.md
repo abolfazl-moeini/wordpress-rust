@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 464 |
+| function | 4383 | 467 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -3851,7 +3851,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_html |
 | function | esc_js | wp-includes/formatting.php | not started |  |
 | function | esc_sql | wp-includes/formatting.php | not started |  |
-| function | esc_textarea | wp-includes/formatting.php | not started |  |
+| function | esc_textarea | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_textarea; suite:esc_textarea |
 | function | esc_url | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit); suite:esc_url |
 | function | esc_url_raw | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url_raw (byte/scalar API; coercion diagnostics explicit); suite:esc_url_raw |
 | function | esc_xml | wp-includes/formatting.php | not started |  |
@@ -3861,8 +3861,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_date_from_gmt | wp-includes/formatting.php | not started |  |
 | function | get_gmt_from_date | wp-includes/formatting.php | not started |  |
 | function | get_html_split_regex | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
-| function | get_url_in_content | wp-includes/formatting.php | not started |  |
-| function | htmlentities2 | wp-includes/formatting.php | not started |  |
+| function | get_url_in_content | wp-includes/formatting.php | verified | wprs-formatting::html_api::get_url_in_content; suite:get_url_in_content |
+| function | htmlentities2 | wp-includes/formatting.php | verified | wprs-formatting::html401::htmlentities2; suite:htmlentities2 |
 | function | human_time_diff | wp-includes/formatting.php | not started |  |
 | function | is_email | wp-includes/formatting.php | verified | wprs-formatting::email::is_email (byte-string API; deprecated is_email argument adapter remains open); suite:is_email |
 | function | iso8601_timezone_to_offset | wp-includes/formatting.php | not started |  |

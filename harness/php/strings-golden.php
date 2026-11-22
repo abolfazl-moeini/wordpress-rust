@@ -27,6 +27,8 @@ foreach ($inputs['cases'] as $case) {
         'sanitize_key' => wprs_strings_filtered($function, $text, $in['filter']),
         'links_add_target' => wprs_url_transport(links_add_target($text, null === $in['target'] ? '_blank' : hex2bin($in['target']),
             null === $in['tags'] ? array('a') : $in['tags'])),
+        'htmlentities2', 'get_url_in_content' => wprs_url_transport($function($text)),
+        'esc_textarea' => wprs_strings_filtered($function, $text, $in['filter']),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

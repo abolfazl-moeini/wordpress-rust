@@ -7991,5 +7991,23 @@
     "cases": [
       "suite:links_add_target"
     ]
+  },
+  "function:wp-includes/formatting.php:htmlentities2": {
+    "rust": "wprs-formatting::html401::htmlentities2",
+    "cases": [
+      "suite:htmlentities2"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_textarea": {
+    "rust": "wprs-formatting::escaping::esc_textarea",
+    "cases": [
+      "suite:esc_textarea"
+    ]
+  },
+  "function:wp-includes/formatting.php:get_url_in_content": {
+    "rust": "wprs-formatting::html_api::get_url_in_content",
+    "cases": [
+      "suite:get_url_in_content"
+    ]
   }
 }

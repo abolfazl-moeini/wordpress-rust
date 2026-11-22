@@ -89,6 +89,9 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_html_excerpt", strings),
     ("sanitize_key", strings),
     ("links_add_target", url),
+    ("htmlentities2", url),
+    ("esc_textarea", url),
+    ("get_url_in_content", url),
     // Context-free functions.php helpers.
     ("is_serialized", functions_php),
     ("is_serialized_string", functions_php),
