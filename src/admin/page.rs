@@ -1451,6 +1451,7 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         "\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}",
     );
     admin.enqueue_style("wp-emoji-styles")?;
+    super::boot_pages::admin_enqueue_scripts(ctx, admin)?;
     // WP_Internal_Pointers::enqueue_scripts: core pointers exist only for
     // the dashboard and media screens of older releases.
     // wp_style_loader_src for 'colors'.
@@ -1822,6 +1823,9 @@ fn footer_hooks(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let printed = wprs_scripts::modules::print_enqueued(ctx, &mut admin.modules, &site)
         .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&printed));
+    let module_data = wprs_scripts::modules::print_data(ctx, &mut admin.modules, &admin.scripts)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&module_data));
     // _wp_footer_scripts (10): late styles, then the footer scripts.
     let mut buffer = Vec::new();
     refuse_unported_extra(admin)?;
@@ -1836,12 +1840,13 @@ fn footer_hooks(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&buffer));
     out.push_str(&admin.footer_scripts);
-    // _print_emoji_detection_script, added during admin_print_scripts.
+    // _print_emoji_detection_script and print_a11y_script_module_html (priority 20).
     if admin.emoji_detection {
         out.push_str(&lossy(
             &wprs_theme::page::emoji_detection_script(ctx).map_err(|e| e.to_string())?,
         ));
     }
+    out.push_str(wprs_scripts::modules::print_a11y_html(&admin.modules));
     // _WP_Editors::print_default_editor_scripts (45), with wp_link_dialog.
     if admin.default_editor {
         if admin.editor_used {

@@ -142,7 +142,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/erase-personal-data.php | wp-admin/erase-personal-data.php | implemented | src/admin/privacy_requests.rs (erase_screen); admin:privacy-requests |
 | admin-entry | wp-admin/export-personal-data.php | wp-admin/export-personal-data.php | implemented | src/admin/privacy_requests.rs (export_screen); admin:privacy-requests |
 | admin-entry | wp-admin/export.php | wp-admin/export.php | not started |  |
-| admin-entry | wp-admin/font-library.php | wp-admin/font-library.php | not started |  |
+| admin-entry | wp-admin/font-library.php | wp-admin/font-library.php | implemented | src/admin/boot_pages.rs (font_library; Appearance > Fonts boot page and edit_theme_options check); admin:core |
 | admin-entry | wp-admin/freedoms.php | wp-admin/freedoms.php | not started |  |
 | admin-entry | wp-admin/import.php | wp-admin/import.php | not started |  |
 | admin-entry | wp-admin/index.php | wp-admin/index.php | not started |  |
@@ -201,7 +201,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/network/user-edit.php | wp-admin/network/user-edit.php | not started |  |
 | admin-entry | wp-admin/network/user-new.php | wp-admin/network/user-new.php | not started |  |
 | admin-entry | wp-admin/network/users.php | wp-admin/network/users.php | not started |  |
-| admin-entry | wp-admin/options-connectors.php | wp-admin/options-connectors.php | not started |  |
+| admin-entry | wp-admin/options-connectors.php | wp-admin/options-connectors.php | implemented | src/admin/boot_pages.rs (options_connectors; Settings > Connectors boot page, manage_options check and default connector script module data); admin:core |
 | admin-entry | wp-admin/options-discussion.php | wp-admin/options-discussion.php | not started |  |
 | admin-entry | wp-admin/options-general.php | wp-admin/options-general.php | not started |  |
 | admin-entry | wp-admin/options-head.php | wp-admin/options-head.php | not started |  |
@@ -3149,9 +3149,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_bookmarks | wp-includes/bookmark.php | implemented | admin::links::manager::LinksTable::load (Links screen query, including hidden bookmarks, category, search and ordering); admin:core-writes |
 | function | sanitize_bookmark | wp-includes/bookmark.php | implemented | admin::links::manager::render_row (core bookmark display fields on the Links screen); admin::links::form::edit (object fields for Edit Link); admin:core-writes |
 | function | sanitize_bookmark_field | wp-includes/bookmark.php | implemented | admin::links::manager::display_text and render_row (core display filters used by the Links screen); admin::links::form::edit (edit context); admin:core-writes |
-| function | wp_font_library_wp_admin_enqueue_scripts | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
-| function | wp_font_library_wp_admin_preload_data | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
-| function | wp_font_library_wp_admin_render_page | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
+| function | wp_font_library_wp_admin_enqueue_scripts | wp-includes/build/pages/font-library/page-wp-admin.php | implemented | src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for font-library); admin:core |
+| function | wp_font_library_wp_admin_preload_data | wp-includes/build/pages/font-library/page-wp-admin.php | implemented | src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for font-library); admin:core |
+| function | wp_font_library_wp_admin_render_page | wp-includes/build/pages/font-library/page-wp-admin.php | implemented | src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for font-library); admin:core |
 | function | wp_get_font_library_wp_admin_menu_items | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
 | function | wp_get_font_library_wp_admin_routes | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
 | function | wp_register_font_library_wp_admin_menu_item | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
@@ -3165,9 +3165,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_register_font_library_route | wp-includes/build/pages/font-library/page.php | not started |  |
 | function | wp_get_options_connectors_wp_admin_menu_items | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
 | function | wp_get_options_connectors_wp_admin_routes | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
-| function | wp_options_connectors_wp_admin_enqueue_scripts | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
-| function | wp_options_connectors_wp_admin_preload_data | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
-| function | wp_options_connectors_wp_admin_render_page | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
+| function | wp_options_connectors_wp_admin_enqueue_scripts | wp-includes/build/pages/options-connectors/page-wp-admin.php | implemented | src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for options-connectors); admin:core |
+| function | wp_options_connectors_wp_admin_preload_data | wp-includes/build/pages/options-connectors/page-wp-admin.php | implemented | src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for options-connectors); admin:core |
+| function | wp_options_connectors_wp_admin_render_page | wp-includes/build/pages/options-connectors/page-wp-admin.php | implemented | src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for options-connectors); admin:core |
 | function | wp_register_options_connectors_wp_admin_menu_item | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
 | function | wp_register_options_connectors_wp_admin_route | wp-includes/build/pages/options-connectors/page-wp-admin.php | not started |  |
 | function | wp_get_options_connectors_menu_items | wp-includes/build/pages/options-connectors/page.php | not started |  |
@@ -3457,7 +3457,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | utf8_decode | wp-includes/compat.php | not started |  |
 | function | utf8_encode | wp-includes/compat.php | not started |  |
 | function | _wp_connectors_get_api_key_source | wp-includes/connectors.php | not started |  |
-| function | _wp_connectors_get_connector_script_module_data | wp-includes/connectors.php | not started |  |
+| function | _wp_connectors_get_connector_script_module_data | wp-includes/connectors.php | implemented | src/admin/boot_pages.rs (connectors_script_module_data for default built-in connectors); admin:core |
 | function | _wp_connectors_init | wp-includes/connectors.php | not started |  |
 | function | _wp_connectors_is_ai_api_key_valid | wp-includes/connectors.php | not started |  |
 | function | _wp_connectors_mask_api_key | wp-includes/connectors.php | not started |  |
@@ -12926,28 +12926,28 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Roles::remove_role | wp-includes/class-wp-roles.php | not started |  |
 | method | WP_Script_Modules::add_hooks | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::dequeue | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::deregister | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::deregister | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::ScriptModules::deregister; admin:core |
 | method | WP_Script_Modules::enqueue | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::get_dependencies | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::get_dependents | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_highest_fetchpriority | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::get_highest_fetchpriority | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::highest_fetchpriority; admin:core |
 | method | WP_Script_Modules::get_import_map | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::get_marked_for_enqueue | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::get_queue | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_recursive_dependents | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::get_recursive_dependents | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::recursive_dependents; admin:core |
 | method | WP_Script_Modules::get_registered | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::get_sorted_dependencies | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::get_src | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::is_valid_fetchpriority | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_a11y_script_module_html | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::print_a11y_script_module_html | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::print_a11y_html; admin:core |
 | method | WP_Script_Modules::print_enqueued_script_modules | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::print_head_enqueued_script_modules | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::print_import_map | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::print_script_module | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_script_module_data | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_script_module_preloads | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::print_script_module_data | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::print_data; admin:core |
+| method | WP_Script_Modules::print_script_module_preloads | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority); admin:core |
 | method | WP_Script_Modules::print_script_module_translations | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::register | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::register | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::ScriptModules::register; admin:core |
 | method | WP_Script_Modules::set_fetchpriority | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::set_in_footer | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::set_translations | wp-includes/class-wp-script-modules.php | not started |  |

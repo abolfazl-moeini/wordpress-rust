@@ -6,6 +6,7 @@ mod ajax;
 mod anonymous;
 mod authorize_application;
 mod block_editor_settings;
+mod boot_pages;
 mod comment;
 mod comment_ajax;
 mod comments_bulk;

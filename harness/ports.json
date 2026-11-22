@@ -12907,5 +12907,101 @@
     "cases": [
       "admin:core-writes"
     ]
+  },
+  "admin-entry:wp-admin/font-library.php:wp-admin/font-library.php": {
+    "rust": "src/admin/boot_pages.rs (font_library; Appearance > Fonts boot page and edit_theme_options check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/options-connectors.php:wp-admin/options-connectors.php": {
+    "rust": "src/admin/boot_pages.rs (options_connectors; Settings > Connectors boot page, manage_options check and default connector script module data)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_enqueue_scripts": {
+    "rust": "src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_preload_data": {
+    "rust": "src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_render_page": {
+    "rust": "src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_enqueue_scripts": {
+    "rust": "src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_preload_data": {
+    "rust": "src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_render_page": {
+    "rust": "src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/connectors.php:_wp_connectors_get_connector_script_module_data": {
+    "rust": "src/admin/boot_pages.rs (connectors_script_module_data for default built-in connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::register": {
+    "rust": "wprs-scripts::modules::ScriptModules::register",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::deregister": {
+    "rust": "wprs-scripts::modules::ScriptModules::deregister",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_recursive_dependents": {
+    "rust": "wprs-scripts::modules::recursive_dependents",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_highest_fetchpriority": {
+    "rust": "wprs-scripts::modules::highest_fetchpriority",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_preloads": {
+    "rust": "wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_data": {
+    "rust": "wprs-scripts::modules::print_data",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_a11y_script_module_html": {
+    "rust": "wprs-scripts::modules::print_a11y_html",
+    "cases": [
+      "admin:core"
+    ]
   }
 }
