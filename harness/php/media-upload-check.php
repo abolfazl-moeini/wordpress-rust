@@ -85,6 +85,23 @@ if ($mode === 'setup') {
         $images["{$type}-{$w}x{$h}"] = base64_encode(ob_get_clean());
     }
     $data['images'] = $images;
+    // Edited-image backups are located relative to metadata's file, even
+    // when the current attached file is in a different upload directory.
+    $edited = wp_insert_attachment([
+        'post_title' => 'Edited-image cleanup fixture',
+        'post_mime_type' => 'image/jpeg',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/edited.jpg'),
+    ], '2020/02/edited.jpg');
+    update_post_meta($edited, '_wp_attachment_metadata', [
+        'file' => '2020/01/edited.jpg', 'width' => 120, 'height' => 90, 'sizes' => [],
+    ]);
+    update_post_meta($edited, '_wp_attachment_backup_sizes', [
+        'full-orig' => ['file' => 'edited-original.jpg', 'width' => 120, 'height' => 90],
+        'thumbnail-orig' => ['file' => 'edited-missing.jpg', 'width' => 60, 'height' => 45],
+    ]);
+    $data['ids']['edited_backup'] = $edited;
     // The ID the first attachment a program uploads receives (each program
     // starts from the same checkpoint, which keeps AUTO_INCREMENT), and its
     // post.php nonces per user, for programs that edit their own upload.
