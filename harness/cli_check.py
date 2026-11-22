@@ -21,6 +21,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixed_clock  # noqa: E402
 
+# A 21x15 PNG in this checkout, read in place by both programs.
+SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
+
 # (case name, [invocation]); an invocation is an argv list or
 # {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
 # on the harness's fixed clock, for invocations that write the time.
@@ -1247,6 +1250,27 @@ CASES = [
         ['option', 'update', 'large_size_h', '0'],
         ['media', 'image-size'], ['media', 'image-size', '--format=json'],
     ]),
+    # Attachment files: the fixture's attachments have none; a small image
+    # from this checkout (read only, below every registered size, so no
+    # sub-size file is written) stands in for one.
+    ('media:regenerate', [
+        ['media', 'regenerate', '--yes', '--image_size=bogus'],
+        {'argv': ['media', 'regenerate'], 'stdin': 'n\n'},
+        {'argv': ['media', 'regenerate', '--image_size=thumbnail'], 'stdin': 'n\n'},
+        ['media', 'regenerate', '1'], ['media', 'regenerate', '--yes'],
+        ['media', 'regenerate', '28', '34', '--only-missing'],
+        ['media', 'regenerate', '28', '--quiet'],
+        ['post', 'meta', 'add', '28', '_wp_attached_file', '2020/01/missing.png'],
+        ['media', 'regenerate', '28'],
+        ['post', 'meta', 'add', '35', '_wp_attached_file', SMALL_IMAGE],
+        ['media', 'regenerate', '35', '--only-missing'],
+        ['media', 'regenerate', '35', '--image_size=thumbnail', '--only-missing'],
+        ['media', 'regenerate', '35'], ['media', 'regenerate', '35', '--only-missing'],
+        ['post', 'meta', 'get', '35', '_wp_attachment_metadata', '--format=json'],
+        ['media', 'regenerate', '35', '--delete-unknown'],
+        ['media', 'regenerate', '35', '28', '--skip-delete'],
+        ['media', 'regenerate', '35', '35', '--image_size=medium', '--only-missing'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1261,7 +1285,7 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace'}
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):

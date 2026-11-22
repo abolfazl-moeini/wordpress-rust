@@ -16,6 +16,7 @@ mod cron;
 mod format;
 mod init;
 mod media;
+mod media_regenerate;
 mod menu;
 mod menu_item;
 mod meta;
@@ -828,6 +829,72 @@ fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt
             out.push(b')');
         }
         Value::Object { .. } => return Err(unsupported("var_export() of objects")),
+    }
+    Ok(())
+}
+
+/// Utils\past_tense_verb() for the verbs used here.
+fn past_tense(verb: &str) -> String {
+    match verb {
+        "reset" => "reset".into(),
+        verb => match verb.strip_suffix('e') {
+            Some(stem) => format!("{stem}ed"),
+            None => format!("{verb}ed"),
+        },
+    }
+}
+
+fn ucfirst(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// Utils\report_batch_operation_results( $noun, $verb, $total,
+/// $successes, $failures, $skips ).
+pub(crate) fn report_batch(
+    cli: &mut Cli,
+    noun: &str,
+    verb: &str,
+    total: usize,
+    successes: usize,
+    failures: usize,
+    skips: Option<usize>,
+) -> Result<(), Halt> {
+    let plural = format!("{noun}s");
+    let past = past_tense(verb);
+    if failures > 0 {
+        let detail = match skips {
+            None => String::new(),
+            Some(0) => format!(" ({failures} failed)"),
+            Some(skips) => format!(" ({failures} failed, {skips} skipped)"),
+        };
+        return Err(if successes > 0 {
+            cli.error(&format!(
+                "Only {past} {successes} of {total} {plural}{detail}."
+            ))
+        } else {
+            cli.error(&format!("No {plural} {past}{detail}."))
+        });
+    }
+    let skipped = match skips {
+        Some(skips) if skips > 0 => format!(" ({skips} skipped)"),
+        _ => String::new(),
+    };
+    if successes > 0 || skips.unwrap_or(0) > 0 {
+        cli.success(&format!(
+            "{} {successes} of {total} {plural}{skipped}.",
+            ucfirst(&past)
+        ));
+    } else {
+        let message = if total > 1 {
+            ucfirst(&plural)
+        } else {
+            ucfirst(noun)
+        };
+        cli.success(&format!("{message} already {past}."));
     }
     Ok(())
 }

@@ -1,22 +1,31 @@
-//! `wp media image-size` (wp-cli/media-command Media_Command, WP-CLI 2.11.0),
-//! single site, over wp_get_registered_image_subsizes().
+//! `wp media image-size` and `wp media regenerate` (wp-cli/media-command
+//! Media_Command, WP-CLI 2.11.0), single site.
 
 use super::format::Formatter;
 use super::{Assoc, Cli, Command, Halt, Param, unsupported};
 use wprs_php::{Key, PhpArray, Value};
 
-pub(super) static COMMANDS: &[Command] = &[Command {
-    path: "media image-size",
-    alias: None,
-    synopsis: "[--fields=<fields>] [--format=<format>]",
-    params: &[Param {
-        name: "format",
-        desc: "Render output in a specific format",
-        options: &["table", "json", "csv", "yaml", "count"],
-        default: Some("table"),
-    }],
-    run: Some(image_size),
-}];
+pub(super) static COMMANDS: &[Command] = &[
+    Command {
+        path: "media image-size",
+        alias: None,
+        synopsis: "[--fields=<fields>] [--format=<format>]",
+        params: &[Param {
+            name: "format",
+            desc: "Render output in a specific format",
+            options: &["table", "json", "csv", "yaml", "count"],
+            default: Some("table"),
+        }],
+        run: Some(image_size),
+    },
+    Command {
+        path: "media regenerate",
+        alias: None,
+        synopsis: "[<attachment-id>...] [--image_size=<image_size>] [--skip-delete] [--only-missing] [--delete-unknown] [--yes]",
+        params: &[],
+        run: Some(super::media_regenerate::regenerate),
+    },
+];
 
 /// The default `fields` of Media_Command::image_size().
 const FIELDS: &[&str] = &["name", "width", "height", "crop", "ratio"];
@@ -55,7 +64,7 @@ fn ratio(width: i64, height: i64) -> String {
 /// core's additional sizes, then the active theme's add_image_size()
 /// registrations (after_setup_theme runs after core's init sizes). A theme
 /// size that reuses a name keeps that name's place in the list.
-fn registered_subsizes(cli: &mut Cli) -> Result<Vec<wprs_media::editor::SubSize>, Halt> {
+pub(super) fn registered_subsizes(cli: &mut Cli) -> Result<Vec<wprs_media::editor::SubSize>, Halt> {
     crate::admin::require_unhooked(&mut cli.ctx, "intermediate_image_sizes")
         .map_err(unsupported)?;
     let mut sizes = wprs_rest::media_writes::registered_subsizes(&mut cli.ctx)

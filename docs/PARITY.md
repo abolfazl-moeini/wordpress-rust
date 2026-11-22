@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 190 |
+| cli-command | 415 | 191 |
 | function | 4383 | 406 |
 | hook | 3110 | 0 |
 | method | 7526 | 221 |
@@ -1446,7 +1446,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp media fix-orientation | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp media image-size | WP-CLI 2.11.0 | verified | src/cli/media.rs (Media_Command::image_size, get_registered_image_sizes, get_ratio); cli:media:image-size |
 | cli-command | wp media import | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp media regenerate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp media regenerate | WP-CLI 2.11.0 | verified | src/cli/media_regenerate.rs (Media_Command::regenerate, process_regeneration, needs_regeneration, get_images, delete_unknown_image_sizes); cli:media:regenerate |
 | cli-command | wp menu | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu usage); cli:menu:crud |
 | cli-command | wp menu create | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::create); cli:menu:crud |
 | cli-command | wp menu delete | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::delete); cli:menu:crud |

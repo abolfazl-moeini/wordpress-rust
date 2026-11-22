@@ -8019,5 +8019,11 @@
     "cases": [
       "cli:media:image-size"
     ]
+  },
+  "cli-command:WP-CLI:wp media regenerate": {
+    "rust": "src/cli/media_regenerate.rs (Media_Command::regenerate, process_regeneration, needs_regeneration, get_images, delete_unknown_image_sizes)",
+    "cases": [
+      "cli:media:regenerate"
+    ]
   }
 }
