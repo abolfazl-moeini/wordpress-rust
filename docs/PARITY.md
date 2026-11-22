@@ -11,8 +11,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 173 |
-| function | 4383 | 402 |
+| cli-command | 415 | 183 |
+| function | 4383 | 406 |
 | hook | 3110 | 0 |
 | method | 7526 | 221 |
 | rest-route | 257 | 19 |
@@ -1525,11 +1525,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp post meta patch | WP-CLI 2.11.0 | verified | src/cli/meta.rs (CommandWithMeta::patch, RecursiveDataStructureTraverser); cli:post:meta-write |
 | cli-command | wp post meta pluck | WP-CLI 2.11.0 | verified | src/cli/meta.rs (CommandWithMeta::pluck); cli:post:meta |
 | cli-command | wp post meta update | WP-CLI 2.11.0 | verified | src/cli/meta.rs (CommandWithMeta::update, revision meta to the parent); cli:post:meta-write |
-| cli-command | wp post term | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post term add | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post term list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post term remove | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post term set | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp post term | WP-CLI 2.11.0 | verified | src/cli/mod.rs (nested composite dispatch and usage); cli:post-term:manage |
+| cli-command | wp post term add | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::add); cli:post-term:manage |
+| cli-command | wp post term list | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::list_); cli:post-term:manage |
+| cli-command | wp post term remove | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::remove); cli:post-term:manage |
+| cli-command | wp post term set | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::set); cli:post-term:manage |
 | cli-command | wp post update | WP-CLI 2.11.0 | verified | src/cli/post.rs (update over wp_update_post; last post's exit status); cli:post:update |
 | cli-command | wp post url-to-id | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp post-type | WP-CLI 2.11.0 | not started |  |
@@ -1686,11 +1686,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp user signup get | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user signup list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user spam | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user term | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user term add | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user term list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user term remove | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user term set | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp user term | WP-CLI 2.11.0 | verified | src/cli/mod.rs (nested composite dispatch and usage); cli:post-term:manage |
+| cli-command | wp user term add | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::add); cli:post-term:manage |
+| cli-command | wp user term list | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::list_); cli:post-term:manage |
+| cli-command | wp user term remove | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::remove); cli:post-term:manage |
+| cli-command | wp user term set | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::set); cli:post-term:manage |
 | cli-command | wp user unspam | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user update | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::update over wp_update_user); cli:user:update |
 | cli-command | wp widget | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp widget usage); cli:widget |
@@ -5762,7 +5762,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_term | wp-includes/taxonomy.php | not started |  |
 | function | sanitize_term_field | wp-includes/taxonomy.php | not started |  |
 | function | taxonomy_exists | wp-includes/taxonomy.php | not started |  |
-| function | term_exists | wp-includes/taxonomy.php | not started |  |
+| function | term_exists | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (term_exists); cli:post-term:manage |
 | function | term_is_ancestor_of | wp-includes/taxonomy.php | not started |  |
 | function | the_taxonomies | wp-includes/taxonomy.php | not started |  |
 | function | unregister_taxonomy | wp-includes/taxonomy.php | not started |  |
@@ -5779,7 +5779,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_terms | wp-includes/taxonomy.php | implemented | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
 | function | wp_defer_term_counting | wp-includes/taxonomy.php | not started |  |
 | function | wp_delete_category | wp-includes/taxonomy.php | not started |  |
-| function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | not started |  |
+| function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); cli:post-term:manage |
 | function | wp_delete_term | wp-includes/taxonomy.php | not started |  |
 | function | wp_get_object_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items object filter (single object, name order); http:rest-categories-post |
 | function | wp_get_split_term | wp-includes/taxonomy.php | not started |  |
@@ -5787,8 +5787,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_term_taxonomy_parent_id | wp-includes/taxonomy.php | not started |  |
 | function | wp_insert_term | wp-includes/taxonomy.php | not started |  |
 | function | wp_lazyload_term_meta | wp-includes/taxonomy.php | not started |  |
-| function | wp_remove_object_terms | wp-includes/taxonomy.php | not started |  |
-| function | wp_set_object_terms | wp-includes/taxonomy.php | not started |  |
+| function | wp_remove_object_terms | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); cli:post-term:manage |
+| function | wp_set_object_terms | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed); cli:post-term:manage |
 | function | wp_term_is_shared | wp-includes/taxonomy.php | not started |  |
 | function | wp_unique_term_slug | wp-includes/taxonomy.php | not started |  |
 | function | wp_update_term | wp-includes/taxonomy.php | not started |  |
