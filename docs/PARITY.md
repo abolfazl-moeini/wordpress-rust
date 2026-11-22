@@ -202,15 +202,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/network/user-new.php | wp-admin/network/user-new.php | not started |  |
 | admin-entry | wp-admin/network/users.php | wp-admin/network/users.php | not started |  |
 | admin-entry | wp-admin/options-connectors.php | wp-admin/options-connectors.php | implemented | src/admin/boot_pages.rs (options_connectors; Settings > Connectors boot page, manage_options check and default connector script module data); admin:core |
-| admin-entry | wp-admin/options-discussion.php | wp-admin/options-discussion.php | not started |  |
-| admin-entry | wp-admin/options-general.php | wp-admin/options-general.php | not started |  |
-| admin-entry | wp-admin/options-head.php | wp-admin/options-head.php | not started |  |
-| admin-entry | wp-admin/options-media.php | wp-admin/options-media.php | not started |  |
-| admin-entry | wp-admin/options-permalink.php | wp-admin/options-permalink.php | not started |  |
+| admin-entry | wp-admin/options-discussion.php | wp-admin/options-discussion.php | implemented | src/admin/settings.rs (discussion_prepare, discussion_render), src/admin/screens.rs (serve); admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-general.php | wp-admin/options-general.php | implemented | src/admin/general.rs (prepare, render), src/admin/screens.rs (serve); admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-head.php | wp-admin/options-head.php | implemented | src/admin/page.rs (options_head), src/admin/pre_admin.rs (guarded); admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-media.php | wp-admin/options-media.php | implemented | src/admin/settings.rs (media_prepare, media_render), src/admin/screens.rs (serve); admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-permalink.php | wp-admin/options-permalink.php | implemented | src/admin/permalink.rs (serve, render); admin:settings, admin:settings-writes |
 | admin-entry | wp-admin/options-privacy.php | wp-admin/options-privacy.php | implemented | src/admin/privacy.rs (prepare, render), src/admin/screens.rs (serve_privacy); admin:settings, admin:settings-writes |
-| admin-entry | wp-admin/options-reading.php | wp-admin/options-reading.php | not started |  |
-| admin-entry | wp-admin/options-writing.php | wp-admin/options-writing.php | not started |  |
-| admin-entry | wp-admin/options.php | wp-admin/options.php | not started |  |
+| admin-entry | wp-admin/options-reading.php | wp-admin/options-reading.php | implemented | src/admin/settings.rs (reading_prepare, reading_render), src/admin/screens.rs (serve); admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-writing.php | wp-admin/options-writing.php | implemented | src/admin/settings.rs (writing_prepare, writing_render), src/admin/screens.rs (serve); admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options.php | wp-admin/options.php | implemented | src/admin/options.rs (handle, all_settings); admin:settings, admin:settings-writes |
 | admin-entry | wp-admin/plugin-editor.php | wp-admin/plugin-editor.php | not started |  |
 | admin-entry | wp-admin/plugin-install.php | wp-admin/plugin-install.php | not started |  |
 | admin-entry | wp-admin/plugins.php | wp-admin/plugins.php | not started |  |
@@ -2197,10 +2197,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_lighttpd_before_150 | wp-admin/includes/noop.php | not started |  |
 | function | site_url | wp-admin/includes/noop.php | not started |  |
 | function | wp_guess_url | wp-admin/includes/noop.php | not started |  |
-| function | options_discussion_add_js | wp-admin/includes/options.php | not started |  |
-| function | options_general_add_js | wp-admin/includes/options.php | not started |  |
-| function | options_reading_add_js | wp-admin/includes/options.php | not started |  |
-| function | options_reading_blog_charset | wp-admin/includes/options.php | not started |  |
+| function | options_discussion_add_js | wp-admin/includes/options.php | implemented | src/admin/settings.rs (discussion_prepare); admin:settings |
+| function | options_general_add_js | wp-admin/includes/options.php | implemented | src/admin/general.rs (prepare); admin:settings |
+| function | options_reading_add_js | wp-admin/includes/options.php | implemented | src/admin/settings.rs (reading_prepare); admin:settings |
+| function | options_reading_blog_charset | wp-admin/includes/options.php | implemented | src/admin/settings.rs (reading_render); admin:settings-writes |
 | function | display_plugins_table | wp-admin/includes/plugin-install.php | not started |  |
 | function | install_dashboard | wp-admin/includes/plugin-install.php | not started |  |
 | function | install_plugin_information | wp-admin/includes/plugin-install.php | not started |  |
@@ -3460,7 +3460,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_connectors_get_connector_script_module_data | wp-includes/connectors.php | implemented | src/admin/boot_pages.rs (connectors_script_module_data for default built-in connectors); admin:core |
 | function | _wp_connectors_init | wp-includes/connectors.php | not started |  |
 | function | _wp_connectors_is_ai_api_key_valid | wp-includes/connectors.php | not started |  |
-| function | _wp_connectors_mask_api_key | wp-includes/connectors.php | not started |  |
+| function | _wp_connectors_mask_api_key | wp-includes/connectors.php | implemented | src/admin/options.rs (mask_api_key); admin:settings |
 | function | _wp_connectors_pass_default_keys_to_ai_client | wp-includes/connectors.php | not started |  |
 | function | _wp_connectors_register_default_ai_providers | wp-includes/connectors.php | not started |  |
 | function | _wp_connectors_resolve_ai_provider_logo_url | wp-includes/connectors.php | not started |  |

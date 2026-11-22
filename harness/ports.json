@@ -16847,5 +16847,91 @@
     "cases": [
       "admin:core"
     ]
+  },
+  "admin-entry:wp-admin/options-discussion.php:wp-admin/options-discussion.php": {
+    "rust": "src/admin/settings.rs (discussion_prepare, discussion_render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options-general.php:wp-admin/options-general.php": {
+    "rust": "src/admin/general.rs (prepare, render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options-head.php:wp-admin/options-head.php": {
+    "rust": "src/admin/page.rs (options_head), src/admin/pre_admin.rs (guarded)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options-media.php:wp-admin/options-media.php": {
+    "rust": "src/admin/settings.rs (media_prepare, media_render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options-permalink.php:wp-admin/options-permalink.php": {
+    "rust": "src/admin/permalink.rs (serve, render)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options-reading.php:wp-admin/options-reading.php": {
+    "rust": "src/admin/settings.rs (reading_prepare, reading_render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options-writing.php:wp-admin/options-writing.php": {
+    "rust": "src/admin/settings.rs (writing_prepare, writing_render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "admin-entry:wp-admin/options.php:wp-admin/options.php": {
+    "rust": "src/admin/options.rs (handle, all_settings)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_discussion_add_js": {
+    "rust": "src/admin/settings.rs (discussion_prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_general_add_js": {
+    "rust": "src/admin/general.rs (prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_reading_add_js": {
+    "rust": "src/admin/settings.rs (reading_prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_reading_blog_charset": {
+    "rust": "src/admin/settings.rs (reading_render)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "function:wp-includes/connectors.php:_wp_connectors_mask_api_key": {
+    "rust": "src/admin/options.rs (mask_api_key)",
+    "cases": [
+      "admin:settings"
+    ]
   }
 }
