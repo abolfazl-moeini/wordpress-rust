@@ -1523,6 +1523,15 @@ def programs(data):
             with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), hashlib.md5(b'other file').hexdigest()),
             with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), prose_md5),
         ]),
+        ('delete-edited-image-backups', [
+            # Upload the backup into the dated parent's directory. The
+            # same filename in the current upload directory must survive.
+            raw_route('edited-original.jpg', image['jpeg-120x90'], 'image/jpeg',
+                      f'/wp/v2/media&post={ids["sized_post"]}'),
+            raw('edited-original.jpg', image['jpeg-120x90'], 'image/jpeg'),
+            json_step('DELETE', f'/wp/v2/media/{ids["edited_backup"]}&force=true'),
+            get(f'/wp/v2/media/{ids["edited_backup"]}'),
+        ]),
     ]
 
 
