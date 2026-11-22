@@ -319,6 +319,28 @@ foreach ([
     'rest-icons-invalid-collection' => ['/wp/v2/icons/core&collection=Core', $logged_in_cookie, 1],
     'rest-icons-invalid-search' => ['/wp/v2/icons/core&search[]=arrow&context=invalid&collection=Core', $logged_in_cookie, 1],
     'rest-icons-subscriber' => ['/wp/v2/icons/core/wprs-missing', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-list' => ['/wp-abilities/v1/abilities', $logged_in_cookie, 1],
+    'rest-abilities-list-subscriber' => ['/wp-abilities/v1/abilities&context=embed', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-list-page' => ['/wp-abilities/v1/abilities&per_page=1&page=2', $logged_in_cookie, 1],
+    'rest-abilities-list-category' => ['/wp-abilities/v1/abilities&category=user&_fields=name,category', $logged_in_cookie, 1],
+    'rest-abilities-list-namespace' => ['/wp-abilities/v1/abilities&namespace=core&_fields=name', $logged_in_cookie, 1],
+    'rest-abilities-list-namespace-none' => ['/wp-abilities/v1/abilities&namespace=wprs&per_page=5', $logged_in_cookie, 1],
+    'rest-abilities-list-edit' => ['/wp-abilities/v1/abilities&context=edit&per_page=2', $logged_in_cookie, 1],
+    'rest-abilities-item' => ['/wp-abilities/v1/abilities/core/get-site-info', $logged_in_cookie, 1],
+    'rest-abilities-item-user' => ['/wp-abilities/v1/abilities/core/get-user-info&context=embed', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-item-env-fields' => ['/wp-abilities/v1/abilities/core/get-environment-info&_fields=name,meta,_links', $logged_in_cookie, 1],
+    'rest-abilities-item-missing' => ['/wp-abilities/v1/abilities/core/wprs-missing', $logged_in_cookie, 1],
+    'rest-abilities-item-bad-context' => ['/wp-abilities/v1/abilities/core/get-site-info&context=wprs', $logged_in_cookie, 1],
+    'rest-abilities-categories' => ['/wp-abilities/v1/categories', $logged_in_cookie, 1],
+    'rest-abilities-categories-subscriber' => ['/wp-abilities/v1/categories&context=embed&per_page=1', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-categories-page' => ['/wp-abilities/v1/categories&per_page=1&page=2', $logged_in_cookie, 1],
+    'rest-abilities-category' => ['/wp-abilities/v1/categories/site', $logged_in_cookie, 1],
+    'rest-abilities-category-missing' => ['/wp-abilities/v1/categories/wprs-missing', $logged_in_cookie, 1],
+    'rest-abilities-run-site-info' => ['/wp-abilities/v1/abilities/core/get-site-info/run', $logged_in_cookie, 1],
+    'rest-abilities-run-site-info-subscriber' => ['/wp-abilities/v1/abilities/core/get-site-info/run', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-run-user-info' => ['/wp-abilities/v1/abilities/core/get-user-info/run', $logged_in_cookie, 1],
+    'rest-abilities-run-user-info-subscriber' => ['/wp-abilities/v1/abilities/core/get-user-info/run&_fields=id,roles,locale,user_login', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-run-missing' => ['/wp-abilities/v1/abilities/core/wprs-missing/run', $logged_in_cookie, 1],
     'rest-icons-collections' => ['/wp/v2/icon-collections&search=wprs-missing', $logged_in_cookie, 1],
     'rest-icons-collection-item' => ['/wp/v2/icon-collections/core&context=embed', $logged_in_cookie, 1],
     'rest-icons-collection-item-missing' => ['/wp/v2/icon-collections/core&slug=wprs-missing', $logged_in_cookie, 1],
@@ -417,6 +439,18 @@ foreach ([
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)] += ['method' => 'DELETE', 'json' => (object)$body, 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
+// /wp-abilities/v1/abilities/<name>/run: every core ability is read-only, so
+// any method but GET answers rest_ability_invalid_method before input checks.
+foreach ([
+    'rest-abilities-run-post' => ['POST', 'core/get-site-info', $logged_in_cookie, 1],
+    'rest-abilities-run-put-user' => ['PUT', 'core/get-user-info', $logged_in_cookie, 1],
+    'rest-abilities-run-patch' => ['PATCH', 'core/get-site-info', $subscriber_cookie, $subscriber->ID],
+    'rest-abilities-run-delete' => ['DELETE', 'core/get-user-info', $logged_in_cookie, 1],
+    'rest-abilities-run-post-missing' => ['POST', 'core/wprs-missing', $logged_in_cookie, 1],
+] as $case => [$method, $ability, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp-abilities/v1/abilities/' . $ability . '/run');
+    $corpus[array_key_last($corpus)] += ['method' => $method, 'json' => (object)[], 'headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
 // /wp-block-editor/v1/url-details: has_valid_params (required, wp_http_validate_url),
 // then permissions; a blocked external fetch answers no_response.
 foreach ([
@@ -498,6 +532,8 @@ foreach ([
     'rest-namespace-site-health' => '/wp-site-health/v1',
     'rest-namespace-block-editor' => '/wp-block-editor/v1',
     'rest-namespace-abilities' => '/wp-abilities/v1',
+    'rest-abilities-run-site-info-anonymous' => '/wp-abilities/v1/abilities/core/get-site-info/run',
+    'rest-abilities-run-user-info-anonymous' => '/wp-abilities/v1/abilities/core/get-user-info/run',
     'rest-namespace-param' => '/wp/v2&namespace=oembed/1.0',
     'rest-namespace-invalid' => '/wp/v2&namespace=wprs-missing',
     'rest-namespace-unknown' => '/wprs/v9',

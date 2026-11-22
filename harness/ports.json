@@ -8138,5 +8138,79 @@
       "editor:administrator:menu-item-autosave-item",
       "editor:administrator:menu-item-autosave-item-saved"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1/abilities": {
+    "rust": "wprs-rest::abilities::get_abilities (core registry: core/get-site-info, get-user-info, get-environment-info; category/namespace filters, pagination, contexts; meta filter Unsupported)",
+    "cases": [
+      "http:rest-abilities-list",
+      "http:rest-abilities-list-subscriber",
+      "http:rest-abilities-list-page",
+      "http:rest-abilities-list-category",
+      "http:rest-abilities-list-namespace",
+      "http:rest-abilities-list-namespace-none",
+      "http:rest-abilities-list-edit"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+)": {
+    "rust": "wprs-rest::abilities::get_ability",
+    "cases": [
+      "http:rest-abilities-item",
+      "http:rest-abilities-item-user",
+      "http:rest-abilities-item-env-fields",
+      "http:rest-abilities-item-missing",
+      "http:rest-abilities-item-bad-context"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1/categories": {
+    "rust": "wprs-rest::abilities::get_categories (site, user)",
+    "cases": [
+      "http:rest-abilities-categories",
+      "http:rest-abilities-categories-subscriber",
+      "http:rest-abilities-categories-page"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)": {
+    "rust": "wprs-rest::abilities::get_category",
+    "cases": [
+      "http:rest-abilities-category",
+      "http:rest-abilities-category-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+?)/run": {
+    "rust": "wprs-rest::abilities::run_ability (core/get-site-info and core/get-user-info with the default input; core/get-environment-info and request input stay Unsupported)",
+    "cases": [
+      "http:rest-abilities-run-site-info",
+      "http:rest-abilities-run-site-info-subscriber",
+      "http:rest-abilities-run-user-info",
+      "http:rest-abilities-run-user-info-subscriber",
+      "http:rest-abilities-run-missing",
+      "http:rest-abilities-run-site-info-anonymous",
+      "http:rest-abilities-run-user-info-anonymous"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+?)/run": {
+    "rust": "wprs-rest::abilities::run_permission (rest_ability_invalid_method: core abilities are read-only)",
+    "cases": [
+      "http:rest-abilities-run-post",
+      "http:rest-abilities-run-post-missing"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:PUT /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+?)/run": {
+    "rust": "wprs-rest::abilities::run_permission (rest_ability_invalid_method)",
+    "cases": [
+      "http:rest-abilities-run-put-user"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:PATCH /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+?)/run": {
+    "rust": "wprs-rest::abilities::run_permission (rest_ability_invalid_method)",
+    "cases": [
+      "http:rest-abilities-run-patch"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\\-\\/]+?)/run": {
+    "rust": "wprs-rest::abilities::run_permission (rest_ability_invalid_method)",
+    "cases": [
+      "http:rest-abilities-run-delete"
+    ]
   }
 }
