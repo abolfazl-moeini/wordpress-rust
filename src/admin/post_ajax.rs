@@ -21,7 +21,7 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const ACTIONS: [&str; 16] = [
+const ACTIONS: [&str; 18] = [
     "delete-meta",
     "add-meta",
     "wp-link-ajax",
@@ -38,6 +38,8 @@ const ACTIONS: [&str; 16] = [
     "save-attachment-compat",
     "send-attachment-to-editor",
     "send-link-to-editor",
+    "parse-embed",
+    "parse-media-shortcode",
 ];
 
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
@@ -87,6 +89,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "save-attachment-compat" => save_attachment_compat(ctx, &request)?,
         "send-attachment-to-editor" => send_attachment_to_editor(ctx, &request)?,
         "send-link-to-editor" => send_link_to_editor(ctx, &request)?,
+        "parse-embed" => parse_embed(ctx, &request)?,
+        "parse-media-shortcode" => parse_media_shortcode(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -1827,4 +1831,285 @@ fn wp_basename(path: &[u8]) -> Vec<u8> {
         .rposition(|&b| b == b'/' || b == b'\\')
         .map_or(0, |pos| pos + 1);
     trimmed[start..].to_vec()
+}
+
+/// `wpview_media_sandbox_styles()` from wp-includes/media.php.
+fn wpview_media_sandbox_styles(ctx: &mut Ctx) -> Result<[String; 2]> {
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let site = site.trim_end_matches('/');
+    let ver = "7.1.4";
+    Ok([
+        format!("{site}/wp-includes/js/mediaelement/mediaelementplayer-legacy.min.css?ver={ver}"),
+        format!("{site}/wp-includes/js/mediaelement/wp-mediaelement.css?ver={ver}"),
+    ])
+}
+
+/// `wp_underscore_playlist_templates()` from wp-includes/media.php.
+const WP_UNDERSCORE_PLAYLIST_TEMPLATES: &str = r#"<script type="text/html" id="tmpl-wp-playlist-current-item">
+	<# if ( data.thumb && data.thumb.src ) { #>
+		<img src="{{ data.thumb.src }}" alt="" />
+	<# } #>
+	<div class="wp-playlist-caption">
+		<span class="wp-playlist-item-meta wp-playlist-item-title">
+			<# if ( data.meta.album || data.meta.artist ) { #>
+				&#8220;{{ data.title }}&#8221;			<# } else { #>
+				{{ data.title }}
+			<# } #>
+		</span>
+		<# if ( data.meta.album ) { #><span class="wp-playlist-item-meta wp-playlist-item-album">{{ data.meta.album }}</span><# } #>
+		<# if ( data.meta.artist ) { #><span class="wp-playlist-item-meta wp-playlist-item-artist">{{ data.meta.artist }}</span><# } #>
+	</div>
+</script>
+<script type="text/html" id="tmpl-wp-playlist-item">
+	<div class="wp-playlist-item">
+		<a class="wp-playlist-caption" href="{{ data.src }}">
+			{{ data.index ? ( data.index + '. ' ) : '' }}
+			<# if ( data.caption ) { #>
+				{{ data.caption }}
+			<# } else { #>
+				<# if ( data.artists && data.meta.artist ) { #>
+					<span class="wp-playlist-item-title">
+						&#8220;{{{ data.title }}}&#8221;					</span>
+					<span class="wp-playlist-item-artist"> &mdash; {{ data.meta.artist }}</span>
+				<# } else { #>
+					<span class="wp-playlist-item-title">{{{ data.title }}}</span>
+				<# } #>
+			<# } #>
+		</a>
+		<# if ( data.meta.length_formatted ) { #>
+		<div class="wp-playlist-item-length">{{ data.meta.length_formatted }}</div>
+		<# } #>
+	</div>
+</script>
+	"#;
+
+/// `wp_ajax_parse_media_shortcode()` from wp-admin/includes/ajax-actions.php.
+fn parse_media_shortcode(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let raw_shortcode = posted_text(request, "shortcode")?;
+    let Some(raw) = raw_shortcode.filter(|b| !b.is_empty() && b.as_slice() != b"0") else {
+        return send_json_empty(ctx, false);
+    };
+    let shortcode = unslash(&raw);
+
+    let registered = wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx);
+    let found =
+        wprs_feeds::content::shortcodes::get_shortcode_tags_in_content(&shortcode, &registered)
+            .map_err(|e| e.to_string())?;
+    let media_shortcodes: [&[u8]; 5] = [b"audio", b"embed", b"playlist", b"video", b"gallery"];
+    if found
+        .iter()
+        .any(|tag| !media_shortcodes.contains(&tag.as_slice()))
+    {
+        return send_json_empty(ctx, false);
+    }
+
+    let post_id = posted_text(request, "post_ID")?
+        .filter(|b| !b.is_empty() && b.as_slice() != b"0")
+        .map_or(0, |b| int(&b));
+    let post = if post_id > 0 {
+        post_row(ctx, post_id)?
+    } else {
+        None
+    };
+
+    let can_edit = match &post {
+        Some(row) => {
+            let pid = int(&field(row, "ID"));
+            can(ctx, "edit_post", &[Value::Int(pid)])?
+        }
+        None => false,
+    };
+    if !can_edit && found.iter().any(|tag| tag == b"embed") {
+        return send_json_empty(ctx, false);
+    }
+
+    let prev_post = wprs_feeds::FeedContext::feed_state(ctx).post.take();
+    if can_edit {
+        wprs_feeds::FeedContext::feed_state(ctx).post = post;
+    }
+    let parsed_res = wprs_feeds::content::shortcodes::do_shortcode(ctx, &shortcode, false);
+    wprs_feeds::FeedContext::feed_state(ctx).post = prev_post;
+    let parsed = parsed_res.map_err(|e| e.to_string())?;
+
+    if parsed.is_empty() || parsed == b"0" {
+        let mut data = Map::new();
+        data.insert("type".into(), Json::String("no-items".into()));
+        data.insert("message".into(), Json::String("No items found.".into()));
+        return send_json_data(ctx, false, Json::Object(data));
+    }
+
+    let mut head = String::new();
+    for style in wpview_media_sandbox_styles(ctx)? {
+        head.push_str(&format!("<link rel=\"stylesheet\" href=\"{style}\">"));
+    }
+
+    let req_type = posted_text(request, "type")?
+        .or_else(|| {
+            request
+                .get
+                .get(&Key::String(b"type".to_vec()))
+                .and_then(|v| match v {
+                    Value::String(s) => Some(s.clone()),
+                    _ => None,
+                })
+        })
+        .unwrap_or_default();
+
+    let mut body = lossy(&parsed);
+    if req_type == b"playlist" {
+        body.push_str(WP_UNDERSCORE_PLAYLIST_TEMPLATES);
+        body.push_str(&super::page::print_media_scripts(ctx, &["wp-playlist"])?);
+    } else {
+        body.push_str(&super::page::print_media_scripts(
+            ctx,
+            &["mediaelement-vimeo", "wp-mediaelement"],
+        )?);
+    }
+
+    let mut data = Map::new();
+    data.insert("head".into(), Json::String(head));
+    data.insert("body".into(), Json::String(body));
+    send_json_data(ctx, true, Json::Object(data))
+}
+
+/// `wp_ajax_parse_embed()` from wp-admin/includes/ajax-actions.php.
+fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let raw_shortcode = posted_text(request, "shortcode")?;
+    let Some(raw) = raw_shortcode.filter(|b| !b.is_empty() && b.as_slice() != b"0") else {
+        return send_json_empty(ctx, false);
+    };
+    let post_id = posted_text(request, "post_ID")?.map_or(0, |b| int(&b));
+    let post = if post_id > 0 {
+        let Some(p) = post_row(ctx, post_id)? else {
+            return send_json_empty(ctx, false);
+        };
+        let pid = int(&field(&p, "ID"));
+        if !can(ctx, "edit_post", &[Value::Int(pid)])? {
+            return send_json_empty(ctx, false);
+        }
+        Some(p)
+    } else {
+        if !can(ctx, "edit_posts", &[])? {
+            return send_json_empty(ctx, false);
+        }
+        None
+    };
+
+    let shortcode = unslash(&raw);
+    let registered = wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx);
+    let regex = wprs_feeds::content::shortcodes::get_shortcode_regex_source(&registered);
+    let mut pattern = Vec::with_capacity(regex.len() + 3);
+    pattern.push(b'/');
+    pattern.extend_from_slice(&regex);
+    pattern.extend_from_slice(b"/s");
+
+    let mut url = Vec::new();
+    let mut raw_atts = PhpArray::new();
+    if let Some(m) = wprs_php::pcre::preg_match(&pattern, &shortcode).map_err(|e| e.to_string())? {
+        let part = |i: usize| -> &[u8] {
+            m.get(i)
+                .copied()
+                .flatten()
+                .map_or(&b""[..], |(a, b)| &shortcode[a..b])
+        };
+        raw_atts = wprs_feeds::content::shortcodes::shortcode_parse_atts(part(3))
+            .map_err(|e| e.to_string())?;
+        let content = part(5);
+        if !content.is_empty() && content != b"0" {
+            url = content.to_vec();
+        } else if let Some(src) = raw_atts
+            .get(&Key::String(b"src".to_vec()))
+            .filter(|v| v.to_bool())
+        {
+            url = match src {
+                Value::String(s) => s.clone(),
+                Value::Int(i) => i.to_string().into_bytes(),
+                _ => Vec::new(),
+            };
+        }
+    }
+
+    let prev_post = wprs_feeds::FeedContext::feed_state(ctx).post.take();
+    if let Some(p) = post {
+        wprs_feeds::FeedContext::feed_state(ctx).post = Some(p);
+    }
+
+    let mut parsed: Option<Vec<u8>> = None;
+    if !url.is_empty() {
+        let run_res = wprs_feeds::content::run_shortcode(ctx, shortcode.clone());
+        let out = run_res.map_err(|e| e.to_string())?;
+        let fallback = format!(
+            "<a href=\"{}\">{}</a>",
+            esc_url(ctx, &url)?,
+            esc_html(ctx, &url)?
+        );
+        if !out.is_empty() && out != fallback.as_bytes() && out != shortcode {
+            parsed = Some(out);
+        }
+    }
+    wprs_feeds::FeedContext::feed_state(ctx).post = prev_post;
+
+    let Some(mut parsed_bytes) = parsed else {
+        let mut data = Map::new();
+        data.insert("type".into(), Json::String("not-embeddable".into()));
+        data.insert(
+            "message".into(),
+            Json::String(format!(
+                "<code>{}</code> failed to embed.",
+                esc_html(ctx, &url)?
+            )),
+        );
+        return send_json_data(ctx, false, Json::Object(data));
+    };
+
+    if wprs_feeds::content::shortcodes::has_shortcode(&parsed_bytes, b"audio", &registered)
+        .map_err(|e| e.to_string())?
+        || wprs_feeds::content::shortcodes::has_shortcode(&parsed_bytes, b"video", &registered)
+            .map_err(|e| e.to_string())?
+    {
+        let mut styles = String::new();
+        for style in wpview_media_sandbox_styles(ctx)? {
+            styles.push_str(&format!("<link rel=\"stylesheet\" href=\"{style}\" />"));
+        }
+        let html = wprs_feeds::content::shortcodes::do_shortcode(ctx, &parsed_bytes, false)
+            .map_err(|e| e.to_string())?;
+        let scripts =
+            super::page::print_media_scripts(ctx, &["mediaelement-vimeo", "wp-mediaelement"])?;
+        let mut combined = styles.into_bytes();
+        combined.extend_from_slice(&html);
+        combined.extend_from_slice(scripts.as_bytes());
+        parsed_bytes = combined;
+    }
+
+    let body = lossy(&parsed_bytes);
+    let mut attr_map = Map::new();
+    for (k, v) in raw_atts.iter() {
+        let key_str = match k {
+            Key::String(s) => lossy(s),
+            Key::Int(i) => i.to_string(),
+        };
+        let val = match v {
+            Value::String(s) => Json::String(lossy(s)),
+            Value::Int(i) => Json::Number((*i).into()),
+            Value::Bool(b) => Json::Bool(*b),
+            _ => Json::Null,
+        };
+        attr_map.insert(key_str, val);
+    }
+
+    let mut data = Map::new();
+    data.insert("body".into(), Json::String(body.clone()));
+    data.insert("attr".into(), Json::Object(attr_map));
+    if body.contains("class=\"wp-embedded-content") {
+        let site = lossy(&option_bytes(ctx, "siteurl")?);
+        let site = site.trim_end_matches('/');
+        data.insert(
+            "head".into(),
+            Json::String(format!(
+                "<script src=\"{site}/wp-includes/js/wp-embed.min.js\"></script>"
+            )),
+        );
+        data.insert("sandbox".into(), Json::Bool(true));
+    }
+    send_json_data(ctx, true, Json::Object(data))
 }
