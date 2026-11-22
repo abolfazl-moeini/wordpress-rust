@@ -1653,6 +1653,24 @@ PROGRAMS = [
      lambda native, users=None: native.wp(
          'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
          '--post_name=cccccccc-cccc-4ccc-8ccc-cccccccccccc', '--post_content={}')),
+    # Customizer preview frames (front-end customize_changeset_uuid).
+    ('customize-preview-invalid-uuid', 'administrator', 'GET',
+     '/?customize_changeset_uuid=not-a-uuid', None, None),
+    ('customize-preview-nonexistent-sub', 'subscriber', 'GET',
+     '/?customize_changeset_uuid=dddddddd-dddd-4ddd-8ddd-dddddddddddd', None, None),
+    ('customize-preview-unauth-channel', 'subscriber', 'GET',
+     '/?customize_changeset_uuid=eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee&customize_messenger_channel=preview-0',
+     None,
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '--post_content={}')),
+    ('customize-preview-feed-sub', 'subscriber', 'GET',
+     '/?feed=rss2&customize_changeset_uuid=ffffffff-ffff-4fff-8fff-ffffffffffff',
+     None,
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=ffffffff-ffff-4fff-8fff-ffffffffffff',
+         '--post_content={"blogname":{"value":"Previewed Site Title"},"blogdescription":{"value":"Previewed Tagline"}}')),
 ]
 
 

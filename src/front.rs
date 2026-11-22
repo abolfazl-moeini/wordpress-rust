@@ -43,6 +43,224 @@ fn show_post_preview(
     Ok(None)
 }
 
+/// `_wp_customize_include()` + `WP_Customize_Manager::setup_theme()` +
+/// `customize_preview_init()` for front-end Customizer preview requests.
+fn setup_customize_preview(
+    ctx: &mut Ctx,
+    get: &wprs_php::PhpArray,
+) -> Result<Option<wprs_feeds::Response>, String> {
+    use std::sync::Arc;
+    use wprs_hooks::Callback;
+    use wprs_php::{Key, Value};
+    use wprs_query::QueryContext as _;
+
+    let get_str = |name: &[u8]| -> Option<String> {
+        match get.get(&Key::from_bytes(name.to_vec())) {
+            Some(Value::String(s)) if !s.is_empty() => {
+                Some(String::from_utf8_lossy(s).into_owned())
+            }
+            _ => None,
+        }
+    };
+
+    let raw_uuid = get_str(b"customize_changeset_uuid");
+    let wp_customize_on = get_str(b"wp_customize").as_deref() == Some("on");
+    if raw_uuid.is_none() && !wp_customize_on {
+        return Ok(None);
+    }
+
+    let uuid = if let Some(u) = raw_uuid {
+        let sanitized: String = u
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-' || *c == '_')
+            .collect();
+        if !crate::admin::customize::wp_is_uuid(&sanitized) {
+            return login::die_page(
+                ctx,
+                b"WordPress &rsaquo; Error",
+                b"<div class=\"wp-die-message\">Invalid changeset UUID</div>",
+                500,
+                Vec::new(),
+            )
+            .map(Some);
+        }
+        sanitized
+    } else {
+        crate::admin::customize::wp_generate_uuid4()
+    };
+
+    let messenger_channel = get_str(b"customize_messenger_channel").map(|s| {
+        s.to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-' || *c == '_')
+            .collect::<String>()
+    });
+    let autosaved = get_str(b"customize_autosaved").is_some();
+
+    let can_customize = wprs_auth::capabilities::current_user_can(ctx, b"customize", &[])
+        .map_err(|e| e.to_string())?;
+
+    let p = ctx.table_prefix();
+    let esc_uuid = crate::admin::customize::sql_escape(&uuid);
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT ID, post_status, post_content \
+             FROM {p}posts \
+             WHERE post_type = 'customize_changeset' AND post_name = '{esc_uuid}' \
+             ORDER BY ID DESC LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    let changeset_content = rows
+        .first()
+        .map(|r| crate::admin::customize::row_string(r, "post_content"));
+
+    if !can_customize && changeset_content.is_none() {
+        return login::die_page(
+            ctx,
+            b"WordPress &rsaquo; Error",
+            b"<div class=\"wp-die-message\">Non-existent changeset UUID.</div>",
+            500,
+            Vec::new(),
+        )
+        .map(Some);
+    }
+
+    if let Some(ref channel) = messenger_channel
+        && !can_customize
+    {
+        let site = String::from_utf8_lossy(&option_text(ctx, "siteurl"))
+            .trim_end_matches('/')
+            .to_string();
+        let settings_json = serde_json::to_string(&serde_json::json!({
+            "messengerArgs": {
+                "channel": channel,
+                "url": format!("{site}/wp-admin/customize.php"),
+            },
+            "error": -1,
+        }))
+        .unwrap_or_else(|_| "{}".to_string());
+        let body = format!(
+            "<div class=\"wp-die-message\">Unauthorized. You may remove the <code>customize_messenger_channel</code> param to preview as frontend.\
+             <script src=\"{site}/wp-includes/js/jquery/jquery.min.js?ver=3.7.1\" id=\"jquery-core-js\"></script>\n\
+             <script src=\"{site}/wp-includes/js/jquery/jquery-migrate.min.js?ver=3.4.1\" id=\"jquery-migrate-js\"></script>\n\
+             <script src=\"{site}/wp-includes/js/underscore.min.js?ver=1.13.8\" id=\"underscore-js\"></script>\n\
+             <script src=\"{site}/wp-includes/js/customize-base.min.js?ver=7.1.4\" id=\"customize-base-js\"></script>\n\
+             <script>\n\
+             \t\t\t( function( api, settings ) {{\n\
+             \t\t\t\tvar preview = new api.Messenger( settings.messengerArgs );\n\
+             \t\t\t\tpreview.send( 'iframe-loading-error', settings.error );\n\
+             \t\t\t}} )( wp.customize, {settings_json} );\n\
+             \t\t\t\n//# sourceURL=WP_Customize_Manager%3A%3Awp_die\n\
+             </script>\n\
+             </div>"
+        );
+        return login::die_page(
+            ctx,
+            b"WordPress &rsaquo; Error",
+            body.as_bytes(),
+            500,
+            vec![(
+                "X-Robots-Tag".to_string(),
+                "noindex, nofollow, noarchive".to_string(),
+            )],
+        )
+        .map(Some);
+    }
+
+    let stylesheet = String::from_utf8_lossy(&option_text(ctx, "stylesheet")).into_owned();
+    let custom_css_key = format!("custom_css[{stylesheet}]");
+    let mut custom_css: Option<String> = None;
+    let mut theme_mod_overrides: Vec<(String, Value)> = Vec::new();
+    let mut settings_values: Vec<(String, serde_json::Value)> = Vec::new();
+
+    if let Some(content) = changeset_content
+        && let Ok(serde_json::Value::Object(map)) =
+            serde_json::from_str::<serde_json::Value>(&content)
+    {
+        for (id, entry) in map {
+            let Some(val) = entry.get("value") else {
+                continue;
+            };
+            settings_values.push((id.clone(), val.clone()));
+            if id == custom_css_key {
+                if let Some(s) = val.as_str() {
+                    custom_css = Some(s.to_string());
+                }
+                continue;
+            }
+            let php_val = match val {
+                serde_json::Value::String(s) => Value::String(s.as_bytes().to_vec()),
+                serde_json::Value::Number(n) => {
+                    if let Some(i) = n.as_i64() {
+                        Value::Int(i)
+                    } else {
+                        Value::String(n.to_string().into_bytes())
+                    }
+                }
+                serde_json::Value::Bool(b) => Value::Bool(*b),
+                _ => continue,
+            };
+            match id.as_str() {
+                "blogname" | "blogdescription" | "show_on_front" | "page_on_front"
+                | "page_for_posts" | "site_icon" | "posts_per_page" | "date_format"
+                | "time_format" => {
+                    let hook_name = format!("pre_option_{id}");
+                    let v = php_val.clone();
+                    ctx.hooks.add(
+                        &hook_name,
+                        &format!("customize_preview_{id}"),
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx, _args| v.clone()),
+                            accepted_args: 1,
+                        },
+                    );
+                }
+                _ => {
+                    theme_mod_overrides.push((id, php_val));
+                }
+            }
+        }
+    }
+
+    if !theme_mod_overrides.is_empty() {
+        let hook_name = format!("option_theme_mods_{stylesheet}");
+        ctx.hooks.add(
+            &hook_name,
+            "customize_preview_theme_mods",
+            10,
+            Callback {
+                function: Arc::new(move |_ctx, args| {
+                    let mut arr = match args.first() {
+                        Some(Value::Array(a)) => a.clone(),
+                        _ => wprs_php::PhpArray::new(),
+                    };
+                    for (k, v) in &theme_mod_overrides {
+                        arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v.clone());
+                    }
+                    Value::Array(arr)
+                }),
+                accepted_args: 1,
+            },
+        );
+    }
+
+    let preview = wprs_theme::ThemeContext::theme_state(ctx)
+        .features
+        .get_mut::<wprs_theme::customize_preview::CustomizePreview>();
+    preview.active = true;
+    preview.uuid = uuid;
+    preview.stylesheet = stylesheet;
+    preview.messenger_channel = messenger_channel;
+    preview.autosaved = autosaved;
+    preview.custom_css = custom_css;
+    preview.can_customize = can_customize;
+    preview.settings_values = settings_values;
+
+    Ok(None)
+}
+
 /// functions.php::do_favicon: redirect to the site icon or the default
 /// WordPress logo, after WP::send_headers and the template_redirect Link headers.
 fn do_favicon(
@@ -310,6 +528,11 @@ pub(crate) fn serve(
     if let Some(response) = show_post_preview(ctx, &get, logged.as_deref())? {
         return Ok(Some(response));
     }
+    // _wp_customize_include() + WP_Customize_Manager::setup_theme() +
+    // customize_preview_init(): front-end Customizer preview frames.
+    if let Some(response) = setup_customize_preview(ctx, &get)? {
+        return Ok(Some(response));
+    }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
     wp.handle_404(ctx, &mut main).map_err(|e| e.to_string())?;
     {
@@ -405,7 +628,18 @@ pub(crate) fn serve(
     ctx.theme.main = Some(main.clone());
     let links = wprs_theme::page::link_headers(ctx, &main).map_err(|e| e.to_string())?;
     wprs_feeds::FeedContext::feed_state(ctx).link_headers = Some(links);
-    wprs_feeds::rss2::serve(ctx, &wp, &main)
-        .map(Some)
-        .map_err(|e| e.to_string())
+    let mut response = wprs_feeds::rss2::serve(ctx, &wp, &main).map_err(|e| e.to_string())?;
+    if wprs_theme::customize_preview::is_active(ctx) {
+        response
+            .headers
+            .push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+        response.headers.push((
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ));
+        response
+            .headers
+            .push(("X-Robots-Tag".into(), "noindex, nofollow, noarchive".into()));
+    }
+    Ok(Some(response))
 }

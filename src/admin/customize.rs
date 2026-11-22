@@ -42,7 +42,7 @@ pub(crate) fn wp_is_uuid(s: &str) -> bool {
 }
 
 /// `wp_generate_uuid4()` (wp-includes/functions.php).
-pub(super) fn wp_generate_uuid4() -> String {
+pub(crate) fn wp_generate_uuid4() -> String {
     let mut bytes = [0u8; 16];
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1102,7 +1102,7 @@ fn esc_url_raw_string(ctx: &mut Ctx, raw: Vec<u8>) -> Result<String> {
     })
 }
 
-pub(super) fn sql_escape(s: &str) -> String {
+pub(crate) fn sql_escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
@@ -2019,7 +2019,7 @@ pub(super) fn row_i64(row: &Row, col: &str) -> i64 {
         .unwrap_or(0)
 }
 
-pub(super) fn row_string(row: &Row, col: &str) -> String {
+pub(crate) fn row_string(row: &Row, col: &str) -> String {
     row.iter()
         .find(|(k, _)| k == col)
         .and_then(|(_, v)| v.as_deref())
