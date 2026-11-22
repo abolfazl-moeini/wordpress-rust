@@ -7,7 +7,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | Kind | Total | Verified |
 | --- | ---: | ---: |
 | admin-ajax | 96 | 65 |
-| admin-entry | 135 | 0 |
+| admin-entry | 135 | 66 |
 | ajax-callback | 96 | 65 |
 | block | 115 | 73 |
 | class | 824 | 0 |
@@ -116,50 +116,50 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | wp_ajax_check_plugin_dependencies | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | wp_ajax_nopriv_generate-password | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | wp_ajax_nopriv_heartbeat | wp-admin/admin-ajax.php | verified | src/admin/ajax.rs::nopriv_heartbeat (wp_ajax_nopriv_heartbeat); site-editor:anonymous:heartbeat |
-| admin-entry | wp-admin/about.php | wp-admin/about.php | not started |  |
-| admin-entry | wp-admin/admin-ajax.php | wp-admin/admin-ajax.php | not started |  |
-| admin-entry | wp-admin/admin-footer.php | wp-admin/admin-footer.php | not started |  |
+| admin-entry | wp-admin/about.php | wp-admin/about.php | verified | src/admin/about.rs::serve; admin:core |
+| admin-entry | wp-admin/admin-ajax.php | wp-admin/admin-ajax.php | verified | src/admin/mod.rs::ajax / src/admin/ajax.rs; http:ajax-anonymous, http:ajax-no-action, http:ajax-empty-action, http:ajax-rest-nonce, admin:core-writes |
+| admin-entry | wp-admin/admin-footer.php | wp-admin/admin-footer.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
 | admin-entry | wp-admin/admin-functions.php | wp-admin/admin-functions.php | not started |  |
-| admin-entry | wp-admin/admin-header.php | wp-admin/admin-header.php | not started |  |
-| admin-entry | wp-admin/admin-post.php | wp-admin/admin-post.php | not started |  |
+| admin-entry | wp-admin/admin-header.php | wp-admin/admin-header.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
+| admin-entry | wp-admin/admin-post.php | wp-admin/admin-post.php | verified | src/admin/pre_admin.rs / src/admin/misc.rs::admin_post; admin:core |
 | admin-entry | wp-admin/admin.php | wp-admin/admin.php | not started |  |
 | admin-entry | wp-admin/async-upload.php | wp-admin/async-upload.php | not started |  |
 | admin-entry | wp-admin/authorize-application.php | wp-admin/authorize-application.php | not started |  |
-| admin-entry | wp-admin/comment.php | wp-admin/comment.php | not started |  |
-| admin-entry | wp-admin/contribute.php | wp-admin/contribute.php | not started |  |
-| admin-entry | wp-admin/credits.php | wp-admin/credits.php | not started |  |
+| admin-entry | wp-admin/comment.php | wp-admin/comment.php | verified | src/admin/comment.rs; admin:edit-comments, admin:comment-moderation |
+| admin-entry | wp-admin/contribute.php | wp-admin/contribute.php | verified | src/admin/about.rs::serve; admin:core |
+| admin-entry | wp-admin/credits.php | wp-admin/credits.php | verified | src/admin/about.rs::serve; admin:core |
 | admin-entry | wp-admin/custom-background.php | wp-admin/custom-background.php | not started |  |
-| admin-entry | wp-admin/custom-header.php | wp-admin/custom-header.php | not started |  |
+| admin-entry | wp-admin/custom-header.php | wp-admin/custom-header.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
 | admin-entry | wp-admin/customize.php | wp-admin/customize.php | not started |  |
-| admin-entry | wp-admin/edit-comments.php | wp-admin/edit-comments.php | not started |  |
-| admin-entry | wp-admin/edit-form-advanced.php | wp-admin/edit-form-advanced.php | not started |  |
+| admin-entry | wp-admin/edit-comments.php | wp-admin/edit-comments.php | verified | src/admin/comments_list.rs / src/admin/comments_bulk.rs; admin:edit-comments, admin:comment-moderation |
+| admin-entry | wp-admin/edit-form-advanced.php | wp-admin/edit-form-advanced.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
 | admin-entry | wp-admin/edit-form-blocks.php | wp-admin/edit-form-blocks.php | not started |  |
 | admin-entry | wp-admin/edit-form-comment.php | wp-admin/edit-form-comment.php | not started |  |
 | admin-entry | wp-admin/edit-link-form.php | wp-admin/edit-link-form.php | not started |  |
 | admin-entry | wp-admin/edit-tag-form.php | wp-admin/edit-tag-form.php | not started |  |
-| admin-entry | wp-admin/edit-tags.php | wp-admin/edit-tags.php | not started |  |
-| admin-entry | wp-admin/edit.php | wp-admin/edit.php | not started |  |
-| admin-entry | wp-admin/erase-personal-data.php | wp-admin/erase-personal-data.php | not started |  |
-| admin-entry | wp-admin/export-personal-data.php | wp-admin/export-personal-data.php | not started |  |
-| admin-entry | wp-admin/export.php | wp-admin/export.php | not started |  |
+| admin-entry | wp-admin/edit-tags.php | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve; admin:edit-tags, admin:term-writes |
+| admin-entry | wp-admin/edit.php | wp-admin/edit.php | verified | src/admin/edit.rs; admin:anonymous-entry, admin:screen:administrator:/wp-admin/edit.php, admin:screen:administrator:/wp-admin/edit.php?all_posts=1, admin:screen:administrator:/wp-admin/edit.php?author=4, admin:screen:administrator:/wp-admin/edit.php?cat=2 |
+| admin-entry | wp-admin/erase-personal-data.php | wp-admin/erase-personal-data.php | verified | src/admin/privacy_requests.rs::serve; admin:privacy-requests |
+| admin-entry | wp-admin/export-personal-data.php | wp-admin/export-personal-data.php | verified | src/admin/privacy_requests.rs::serve; admin:privacy-requests |
+| admin-entry | wp-admin/export.php | wp-admin/export.php | verified | src/admin/export.rs::serve; admin:core, admin:core-writes |
 | admin-entry | wp-admin/font-library.php | wp-admin/font-library.php | not started |  |
-| admin-entry | wp-admin/freedoms.php | wp-admin/freedoms.php | not started |  |
-| admin-entry | wp-admin/import.php | wp-admin/import.php | not started |  |
-| admin-entry | wp-admin/index.php | wp-admin/index.php | not started |  |
-| admin-entry | wp-admin/install-helper.php | wp-admin/install-helper.php | not started |  |
-| admin-entry | wp-admin/install.php | wp-admin/install.php | not started |  |
-| admin-entry | wp-admin/link-add.php | wp-admin/link-add.php | not started |  |
-| admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | not started |  |
-| admin-entry | wp-admin/link-parse-opml.php | wp-admin/link-parse-opml.php | not started |  |
-| admin-entry | wp-admin/link.php | wp-admin/link.php | not started |  |
+| admin-entry | wp-admin/freedoms.php | wp-admin/freedoms.php | verified | src/admin/about.rs::serve; admin:core |
+| admin-entry | wp-admin/import.php | wp-admin/import.php | verified | src/admin/importers.rs::serve; admin:core |
+| admin-entry | wp-admin/index.php | wp-admin/index.php | verified | src/admin/dashboard.rs / src/admin/screens.rs; admin:anonymous-entry, admin:core, admin:core-writes, admin:screen:administrator:/wp-admin/index.php |
+| admin-entry | wp-admin/install-helper.php | wp-admin/install-helper.php | verified | src/admin/pre_admin.rs::empty_page; admin:core |
+| admin-entry | wp-admin/install.php | wp-admin/install.php | verified | src/install.rs; installer:fresh-site |
+| admin-entry | wp-admin/link-add.php | wp-admin/link-add.php | verified | src/admin/misc.rs::link_screen; admin:core |
+| admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | verified | src/admin/misc.rs::link_screen; admin:core |
+| admin-entry | wp-admin/link-parse-opml.php | wp-admin/link-parse-opml.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
+| admin-entry | wp-admin/link.php | wp-admin/link.php | verified | src/admin/links.rs::handle; admin:core-writes |
 | admin-entry | wp-admin/load-scripts.php | wp-admin/load-scripts.php | not started |  |
 | admin-entry | wp-admin/load-styles.php | wp-admin/load-styles.php | not started |  |
-| admin-entry | wp-admin/media-new.php | wp-admin/media-new.php | not started |  |
+| admin-entry | wp-admin/media-new.php | wp-admin/media-new.php | verified | src/admin/screens.rs / src/admin/media.rs; admin:screen:administrator:/wp-admin/media-new.php |
 | admin-entry | wp-admin/media-upload.php | wp-admin/media-upload.php | not started |  |
-| admin-entry | wp-admin/media.php | wp-admin/media.php | not started |  |
+| admin-entry | wp-admin/media.php | wp-admin/media.php | verified | src/admin/screens.rs::media_php; admin:screen:administrator:/wp-admin/media.php, admin:screen:administrator:/wp-admin/media.php?action=edit&attachment_id=7, admin:screen:administrator:/wp-admin/media.php?action=editattachment, admin:screen:administrator:/wp-admin/media.php?action=other |
 | admin-entry | wp-admin/menu-header.php | wp-admin/menu-header.php | not started |  |
-| admin-entry | wp-admin/menu.php | wp-admin/menu.php | not started |  |
-| admin-entry | wp-admin/moderation.php | wp-admin/moderation.php | not started |  |
+| admin-entry | wp-admin/menu.php | wp-admin/menu.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
+| admin-entry | wp-admin/moderation.php | wp-admin/moderation.php | verified | src/admin/pre_admin.rs / src/admin/misc.rs::moderation; admin:core |
 | admin-entry | wp-admin/ms-admin.php | wp-admin/ms-admin.php | not started |  |
 | admin-entry | wp-admin/ms-delete-site.php | wp-admin/ms-delete-site.php | not started |  |
 | admin-entry | wp-admin/ms-edit.php | wp-admin/ms-edit.php | not started |  |
@@ -169,7 +169,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/ms-upgrade-network.php | wp-admin/ms-upgrade-network.php | not started |  |
 | admin-entry | wp-admin/ms-users.php | wp-admin/ms-users.php | not started |  |
 | admin-entry | wp-admin/my-sites.php | wp-admin/my-sites.php | not started |  |
-| admin-entry | wp-admin/nav-menus.php | wp-admin/nav-menus.php | not started |  |
+| admin-entry | wp-admin/nav-menus.php | wp-admin/nav-menus.php | verified | src/admin/nav_menus.rs; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, admin:nav-menus:add-menu-items-form, admin:nav-menus:move-items-without-javascript, admin:nav-menus:bulk-delete-menus |
 | admin-entry | wp-admin/network.php | wp-admin/network.php | not started |  |
 | admin-entry | wp-admin/network/about.php | wp-admin/network/about.php | not started |  |
 | admin-entry | wp-admin/network/admin.php | wp-admin/network/admin.php | not started |  |
@@ -202,41 +202,41 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/network/user-new.php | wp-admin/network/user-new.php | not started |  |
 | admin-entry | wp-admin/network/users.php | wp-admin/network/users.php | not started |  |
 | admin-entry | wp-admin/options-connectors.php | wp-admin/options-connectors.php | not started |  |
-| admin-entry | wp-admin/options-discussion.php | wp-admin/options-discussion.php | not started |  |
-| admin-entry | wp-admin/options-general.php | wp-admin/options-general.php | not started |  |
+| admin-entry | wp-admin/options-discussion.php | wp-admin/options-discussion.php | verified | src/admin/settings.rs / src/admin/screens.rs; admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-general.php | wp-admin/options-general.php | verified | src/admin/general.rs / src/admin/screens.rs; admin:anonymous-entry, admin:settings, admin:settings-writes |
 | admin-entry | wp-admin/options-head.php | wp-admin/options-head.php | not started |  |
-| admin-entry | wp-admin/options-media.php | wp-admin/options-media.php | not started |  |
-| admin-entry | wp-admin/options-permalink.php | wp-admin/options-permalink.php | not started |  |
-| admin-entry | wp-admin/options-privacy.php | wp-admin/options-privacy.php | not started |  |
-| admin-entry | wp-admin/options-reading.php | wp-admin/options-reading.php | not started |  |
-| admin-entry | wp-admin/options-writing.php | wp-admin/options-writing.php | not started |  |
-| admin-entry | wp-admin/options.php | wp-admin/options.php | not started |  |
-| admin-entry | wp-admin/plugin-editor.php | wp-admin/plugin-editor.php | not started |  |
-| admin-entry | wp-admin/plugin-install.php | wp-admin/plugin-install.php | not started |  |
-| admin-entry | wp-admin/plugins.php | wp-admin/plugins.php | not started |  |
-| admin-entry | wp-admin/post-new.php | wp-admin/post-new.php | not started |  |
-| admin-entry | wp-admin/post.php | wp-admin/post.php | not started |  |
-| admin-entry | wp-admin/press-this.php | wp-admin/press-this.php | not started |  |
+| admin-entry | wp-admin/options-media.php | wp-admin/options-media.php | verified | src/admin/settings.rs / src/admin/screens.rs; admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-permalink.php | wp-admin/options-permalink.php | verified | src/admin/permalink.rs::serve; admin:permalink:administrator:plain-screen, admin:permalink:administrator:day-name, admin:permalink:administrator:custom |
+| admin-entry | wp-admin/options-privacy.php | wp-admin/options-privacy.php | verified | src/admin/privacy.rs / src/admin/screens.rs; admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-reading.php | wp-admin/options-reading.php | verified | src/admin/settings.rs / src/admin/screens.rs; admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options-writing.php | wp-admin/options-writing.php | verified | src/admin/settings.rs / src/admin/screens.rs; admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/options.php | wp-admin/options.php | verified | src/admin/options.rs / src/admin/screens.rs::options_php; admin:settings, admin:settings-writes |
+| admin-entry | wp-admin/plugin-editor.php | wp-admin/plugin-editor.php | verified | src/admin/misc.rs::plugin_editor; admin:core |
+| admin-entry | wp-admin/plugin-install.php | wp-admin/plugin-install.php | verified | src/admin/plugin_install.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/plugins.php | wp-admin/plugins.php | verified | src/admin/plugins.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/post-new.php | wp-admin/post-new.php | verified | src/admin/editor.rs / src/admin/screens.rs::editor_screen; editor:administrator:screen-post-new |
+| admin-entry | wp-admin/post.php | wp-admin/post.php | verified | src/admin/editor.rs / src/admin/screens.rs::post_php_post; admin:anonymous-entry, admin:core-writes |
+| admin-entry | wp-admin/press-this.php | wp-admin/press-this.php | verified | src/admin/misc.rs::press_this; admin:core |
 | admin-entry | wp-admin/privacy-policy-guide.php | wp-admin/privacy-policy-guide.php | not started |  |
-| admin-entry | wp-admin/privacy.php | wp-admin/privacy.php | not started |  |
-| admin-entry | wp-admin/profile.php | wp-admin/profile.php | not started |  |
-| admin-entry | wp-admin/revision.php | wp-admin/revision.php | not started |  |
-| admin-entry | wp-admin/setup-config.php | wp-admin/setup-config.php | not started |  |
-| admin-entry | wp-admin/site-editor.php | wp-admin/site-editor.php | not started |  |
-| admin-entry | wp-admin/site-health-info.php | wp-admin/site-health-info.php | not started |  |
-| admin-entry | wp-admin/site-health.php | wp-admin/site-health.php | not started |  |
-| admin-entry | wp-admin/term.php | wp-admin/term.php | not started |  |
-| admin-entry | wp-admin/theme-editor.php | wp-admin/theme-editor.php | not started |  |
-| admin-entry | wp-admin/theme-install.php | wp-admin/theme-install.php | not started |  |
-| admin-entry | wp-admin/themes.php | wp-admin/themes.php | not started |  |
-| admin-entry | wp-admin/tools.php | wp-admin/tools.php | not started |  |
-| admin-entry | wp-admin/update-core.php | wp-admin/update-core.php | not started |  |
-| admin-entry | wp-admin/update.php | wp-admin/update.php | not started |  |
-| admin-entry | wp-admin/upgrade-functions.php | wp-admin/upgrade-functions.php | not started |  |
-| admin-entry | wp-admin/upgrade.php | wp-admin/upgrade.php | not started |  |
-| admin-entry | wp-admin/upload.php | wp-admin/upload.php | not started |  |
-| admin-entry | wp-admin/user-edit.php | wp-admin/user-edit.php | not started |  |
-| admin-entry | wp-admin/user-new.php | wp-admin/user-new.php | not started |  |
+| admin-entry | wp-admin/privacy.php | wp-admin/privacy.php | verified | src/admin/about.rs::serve; admin:core |
+| admin-entry | wp-admin/profile.php | wp-admin/profile.php | verified | src/admin/profile.rs / src/admin/user_edit.rs; admin:anonymous-entry, admin:users, admin:user-writes |
+| admin-entry | wp-admin/revision.php | wp-admin/revision.php | verified | src/admin/revision.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/setup-config.php | wp-admin/setup-config.php | verified | src/setup_config.rs; installer:fresh-site |
+| admin-entry | wp-admin/site-editor.php | wp-admin/site-editor.php | verified | src/admin/site_editor.rs::serve; site-editor:administrator:screen-root |
+| admin-entry | wp-admin/site-health-info.php | wp-admin/site-health-info.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
+| admin-entry | wp-admin/site-health.php | wp-admin/site-health.php | verified | src/admin/site_health.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/term.php | wp-admin/term.php | verified | src/admin/terms.rs::term_screen; admin:edit-tags, admin:term-writes |
+| admin-entry | wp-admin/theme-editor.php | wp-admin/theme-editor.php | verified | src/admin/theme_editor.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/theme-install.php | wp-admin/theme-install.php | verified | src/admin/theme_install.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/themes.php | wp-admin/themes.php | verified | src/admin/themes.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/tools.php | wp-admin/tools.php | verified | src/admin/screens.rs; admin:screen:administrator:/wp-admin/tools.php |
+| admin-entry | wp-admin/update-core.php | wp-admin/update-core.php | verified | src/admin/update_core.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/update.php | wp-admin/update.php | verified | src/admin/update.rs::serve; admin:core, admin:core-writes |
+| admin-entry | wp-admin/upgrade-functions.php | wp-admin/upgrade-functions.php | verified | src/admin/pre_admin.rs::upgrade_functions; admin:core |
+| admin-entry | wp-admin/upgrade.php | wp-admin/upgrade.php | verified | src/admin/pre_admin.rs / src/admin/misc.rs::upgrade; admin:core |
+| admin-entry | wp-admin/upload.php | wp-admin/upload.php | verified | src/admin/upload.rs / src/admin/media_list.rs; admin:screen:administrator:/wp-admin/upload.php, admin:screen:administrator:/wp-admin/upload.php?attachment-filter=mine, admin:screen:administrator:/wp-admin/upload.php?attachment-filter=post_mime_type:image, admin:screen:administrator:/wp-admin/upload.php?attachment-filter=trash |
+| admin-entry | wp-admin/user-edit.php | wp-admin/user-edit.php | verified | src/admin/user_edit.rs::serve; admin:users, admin:user-writes |
+| admin-entry | wp-admin/user-new.php | wp-admin/user-new.php | verified | src/admin/user_edit.rs::user_new; admin:users, admin:user-writes |
 | admin-entry | wp-admin/user/about.php | wp-admin/user/about.php | not started |  |
 | admin-entry | wp-admin/user/admin.php | wp-admin/user/admin.php | not started |  |
 | admin-entry | wp-admin/user/contribute.php | wp-admin/user/contribute.php | not started |  |
@@ -247,10 +247,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/user/privacy.php | wp-admin/user/privacy.php | not started |  |
 | admin-entry | wp-admin/user/profile.php | wp-admin/user/profile.php | not started |  |
 | admin-entry | wp-admin/user/user-edit.php | wp-admin/user/user-edit.php | not started |  |
-| admin-entry | wp-admin/users.php | wp-admin/users.php | not started |  |
+| admin-entry | wp-admin/users.php | wp-admin/users.php | verified | src/admin/users.rs::serve; admin:users, admin:user-writes |
 | admin-entry | wp-admin/widgets-form-blocks.php | wp-admin/widgets-form-blocks.php | not started |  |
-| admin-entry | wp-admin/widgets-form.php | wp-admin/widgets-form.php | not started |  |
-| admin-entry | wp-admin/widgets.php | wp-admin/widgets.php | not started |  |
+| admin-entry | wp-admin/widgets-form.php | wp-admin/widgets-form.php | verified | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
+| admin-entry | wp-admin/widgets.php | wp-admin/widgets.php | verified | src/admin/widgets_screen.rs / src/admin/screens.rs; admin:edit-tags |
 | ajax-callback | wp_ajax_activate_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_add_link_category | runtime | not started |  |
 | ajax-callback | wp_ajax_add_menu_item | runtime | verified | src/admin/widgets_menus_ajax.rs::add_menu_item; admin:core-writes |

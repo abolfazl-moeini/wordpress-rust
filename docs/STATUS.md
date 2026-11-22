@@ -13,6 +13,7 @@ Updated: 2026-11-22 (query/REST: persisted user preference writes validate and s
 Updated: 2026-11-22 (parity backfill batch 0: multi-report `wprs parity` + cumulative `parity-report.json` + `./harness/run parity` + smoke REST routes; cli-command 0->109/415, rest-route 40->85/257, function 402/4383, method 268/7528).
 Updated: 2026-11-22 (parity backfill batch 1: core blocks; block 0->73/115).
 Updated: 2026-11-22 (parity backfill batch 2: admin-ajax + ajax-callback + wp_ajax_* functions; admin-ajax 0->65/96, ajax-callback 0->65/96, function 402->467/4383).
+Updated: 2026-11-22 (parity backfill batch 3: admin screens; admin-entry 0->66/135).
 
 ## Scope and priority
 
