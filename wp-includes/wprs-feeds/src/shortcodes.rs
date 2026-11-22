@@ -28,15 +28,91 @@ fn trim(s: &[u8]) -> Vec<u8> {
     let b = s.iter().rposition(|b| !whitespace(b)).map_or(a, |i| i + 1);
     s[a..b].to_vec()
 }
-/// get_shortcode_regex: the six source capture groups, including the
-/// intentionally non-recursive enclosing-shortcode expression.
-pub fn get_shortcode_regex(tags: &[Vec<u8>]) -> Vec<u8> {
+/// get_shortcode_regex( $tagnames ): the pattern source, without
+/// delimiters, with the six capture groups (including the intentionally
+/// non-recursive enclosing-shortcode expression). Tag names go through
+/// preg_quote() without a delimiter, as in the source.
+pub fn get_shortcode_regex_source(tags: &[Vec<u8>]) -> Vec<u8> {
     let tags = tags
         .iter()
-        .map(|s| pcre::preg_quote(s, Some(b'~')))
+        .map(|s| pcre::preg_quote(s, None))
         .collect::<Vec<_>>()
         .join(&b"|"[..]);
-    [br"~\[(\[?)(".as_slice(), &tags, br")(?![\w-])([^\]\/]*(?:\/(?!\])[^\]\/]*)*?)(?:(\/)\]|\](?:([^\[]*+(?:\[(?!\/\2\])[^\[]*+)*+)\[\/\2\])?)(\]?)~"].concat()
+    [br"\[(\[?)(".as_slice(), &tags, br")(?![\w-])([^\]\/]*(?:\/(?!\])[^\]\/]*)*?)(?:(\/)\]|\](?:([^\[]*+(?:\[(?!\/\2\])[^\[]*+)*+)\[\/\2\])?)(\]?)"].concat()
+}
+/// The source's `"/$pattern/"` around get_shortcode_regex().
+pub fn get_shortcode_regex(tags: &[Vec<u8>]) -> Vec<u8> {
+    [b"/".as_slice(), &get_shortcode_regex_source(tags), b"/"].concat()
+}
+/// get_shortcode_atts_regex().
+pub const SHORTCODE_ATTS_REGEX: &[u8] = br#"/([\w-]+)\s*=\s*"([^"]*)"(?:\s|$)|([\w-]+)\s*=\s*'([^']*)'(?:\s|$)|([\w-]+)\s*=\s*([^\s'"]+)(?:\s|$)|"([^"]*)"(?:\s|$)|'([^']*)'(?:\s|$)|(\S+)(?:\s|$)/"#;
+/// get_shortcode_tags_in_content(), with `$shortcode_tags`' keys passed in.
+pub fn get_shortcode_tags_in_content(
+    content: &[u8],
+    registered: &[Vec<u8>],
+) -> Result<Vec<Vec<u8>>, FeedError> {
+    let mut tags = Vec::new();
+    if !content.contains(&b'[') {
+        return Ok(tags);
+    }
+    for g in pcre::preg_match_all(&get_shortcode_regex(registered), content)? {
+        tags.push(group(content, &g, 2).to_vec());
+        let inner = group(content, &g, 5);
+        if !php_empty(inner) {
+            tags.extend(get_shortcode_tags_in_content(inner, registered)?);
+        }
+    }
+    Ok(tags)
+}
+/// has_shortcode(), with `$shortcode_tags`' keys passed in.
+pub fn has_shortcode(
+    content: &[u8],
+    tag: &[u8],
+    registered: &[Vec<u8>],
+) -> Result<bool, FeedError> {
+    if !content.contains(&b'[') || !registered.iter().any(|t| t == tag) {
+        return Ok(false);
+    }
+    for g in pcre::preg_match_all(&get_shortcode_regex(registered), content)? {
+        let inner = group(content, &g, 5);
+        if group(content, &g, 2) == tag
+            || (!php_empty(inner) && has_shortcode(inner, tag, registered)?)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+/// strip_shortcode_tag( $m ): keeps `[[foo]]` escapes as `[foo]`.
+pub fn strip_shortcode_tag(subject: &[u8], g: &pcre::Groups) -> Vec<u8> {
+    let (start, end) = g[0].unwrap_or((0, 0));
+    if group(subject, g, 1) == b"[" && group(subject, g, 6) == b"]" {
+        return subject[start + 1..end - 1].to_vec();
+    }
+    [group(subject, g, 1), group(subject, g, 6)].concat()
+}
+/// strip_shortcodes() after the `strip_shortcodes_tagnames` filter:
+/// `tags_to_remove` is the filtered tag list.
+pub fn strip_shortcodes_tagged(
+    input: &[u8],
+    tags_to_remove: &[Vec<u8>],
+) -> Result<Vec<u8>, FeedError> {
+    let found = pcre::preg_match_all(br"@\[([^<>&/\[\]\x00-\x20=]++)@", input)?;
+    let tags = tags_to_remove
+        .iter()
+        .filter(|t| found.iter().any(|g| group(input, g, 1) == t.as_slice()))
+        .cloned()
+        .collect::<Vec<_>>();
+    if tags.is_empty() {
+        return Ok(input.to_vec());
+    }
+    let input = escape_html_tags(input, true, &tags)?;
+    let stripped =
+        pcre::preg_replace_callback(&get_shortcode_regex(&tags), &input, None, |s, g, out| {
+            out.extend(strip_shortcode_tag(s, g))
+        })?
+        .0;
+    Ok(unescape_invalid_shortcodes(&stripped))
 }
 fn present<C: FeedContext>(ctx: &C, input: &[u8]) -> Result<Vec<Vec<u8>>, FeedError> {
     let found = pcre::preg_match_all(br"@\[([^<>&/\[\]\x00-\x20=]++)@", input)?;
@@ -98,15 +174,20 @@ fn stripcslashes(s: &[u8]) -> Vec<u8> {
     }
     out
 }
+/// shortcode_parse_atts(). Invalid UTF-8 makes the source's `/u` replace
+/// return null, which matches nothing: the result is an empty array.
 pub fn shortcode_parse_atts(input: &[u8]) -> Result<PhpArray, FeedError> {
-    let input = pcre::preg_replace(br"/[\x{00a0}\x{200b}]+/u", b" ", input, None)?.0;
-    let pattern=br#"/([\w-]+)\s*=\s*"([^"]*)"(?:\s|$)|([\w-]+)\s*=\s*'([^']*)'(?:\s|$)|([\w-]+)\s*=\s*([^\s'"]+)(?:\s|$)|"([^"]*)"(?:\s|$)|'([^']*)'(?:\s|$)|(\S+)(?:\s|$)/"#;
     let mut atts = PhpArray::new();
-    let mut next = 0;
-    for g in pcre::preg_match_all(pattern, &input)? {
+    if std::str::from_utf8(input).is_err() {
+        return Ok(atts);
+    }
+    let input = pcre::preg_replace(br"/[\x{00a0}\x{200b}]+/u", b" ", input, None)?.0;
+    // PHP's next free integer key: one past the largest integer key so far.
+    let mut next: Option<i64> = None;
+    for g in pcre::preg_match_all(SHORTCODE_ATTS_REGEX, &input)? {
         let named = [1, 3, 5]
             .into_iter()
-            .find(|&i| !group(&input, &g, i).is_empty() && group(&input, &g, i) != b"0");
+            .find(|&i| !php_empty(group(&input, &g, i)));
         let (k, v) = if let Some(i) = named {
             (
                 Key::from_bytes(group(&input, &g, i).to_ascii_lowercase()),
@@ -122,10 +203,11 @@ pub fn shortcode_parse_atts(input: &[u8]) -> Result<PhpArray, FeedError> {
             } else {
                 continue;
             };
-            let k = Key::Int(next);
-            next += 1;
-            (k, group(&input, &g, i))
+            (Key::Int(next.unwrap_or(0)), group(&input, &g, i))
         };
+        if let Key::Int(n) = k {
+            next = Some(next.map_or(n.saturating_add(1), |m| m.max(n.saturating_add(1))));
+        }
         let mut v = stripcslashes(v);
         if v.contains(&b'<') && pcre::preg_match(br"/^[^<]*+(?:<[^>]*+>[^<]*+)*+$/", &v)?.is_none()
         {
@@ -168,7 +250,6 @@ fn matches<C: FeedContext>(
     ctx: &mut C,
     input: &[u8],
     tags: &[Vec<u8>],
-    strip: bool,
     state: &mut Option<&mut State>,
 ) -> Result<Vec<u8>, FeedError> {
     let mut out = Vec::new();
@@ -178,12 +259,7 @@ fn matches<C: FeedContext>(
         out.extend(&input[last..start]);
         last = end;
         if group(input, &g, 1) == b"[" && group(input, &g, 6) == b"]" {
-            out.extend(&input[start + 1..end - 1]);
-            continue;
-        }
-        if strip {
-            out.extend(group(input, &g, 1));
-            out.extend(group(input, &g, 6));
+            out.extend(strip_shortcode_tag(input, &g));
             continue;
         }
         let tag = group(input, &g, 2);
@@ -247,6 +323,15 @@ fn matches<C: FeedContext>(
 /// KSES for quoted shortcode attributes is deliberately not approximated.
 pub fn do_shortcodes_in_html_tags<C: FeedContext>(
     _ctx: &mut C,
+    input: &[u8],
+    ignore_html: bool,
+    tags: &[Vec<u8>],
+) -> Result<Vec<u8>, FeedError> {
+    escape_html_tags(input, ignore_html, tags)
+}
+/// do_shortcodes_in_html_tags() without a context: with `ignore_html` it is
+/// complete; otherwise a shortcode inside an HTML tag is refused.
+pub fn escape_html_tags(
     input: &[u8],
     ignore_html: bool,
     tags: &[Vec<u8>],
@@ -336,7 +421,7 @@ fn do_shortcode_inner<C: FeedContext>(
     }
     let input = do_shortcodes_in_html_tags(ctx, input, ignore_html, &tags)?;
     Ok(unescape_invalid_shortcodes(&matches(
-        ctx, &input, &tags, false, state,
+        ctx, &input, &tags, state,
     )?))
 }
 pub fn strip_shortcodes<C: FeedContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, FeedError> {
@@ -359,19 +444,8 @@ pub fn strip_shortcodes<C: FeedContext>(ctx: &mut C, input: &[u8]) -> Result<Vec
     ) else {
         return unsupported("non-array strip_shortcodes_tagnames filter result");
     };
-    let found = pcre::preg_match_all(br"@\[([^<>&/\[\]\x00-\x20=]++)@", input)?;
-    let tags = names
-        .iter()
-        .map(|(_, v)| bytes(v))
-        .filter(|t| found.iter().any(|g| group(input, g, 1) == t))
-        .collect::<Vec<_>>();
-    if tags.is_empty() {
-        return Ok(input.to_vec());
-    }
-    let input = do_shortcodes_in_html_tags(ctx, input, true, &tags)?;
-    Ok(unescape_invalid_shortcodes(&matches(
-        ctx, &input, &tags, true, &mut None,
-    )?))
+    let names = names.iter().map(|(_, v)| bytes(v)).collect::<Vec<_>>();
+    strip_shortcodes_tagged(input, &names)
 }
 fn class<C: FeedContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, FeedError> {
     let s = pcre::preg_replace(br"/%[a-fA-F0-9]{2}/", b"", input, None)?.0;

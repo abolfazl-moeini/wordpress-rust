@@ -35,6 +35,7 @@ from html_corpus import programs as html_programs, FUNCTION as HTML_FUNCTION, SO
 from texturize_corpus import programs as texturize_programs, FUNCTION as TEXTURIZE_FUNCTION, SOURCE as TEXTURIZE_SOURCE, COUNT as TEXTURIZE_COUNT
 from feedtext_corpus import programs as feedtext_programs, FUNCTIONS as FEEDTEXT_FUNCTIONS
 from strings_corpus import programs as strings_programs, FUNCTIONS as STRINGS_FUNCTIONS
+from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
 from tag_processor_corpus import programs as tag_programs, FUNCTION as TAG_FUNCTION, SOURCE as TAG_SOURCE, COUNT as TAG_COUNT
@@ -75,6 +76,7 @@ GOLDENS = {
     **AUTOP_FUNCTIONS,
     **FEEDTEXT_FUNCTIONS,
     **STRINGS_FUNCTIONS,
+    **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
     **{function: ('wp-includes/formatting.php', 1024) for function in ('esc_url', 'sanitize_url', 'esc_url_raw')},
@@ -310,6 +312,13 @@ def prepare():
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/strings-golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in SHORTCODES_FUNCTIONS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(shortcodes_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/shortcodes-golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
     print(f'{generate_protocol_requests(native, ROOT)} request-scoped protocol oracle programs generated')
     print(f'{generate_utf8_requests(native, ROOT)} request-scoped UTF-8 oracle programs generated')

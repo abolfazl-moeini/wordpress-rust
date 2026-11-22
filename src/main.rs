@@ -25,6 +25,7 @@ mod parity;
 mod render_vectors;
 mod sanitize_option_vectors;
 mod setup_config;
+mod shortcodes_vectors;
 mod strings_vectors;
 mod tag_vectors;
 mod texturize_vectors;

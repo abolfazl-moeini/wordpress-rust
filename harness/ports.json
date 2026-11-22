@@ -6272,5 +6272,53 @@
     "cases": [
       "suite:convert_invalid_entities"
     ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_regex": {
+    "rust": "wprs-feeds::content::shortcodes::get_shortcode_regex_source",
+    "cases": [
+      "suite:get_shortcode_regex"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_atts_regex": {
+    "rust": "wprs-feeds::content::shortcodes::SHORTCODE_ATTS_REGEX",
+    "cases": [
+      "suite:get_shortcode_atts_regex"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_parse_atts": {
+    "rust": "wprs-feeds::content::shortcodes::shortcode_parse_atts",
+    "cases": [
+      "suite:shortcode_parse_atts"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:unescape_invalid_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::unescape_invalid_shortcodes",
+    "cases": [
+      "suite:unescape_invalid_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_tags_in_content": {
+    "rust": "wprs-feeds::content::shortcodes::get_shortcode_tags_in_content (registered tags passed in)",
+    "cases": [
+      "suite:get_shortcode_tags_in_content"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:has_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::has_shortcode (registered tags passed in)",
+    "cases": [
+      "suite:has_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:strip_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcodes / strip_shortcodes_tagged",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:strip_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcode_tag",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
   }
 }

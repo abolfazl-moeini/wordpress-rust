@@ -80,6 +80,14 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_basename", strings),
     ("url_shorten", strings),
     ("convert_invalid_entities", strings),
+    // shortcodes.php pure helpers.
+    ("get_shortcode_regex", shortcodes),
+    ("get_shortcode_atts_regex", shortcodes),
+    ("shortcode_parse_atts", shortcodes),
+    ("unescape_invalid_shortcodes", shortcodes),
+    ("get_shortcode_tags_in_content", shortcodes),
+    ("has_shortcode", shortcodes),
+    ("strip_shortcodes", shortcodes),
     // Hooks, cache, options and transients.
     ("hooks", |_, input| Ok(crate::hook_vectors::replay(input)?)),
     ("cache", |_, input| Ok(crate::cache_vectors::replay(input)?)),
@@ -206,6 +214,10 @@ fn theme_pattern(_: &str, input: Json) -> Result<Json> {
 
 fn texturize(function: &str, input: Json) -> Result<Json> {
     Ok(crate::texturize_vectors::replay(function, input)?)
+}
+
+fn shortcodes(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::shortcodes_vectors::replay(function, input)?)
 }
 
 fn strings(function: &str, input: Json) -> Result<Json> {
