@@ -42,7 +42,7 @@ pub(crate) fn wp_is_uuid(s: &str) -> bool {
 }
 
 /// `wp_generate_uuid4()` (wp-includes/functions.php).
-fn wp_generate_uuid4() -> String {
+pub(super) fn wp_generate_uuid4() -> String {
     let mut bytes = [0u8; 16];
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1102,7 +1102,7 @@ fn esc_url_raw_string(ctx: &mut Ctx, raw: Vec<u8>) -> Result<String> {
     })
 }
 
-fn sql_escape(s: &str) -> String {
+pub(super) fn sql_escape(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
@@ -1954,7 +1954,7 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
     })
 }
 
-fn set_changeset_lock(ctx: &mut Ctx, post_id: i64, user_id: u64) -> Result<()> {
+pub(super) fn set_changeset_lock(ctx: &mut Ctx, post_id: i64, user_id: u64) -> Result<()> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -2010,7 +2010,7 @@ fn remove_changeset_uuid_arg(ctx: &mut Ctx) -> Result<String> {
     esc_url(ctx, &cleaned)
 }
 
-fn row_i64(row: &Row, col: &str) -> i64 {
+pub(super) fn row_i64(row: &Row, col: &str) -> i64 {
     row.iter()
         .find(|(k, _)| k == col)
         .and_then(|(_, v)| v.as_deref())
@@ -2019,7 +2019,7 @@ fn row_i64(row: &Row, col: &str) -> i64 {
         .unwrap_or(0)
 }
 
-fn row_string(row: &Row, col: &str) -> String {
+pub(super) fn row_string(row: &Row, col: &str) -> String {
     row.iter()
         .find(|(k, _)| k == col)
         .and_then(|(_, v)| v.as_deref())

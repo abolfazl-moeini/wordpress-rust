@@ -6277,5 +6277,59 @@
     "cases": [
       "admin:core"
     ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::save": {
+    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::save_changeset_post": {
+    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::_publish_changeset_values": {
+    "rust": "src/admin/customize_ajax.rs (publish_changeset_values)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::trash_changeset_post": {
+    "rust": "src/admin/customize_ajax.rs (trash_changeset_post)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_changeset_trash_request": {
+    "rust": "src/admin/customize_ajax.rs (handle_trash)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::refresh_nonces": {
+    "rust": "src/admin/customize_ajax.rs (handle_refresh_nonces)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_override_changeset_lock_request": {
+    "rust": "src/admin/customize_ajax.rs (handle_override_lock)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_dismiss_autosave_or_lock_request": {
+    "rust": "src/admin/customize_ajax.rs (handle_dismiss_autosave_or_lock)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/theme.php:_wp_customize_publish_changeset": {
+    "rust": "src/admin/customize_ajax.rs (publish_changeset_values, trash_changeset_post)",
+    "cases": [
+      "admin:core-writes"
+    ]
   }
 }
