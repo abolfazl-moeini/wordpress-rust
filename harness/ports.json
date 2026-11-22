@@ -1023,9 +1023,10 @@
     ]
   },
   "function:wp-includes/formatting.php:sanitize_title_with_dashes": {
-    "rust": "wprs-formatting::slug::sanitize_title_with_dashes (ASCII; utf8_uri_encode pending)",
+    "rust": "wprs-formatting::slug::sanitize_title_with_dashes",
     "cases": [
-      "installer:fresh-site"
+      "installer:fresh-site",
+      "suite:sanitize_title_for_query"
     ]
   },
   "method:wp-includes/class-wp.php:WP::parse_request": {
@@ -14590,6 +14591,36 @@
       "http:rest-url-details-credentials",
       "http:rest-url-details-bad-port",
       "http:rest-url-details-blocked"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::make_absolute_url": {
+    "rust": "wprs-formatting::links::make_absolute_url",
+    "cases": [
+      "suite:WP_Http::make_absolute_url"
+    ]
+  },
+  "function:wp-includes/formatting.php:links_add_base_url": {
+    "rust": "wprs-formatting::links::links_add_base_url",
+    "cases": [
+      "suite:links_add_base_url"
+    ]
+  },
+  "function:wp-includes/formatting.php:_links_add_base": {
+    "rust": "wprs-formatting::links::links_add_base",
+    "cases": [
+      "suite:_links_add_base"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_parse_str": {
+    "rust": "wprs-formatting::query_arg::wp_parse_str",
+    "cases": [
+      "suite:wp_parse_str"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_title_for_query": {
+    "rust": "wprs-formatting::slug::sanitize_title_for_query",
+    "cases": [
+      "suite:sanitize_title_for_query"
     ]
   },
   "rest-route:wp-includes/rest-api/:POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render": {
