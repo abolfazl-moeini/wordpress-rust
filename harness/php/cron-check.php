@@ -317,6 +317,29 @@ switch ($program) {
         update_option('ping_sites', '');
         $single($now - 60, 'do_pings');
         break;
+    case 'importer-cleanup':
+        $att_id = wp_insert_post([
+            'post_title' => 'Temp Import File',
+            'post_type' => 'attachment',
+            'post_status' => 'inherit',
+            'post_mime_type' => 'text/plain',
+        ], true);
+        if (is_wp_error($att_id)) { throw new RuntimeException($att_id->get_error_message()); }
+        $single($now - 60, 'importer_scheduled_cleanup', [$att_id]);
+        break;
+    case 'upgrader-cleanup-missing':
+        $single($now - 60, 'upgrader_scheduled_cleanup', [999999]);
+        break;
+    case 'delete-temp-updater-backups':
+        delete_option('core_updater.lock');
+        delete_option('auto_updater.lock');
+        $single($now - 60, 'wp_delete_temp_updater_backups');
+        break;
+    case 'delete-temp-updater-backups-locked':
+        update_option('core_updater.lock', $now - 60, false);
+        delete_option('auto_updater.lock');
+        $single($now - 60, 'wp_delete_temp_updater_backups');
+        break;
     case 'scheduler-single':
         $expired_transient('wprs_cron_sched', 900);
         $single($now - 90, 'delete_expired_transients');

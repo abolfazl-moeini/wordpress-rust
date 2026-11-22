@@ -2829,13 +2829,18 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     Ok(())
 }
 
-/// wp_delete_attachment( $id, true ) for an existing attachment, with the
-/// hooks it runs required to be unhooked.
-pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// wp_delete_attachment( $id, true ): pre-flight checks before deleting.
+pub fn wp_delete_attachment_check<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     for hook in DELETE_HOOKS {
         require_unhooked(ctx, hook)?;
     }
-    delete_attachment_checks(ctx, id)?;
+    delete_attachment_checks(ctx, id)
+}
+
+/// wp_delete_attachment( $id, true ) for an existing attachment, with the
+/// hooks it runs required to be unhooked.
+pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    wp_delete_attachment_check(ctx, id)?;
     delete_attachment_rows_and_files(ctx, id)
 }
 

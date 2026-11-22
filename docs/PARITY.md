@@ -5225,7 +5225,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_attachments | wp-includes/post.php | not started |  |
 | function | wp_count_posts | wp-includes/post.php | not started |  |
 | function | wp_create_initial_post_meta | wp-includes/post.php | not started |  |
-| function | wp_delete_attachment | wp-includes/post.php | implemented | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries); media:upload |
+| function | wp_delete_attachment | wp-includes/post.php | implemented | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries; also importer_scheduled_cleanup / upgrader_scheduled_cleanup); media:upload, cron:wp-cron |
 | function | wp_delete_attachment_files | wp-includes/post.php | implemented | wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups); media:upload |
 | function | wp_delete_auto_drafts | wp-includes/post.php | not started |  |
 | function | wp_delete_post | wp-includes/post.php | not started |  |
@@ -5919,9 +5919,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _maybe_update_core | wp-includes/update.php | not started |  |
 | function | _maybe_update_plugins | wp-includes/update.php | not started |  |
 | function | _maybe_update_themes | wp-includes/update.php | not started |  |
-| function | _wp_delete_all_temp_backups | wp-includes/update.php | not started |  |
+| function | _wp_delete_all_temp_backups | wp-includes/update.php | implemented | wp-includes/wprs-rest/src/cron.rs::delete_temp_updater_backups; cron:wp-cron |
 | function | wp_clean_update_cache | wp-includes/update.php | not started |  |
-| function | wp_delete_all_temp_backups | wp-includes/update.php | not started |  |
+| function | wp_delete_all_temp_backups | wp-includes/update.php | implemented | wp-includes/wprs-rest/src/cron.rs::delete_temp_updater_backups; cron:wp-cron |
 | function | wp_get_translation_updates | wp-includes/update.php | not started |  |
 | function | wp_get_update_data | wp-includes/update.php | not started |  |
 | function | wp_maybe_auto_update | wp-includes/update.php | not started |  |

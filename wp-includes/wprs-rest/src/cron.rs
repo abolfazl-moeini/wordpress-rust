@@ -346,6 +346,9 @@ const PORTED_HOOKS: &[&str] = &[
     "wp_split_shared_term_batch",
     "wp_update_user_counts",
     "do_pings",
+    "importer_scheduled_cleanup",
+    "upgrader_scheduled_cleanup",
+    "wp_delete_temp_updater_backups",
 ];
 
 /// Update checks and automatic updates are removed (SPEC §6.21): their
@@ -481,6 +484,14 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                         )?;
                     }
                     "do_pings" => check_do_pings(ctx)?,
+                    "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
+                        if let Some(id) = scheduled_attachment_id(ctx, &args)? {
+                            crate::media_writes::wp_delete_attachment_check(ctx, id)?;
+                        }
+                    }
+                    "wp_delete_temp_updater_backups" => {
+                        delete_temp_updater_backups(ctx, 0, false)?;
+                    }
                     _ => {}
                 }
             }
@@ -885,7 +896,77 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
             )?;
         }
         "do_pings" => {}
+        "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
+            if let Some(id) = scheduled_attachment_id(ctx, args)? {
+                crate::media_writes::wp_delete_attachment(ctx, id)?;
+            }
+        }
+        "wp_delete_temp_updater_backups" => delete_temp_updater_backups(ctx, now, true)?,
         _ => {}
+    }
+    Ok(())
+}
+
+/// Post ID for `importer_scheduled_cleanup` / `upgrader_scheduled_cleanup`,
+/// or `None` when the post is missing or not an attachment (`wp_delete_attachment`).
+fn scheduled_attachment_id<C: RestContext>(
+    ctx: &mut C,
+    args: &Value,
+) -> Result<Option<i64>, RestError> {
+    let id = match first_arg(args) {
+        None | Some(Value::Null) => {
+            return unsupported("attachment cleanup cron without a post ID");
+        }
+        Some(Value::Int(id)) => *id,
+        Some(Value::String(text)) if !text.is_empty() && text.iter().all(u8::is_ascii_digit) => {
+            Value::String(text.clone()).to_int()
+        }
+        Some(_) => return unsupported("attachment cleanup cron with a non-integer argument"),
+    };
+    let Some(post) = crate::posts::get_post(ctx, id)? else {
+        return Ok(None);
+    };
+    if crate::post_writes::field(&post, "post_type") != b"attachment" {
+        return Ok(None);
+    }
+    Ok(Some(id))
+}
+
+/// `wp_delete_all_temp_backups()` (`wp-includes/update.php`).
+fn delete_temp_updater_backups<C: RestContext>(
+    ctx: &mut C,
+    now: i64,
+    run: bool,
+) -> Result<(), RestError> {
+    let Some(content_dir) = ctx
+        .uploads_basedir()
+        .and_then(|b| b.parent().map(std::path::Path::to_path_buf))
+    else {
+        return unsupported("wp_delete_temp_updater_backups without a wp-content directory");
+    };
+    let core_lock = wprs_options::get(ctx, "core_updater.lock", Some(Value::Bool(false)))?;
+    let auto_lock = wprs_options::get(ctx, "auto_updater.lock", Some(Value::Bool(false)))?;
+    if core_lock.to_bool() || auto_lock.to_bool() {
+        if !run {
+            return require_unfiltered(ctx, &["pre_schedule_event", "schedule_event"]);
+        }
+        return schedule_single_event(ctx, now + 3600, "wp_delete_temp_updater_backups", &[]);
+    }
+    if !run {
+        return Ok(());
+    }
+    let backup_dir = content_dir.join("upgrade-temp-backup");
+    if backup_dir.is_dir()
+        && let Ok(entries) = std::fs::read_dir(&backup_dir)
+    {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                let _ = std::fs::remove_dir_all(path);
+            } else {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
     Ok(())
 }
