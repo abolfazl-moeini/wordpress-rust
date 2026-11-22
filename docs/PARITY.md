@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 155 |
+| cli-command | 415 | 159 |
 | function | 4383 | 413 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
@@ -1559,17 +1559,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp shell | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp sidebar | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp sidebar usage); cli:widget |
 | cli-command | wp sidebar list | WP-CLI 2.11.0 | verified | src/cli/widget.rs (Sidebar_Command::list_); cli:widget |
-| cli-command | wp site | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp site | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp site usage); cli:site:empty |
 | cli-command | wp site activate | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site archive | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site create | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site deactivate | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site delete | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp site empty | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp site empty | WP-CLI 2.11.0 | verified | src/cli/site.rs (Site_Command::empty_); cli:site:empty |
 | cli-command | wp site generate | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site mature | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp site meta | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp site meta | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp site meta usage); cli:site:empty |
 | cli-command | wp site meta add | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site meta delete | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site meta get | WP-CLI 2.11.0 | not started |  |
@@ -1577,7 +1577,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp site meta patch | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site meta pluck | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site meta update | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp site option | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp site option | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp site option usage); cli:site:empty |
 | cli-command | wp site option add | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site option delete | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp site option get | WP-CLI 2.11.0 | not started |  |

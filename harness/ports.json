@@ -6298,6 +6298,30 @@
       "cli:theme:activate"
     ]
   },
+  "cli-command:WP-CLI:wp site": {
+    "rust": "src/cli/mod.rs (wp site usage)",
+    "cases": [
+      "cli:site:empty"
+    ]
+  },
+  "cli-command:WP-CLI:wp site empty": {
+    "rust": "src/cli/site.rs (Site_Command::empty_)",
+    "cases": [
+      "cli:site:empty"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta": {
+    "rust": "src/cli/mod.rs (wp site meta usage)",
+    "cases": [
+      "cli:site:empty"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option": {
+    "rust": "src/cli/mod.rs (wp site option usage)",
+    "cases": [
+      "cli:site:empty"
+    ]
+  },
   "cli-command:WP-CLI:wp plugin": {
     "rust": "src/cli/mod.rs (wp plugin usage)",
     "cases": [

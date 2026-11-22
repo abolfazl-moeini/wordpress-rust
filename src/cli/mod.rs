@@ -23,6 +23,7 @@ mod plugin;
 mod post;
 mod post_meta;
 mod rewrite;
+mod site;
 mod term;
 mod term_meta;
 mod theme;
@@ -52,6 +53,7 @@ static TABLES: &[&[Command]] = &[
     post::COMMANDS,
     post_meta::COMMANDS,
     rewrite::COMMANDS,
+    site::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
     theme::COMMANDS,

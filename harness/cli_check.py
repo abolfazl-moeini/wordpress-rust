@@ -1019,6 +1019,24 @@ CASES = [
         ['plugin', 'activte'],
         ['option', 'get', 'active_plugins', '--format=json'],
     ]),
+    # Empties the fixture: RESTORE_AFTER puts it back before the next case.
+    # `--uploads` is only declined: confirming would delete the reference
+    # site's uploads.
+    ('site:empty', [
+        ['site'], ['site', 'meta'], ['site', 'option'], ['site', 'empty', '--foo'],
+        {'argv': ['site', 'empty'], 'stdin': 'n\n'},
+        {'argv': ['site', 'empty', '--uploads'], 'stdin': 'n\n'},
+        {'argv': ['site', 'empty'], 'stdin': ''},
+        {'argv': ['site', 'empty', '--yes'], 'clock': True},
+        ['post', 'list', '--post_type=any', '--format=count'],
+        ['comment', 'list', '--format=count'],
+        ['term', 'list', 'category', '--format=json'],
+        ['option', 'get', 'sticky_posts', '--format=json'],
+        ['option', 'get', 'wp_page_for_privacy_policy'],
+        ['option', 'get', 'category_children', '--format=json'],
+        {'argv': ['site', 'empty'], 'stdin': 'y\n', 'clock': True},
+        ['post', 'list', '--post_type=any', '--format=count'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1030,6 +1048,10 @@ MIRROR_PATTERN_CACHES = {'theme:activate'}
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
 PHP_PLUGINS_ASIDE = {'plugin:manage'}
+
+# Cases that empty the fixture: both sites are restored from the suite's
+# checkpoint after their comparison, so later cases see the fixture.
+RESTORE_AFTER = {'site:empty'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -1089,6 +1111,11 @@ def cases(native, root, local, binary, config, selected, fetch):
             database = snapshot('compare')
             if not database['passed']:
                 differences.append({'database': database})
+                snapshot('transfer')
+            if name in RESTORE_AFTER:
+                # The restore consumes the checkpoint: save it again.
+                native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+                native.wp('eval-file', checkpoint_php, 'save', str(pristine))
                 snapshot('transfer')
             rows.append({'id': prefix + name, 'kind': 'cli', 'passed': not differences,
                          'programs': len(steps), 'differences': differences})
