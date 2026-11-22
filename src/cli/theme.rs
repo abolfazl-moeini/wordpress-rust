@@ -292,13 +292,24 @@ fn is_active_parent_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt>
     Ok(option_text(cli, "template")? == stylesheet)
 }
 
-/// WP_CLI\Fetchers\Theme::get_check(): the installed theme named exactly,
-/// or the error with find_inexact_match()'s suggestion.
-fn fetch_check(cli: &mut Cli, name: &str) -> Result<crate::admin::themes::Installed, Halt> {
-    let themes = installed(cli)?;
-    if let Some(theme) = themes.iter().find(|t| t.stylesheet == name) {
-        return Ok(*theme);
+/// wp_get_theme( $name ) when it exists(). Unlike wp_get_themes() it
+/// leaves the `theme_roots` site transient alone. Names outside plain
+/// slugs fall back to the installed list.
+fn get_theme(cli: &mut Cli, name: &str) -> Result<Option<crate::admin::themes::Installed>, Halt> {
+    match crate::admin::themes::named_theme(&mut cli.ctx, name.as_bytes()) {
+        Ok(theme) => Ok(theme),
+        Err(_) => Ok(installed(cli)?.into_iter().find(|t| t.stylesheet == name)),
     }
+}
+
+/// WP_CLI\Fetchers\Theme::get_check(): wp_get_theme( $name ) when it
+/// exists, else the error with find_inexact_match()'s suggestion over
+/// wp_get_themes().
+fn fetch_check(cli: &mut Cli, name: &str) -> Result<crate::admin::themes::Installed, Halt> {
+    if let Some(theme) = get_theme(cli, name)? {
+        return Ok(theme);
+    }
+    let themes = installed(cli)?;
     let lower: Vec<String> = themes.iter().map(|t| t.stylesheet.to_lowercase()).collect();
     let target = name.to_lowercase();
     let options: Vec<&str> = lower.iter().map(String::as_str).collect();
@@ -316,7 +327,7 @@ fn fetch_check(cli: &mut Cli, name: &str) -> Result<crate::admin::themes::Instal
 
 /// Theme_Command::is_installed: wp_get_theme( $theme )->exists().
 fn is_installed(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
-    if installed(cli)?.iter().any(|t| t.stylesheet == args[0]) {
+    if get_theme(cli, &args[0])?.is_some() {
         Ok(())
     } else {
         Err(Halt(1))
@@ -326,7 +337,7 @@ fn is_installed(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Ha
 /// Theme_Command::is_active.
 fn is_active(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     let name = &args[0];
-    if !installed(cli)?.iter().any(|t| t.stylesheet == name) {
+    if get_theme(cli, name)?.is_none() {
         return Err(Halt(1));
     }
     if is_active_theme(cli, name)? || is_active_parent_theme(cli, name)? {
