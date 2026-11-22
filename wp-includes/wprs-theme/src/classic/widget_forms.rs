@@ -216,6 +216,72 @@ pub(crate) fn form<C: ThemeContext>(
                 "\t\t<input id=\"{id_t}\" name=\"{name_t}\" class=\"title sync-input\" type=\"hidden\" value=\"{title}\" />\n\t\t<textarea id=\"{id_c}\" name=\"{name_c}\" class=\"content sync-input\" hidden>{content}</textarea>\n\t\t"
             ));
         }
+        "tag_cloud" => {
+            let title_id = fields.id("title");
+            let title_name = fields.name("title");
+            let title_value = attr(ctx, &title)?;
+            let count = flag(instance, "count");
+            // get_taxonomies( show_tagcloud ): the core taxonomies whose
+            // show_ui is true (category, post_tag, link_category), then
+            // _get_current_taxonomy().
+            let current = match instance.get(&key("taxonomy")) {
+                Some(Value::String(t))
+                    if !t.is_empty() && wprs_model::registry::taxonomy(t).is_some() =>
+                {
+                    t.clone()
+                }
+                Some(Value::String(_)) | None | Some(Value::Null) => b"post_tag".to_vec(),
+                Some(_) => return unsupported("a non-string tag cloud taxonomy"),
+            };
+            let tax_id = fields.id("taxonomy");
+            let tax_name = fields.name("taxonomy");
+            let mut options = String::new();
+            for (taxonomy, label) in [
+                ("category", "Categories"),
+                ("post_tag", "Tags"),
+                ("link_category", "Link Categories"),
+            ] {
+                let sel = selected(&current, taxonomy);
+                options.push_str(&format!(
+                    "\t\t\t\t\t\t<option value=\"{taxonomy}\" {sel}>\n\t\t\t\t\t\t\t{label}\t\t\t\t\t\t</option>\n\t\t\t\t\t"
+                ));
+            }
+            let count_id = fields.id("count");
+            let count_name = fields.name("count");
+            let check = checked(count);
+            out.push_str(&format!(
+                "\t\t<p>\n\t\t\t<label for=\"{title_id}\">Title:</label>\n\t\t\t<input type=\"text\" class=\"widefat\" id=\"{title_id}\" name=\"{title_name}\" value=\"{title_value}\" />\n\t\t</p>\n\t\t\t\t\t\t<p>\n\t\t\t\t\t<label for=\"{tax_id}\">Taxonomy:</label>\n\t\t\t\t\t<select class=\"widefat\" id=\"{tax_id}\" name=\"{tax_name}\">\n\t\t\t\t\t{options}\t\t\t\t\t</select>\n\t\t\t\t</p>\n\t\t\t\t\t\t\t<p>\n\t\t\t\t<input type=\"checkbox\" class=\"checkbox\" id=\"{count_id}\" name=\"{count_name}\" {check} />\n\t\t\t\t<label for=\"{count_id}\">Show tag counts</label>\n\t\t\t</p>\n\t\t\t"
+            ));
+        }
+        "nav_menu" => {
+            let menus = super::nav_menu::wp_get_nav_menus(ctx)?;
+            let hidden = " style=\"display:none\" ";
+            let (empty_style, not_empty_style) = if menus.is_empty() {
+                (hidden, "")
+            } else {
+                ("", hidden)
+            };
+            let nav_menu = string_of(instance.get(&key("nav_menu")))?;
+            let url = super::post::admin_url(ctx, "nav-menus.php")?;
+            let url = attr(ctx, &url)?;
+            let title_id = fields.id("title");
+            let title_name = fields.name("title");
+            let title_value = attr(ctx, &title)?;
+            let menu_id = fields.id("nav_menu");
+            let menu_name = fields.name("nav_menu");
+            let mut options = String::new();
+            for (term_id, name) in &menus {
+                let name =
+                    String::from_utf8_lossy(&crate::comments::esc_html(ctx, name)?).into_owned();
+                let sel = selected(&nav_menu, &term_id.to_string());
+                options.push_str(&format!(
+                    "\t\t\t\t\t\t<option value=\"{term_id}\" {sel}>\n\t\t\t\t\t\t\t{name}\t\t\t\t\t\t</option>\n\t\t\t\t\t"
+                ));
+            }
+            out.push_str(&format!(
+                "\t\t<p class=\"nav-menu-widget-no-menus-message\" {not_empty_style}>\n\t\t\tNo menus have been created yet. <a href=\"{url}\">Create some</a>.\t\t</p>\n\t\t<div class=\"nav-menu-widget-form-controls\" {empty_style}>\n\t\t\t<p>\n\t\t\t\t<label for=\"{title_id}\">Title:</label>\n\t\t\t\t<input type=\"text\" class=\"widefat\" id=\"{title_id}\" name=\"{title_name}\" value=\"{title_value}\" />\n\t\t\t</p>\n\t\t\t<p>\n\t\t\t\t<label for=\"{menu_id}\">Select Menu:</label>\n\t\t\t\t<select id=\"{menu_id}\" name=\"{menu_name}\">\n\t\t\t\t\t<option value=\"0\">&mdash; Select &mdash;</option>\n\t\t\t\t\t{options}\t\t\t\t</select>\n\t\t\t</p>\n\t\t\t\t\t</div>\n\t\t"
+            ));
+        }
         _ => return unsupported(format!("the {id_base} widget form")),
     }
     Ok(out.into_bytes())
