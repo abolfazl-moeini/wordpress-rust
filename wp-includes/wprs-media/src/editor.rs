@@ -639,10 +639,29 @@ impl Editor {
             .clamp(1, 100) as u8
     }
 
-    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+    /// `WP_Image_Editor::make_image( $filename, $callback, $arguments )` /
+    /// `WP_Image_Editor_GD::make_image()` / `WP_Image_Editor_Imagick::write_image()`:
+    /// ensures the target parent directory exists (`wp_mkdir_p`), encodes the
+    /// image for `mime`, and writes it to `path`.
+    pub fn make_image(
+        &self,
+        path: &Path,
+        image: &::image::DynamicImage,
+        mime: &'static str,
+    ) -> Result<Vec<u8>, MediaError> {
         let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
-        let bytes = Self::encode_image(image, self.mime, self.effective_quality(self.mime))?;
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| io(&e))?;
+        }
+        let bytes = Self::encode_image(image, mime, self.effective_quality(mime))?;
         std::fs::write(path, &bytes).map_err(|e| io(&e))?;
+        Ok(bytes)
+    }
+
+    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+        let bytes = self.make_image(path, image, self.mime)?;
         let file = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned().into_bytes())
@@ -657,14 +676,47 @@ impl Editor {
         })
     }
 
+    /// `WP_Image_Editor::save( $destfilename = null, $mime_type = null )` /
+    /// `WP_Image_Editor_GD::_save()` / `WP_Image_Editor_Imagick::_save()`:
+    /// resolves the output format and filename, creates parent directories via
+    /// `make_image`, writes the file, and updates `self.file` and `self.mime`.
+    pub fn save_with_format(
+        &mut self,
+        destfilename: Option<&Path>,
+        mime_type: Option<&str>,
+    ) -> Result<Saved, MediaError> {
+        let (out_filename, ext, out_mime) =
+            self.get_output_format(destfilename.and_then(|p| p.to_str()), mime_type);
+        let path = match out_filename {
+            Some(f) => PathBuf::from(f),
+            None => self.generate_filename_with_options(None, None, Some(&ext)),
+        };
+        let bytes = self.make_image(&path, &self.image, out_mime)?;
+        let file = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned().into_bytes())
+            .unwrap_or_default();
+        self.file = path.clone();
+        self.mime = out_mime;
+        Ok(Saved {
+            path,
+            file,
+            width: self.width(),
+            height: self.height(),
+            mime: out_mime,
+            filesize: bytes.len() as i64,
+        })
+    }
+
     /// WP_Image_Editor::stream( $mime_type ): returns `(mime_type, bytes)`.
     pub fn stream(&self, mime_type: Option<&str>) -> Result<(&'static str, Vec<u8>), MediaError> {
-        let mime = match mime_type {
+        let mime = match mime_type.filter(|m| !m.is_empty()) {
             Some("image/jpeg") => "image/jpeg",
             Some("image/png") => "image/png",
             Some("image/gif") => "image/gif",
             Some("image/webp") => "image/webp",
-            Some(_) | None => self.mime,
+            Some(_) => self.default_mime_type,
+            None => self.mime,
         };
         let bytes = Self::encode_image(&self.image, mime, self.effective_quality(mime))?;
         Ok((mime, bytes))
@@ -1078,6 +1130,19 @@ mod tests {
         assert_eq!(subs.len(), 1);
         assert_eq!(subs[0].0, "thumbnail");
         assert_eq!(subs[0].1.file, b"sample-e1234567890123-100x100.png");
+
+        // save_with_format: nested non-existent directory creation (make_image) + format conversion.
+        let nested_jpg = dir.join("nested/sub/converted.png");
+        let saved_jpg = editor
+            .save_with_format(Some(&nested_jpg), Some("image/jpeg"))
+            .unwrap();
+        assert_eq!(saved_jpg.mime, "image/jpeg");
+        assert_eq!(saved_jpg.file, b"converted.jpg");
+        assert!(saved_jpg.path.exists());
+        assert_eq!(editor.mime(), "image/jpeg");
+        // stream with unsupported MIME falls back to default_mime_type (image/jpeg).
+        let (fallback_mime, _) = editor.stream(Some("image/bmp")).unwrap();
+        assert_eq!(fallback_mime, "image/jpeg");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -919,23 +919,43 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
         }
         Some("image_editor_probe") => {
             let ext = call["ext"].as_str().unwrap_or(".png");
-            let path = std::path::PathBuf::from(format!("/tmp/sample{ext}"));
+            let tag = call["tag"].as_str().unwrap_or("0");
+            let dir =
+                std::env::temp_dir().join(format!("wprs-rs-img-ed-{}-{tag}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            if let Err(e) = std::fs::create_dir_all(&dir) {
+                return json!({"error": e.to_string()});
+            }
+            let dir_str = dir.to_string_lossy().into_owned();
+            let path = dir.join(format!("sample{ext}"));
             let Some(bytes) = decode_hex_arg(call) else {
+                let _ = std::fs::remove_dir_all(&dir);
                 return json!({"error": "image_no_editor"});
             };
+            if std::fs::write(&path, &bytes).is_err() {
+                let _ = std::fs::remove_dir_all(&dir);
+                return json!({"error": "image_no_editor"});
+            }
             let Ok(Some(info)) = wprs_media::image::getimagesize(&bytes) else {
+                let _ = std::fs::remove_dir_all(&dir);
                 return json!({"error": "image_no_editor"});
             };
             if !wprs_media::editor::supports_mime_type(info.mime) {
+                let _ = std::fs::remove_dir_all(&dir);
                 return json!({"error": "image_no_editor"});
             }
             let Ok(mut ed) = wprs_media::editor::Editor::load(&path, &bytes, info.mime) else {
+                let _ = std::fs::remove_dir_all(&dir);
                 return json!({"error": "image_no_editor"});
             };
             let mut op_out = Vec::new();
             for op in call["ops"].as_array().into_iter().flatten() {
                 let v = match op["op"].as_str() {
                     Some("test") => json!(wprs_media::editor::Editor::test()),
+                    Some("supports_mime_type") => {
+                        let m = op["mime"].as_str().unwrap_or("");
+                        json!(wprs_media::editor::supports_mime_type(m))
+                    }
                     Some("get_default_quality") => {
                         let m = op["mime"].as_str().unwrap_or("");
                         json!(ed.get_default_quality(m))
@@ -988,10 +1008,137 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
                             .unwrap_or_default();
                         json!(base)
                     }
+                    Some("resize") => {
+                        let w = op.get("width").and_then(|v| v.as_i64()).unwrap_or(0);
+                        let h = op.get("height").and_then(|v| v.as_i64()).unwrap_or(0);
+                        let crop = wprs_media::editor::Crop::from_bool(
+                            op.get("crop").and_then(|v| v.as_bool()).unwrap_or(false),
+                        );
+                        match ed.resize(w, h, crop) {
+                            Ok(()) => {
+                                json!({"ok": true, "width": ed.width(), "height": ed.height()})
+                            }
+                            Err(_) => json!({"error": true}),
+                        }
+                    }
+                    Some("crop") => {
+                        let sx = op["src_x"].as_i64().unwrap_or(0);
+                        let sy = op["src_y"].as_i64().unwrap_or(0);
+                        let sw = op["src_w"].as_i64().unwrap_or(0);
+                        let sh = op["src_h"].as_i64().unwrap_or(0);
+                        let dw = op.get("dst_w").and_then(|v| v.as_i64());
+                        let dh = op.get("dst_h").and_then(|v| v.as_i64());
+                        let abs = op.get("src_abs").and_then(|v| v.as_bool()).unwrap_or(false);
+                        match ed.crop(sx, sy, sw, sh, dw, dh, abs) {
+                            Ok(()) => {
+                                json!({"ok": true, "width": ed.width(), "height": ed.height()})
+                            }
+                            Err(_) => json!({"error": true}),
+                        }
+                    }
+                    Some("rotate") => {
+                        let angle = op["angle"].as_i64().unwrap_or(0);
+                        match ed.rotate(angle) {
+                            Ok(()) => {
+                                json!({"ok": true, "width": ed.width(), "height": ed.height()})
+                            }
+                            Err(_) => json!({"error": true}),
+                        }
+                    }
+                    Some("flip") => {
+                        let horz = op.get("horz").and_then(|v| v.as_bool()).unwrap_or(false);
+                        let vert = op.get("vert").and_then(|v| v.as_bool()).unwrap_or(false);
+                        ed.flip(horz, vert);
+                        json!({"ok": true, "width": ed.width(), "height": ed.height()})
+                    }
+                    Some("make_subsize") => {
+                        let sub = wprs_media::editor::SubSize {
+                            name: String::new(),
+                            width: op.get("width").and_then(|v| v.as_i64()).unwrap_or(0),
+                            height: op.get("height").and_then(|v| v.as_i64()).unwrap_or(0),
+                            crop: wprs_media::editor::Crop::from_bool(
+                                op.get("crop").and_then(|v| v.as_bool()).unwrap_or(false),
+                            ),
+                        };
+                        match ed.make_subsize(&sub) {
+                            Ok(Some(saved)) => json!({
+                                "file": String::from_utf8_lossy(&saved.file),
+                                "width": saved.width,
+                                "height": saved.height,
+                                "mime-type": saved.mime,
+                                "exists": saved.path.exists(),
+                            }),
+                            Ok(None) | Err(_) => json!({"error": true}),
+                        }
+                    }
+                    Some("multi_resize") => {
+                        let mut subs = Vec::new();
+                        for (name, spec) in op["sizes"].as_object().into_iter().flatten() {
+                            subs.push(wprs_media::editor::SubSize {
+                                name: name.clone(),
+                                width: spec.get("width").and_then(|v| v.as_i64()).unwrap_or(0),
+                                height: spec.get("height").and_then(|v| v.as_i64()).unwrap_or(0),
+                                crop: wprs_media::editor::Crop::from_bool(
+                                    spec.get("crop").and_then(|v| v.as_bool()).unwrap_or(false),
+                                ),
+                            });
+                        }
+                        let mut map = serde_json::Map::new();
+                        if let Ok(generated) = ed.multi_resize(&subs) {
+                            for (name, saved) in generated {
+                                map.insert(
+                                    name,
+                                    json!({
+                                        "file": String::from_utf8_lossy(&saved.file),
+                                        "width": saved.width,
+                                        "height": saved.height,
+                                        "mime-type": saved.mime,
+                                        "exists": saved.path.exists(),
+                                    }),
+                                );
+                            }
+                        }
+                        serde_json::Value::Object(map)
+                    }
+                    Some("save") => {
+                        let dest = op
+                            .get("dest")
+                            .and_then(|v| v.as_str())
+                            .map(|s| std::path::PathBuf::from(s.replace("<TMP>", &dir_str)));
+                        let mime = op.get("mime").and_then(|v| v.as_str());
+                        match ed.save_with_format(dest.as_deref(), mime) {
+                            Ok(saved) => json!({
+                                "path": saved.path.to_string_lossy().replace(&dir_str, "<TMP>"),
+                                "file": String::from_utf8_lossy(&saved.file),
+                                "width": saved.width,
+                                "height": saved.height,
+                                "mime-type": saved.mime,
+                                "exists": saved.path.exists(),
+                            }),
+                            Err(_) => json!({"error": true}),
+                        }
+                    }
+                    Some("stream") => {
+                        let mime = op.get("mime").and_then(|v| v.as_str());
+                        match ed.stream(mime) {
+                            Ok((out_mime, streamed)) => {
+                                match wprs_media::image::getimagesize(&streamed) {
+                                    Ok(Some(sinfo)) => json!({
+                                        "width": sinfo.width,
+                                        "height": sinfo.height,
+                                        "mime": out_mime,
+                                    }),
+                                    _ => json!({"error": true}),
+                                }
+                            }
+                            Err(_) => json!({"error": true}),
+                        }
+                    }
                     _ => json!(null),
                 };
                 op_out.push(v);
             }
+            let _ = std::fs::remove_dir_all(&dir);
             Ok(serde_json::Value::Array(op_out))
         }
         Some("image_to_edit_probe") => content_tags_image_to_edit_probe(ctx, call),

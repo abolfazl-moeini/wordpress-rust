@@ -588,12 +588,40 @@ def programs():
             {'op': 'get_size'},
             {'op': 'get_suffix'},
         ]),
-        call('image_editor_probe', hex=jpeg_raw.hex(), ext='.jpg', ops=[
+        call('image_editor_probe', hex=jpeg_raw.hex(), ext='.jpg', tag='jpeg-quality', ops=[
             {'op': 'get_quality'},
             {'op': 'get_output_format', 'filename': None, 'mime': 'image/webp'},
             {'op': 'get_quality'},
             {'op': 'get_output_format', 'filename': None, 'mime': None},
             {'op': 'get_quality'},
+        ]),
+        # WP_Image_Editor_GD / WP_Image_Editor_Imagick / WP_Image_Editor::make_image:
+        # supports_mime_type, resize, crop, rotate, flip, make_subsize, multi_resize, save (with nested dir + conversion), stream.
+        call('image_editor_probe', hex=png_bytes(80, 60).hex(), ext='.png', tag='ops-save-stream', ops=[
+            {'op': 'supports_mime_type', 'mime': 'image/jpeg'},
+            {'op': 'supports_mime_type', 'mime': 'image/png'},
+            {'op': 'supports_mime_type', 'mime': 'image/gif'},
+            {'op': 'supports_mime_type', 'mime': 'image/webp'},
+            {'op': 'supports_mime_type', 'mime': 'application/x-not-an-image'},
+            {'op': 'make_subsize', 'width': 40, 'height': 30, 'crop': False},
+            {'op': 'make_subsize', 'width': 200, 'height': 200, 'crop': False},
+            {'op': 'multi_resize', 'sizes': {
+                'thumb': {'width': 30, 'height': 30, 'crop': True},
+                'half': {'width': 40, 'height': 0, 'crop': False},
+                'too_big': {'width': 400, 'height': 400, 'crop': False},
+            }},
+            {'op': 'rotate', 'angle': 90},
+            {'op': 'flip', 'horz': True, 'vert': False},
+            {'op': 'crop', 'src_x': 10, 'src_y': 10, 'src_w': 40, 'src_h': 50, 'src_abs': False},
+            {'op': 'crop', 'src_x': 5, 'src_y': 5, 'src_w': 35, 'src_h': 45, 'dst_w': 20, 'dst_h': 24, 'src_abs': True},
+            {'op': 'resize', 'width': 10, 'height': 12, 'crop': False},
+            {'op': 'resize', 'width': 10, 'height': 12, 'crop': False},
+            {'op': 'stream', 'mime': None},
+            {'op': 'stream', 'mime': 'image/jpeg'},
+            {'op': 'stream', 'mime': 'image/webp'},
+            {'op': 'stream', 'mime': 'image/x-nonexistent'},
+            {'op': 'save', 'dest': None, 'mime': None},
+            {'op': 'save', 'dest': '<TMP>/nested/sub/converted.png', 'mime': 'image/jpeg'},
         ]),
         call(
             'image_to_edit_probe',

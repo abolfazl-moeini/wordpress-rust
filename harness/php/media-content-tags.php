@@ -365,6 +365,9 @@ foreach ($programs as $program) {
                             case 'test':
                                 $op_out[] = (bool) $ed::test();
                                 break;
+                            case 'supports_mime_type':
+                                $op_out[] = (bool) $ed::supports_mime_type($op['mime'] ?? '');
+                                break;
                             case 'get_default_quality':
                                 $op_out[] = $inv('get_default_quality', $op['mime']);
                                 break;
@@ -404,6 +407,113 @@ foreach ($programs as $program) {
                                 $s = array_key_exists('suffix', $op) ? $op['suffix'] : null;
                                 $e = array_key_exists('ext', $op) ? $op['ext'] : null;
                                 $op_out[] = basename($ed->generate_filename($s, null, $e));
+                                break;
+                            case 'resize':
+                                $r = $ed->resize($op['width'] ?? null, $op['height'] ?? null, !empty($op['crop']));
+                                if (is_wp_error($r)) {
+                                    $op_out[] = ['error' => true];
+                                } else {
+                                    $sz = $ed->get_size();
+                                    $op_out[] = ['ok' => true, 'width' => $sz['width'], 'height' => $sz['height']];
+                                }
+                                break;
+                            case 'crop':
+                                $r = $ed->crop(
+                                    $op['src_x'] ?? 0,
+                                    $op['src_y'] ?? 0,
+                                    $op['src_w'] ?? 0,
+                                    $op['src_h'] ?? 0,
+                                    $op['dst_w'] ?? null,
+                                    $op['dst_h'] ?? null,
+                                    !empty($op['src_abs'])
+                                );
+                                if (is_wp_error($r)) {
+                                    $op_out[] = ['error' => true];
+                                } else {
+                                    $sz = $ed->get_size();
+                                    $op_out[] = ['ok' => true, 'width' => $sz['width'], 'height' => $sz['height']];
+                                }
+                                break;
+                            case 'rotate':
+                                $r = $ed->rotate($op['angle'] ?? 0);
+                                if (is_wp_error($r)) {
+                                    $op_out[] = ['error' => true];
+                                } else {
+                                    $sz = $ed->get_size();
+                                    $op_out[] = ['ok' => true, 'width' => $sz['width'], 'height' => $sz['height']];
+                                }
+                                break;
+                            case 'flip':
+                                $ed->flip(!empty($op['horz']), !empty($op['vert']));
+                                $sz = $ed->get_size();
+                                $op_out[] = ['ok' => true, 'width' => $sz['width'], 'height' => $sz['height']];
+                                break;
+                            case 'make_subsize':
+                                $r = $ed->make_subsize([
+                                    'width' => $op['width'] ?? 0,
+                                    'height' => $op['height'] ?? 0,
+                                    'crop' => !empty($op['crop']),
+                                ]);
+                                if (is_wp_error($r)) {
+                                    $op_out[] = ['error' => true];
+                                } else {
+                                    $op_out[] = [
+                                        'file' => $r['file'],
+                                        'width' => $r['width'],
+                                        'height' => $r['height'],
+                                        'mime-type' => $r['mime-type'],
+                                        'exists' => file_exists($dir . '/' . $r['file']),
+                                    ];
+                                }
+                                break;
+                            case 'multi_resize':
+                                $res = $ed->multi_resize($op['sizes'] ?? []);
+                                $mapped = [];
+                                foreach ($res as $name => $r) {
+                                    $mapped[$name] = [
+                                        'file' => $r['file'],
+                                        'width' => $r['width'],
+                                        'height' => $r['height'],
+                                        'mime-type' => $r['mime-type'],
+                                        'exists' => file_exists($dir . '/' . $r['file']),
+                                    ];
+                                }
+                                $op_out[] = $mapped;
+                                break;
+                            case 'save':
+                                $dest = array_key_exists('dest', $op) && $op['dest'] !== null
+                                    ? str_replace('<TMP>', $dir, $op['dest'])
+                                    : null;
+                                $m = array_key_exists('mime', $op) ? $op['mime'] : null;
+                                $r = $ed->save($dest, $m);
+                                if (is_wp_error($r)) {
+                                    $op_out[] = ['error' => true];
+                                } else {
+                                    $op_out[] = [
+                                        'path' => str_replace($dir, '<TMP>', $r['path']),
+                                        'file' => $r['file'],
+                                        'width' => $r['width'],
+                                        'height' => $r['height'],
+                                        'mime-type' => $r['mime-type'],
+                                        'exists' => file_exists($r['path']),
+                                    ];
+                                }
+                                break;
+                            case 'stream':
+                                $m = array_key_exists('mime', $op) ? $op['mime'] : null;
+                                ob_start();
+                                @$ed->stream($m);
+                                $raw = ob_get_clean();
+                                $sinfo = $raw !== '' ? @getimagesizefromstring($raw) : false;
+                                if (is_array($sinfo)) {
+                                    $op_out[] = [
+                                        'width' => $sinfo[0],
+                                        'height' => $sinfo[1],
+                                        'mime' => $sinfo['mime'],
+                                    ];
+                                } else {
+                                    $op_out[] = ['error' => true];
+                                }
                                 break;
                         }
                     }

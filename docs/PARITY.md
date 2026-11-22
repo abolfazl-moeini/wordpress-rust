@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 11 |
 | ajax-callback | 96 | 49 |
 | block | 115 | 67 |
-| class | 824 | 53 |
+| class | 824 | 55 |
 | cli-command | 419 | 10 |
 | function | 4383 | 723 |
 | hook | 3110 | 69 |
-| method | 7526 | 644 |
+| method | 7526 | 679 |
 | rest-route | 257 | 202 |
 | xmlrpc-method | 77 | 0 |
 
@@ -816,8 +816,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Http | wp-includes/class-wp-http.php | not started |  |
 | class | WP_Icon_Collections_Registry | wp-includes/class-wp-icon-collections-registry.php | not started |  |
 | class | WP_Icons_Registry | wp-includes/class-wp-icons-registry.php | not started |  |
-| class | WP_Image_Editor_GD | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| class | WP_Image_Editor_Imagick | wp-includes/class-wp-image-editor-imagick.php | not started |  |
+| class | WP_Image_Editor_GD | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor; media:content-tags, media:image-edit, media:upload |
+| class | WP_Image_Editor_Imagick | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor; media:content-tags, media:image-edit, media:upload |
 | class | WP_Image_Editor | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor; media:image-edit, media:upload |
 | class | WP_List_Util | wp-includes/class-wp-list-util.php | not started |  |
 | class | WP_Locale_Switcher | wp-includes/class-wp-locale-switcher.php | not started |  |
@@ -12511,46 +12511,46 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Icons_Registry::register | wp-includes/class-wp-icons-registry.php | not started |  |
 | method | WP_Icons_Registry::sanitize_icon_content | wp-includes/class-wp-icons-registry.php | not started |  |
 | method | WP_Icons_Registry::unregister | wp-includes/class-wp-icons-registry.php | not started |  |
-| method | WP_Image_Editor_GD::__destruct | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::_resize | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::_save | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::crop | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::flip | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::load | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::make_image | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::make_subsize | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::multi_resize | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::resize | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::rotate | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::save | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::set_quality | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::stream | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::supports_mime_type | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::test | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_GD::update_size | wp-includes/class-wp-image-editor-gd.php | not started |  |
-| method | WP_Image_Editor_Imagick::__destruct | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::_save | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::crop | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::flip | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::load | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::make_subsize | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::maybe_exif_rotate | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::multi_resize | wp-includes/class-wp-image-editor-imagick.php | not started |  |
+| method | WP_Image_Editor_GD::__destruct | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor (RAII Drop); media:content-tags |
+| method | WP_Image_Editor_GD::_resize | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::resize_image; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_GD::_save | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::save_with_format; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_GD::crop | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::crop; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::flip | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::flip; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::load | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::load; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_GD::make_image | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::make_image; media:content-tags |
+| method | WP_Image_Editor_GD::make_subsize | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::make_subsize; media:content-tags, media:upload |
+| method | WP_Image_Editor_GD::multi_resize | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::multi_resize; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::resize | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::resize; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::rotate | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::rotate; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::save | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::save_with_format; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::set_quality | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::set_quality; media:content-tags |
+| method | WP_Image_Editor_GD::stream | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::stream; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_GD::supports_mime_type | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::supports_mime_type; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_GD::test | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::test; media:content-tags |
+| method | WP_Image_Editor_GD::update_size | wp-includes/class-wp-image-editor-gd.php | verified | wprs-media::editor::Editor::update_size; media:content-tags |
+| method | WP_Image_Editor_Imagick::__destruct | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor (RAII Drop); media:content-tags |
+| method | WP_Image_Editor_Imagick::_save | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::save_with_format; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_Imagick::crop | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::crop; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_Imagick::flip | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::flip; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_Imagick::load | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::load; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_Imagick::make_subsize | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::make_subsize; media:content-tags, media:upload |
+| method | WP_Image_Editor_Imagick::maybe_exif_rotate | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::exif_rotated; media:upload |
+| method | WP_Image_Editor_Imagick::multi_resize | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::multi_resize; media:content-tags, media:image-edit |
 | method | WP_Image_Editor_Imagick::pdf_load_source | wp-includes/class-wp-image-editor-imagick.php | not started |  |
 | method | WP_Image_Editor_Imagick::pdf_setup | wp-includes/class-wp-image-editor-imagick.php | not started |  |
 | method | WP_Image_Editor_Imagick::remove_pdf_alpha_channel | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::resize | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::rotate | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::save | wp-includes/class-wp-image-editor-imagick.php | not started |  |
+| method | WP_Image_Editor_Imagick::resize | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::resize; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_Imagick::rotate | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::rotate; media:content-tags, media:image-edit |
+| method | WP_Image_Editor_Imagick::save | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::save_with_format; media:content-tags, media:image-edit |
 | method | WP_Image_Editor_Imagick::set_imagick_time_limit | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::set_quality | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::stream | wp-includes/class-wp-image-editor-imagick.php | not started |  |
+| method | WP_Image_Editor_Imagick::set_quality | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::set_quality; media:content-tags |
+| method | WP_Image_Editor_Imagick::stream | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::stream; media:content-tags, media:image-edit |
 | method | WP_Image_Editor_Imagick::strip_meta | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::supports_mime_type | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::test | wp-includes/class-wp-image-editor-imagick.php | not started |  |
+| method | WP_Image_Editor_Imagick::supports_mime_type | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::supports_mime_type; media:content-tags, media:image-edit, media:upload |
+| method | WP_Image_Editor_Imagick::test | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::test; media:content-tags |
 | method | WP_Image_Editor_Imagick::thumbnail_image | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::update_size | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| method | WP_Image_Editor_Imagick::write_image | wp-includes/class-wp-image-editor-imagick.php | not started |  |
+| method | WP_Image_Editor_Imagick::update_size | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::update_size; media:content-tags |
+| method | WP_Image_Editor_Imagick::write_image | wp-includes/class-wp-image-editor-imagick.php | verified | wprs-media::editor::Editor::make_image; media:content-tags |
 | method | WP_Image_Editor::__construct | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::load; media:content-tags, media:image-edit, media:upload |
 | method | WP_Image_Editor::crop | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::crop; media:image-edit |
 | method | WP_Image_Editor::flip | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::flip; media:image-edit |
@@ -12563,7 +12563,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Image_Editor::get_size | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::width and Editor::height; media:image-edit, media:upload |
 | method | WP_Image_Editor::get_suffix | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::get_suffix; media:content-tags |
 | method | WP_Image_Editor::load | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::load; media:image-edit, media:upload |
-| method | WP_Image_Editor::make_image | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::make_image | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::make_image; media:content-tags |
 | method | WP_Image_Editor::maybe_exif_rotate | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::exif_rotated; media:upload |
 | method | WP_Image_Editor::multi_resize | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::multi_resize; media:image-edit |
 | method | WP_Image_Editor::resize | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::resize; media:image-edit |
