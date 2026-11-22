@@ -5474,14 +5474,14 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_delete_object_term_relationships": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion)",
     "cases": [
       "media:upload",
       "cli:post-term:manage"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_remove_object_terms": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update)",
     "cases": [
       "media:upload",
       "cli:post-term:manage"
@@ -5963,6 +5963,12 @@
       "cli:post:update"
     ]
   },
+  "cli-command:WP-CLI:wp post url-to-id": {
+    "rust": "src/cli/post.rs (Post_Command::url_to_id over url_to_postid, plain and rewrite-rule URLs)",
+    "cases": [
+      "cli:post:url-to-id"
+    ]
+  },
   "cli-command:WP-CLI:wp post delete": {
     "rust": "src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post)",
     "cases": [
@@ -6046,6 +6052,30 @@
       "cli:user:delete"
     ]
   },
+  "cli-command:WP-CLI:wp term generate": {
+    "rust": "src/cli/term.rs (Term_Command::generate over wp_insert_term under suspended cache invalidation; max_depth 1)",
+    "cases": [
+      "cli:term:generate"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment generate": {
+    "rust": "src/cli/comment_write.rs (Comment_Command::generate over wp_insert_comment)",
+    "cases": [
+      "cli:comment:generate"
+    ]
+  },
+  "cli-command:WP-CLI:wp user generate": {
+    "rust": "src/cli/user_write.rs (User_Command::generate over wp_insert_user, single site)",
+    "cases": [
+      "cli:user:generate"
+    ]
+  },
+  "cli-command:WP-CLI:wp user reset-password": {
+    "rust": "src/cli/user_write.rs (User_Command::reset_password over wp_update_user)",
+    "cases": [
+      "cli:user:reset-password"
+    ]
+  },
   "cli-command:WP-CLI:wp user update": {
     "rust": "src/cli/user_write.rs (User_Command::update over wp_update_user)",
     "cases": [
@@ -6123,6 +6153,12 @@
     "rust": "src/cli/term.rs (Term_Command::delete over wp_delete_term and report_batch_operation_results)",
     "cases": [
       "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term recount": {
+    "rust": "src/cli/term.rs (Term_Command::recount over get_terms and wp_update_term_count)",
+    "cases": [
+      "cli:term:recount"
     ]
   },
   "cli-command:WP-CLI:wp term meta list": {
@@ -17424,6 +17460,180 @@
     "cases": [
       "admin:core-writes:ajax-oembed-cache-get",
       "admin:core-writes:ajax-oembed-cache-post"
+    ]
+  },
+  "cli-command:WP-CLI:wp export": {
+    "rust": "src/cli/export.rs (Export_Command, WP_Export_Query, WP_Export_WXR_Formatter, WP_Export_File_Writer, WP_Export_Split_Files_Writer)",
+    "cases": [
+      "cli:export"
+    ]
+  },
+  "cli-command:WP-CLI:wp user session": {
+    "rust": "src/cli/user_session.rs (User_Session_Command table; src/cli/user.rs Fetchers\\User)",
+    "cases": [
+      "cli:user:session"
+    ]
+  },
+  "cli-command:WP-CLI:wp user session destroy": {
+    "rust": "src/cli/user_session.rs (User_Session_Command::destroy; wprs-auth sessions::update_session/destroy_all)",
+    "cases": [
+      "cli:user:session"
+    ]
+  },
+  "cli-command:WP-CLI:wp user session list": {
+    "rust": "src/cli/user_session.rs (User_Session_Command::list_, get_all_sessions; wprs-auth sessions::get_sessions)",
+    "cases": [
+      "cli:user:session"
+    ]
+  },
+  "cli-command:WP-CLI:wp user check-password": {
+    "rust": "src/cli/user.rs (User_Command::check_password; wprs-auth pluggable::check_password)",
+    "cases": [
+      "cli:user:check-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command table; src/cli/user.rs Fetchers\\User)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password create": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::create; empty-name WP_Error and user errors proven, the random password and UUID are not compared)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password delete": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::delete; per-UUID warnings, --all)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password exists": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::exists, application_name_exists_for_user)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password get": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::get)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password list": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::list_: usort on --orderby/--order, --<field> filters, formats)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password record-usage": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::record_usage; the within-a-day branch and not-found error; the save needs REMOTE_ADDR and refuses)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password update": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::update, update_application_password)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::get_user_application_passwords": {
+    "rust": "src/cli/user_application_password.rs (user meta read (uuid back-fill saved))",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::get_user_application_password": {
+    "rust": "src/cli/user_application_password.rs (lookup by uuid)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::application_name_exists_for_user": {
+    "rust": "src/cli/user_application_password.rs (case-insensitive name match)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::update_application_password": {
+    "rust": "src/cli/user_application_password.rs (sanitized name change, not-found WP_Error)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::delete_application_password": {
+    "rust": "src/cli/user_application_password.rs (unset and save, not-found WP_Error)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::delete_all_application_passwords": {
+    "rust": "src/cli/user_application_password.rs (empty list save)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::set_user_application_passwords": {
+    "rust": "src/cli/user_application_password.rs (update_user_meta)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand; CompositeCommand::show_usage)",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode activate": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::activate over WP_Upgrader::init and maintenance_mode( true ))",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode deactivate": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::deactivate over WP_Upgrader::maintenance_mode( false ))",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode is-active": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::is_active over get_maintenance_mode_status)",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp maintenance-mode status": {
+    "rust": "src/cli/maintenance_mode.rs (MaintenanceModeCommand::status over get_maintenance_mode_status)",
+    "cases": [
+      "cli:maintenance-mode"
+    ]
+  },
+  "cli-command:WP-CLI:wp db": {
+    "rust": "src/cli/db.rs (DB_Command; CompositeCommand::show_usage)",
+    "cases": [
+      "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db columns": {
+    "rust": "src/cli/db.rs (DB_Command::columns over Utils\\wp_get_table_names and SHOW COLUMNS)",
+    "cases": [
+      "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db prefix": {
+    "rust": "src/cli/db.rs (DB_Command::prefix)",
+    "cases": [
+      "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db tables": {
+    "rust": "src/cli/db.rs (DB_Command::tables over Utils\\wp_get_table_names with --scope)",
+    "cases": [
+      "cli:db:read"
     ]
   },
   "class:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer": {

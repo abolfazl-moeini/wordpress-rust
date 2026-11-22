@@ -55,7 +55,7 @@ pub(super) static COMMANDS: &[Command] = &[
             options: &["progress", "ids"],
             default: Some("progress"),
         }],
-        run: None,
+        run: Some(super::comment_write::generate),
     },
     Command {
         path: "comment get",
@@ -294,6 +294,27 @@ fn status(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
 /// WP_Comment_Query count per status, which leaves out the 'note' type.
 fn count(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     let post_id = args.first().map_or(0, |arg| int_arg(arg));
+    let [approved, moderated, spam, trash, post_trashed] = comment_counts(cli, post_id)?;
+    let all = approved + moderated;
+    // get_comment_count's key order, `moderated` appended by
+    // wp_count_comments, then total_comments moved to the end by WP-CLI.
+    for (status, count) in [
+        ("approved", approved),
+        ("spam", spam),
+        ("trash", trash),
+        ("post-trashed", post_trashed),
+        ("all", all),
+        ("moderated", moderated),
+        ("total_comments", all + spam),
+    ] {
+        cli.line(format!("{:<17}{count}", format!("{status}:")).as_bytes());
+    }
+    Ok(())
+}
+
+/// get_comment_count( $post_id ) under wp_count_comments: the approved,
+/// moderated, spam, trash and post-trashed totals.
+pub(super) fn comment_counts(cli: &mut Cli, post_id: i64) -> Result<[i64; 5], Halt> {
     for hook in [
         "wp_count_comments",
         "comments_pre_query",
@@ -332,21 +353,7 @@ fn count(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
             _ => {}
         }
     }
-    let all = approved + moderated;
-    // get_comment_count's key order, `moderated` appended by
-    // wp_count_comments, then total_comments moved to the end by WP-CLI.
-    for (status, count) in [
-        ("approved", approved),
-        ("spam", spam),
-        ("trash", trash),
-        ("post-trashed", post_trashed),
-        ("all", all),
-        ("moderated", moderated),
-        ("total_comments", all + spam),
-    ] {
-        cli.line(format!("{:<17}{count}", format!("{status}:")).as_bytes());
-    }
-    Ok(())
+    Ok([approved, moderated, spam, trash, post_trashed])
 }
 
 fn rest_error(e: wprs_rest::RestError) -> Halt {
