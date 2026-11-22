@@ -734,6 +734,147 @@ def programs():
             ],
         ),
         call(
+            'adjacent_image_links_probe',
+            tag='adj-links',
+            parent_id=9300,
+            children=[
+                {
+                    'id': 9301,
+                    'post_type': 'attachment',
+                    'title': 'First Photo',
+                    'mime': 'image/jpeg',
+                    'menu_order': 1,
+                    'file': '2020/01/first.jpg',
+                    'meta': {
+                        'width': 400,
+                        'height': 300,
+                        'file': '2020/01/first.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'first-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            },
+                            'medium': {
+                                'file': 'first-300x225.jpg',
+                                'width': 300,
+                                'height': 225,
+                                'mime-type': 'image/jpeg',
+                            },
+                        },
+                    },
+                },
+                {
+                    'id': 9302,
+                    'post_type': 'attachment',
+                    'title': 'Second Photo',
+                    'mime': 'image/jpeg',
+                    'menu_order': 2,
+                    'file': '2020/01/second.jpg',
+                    'meta': {
+                        'width': 600,
+                        'height': 400,
+                        'file': '2020/01/second.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'second-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            },
+                        },
+                    },
+                },
+                {
+                    'id': 9303,
+                    'post_type': 'attachment',
+                    'title': '',
+                    'mime': 'image/png',
+                    'menu_order': 2,
+                    'file': '2020/01/third-no-title.png',
+                },
+                {
+                    'id': 9304,
+                    'post_type': 'attachment',
+                    'title': 'Audio Track',
+                    'mime': 'audio/mpeg',
+                    'menu_order': 0,
+                    'file': '2020/01/track.mp3',
+                },
+                {
+                    'id': 9305,
+                    'post_type': 'post',
+                    'title': 'Child Post',
+                    'mime': '',
+                    'menu_order': 0,
+                },
+            ],
+            ops=[
+                # First image: no previous, next is 9302
+                {'op': 'get_previous_image_link', 'current': 9301},
+                {'op': 'previous_image_link', 'current': 9301},
+                {'op': 'get_next_image_link', 'current': 9301},
+                {'op': 'next_image_link', 'current': 9301},
+                # Middle image: previous is 9301, next is 9303
+                {'op': 'get_previous_image_link', 'current': 9302},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': 'medium'},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': [120, 80]},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': 'thumbnail', 'text': 'Prev Photo'},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': 'none', 'text': False},
+                {'op': 'previous_image_link', 'current': 9302, 'size': 'thumbnail', 'text': 'Go Back'},
+                {'op': 'get_next_image_link', 'current': 9302},
+                {'op': 'get_next_image_link', 'current': 9302, 'size': 'none', 'text': ''},
+                {'op': 'next_image_link', 'current': 9302, 'size': 'thumbnail', 'text': 'Forward'},
+                # Last image: previous is 9302, no next
+                {'op': 'get_adjacent_image_link', 'current': 9303, 'prev': True},
+                {'op': 'adjacent_image_link', 'current': 9303, 'prev': True, 'size': 'thumbnail', 'text': 'Earlier'},
+                {'op': 'get_adjacent_image_link', 'current': 9303, 'prev': False},
+                {'op': 'adjacent_image_link', 'current': 9303, 'prev': False},
+                # Non-image attachment (9304): PHP foreach ends at last index (2), prev -> 1 (9302), next -> empty
+                {'op': 'get_adjacent_image_link', 'current': 9304, 'prev': True},
+                {'op': 'get_adjacent_image_link', 'current': 9304, 'prev': False},
+            ],
+        ),
+        call(
+            'media_embedded_probe',
+            tag='embedded',
+            ops=[
+                {
+                    'content': '<p>Hello</p><audio src="a.mp3"></audio><video controls><source src="b.mp4" /></video><embed src="c.swf" /><iframe src="https://example.com">fallback</iframe><object data="d.pdf"></object><img src="e.jpg" />',
+                    'types': None,
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><video src="b.mp4"></video><iframe src="c"></iframe>',
+                    'types': 'video',
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><video src="b.mp4"></video><iframe src="c"></iframe>',
+                    'types': ['iframe', 'audio'],
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><embed src="x.swf"/>',
+                    'types': [],
+                },
+                {
+                    'content': '<audio src="unclosed"><IFRAME src="upper"></IFRAME><iframe src="ok">\nline2\n</iframe><img src="x.jpg" />',
+                    'types': None,
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><img src="x.jpg" />',
+                    'types': ['unknown'],
+                },
+                {
+                    'content': '<audio foo>bar /><video>ok</video>',
+                    'types': None,
+                },
+                {
+                    'content': '<p>Plain text only</p>',
+                    'types': None,
+                },
+            ],
+        ),
+        call(
             'maybe_generate_metadata_probe',
             tag='maybe-gen',
             png_hex=png_bytes(40, 30).hex(),

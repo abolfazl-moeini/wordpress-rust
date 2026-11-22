@@ -402,6 +402,25 @@ fn attachment_link_value<C: ThemeContext>(
     permalink: bool,
     attr: &[(Vec<u8>, Value)],
 ) -> Result<Vec<u8>, ThemeError> {
+    attachment_link_with_text(ctx, attachment, size, permalink, &Value::Bool(false), attr)
+}
+
+/// wp_get_attachment_link( $id, $size, $permalink, false, $text, $attr ).
+pub(crate) fn attachment_link_with_text<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Row,
+    size: &Value,
+    permalink: bool,
+    link_text_arg: &Value,
+    attr: &[(Vec<u8>, Value)],
+) -> Result<Vec<u8>, ThemeError> {
+    crate::comments::require_unhooked(
+        ctx,
+        &[
+            "wp_get_attachment_link_attributes",
+            "wp_get_attachment_link",
+        ],
+    )?;
     let id = Value::String(field(attachment, "ID")).to_int();
     let Some(file_url) = crate::attachment::wp_get_attachment_url(ctx, id)? else {
         return Ok(b"Missing Attachment".to_vec());
@@ -411,7 +430,14 @@ fn attachment_link_value<C: ThemeContext>(
     } else {
         file_url
     };
-    let mut link_text = if size.to_bool() && !matches!(size, Value::String(s) if s == b"none") {
+    let mut link_text = if link_text_arg.to_bool() {
+        match link_text_arg {
+            Value::String(s) => s.clone(),
+            Value::Int(n) => n.to_string().into_bytes(),
+            Value::Bool(true) => b"1".to_vec(),
+            _ => Vec::new(),
+        }
+    } else if size.to_bool() && !matches!(size, Value::String(s) if s == b"none") {
         crate::attachment::wp_get_attachment_image_value(ctx, id, size, attr, false)?
     } else {
         Vec::new()

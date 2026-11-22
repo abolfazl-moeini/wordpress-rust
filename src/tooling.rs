@@ -1143,6 +1143,8 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
         }
         Some("image_to_edit_probe") => content_tags_image_to_edit_probe(ctx, call),
         Some("media_helpers_probe") => content_tags_media_helpers_probe(ctx, call),
+        Some("adjacent_image_links_probe") => content_tags_adjacent_image_links_probe(ctx, call),
+        Some("media_embedded_probe") => content_tags_media_embedded_probe(ctx, call),
         Some("maybe_generate_metadata_probe") => {
             content_tags_maybe_generate_metadata_probe(ctx, call)
         }
@@ -1400,6 +1402,243 @@ fn content_tags_media_helpers_probe(
             &mut ctx.connection,
             &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
         );
+    }
+    Ok(serde_json::Value::Array(op_out))
+}
+
+fn content_tags_adjacent_image_links_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let prefix = ctx.database.prefix().to_string();
+    let parent_id = call["parent_id"].as_i64().unwrap_or(0);
+    let mut db_ids: Vec<i64> = Vec::new();
+    if parent_id > 0 {
+        db_ids.push(parent_id);
+        for ch in call["children"].as_array().into_iter().flatten() {
+            if let Some(cid) = ch["id"].as_i64() {
+                db_ids.push(cid);
+            }
+        }
+        let id_list = db_ids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}postmeta WHERE post_id IN ({id_list})"),
+            )
+            .map_err(|e| e.to_string())?;
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+            )
+            .map_err(|e| e.to_string())?;
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({parent_id}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 'Gallery Parent', '', 'publish', 'open', 'open', '', 'gallery-parent-{parent_id}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 0, 'http://127.0.0.1/?p={parent_id}', 0, 'post', '', 0)"
+                ),
+            )
+            .map_err(|e| e.to_string())?;
+        for ch in call["children"].as_array().into_iter().flatten() {
+            let cid = ch["id"].as_i64().unwrap_or(0);
+            let ptype = ch["post_type"].as_str().unwrap_or("attachment");
+            let status = if ptype == "attachment" {
+                "inherit"
+            } else {
+                "publish"
+            };
+            let title = ch["title"].as_str().unwrap_or("");
+            let mime = ch["mime"].as_str().unwrap_or("");
+            let menu_order = ch["menu_order"].as_i64().unwrap_or(0);
+            let file = ch["file"].as_str().unwrap_or("");
+            let sql_esc = |s: &str| s.replace('\'', "''");
+            ctx.database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!(
+                        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({cid}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', '{}', '', '{status}', 'open', 'closed', '', 'adj-{cid}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', {parent_id}, 'http://127.0.0.1/wp-content/uploads/{}', {menu_order}, '{ptype}', '{}', 0)",
+                        sql_esc(title),
+                        sql_esc(file),
+                        sql_esc(mime),
+                    ),
+                )
+                .map_err(|e| e.to_string())?;
+            if !file.is_empty() {
+                ctx.database
+                    .query_rows(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({cid}, '_wp_attached_file', '{}')",
+                            sql_esc(file),
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            if let Some(meta_val) = ch.get("meta") {
+                let encoded =
+                    wprs_php::storage::encode_stored(&wprs_php::Value::from_json(meta_val.clone()))
+                        .map_err(|e| e.to_string())?;
+                let meta_str = String::from_utf8_lossy(&encoded);
+                ctx.database
+                    .query_rows(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({cid}, '_wp_attachment_metadata', '{}')",
+                            sql_esc(&meta_str),
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            let _ = ctx.cache.delete(&wprs_php::Value::Int(cid), b"posts");
+            ctx.cache
+                .clean_meta_cache(wprs_query::cache::MetaGroup::Post, cid);
+        }
+        let _ = ctx.cache.delete(&wprs_php::Value::Int(parent_id), b"posts");
+        ctx.cache
+            .clean_meta_cache(wprs_query::cache::MetaGroup::Post, parent_id);
+    }
+
+    let parse_size = |v: Option<&serde_json::Value>| -> wprs_php::Value {
+        match v {
+            None | Some(serde_json::Value::Null) => wprs_php::Value::String(b"thumbnail".to_vec()),
+            Some(serde_json::Value::String(s)) => wprs_php::Value::String(s.as_bytes().to_vec()),
+            Some(serde_json::Value::Array(arr)) => {
+                let mut php = wprs_php::PhpArray::new();
+                for (i, item) in arr.iter().enumerate() {
+                    php.insert(
+                        wprs_php::Key::Int(i as i64),
+                        wprs_php::Value::Int(item.as_i64().unwrap_or(0)),
+                    );
+                }
+                wprs_php::Value::Array(php)
+            }
+            Some(serde_json::Value::Bool(b)) => wprs_php::Value::Bool(*b),
+            _ => wprs_php::Value::String(b"thumbnail".to_vec()),
+        }
+    };
+    let parse_text = |v: Option<&serde_json::Value>| -> wprs_php::Value {
+        match v {
+            None | Some(serde_json::Value::Null) => wprs_php::Value::Bool(false),
+            Some(serde_json::Value::Bool(b)) => wprs_php::Value::Bool(*b),
+            Some(serde_json::Value::String(s)) => wprs_php::Value::String(s.as_bytes().to_vec()),
+            Some(serde_json::Value::Number(n)) => wprs_php::Value::Int(n.as_i64().unwrap_or(0)),
+            _ => wprs_php::Value::Bool(false),
+        }
+    };
+
+    let mut op_out = Vec::new();
+    for op in call["ops"].as_array().into_iter().flatten() {
+        let cur_id = op["current"].as_i64().unwrap_or(0);
+        ctx.feed.post = if cur_id > 0 {
+            wprs_theme::comments::get_post(ctx, cur_id).map_err(|e| e.to_string())?
+        } else {
+            None
+        };
+        let size = parse_size(op.get("size"));
+        let text = parse_text(op.get("text"));
+        let html = match op["op"].as_str() {
+            Some("get_adjacent_image_link") => {
+                let prev = op["prev"].as_bool().unwrap_or(true);
+                wprs_theme::attachment::get_adjacent_image_link(ctx, prev, &size, &text)
+                    .map_err(|e| e.to_string())?
+            }
+            Some("adjacent_image_link") => {
+                let prev = op["prev"].as_bool().unwrap_or(true);
+                wprs_theme::classic::ob_start(ctx);
+                wprs_theme::attachment::adjacent_image_link(ctx, prev, &size, &text)
+                    .map_err(|e| e.to_string())?;
+                wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default()
+            }
+            Some("get_previous_image_link") => {
+                wprs_theme::attachment::get_previous_image_link(ctx, &size, &text)
+                    .map_err(|e| e.to_string())?
+            }
+            Some("previous_image_link") => {
+                wprs_theme::classic::ob_start(ctx);
+                wprs_theme::attachment::previous_image_link(ctx, &size, &text)
+                    .map_err(|e| e.to_string())?;
+                wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default()
+            }
+            Some("get_next_image_link") => {
+                wprs_theme::attachment::get_next_image_link(ctx, &size, &text)
+                    .map_err(|e| e.to_string())?
+            }
+            Some("next_image_link") => {
+                wprs_theme::classic::ob_start(ctx);
+                wprs_theme::attachment::next_image_link(ctx, &size, &text)
+                    .map_err(|e| e.to_string())?;
+                wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        op_out.push(json!(String::from_utf8_lossy(&html)));
+    }
+    ctx.feed.post = None;
+
+    if !db_ids.is_empty() {
+        let id_list = db_ids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}postmeta WHERE post_id IN ({id_list})"),
+        );
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+        );
+        for did in &db_ids {
+            let _ = ctx.cache.delete(&wprs_php::Value::Int(*did), b"posts");
+            ctx.cache
+                .clean_meta_cache(wprs_query::cache::MetaGroup::Post, *did);
+        }
+    }
+    Ok(serde_json::Value::Array(op_out))
+}
+
+fn content_tags_media_embedded_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let mut op_out = Vec::new();
+    for op in call["ops"].as_array().into_iter().flatten() {
+        let content = op["content"].as_str().unwrap_or("");
+        let single_owned: Vec<String>;
+        let types_vec: Option<Vec<&str>> = match op.get("types") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::String(s)) => {
+                if s.is_empty() {
+                    None
+                } else {
+                    single_owned = vec![s.clone()];
+                    Some(single_owned.iter().map(String::as_str).collect())
+                }
+            }
+            Some(serde_json::Value::Array(arr)) => {
+                let strs: Vec<&str> = arr.iter().filter_map(|v| v.as_str()).collect();
+                Some(strs)
+            }
+            _ => None,
+        };
+        let found = wprs_theme::attachment::get_media_embedded_in_content(
+            ctx,
+            content.as_bytes(),
+            types_vec.as_deref(),
+        )
+        .map_err(|e| e.to_string())?;
+        let strings: Vec<String> = found
+            .into_iter()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .collect();
+        op_out.push(json!(strings));
     }
     Ok(serde_json::Value::Array(op_out))
 }

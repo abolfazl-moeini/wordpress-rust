@@ -25077,5 +25077,47 @@
     "cases": [
       "media:content-tags"
     ]
+  },
+  "function:wp-includes/media.php:get_adjacent_image_link": {
+    "rust": "wprs-theme::attachment::get_adjacent_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:adjacent_image_link": {
+    "rust": "wprs-theme::attachment::adjacent_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_previous_image_link": {
+    "rust": "wprs-theme::attachment::get_previous_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:previous_image_link": {
+    "rust": "wprs-theme::attachment::previous_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_next_image_link": {
+    "rust": "wprs-theme::attachment::get_next_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:next_image_link": {
+    "rust": "wprs-theme::attachment::next_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_media_embedded_in_content": {
+    "rust": "wprs-theme::attachment::get_media_embedded_in_content",
+    "cases": [
+      "media:content-tags"
+    ]
   }
 }

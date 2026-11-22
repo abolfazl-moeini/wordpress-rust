@@ -774,6 +774,149 @@ foreach ($programs as $program) {
                 }
                 $results[] = $op_out;
                 break;
+            case 'adjacent_image_links_probe':
+                global $wpdb;
+                $GLOBALS['post'] = null;
+                $parent_id = (int) ($call['parent_id'] ?? 0);
+                $db_ids = [];
+                if ($parent_id > 0) {
+                    $db_ids[] = $parent_id;
+                    foreach ($call['children'] ?? [] as $ch) {
+                        $db_ids[] = (int) $ch['id'];
+                    }
+                    $id_list = implode(',', $db_ids);
+                    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$id_list})");
+                    $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN ({$id_list})");
+                    $wpdb->insert($wpdb->posts, [
+                        'ID' => $parent_id,
+                        'post_author' => 1,
+                        'post_date' => '2020-01-15 10:00:00',
+                        'post_date_gmt' => '2020-01-15 10:00:00',
+                        'post_content' => '',
+                        'post_title' => 'Gallery Parent',
+                        'post_excerpt' => '',
+                        'post_status' => 'publish',
+                        'comment_status' => 'open',
+                        'ping_status' => 'open',
+                        'post_password' => '',
+                        'post_name' => 'gallery-parent-' . $parent_id,
+                        'to_ping' => '',
+                        'pinged' => '',
+                        'post_modified' => '2020-01-15 10:00:00',
+                        'post_modified_gmt' => '2020-01-15 10:00:00',
+                        'post_content_filtered' => '',
+                        'post_parent' => 0,
+                        'guid' => home_url('/?p=' . $parent_id),
+                        'menu_order' => 0,
+                        'post_type' => 'post',
+                        'post_mime_type' => '',
+                        'comment_count' => 0,
+                    ]);
+                    foreach ($call['children'] ?? [] as $ch) {
+                        $cid = (int) $ch['id'];
+                        $ptype = $ch['post_type'] ?? 'attachment';
+                        $file = $ch['file'] ?? '';
+                        $wpdb->insert($wpdb->posts, [
+                            'ID' => $cid,
+                            'post_author' => 1,
+                            'post_date' => '2020-01-15 10:00:00',
+                            'post_date_gmt' => '2020-01-15 10:00:00',
+                            'post_content' => '',
+                            'post_title' => $ch['title'] ?? '',
+                            'post_excerpt' => '',
+                            'post_status' => $ptype === 'attachment' ? 'inherit' : 'publish',
+                            'comment_status' => 'open',
+                            'ping_status' => 'closed',
+                            'post_password' => '',
+                            'post_name' => 'adj-' . $cid,
+                            'to_ping' => '',
+                            'pinged' => '',
+                            'post_modified' => '2020-01-15 10:00:00',
+                            'post_modified_gmt' => '2020-01-15 10:00:00',
+                            'post_content_filtered' => '',
+                            'post_parent' => $parent_id,
+                            'guid' => content_url('uploads/' . $file),
+                            'menu_order' => (int) ($ch['menu_order'] ?? 0),
+                            'post_type' => $ptype,
+                            'post_mime_type' => $ch['mime'] ?? '',
+                            'comment_count' => 0,
+                        ]);
+                        if ($file !== '') {
+                            $wpdb->insert($wpdb->postmeta, [
+                                'post_id' => $cid,
+                                'meta_key' => '_wp_attached_file',
+                                'meta_value' => $file,
+                            ]);
+                        }
+                        if (isset($ch['meta'])) {
+                            $wpdb->insert($wpdb->postmeta, [
+                                'post_id' => $cid,
+                                'meta_key' => '_wp_attachment_metadata',
+                                'meta_value' => maybe_serialize($ch['meta']),
+                            ]);
+                        }
+                    }
+                    foreach ($db_ids as $did) {
+                        clean_post_cache($did);
+                    }
+                }
+                $op_out = [];
+                foreach ($call['ops'] ?? [] as $op) {
+                    $cur_id = (int) ($op['current'] ?? 0);
+                    $GLOBALS['post'] = $cur_id > 0 ? get_post($cur_id) : null;
+                    $size = array_key_exists('size', $op) ? $op['size'] : 'thumbnail';
+                    $text = array_key_exists('text', $op) ? $op['text'] : false;
+                    switch ($op['op'] ?? '') {
+                        case 'get_adjacent_image_link':
+                            $prev = (bool) ($op['prev'] ?? true);
+                            $op_out[] = get_adjacent_image_link($prev, $size, $text);
+                            break;
+                        case 'adjacent_image_link':
+                            $prev = (bool) ($op['prev'] ?? true);
+                            ob_start();
+                            adjacent_image_link($prev, $size, $text);
+                            $op_out[] = ob_get_clean();
+                            break;
+                        case 'get_previous_image_link':
+                            $op_out[] = get_previous_image_link($size, $text);
+                            break;
+                        case 'previous_image_link':
+                            ob_start();
+                            previous_image_link($size, $text);
+                            $op_out[] = ob_get_clean();
+                            break;
+                        case 'get_next_image_link':
+                            $op_out[] = get_next_image_link($size, $text);
+                            break;
+                        case 'next_image_link':
+                            ob_start();
+                            next_image_link($size, $text);
+                            $op_out[] = ob_get_clean();
+                            break;
+                        default:
+                            $op_out[] = '';
+                    }
+                }
+                $GLOBALS['post'] = null;
+                if ($db_ids) {
+                    $id_list = implode(',', $db_ids);
+                    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$id_list})");
+                    $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN ({$id_list})");
+                    foreach ($db_ids as $did) {
+                        clean_post_cache($did);
+                    }
+                }
+                $results[] = $op_out;
+                break;
+            case 'media_embedded_probe':
+                $op_out = [];
+                foreach ($call['ops'] ?? [] as $op) {
+                    $content = $op['content'] ?? '';
+                    $types = array_key_exists('types', $op) ? $op['types'] : null;
+                    $op_out[] = array_values(get_media_embedded_in_content($content, $types));
+                }
+                $results[] = $op_out;
+                break;
             case 'maybe_generate_metadata_probe':
                 global $wpdb;
                 require_once ABSPATH . 'wp-admin/includes/image.php';
