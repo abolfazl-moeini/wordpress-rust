@@ -18,6 +18,9 @@ COUNTS = {
     'urlencode_deep': 384, 'rawurlencode_deep': 384, 'urldecode_deep': 384, 'map_deep': 512,
     'WP_Http::make_absolute_url': 768, 'links_add_base_url': 768, '_links_add_base': 512,
     'wp_parse_str': 768, 'sanitize_title_for_query': 512,
+    'balanceTags': 512, 'human_time_diff': 512, 'wp_targeted_link_rel_callback': 512,
+    'wp_targeted_link_rel': 512, 'sanitize_trackback_urls': 512,
+    'iso8601_timezone_to_offset': 256, 'iso8601_to_datetime': 512,
 }
 DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
@@ -363,6 +366,85 @@ def programs(function):
         elif function == 'sanitize_title_for_query':
             item = {'hex': mixed(rng, SLUG_PARTS, 10).hex(),
                     'filter': rng.choice([None, None, None, False, '', 'filtered-slug'.encode().hex()])}
+        elif function == 'balanceTags':
+            bt_tokens = ['<p>', '</p>', '<b>', '</b>', '<div>', '</div>', '<div/>', '<div />', '<span>', '</span>',
+                         '<br>', '<br/>', '<br />', '<img src="a">', '<img src="a" />', '<hr>', '<input type="text">',
+                         '<P>', '<DIV>', '<my-el>', '</my-el>', '<my-el/>', '<a href="x">', '</a>', '<li>', '</li>',
+                         '<blockquote>', '</blockquote>', '< !-- c -->', '<!-- c -->', '<3', '<0>', 'text', ' ', '\n',
+                         '<x:y>', '</x:y>', '<div class="a" >']
+            item = {'hex': ''.join(rng.choice(bt_tokens) for _ in range(rng.randrange(0, 8))).encode().hex(),
+                    'force': rng.choice([True, False, False]),
+                    'option': rng.choice([0, 1, '1', '0', '2', ''])}
+        elif function == 'human_time_diff':
+            deltas = [0, 1, 2, 29, 30, 59, 60, 89, 90, 91, 119, 120, 3569, 3570, 3599, 3600, 5399, 5400,
+                      86399, 86400, 129599, 129600, 604799, 604800, 907200, 2591999, 2592000, 3888000,
+                      31535999, 31536000, 47304000, 63072000, 100000000]
+            base = 1700000000
+            delta = rng.choice(deltas) + rng.choice([0, 0, 0, rng.randrange(-5, 6)])
+            sign = rng.choice([1, 1, -1])
+            item = {'from': base, 'to': base + sign * max(0, delta),
+                    'filter': rng.choice([None, None, None, '', 'custom diff'.encode().hex()])}
+        elif function == 'wp_targeted_link_rel_callback':
+            tlr_attrs = ['href="https://example.com"', "href='https://e.test/a?b=1&amp;c=2'",
+                         'href=\\"https://example.com\\"', "href=\\'https://e.test\\'",
+                         'target="_blank"', "target='_self'", 'target=\\"_blank\\"', "target=\\'_top\\'",
+                         'TARGET="_blank"', 'data-target="1"', 'rel="nofollow"', 'rel="noopener"',
+                         'rel="nofollow  ugc\tnoopener"', 'rel=""', 'rel=\\"external\\"',
+                         'title="a & b"', 'class="btn"', 'checked', 'href="javascript:alert(1)"', 'target=blank']
+            inner = rng.choice([' ', '  ', '\t']).join(rng.choice(tlr_attrs) for _ in range(rng.randrange(1, 5)))
+            item = {'hex': inner.encode().hex(),
+                    'filter': rng.choice([None, None, None, False, '', '0'.encode().hex(),
+                                          'noopener noreferrer'.encode().hex(), 'ugc'.encode().hex()])}
+        elif function == 'wp_targeted_link_rel':
+            tlr_chunks = ['<a href="https://e.test" target="_blank">x</a>',
+                          '<A href="https://e.test" TARGET="_self" rel="nofollow">y</A>',
+                          '<a href=\\"https://e.test\\" target=\\"_blank\\">esc</a>',
+                          '<a href="https://e.test">no-target</a>',
+                          '<a\ntarget="_blank" href="https://e.test">nl</a>',
+                          '<a data-target="1" href="x">dt</a>',
+                          '<script><a href="https://s.test" target="_blank">in-script</a></script>',
+                          '<STYLE><a href="https://c.test" target="_blank">in-style</a></STYLE>',
+                          'plain text ', '\n', '<b>bold</b>']
+            if rng.random() < 0.08:
+                raw = 'a:1:{s:1:"a";s:34:"<a href=\'x\' target=\'_blank\'>hi</a>";}'
+            else:
+                raw = ''.join(rng.choice(tlr_chunks) for _ in range(rng.randrange(0, 6)))
+            item = {'hex': raw.encode().hex(),
+                    'filter': rng.choice([None, None, None, False, '', 'noreferrer'.encode().hex()])}
+        elif function == 'sanitize_trackback_urls':
+            tb_parts = ['http://example.com/tb', 'https://example.com/a?b=1&c=2', 'HTTP://UPPER.TEST/p',
+                        'Https://Mixed.Test/x', 'http://', 'https://', 'ftp://bad.test/a', 'javascript:alert(1)',
+                        'example.com/no-scheme', 'http://e.test/a"b<c>', 'https://e.test/é', 'http:/broken', '0', '']
+            seps = [' ', '  ', '\n', '\r\n', '\r', '\t', '\x0b', '\0']
+            raw = (rng.choice(['', ' ', '\t', '\0', '\x0b'])
+                   + ''.join(rng.choice(tb_parts) + rng.choice(seps) for _ in range(rng.randrange(0, 6)))
+                   + rng.choice(['', ' ', '\n', '\0']))
+            item = {'hex': raw.encode().hex(),
+                    'filter': rng.choice([None, None, None, '', 'https://filtered.test'.encode().hex()])}
+        elif function == 'iso8601_timezone_to_offset':
+            tzs = ['Z', 'z', '+0000', '-0000', '+0100', '-0500', '+0530', '-0330', '+1245', '+0915', '-1130',
+                   '+0060', '+01300', '+0001', '-0001', '+1400', '-1200', '', '+', '-', 'abc', '+ab00',
+                   '+01:30', '+ 530', ' 0100', '+9999', '-0060', '+02120', '+01', '-05', 'UTC']
+            if len(out) < len(tzs):
+                tz = tzs[len(out)]
+            else:
+                tz = rng.choice(['+', '-', 'Z', '']) + ''.join(rng.choice('0123456789:ab ') for _ in range(rng.randrange(0, 7)))
+            item = {'hex': tz.encode().hex()}
+        elif function == 'iso8601_to_datetime':
+            dates = ['20240115T12:30:45Z', '20240115T12:30:45+0200', '20240115T12:30:45-0530',
+                     '20240715T12:30:45', '2024-01-15T12:30:45Z', '2024-01-15T12:30:45+02:00',
+                     '2024-01-15T12:30:45-04:00', '2024-01-15 12:30:45', '2024-01-15T12:30:45.123456Z',
+                     '2024-07-15T12:00:00', '2024-01-15T00:00:00+00:00', '2024-01-15T23:59:59-08:00',
+                     '2024-02-29T12:00:00Z', '2024-03-10T02:30:00', '2024-11-03T01:30:00',
+                     '2024-01-15T12:30Z', '2024-01-15', '20240115T123045Z', '2024-01-15T12:30:45+0530',
+                     '2024-02-30T00:00:00Z', 'not-a-date', '2024-13-01T00:00:00', '2024-01-15T25:00:00Z',
+                     '2024-01-15T12:30:45+99:00', '  2024-01-15T12:30:45Z  ']
+            site_tzs = [('UTC', 0), ('America/New_York', 0), ('Asia/Kolkata', 0), ('Europe/London', 0),
+                        ('', 5.5), ('', -4), ('', 0), ('', 9.75)]
+            tz_str, gmt_off = rng.choice(site_tzs)
+            item = {'date': rng.choice(dates).encode().hex(),
+                    'timezone': rng.choice(['user', 'gmt', 'USER', 'GMT', 'invalid', '']).encode().hex(),
+                    'tz_string': tz_str, 'gmt_offset': gmt_off}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 5 |
 | cli-command | 415 | 0 |
-| function | 4383 | 523 |
-| hook | 3110 | 29 |
+| function | 4383 | 530 |
+| hook | 3110 | 32 |
 | method | 7526 | 334 |
 | rest-route | 257 | 174 |
 | xmlrpc-method | 77 | 0 |
@@ -3841,7 +3841,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wptexturize_pushpop_element | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | antispambot | wp-includes/formatting.php | not started |  |
 | function | backslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::backslashit; suite:backslashit |
-| function | balanceTags | wp-includes/formatting.php | not started |  |
+| function | balanceTags | wp-includes/formatting.php | verified | wprs-formatting::balance::balance_tags; suite:balanceTags |
 | function | capital_P_dangit | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:capital_P_dangit |
 | function | convert_chars | wp-includes/formatting.php | verified | wprs-formatting::chars::convert_chars (no $deprecated); suite:convert_chars |
 | function | convert_invalid_entities | wp-includes/formatting.php | verified | wprs-formatting::comment::convert_invalid_entities; suite:convert_invalid_entities |
@@ -3863,10 +3863,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_html_split_regex | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | get_url_in_content | wp-includes/formatting.php | verified | wprs-formatting::html_api::get_url_in_content; suite:get_url_in_content |
 | function | htmlentities2 | wp-includes/formatting.php | verified | wprs-formatting::html401::htmlentities2; suite:htmlentities2 |
-| function | human_time_diff | wp-includes/formatting.php | not started |  |
+| function | human_time_diff | wp-includes/formatting.php | verified | wprs-formatting::time::human_time_diff; suite:human_time_diff |
 | function | is_email | wp-includes/formatting.php | verified | wprs-formatting::email::is_email (byte-string API; deprecated is_email argument adapter remains open); suite:is_email |
-| function | iso8601_timezone_to_offset | wp-includes/formatting.php | not started |  |
-| function | iso8601_to_datetime | wp-includes/formatting.php | not started |  |
+| function | iso8601_timezone_to_offset | wp-includes/formatting.php | verified | wprs-formatting::time::iso8601_timezone_to_offset; suite:iso8601_timezone_to_offset |
+| function | iso8601_to_datetime | wp-includes/formatting.php | verified | wprs-formatting::time::iso8601_to_datetime; suite:iso8601_to_datetime |
 | function | links_add_base_url | wp-includes/formatting.php | verified | wprs-formatting::links::links_add_base_url; suite:links_add_base_url |
 | function | links_add_target | wp-includes/formatting.php | verified | wprs-formatting::strings::links_add_target; suite:links_add_target |
 | function | make_clickable | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes); http:rest-comments, http:rest-comment, http:rest-comment-reply |
@@ -3891,7 +3891,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_title | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title (save context, ASCII); installer:fresh-site |
 | function | sanitize_title_for_query | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_for_query; suite:sanitize_title_for_query |
 | function | sanitize_title_with_dashes | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_with_dashes; installer:fresh-site, suite:sanitize_title_for_query |
-| function | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
+| function | sanitize_trackback_urls | wp-includes/formatting.php | verified | wprs-formatting::links::sanitize_trackback_urls; suite:sanitize_trackback_urls |
 | function | sanitize_url | wp-includes/formatting.php | verified | wprs-formatting::url::sanitize_url (byte/scalar API; coercion diagnostics explicit); suite:sanitize_url |
 | function | sanitize_user | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending); installer:fresh-site |
 | function | seems_utf8 | wp-includes/formatting.php | verified | wprs-formatting::strings::seems_utf8; suite:seems_utf8 |
@@ -3933,8 +3933,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_staticize_emoji | wp-includes/formatting.php | not started |  |
 | function | wp_staticize_emoji_for_email | wp-includes/formatting.php | not started |  |
 | function | wp_strip_all_tags | wp-includes/formatting.php | verified | wprs-formatting::text::strip_all_tags (byte/scalar API; coercion diagnostics explicit); suite:wp_strip_all_tags |
-| function | wp_targeted_link_rel | wp-includes/formatting.php | not started |  |
-| function | wp_targeted_link_rel_callback | wp-includes/formatting.php | not started |  |
+| function | wp_targeted_link_rel | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_targeted_link_rel; suite:wp_targeted_link_rel |
+| function | wp_targeted_link_rel_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_targeted_link_rel_callback; suite:wp_targeted_link_rel_callback |
 | function | wp_trim_excerpt | wp-includes/formatting.php | verified | wprs-feeds::content (wrapper-block inner rendering pending); http:feed |
 | function | wp_trim_words | wp-includes/formatting.php | verified | wprs-formatting::chars::wp_trim_words (English word counting); suite:wp_trim_words |
 | function | wp_unslash | wp-includes/formatting.php | verified | wprs-formatting::deep::wp_unslash; suite:wp_unslash |
@@ -7741,7 +7741,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | excerpt_more | wp-includes/formatting.php | not started |  |
 | hook | format_for_editor | wp-includes/formatting.php | not started |  |
 | hook | format_to_edit | wp-includes/formatting.php | not started |  |
-| hook | human_time_diff | wp-includes/formatting.php | not started |  |
+| hook | human_time_diff | wp-includes/formatting.php | verified | wprs-formatting::time::human_time_diff; suite:human_time_diff |
 | hook | is_email | wp-includes/formatting.php | not started |  |
 | hook | js_escape | wp-includes/formatting.php | not started |  |
 | hook | make_clickable_rel | wp-includes/formatting.php | not started |  |
@@ -7759,7 +7759,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | sanitize_text_field | wp-includes/formatting.php | not started |  |
 | hook | sanitize_textarea_field | wp-includes/formatting.php | not started |  |
 | hook | sanitize_title | wp-includes/formatting.php | not started |  |
-| hook | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
+| hook | sanitize_trackback_urls | wp-includes/formatting.php | verified | wprs-formatting::links::sanitize_trackback_urls; suite:sanitize_trackback_urls |
 | hook | sanitize_user | wp-includes/formatting.php | not started |  |
 | hook | script_loader_src | wp-includes/formatting.php | not started |  |
 | hook | smilies_src | wp-includes/formatting.php | not started |  |
@@ -7770,7 +7770,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_spaces_regexp | wp-includes/formatting.php | not started |  |
 | hook | wp_sprintf | wp-includes/formatting.php | not started |  |
 | hook | wp_sprintf_l | wp-includes/formatting.php | not started |  |
-| hook | wp_targeted_link_rel | wp-includes/formatting.php | not started |  |
+| hook | wp_targeted_link_rel | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_targeted_link_rel_callback; suite:wp_targeted_link_rel_callback, suite:wp_targeted_link_rel |
 | hook | wp_trim_excerpt | wp-includes/formatting.php | not started |  |
 | hook | wp_trim_words | wp-includes/formatting.php | not started |  |
 | hook | admin_memory_limit | wp-includes/functions.php | not started |  |
