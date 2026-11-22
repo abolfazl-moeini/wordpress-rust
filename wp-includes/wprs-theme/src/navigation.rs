@@ -89,6 +89,52 @@ fn parse_parent_page_id(value: Option<&Value>) -> ParentPageFilter {
     }
 }
 
+/// The text and background halves of block_core_navigation_build_css_colors(
+/// $attributes ): `css_classes` and `inline_styles`. The overlay halves are
+/// built by the responsive container.
+pub(crate) fn navigation_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
+    // sprintf( '%s', $value ).
+    let text = |value: &Value| -> Result<Vec<u8>, ThemeError> {
+        match value {
+            Value::String(s) => Ok(s.clone()),
+            Value::Null | Value::Bool(false) => Ok(Vec::new()),
+            Value::Bool(true) => Ok(b"1".to_vec()),
+            Value::Int(n) => Ok(n.to_string().into_bytes()),
+            _ => unsupported("non-scalar navigation color"),
+        }
+    };
+    let mut classes = Vec::new();
+    let mut inline = Vec::new();
+    for (named_key, custom_key, has_class, suffix, property) in [
+        (
+            "textColor",
+            "customTextColor",
+            "has-text-color",
+            "-color",
+            "color",
+        ),
+        (
+            "backgroundColor",
+            "customBackgroundColor",
+            "has-background",
+            "-background-color",
+            "background-color",
+        ),
+    ] {
+        let named = attribute(block, &[named_key]);
+        let custom = attribute(block, &[custom_key]);
+        if named.is_some() || custom.is_some() {
+            classes.push(has_class.as_bytes().to_vec());
+        }
+        if let Some(color) = named {
+            classes.push([b"has-".as_slice(), &text(color)?, suffix.as_bytes()].concat());
+        } else if let Some(color) = custom {
+            inline.extend([property.as_bytes(), b": ", &text(color)?, b";"].concat());
+        }
+    }
+    Ok((classes, inline))
+}
+
 struct PageListColors {
     css_classes: Vec<u8>,
     inline_styles: Vec<u8>,

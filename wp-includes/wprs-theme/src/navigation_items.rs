@@ -40,9 +40,65 @@ fn no_colors<C: ThemeContext>(ctx: &mut C, names: &[&str]) -> Result<(), ThemeEr
     }
     Ok(())
 }
+/// sprintf( '%s', $value ) for a context colour.
+fn sprintf_value(value: &Value) -> Result<Vec<u8>, ThemeError> {
+    match value {
+        Value::String(s) => Ok(s.clone()),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        _ => unsupported("non-scalar home-link context color"),
+    }
+}
+
+/// block_core_home_link_build_css_colors( $block->context ): the classes
+/// and inline style inherited from the navigation block's colours.
+fn home_css_colors<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
+    let style = context(ctx, "style");
+    // isset( $context['style']['color'][ $key ] ).
+    let style_color = |key: &str| -> Option<Value> {
+        let Some(Value::Array(style)) = &style else {
+            return None;
+        };
+        let value = wprs_blocks::registry::array_get(style, &["color", key])?;
+        (!matches!(value, Value::Null)).then(|| value.clone())
+    };
+    let mut classes = Vec::new();
+    let mut inline = Vec::new();
+    for (named_key, style_key, has_class, class_suffix, property) in [
+        ("textColor", "text", "has-text-color", "-color", "color"),
+        (
+            "backgroundColor",
+            "background",
+            "has-background",
+            "-background-color",
+            "background-color",
+        ),
+    ] {
+        let named = context(ctx, named_key);
+        let custom = style_color(style_key);
+        if named.is_some() || custom.is_some() {
+            classes.push(has_class.as_bytes().to_vec());
+        }
+        if let Some(color) = &named {
+            classes.push(
+                [
+                    b"has-".as_slice(),
+                    &sprintf_value(color)?,
+                    class_suffix.as_bytes(),
+                ]
+                .concat(),
+            );
+        } else if let Some(color) = &custom {
+            inline.extend([property.as_bytes(), b": ", &sprintf_value(color)?, b";"].concat());
+        }
+    }
+    Ok((classes, inline))
+}
+
 pub fn home<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    no_colors(ctx, &["textColor", "backgroundColor", "style"])?;
+    let (mut color_classes, color_style) = home_css_colors(ctx)?;
     let main = ctx
         .theme_state()
         .main
@@ -74,12 +130,18 @@ pub fn home<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
             .concat(),
         );
     }
-    let classes = if active {
-        b"wp-block-navigation-item current-menu-item".as_slice()
-    } else {
-        b"wp-block-navigation-item"
-    };
-    let attrs = wrapper(ctx, block, classes)?;
+    // block_core_home_link_build_li_wrapper_attributes.
+    color_classes.push(b"wp-block-navigation-item".to_vec());
+    if active {
+        color_classes.push(b"current-menu-item".to_vec());
+    }
+    let attrs = crate::blocks::wrapper_attributes(
+        ctx,
+        block,
+        &color_classes.join(&b' '),
+        &color_style,
+        None,
+    )?;
     let home = content::home_url(ctx, b"")?;
     Ok([
         b"<li ".as_slice(),

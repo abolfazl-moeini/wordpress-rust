@@ -572,11 +572,7 @@ pub fn render<C: ThemeContext>(
             }
             for property in [
                 "ref",
-                "textColor",
-                "customTextColor",
                 "rgbTextColor",
-                "backgroundColor",
-                "customBackgroundColor",
                 "rgbBackgroundColor",
                 "customFontSize",
                 "styles",
@@ -590,12 +586,20 @@ pub fn render<C: ThemeContext>(
             if block.inner_blocks.is_empty() {
                 return unsupported("navigation fallback");
             }
+            // get_classes(): block_core_navigation_build_css_colors, then
             // block_core_navigation_build_css_font_sizes classes come first.
-            let mut classes = match attribute(block, &["fontSize"]) {
-                Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size"].concat(),
-                None => Vec::new(),
+            let (color_classes, color_styles) = crate::navigation::navigation_css_colors(block)?;
+            let mut classes = color_classes.join(&b' ');
+            match attribute(block, &["fontSize"]) {
+                Some(Value::String(size)) => {
+                    if !classes.is_empty() {
+                        classes.push(b' ');
+                    }
+                    classes.extend([b"has-".as_slice(), size, b"-font-size"].concat());
+                }
+                None => {}
                 Some(_) => return unsupported("non-string navigation fontSize"),
-            };
+            }
             if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
                 && matches!(
                     justify.as_slice(),
@@ -670,10 +674,12 @@ pub fn render<C: ThemeContext>(
                 Ok(out)
             })();
             ctx.render_state().context = saved_context;
-            let container = wrapper(
+            let container = wrapper_attributes(
                 ctx,
                 block,
                 &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
+                &color_styles,
+                None,
             )?;
             let mut html = crate::navigation::group_list_items(&container, rendered?);
             if interactive {
@@ -696,10 +702,11 @@ pub fn render<C: ThemeContext>(
             } else {
                 name
             };
-            let attrs = wrapper_with_aria(
+            let attrs = wrapper_attributes(
                 ctx,
                 block,
                 &classes,
+                &color_styles,
                 (!name.is_empty() && name != b"0").then_some(name.as_slice()),
             )?;
             wrap("nav", &attrs, &html)

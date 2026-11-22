@@ -30,7 +30,8 @@ def cases(native, root, local, binary, config, selected):
 
 def block_cases(native, root, local, binary, config, selected):
     return (dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
-            + media_block_cases(native, root, local, binary, config, selected))
+            + media_block_cases(native, root, local, binary, config, selected)
+            + post_meta_block_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -120,6 +121,45 @@ MEDIA_BLOCKS = [
     '<!-- wp:file {"id":28,"href":"http://127.0.0.1:8081/a.pdf"} --><div class="wp-block-file"><a id="wp-block-file--media-1" href="http://127.0.0.1:8081/a.pdf">a</a><a href="http://127.0.0.1:8081/a.pdf" class="wp-block-file__button wp-element-button" download aria-describedby="wp-block-file--media-1">Download</a></div><!-- /wp:file -->',
     '<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="http://127.0.0.1:8081/a.mp3"></audio></figure><!-- /wp:audio -->',
 ]
+
+
+# Post and term meta blocks (comment count and link, time to read, author
+# biography, term name and count, query total, home link) with block supports,
+# on their own and inside a query loop.
+POST_META_PATHS = ['/', '/?p=5', '/?p=6', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?paged=2', '/?p=999999999']
+_LOOP = '<!-- wp:query {"queryId":9,"query":{"perPage":3,"postType":"post","inherit":false}} --><!-- wp:post-template -->{inner}<!-- /wp:post-template --><!-- /wp:query -->'
+POST_META_BLOCKS = [
+    '<!-- wp:post-comments-count /-->',
+    '<!-- wp:post-comments-count {"textAlign":"center","className":"custom","fontSize":"small","style":{"color":{"text":"#112233","background":"#eeeeee"},"spacing":{"padding":{"top":"1rem"}}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-comments-count {"style":{"typography":{"fontWeight":"700"}}} /-->'),
+    '<!-- wp:post-comments-link /-->',
+    '<!-- wp:post-comments-link {"textAlign":"right","backgroundColor":"base","textColor":"contrast","style":{"typography":{"lineHeight":"2"},"border":{"width":"1px"}}} /-->',
+    '<!-- wp:post-comments-link {"style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-comments-link {"fontSize":"large"} /-->'),
+    '<!-- wp:post-time-to-read {"textAlign":"center","fontSize":"small","style":{"color":{"text":"#123456"},"spacing":{"margin":{"top":"1rem"}}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-time-to-read {"displayMode":"words","className":"custom","style":{"typography":{"letterSpacing":"1px"}}} /-->'),
+    '<!-- wp:post-author-biography /-->',
+    '<!-- wp:post-author-biography {"textAlign":"center","className":"custom","backgroundColor":"base","style":{"spacing":{"padding":{"left":"2rem"}},"typography":{"fontStyle":"italic"}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-author-biography {"fontSize":"small"} /-->'),
+    '<!-- wp:term-name {"textColor":"contrast","fontSize":"large","style":{"spacing":{"padding":{"top":"1rem"}}}} /-->',
+    '<!-- wp:term-name {"isLink":true,"level":3,"style":{"color":{"background":"#eeeeee"},"typography":{"fontWeight":"300"}}} /-->',
+    '<!-- wp:term-count {"bracketType":"square","className":"custom","style":{"color":{"text":"#112233"},"typography":{"lineHeight":"1.5"}}} /-->',
+    '<!-- wp:query {"queryId":3,"query":{"inherit":true}} --><!-- wp:query-total {"className":"custom","fontSize":"small","style":{"color":{"text":"#112233"}}} /--><!-- /wp:query -->',
+    '<!-- wp:query {"queryId":4,"query":{"perPage":2,"postType":"post","inherit":false}} --><!-- wp:query-total {"displayType":"range-display","style":{"spacing":{"margin":{"top":"1rem"}}}} /--><!-- /wp:query -->',
+    '<!-- wp:home-link {"label":"Start"} /-->',
+    '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:home-link {"label":"Home","className":"custom"} /--><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast","backgroundColor":"base"} --><!-- wp:home-link /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","style":{"color":{"text":"#123456","background":"#fedcba"}}} --><!-- wp:home-link {"label":"Start","fontSize":"small"} /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast","style":{"color":{"background":"#fedcba"},"typography":{"fontWeight":"300"}}} --><!-- wp:home-link /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","customTextColor":"#abcdef","customBackgroundColor":"#010203","fontSize":"small","layout":{"type":"flex","justifyContent":"center"}} --><!-- wp:home-link /--><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
+]
+
+
+def post_meta_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:post-meta-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, POST_META_PATHS, [(0, block) for block in POST_META_BLOCKS])]
 
 
 def media_block_cases(native, root, local, binary, config, selected):
