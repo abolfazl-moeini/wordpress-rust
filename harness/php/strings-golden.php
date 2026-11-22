@@ -34,6 +34,10 @@ foreach ($inputs['cases'] as $case) {
         'wp_rel_callback', 'wp_rel_nofollow_callback', 'wp_rel_nofollow', 'wp_rel_ugc' => wprs_strings_rel($function, $text, $in),
         'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep' => wprs_strings_deep($function, $in),
+        'WP_Http::make_absolute_url' => wprs_strings_abs_url($in),
+        'links_add_base_url', '_links_add_base' => wprs_strings_links_base($function, $in),
+        'wp_parse_str' => wprs_strings_parse_str($text, $in['filter']),
+        'sanitize_title_for_query' => wprs_strings_sanitize_title_query($text, $in['filter']),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -103,5 +107,65 @@ function wprs_strings_uri_attributes(array $in): array {
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
 }
 
+function wprs_strings_abs_url(array $in) {
+    set_error_handler(static fn() => true, E_WARNING);
+    try {
+        return wprs_url_transport(WP_Http::make_absolute_url(hex2bin($in['rel']), hex2bin($in['base'])));
+    } finally {
+        restore_error_handler();
+    }
+}
+
+function wprs_strings_links_base(string $function, array $in) {
+    global $_links_add_base;
+    set_error_handler(static fn() => true, E_WARNING);
+    try {
+        if ('_links_add_base' === $function) {
+            $_links_add_base = hex2bin($in['base']);
+            $m = ['', hex2bin($in['attr']), hex2bin($in['quote']), hex2bin($in['url'])];
+            return wprs_url_transport(_links_add_base($m));
+        }
+        $content = hex2bin($in['hex']);
+        $base = hex2bin($in['base']);
+        return wprs_url_transport(null === $in['attrs'] ? links_add_base_url($content, $base)
+            : links_add_base_url($content, $base, $in['attrs']));
+    } finally {
+        restore_error_handler();
+    }
+}
+
+function wprs_strings_parse_str(string $text, $filter): array {
+    $calls = [];
+    $observer = static function ($value) use (&$calls, $filter) {
+        $calls[] = wprs_url_transport($value);
+        return null === $filter ? $value : wprs_strings_untransport($filter);
+    };
+    add_filter('wp_parse_str', $observer, 10, 1);
+    set_error_handler(static fn() => true, E_WARNING);
+    try {
+        $parsed = [];
+        wp_parse_str($text, $parsed);
+    } finally {
+        restore_error_handler();
+        remove_filter('wp_parse_str', $observer, 10);
+    }
+    return ['result' => wprs_url_transport($parsed), 'calls' => $calls];
+}
+
+function wprs_strings_sanitize_title_query(string $text, $filter): array {
+    $calls = [];
+    $observer = static function ($title, $raw_title, $context) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($title), wprs_url_transport($raw_title), wprs_url_transport($context)];
+        if (false === $filter) { return false; }
+        return null === $filter ? $title : hex2bin($filter);
+    };
+    add_filter('sanitize_title', $observer, 10, 3);
+    $result = sanitize_title_for_query($text);
+    remove_filter('sanitize_title', $observer, 10);
+    return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+$ref_file = str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::'
+    : ('WP_Http::make_absolute_url' === $function ? 'wp-includes/class-wp-http.php::' : 'wp-includes/formatting.php::');
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
-    'reference' => (str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::' : 'wp-includes/formatting.php::') . $function, 'cases' => $output]);
+    'reference' => $ref_file . $function, 'cases' => $output]);

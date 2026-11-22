@@ -226,11 +226,19 @@ const SAVE_SPACES: &[&str] = &[
     "%e2%80%af",
 ];
 
-/// formatting.php::sanitize_title_with_dashes for ASCII input.
+/// formatting.php::sanitize_title_with_dashes.
 pub fn sanitize_title_with_dashes<E>(title: &[u8], save: bool) -> Result<Vec<u8>, EscapeError<E>> {
     let title = strip_tags(title);
-    ascii_only(&title)?;
-    let mut title = preserve_octets(&title).to_ascii_lowercase();
+    let title = preserve_octets(&title);
+    let title = if crate::utf8::wp_is_valid_utf8(&title) {
+        let lower = std::str::from_utf8(&title)
+            .expect("validated UTF-8")
+            .to_lowercase();
+        crate::accents::utf8_uri_encode(lower.as_bytes(), 200, false)
+    } else {
+        title
+    };
+    let mut title = title.to_ascii_lowercase();
     if save {
         // str_replace with an array applies each search in order.
         for from in SAVE_DASH.iter().chain(SAVE_DASH_ENTITIES) {
@@ -271,6 +279,7 @@ pub fn sanitize_title<C: HookContext, E>(
     title: &[u8],
     fallback: &[u8],
 ) -> Result<Vec<u8>, EscapeError<E>> {
+    ascii_only(title)?;
     let slug = sanitize_title_with_dashes(title, true)?;
     let slug = match apply_filters(
         ctx,
@@ -294,6 +303,31 @@ pub fn sanitize_title<C: HookContext, E>(
     } else {
         slug
     })
+}
+
+/// formatting.php::sanitize_title_for_query (`sanitize_title( $title, '', 'query' )`).
+/// Does not call `remove_accents()`; runs the default `sanitize_title_with_dashes`
+/// callback in `'query'` context and then any registered `sanitize_title` filters.
+pub fn sanitize_title_for_query<C: HookContext, E>(
+    ctx: &mut C,
+    title: &[u8],
+) -> Result<Vec<u8>, EscapeError<E>> {
+    let slug = sanitize_title_with_dashes(title, false)?;
+    match apply_filters(
+        ctx,
+        "sanitize_title",
+        Value::String(slug),
+        &[
+            Value::String(title.to_vec()),
+            Value::String(b"query".to_vec()),
+        ],
+    ) {
+        Value::String(value) => Ok(value),
+        Value::Bool(false) => Ok(Vec::new()),
+        _ => Err(EscapeError::Unsupported(
+            "non-string sanitize_title filter result",
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -326,7 +360,10 @@ mod tests {
                 "{input}"
             );
         }
-        assert!(sanitize_title_with_dashes::<E>("café".as_bytes(), true).is_err());
+        assert_eq!(
+            sanitize_title_with_dashes::<E>("café".as_bytes(), true).unwrap(),
+            b"caf%c3%a9"
+        );
     }
 
     #[test]

@@ -14592,6 +14592,36 @@
       "http:rest-url-details-blocked"
     ]
   },
+  "method:wp-includes/class-wp-http.php:WP_Http::make_absolute_url": {
+    "rust": "wprs-formatting::links::make_absolute_url",
+    "cases": [
+      "suite:WP_Http::make_absolute_url"
+    ]
+  },
+  "function:wp-includes/formatting.php:links_add_base_url": {
+    "rust": "wprs-formatting::links::links_add_base_url",
+    "cases": [
+      "suite:links_add_base_url"
+    ]
+  },
+  "function:wp-includes/formatting.php:_links_add_base": {
+    "rust": "wprs-formatting::links::links_add_base",
+    "cases": [
+      "suite:_links_add_base"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_parse_str": {
+    "rust": "wprs-formatting::query_arg::wp_parse_str",
+    "cases": [
+      "suite:wp_parse_str"
+    ]
+  },
+  "function:wp-includes/formatting.php:sanitize_title_for_query": {
+    "rust": "wprs-formatting::slug::sanitize_title_for_query",
+    "cases": [
+      "suite:sanitize_title_for_query"
+    ]
+  },
   "admin-ajax:wp-admin/admin-ajax.php:POST media-create-image-subsizes": {
     "rust": "admin::media_ajax::media_create_image_subsizes (missing sub-sizes, legacy support, 10-minute failed-upload cleanup, X-WP-Upload-Attachment-ID header)",
     "cases": [
