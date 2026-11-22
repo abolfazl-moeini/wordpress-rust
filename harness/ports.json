@@ -2113,6 +2113,54 @@
       "cli:cron:schedule-list"
     ]
   },
+  "cli-command:WP-CLI:wp menu": {
+    "rust": "src/cli/mod.rs (wp menu usage)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu create": {
+    "rust": "src/cli/menu.rs (Menu_Command::create)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu delete": {
+    "rust": "src/cli/menu.rs (Menu_Command::delete)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu list": {
+    "rust": "src/cli/menu.rs (Menu_Command::list_)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location": {
+    "rust": "src/cli/mod.rs (wp menu location usage)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location assign": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::assign)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location list": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::list_)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location remove": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::remove)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
   "cli-command:WP-CLI:wp option": {
     "rust": "src/cli/mod.rs (wp option usage and subcommand suggestions)",
     "cases": [
