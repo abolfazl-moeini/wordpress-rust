@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 148 |
 | cli-command | 415 | 191 |
-| function | 4383 | 1091 |
-| hook | 3110 | 239 |
+| function | 4383 | 1125 |
+| hook | 3110 | 241 |
 | method | 7528 | 833 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -3916,7 +3916,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_iso_descrambler | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_iso_descrambler; suite:wp_iso_descrambler |
 | function | wp_make_link_relative | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_make_link_relative; suite:wp_make_link_relative |
 | function | wp_parse_str | wp-includes/formatting.php | verified | wprs-formatting::query_arg::wp_parse_str; suite:wp_parse_str |
-| function | wp_pre_kses_block_attributes | wp-includes/formatting.php | not started |  |
+| function | wp_pre_kses_block_attributes | wp-includes/formatting.php | verified | wprs-formatting::kses::filter_block_content / register_defaults; suite:wp_pre_kses_block_attributes |
 | function | wp_pre_kses_less_than | wp-includes/formatting.php | verified | wprs-formatting::text::pre_kses_less_than (byte/scalar API; coercion diagnostics explicit); suite:wp_pre_kses_less_than |
 | function | wp_pre_kses_less_than_callback | wp-includes/formatting.php | verified | wprs-formatting::text::pre_kses_less_than_callback; suite:wp_pre_kses_less_than_callback |
 | function | wp_rel_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_callback; suite:wp_rel_callback, suite:wp_rel_nofollow_callback, suite:wp_rel_nofollow, suite:wp_rel_ugc |
@@ -4344,54 +4344,54 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_prepare_json_schema_for_client_with_allowed_keywords | wp-includes/json-schema.php | not started |  |
 | function | wp_get_json_schema_allowed_keywords | wp-includes/json-schema.php | not started |  |
 | function | wp_prepare_json_schema_for_client | wp-includes/json-schema.php | not started |  |
-| function | _wp_add_global_attributes | wp-includes/kses.php | not started |  |
-| function | _wp_kses_allow_note_mention_span | wp-includes/kses.php | not started |  |
-| function | _wp_kses_allow_pdf_objects | wp-includes/kses.php | not started |  |
-| function | _wp_kses_decode_entities_chr | wp-includes/kses.php | not started |  |
-| function | _wp_kses_decode_entities_chr_hexdec | wp-includes/kses.php | not started |  |
-| function | _wp_kses_directive_binds_value_restricted_attribute | wp-includes/kses.php | not started |  |
-| function | _wp_kses_restricts_attribute_values | wp-includes/kses.php | not started |  |
-| function | _wp_kses_sanitize_note_mention_classes | wp-includes/kses.php | not started |  |
-| function | _wp_kses_split_callback | wp-includes/kses.php | not started |  |
-| function | kses_init | wp-includes/kses.php | not started |  |
-| function | kses_init_filters | wp-includes/kses.php | not started |  |
-| function | kses_remove_filters | wp-includes/kses.php | not started |  |
-| function | safecss_filter_attr | wp-includes/kses.php | not started |  |
+| function | _wp_add_global_attributes | wp-includes/kses.php | verified | wprs-formatting::kses::add_global_attributes; suite:_wp_add_global_attributes |
+| function | _wp_kses_allow_note_mention_span | wp-includes/kses.php | verified | wprs-formatting::kses::allow_note_mention_span; suite:_wp_kses_allow_note_mention_span |
+| function | _wp_kses_allow_pdf_objects | wp-includes/kses.php | verified | wprs-formatting::kses::allow_pdf_objects_with_upload_url; suite:_wp_kses_allow_pdf_objects |
+| function | _wp_kses_decode_entities_chr | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities_chr; suite:_wp_kses_decode_entities_chr |
+| function | _wp_kses_decode_entities_chr_hexdec | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities_chr_hexdec; suite:_wp_kses_decode_entities_chr_hexdec |
+| function | _wp_kses_directive_binds_value_restricted_attribute | wp-includes/kses.php | verified | wprs-formatting::kses::directive_binds_value_restricted_attribute_value; suite:_wp_kses_directive_binds_value_restricted_attribute |
+| function | _wp_kses_restricts_attribute_values | wp-includes/kses.php | verified | wprs-formatting::kses::restricts_attribute_values_value; suite:_wp_kses_restricts_attribute_values |
+| function | _wp_kses_sanitize_note_mention_classes | wp-includes/kses.php | verified | wprs-formatting::kses::sanitize_note_mention_classes; suite:_wp_kses_sanitize_note_mention_classes |
+| function | _wp_kses_split_callback | wp-includes/kses.php | verified | wprs-formatting::kses::split_callback; suite:_wp_kses_split_callback |
+| function | kses_init | wp-includes/kses.php | verified | wprs-formatting::kses::kses_init; suite:kses_init |
+| function | kses_init_filters | wp-includes/kses.php | verified | wprs-formatting::kses::kses_init_filters; suite:kses_init_filters |
+| function | kses_remove_filters | wp-includes/kses.php | verified | wprs-formatting::kses::kses_remove_filters; suite:kses_remove_filters |
+| function | safecss_filter_attr | wp-includes/kses.php | verified | wprs-formatting::css::safecss_filter_attr; suite:safecss_filter_attr |
 | function | valid_unicode | wp-includes/kses.php | verified | wprs-formatting::entities::valid_unicode; suite:valid_unicode |
 | function | wp_filter_global_styles_post | wp-includes/kses.php | not started |  |
-| function | wp_filter_kses | wp-includes/kses.php | verified | src/admin/user_edit.rs::filter_kses; admin:users, admin:user-writes |
-| function | wp_filter_nohtml_kses | wp-includes/kses.php | not started |  |
-| function | wp_filter_post_kses | wp-includes/kses.php | not started |  |
-| function | wp_kses | wp-includes/kses.php | verified | wp-includes/wprs-rest/src/themes.rs::kses_plain; http:rest-themes-all, http:rest-themes-active-item |
-| function | wp_kses_allowed_html | wp-includes/kses.php | verified | wp-includes/wprs-formatting/src/kses.rs::allowed_html_post; suite:wp_kses_data, suite:wp_kses_hair |
-| function | wp_kses_array_lc | wp-includes/kses.php | not started |  |
-| function | wp_kses_attr | wp-includes/kses.php | not started |  |
-| function | wp_kses_attr_check | wp-includes/kses.php | not started |  |
+| function | wp_filter_kses | wp-includes/kses.php | verified | wprs-formatting::comment::wp_filter_kses; admin:users, admin:user-writes, suite:wp_filter_kses |
+| function | wp_filter_nohtml_kses | wp-includes/kses.php | verified | wprs-formatting::kses::filter_nohtml_kses; suite:wp_filter_nohtml_kses |
+| function | wp_filter_post_kses | wp-includes/kses.php | verified | wprs-formatting::kses::filter_post_kses; suite:wp_filter_post_kses |
+| function | wp_kses | wp-includes/kses.php | verified | wprs-formatting::kses::kses; http:rest-themes-all, http:rest-themes-active-item, suite:wp_kses |
+| function | wp_kses_allowed_html | wp-includes/kses.php | verified | wprs-formatting::kses::allowed_html; suite:wp_kses_data, suite:wp_kses_hair, suite:wp_kses_allowed_html |
+| function | wp_kses_array_lc | wp-includes/kses.php | verified | wprs-formatting::kses::array_lc; suite:wp_kses_array_lc |
+| function | wp_kses_attr | wp-includes/kses.php | verified | wprs-formatting::kses::kses_attr; suite:wp_kses_attr |
+| function | wp_kses_attr_check | wp-includes/kses.php | verified | wprs-formatting::kses::kses_attr_check; suite:wp_kses_attr_check |
 | function | wp_kses_attr_parse | wp-includes/kses.php | verified | wprs-formatting::kses::attr_parse; suite:wp_kses_attr_parse |
 | function | wp_kses_bad_protocol | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol |
 | function | wp_kses_bad_protocol_once | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once |
 | function | wp_kses_bad_protocol_once2 | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once2 (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once2 |
-| function | wp_kses_check_attr_val | wp-includes/kses.php | not started |  |
+| function | wp_kses_check_attr_val | wp-includes/kses.php | verified | wprs-formatting::kses::check_attr_val_with_upload; suite:wp_kses_check_attr_val |
 | function | wp_kses_data | wp-includes/kses.php | verified | wprs-formatting::kses::data (data/strip/user-description contexts and boolean attribute policies; default block callbacks, post policy, CSS/value restrictions and diagnostics remain explicit gaps); suite:wp_kses_data |
 | function | wp_kses_decode_entities | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_decode_entities |
 | function | wp_kses_hair | wp-includes/kses.php | verified | wprs-formatting::kses::hair (byte input, array protocol/URI policies; diagnostic-dependent invalid policies return errors); suite:wp_kses_hair |
 | function | wp_kses_hair_parse | wp-includes/kses.php | verified | wprs-formatting::kses::hair_parse; suite:wp_kses_hair_parse |
-| function | wp_kses_hook | wp-includes/kses.php | not started |  |
-| function | wp_kses_html_error | wp-includes/kses.php | not started |  |
-| function | wp_kses_named_entities | wp-includes/kses.php | not started |  |
+| function | wp_kses_hook | wp-includes/kses.php | verified | wprs-formatting::kses::hook; suite:wp_kses_hook |
+| function | wp_kses_html_error | wp-includes/kses.php | verified | wprs-formatting::kses::html_error; suite:wp_kses_html_error |
+| function | wp_kses_named_entities | wp-includes/kses.php | verified | wprs-formatting::entities::named_entities; suite:wp_kses_named_entities |
 | function | wp_kses_no_null | wp-includes/kses.php | verified | wprs-formatting::protocols::no_null (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_no_null |
 | function | wp_kses_normalize_entities | wp-includes/kses.php | verified | wprs-formatting::entities::normalize_entities; suite:wp_kses_normalize_entities |
-| function | wp_kses_normalize_entities2 | wp-includes/kses.php | not started |  |
-| function | wp_kses_normalize_entities3 | wp-includes/kses.php | not started |  |
+| function | wp_kses_normalize_entities2 | wp-includes/kses.php | verified | wprs-formatting::entities::normalize_entities2; suite:wp_kses_normalize_entities2 |
+| function | wp_kses_normalize_entities3 | wp-includes/kses.php | verified | wprs-formatting::entities::normalize_entities3; suite:wp_kses_normalize_entities3 |
 | function | wp_kses_one_attr | wp-includes/kses.php | verified | wprs-formatting::kses::one_attr (post policy, filtered URI attributes and protocols from the context); suite:wp_kses_one_attr |
-| function | wp_kses_post | wp-includes/kses.php | verified | wp-includes/wprs-blocks/src/render.rs::kses_post; suite:do_blocks |
-| function | wp_kses_post_deep | wp-includes/kses.php | not started |  |
-| function | wp_kses_split | wp-includes/kses.php | not started |  |
-| function | wp_kses_split2 | wp-includes/kses.php | not started |  |
-| function | wp_kses_stripslashes | wp-includes/kses.php | not started |  |
+| function | wp_kses_post | wp-includes/kses.php | verified | wprs-formatting::kses::kses_post; suite:do_blocks, suite:wp_kses_post |
+| function | wp_kses_post_deep | wp-includes/kses.php | verified | wprs-formatting::kses::kses_post_deep; suite:wp_kses_post_deep |
+| function | wp_kses_split | wp-includes/kses.php | verified | wprs-formatting::kses::split; suite:wp_kses_split |
+| function | wp_kses_split2 | wp-includes/kses.php | verified | wprs-formatting::kses::split2; suite:wp_kses_split2 |
+| function | wp_kses_stripslashes | wp-includes/kses.php | verified | wprs-formatting::kses::kses_stripslashes; suite:wp_kses_stripslashes |
 | function | wp_kses_uri_attributes | wp-includes/kses.php | verified | wprs-formatting::kses::uri_attributes; suite:wp_kses_uri_attributes |
-| function | wp_kses_version | wp-includes/kses.php | not started |  |
-| function | wp_kses_xml_named_entities | wp-includes/kses.php | not started |  |
+| function | wp_kses_version | wp-includes/kses.php | verified | wprs-formatting::kses::version; suite:wp_kses_version |
+| function | wp_kses_xml_named_entities | wp-includes/kses.php | verified | wprs-formatting::entities::xml_named_entities; suite:wp_kses_xml_named_entities |
 | function | __ | wp-includes/l10n.php | not started |  |
 | function | _e | wp-includes/l10n.php | not started |  |
 | function | _ex | wp-includes/l10n.php | not started |  |
@@ -5513,11 +5513,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_register_script_module | wp-includes/script-modules.php | not started |  |
 | function | wp_script_modules | wp-includes/script-modules.php | not started |  |
 | function | wp_set_script_module_translations | wp-includes/script-modules.php | not started |  |
-| function | _filter_do_shortcode_context | wp-includes/shortcodes.php | not started |  |
+| function | _filter_do_shortcode_context | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::filter_do_shortcode_context; suite:_filter_do_shortcode_context |
 | function | add_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::add_shortcode / ShortcodeRegistry::add (doing_it_wrong_run on invalid names); suite:add_shortcode |
-| function | apply_shortcodes | wp-includes/shortcodes.php | not started |  |
+| function | apply_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::apply_shortcodes / apply_shortcodes_tagged; suite:apply_shortcodes |
 | function | do_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode / do_shortcode_tagged (registered callbacks through ShortcodeHost); suite:do_shortcode |
-| function | do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
+| function | do_shortcode_tag | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode_tag_matches; suite:do_shortcode_tag |
 | function | do_shortcodes_in_html_tags | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcodes_in_html_tags (callbacks and wp_kses_one_attr through ShortcodeHost); suite:do_shortcodes_in_html_tags |
 | function | get_shortcode_atts_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::SHORTCODE_ATTS_REGEX; suite:get_shortcode_atts_regex |
 | function | get_shortcode_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_regex_source; suite:get_shortcode_regex |
@@ -7953,11 +7953,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | site_url | wp-includes/https-detection.php | not started |  |
 | hook | wp_should_replace_insecure_home_url | wp-includes/https-migration.php | not started |  |
 | hook | wp_json_schema_allowed_keywords | wp-includes/json-schema.php | not started |  |
-| hook | pre_kses | wp-includes/kses.php | verified | wp-includes/wprs-formatting/src/kses.rs (dispatches pre_kses); suite:wp_kses_data, suite:wp_kses_hair |
-| hook | safe_style_css | wp-includes/kses.php | verified | wp-includes/wprs-formatting/src/css.rs (dispatches safe_style_css); suite:esc_html, suite:sanitize_text_field |
-| hook | safecss_filter_attr_allow_css | wp-includes/kses.php | verified | wp-includes/wprs-formatting/src/css.rs (dispatches safecss_filter_attr_allow_css); suite:esc_html, suite:sanitize_text_field |
-| hook | wp_kses_allowed_html | wp-includes/kses.php | verified | wp-includes/wprs-formatting/src/kses.rs (dispatches wp_kses_allowed_html); suite:wp_kses_data, suite:wp_kses_hair |
-| hook | wp_kses_uri_attributes | wp-includes/kses.php | verified | wp-includes/wprs-formatting/src/kses.rs (dispatches wp_kses_uri_attributes); suite:wp_kses_data, suite:wp_kses_hair |
+| hook | pre_kses | wp-includes/kses.php | verified | wprs-formatting::kses::hook; suite:wp_kses_data, suite:wp_kses_hair, suite:wp_kses_hook |
+| hook | safe_style_css | wp-includes/kses.php | verified | wprs-formatting::css::safecss_filter_attr; suite:esc_html, suite:sanitize_text_field, suite:safecss_filter_attr |
+| hook | safecss_filter_attr_allow_css | wp-includes/kses.php | verified | wprs-formatting::css::safecss_filter_attr; suite:esc_html, suite:sanitize_text_field, suite:safecss_filter_attr |
+| hook | wp_kses_allowed_html | wp-includes/kses.php | verified | wprs-formatting::kses::allowed_html; suite:wp_kses_data, suite:wp_kses_hair, suite:wp_kses_allowed_html |
+| hook | wp_kses_uri_attributes | wp-includes/kses.php | verified | wprs-formatting::kses::uri_attributes; suite:wp_kses_data, suite:wp_kses_hair, suite:wp_kses_uri_attributes |
 | hook | determine_locale | wp-includes/l10n.php | not started |  |
 | hook | dynamic: "gettext_with_context_{$domain}", $translation, $text, $context, $domain ); return $translation; } /** * Retrieves the translation of $text. * * If there is no translation, or the text domain isn't loaded, the original text is returned. * * @since 2.1.0 * * @param string $text Text to translate. * @param string $domain Optional. Text domain. Unique identifier for retrieving translated strings. * Default 'default'. * @return string Translated text. */ function __( $text, $domain = 'default' ) { return translate( $text, $domain ); } /** * Retrieves the translation of $text and escapes it for safe use in an attribute. * * If there is no translation, or the text domain isn't loaded, the original text is returned. * * @since 2.8.0 * * @param string $text Text to translate. * @param string $domain Optional. Text domain. Unique identifier for retrieving translated strings. * Default 'default'. * @return string Translated text on success, original text on failure. */ function esc_attr__( $text, $domain = 'default' ) { return esc_attr( translate( $text | wp-includes/l10n.php | not started |  |
 | hook | dynamic: "gettext_{$domain}", $translation, $text, $domain ); return $translation; } /** * Removes last item on a pipe-delimited string. * * Meant for removing the last item in a string, such as 'Role name\|User role'. The original * string will be returned if no pipe '\|' characters are found in the string. * * @since 2.8.0 * * @param string $text A pipe-delimited string. * @return string Either $text or everything before the last pipe. */ function before_last_bar( $text ) { $last_bar = strrpos( $text, '\|' ); if ( false === $last_bar ) { return $text; } else { return substr( $text | wp-includes/l10n.php | not started |  |
@@ -8788,9 +8788,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_print_scripts | wp-includes/script-loader.php | not started |  |
 | hook | wp_script_attributes | wp-includes/script-loader.php | not started |  |
 | hook | wp_video_shortcode_library | wp-includes/script-loader.php | not started |  |
-| hook | do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
+| hook | do_shortcode_tag | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode_tag_matches; suite:do_shortcode_tag |
 | hook | dynamic: "shortcode_atts_{$shortcode}", $out, $pairs, $atts, $shortcode ); } return $out; } /** * Removes all shortcode tags from the given content. * * @since 2.5.0 * * @global array $shortcode_tags * * @param string $content Content to remove shortcode tags. * @return string Content without shortcode tags. */ function strip_shortcodes( $content ) { global $shortcode_tags; if ( ! str_contains( $content, '[' ) ) { return $content; } if ( empty( $shortcode_tags ) \|\| ! is_array( $shortcode_tags ) ) { return $content; } // Find all registered tag names in $content. preg_match_all( '@\[([^<>&/\[\]\x00-\x20=]++)@', $content, $matches ); $tags_to_remove = array_keys( $shortcode_tags ); /** * Filters the list of shortcode tags to remove from the content. * * @since 4.7.0 * * @param array $tags_to_remove Array of shortcode tags to remove. * @param string $content Content shortcodes are being removed from. */ $tags_to_remove = apply_filters( 'strip_shortcodes_tagnames', $tags_to_remove, $content ); $tagnames = array_intersect( $tags_to_remove, $matches[1] ); if ( empty( $tagnames ) ) { return $content; } $content = do_shortcodes_in_html_tags( $content, true, $tagnames ); $pattern = get_shortcode_regex( $tagnames ); $content = preg_replace_callback( "/$pattern/", 'strip_shortcode_tag', $content ); // Always restore square braces so we don't break things like <!--[if IE ]>. $content = unescape_invalid_shortcodes( $content ); return $content; } /** * Strips a shortcode tag based on RegEx matches against post content. * * @since 3.3.0 * * @param array $m RegEx matches against post content. * @return string\|false The content stripped of the tag, otherwise false. */ function strip_shortcode_tag( $m ) { // Allow [[foo]] syntax for escaping a tag. if ( '[' === $m[1] && ']' === $m[6] ) { return substr( $m[0], 1, -1 ); } return $m[1] . $m[6]; } | wp-includes/shortcodes.php | not started |  |
-| hook | pre_do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
+| hook | pre_do_shortcode_tag | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode_tag_matches; suite:do_shortcode_tag |
 | hook | strip_shortcodes_tagnames | wp-includes/shortcodes.php | not started |  |
 | hook | wp_sitemaps_init | wp-includes/sitemaps.php | not started |  |
 | hook | wp_sitemaps_max_urls | wp-includes/sitemaps.php | not started |  |
