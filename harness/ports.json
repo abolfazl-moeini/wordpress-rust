@@ -6322,15 +6322,19 @@
     ]
   },
   "block:wp-includes/blocks/gallery/block.json:core/gallery": {
-    "rust": "wprs-theme::gallery::renderers (dynamicContent galleries refuse)",
+    "rust": "wprs-theme::gallery::renderers (dynamicContent resolves core/attached-media)",
     "cases": [
-      "theme:media-blocks"
+      "theme:media-blocks",
+      "theme:gallery-dynamic",
+      "media_blocks_check:gallery-dynamic"
     ]
   },
   "function:wp-includes/blocks/gallery.php:block_core_gallery_render": {
-    "rust": "wprs-theme::gallery::render (dynamicContent galleries refuse)",
+    "rust": "wprs-theme::gallery::render (dynamic galleries: gallery::dynamic_content)",
     "cases": [
-      "theme:media-blocks"
+      "theme:media-blocks",
+      "theme:gallery-dynamic",
+      "media_blocks_check:gallery-dynamic"
     ]
   },
   "function:wp-includes/blocks/gallery.php:block_core_gallery_get_column_gap_value": {
@@ -6524,6 +6528,45 @@
     "rust": "wprs-theme::navigation::add_directives_to_submenu",
     "cases": [
       "theme:navigation-colors"
+    ]
+  },
+  "block:wp-includes/blocks/navigation-link/block.json:core/navigation-link": {
+    "rust": "wprs-theme::navigation_link::renderers",
+    "cases": [
+      "theme:navigation-link",
+      "theme:navigation-colors"
+    ]
+  },
+  "function:wp-includes/blocks/navigation-link.php:render_block_core_navigation_link": {
+    "rust": "wprs-theme::navigation_link::render (post type archive active links refuse: no core post type has an archive)",
+    "cases": [
+      "theme:navigation-link",
+      "theme:navigation-colors"
+    ]
+  },
+  "function:wp-includes/blocks/navigation-link.php:block_core_navigation_link_maybe_urldecode": {
+    "rust": "wprs-theme::navigation_link::maybe_urldecode",
+    "cases": [
+      "theme:navigation-link"
+    ]
+  },
+  "function:wp-includes/blocks/gallery.php:block_core_gallery_resolve_dynamic_source": {
+    "rust": "wprs-theme::gallery::resolve_dynamic_source",
+    "cases": [
+      "theme:gallery-dynamic",
+      "media_blocks_check:gallery-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/gallery.php:block_core_gallery_dynamic_image_link_attributes": {
+    "rust": "wprs-theme::gallery::dynamic_image_link_attributes",
+    "cases": [
+      "media_blocks_check:gallery-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/gallery.php:block_core_gallery_render_dynamic_image": {
+    "rust": "wprs-theme::gallery::render_dynamic_image",
+    "cases": [
+      "media_blocks_check:gallery-dynamic"
     ]
   }
 }

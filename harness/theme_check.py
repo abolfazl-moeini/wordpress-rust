@@ -32,7 +32,9 @@ def block_cases(native, root, local, binary, config, selected):
     return (dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
             + media_block_cases(native, root, local, binary, config, selected)
             + post_meta_block_cases(native, root, local, binary, config, selected)
-            + navigation_color_cases(native, root, local, binary, config, selected))
+            + navigation_color_cases(native, root, local, binary, config, selected)
+            + navigation_link_cases(native, root, local, binary, config, selected)
+            + gallery_dynamic_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -194,6 +196,69 @@ def navigation_color_cases(native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     return [_probe_blocks(native, root, local, binary, config, suite, NAVIGATION_COLOR_PATHS, [(0, block) for block in NAVIGATION_COLOR_BLOCKS])]
+
+
+# render_block_core_navigation_link: link attributes, the active item
+# (id + kind against the queried object), URL decoding, descriptions,
+# submenus of links and typography supports. Non-responsive navigations keep
+# the markup free of wp_unique_id modal ids.
+NAVIGATION_LINK_PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2']
+_LINKS = ('<!-- wp:navigation-link {"label":"Post","type":"post","id":5,"url":"/?p=5","kind":"post-type"} /-->'
+          '<!-- wp:navigation-link {"label":"Page","type":"page","id":12,"url":"/?page_id=12"} /-->'
+          '<!-- wp:navigation-link {"label":"Cat","type":"category","id":2,"url":"/?cat=2","kind":"taxonomy"} /-->'
+          '<!-- wp:navigation-link {"label":"Wrong kind","id":2,"url":"/?cat=2","kind":"post-type"} /-->'
+          '<!-- wp:navigation-link {"label":"Custom","id":5,"url":"https://example.com/","kind":"custom"} /-->'
+          '<!-- wp:navigation-link {"label":"<strong>Bold</strong> <script>x</script>","url":"https://example.com/?q=caf%C3%A9&r=a b","opensInNewTab":true,"rel":"noopener \\"x\\"","title":"T <i>"} /-->'
+          '<!-- wp:navigation-link {"label":"Nofollow","url":"https://example.com/plain?x=1","nofollow":true,"description":"About <em>us</em>"} /-->'
+          '<!-- wp:navigation-link {"label":"","url":"#empty"} /-->'
+          '<!-- wp:navigation-link {"label":"0","url":"#zero"} /-->'
+          '<!-- wp:navigation-link {"label":"No URL","description":"0"} /-->')
+_STYLED = ('<!-- wp:navigation-link {"label":"Styled","url":"#s","fontSize":"small","className":"one two","anchor":"nav-anchor","style":{"typography":{"lineHeight":"1.5","fontStyle":"italic","fontWeight":"700","textTransform":"uppercase","textDecoration":"underline","letterSpacing":"2px"}}} /-->'
+           '<!-- wp:navigation-link {"label":"Sized","url":"#t","style":{"typography":{"fontSize":"19px"}},"fontFamily":"heading"} /-->')
+_PARENT = ('<!-- wp:navigation-link {"label":"Parent","url":"#p","id":5,"kind":"post-type"} -->'
+           '<!-- wp:navigation-link {"label":"Child","url":"#c"} /-->'
+           '<!-- wp:navigation-link {"label":"Child two","url":"#c2","description":"Deep"} -->'
+           '<!-- wp:navigation-link {"label":"Grandchild","url":"#g"} /-->'
+           '<!-- /wp:navigation-link -->'
+           '<!-- /wp:navigation-link -->'
+           '<!-- wp:navigation-link {"label":"Empty parent","url":"#e"} --><!-- wp:navigation-link {"label":"","url":"#x"} /--><!-- /wp:navigation-link -->')
+NAVIGATION_LINK_BLOCKS = [
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + _LINKS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast"} -->' + _STYLED + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + _PARENT + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","showSubmenuIcon":false,"openSubmenusOnClick":true} -->' + _PARENT + '<!-- /wp:navigation -->',
+]
+
+
+def navigation_link_cases(native, root, local, binary, config, selected):
+    suite = 'theme:navigation-link'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, NAVIGATION_LINK_PATHS, [(0, block) for block in NAVIGATION_LINK_BLOCKS])]
+
+
+# Dynamic galleries (dynamicContent, core/attached-media): the images attached
+# to the current post rendered as core/image blocks. Post 16 (private, shown
+# to the administrator) has an attached image; the other paths have none.
+GALLERY_DYNAMIC_PATHS = ['/', '/?p=5', '/?p=16', '/?p=20']
+_DYNAMIC = '<!-- wp:gallery {attrs} -->{content}<!-- /wp:gallery -->'
+GALLERY_DYNAMIC_BLOCKS = [
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media"}}', content=''),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media","args":{"orderBy":"title","order":"asc"}},"linkTo":"media","linkTarget":"_blank","columns":3}',
+                    content='<figcaption class="blocks-gallery-caption wp-element-caption">Attached</figcaption>'),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media","args":{"orderBy":"menu_order","order":"sideways"}},"linkTo":"attachment","sizeSlug":"thumbnail","imageCrop":false,"aspectRatio":"4/3"}', content=''),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media"},"linkTo":"file","align":"wide","className":"custom","style":{"spacing":{"blockGap":"1rem"}},"backgroundColor":"base"}', content=''),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/unknown"}}', content='<figcaption class="blocks-gallery-caption wp-element-caption">Dropped</figcaption>'),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media"},"aspectRatio":"16/9;color:red"}', content=''),
+]
+
+
+def gallery_dynamic_cases(native, root, local, binary, config, selected):
+    suite = 'theme:gallery-dynamic'
+    if selected is not None and selected != suite:
+        return []
+    runs = [(1, block) for block in GALLERY_DYNAMIC_BLOCKS] + [(0, GALLERY_DYNAMIC_BLOCKS[0])]
+    return [_probe_blocks(native, root, local, binary, config, suite, GALLERY_DYNAMIC_PATHS, runs)]
 
 
 def media_block_cases(native, root, local, binary, config, selected):

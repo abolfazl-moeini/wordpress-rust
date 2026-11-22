@@ -41,6 +41,7 @@ mod loginout;
 mod media_text;
 mod navigation;
 mod navigation_items;
+mod navigation_link;
 mod overlay_close;
 pub mod page;
 pub mod patterns;
