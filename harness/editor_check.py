@@ -752,6 +752,9 @@ def requests(data):
                            ('-not-menu-item', 1, {'title': 'Nope'})]:
         out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
                     None, None, delete_setup))
+    for method in ('PUT', 'PATCH'):
+        out.append((f'administrator:menu-item-{method.lower()}', 'administrator', method, items + '990311',
+                    {'title': 'Via ' + method}, None, None, delete_setup))
     out.append(('editor:menu-item-update', 'editor', 'POST', items + '990312', {'title': 'Renamed'},
                 None, None, delete_setup))
     out.append(('administrator:batch-update-menu-items', 'administrator', 'POST', batch,
@@ -944,6 +947,8 @@ def requests(data):
                 None, None, None, tc))
     out.append(('administrator:widget-cloud-update', 'administrator', 'PUT', widget + 'tag_cloud-2',
                 {'instance': {'raw': {'title': ' <i>T</i> ', 'taxonomy': 'post_tag'}}}, None, None, tc))
+    out.append(('administrator:widget-cloud-patch', 'administrator', 'PATCH', widget + 'tag_cloud-2',
+                {'instance': {'raw': {'title': 'Patched', 'taxonomy': 'post_tag'}}}, None, None, tc))
     out.append(('administrator:widget-cloud-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
                 {'id_base': 'tag_cloud', 'sidebar': 'wp_inactive_widgets',
                  'instance': {'raw': {'title': 'New', 'count': True, 'taxonomy': 'nope'}}}, None, None, tc))
