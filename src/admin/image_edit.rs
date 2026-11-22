@@ -502,13 +502,173 @@ fn image_edit_apply_changes(editor: &mut Editor, changes: &[Json]) -> Result<()>
     Ok(())
 }
 
-/// Load the image editor for `_load_image_to_edit_path( $post_id, 'full' )`.
-fn load_editor(ctx: &mut Ctx, post_id: i64) -> Result<Option<(PathBuf, Editor)>> {
-    let Some(path) =
-        wprs_rest::media_writes::get_attached_file(ctx, post_id).map_err(|e| e.to_string())?
+/// `get_attached_file( $attachment_id )` using the post-meta object cache.
+fn cached_attached_file_path(ctx: &mut Ctx, attachment_id: i64) -> Result<Option<PathBuf>> {
+    require_unhooked(ctx, "get_attached_file")?;
+    if attachment_id <= 0 {
+        return Ok(None);
+    }
+    let Some(raw) = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        attachment_id,
+        b"_wp_attached_file",
+    )
+    .map_err(|e| e.to_string())?
     else {
         return Ok(None);
     };
+    if raw.is_empty() || raw == b"0" {
+        return Ok(None);
+    }
+    let file_str = String::from_utf8(raw)
+        .map_err(|_| "Unsupported: non-UTF-8 _wp_attached_file path".to_string())?;
+    let path = PathBuf::from(&file_str);
+    if path.is_absolute() {
+        Ok(Some(path))
+    } else {
+        let Some(basedir) = ctx.uploads_basedir() else {
+            return unsupported("uploads without a configured content directory");
+        };
+        Ok(Some(basedir.join(path)))
+    }
+}
+
+fn path_join(base: &Path, child: &str) -> String {
+    if child.starts_with('/') {
+        child.to_string()
+    } else {
+        let base_str = base.to_string_lossy();
+        format!(
+            "{}/{}",
+            base_str.trim_end_matches('/'),
+            child.trim_start_matches('/')
+        )
+    }
+}
+
+/// `_load_image_to_edit_path( $attachment_id, $size = 'full' )`
+/// (`wp-admin/includes/image.php`).
+pub(crate) fn _load_image_to_edit_path(
+    ctx: &mut Ctx,
+    attachment_id: i64,
+    size: &Value,
+) -> Result<Option<String>> {
+    require_unhooked(ctx, "load_image_to_edit_path")?;
+    let filepath = cached_attached_file_path(ctx, attachment_id)?;
+    if let Some(path) = filepath
+        && path.exists()
+    {
+        let is_full = matches!(size, Value::String(b) if b == b"full");
+        if !is_full
+            && let Some(file) =
+                wprs_theme::attachment::image_get_intermediate_size_file(ctx, attachment_id, size)
+                    .map_err(|e| e.to_string())?
+        {
+            require_unhooked(ctx, "load_image_to_edit_filesystempath")?;
+            let dir = path.parent().unwrap_or(Path::new(""));
+            let file_str = String::from_utf8_lossy(&file);
+            return Ok(Some(path_join(dir, &file_str)));
+        }
+        return Ok(Some(path.to_string_lossy().into_owned()));
+    }
+    require_unhooked(ctx, "load_image_to_edit_attachmenturl")?;
+    let url = wprs_theme::attachment::wp_get_attachment_url(ctx, attachment_id)
+        .map_err(|e| e.to_string())?;
+    Ok(url.map(|u| String::from_utf8_lossy(&u).into_owned()))
+}
+
+/// `load_image_to_edit( $attachment_id, $mime_type, $size = 'full' )`
+/// (`wp-admin/includes/image.php`).
+pub(crate) fn load_image_to_edit(
+    ctx: &mut Ctx,
+    attachment_id: i64,
+    mime_type: &str,
+    size: &Value,
+) -> Result<Option<Editor>> {
+    let Some(filepath) = _load_image_to_edit_path(ctx, attachment_id, size)? else {
+        return Ok(None);
+    };
+    if filepath.is_empty() {
+        return Ok(None);
+    }
+    let expected_mime: &'static str = match mime_type {
+        "image/jpeg" => "image/jpeg",
+        "image/png" => "image/png",
+        "image/gif" => "image/gif",
+        "image/webp" => "image/webp",
+        _ => return Ok(None),
+    };
+    let Ok(data) = std::fs::read(&filepath) else {
+        return Ok(None);
+    };
+    let Ok(Some(info)) = wprs_media::image::getimagesize(&data) else {
+        return Ok(None);
+    };
+    if info.mime != expected_mime {
+        return Ok(None);
+    }
+    let Ok(editor) = Editor::load(Path::new(&filepath), &data, expected_mime) else {
+        return Ok(None);
+    };
+    require_unhooked(ctx, "load_image_to_edit")?;
+    Ok(Some(editor))
+}
+
+/// `_copy_image_file( $attachment_id )` (`wp-admin/includes/image.php`).
+pub(crate) fn _copy_image_file(ctx: &mut Ctx, attachment_id: i64) -> Result<Option<PathBuf>> {
+    let dst_file = cached_attached_file_path(ctx, attachment_id)?;
+    let src_file = match &dst_file {
+        Some(path) if path.exists() => Some(path.to_string_lossy().into_owned()),
+        _ => _load_image_to_edit_path(ctx, attachment_id, &Value::String(b"full".to_vec()))?,
+    };
+    let Some(src_file) = src_file.filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let Some(dst_file) = dst_file else {
+        return Ok(None);
+    };
+    let dst_bytes = dst_file.to_string_lossy().into_owned().into_bytes();
+    let base = wprs_media::filename::basename(&dst_bytes);
+    let mut prefixed = b"copy-".to_vec();
+    prefixed.extend_from_slice(base);
+    let replaced = wprs_media::filename::str_replace(&dst_bytes, base, &prefixed);
+    let dst_prefixed = PathBuf::from(String::from_utf8_lossy(&replaced).into_owned());
+    let dir = dst_prefixed.parent().unwrap_or(Path::new("."));
+    let prefixed_bytes = dst_prefixed.to_string_lossy().into_owned().into_bytes();
+    let prefixed_base = wprs_media::filename::basename(&prefixed_bytes);
+    for hook in [
+        "wp_unique_filename",
+        "pre_wp_unique_filename_file_list",
+        "image_editor_output_format",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("uploads without a configured content directory");
+    };
+    let unfiltered = can(ctx, "unfiltered_html", &[])?;
+    let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
+    let locale = site_locale(ctx)?;
+    let unique =
+        wprs_media::filename::unique_filename(dir, prefixed_base, &basedir, &allowed, &locale)
+            .map_err(|e| e.to_string())?;
+    let final_dst = dir.join(String::from_utf8_lossy(&unique).into_owned());
+    let _ = std::fs::create_dir_all(dir);
+    if std::fs::copy(&src_file, &final_dst).is_ok() {
+        Ok(Some(final_dst))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Load the image editor for `_load_image_to_edit_path( $post_id, 'full' )`.
+fn load_editor(ctx: &mut Ctx, post_id: i64) -> Result<Option<(PathBuf, Editor)>> {
+    let Some(path_str) = _load_image_to_edit_path(ctx, post_id, &Value::String(b"full".to_vec()))?
+    else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(&path_str);
     let Ok(data) = std::fs::read(&path) else {
         return Ok(None);
     };

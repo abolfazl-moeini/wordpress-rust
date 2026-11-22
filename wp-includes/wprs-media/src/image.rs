@@ -8,7 +8,9 @@ pub const IMAGETYPE_GIF: i64 = 1;
 pub const IMAGETYPE_JPEG: i64 = 2;
 pub const IMAGETYPE_PNG: i64 = 3;
 pub const IMAGETYPE_BMP: i64 = 6;
+pub const IMAGETYPE_ICO: i64 = 17;
 pub const IMAGETYPE_WEBP: i64 = 18;
+pub const IMAGETYPE_AVIF: i64 = 19;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageSize {
@@ -16,6 +18,26 @@ pub struct ImageSize {
     pub height: i64,
     pub image_type: i64,
     pub mime: &'static str,
+}
+
+/// Full return shape of `wp_getimagesize( $filename )`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WpImageSize {
+    pub width: i64,
+    pub height: i64,
+    pub image_type: i64,
+    pub hwstring: String,
+    pub mime: &'static str,
+    pub bits: Option<i64>,
+    pub channels: Option<i64>,
+}
+
+/// Result of `wp_get_webp_info( $filename )`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WebpInfo {
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub kind: Option<&'static str>,
 }
 
 fn be16(b: &[u8], at: usize) -> Option<i64> {
@@ -269,8 +291,242 @@ pub enum MetaValue {
 pub fn is_displayable(size: &ImageSize) -> bool {
     matches!(
         size.image_type,
-        IMAGETYPE_GIF | IMAGETYPE_JPEG | IMAGETYPE_PNG | IMAGETYPE_BMP | IMAGETYPE_WEBP
+        IMAGETYPE_GIF
+            | IMAGETYPE_JPEG
+            | IMAGETYPE_PNG
+            | IMAGETYPE_BMP
+            | IMAGETYPE_ICO
+            | IMAGETYPE_WEBP
+            | IMAGETYPE_AVIF
     )
+}
+
+/// `wp_get_webp_info( $filename )`: extracts width, height and WebP format
+/// (`"lossy"`, `"lossless"`, or `"animated-alpha"`) from WebP header bytes.
+pub fn wp_get_webp_info(data: &[u8]) -> WebpInfo {
+    if wp_get_image_mime(data).ok().flatten() != Some("image/webp") || data.len() < 40 {
+        return WebpInfo::default();
+    }
+    match &data[12..16] {
+        b"VP8 " => {
+            let width = le16(data, 26).map(|w| w & 0x3fff);
+            let height = le16(data, 28).map(|h| h & 0x3fff);
+            WebpInfo {
+                width,
+                height,
+                kind: Some("lossy"),
+            }
+        }
+        b"VP8L" => {
+            let b0 = i64::from(data[21]);
+            let b1 = i64::from(data[22]);
+            let b2 = i64::from(data[23]);
+            let b3 = i64::from(data[24]);
+            let width = (b0 | ((b1 & 0x3f) << 8)) + 1;
+            let height = (((b1 & 0xc0) >> 6) | (b2 << 2) | ((b3 & 0x03) << 10)) + 1;
+            WebpInfo {
+                width: Some(width),
+                height: Some(height),
+                kind: Some("lossless"),
+            }
+        }
+        b"VP8X" => {
+            let width = le24(data, 24).map(|w| w + 1);
+            let height = le24(data, 27).map(|h| h + 1);
+            WebpInfo {
+                width,
+                height,
+                kind: Some("animated-alpha"),
+            }
+        }
+        _ => WebpInfo::default(),
+    }
+}
+
+/// Scan JPEG SOFn marker for (width, height, bits, channels).
+fn jpeg_info(data: &[u8]) -> Option<(i64, i64, i64, i64)> {
+    let mut at = 2;
+    loop {
+        while *data.get(at)? != 0xff {
+            at += 1;
+        }
+        while *data.get(at)? == 0xff {
+            at += 1;
+        }
+        let marker = *data.get(at)?;
+        at += 1;
+        match marker {
+            0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
+                let bits = i64::from(*data.get(at + 2)?);
+                let height = be16(data, at + 3)?;
+                let width = be16(data, at + 5)?;
+                let channels = i64::from(*data.get(at + 7)?);
+                return Some((width, height, bits, channels));
+            }
+            0xd9 | 0xda => return None,
+            0xd0..=0xd8 | 0x01 => {}
+            _ => {
+                let length = be16(data, at)? as usize;
+                at += length;
+            }
+        }
+    }
+}
+
+fn le32_u(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(at..at + 4)?.try_into().ok()?))
+}
+
+fn le32_i(b: &[u8], at: usize) -> Option<i64> {
+    Some(i64::from(i32::from_le_bytes(
+        b.get(at..at + 4)?.try_into().ok()?,
+    )))
+}
+
+/// `wp_getimagesize( $filename )` over file bytes.
+pub fn wp_getimagesize(data: &[u8]) -> Option<WpImageSize> {
+    // 1. Native PHP getimagesize() formats.
+    if (data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a")) && data.len() >= 11 {
+        let width = le16(data, 6)?;
+        let height = le16(data, 8)?;
+        if width != 0 || height != 0 {
+            let bits = i64::from(data[10] & 0x07) + 1;
+            return Some(WpImageSize {
+                width,
+                height,
+                image_type: IMAGETYPE_GIF,
+                hwstring: format!("width=\"{width}\" height=\"{height}\""),
+                mime: "image/gif",
+                bits: Some(bits),
+                channels: Some(3),
+            });
+        }
+    }
+    if data.starts_with(&[0xff, 0xd8, 0xff])
+        && let Some((width, height, bits, channels)) = jpeg_info(data)
+        && (width != 0 || height != 0)
+    {
+        return Some(WpImageSize {
+            width,
+            height,
+            image_type: IMAGETYPE_JPEG,
+            hwstring: format!("width=\"{width}\" height=\"{height}\""),
+            mime: "image/jpeg",
+            bits: Some(bits),
+            channels: Some(channels),
+        });
+    }
+    if data.starts_with(b"\x89PNG\r\n\x1a\n")
+        && data.get(12..16) == Some(b"IHDR")
+        && data.len() >= 25
+    {
+        let width = be32(data, 16)?;
+        let height = be32(data, 20)?;
+        if width != 0 || height != 0 {
+            let bits = i64::from(data[24]);
+            return Some(WpImageSize {
+                width,
+                height,
+                image_type: IMAGETYPE_PNG,
+                hwstring: format!("width=\"{width}\" height=\"{height}\""),
+                mime: "image/png",
+                bits: Some(bits),
+                channels: None,
+            });
+        }
+    }
+    if data.starts_with(b"BM") && data.len() >= 26 {
+        let dib_size = le32_u(data, 14)?;
+        let parsed = if dib_size == 12 {
+            Some((le16(data, 18)?, le16(data, 20)?, le16(data, 24)?))
+        } else if dib_size >= 40 && data.len() >= 30 {
+            Some((le32_i(data, 18)?, le32_i(data, 22)?.abs(), le16(data, 28)?))
+        } else {
+            None
+        };
+        if let Some((width, height, bits)) = parsed
+            && (width != 0 || height != 0)
+        {
+            return Some(WpImageSize {
+                width,
+                height,
+                image_type: IMAGETYPE_BMP,
+                hwstring: format!("width=\"{width}\" height=\"{height}\""),
+                mime: "image/bmp",
+                bits: Some(bits),
+                channels: None,
+            });
+        }
+    }
+    if data.len() >= 16 && data.starts_with(b"RIFF") && &data[8..12] == b"WEBP" {
+        if let Ok(Some((width, height))) = webp_dimensions(data)
+            && (width != 0 || height != 0)
+        {
+            return Some(WpImageSize {
+                width,
+                height,
+                image_type: IMAGETYPE_WEBP,
+                hwstring: format!("width=\"{width}\" height=\"{height}\""),
+                mime: "image/webp",
+                bits: Some(8),
+                channels: None,
+            });
+        }
+        let info = wp_get_webp_info(data);
+        if let (Some(width), Some(height)) = (info.width, info.height)
+            && width != 0
+            && height != 0
+        {
+            return Some(WpImageSize {
+                width,
+                height,
+                image_type: IMAGETYPE_WEBP,
+                hwstring: format!("width=\"{width}\" height=\"{height}\""),
+                mime: "image/webp",
+                bits: None,
+                channels: None,
+            });
+        }
+    }
+    if wp_get_image_mime(data).ok().flatten() == Some("image/avif") {
+        let info = crate::avif::wp_get_avif_info(data);
+        if let (Some(width), Some(height)) = (info.width, info.height)
+            && width != 0
+            && height != 0
+        {
+            return Some(WpImageSize {
+                width,
+                height,
+                image_type: IMAGETYPE_AVIF,
+                hwstring: format!("width=\"{width}\" height=\"{height}\""),
+                mime: "image/avif",
+                bits: info.bit_depth,
+                channels: info.num_channels,
+            });
+        }
+    }
+    None
+}
+
+/// `file_is_valid_image( $path )` over file bytes.
+pub fn file_is_valid_image(data: &[u8]) -> bool {
+    wp_getimagesize(data).is_some()
+}
+
+/// `file_is_displayable_image( $path )` over file bytes (without filter).
+pub fn file_is_displayable_image(data: &[u8]) -> bool {
+    wp_getimagesize(data).is_some_and(|info| {
+        matches!(
+            info.image_type,
+            IMAGETYPE_GIF
+                | IMAGETYPE_JPEG
+                | IMAGETYPE_PNG
+                | IMAGETYPE_BMP
+                | IMAGETYPE_ICO
+                | IMAGETYPE_WEBP
+                | IMAGETYPE_AVIF
+        )
+    })
 }
 
 #[cfg(test)]

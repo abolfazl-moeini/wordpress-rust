@@ -177,6 +177,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_rel_nofollow", url),
     ("wp_rel_ugc", url),
     ("get_url_in_content", url),
+    ("antispambot", url),
     // Context-free functions.php helpers.
     ("is_serialized", functions_php),
     ("is_serialized_string", functions_php),
@@ -211,6 +212,159 @@ const VECTORS: &[(&str, Replay)] = &[
     ("maybe_unserialize", functions_php),
     ("wp_filter_object_list", functions_php),
     ("wp_list_filter", functions_php),
+    ("__return_true", functions_php),
+    ("__return_false", functions_php),
+    ("__return_zero", functions_php),
+    ("__return_empty_array", functions_php),
+    ("__return_null", functions_php),
+    ("__return_empty_string", functions_php),
+    ("_cleanup_header_comment", functions_php),
+    ("_wp_mysql_week", functions_php),
+    ("get_tag_regex", functions_php),
+    ("wp_unique_id", functions_php),
+    ("wp_unique_prefixed_id", functions_php),
+    ("wp_unique_id_from_values", functions_php),
+    ("_deprecated_function", functions_php),
+    ("_deprecated_constructor", functions_php),
+    ("_deprecated_class", functions_php),
+    ("_deprecated_file", functions_php),
+    ("_deprecated_argument", functions_php),
+    ("_deprecated_hook", functions_php),
+    ("_doing_it_wrong", functions_php),
+    ("wp_has_noncharacters", functions_php),
+    ("_wp_has_noncharacters_fallback", functions_php),
+    ("_wp_scan_utf8", functions_php),
+    ("_wp_is_valid_utf8_fallback", functions_php),
+    ("_wp_scrub_utf8_fallback", functions_php),
+    ("_wp_utf8_codepoint_count", functions_php),
+    ("_wp_utf8_codepoint_span", functions_php),
+    ("_wp_utf8_encode_fallback", functions_php),
+    ("_wp_utf8_decode_fallback", functions_php),
+    ("_wp_filter_build_unique_id", functions_php),
+    ("plugin_basename", functions_php),
+    ("wp_register_plugin_realpath", functions_php),
+    ("plugin_dir_path", functions_php),
+    ("plugin_dir_url", functions_php),
+    ("plugins_url", functions_php),
+    ("register_activation_hook", functions_php),
+    ("register_deactivation_hook", functions_php),
+    ("register_uninstall_hook", functions_php),
+    ("add_action", functions_php),
+    ("remove_action", functions_php),
+    ("remove_all_actions", functions_php),
+    ("has_action", functions_php),
+    ("current_action", functions_php),
+    ("doing_action", functions_php),
+    ("apply_filters_ref_array", functions_php),
+    ("do_action_ref_array", functions_php),
+    ("_wp_call_all_hook", functions_php),
+    ("apply_filters_deprecated", functions_php),
+    ("do_action_deprecated", functions_php),
+    ("_wp_json_convert_string", functions_php),
+    ("_wp_json_sanity_check", functions_php),
+    ("_http_build_query", functions_php),
+    ("remove_query_arg", functions_php),
+    ("wp_removable_query_args", functions_php),
+    ("add_magic_quotes", functions_php),
+    ("wp_parse_args", functions_php),
+    ("wp_recursive_ksort", functions_php),
+    ("wp_list_sort", functions_php),
+    ("wp_extract_urls", functions_php),
+    ("_wp_json_prepare_data", functions_php),
+    ("wp_check_jsonp_callback", functions_php),
+    ("wp_json_encode", functions_php),
+    ("force_ssl_admin", functions_php),
+    ("wp_suspend_cache_invalidation", functions_php),
+    ("_wp_timezone_choice_usort_callback", functions_php),
+    ("wp_find_hierarchy_loop_tortoise_hare", functions_php),
+    ("wp_find_hierarchy_loop", functions_php),
+    ("_validate_cache_id", functions_php),
+    ("xmlrpc_getposttitle", functions_php),
+    ("xmlrpc_getpostcategory", functions_php),
+    ("xmlrpc_removepostdata", functions_php),
+    ("wp_get_wp_version", functions_php),
+    ("is_wp_version_compatible", functions_php),
+    ("is_php_version_compatible", functions_php),
+    ("wp_get_default_update_php_url", functions_php),
+    ("wp_get_default_update_https_url", functions_php),
+    ("wp_get_update_php_url", functions_php),
+    ("wp_get_update_https_url", functions_php),
+    ("wp_get_direct_php_update_url", functions_php),
+    ("wp_get_direct_update_https_url", functions_php),
+    ("wp_get_update_php_annotation", functions_php),
+    ("wp_update_php_annotation", functions_php),
+    ("wp_direct_php_update_button", functions_php),
+    ("wp_get_admin_notice", functions_php),
+    ("wp_admin_notice", functions_php),
+    ("wp_fast_hash", functions_php),
+    ("wp_verify_fast_hash", functions_php),
+    ("wp_timezone_string", functions_php),
+    ("get_weekstartend", functions_php),
+    ("wp_maybe_decline_date", functions_php),
+    ("wp_date", functions_php),
+    ("date_i18n", functions_php),
+    ("mysql2date", functions_php),
+    ("current_time", functions_php),
+    ("is_new_day", functions_php),
+    ("wp_get_raw_referer", functions_php),
+    ("wp_referer_field", functions_php),
+    ("wp_nonce_url", functions_php),
+    ("wp_nonce_field", functions_php),
+    ("mbstring_binary_safe_encoding", functions_php),
+    ("reset_mbstring_encoding", functions_php),
+    ("is_lighttpd_before_150", functions_php),
+    ("apache_mod_loaded", functions_php),
+    ("iis7_supports_permalinks", functions_php),
+    ("_mce_set_direction", functions_php),
+    ("_config_wp_home", functions_php),
+    ("_config_wp_siteurl", functions_php),
+    ("wp_is_serving_rest_request", functions_php),
+    ("_device_can_upload", functions_php),
+    ("wp_post_preview_js", functions_php),
+    ("wp_generate_uuid4", functions_php),
+    ("_wp_check_existing_file_names", functions_php),
+    ("_wp_check_alternate_file_names", functions_php),
+    ("wp_mkdir_p", functions_php),
+    ("wp_is_writable", functions_php),
+    ("win_is_writable", functions_php),
+    ("wp_filesize", functions_php),
+    ("wp_delete_file", functions_php),
+    ("wp_delete_file_from_directory", functions_php),
+    ("get_allowed_mime_types", functions_php),
+    ("get_file_data", functions_php),
+    ("wp_trigger_error", functions_php),
+    ("wp_json_file_decode", functions_php),
+    ("_get_non_cached_ids", functions_php),
+    ("wp_cache_set_last_changed", functions_php),
+    ("wp_cache_get_last_changed", functions_php),
+    ("wp_timezone", functions_php),
+    ("current_datetime", functions_php),
+    ("wp_get_referer", functions_php),
+    ("wp_get_original_referer", functions_php),
+    ("wp_original_referer_field", functions_php),
+    ("_wp_die_process_input", functions_php),
+    ("_json_wp_die_handler", functions_php),
+    ("_jsonp_wp_die_handler", functions_php),
+    ("_xml_wp_die_handler", functions_php),
+    ("_scalar_wp_die_handler", functions_php),
+    ("wp_send_json", functions_php),
+    ("wp_send_json_success", functions_php),
+    ("wp_send_json_error", functions_php),
+    ("get_temp_dir", functions_php),
+    ("_wp_upload_dir", functions_php),
+    ("wp_upload_dir", functions_php),
+    ("wp_get_upload_dir", functions_php),
+    ("wp_unique_filename", functions_php),
+    ("wp_upload_bits", functions_php),
+    ("recurse_dirsize", functions_php),
+    ("wp_guess_url", functions_php),
+    ("is_main_site", functions_php),
+    ("get_main_site_id", functions_php),
+    ("is_main_network", functions_php),
+    ("get_main_network_id", functions_php),
+    ("is_site_meta_supported", functions_php),
+    ("wp_auth_check", functions_php),
+    ("get_num_queries", functions_php),
     // shortcodes.php pure helpers.
     ("get_shortcode_regex", shortcodes),
     ("get_shortcode_atts_regex", shortcodes),
@@ -266,6 +420,21 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_strip_all_tags", escaping),
     ("wp_pre_kses_less_than", escaping),
     ("_sanitize_text_fields", escaping),
+    // HTTP client.
+    ("wp_http_validate_url", http_client),
+    ("WP_Http::is_ip_address", http_client),
+    ("wp_remote_request", http_client),
+    ("wp_remote_fopen", http_client),
+    ("wp_remote_retrieve_cookie", http_client),
+    ("wp_remote_retrieve_cookie_value", http_client),
+    ("WP_oEmbed::get_provider", http_client),
+    ("wp_oembed_add_provider", http_client),
+    ("wp_oembed_remove_provider", http_client),
+    ("WP_oEmbed::get_data", http_client),
+    ("WP_oEmbed::get_html", http_client),
+    ("wp_oembed_get", http_client),
+    ("wp_oembed_ensure_format", http_client),
+    ("WP_HTTP_Proxy", http_client),
     ("sanitize_text_field", escaping),
     ("sanitize_textarea_field", escaping),
     ("_wp_specialchars", escaping),
@@ -374,6 +543,9 @@ fn strings(function: &str, input: Json) -> Result<Json> {
 }
 
 fn url(function: &str, input: Json) -> Result<Json> {
+    if function == "WP_Http::make_absolute_url" && input.get("relative").is_some() {
+        return http_client(function, input);
+    }
     Ok(crate::url_vectors::replay(function, input)?)
 }
 
@@ -1097,6 +1269,323 @@ fn theme_style_engine(_: &str, input: Json) -> Result<Json> {
         other => return Err(format!("unknown theme-style-engine op: {other}").into()),
     };
     Ok(out)
+}
+
+fn http_client(function: &str, input: Json) -> Result<Json> {
+    struct VectorHttpCtx {
+        hooks: wprs_hooks::Hooks<Self>,
+        home: String,
+        config: wprs_http_client::HttpConfig,
+    }
+    impl wprs_hooks::HookContext for VectorHttpCtx {
+        fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+            &mut self.hooks
+        }
+    }
+    impl wprs_http_client::HttpContext for VectorHttpCtx {
+        fn home_url(&mut self) -> String {
+            self.home.clone()
+        }
+        fn site_url(&mut self) -> String {
+            self.home.clone()
+        }
+        fn wp_version(&self) -> &str {
+            "7.1.4"
+        }
+        fn http_config(&self) -> wprs_http_client::HttpConfig {
+            self.config.clone()
+        }
+        fn temp_dir(&self) -> std::path::PathBuf {
+            std::env::temp_dir()
+        }
+    }
+
+    let home = input
+        .get("home")
+        .and_then(Json::as_str)
+        .unwrap_or("http://example.com")
+        .to_string();
+    let config = wprs_http_client::HttpConfig {
+        proxy_host: input
+            .get("proxy_host")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_port: input
+            .get("proxy_port")
+            .and_then(Json::as_u64)
+            .and_then(|p| u16::try_from(p).ok()),
+        proxy_username: input
+            .get("proxy_username")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_password: input
+            .get("proxy_password")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_bypass_hosts: input
+            .get("proxy_bypass_hosts")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        ..Default::default()
+    };
+    let mut ctx = VectorHttpCtx {
+        hooks: wprs_hooks::Hooks::new(std::sync::Arc::new(wprs_hooks::Registry::default())),
+        home,
+        config,
+    };
+
+    match function {
+        "wp_http_validate_url" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            Ok(
+                match wprs_http_client::wp_http_validate_url(&mut ctx, url) {
+                    Some(v) => Json::String(v),
+                    None => Json::Bool(false),
+                },
+            )
+        }
+        "WP_Http::make_absolute_url" => {
+            let rel = input.get("relative").and_then(Json::as_str).unwrap_or("");
+            let base = input.get("base").and_then(Json::as_str).unwrap_or("");
+            Ok(Json::String(wprs_http_client::make_absolute_url(rel, base)))
+        }
+        "WP_Http::is_ip_address" => {
+            let ip = input.get("ip").and_then(Json::as_str).unwrap_or("");
+            Ok(match wprs_http_client::is_ip_address(ip) {
+                Some(v) => json!(v),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_remote_request" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let method = input
+                .get("method")
+                .and_then(Json::as_str)
+                .unwrap_or("GET")
+                .to_string();
+            let safe = input.get("safe").and_then(Json::as_bool).unwrap_or(false);
+            let mut args = wprs_http_client::RequestArgs {
+                method,
+                ..Default::default()
+            };
+            if let Some(r) = input.get("redirection").and_then(Json::as_i64) {
+                args.redirection = Some(r as i32);
+            }
+            if let Some(b) = input.get("body").and_then(Json::as_str) {
+                args.body = Some(b.as_bytes().to_vec());
+            }
+            if let Some(hdrs) = input.get("headers").and_then(Json::as_object) {
+                for (k, v) in hdrs {
+                    if let Some(vs) = v.as_str() {
+                        args.headers.push((k.clone(), vs.to_string()));
+                    }
+                }
+            }
+            if safe {
+                args.reject_unsafe_urls = Some(true);
+            }
+            match wprs_http_client::wp_remote_request(&mut ctx, url, args) {
+                Ok(resp) => {
+                    let mut headers_obj = serde_json::Map::new();
+                    for (k, v) in resp.headers.iter() {
+                        match v {
+                            wprs_http_client::HeaderValue::Single(s) => {
+                                headers_obj.insert(k.to_string(), Json::String(s.clone()));
+                            }
+                            wprs_http_client::HeaderValue::Multiple(vec) => {
+                                headers_obj.insert(
+                                    k.to_string(),
+                                    Json::Array(vec.iter().cloned().map(Json::String).collect()),
+                                );
+                            }
+                        }
+                    }
+                    let cookies: Vec<Json> = resp
+                        .cookies
+                        .iter()
+                        .map(|c| {
+                            json!({
+                                "name": c.name,
+                                "value": c.value,
+                                "path": c.path,
+                            })
+                        })
+                        .collect();
+                    Ok(json!({
+                        "ok": true,
+                        "code": wprs_http_client::wp_remote_retrieve_response_code(&resp),
+                        "message": wprs_http_client::wp_remote_retrieve_response_message(&resp),
+                        "body": String::from_utf8_lossy(wprs_http_client::wp_remote_retrieve_body(&resp)),
+                        "headers": headers_obj,
+                        "cookies": cookies,
+                    }))
+                }
+                Err(err) => Ok(json!({
+                    "ok": false,
+                    "code": err.code,
+                    "message": err.message,
+                })),
+            }
+        }
+        "wp_remote_fopen" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            Ok(match wprs_http_client::wp_remote_fopen(&mut ctx, url) {
+                Some(body) => Json::String(String::from_utf8_lossy(&body).into_owned()),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_remote_retrieve_cookie" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let cookie_name = input
+                .get("cookie_name")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let resp = wprs_http_client::wp_remote_get(
+                &mut ctx,
+                url,
+                wprs_http_client::RequestArgs::default(),
+            );
+            Ok(match resp {
+                Ok(r) => match wprs_http_client::wp_remote_retrieve_cookie(&r, cookie_name) {
+                    Some(c) => json!({
+                        "name": c.name,
+                        "value": c.value,
+                        "path": c.path,
+                    }),
+                    None => Json::Null,
+                },
+                Err(_) => Json::Null,
+            })
+        }
+        "wp_remote_retrieve_cookie_value" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let cookie_name = input
+                .get("cookie_name")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let resp = wprs_http_client::wp_remote_get(
+                &mut ctx,
+                url,
+                wprs_http_client::RequestArgs::default(),
+            );
+            Ok(match resp {
+                Ok(r) => match wprs_http_client::wp_remote_retrieve_cookie_value(&r, cookie_name) {
+                    Some("") | None => Json::Null,
+                    Some(v) => Json::String(v.to_string()),
+                },
+                Err(_) => Json::Null,
+            })
+        }
+        "wp_oembed_add_provider" => {
+            let format = input.get("format").and_then(Json::as_str).unwrap_or("");
+            let provider = input.get("provider").and_then(Json::as_str).unwrap_or("");
+            let regex = input.get("regex").and_then(Json::as_bool).unwrap_or(false);
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let mut oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            oembed.add_provider(format, provider, regex);
+            Ok(match oembed.get_provider(&mut ctx, url, false) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_oembed_remove_provider" => {
+            let format = input.get("format").and_then(Json::as_str).unwrap_or("");
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let mut oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let removed = oembed.remove_provider(format);
+            let provider = match oembed.get_provider(&mut ctx, url, false) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            };
+            Ok(json!({
+                "removed": removed,
+                "provider": provider,
+            }))
+        }
+        "WP_oEmbed::get_provider" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            Ok(match oembed.get_provider(&mut ctx, url, discover) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            })
+        }
+        "WP_oEmbed::get_data" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(match oembed.get_data(&mut ctx, url, &args) {
+                Some(data) => Json::Object(data),
+                None => Json::Bool(false),
+            })
+        }
+        "WP_oEmbed::get_html" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(match oembed.get_html(&mut ctx, url, &args) {
+                Some(html) => Json::String(html),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_oembed_get" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let discover = input
+                .get("discover")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let args = wprs_http_client::oembed::OEmbedArgs {
+                discover,
+                ..Default::default()
+            };
+            Ok(
+                match wprs_http_client::oembed::wp_oembed_get(&mut ctx, url, &args) {
+                    Some(html) => Json::String(html),
+                    None => Json::Bool(false),
+                },
+            )
+        }
+        "wp_oembed_ensure_format" => {
+            let fmt = input.get("format").and_then(Json::as_str).unwrap_or("");
+            Ok(Json::String(
+                wprs_http_client::oembed::wp_oembed_ensure_format(fmt).to_string(),
+            ))
+        }
+        "WP_HTTP_Proxy" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let proxy = wprs_http_client::WpHttpProxy::new(&ctx);
+            Ok(json!({
+                "is_enabled": proxy.is_enabled(),
+                "use_authentication": proxy.use_authentication(),
+                "host": proxy.host(),
+                "port": proxy.port(),
+                "username": proxy.username(),
+                "password": proxy.password(),
+                "authentication": proxy.authentication(),
+                "authentication_header": proxy.authentication_header(),
+                "send_through_proxy": proxy.send_through_proxy(&mut ctx, url),
+            }))
+        }
+        _ => Err(format!("unknown http_client vector {function}").into()),
+    }
 }
 
 #[cfg(test)]

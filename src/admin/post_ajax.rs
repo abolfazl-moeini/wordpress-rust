@@ -21,7 +21,7 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const ACTIONS: [&str; 16] = [
+const ACTIONS: [&str; 17] = [
     "delete-meta",
     "add-meta",
     "wp-link-ajax",
@@ -38,7 +38,19 @@ const ACTIONS: [&str; 16] = [
     "save-attachment-compat",
     "send-attachment-to-editor",
     "send-link-to-editor",
+    "oembed-cache",
 ];
+
+fn query_action(ctx: &Ctx, query: &str) -> Option<&'static str> {
+    if ctx.method != "GET" {
+        return None;
+    }
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    match get.get(&Key::String(b"action".to_vec())) {
+        Some(Value::String(a)) if a == b"oembed-cache" => Some("oembed-cache"),
+        _ => None,
+    }
+}
 
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
     if ctx.method != "POST" {
@@ -54,6 +66,15 @@ fn posted_action(ctx: &Ctx) -> Option<&'static str> {
 /// admin-ajax.php for the post Quick Edit and editor actions; `None` leaves the
 /// request to the other handlers.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    if let Some("oembed-cache") = query_action(ctx, query) {
+        let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+        let request = Request {
+            get,
+            post: PhpArray::new(),
+        };
+        ajax_prelude(ctx, "oembed-cache")?;
+        return Ok(Some(oembed_cache_ajax(ctx, &request)?));
+    }
     let Some(action) = posted_action(ctx) else {
         return Ok(None);
     };
@@ -87,9 +108,20 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "save-attachment-compat" => save_attachment_compat(ctx, &request)?,
         "send-attachment-to-editor" => send_attachment_to_editor(ctx, &request)?,
         "send-link-to-editor" => send_link_to_editor(ctx, &request)?,
+        "oembed-cache" => oembed_cache_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
+}
+
+/// wp_ajax_oembed_cache().
+fn oembed_cache_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let post_id = request
+        .get
+        .get(&Key::String(b"post".to_vec()))
+        .map_or(0, Value::to_int);
+    wprs_feeds::content::cache_oembed(ctx, post_id).map_err(|e| e.to_string())?;
+    ajax_die(ctx, 200, "0")
 }
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
@@ -1415,24 +1447,44 @@ fn set_post_thumbnail_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response>
 }
 
 /// `attachment_url_to_postid( $url )`.
-fn attachment_url_to_postid(ctx: &mut Ctx, url: &[u8]) -> Result<i64> {
+pub(crate) fn attachment_url_to_postid(ctx: &mut Ctx, url: &[u8]) -> Result<i64> {
     require_unhooked(ctx, "pre_attachment_url_to_postid")?;
+    require_unhooked(ctx, "attachment_url_to_postid")?;
     let siteurl = option_bytes(ctx, "siteurl")?;
     let site_trimmed = siteurl.strip_suffix(b"/").unwrap_or(&siteurl);
     let mut baseurl = site_trimmed.to_vec();
     baseurl.extend_from_slice(b"/wp-content/uploads");
-    let site_scheme = baseurl
-        .windows(3)
-        .position(|w| w == b"://")
-        .map(|i| &baseurl[..i]);
-    let mut path = url.to_vec();
-    if let (Some(ss), Some(pos)) = (site_scheme, path.windows(3).position(|w| w == b"://")) {
-        let img_scheme = &path[..pos];
-        if img_scheme != ss {
-            let mut replaced = ss.to_vec();
-            replaced.extend_from_slice(&path[pos..]);
-            path = replaced;
+    fn parse_scheme(bytes: &[u8]) -> Option<&[u8]> {
+        let colon = bytes.iter().position(|&b| b == b':')?;
+        let candidate = &bytes[..colon];
+        if candidate.first().is_some_and(u8::is_ascii_alphabetic)
+            && candidate
+                .iter()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+        {
+            Some(candidate)
+        } else {
+            None
         }
+    }
+    let site_scheme = parse_scheme(&baseurl);
+    let mut path = url.to_vec();
+    if let (Some(ss), Some(img_scheme)) = (site_scheme, parse_scheme(url))
+        && img_scheme != ss
+    {
+        // PHP: str_replace( $image_path['scheme'], $site_url['scheme'], $path ).
+        let mut replaced = Vec::with_capacity(path.len());
+        let mut i = 0;
+        while i < path.len() {
+            if path[i..].starts_with(img_scheme) {
+                replaced.extend_from_slice(ss);
+                i += img_scheme.len();
+            } else {
+                replaced.push(path[i]);
+                i += 1;
+            }
+        }
+        path = replaced;
     }
     let mut prefix = baseurl.clone();
     prefix.push(b'/');
@@ -1653,29 +1705,15 @@ fn get_image_send_to_editor(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let (img_src, width, height) =
-        wprs_theme::attachment::wp_get_attachment_image_src(ctx, id, size)
+    let (width, mut html) = {
+        let size_val = Value::String(size.to_vec());
+        let width = wprs_theme::attachment::wp_get_attachment_image_src(ctx, id, size)
             .map_err(|e| e.to_string())?
-            .unwrap_or((Vec::new(), 0, 0));
-    let mut hwstring = String::new();
-    if width > 0 {
-        hwstring.push_str(&format!("width=\"{width}\" "));
-    }
-    if height > 0 {
-        hwstring.push_str(&format!("height=\"{height}\" "));
-    }
-    let class = format!(
-        "align{} size-{} wp-image-{id}",
-        esc_attr(ctx, align)?,
-        esc_attr(ctx, size)?
-    );
-    let mut html = format!(
-        "<img src=\"{}\" alt=\"{}\" {}class=\"{}\" />",
-        esc_url(ctx, &img_src)?,
-        esc_attr(ctx, alt)?,
-        hwstring,
-        class
-    );
+            .map_or(0, |(_, w, _)| w);
+        let tag = wprs_theme::attachment::get_image_tag(ctx, id, alt, b"", align, &size_val)
+            .map_err(|e| e.to_string())?;
+        (width, lossy(&tag))
+    };
     let rel_attr = if rel {
         format!(" rel=\"attachment wp-att-{id}\"")
     } else {

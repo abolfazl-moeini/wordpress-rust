@@ -790,6 +790,2172 @@ pub fn _wp_to_kebab_case(input_string: &[u8]) -> Option<Vec<u8>> {
     Some(words.join(&b'-').to_ascii_lowercase())
 }
 
+/// wp-includes/functions.php::__return_true.
+pub fn __return_true() -> bool {
+    true
+}
+
+/// wp-includes/functions.php::__return_false.
+pub fn __return_false() -> bool {
+    false
+}
+
+/// wp-includes/functions.php::__return_zero.
+pub fn __return_zero() -> i64 {
+    0
+}
+
+/// wp-includes/functions.php::__return_empty_array.
+pub fn __return_empty_array() -> PhpArray {
+    PhpArray::new()
+}
+
+/// wp-includes/functions.php::__return_null.
+pub fn __return_null() -> Value {
+    Value::Null
+}
+
+/// wp-includes/functions.php::__return_empty_string.
+pub fn __return_empty_string() -> &'static [u8] {
+    b""
+}
+
+/// wp-includes/functions.php::_cleanup_header_comment:
+/// `trim( preg_replace( '/\s*(?:\*\/|\?>).*/', '', $str ) )`.
+pub fn _cleanup_header_comment(str_bytes: &[u8]) -> Vec<u8> {
+    let replaced = crate::pcre::preg_replace(br"/\s*(?:\*\/|\?>).*/", b"", str_bytes, None)
+        .map_or_else(|_| str_bytes.to_vec(), |(out, _)| out);
+    trim_default(&replaced).to_vec()
+}
+
+/// wp-includes/functions.php::_wp_mysql_week( $column ) for a given `start_of_week` option.
+pub fn _wp_mysql_week(column: &[u8], start_of_week: &Value) -> Vec<u8> {
+    let start = start_of_week.to_int();
+    let col = String::from_utf8_lossy(column);
+    match start {
+        1 => format!("WEEK( {col}, 1 )").into_bytes(),
+        2..=6 => format!("WEEK( DATE_SUB( {col}, INTERVAL {start} DAY ), 0 )").into_bytes(),
+        _ => format!("WEEK( {col}, 0 )").into_bytes(),
+    }
+}
+
+/// wp-includes/functions.php::get_tag_regex( $tag ).
+pub fn get_tag_regex(tag: &[u8]) -> Vec<u8> {
+    if tag.is_empty() || tag == b"0" {
+        return Vec::new();
+    }
+    let escaped: Vec<u8> = tag
+        .iter()
+        .copied()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b':' | b'-'))
+        .map(|b| b.to_ascii_lowercase())
+        .collect();
+    let escaped = String::from_utf8_lossy(&escaped);
+    format!("<{escaped}[^<]*(?:>[\\s\\S]*<\\/{escaped}>|\\s*\\/>)").into_bytes()
+}
+
+/// wp-includes/functions.php::wp_unique_id( $prefix = '' ) against a mutable counter.
+pub fn wp_unique_id(prefix: &[u8], counter: &mut i64) -> Vec<u8> {
+    *counter += 1;
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(counter.to_string().as_bytes());
+    out
+}
+
+/// wp-includes/functions.php::wp_unique_prefixed_id( $prefix = '' ) against a prefix counter map.
+pub fn wp_unique_prefixed_id(
+    prefix: &Value,
+    counters: &mut std::collections::HashMap<Vec<u8>, i64>,
+) -> Vec<u8> {
+    let prefix_bytes = match prefix {
+        Value::String(s) => s.clone(),
+        _ => Vec::new(),
+    };
+    let count = counters.entry(prefix_bytes.clone()).or_insert(0);
+    *count += 1;
+    let mut out = prefix_bytes;
+    out.extend_from_slice(count.to_string().as_bytes());
+    out
+}
+
+fn php_array_to_json(value: &Value) -> Option<serde_json::Value> {
+    Some(match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(i) => serde_json::Value::from(*i),
+        Value::Float(f) => {
+            if f.is_finite()
+                && f.fract() == 0.0
+                && *f >= (i64::MIN as f64)
+                && *f < (i64::MAX as f64)
+            {
+                serde_json::Value::from(*f as i64)
+            } else {
+                serde_json::Value::Number(serde_json::Number::from_f64(*f)?)
+            }
+        }
+        Value::String(s) => serde_json::Value::String(std::str::from_utf8(s).ok()?.to_owned()),
+        Value::Array(fields) => {
+            let mut map = serde_json::Map::new();
+            for (k, v) in fields.iter() {
+                let k = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => std::str::from_utf8(s).ok()?.to_owned(),
+                };
+                map.insert(k, php_array_to_json(v)?);
+            }
+            serde_json::Value::Object(map)
+        }
+        Value::Object { .. } => return None,
+    })
+}
+
+/// wp-includes/functions.php::_wp_json_convert_string( $input_string ).
+pub fn _wp_json_convert_string(input_string: &[u8]) -> Vec<u8> {
+    if std::str::from_utf8(input_string).is_ok() {
+        return input_string.to_vec();
+    }
+    String::from_utf8_lossy(input_string)
+        .replace('\u{FFFD}', "?")
+        .into_bytes()
+}
+
+/// wp-includes/functions.php::_wp_json_sanity_check( $value, $depth ).
+pub fn _wp_json_sanity_check(value: &Value, depth: i64) -> Result<Value, &'static str> {
+    if depth < 0 {
+        return Err("Reached depth limit");
+    }
+    Ok(match value {
+        Value::Array(arr) => {
+            let mut output = PhpArray::new();
+            for (id, el) in arr.iter() {
+                let clean_id = match id {
+                    Key::String(s) => Key::from_bytes(_wp_json_convert_string(s)),
+                    Key::Int(i) => Key::Int(*i),
+                };
+                let clean_el = match el {
+                    Value::Array(_) | Value::Object { .. } => _wp_json_sanity_check(el, depth - 1)?,
+                    Value::String(s) => Value::String(_wp_json_convert_string(s)),
+                    other => other.clone(),
+                };
+                output.insert(clean_id, clean_el);
+            }
+            Value::Array(output)
+        }
+        Value::Object { class, properties } => {
+            let mut output = PhpArray::new();
+            for (id, el) in properties.iter() {
+                let clean_id = match id {
+                    Key::String(s) => Key::from_bytes(_wp_json_convert_string(s)),
+                    Key::Int(i) => Key::Int(*i),
+                };
+                let clean_el = match el {
+                    Value::Array(_) | Value::Object { .. } => _wp_json_sanity_check(el, depth - 1)?,
+                    Value::String(s) => Value::String(_wp_json_convert_string(s)),
+                    other => other.clone(),
+                };
+                output.insert(clean_id, clean_el);
+            }
+            Value::Object {
+                class: class.clone(),
+                properties: output,
+            }
+        }
+        Value::String(s) => Value::String(_wp_json_convert_string(s)),
+        other => other.clone(),
+    })
+}
+
+/// wp-includes/functions.php::wp_unique_id_from_values( array $data, string $prefix = '' ).
+/// Returns `(result_id, is_empty_doing_it_wrong)`.
+pub fn wp_unique_id_from_values(data: &PhpArray, prefix: &[u8]) -> Option<(Vec<u8>, bool)> {
+    let is_empty = data.is_empty();
+    let raw = Value::Array(data.clone());
+    let json_val = match php_array_to_json(&raw) {
+        Some(v) => v,
+        None => {
+            let cleaned = _wp_json_sanity_check(&raw, 512).ok()?;
+            php_array_to_json(&cleaned)?
+        }
+    };
+    let serialized = crate::functions::json_encode_decoded(&json_val)?;
+    let hash = crate::functions::md5_hex(serialized.as_bytes());
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(&hash.as_bytes()[..8]);
+    Some((out, is_empty))
+}
+
+/// PHP addslashes( $str ): backslash-escapes `'`, `"`, `\`, and NUL (`\0`).
+pub fn php_addslashes(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for &b in bytes {
+        match b {
+            b'\'' | b'"' | b'\\' => {
+                out.push(b'\\');
+                out.push(b);
+            }
+            0 => {
+                out.push(b'\\');
+                out.push(b'0');
+            }
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::add_magic_quotes( $input_array ).
+pub fn add_magic_quotes(input: &PhpArray) -> PhpArray {
+    let mut out = PhpArray::new();
+    for (k, v) in input.iter() {
+        let mapped = match v {
+            Value::Array(inner) => Value::Array(add_magic_quotes(inner)),
+            Value::String(s) => Value::String(php_addslashes(s)),
+            other => other.clone(),
+        };
+        out.insert(k.clone(), mapped);
+    }
+    out
+}
+
+fn compare_numeric(a: &Value, b: &Value) -> std::cmp::Ordering {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => x.cmp(y),
+        (Value::Int(x), Value::Float(y)) => (*x as f64)
+            .partial_cmp(y)
+            .unwrap_or(std::cmp::Ordering::Equal),
+        (Value::Float(x), Value::Int(y)) => x
+            .partial_cmp(&(*y as f64))
+            .unwrap_or(std::cmp::Ordering::Equal),
+        (Value::Float(x), Value::Float(y)) => x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
+        _ => std::cmp::Ordering::Equal,
+    }
+}
+
+fn php_key_cmp_regular(a: &Key, b: &Key) -> std::cmp::Ordering {
+    match (a, b) {
+        (Key::Int(x), Key::Int(y)) => x.cmp(y),
+        (Key::Int(x), Key::String(y)) => {
+            if let Some(ny) = Value::String(y.clone()).numeric_value() {
+                compare_numeric(&Value::Int(*x), &ny)
+            } else {
+                x.to_string().as_bytes().cmp(y.as_slice())
+            }
+        }
+        (Key::String(x), Key::Int(y)) => {
+            if let Some(nx) = Value::String(x.clone()).numeric_value() {
+                compare_numeric(&nx, &Value::Int(*y))
+            } else {
+                x.as_slice().cmp(y.to_string().as_bytes())
+            }
+        }
+        (Key::String(x), Key::String(y)) => {
+            if let (Some(nx), Some(ny)) = (
+                Value::String(x.clone()).numeric_value(),
+                Value::String(y.clone()).numeric_value(),
+            ) {
+                compare_numeric(&nx, &ny)
+            } else {
+                x.cmp(y)
+            }
+        }
+    }
+}
+
+/// wp-includes/functions.php::wp_recursive_ksort( &$input_array ).
+pub fn wp_recursive_ksort(input: &mut PhpArray) {
+    let mut entries: Vec<(Key, Value)> = input
+        .iter()
+        .map(|(k, v)| {
+            let mut val = v.clone();
+            if let Value::Array(ref mut inner) = val {
+                wp_recursive_ksort(inner);
+            }
+            (k.clone(), val)
+        })
+        .collect();
+    entries.sort_by(|(ka, _), (kb, _)| php_key_cmp_regular(ka, kb));
+    let mut sorted = PhpArray::new();
+    for (k, v) in entries {
+        sorted.insert(k, v);
+    }
+    *input = sorted;
+}
+
+fn value_to_php_string_bytes(v: &Value) -> Vec<u8> {
+    match v {
+        Value::Null | Value::Bool(false) => Vec::new(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Int(i) => i.to_string().into_bytes(),
+        Value::Float(f) => format_php_float(*f).into_bytes(),
+        Value::String(s) => s.clone(),
+        Value::Array(_) => b"Array".to_vec(),
+        Value::Object { .. } => Vec::new(),
+    }
+}
+
+fn format_php_float(f: f64) -> String {
+    if f.is_nan() {
+        return "NAN".into();
+    }
+    if f.is_infinite() {
+        return if f.is_sign_negative() { "-INF" } else { "INF" }.into();
+    }
+    if f == 0.0 {
+        return if f.is_sign_negative() { "-0" } else { "0" }.into();
+    }
+    let s = format!("{f}");
+    s
+}
+
+fn value_as_array_for_list(v: &Value) -> PhpArray {
+    match v {
+        Value::Array(a) => a.clone(),
+        Value::Object { properties, .. } => properties.clone(),
+        Value::Null => PhpArray::new(),
+        other => {
+            let mut a = PhpArray::new();
+            a.insert(Key::Int(0), other.clone());
+            a
+        }
+    }
+}
+
+fn value_is_numeric(v: &Value) -> bool {
+    match v {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::String(_) => v.numeric_value().is_some(),
+        _ => false,
+    }
+}
+
+/// wp-includes/functions.php::wp_list_sort( $input_list, $orderby, $order, $preserve_keys )
+/// (backed by WP_List_Util::sort / WP_List_Util::sort_callback).
+pub fn wp_list_sort(
+    input_list: &Value,
+    orderby: &Value,
+    order: &[u8],
+    preserve_keys: bool,
+) -> PhpArray {
+    let Value::Array(list) = input_list else {
+        return PhpArray::new();
+    };
+    if !orderby.to_bool() {
+        return list.clone();
+    }
+    let mut clauses: Vec<(Key, bool)> = Vec::new();
+    match orderby {
+        Value::String(s) => {
+            let is_desc = order.eq_ignore_ascii_case(b"DESC");
+            clauses.push((Key::from_bytes(s.clone()), is_desc));
+        }
+        Value::Array(arr) => {
+            for (k, v) in arr.iter() {
+                let dir_bytes = value_to_php_string_bytes(v);
+                let is_desc = dir_bytes.eq_ignore_ascii_case(b"DESC");
+                clauses.push((k.clone(), is_desc));
+            }
+        }
+        _ => return list.clone(),
+    }
+    if clauses.is_empty() {
+        return list.clone();
+    }
+
+    let mut items: Vec<(Key, Value, PhpArray)> = list
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone(), value_as_array_for_list(v)))
+        .collect();
+
+    items.sort_by(|(_, _, a), (_, _, b)| {
+        for (field, is_desc) in &clauses {
+            let (Some(va), Some(vb)) = (a.get(field), b.get(field)) else {
+                continue;
+            };
+            if matches!(va, Value::Null) || matches!(vb, Value::Null) {
+                continue;
+            }
+            if va.loose_eq(vb) {
+                continue;
+            }
+            let lt = if value_is_numeric(va) && value_is_numeric(vb) {
+                let na = va.numeric_value().unwrap_or(Value::Int(0));
+                let nb = vb.numeric_value().unwrap_or(Value::Int(0));
+                compare_numeric(&na, &nb) == std::cmp::Ordering::Less
+            } else {
+                value_to_php_string_bytes(va) < value_to_php_string_bytes(vb)
+            };
+            return match (lt, *is_desc) {
+                (true, false) | (false, true) => std::cmp::Ordering::Less,
+                (false, false) | (true, true) => std::cmp::Ordering::Greater,
+            };
+        }
+        std::cmp::Ordering::Equal
+    });
+
+    let mut out = PhpArray::new();
+    if preserve_keys {
+        for (k, v, _) in items {
+            out.insert(k, v);
+        }
+    } else {
+        for (i, (_, v, _)) in items.into_iter().enumerate() {
+            out.insert(Key::Int(i as i64), v);
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::wp_check_jsonp_callback( $callback ).
+pub fn wp_check_jsonp_callback(callback: &Value) -> bool {
+    let Value::String(bytes) = callback else {
+        return false;
+    };
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'.'))
+}
+
+const JSON_HEX_TAG: i64 = 1;
+const JSON_HEX_AMP: i64 = 2;
+const JSON_HEX_APOS: i64 = 4;
+const JSON_HEX_QUOT: i64 = 8;
+const JSON_FORCE_OBJECT: i64 = 16;
+const JSON_NUMERIC_CHECK: i64 = 32;
+const JSON_UNESCAPED_SLASHES: i64 = 64;
+const JSON_PRETTY_PRINT: i64 = 128;
+const JSON_UNESCAPED_UNICODE: i64 = 256;
+const JSON_PRESERVE_ZERO_FRACTION: i64 = 1024;
+
+fn json_write_string(s: &str, flags: i64, out: &mut String) {
+    let hex_tag = (flags & JSON_HEX_TAG) != 0;
+    let hex_amp = (flags & JSON_HEX_AMP) != 0;
+    let hex_apos = (flags & JSON_HEX_APOS) != 0;
+    let hex_quot = (flags & JSON_HEX_QUOT) != 0;
+    let unescaped_slashes = (flags & JSON_UNESCAPED_SLASHES) != 0;
+    let unescaped_unicode = (flags & JSON_UNESCAPED_UNICODE) != 0;
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str(if hex_quot { "\\u0022" } else { "\\\"" }),
+            '\\' => out.push_str("\\\\"),
+            '/' => out.push_str(if unescaped_slashes { "/" } else { "\\/" }),
+            '<' if hex_tag => out.push_str("\\u003C"),
+            '>' if hex_tag => out.push_str("\\u003E"),
+            '&' if hex_amp => out.push_str("\\u0026"),
+            '\'' if hex_apos => out.push_str("\\u0027"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if c.is_ascii() => out.push(c),
+            c if unescaped_unicode => out.push(c),
+            c => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
+fn json_write_float(f: f64, flags: i64, out: &mut String) -> Option<()> {
+    if !f.is_finite() {
+        return None;
+    }
+    let preserve = (flags & JSON_PRESERVE_ZERO_FRACTION) != 0;
+    if f == 0.0 {
+        if f.is_sign_negative() {
+            out.push_str(if preserve { "-0.0" } else { "-0" });
+        } else {
+            out.push_str(if preserve { "0.0" } else { "0" });
+        }
+        return Some(());
+    }
+    if f.fract() == 0.0 && f >= (i64::MIN as f64) && f < (i64::MAX as f64) {
+        let i = f as i64;
+        out.push_str(&i.to_string());
+        if preserve {
+            out.push_str(".0");
+        }
+        return Some(());
+    }
+    let s = serde_json::Number::from_f64(f)?.to_string();
+    out.push_str(&s);
+    Some(())
+}
+
+fn php_json_encode_inner(
+    value: &Value,
+    flags: i64,
+    max_depth: i64,
+    cur_depth: i64,
+    out: &mut String,
+) -> Option<()> {
+    if max_depth < 0 {
+        return None;
+    }
+    let pretty = (flags & JSON_PRETTY_PRINT) != 0;
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Int(i) => out.push_str(&i.to_string()),
+        Value::Float(f) => json_write_float(*f, flags, out)?,
+        Value::String(bytes) => {
+            if (flags & JSON_NUMERIC_CHECK) != 0
+                && let Some(num) = value.numeric_value()
+            {
+                return php_json_encode_inner(&num, flags, max_depth, cur_depth, out);
+            }
+            let s = std::str::from_utf8(bytes).ok()?;
+            json_write_string(s, flags, out);
+        }
+        Value::Array(arr) => {
+            if cur_depth >= max_depth {
+                return None;
+            }
+            let force_obj = (flags & JSON_FORCE_OBJECT) != 0;
+            let is_list = !force_obj
+                && arr
+                    .iter()
+                    .enumerate()
+                    .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if arr.is_empty() {
+                out.push_str(if is_list { "[]" } else { "{}" });
+                return Some(());
+            }
+            let indent = "    ".repeat((cur_depth + 1) as usize);
+            let close_indent = "    ".repeat(cur_depth as usize);
+            out.push(if is_list { '[' } else { '{' });
+            if pretty {
+                out.push('\n');
+            }
+            for (idx, (k, v)) in arr.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                    if pretty {
+                        out.push('\n');
+                    }
+                }
+                if pretty {
+                    out.push_str(&indent);
+                }
+                if !is_list {
+                    let ks = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => std::str::from_utf8(s).ok()?.to_owned(),
+                    };
+                    json_write_string(&ks, flags, out);
+                    out.push_str(if pretty { ": " } else { ":" });
+                }
+                php_json_encode_inner(v, flags, max_depth, cur_depth + 1, out)?;
+            }
+            if pretty {
+                out.push('\n');
+                out.push_str(&close_indent);
+            }
+            out.push(if is_list { ']' } else { '}' });
+        }
+        Value::Object { properties, .. } => {
+            if cur_depth >= max_depth {
+                return None;
+            }
+            if properties.is_empty() {
+                out.push_str("{}");
+                return Some(());
+            }
+            let indent = "    ".repeat((cur_depth + 1) as usize);
+            let close_indent = "    ".repeat(cur_depth as usize);
+            out.push('{');
+            if pretty {
+                out.push('\n');
+            }
+            for (idx, (k, v)) in properties.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                    if pretty {
+                        out.push('\n');
+                    }
+                }
+                if pretty {
+                    out.push_str(&indent);
+                }
+                let ks = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => std::str::from_utf8(s).ok()?.to_owned(),
+                };
+                json_write_string(&ks, flags, out);
+                out.push_str(if pretty { ": " } else { ":" });
+                php_json_encode_inner(v, flags, max_depth, cur_depth + 1, out)?;
+            }
+            if pretty {
+                out.push('\n');
+                out.push_str(&close_indent);
+            }
+            out.push('}');
+        }
+    }
+    Some(())
+}
+
+/// wp-includes/functions.php::wp_json_encode( $value, $flags = 0, $depth = 512 ).
+pub fn wp_json_encode(value: &Value, flags: i64, depth: i64) -> Option<Vec<u8>> {
+    let mut out = String::new();
+    if php_json_encode_inner(value, flags, depth, 0, &mut out).is_some() {
+        return Some(out.into_bytes());
+    }
+    let sanitized = _wp_json_sanity_check(value, depth).ok()?;
+    let mut out = String::new();
+    php_json_encode_inner(&sanitized, flags, depth, 0, &mut out)?;
+    Some(out.into_bytes())
+}
+
+/// wp-includes/functions.php::force_ssl_admin( $force = null ).
+pub fn force_ssl_admin(forced: &mut bool, force: Option<bool>) -> bool {
+    if let Some(new_val) = force {
+        let old = *forced;
+        *forced = new_val;
+        old
+    } else {
+        *forced
+    }
+}
+
+/// wp-includes/functions.php::wp_suspend_cache_invalidation( $suspend = true ).
+pub fn wp_suspend_cache_invalidation(suspended: &mut bool, suspend: bool) -> bool {
+    let current = *suspended;
+    *suspended = suspend;
+    current
+}
+
+/// PHP strnatcasecmp( $string1, $string2 ) (Zend/ext/standard/strnatcmp.c).
+pub fn php_strnatcasecmp(a: &[u8], b: &[u8]) -> i32 {
+    fn compare_right(a: &[u8], mut ai: usize, b: &[u8], mut bi: usize) -> i32 {
+        let mut bias = 0;
+        loop {
+            let ca = a.get(ai).copied().unwrap_or(0);
+            let cb = b.get(bi).copied().unwrap_or(0);
+            let da = ca.is_ascii_digit();
+            let db = cb.is_ascii_digit();
+            if !da && !db {
+                return bias;
+            }
+            if !da {
+                return -1;
+            }
+            if !db {
+                return 1;
+            }
+            if ca < cb {
+                if bias == 0 {
+                    bias = -1;
+                }
+            } else if ca > cb && bias == 0 {
+                bias = 1;
+            }
+            ai += 1;
+            bi += 1;
+        }
+    }
+    fn compare_left(a: &[u8], mut ai: usize, b: &[u8], mut bi: usize) -> i32 {
+        loop {
+            let ca = a.get(ai).copied().unwrap_or(0);
+            let cb = b.get(bi).copied().unwrap_or(0);
+            let da = ca.is_ascii_digit();
+            let db = cb.is_ascii_digit();
+            if !da && !db {
+                return 0;
+            }
+            if !da {
+                return -1;
+            }
+            if !db {
+                return 1;
+            }
+            if ca < cb {
+                return -1;
+            }
+            if ca > cb {
+                return 1;
+            }
+            ai += 1;
+            bi += 1;
+        }
+    }
+    let (mut ai, mut bi) = (0usize, 0usize);
+    loop {
+        while ai < a.len() && a[ai].is_ascii_whitespace() {
+            ai += 1;
+        }
+        while bi < b.len() && b[bi].is_ascii_whitespace() {
+            bi += 1;
+        }
+        if ai >= a.len() && bi >= b.len() {
+            return 0;
+        }
+        if ai >= a.len() {
+            return -1;
+        }
+        if bi >= b.len() {
+            return 1;
+        }
+        let ca = a[ai];
+        let cb = b[bi];
+        if ca.is_ascii_digit() && cb.is_ascii_digit() {
+            let fractional = ca == b'0' || cb == b'0';
+            let res = if fractional {
+                compare_left(a, ai, b, bi)
+            } else {
+                compare_right(a, ai, b, bi)
+            };
+            if res != 0 {
+                return res;
+            }
+            while ai < a.len() && a[ai].is_ascii_digit() {
+                ai += 1;
+            }
+            while bi < b.len() && b[bi].is_ascii_digit() {
+                bi += 1;
+            }
+            continue;
+        }
+        let la = ca.to_ascii_lowercase();
+        let lb = cb.to_ascii_lowercase();
+        if la < lb {
+            return -1;
+        }
+        if la > lb {
+            return 1;
+        }
+        ai += 1;
+        bi += 1;
+    }
+}
+
+/// wp-includes/functions.php::_wp_timezone_choice_usort_callback( $a, $b ).
+pub fn _wp_timezone_choice_usort_callback(a: &PhpArray, b: &PhpArray) -> i32 {
+    let field = |arr: &PhpArray, name: &[u8]| -> Vec<u8> {
+        arr.get_bytes(name)
+            .map(value_to_php_string_bytes)
+            .unwrap_or_default()
+    };
+    let a_cont = field(a, b"continent");
+    let b_cont = field(b, b"continent");
+    if a_cont == b"Etc" && b_cont == b"Etc" {
+        let a_city = field(a, b"city");
+        let b_city = field(b, b"city");
+        if a_city.starts_with(b"GMT+") && b_city.starts_with(b"GMT+") {
+            return -php_strnatcasecmp(&a_city, &b_city);
+        }
+        if a_city == b"UTC" {
+            return if b_city.starts_with(b"GMT+") { 1 } else { -1 };
+        }
+        if b_city == b"UTC" {
+            return if a_city.starts_with(b"GMT+") { -1 } else { 1 };
+        }
+        return php_strnatcasecmp(&a_city, &b_city);
+    }
+    let a_tc = field(a, b"t_continent");
+    let b_tc = field(b, b"t_continent");
+    if a_tc == b_tc {
+        let a_tcity = field(a, b"t_city");
+        let b_tcity = field(b, b"t_city");
+        if a_tcity == b_tcity {
+            let a_tsub = field(a, b"t_subcity");
+            let b_tsub = field(b, b"t_subcity");
+            return php_strnatcasecmp(&a_tsub, &b_tsub);
+        }
+        return php_strnatcasecmp(&a_tcity, &b_tcity);
+    }
+    if a_cont == b"Etc" {
+        return 1;
+    }
+    if b_cont == b"Etc" {
+        return -1;
+    }
+    php_strnatcasecmp(&a_tc, &b_tc)
+}
+
+fn value_to_key(v: &Value) -> Key {
+    match v {
+        Value::Int(i) => Key::Int(*i),
+        Value::String(s) => Key::from_bytes(s.clone()),
+        Value::Bool(b) => Key::Int(i64::from(*b)),
+        Value::Float(f) => Key::Int(*f as i64),
+        Value::Null => Key::String(Vec::new()),
+        _ => Key::Int(0),
+    }
+}
+
+/// wp-includes/functions.php::wp_find_hierarchy_loop_tortoise_hare.
+pub fn wp_find_hierarchy_loop_tortoise_hare<F>(
+    callback: &mut F,
+    start: &Value,
+    override_map: &PhpArray,
+    callback_args: &[Value],
+    return_loop: bool,
+) -> Value
+where
+    F: FnMut(&Value, &[Value]) -> Value,
+{
+    let mut tortoise = start.clone();
+    let mut hare = start.clone();
+    let mut ret = PhpArray::new();
+    let mut step = |node: &Value| -> Value {
+        let k = value_to_key(node);
+        if let Some(v) = override_map.get(&k)
+            && !matches!(v, Value::Null)
+        {
+            return v.clone();
+        }
+        callback(node, callback_args)
+    };
+    while tortoise.to_bool() {
+        let evanescent_hare = step(&hare);
+        if !evanescent_hare.to_bool() {
+            break;
+        }
+        hare = step(&evanescent_hare);
+        if !hare.to_bool() {
+            break;
+        }
+        if return_loop {
+            ret.insert(value_to_key(&tortoise), Value::Bool(true));
+            ret.insert(value_to_key(&evanescent_hare), Value::Bool(true));
+            ret.insert(value_to_key(&hare), Value::Bool(true));
+        }
+        if tortoise == evanescent_hare || tortoise == hare {
+            return if return_loop {
+                Value::Array(ret)
+            } else {
+                tortoise
+            };
+        }
+        tortoise = step(&tortoise);
+    }
+    Value::Bool(false)
+}
+
+/// wp-includes/functions.php::wp_find_hierarchy_loop.
+pub fn wp_find_hierarchy_loop<F>(
+    callback: &mut F,
+    start: &Value,
+    start_parent: Option<&Value>,
+    callback_args: &[Value],
+) -> PhpArray
+where
+    F: FnMut(&Value, &[Value]) -> Value,
+{
+    let mut override_map = PhpArray::new();
+    if let Some(parent) = start_parent
+        && !matches!(parent, Value::Null)
+    {
+        override_map.insert(value_to_key(start), parent.clone());
+    }
+    let arbitrary =
+        wp_find_hierarchy_loop_tortoise_hare(callback, start, &override_map, callback_args, false);
+    if !arbitrary.to_bool() {
+        return PhpArray::new();
+    }
+    match wp_find_hierarchy_loop_tortoise_hare(
+        callback,
+        &arbitrary,
+        &override_map,
+        callback_args,
+        true,
+    ) {
+        Value::Array(arr) => arr,
+        _ => PhpArray::new(),
+    }
+}
+
+/// wp-includes/functions.php::xmlrpc_getposttitle( $content ).
+pub fn xmlrpc_getposttitle(content: &[u8], post_default_title: &[u8]) -> Vec<u8> {
+    if let Ok(Some(groups)) = crate::pcre::preg_match(br"/<title>(.+?)<\/title>/is", content)
+        && let Some((s, e)) = groups.get(1).copied().flatten()
+    {
+        return content[s..e].to_vec();
+    }
+    post_default_title.to_vec()
+}
+
+/// wp-includes/functions.php::xmlrpc_getpostcategory( $content ).
+pub fn xmlrpc_getpostcategory(content: &[u8], post_default_category: &Value) -> Value {
+    if let Ok(Some(groups)) = crate::pcre::preg_match(br"/<category>(.+?)<\/category>/is", content)
+        && let Some((s, e)) = groups.get(1).copied().flatten()
+    {
+        let inner = &content[s..e];
+        let start = inner.iter().position(|&b| b != b',').unwrap_or(inner.len());
+        let end = inner
+            .iter()
+            .rposition(|&b| b != b',')
+            .map_or(start, |i| i + 1);
+        let trimmed = &inner[start..end];
+        let mut arr = PhpArray::new();
+        for (idx, part) in trimmed.split(|&b| b == b',').enumerate() {
+            arr.insert(Key::Int(idx as i64), Value::String(part.to_vec()));
+        }
+        return Value::Array(arr);
+    }
+    post_default_category.clone()
+}
+
+/// wp-includes/functions.php::xmlrpc_removepostdata( $content ).
+pub fn xmlrpc_removepostdata(content: &[u8]) -> Vec<u8> {
+    let step1 = crate::pcre::preg_replace(br"/<title>(.+?)<\/title>/si", b"", content, None)
+        .map_or_else(|_| content.to_vec(), |(out, _)| out);
+    let step2 = crate::pcre::preg_replace(br"/<category>(.+?)<\/category>/si", b"", &step1, None)
+        .map_or_else(|_| step1, |(out, _)| out);
+    trim_default(&step2).to_vec()
+}
+
+/// wp-includes/functions.php::wp_get_wp_version().
+pub fn wp_get_wp_version() -> &'static str {
+    "7.1.4"
+}
+
+fn canonicalize_php_version(v: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(v.len() * 2);
+    for &b in v {
+        if !b.is_ascii_alphanumeric() {
+            if out.last() != Some(&b'.') {
+                out.push(b'.');
+            }
+        } else {
+            if let Some(&prev) = out.last()
+                && prev != b'.'
+                && (prev.is_ascii_digit() != b.is_ascii_digit())
+            {
+                out.push(b'.');
+            }
+            out.push(b);
+        }
+    }
+    out
+}
+
+fn php_special_version_rank(s: &[u8]) -> i32 {
+    if s.starts_with(b"dev") {
+        0
+    } else if s.starts_with(b"alpha") || s.starts_with(b"a") {
+        1
+    } else if s.starts_with(b"beta") || s.starts_with(b"b") {
+        2
+    } else if s.starts_with(b"RC") || s.starts_with(b"rc") {
+        3
+    } else if s == b"#" {
+        4
+    } else if s.starts_with(b"pl") || s.starts_with(b"p") {
+        5
+    } else {
+        -1
+    }
+}
+
+/// PHP version_compare( $v1, $v2 ) returning Ordering.
+pub fn php_version_compare(v1: &[u8], v2: &[u8]) -> std::cmp::Ordering {
+    let c1 = canonicalize_php_version(v1);
+    let c2 = canonicalize_php_version(v2);
+    let p1: Vec<&[u8]> = c1.split(|&b| b == b'.').filter(|s| !s.is_empty()).collect();
+    let p2: Vec<&[u8]> = c2.split(|&b| b == b'.').filter(|s| !s.is_empty()).collect();
+    let len = p1.len().max(p2.len());
+    for i in 0..len {
+        let a = p1.get(i).copied().unwrap_or(b"#");
+        let b = p2.get(i).copied().unwrap_or(b"#");
+        let a_num = !a.is_empty() && a[0].is_ascii_digit();
+        let b_num = !b.is_empty() && b[0].is_ascii_digit();
+        let ord = if a_num && b_num {
+            let na: i128 = std::str::from_utf8(a)
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let nb: i128 = std::str::from_utf8(b)
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            na.cmp(&nb)
+        } else if !a_num && !b_num {
+            let ra = php_special_version_rank(a);
+            let rb = php_special_version_rank(b);
+            if ra >= 0 && rb >= 0 {
+                ra.cmp(&rb)
+            } else if ra >= 0 {
+                std::cmp::Ordering::Greater
+            } else if rb >= 0 {
+                std::cmp::Ordering::Less
+            } else {
+                a.cmp(b)
+            }
+        } else if a_num {
+            // Numeric part vs special/non-numeric part:
+            // Compare as if numeric is '#' (rank 4) when b is special, wait:
+            // In PHP: compare_special_version_forms('#', b) when a is numeric and b is not!
+            // If a == 0 and b == '#', they are equal? No: in PHP, when p1 is exhausted,
+            // remaining p2 parts are compared against '#' (if non-num) or '0' (if num).
+            if b == b"#" {
+                let na: i128 = std::str::from_utf8(a)
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                na.cmp(&0)
+            } else {
+                let rb = php_special_version_rank(b);
+                if rb >= 0 {
+                    4i32.cmp(&rb)
+                } else {
+                    std::cmp::Ordering::Greater
+                }
+            }
+        } else if a == b"#" {
+            let nb: i128 = std::str::from_utf8(b)
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            0i128.cmp(&nb)
+        } else {
+            let ra = php_special_version_rank(a);
+            if ra >= 0 {
+                ra.cmp(&4i32)
+            } else {
+                std::cmp::Ordering::Less
+            }
+        };
+        if ord != std::cmp::Ordering::Equal {
+            return ord;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// wp-includes/functions.php::is_wp_version_compatible( $required ).
+pub fn is_wp_version_compatible(required: &Value, wp_version: &str) -> bool {
+    let version = wp_version.split('-').next().unwrap_or(wp_version);
+    let mut req_val = required.clone();
+    if let Value::String(ref s) = req_val {
+        let trimmed = trim_default(s);
+        let dots = trimmed.iter().filter(|&&b| b == b'.').count();
+        if dots > 1 && trimmed.ends_with(b".0") {
+            req_val = Value::String(trimmed[..trimmed.len() - 2].to_vec());
+        }
+    }
+    if !req_val.to_bool() {
+        return true;
+    }
+    let req_bytes = value_to_php_string_bytes(&req_val);
+    php_version_compare(version.as_bytes(), &req_bytes) != std::cmp::Ordering::Less
+}
+
+/// wp-includes/functions.php::is_php_version_compatible( $required ).
+pub fn is_php_version_compatible(required: &Value, php_version: &str) -> bool {
+    if !required.to_bool() {
+        return true;
+    }
+    let req_bytes = value_to_php_string_bytes(required);
+    php_version_compare(php_version.as_bytes(), &req_bytes) != std::cmp::Ordering::Less
+}
+
+/// wp-includes/functions.php::wp_get_default_update_php_url().
+pub fn wp_get_default_update_php_url() -> &'static str {
+    "https://wordpress.org/support/update-php/"
+}
+
+/// wp-includes/functions.php::wp_get_default_update_https_url().
+pub fn wp_get_default_update_https_url() -> &'static str {
+    "https://developer.wordpress.org/advanced-administration/security/https/"
+}
+
+/// wp-includes/functions.php::is_new_day().
+pub fn is_new_day(currentday: &Value, previousday: &Value) -> i64 {
+    if currentday != previousday { 1 } else { 0 }
+}
+
+/// wp-includes/functions.php::mbstring_binary_safe_encoding( $reset = false ).
+/// No-op on PHP 8+ (mbstring.func_overload was removed in PHP 8.0).
+pub fn mbstring_binary_safe_encoding(_reset: bool) -> Value {
+    Value::Null
+}
+
+/// wp-includes/functions.php::reset_mbstring_encoding().
+pub fn reset_mbstring_encoding() -> Value {
+    mbstring_binary_safe_encoding(true)
+}
+
+/// wp-includes/functions.php::is_lighttpd_before_150().
+pub fn is_lighttpd_before_150(server_software: &[u8]) -> bool {
+    let mut parts = server_software.split(|&b| b == b'/');
+    let first = parts.next().unwrap_or(b"");
+    let second = parts.next().unwrap_or(b"");
+    first == b"lighttpd" && php_version_compare(second, b"1.5.0") == std::cmp::Ordering::Less
+}
+
+/// wp-includes/functions.php::apache_mod_loaded( $mod, $default_value = false ).
+pub fn apache_mod_loaded(
+    mod_name: &[u8],
+    default_value: bool,
+    is_apache: bool,
+    loaded_mods: &[&[u8]],
+) -> bool {
+    if !is_apache {
+        return false;
+    }
+    if loaded_mods.contains(&mod_name) {
+        return true;
+    }
+    if loaded_mods.is_empty() && mod_name.is_empty() {
+        return true;
+    }
+    default_value
+}
+
+/// wp-includes/functions.php::_mce_set_direction( $mce_init ).
+pub fn _mce_set_direction(mce_init: &PhpArray, is_rtl: bool) -> PhpArray {
+    let mut out = mce_init.clone();
+    if !is_rtl {
+        return out;
+    }
+    out.insert(
+        Key::from_bytes(b"directionality".to_vec()),
+        Value::String(b"rtl".to_vec()),
+    );
+    out.insert(Key::from_bytes(b"rtl_ui".to_vec()), Value::Bool(true));
+
+    if let Some(plugins) = out.get_bytes(b"plugins")
+        && plugins.to_bool()
+    {
+        let mut bytes = value_to_php_string_bytes(plugins);
+        if find(&bytes, b"directionality").is_none() {
+            bytes.extend_from_slice(b",directionality");
+            out.insert(Key::from_bytes(b"plugins".to_vec()), Value::String(bytes));
+        }
+    }
+
+    if let Some(toolbar1) = out.get_bytes(b"toolbar1")
+        && toolbar1.to_bool()
+    {
+        let mut bytes = value_to_php_string_bytes(toolbar1);
+        let has_ltr = crate::pcre::preg_match(b"/\\bltr\\b/", &bytes)
+            .ok()
+            .flatten()
+            .is_some();
+        if !has_ltr {
+            bytes.extend_from_slice(b",ltr");
+            out.insert(Key::from_bytes(b"toolbar1".to_vec()), Value::String(bytes));
+        }
+    }
+    out
+}
+
+fn untrailingslashit_bytes(s: &[u8]) -> Vec<u8> {
+    let mut end = s.len();
+    while end > 0 && matches!(s[end - 1], b'/' | b'\\') {
+        end -= 1;
+    }
+    s[..end].to_vec()
+}
+
+/// wp-includes/functions.php::_config_wp_home( $url = '' ).
+pub fn _config_wp_home(url: &[u8], wp_home: Option<&[u8]>) -> Vec<u8> {
+    match wp_home {
+        Some(home) => untrailingslashit_bytes(home),
+        None => url.to_vec(),
+    }
+}
+
+/// wp-includes/functions.php::_config_wp_siteurl( $url = '' ).
+pub fn _config_wp_siteurl(url: &[u8], wp_siteurl: Option<&[u8]>) -> Vec<u8> {
+    match wp_siteurl {
+        Some(siteurl) => untrailingslashit_bytes(siteurl),
+        None => url.to_vec(),
+    }
+}
+
+/// wp-includes/functions.php::wp_is_serving_rest_request().
+pub fn wp_is_serving_rest_request(rest_request: Option<bool>) -> bool {
+    rest_request.unwrap_or(false)
+}
+
+/// wp-includes/functions.php::_device_can_upload().
+pub fn _device_can_upload(is_mobile: bool, user_agent: &[u8]) -> bool {
+    if !is_mobile {
+        return true;
+    }
+    if find(user_agent, b"iPhone").is_some()
+        || find(user_agent, b"iPad").is_some()
+        || find(user_agent, b"iPod").is_some()
+    {
+        if let Ok(Some(groups)) =
+            crate::pcre::preg_match(b"#OS ([\\d_]+) like Mac OS X#", user_agent)
+            && let Some((s, e)) = groups.get(1).copied().flatten()
+        {
+            return php_version_compare(&user_agent[s..e], b"6") != std::cmp::Ordering::Less;
+        }
+        return false;
+    }
+    true
+}
+
+/// wp-includes/functions.php::wp_post_preview_js().
+pub fn wp_post_preview_js(is_preview: bool, post_id: Option<i64>) -> Vec<u8> {
+    let Some(id) = post_id else {
+        return Vec::new();
+    };
+    if !is_preview {
+        return Vec::new();
+    }
+    let name = format!("wp-preview-{id}");
+    format!(
+        "<script>\n\t( function() {{\n\t\tvar query = document.location.search;\n\n\t\tif ( query && query.indexOf( 'preview=true' ) !== -1 ) {{\n\t\t\twindow.name = '{name}';\n\t\t}}\n\n\t\tif ( window.addEventListener ) {{\n\t\t\twindow.addEventListener( 'pagehide', function() {{ window.name = ''; }} );\n\t\t}}\n\t}}());\n\t//# sourceURL=wp_post_preview_js\t\n</script>\n"
+    )
+    .into_bytes()
+}
+
+/// wp-includes/functions.php::wp_generate_uuid4().
+pub fn wp_generate_uuid4(mut next_u16: impl FnMut() -> u16) -> String {
+    let a = next_u16();
+    let b = next_u16();
+    let c = next_u16();
+    let d = (next_u16() & 0x0fff) | 0x4000;
+    let e = (next_u16() & 0x3fff) | 0x8000;
+    let f = next_u16();
+    let g = next_u16();
+    let h = next_u16();
+    format!("{a:04x}{b:04x}-{c:04x}-{d:04x}-{e:04x}-{f:04x}{g:04x}{h:04x}")
+}
+
+fn pathinfo_filename_ext(path: &[u8]) -> (&[u8], &[u8]) {
+    let base = match path.iter().rposition(|&b| b == b'/') {
+        Some(idx) => &path[idx + 1..],
+        None => path,
+    };
+    match base.iter().rposition(|&b| b == b'.') {
+        Some(dot) => (&base[..dot], &base[dot + 1..]),
+        None => (base, b""),
+    }
+}
+
+fn preg_quote_bytes(input: &[u8], delim: Option<u8>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len() + 8);
+    for &b in input {
+        if matches!(
+            b,
+            b'.' | b'\\'
+                | b'+'
+                | b'*'
+                | b'?'
+                | b'['
+                | b'^'
+                | b']'
+                | b'$'
+                | b'('
+                | b')'
+                | b'{'
+                | b'}'
+                | b'='
+                | b'!'
+                | b'<'
+                | b'>'
+                | b'|'
+                | b':'
+                | b'-'
+                | b'#'
+        ) || delim == Some(b)
+        {
+            out.push(b'\\');
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// wp-includes/functions.php::_wp_check_existing_file_names( $filename, $files ).
+pub fn _wp_check_existing_file_names(filename: &[u8], files: &[Vec<u8>]) -> bool {
+    let (fname, ext) = pathinfo_filename_ext(filename);
+    if fname.is_empty() || fname == b"0" {
+        return false;
+    }
+    let mut ext_with_dot = Vec::new();
+    if !ext.is_empty() && ext != b"0" {
+        ext_with_dot.push(b'.');
+        ext_with_dot.extend_from_slice(ext);
+    }
+    let mut pat = b"/^".to_vec();
+    pat.extend_from_slice(&preg_quote_bytes(fname, Some(b'/')));
+    pat.extend_from_slice(b"-(?:\\d+x\\d+|scaled|rotated)");
+    pat.extend_from_slice(&preg_quote_bytes(&ext_with_dot, Some(b'/')));
+    pat.extend_from_slice(b"$/i");
+    for file in files {
+        if crate::pcre::preg_match(&pat, file).ok().flatten().is_some() {
+            return true;
+        }
+    }
+    false
+}
+
+/// wp-includes/functions.php::_wp_check_alternate_file_names( $filenames, $dir, $files ).
+pub fn _wp_check_alternate_file_names(
+    filenames: &[Vec<u8>],
+    dir: &[u8],
+    files: &[Vec<u8>],
+) -> bool {
+    for filename in filenames {
+        let mut full = dir.to_vec();
+        full.extend_from_slice(filename);
+        if let Ok(path_str) = std::str::from_utf8(&full)
+            && std::path::Path::new(path_str).exists()
+        {
+            return true;
+        }
+        if !files.is_empty() && _wp_check_existing_file_names(filename, files) {
+            return true;
+        }
+    }
+    false
+}
+
+/// wp-includes/functions.php::wp_mkdir_p( $target ).
+pub fn wp_mkdir_p(target: &[u8]) -> bool {
+    let (wrapper, rest) = if wp_is_stream(target) {
+        match find(target, b"://") {
+            Some(at) => (Some(&target[..at]), &target[at + 3..]),
+            None => (None, target),
+        }
+    } else {
+        (None, target)
+    };
+    let mut cleaned = Vec::with_capacity(rest.len());
+    let mut i = 0;
+    while i < rest.len() {
+        if rest[i..].starts_with(b"//") {
+            cleaned.push(b'/');
+            i += 2;
+        } else {
+            cleaned.push(rest[i]);
+            i += 1;
+        }
+    }
+    let mut combined = Vec::new();
+    if let Some(w) = wrapper {
+        combined.extend_from_slice(w);
+        combined.extend_from_slice(b"://");
+    }
+    combined.extend_from_slice(&cleaned);
+    while combined.last() == Some(&b'/') {
+        combined.pop();
+    }
+    if combined.is_empty() {
+        combined.push(b'/');
+    }
+    let Ok(path_str) = std::str::from_utf8(&combined) else {
+        return false;
+    };
+    let path = std::path::Path::new(path_str);
+    if path.exists() {
+        return path.is_dir();
+    }
+    if path_str.contains("../") {
+        return false;
+    }
+    std::fs::create_dir_all(path).is_ok()
+}
+
+/// wp-includes/functions.php::wp_is_writable( $path ).
+pub fn wp_is_writable(path: &[u8]) -> bool {
+    if cfg!(windows) {
+        return win_is_writable(path);
+    }
+    let Ok(path_str) = std::str::from_utf8(path) else {
+        return false;
+    };
+    let p = std::path::Path::new(path_str);
+    let Ok(meta) = std::fs::metadata(p) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        (mode & 0o222) != 0 && !meta.permissions().readonly()
+    }
+    #[cfg(not(unix))]
+    {
+        !meta.permissions().readonly()
+    }
+}
+
+/// wp-includes/functions.php::win_is_writable( $path ).
+pub fn win_is_writable(path: &[u8]) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    let Ok(path_str) = std::str::from_utf8(path) else {
+        return false;
+    };
+    let p = std::path::Path::new(path_str);
+    if path.ends_with(b"/") {
+        let probe = format!("{path_str}wprs_probe_{}.tmp", std::process::id());
+        return win_is_writable(probe.as_bytes());
+    }
+    if p.is_dir() {
+        let probe = format!("{path_str}/wprs_probe_{}.tmp", std::process::id());
+        return win_is_writable(probe.as_bytes());
+    }
+    let should_delete = !p.exists();
+    let opened = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p);
+    if opened.is_err() {
+        return false;
+    }
+    drop(opened);
+    if should_delete {
+        let _ = std::fs::remove_file(p);
+    }
+    true
+}
+
+/// Helper for `get_file_data()`: parse header fields from raw file bytes.
+pub fn parse_file_data_headers(file_data: &[u8], all_headers: &PhpArray) -> PhpArray {
+    let normalized: Vec<u8> = file_data
+        .iter()
+        .map(|&b| if b == b'\r' { b'\n' } else { b })
+        .collect();
+    let mut out = PhpArray::new();
+    for (field, regex_val) in all_headers.iter() {
+        let regex_bytes = value_to_php_string_bytes(regex_val);
+        let mut pat = b"/^(?:[ \\t]*<\\?(?:php)?)?[ \\t\\/*#@]*".to_vec();
+        pat.extend_from_slice(&preg_quote_bytes(&regex_bytes, Some(b'/')));
+        pat.extend_from_slice(b":(.*)$/mi");
+        let extracted = match crate::pcre::preg_match(&pat, &normalized) {
+            Ok(Some(groups)) => {
+                if let Some((s, e)) = groups.get(1).copied().flatten() {
+                    let matched = &normalized[s..e];
+                    if !matched.is_empty() && matched != b"0" {
+                        _cleanup_header_comment(matched)
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        };
+        out.insert(field.clone(), Value::String(extracted));
+    }
+    out
+}
+
+/// Helper for `wp_json_file_decode()`: decode JSON bytes into a PHP `Value`.
+pub fn json_decode_bytes(bytes: &[u8], associative: bool) -> Result<Value, String> {
+    let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    Ok(json_value_to_php(&parsed, associative))
+}
+
+fn json_value_to_php(v: &serde_json::Value, associative: bool) -> Value {
+    match v {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(*b),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else {
+                Value::Float(n.as_f64().unwrap_or(0.0))
+            }
+        }
+        serde_json::Value::String(s) => Value::String(s.as_bytes().to_vec()),
+        serde_json::Value::Array(items) => {
+            let mut arr = PhpArray::new();
+            for (idx, item) in items.iter().enumerate() {
+                arr.insert(Key::Int(idx as i64), json_value_to_php(item, associative));
+            }
+            Value::Array(arr)
+        }
+        serde_json::Value::Object(map) => {
+            let mut props = PhpArray::new();
+            for (k, val) in map {
+                props.insert(
+                    Key::from_bytes(k.as_bytes().to_vec()),
+                    json_value_to_php(val, associative),
+                );
+            }
+            if associative {
+                Value::Array(props)
+            } else {
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: props,
+                }
+            }
+        }
+    }
+}
+
+fn trailingslashit_bytes(s: &[u8]) -> Vec<u8> {
+    let mut out = untrailingslashit_bytes(s);
+    out.push(b'/');
+    out
+}
+
+fn php_dirname_bytes(path: &[u8]) -> Vec<u8> {
+    if path.is_empty() {
+        return Vec::new();
+    }
+    let mut end = path.len();
+    while end > 1 && path[end - 1] == b'/' {
+        end -= 1;
+    }
+    if end == 1 && path[0] == b'/' {
+        return b"/".to_vec();
+    }
+    match path[..end].iter().rposition(|&b| b == b'/') {
+        None => b".".to_vec(),
+        Some(0) => b"/".to_vec(),
+        Some(mut slash) => {
+            while slash > 1 && path[slash - 1] == b'/' {
+                slash -= 1;
+            }
+            path[..slash].to_vec()
+        }
+    }
+}
+
+/// wp-includes/functions.php::get_temp_dir().
+pub fn get_temp_dir(wp_temp_dir: Option<&[u8]>, wp_content_dir: &[u8]) -> Vec<u8> {
+    if let Some(dir) = wp_temp_dir {
+        return trailingslashit_bytes(dir);
+    }
+    let sys_tmp = std::env::temp_dir();
+    if sys_tmp.is_dir() && wp_is_writable(sys_tmp.to_string_lossy().as_bytes()) {
+        return trailingslashit_bytes(sys_tmp.to_string_lossy().as_bytes());
+    }
+    let mut content_tmp = wp_content_dir.to_vec();
+    content_tmp.push(b'/');
+    if let Ok(s) = std::str::from_utf8(&content_tmp)
+        && std::path::Path::new(s).is_dir()
+        && wp_is_writable(&content_tmp)
+    {
+        return content_tmp;
+    }
+    b"/tmp/".to_vec()
+}
+
+/// wp-includes/functions.php::wp_guess_url().
+pub fn wp_guess_url(
+    wp_siteurl: Option<&[u8]>,
+    abspath: &[u8],
+    script_filename: &[u8],
+    request_uri: &[u8],
+    php_self: &[u8],
+    http_host: &[u8],
+    is_ssl: bool,
+) -> Vec<u8> {
+    let url = if let Some(siteurl) = wp_siteurl
+        && !siteurl.is_empty()
+    {
+        siteurl.to_vec()
+    } else {
+        let abspath_fix: Vec<u8> = abspath
+            .iter()
+            .map(|&b| if b == b'\\' { b'/' } else { b })
+            .collect();
+        let script_filename_dir = php_dirname_bytes(script_filename);
+        let mut sfd_slash = script_filename_dir.clone();
+        sfd_slash.push(b'/');
+
+        let path = if find(request_uri, b"wp-admin").is_some()
+            || find(request_uri, b"wp-login.php").is_some()
+        {
+            crate::pcre::preg_replace(
+                b"#/(wp-admin/?.*|wp-login\\.php.*)#i",
+                b"",
+                request_uri,
+                None,
+            )
+            .map(|(r, _)| r)
+            .unwrap_or_else(|_| request_uri.to_vec())
+        } else if sfd_slash == abspath_fix {
+            crate::pcre::preg_replace(b"#/[^/]*$#i", b"", php_self, None)
+                .map(|(r, _)| r)
+                .unwrap_or_else(|_| php_self.to_vec())
+        } else if !abspath_fix.is_empty() && find(script_filename, &abspath_fix).is_some() {
+            let directory = replace_all_bytes(&script_filename_dir, abspath, b"");
+            let mut pat = b"#/".to_vec();
+            pat.extend_from_slice(&preg_quote_bytes(&directory, Some(b'#')));
+            pat.extend_from_slice(b"/[^/]*$#i");
+            crate::pcre::preg_replace(&pat, b"", request_uri, None)
+                .map(|(r, _)| r)
+                .unwrap_or_else(|_| request_uri.to_vec())
+        } else if !script_filename_dir.is_empty()
+            && let Some(pos) = find(&abspath_fix, &script_filename_dir)
+        {
+            let subdirectory = &abspath_fix[pos + script_filename_dir.len()..];
+            let mut p = crate::pcre::preg_replace(b"#/[^/]*$#i", b"", request_uri, None)
+                .map(|(r, _)| r)
+                .unwrap_or_else(|_| request_uri.to_vec());
+            p.extend_from_slice(subdirectory);
+            p
+        } else {
+            request_uri.to_vec()
+        };
+
+        let mut u = if is_ssl {
+            b"https://".to_vec()
+        } else {
+            b"http://".to_vec()
+        };
+        u.extend_from_slice(http_host);
+        u.extend_from_slice(&path);
+        u
+    };
+    let mut end = url.len();
+    while end > 0 && url[end - 1] == b'/' {
+        end -= 1;
+    }
+    url[..end].to_vec()
+}
+
+fn replace_all_bytes(haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {
+    if needle.is_empty() {
+        return haystack.to_vec();
+    }
+    let mut out = Vec::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < haystack.len() {
+        if haystack[i..].starts_with(needle) {
+            out.extend_from_slice(replacement);
+            i += needle.len();
+        } else {
+            out.push(haystack[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::is_main_site() (single-site: always true).
+pub fn is_main_site(_site_id: Option<i64>, _network_id: Option<i64>) -> bool {
+    true
+}
+
+/// wp-includes/functions.php::get_main_site_id() (single-site: current blog ID = 1).
+pub fn get_main_site_id(_network_id: Option<i64>) -> i64 {
+    1
+}
+
+/// wp-includes/functions.php::is_main_network() (single-site: always true).
+pub fn is_main_network(_network_id: Option<i64>) -> bool {
+    true
+}
+
+/// wp-includes/functions.php::get_main_network_id() (single-site: 1).
+pub fn get_main_network_id() -> i64 {
+    1
+}
+
+/// wp-includes/functions.php::is_site_meta_supported() (single-site: false).
+pub fn is_site_meta_supported() -> bool {
+    false
+}
+
+/// wp-includes/functions.php::wp_auth_check( $response ).
+pub fn wp_auth_check(
+    mut response: PhpArray,
+    is_user_logged_in: bool,
+    login_grace_period: bool,
+) -> PhpArray {
+    response.insert(
+        Key::from_bytes(b"wp-auth-check".to_vec()),
+        Value::Bool(is_user_logged_in && !login_grace_period),
+    );
+    response
+}
+
+/// wp-includes/functions.php::get_num_queries().
+pub fn get_num_queries(num_queries: i64) -> i64 {
+    num_queries
+}
+
+/// wp-includes/functions.php::_wp_upload_dir( $time = null ).
+#[allow(clippy::too_many_arguments)]
+pub fn _wp_upload_dir(
+    time: Option<&[u8]>,
+    siteurl: &[u8],
+    upload_path: &[u8],
+    upload_url_path: &[u8],
+    uploads_use_yearmonth_folders: bool,
+    wp_content_dir: &[u8],
+    wp_content_url: &[u8],
+    abspath: &[u8],
+    current_mysql_time: &[u8],
+) -> PhpArray {
+    let upload_path = trim_default(upload_path);
+    let mut dir = if upload_path.is_empty() || upload_path == b"wp-content/uploads" {
+        let mut d = wp_content_dir.to_vec();
+        d.extend_from_slice(b"/uploads");
+        d
+    } else if !upload_path.starts_with(abspath) {
+        path_join(abspath, upload_path)
+    } else {
+        upload_path.to_vec()
+    };
+
+    let mut url = if !upload_url_path.is_empty() {
+        upload_url_path.to_vec()
+    } else if upload_path.is_empty()
+        || upload_path == b"wp-content/uploads"
+        || upload_path == dir.as_slice()
+    {
+        let mut u = wp_content_url.to_vec();
+        u.extend_from_slice(b"/uploads");
+        u
+    } else {
+        let mut u = trailingslashit_bytes(siteurl);
+        u.extend_from_slice(upload_path);
+        u
+    };
+
+    let basedir = dir.clone();
+    let baseurl = url.clone();
+
+    let subdir = if uploads_use_yearmonth_folders {
+        let t = match time {
+            Some(t) if !t.is_empty() => t,
+            _ => current_mysql_time,
+        };
+        let y = &t[..t.len().min(4)];
+        let m = if t.len() > 5 {
+            &t[5..t.len().min(7)]
+        } else {
+            b""
+        };
+        let mut s = b"/".to_vec();
+        s.extend_from_slice(y);
+        s.push(b'/');
+        s.extend_from_slice(m);
+        s
+    } else {
+        Vec::new()
+    };
+
+    dir.extend_from_slice(&subdir);
+    url.extend_from_slice(&subdir);
+
+    let mut out = PhpArray::new();
+    out.insert(Key::from_bytes(b"path".to_vec()), Value::String(dir));
+    out.insert(Key::from_bytes(b"url".to_vec()), Value::String(url));
+    out.insert(Key::from_bytes(b"subdir".to_vec()), Value::String(subdir));
+    out.insert(Key::from_bytes(b"basedir".to_vec()), Value::String(basedir));
+    out.insert(Key::from_bytes(b"baseurl".to_vec()), Value::String(baseurl));
+    out.insert(Key::from_bytes(b"error".to_vec()), Value::Bool(false));
+    out
+}
+
+fn wp_error_get_error_data(properties: &PhpArray, code: &Key) -> Value {
+    let Some(Value::Array(data_map)) = properties.get(&Key::from_bytes(b"error_data".to_vec()))
+    else {
+        return Value::Null;
+    };
+    data_map.get(code).cloned().unwrap_or(Value::Null)
+}
+
+fn php_value_empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Bool(b) => !*b,
+        Value::Int(i) => *i == 0,
+        Value::Float(f) => *f == 0.0,
+        Value::String(s) => s.is_empty() || s == b"0",
+        Value::Array(a) => a.is_empty(),
+        Value::Object { .. } => false,
+    }
+}
+
+/// wp-includes/functions.php::_wp_die_process_input( $message, $title = '', $args = array() ).
+pub fn _wp_die_process_input(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> (Value, Vec<u8>, PhpArray) {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::from_bytes(b"response".to_vec()), Value::Int(0));
+    defaults.insert(Key::from_bytes(b"code".to_vec()), Value::String(Vec::new()));
+    defaults.insert(Key::from_bytes(b"exit".to_vec()), Value::Bool(true));
+    defaults.insert(Key::from_bytes(b"back_link".to_vec()), Value::Bool(false));
+    defaults.insert(
+        Key::from_bytes(b"link_url".to_vec()),
+        Value::String(Vec::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"link_text".to_vec()),
+        Value::String(Vec::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"text_direction".to_vec()),
+        Value::String(Vec::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"charset".to_vec()),
+        Value::String(b"utf-8".to_vec()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"additional_errors".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+
+    let mut parsed_args = defaults;
+    if let Value::Array(a) = args {
+        for (k, v) in a.iter() {
+            parsed_args.insert(k.clone(), v.clone());
+        }
+    }
+    let mut out_message = message.clone();
+    let mut out_title = title.to_vec();
+
+    if let Value::Object { class, properties } = message
+        && class == "WP_Error"
+    {
+        let errors_map = properties.get(&Key::from_bytes(b"errors".to_vec()));
+        let mut flat: Vec<(Key, Value, Value)> = Vec::new();
+        if let Some(Value::Array(emap)) = errors_map {
+            for (err_code, msgs) in emap.iter() {
+                let data = wp_error_get_error_data(properties, err_code);
+                if let Value::Array(msg_list) = msgs {
+                    for (_, m) in msg_list.iter() {
+                        flat.push((err_code.clone(), m.clone(), data.clone()));
+                    }
+                } else {
+                    flat.push((err_code.clone(), msgs.clone(), data));
+                }
+            }
+        }
+        if !flat.is_empty() {
+            let (first_code, first_msg, first_data) = flat.remove(0);
+            out_message = first_msg;
+            if parsed_args
+                .get(&Key::from_bytes(b"code".to_vec()))
+                .is_none_or(php_value_empty)
+            {
+                let code_val = match &first_code {
+                    Key::Int(i) => Value::Int(*i),
+                    Key::String(b) => Value::String(b.clone()),
+                };
+                parsed_args.insert(Key::from_bytes(b"code".to_vec()), code_val);
+            }
+            if let Value::Array(d) = &first_data {
+                if parsed_args
+                    .get(&Key::from_bytes(b"response".to_vec()))
+                    .is_none_or(php_value_empty)
+                    && let Some(st) = d.get(&Key::from_bytes(b"status".to_vec()))
+                    && !php_value_empty(st)
+                {
+                    parsed_args.insert(Key::from_bytes(b"response".to_vec()), st.clone());
+                }
+                if out_title.is_empty()
+                    && let Some(t) = d.get(&Key::from_bytes(b"title".to_vec()))
+                    && !php_value_empty(t)
+                {
+                    out_title = t.to_string_bytes();
+                }
+                if wp_debug_display
+                    && let Some(err) = d.get(&Key::from_bytes(b"error".to_vec()))
+                    && !php_value_empty(err)
+                {
+                    parsed_args.insert(Key::from_bytes(b"error_data".to_vec()), err.clone());
+                }
+            }
+            let mut addl = PhpArray::new();
+            for (idx, (c, m, d)) in flat.into_iter().enumerate() {
+                let mut item = PhpArray::new();
+                let code_val = match c {
+                    Key::Int(i) => Value::Int(i),
+                    Key::String(b) => Value::String(b),
+                };
+                item.insert(Key::from_bytes(b"code".to_vec()), code_val);
+                item.insert(Key::from_bytes(b"message".to_vec()), m);
+                item.insert(Key::from_bytes(b"data".to_vec()), d);
+                addl.insert(Key::Int(idx as i64), Value::Array(item));
+            }
+            parsed_args.insert(
+                Key::from_bytes(b"additional_errors".to_vec()),
+                Value::Array(addl),
+            );
+        } else {
+            out_message = Value::String(Vec::new());
+        }
+    }
+
+    if parsed_args
+        .get(&Key::from_bytes(b"code".to_vec()))
+        .is_none_or(php_value_empty)
+    {
+        parsed_args.insert(
+            Key::from_bytes(b"code".to_vec()),
+            Value::String(b"wp_die".to_vec()),
+        );
+    }
+    if parsed_args
+        .get(&Key::from_bytes(b"response".to_vec()))
+        .is_none_or(php_value_empty)
+    {
+        parsed_args.insert(Key::from_bytes(b"response".to_vec()), Value::Int(500));
+    }
+    if out_title.is_empty() || out_title == b"0" {
+        out_title = b"WordPress &rsaquo; Error".to_vec();
+    }
+    let valid_dir = matches!(
+        parsed_args.get(&Key::from_bytes(b"text_direction".to_vec())),
+        Some(Value::String(s)) if s == b"ltr" || s == b"rtl"
+    );
+    if !valid_dir {
+        parsed_args.insert(
+            Key::from_bytes(b"text_direction".to_vec()),
+            Value::String(if is_rtl {
+                b"rtl".to_vec()
+            } else {
+                b"ltr".to_vec()
+            }),
+        );
+    }
+    if let Some(cs) = parsed_args.get(&Key::from_bytes(b"charset".to_vec()))
+        && !php_value_empty(cs)
+    {
+        let canon = canonical_charset(&cs.to_string_bytes());
+        parsed_args.insert(Key::from_bytes(b"charset".to_vec()), Value::String(canon));
+    }
+    (out_message, out_title, parsed_args)
+}
+
+fn die_json_payload(message: Value, parsed_args: &PhpArray) -> Value {
+    let mut data_inner = PhpArray::new();
+    data_inner.insert(
+        Key::from_bytes(b"status".to_vec()),
+        parsed_args
+            .get(&Key::from_bytes(b"response".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    if let Some(ed) = parsed_args.get(&Key::from_bytes(b"error_data".to_vec()))
+        && !matches!(ed, Value::Null)
+    {
+        data_inner.insert(Key::from_bytes(b"error".to_vec()), ed.clone());
+    }
+    let mut data = PhpArray::new();
+    data.insert(
+        Key::from_bytes(b"code".to_vec()),
+        parsed_args
+            .get(&Key::from_bytes(b"code".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    data.insert(Key::from_bytes(b"message".to_vec()), message);
+    data.insert(Key::from_bytes(b"data".to_vec()), Value::Array(data_inner));
+    data.insert(
+        Key::from_bytes(b"additional_errors".to_vec()),
+        parsed_args
+            .get(&Key::from_bytes(b"additional_errors".to_vec()))
+            .cloned()
+            .unwrap_or_else(|| Value::Array(PhpArray::new())),
+    );
+    Value::Array(data)
+}
+
+/// wp-includes/functions.php::_json_wp_die_handler().
+pub fn _json_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, _, parsed_args) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    let payload = die_json_payload(msg, &parsed_args);
+    wp_json_encode(&payload, 0, 512).unwrap_or_default()
+}
+
+/// wp-includes/functions.php::_jsonp_wp_die_handler().
+pub fn _jsonp_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    jsonp_callback: &[u8],
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let json = _json_wp_die_handler(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    let mut out = b"/**/".to_vec();
+    out.extend_from_slice(jsonp_callback);
+    out.push(b'(');
+    out.extend_from_slice(&json);
+    out.push(b')');
+    out
+}
+
+fn htmlspecialchars_php(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for &b in s {
+        match b {
+            b'&' => out.extend_from_slice(b"&amp;"),
+            b'"' => out.extend_from_slice(b"&quot;"),
+            b'\'' => out.extend_from_slice(b"&#039;"),
+            b'<' => out.extend_from_slice(b"&lt;"),
+            b'>' => out.extend_from_slice(b"&gt;"),
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::_xml_wp_die_handler().
+pub fn _xml_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, title_out, parsed_args) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    let msg_esc = htmlspecialchars_php(&msg.to_string_bytes());
+    let title_esc = htmlspecialchars_php(&title_out);
+    let code_bytes = parsed_args
+        .get(&Key::from_bytes(b"code".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let status_bytes = parsed_args
+        .get(&Key::from_bytes(b"response".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    out.extend_from_slice(b"<error>\n    <code>");
+    out.extend_from_slice(&code_bytes);
+    out.extend_from_slice(b"</code>\n    <title><![CDATA[");
+    out.extend_from_slice(&title_esc);
+    out.extend_from_slice(b"]]></title>\n    <message><![CDATA[");
+    out.extend_from_slice(&msg_esc);
+    out.extend_from_slice(b"]]></message>\n    <data>\n        <status>");
+    out.extend_from_slice(&status_bytes);
+    out.extend_from_slice(b"</status>\n    </data>\n</error>\n");
+    out
+}
+
+/// wp-includes/functions.php::_scalar_wp_die_handler().
+pub fn _scalar_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, _, _) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    match msg {
+        Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::String(_) => {
+            msg.to_string_bytes()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// wp-includes/functions.php::wp_send_json( $response, $status_code = null, $flags = 0 ).
+pub fn wp_send_json(response: &Value, flags: i64) -> Vec<u8> {
+    wp_json_encode(response, flags, 512).unwrap_or_default()
+}
+
+/// wp-includes/functions.php::wp_send_json_success( $value = null, $status_code = null, $flags = 0 ).
+pub fn wp_send_json_success(value: Option<&Value>, flags: i64) -> Vec<u8> {
+    let mut response = PhpArray::new();
+    response.insert(Key::from_bytes(b"success".to_vec()), Value::Bool(true));
+    if let Some(v) = value
+        && !matches!(v, Value::Null)
+    {
+        response.insert(Key::from_bytes(b"data".to_vec()), v.clone());
+    }
+    wp_send_json(&Value::Array(response), flags)
+}
+
+/// wp-includes/functions.php::wp_send_json_error( $value = null, $status_code = null, $flags = 0 ).
+pub fn wp_send_json_error(value: Option<&Value>, flags: i64) -> Vec<u8> {
+    let mut response = PhpArray::new();
+    response.insert(Key::from_bytes(b"success".to_vec()), Value::Bool(false));
+    if let Some(v) = value
+        && !matches!(v, Value::Null)
+    {
+        if let Value::Object { class, properties } = v
+            && class == "WP_Error"
+        {
+            let mut result = PhpArray::new();
+            let mut idx = 0i64;
+            if let Some(Value::Array(emap)) = properties.get(&Key::from_bytes(b"errors".to_vec())) {
+                for (code, msgs) in emap.iter() {
+                    let code_val = match code {
+                        Key::Int(i) => Value::Int(*i),
+                        Key::String(b) => Value::String(b.clone()),
+                    };
+                    if let Value::Array(msg_list) = msgs {
+                        for (_, msg) in msg_list.iter() {
+                            let mut entry = PhpArray::new();
+                            entry.insert(Key::from_bytes(b"code".to_vec()), code_val.clone());
+                            entry.insert(Key::from_bytes(b"message".to_vec()), msg.clone());
+                            result.insert(Key::Int(idx), Value::Array(entry));
+                            idx += 1;
+                        }
+                    }
+                }
+            }
+            response.insert(Key::from_bytes(b"data".to_vec()), Value::Array(result));
+        } else {
+            response.insert(Key::from_bytes(b"data".to_vec()), v.clone());
+        }
+    }
+    wp_send_json(&Value::Array(response), flags)
+}
+
+pub fn untrailingslashit_pub(s: &[u8]) -> Vec<u8> {
+    untrailingslashit_bytes(s)
+}
+
+pub fn trailingslashit_pub(s: &[u8]) -> Vec<u8> {
+    trailingslashit_bytes(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

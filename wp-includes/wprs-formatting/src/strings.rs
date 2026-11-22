@@ -1217,6 +1217,135 @@ fn is_listed_mime_ext(part: &[u8], mimes: &[(&str, &str)]) -> bool {
     })
 }
 
+/// PHP 7.1+ / 8.x `Random\Engine\Mt19937` (`MT_RAND_MT19937`) used by
+/// `mt_srand()` and `rand( $min, $max )`.
+pub struct Mt19937 {
+    state: [u32; 624],
+    index: usize,
+}
+
+impl Mt19937 {
+    pub fn new(seed: u32) -> Self {
+        let mut state = [0u32; 624];
+        state[0] = seed;
+        for i in 1..624 {
+            let prev = state[i - 1];
+            state[i] = 1_812_433_253u32
+                .wrapping_mul(prev ^ (prev >> 30))
+                .wrapping_add(i as u32);
+        }
+        Self { state, index: 624 }
+    }
+
+    pub fn next_u32(&mut self) -> u32 {
+        if self.index >= 624 {
+            for i in 0..624 {
+                let y = (self.state[i] & 0x8000_0000) | (self.state[(i + 1) % 624] & 0x7FFF_FFFF);
+                self.state[i] = self.state[(i + 397) % 624]
+                    ^ (y >> 1)
+                    ^ if (y & 1) != 0 { 0x9908_B0DF } else { 0 };
+            }
+            self.index = 0;
+        }
+        let mut y = self.state[self.index];
+        self.index += 1;
+        y ^= y >> 11;
+        y ^= (y << 7) & 0x9D2C_5680;
+        y ^= (y << 15) & 0xEFC6_0000;
+        y ^= y >> 18;
+        y
+    }
+
+    /// PHP `rand( 0, $umax )` (`zend_random_range32`).
+    pub fn rand_max(&mut self, umax: u32) -> u32 {
+        if umax == 0 {
+            return 0;
+        }
+        if umax == u32::MAX {
+            return self.next_u32();
+        }
+        let span = umax + 1;
+        let limit = u32::MAX - (u32::MAX % span);
+        loop {
+            let r = self.next_u32();
+            if r <= limit {
+                return r % span;
+            }
+        }
+    }
+}
+
+/// wp-includes/formatting.php::antispambot with an explicit MT19937 generator.
+pub fn antispambot_seeded(email_address: &[u8], hex_encoding: i64, rng: &mut Mt19937) -> Vec<u8> {
+    let mut obfuscated = Vec::with_capacity(email_address.len() * 3);
+    let mut at = 0usize;
+    let end = email_address.len();
+    let mut invalid_length = 0usize;
+    let mut has_nonchars = false;
+    let umax = (1i64.saturating_add(hex_encoding)).max(0) as u32;
+
+    while at < end {
+        let was_at = at;
+        if crate::utf8::wp_scan_utf8(
+            email_address,
+            &mut at,
+            &mut invalid_length,
+            None,
+            Some(1),
+            &mut has_nonchars,
+        ) == 0
+            && invalid_length == 0
+        {
+            break;
+        }
+
+        let character_length = at - was_at;
+        if character_length > 0 {
+            let character = &email_address[was_at..at];
+            match rng.rand_max(umax) {
+                0 => {
+                    if let Ok(s) = std::str::from_utf8(character)
+                        && let Some(ch) = s.chars().next()
+                    {
+                        obfuscated.extend_from_slice(format!("&#{};", ch as u32).as_bytes());
+                    }
+                }
+                1 => {
+                    obfuscated.extend_from_slice(character);
+                }
+                2 => {
+                    for &b in character {
+                        obfuscated.extend_from_slice(format!("%{b:02x}").as_bytes());
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if invalid_length != 0 {
+            obfuscated.extend_from_slice(&email_address[at..at + invalid_length]);
+        }
+        at += invalid_length;
+    }
+
+    // str_replace( '@', '&#64;', $obfuscated )
+    let mut out = Vec::with_capacity(obfuscated.len() + 4);
+    for b in obfuscated {
+        if b == b'@' {
+            out.extend_from_slice(b"&#64;");
+        } else {
+            out.push(b);
+        }
+    }
+    out
+}
+
+/// wp-includes/formatting.php::antispambot seeded with `seed` (`mt_srand(seed)`).
+pub fn antispambot(email_address: &[u8], hex_encoding: i64, seed: u32) -> Vec<u8> {
+    let mut rng = Mt19937::new(seed);
+    antispambot_seeded(email_address, hex_encoding, &mut rng)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

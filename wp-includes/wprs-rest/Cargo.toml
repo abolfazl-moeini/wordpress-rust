@@ -26,3 +26,5 @@ wprs-db = { path = "../wprs-db" }
 wprs-theme = { path = "../wprs-theme" }
 wprs-media = { path = "../wprs-media" }
 wprs-mail = { path = "../wprs-mail" }
+wprs-http-client = { path = "../wprs-http-client" }
+url = "2"

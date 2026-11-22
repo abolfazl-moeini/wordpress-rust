@@ -79,6 +79,13 @@ impl SiteZone {
         }
     }
 
+    pub fn offset_at(&self, utc: DateTime<Utc>) -> Option<i32> {
+        match *self {
+            Self::Fixed(secs) => Some(secs),
+            Self::Named(tz) => Some(utc.with_timezone(&tz).offset().fix().local_minus_utc()),
+        }
+    }
+
     fn format_utc(&self, utc: DateTime<Utc>) -> Option<String> {
         match *self {
             Self::Fixed(secs) => {
@@ -569,6 +576,404 @@ fn php_date_format<T: TimeZone>(dt: &DateTime<T>, format: &str) -> Option<String
         }
     }
     Some(out)
+}
+
+fn is_php_numeric(value: &Value) -> bool {
+    match value {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::String(s) => {
+            let trimmed = wprs_php::functions::trim_default(s);
+            if trimmed.is_empty() {
+                return false;
+            }
+            std::str::from_utf8(trimmed)
+                .ok()
+                .is_some_and(|t| t.parse::<f64>().is_ok_and(f64::is_finite))
+        }
+        _ => false,
+    }
+}
+
+fn value_to_bytes_lossy(value: &Value) -> Vec<u8> {
+    match value {
+        Value::Null => Vec::new(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Bool(false) => Vec::new(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Float(f) => format!("{f}").into_bytes(),
+        Value::String(s) => s.clone(),
+        Value::Array(_) => b"Array".to_vec(),
+        Value::Object { .. } => Vec::new(),
+    }
+}
+
+/// wp-includes/functions.php::wp_timezone_string().
+pub fn wp_timezone_string(timezone_string: &Value, gmt_offset: &Value) -> Vec<u8> {
+    if timezone_string.to_bool() {
+        return value_to_bytes_lossy(timezone_string);
+    }
+    let offset = gmt_offset.to_float();
+    let hours = offset.trunc() as i64;
+    let minutes = offset - (hours as f64);
+    let sign = if offset < 0.0 { '-' } else { '+' };
+    let abs_hour = hours.abs();
+    let abs_mins = (minutes * 60.0).abs().trunc() as i64;
+    format!("{sign}{abs_hour:02}:{abs_mins:02}").into_bytes()
+}
+
+/// wp-includes/functions.php::get_weekstartend( $mysqlstring, $start_of_week = '' ).
+pub fn get_weekstartend(
+    mysqlstring: &[u8],
+    start_of_week: &Value,
+    default_start_of_week: i64,
+) -> wprs_php::PhpArray {
+    let slice_int = |start: usize, len: usize| -> i32 {
+        if start >= mysqlstring.len() {
+            return 0;
+        }
+        let end = (start + len).min(mysqlstring.len());
+        let s = &mysqlstring[start..end];
+        Value::String(s.to_vec()).to_int() as i32
+    };
+    let year = slice_int(0, 4);
+    let month = slice_int(5, 2);
+    let day_num = slice_int(8, 2);
+
+    // Match PHP mktime(0, 0, 0, $month, $day, $year) in UTC.
+    let mut y = year;
+    let mut m = month;
+    while m <= 0 {
+        m += 12;
+        y -= 1;
+    }
+    while m > 12 {
+        m -= 12;
+        y += 1;
+    }
+    let base = NaiveDate::from_ymd_opt(y, m as u32, 1)
+        .unwrap_or_else(|| NaiveDate::from_ymd_opt(1970, 1, 1).unwrap());
+    let target = base + chrono::Duration::days(i64::from(day_num) - 1);
+    let day_ts = target.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp();
+
+    let mut weekday = i64::from(target.weekday().num_days_from_sunday());
+    let sow = if is_php_numeric(start_of_week) {
+        start_of_week.to_int()
+    } else {
+        default_start_of_week
+    };
+    if weekday < sow {
+        weekday += 7;
+    }
+    let start = day_ts - DAY_IN_SECONDS * (weekday - sow);
+    let end = start + WEEK_IN_SECONDS - 1;
+
+    let mut out = wprs_php::PhpArray::new();
+    out.insert(
+        wprs_php::Key::from_bytes(b"start".to_vec()),
+        Value::Int(start),
+    );
+    out.insert(wprs_php::Key::from_bytes(b"end".to_vec()), Value::Int(end));
+    out
+}
+
+/// wp-includes/functions.php::wp_maybe_decline_date( $date, $format = '' ).
+pub fn wp_maybe_decline_date(
+    date: &[u8],
+    format: &[u8],
+    decline_on: bool,
+    months: &[(&str, &str)],
+) -> Vec<u8> {
+    if !decline_on {
+        return date.to_vec();
+    }
+    let mut out = date.to_vec();
+
+    let decline_first = if !format.is_empty() {
+        wprs_php::pcre::preg_match(b"#[dj]\\.? F#", format)
+            .ok()
+            .flatten()
+            .is_some()
+    } else {
+        wprs_php::pcre::preg_match(b"#\\b\\d{1,2}\\.? [^\\d ]+\\b#u", &out)
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    if decline_first {
+        for &(month, genitive) in months {
+            let pat = format!("# {}\\b#u", pcre_quote(month, '#'));
+            let rep = format!(" {genitive}");
+            if let Ok((replaced, _)) =
+                wprs_php::pcre::preg_replace(pat.as_bytes(), rep.as_bytes(), &out, None)
+            {
+                out = replaced;
+            }
+        }
+    }
+
+    let decline_second = if !format.is_empty() {
+        wprs_php::pcre::preg_match(b"#F [dj]#", format)
+            .ok()
+            .flatten()
+            .is_some()
+    } else {
+        let trimmed = wprs_php::functions::trim_default(&out);
+        wprs_php::pcre::preg_match(b"#\\b[^\\d ]+ \\d{1,2}(st|nd|rd|th)?\\b#u", trimmed)
+            .ok()
+            .flatten()
+            .is_some()
+    };
+    if decline_second {
+        for &(month, genitive) in months {
+            let pat = format!(
+                "#\\b{} (\\d{{1,2}})(st|nd|rd|th)?([-\u{2013}]\\d{{1,2}})?(st|nd|rd|th)?\\b#u",
+                pcre_quote(month, '#')
+            );
+            let rep = format!("$1$3 {genitive}");
+            if let Ok((replaced, _)) =
+                wprs_php::pcre::preg_replace(pat.as_bytes(), rep.as_bytes(), &out, None)
+            {
+                out = replaced;
+            }
+        }
+    }
+    out
+}
+
+fn pcre_quote(s: &str, delim: char) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(
+            c,
+            '.' | '\\'
+                | '+'
+                | '*'
+                | '?'
+                | '['
+                | '^'
+                | ']'
+                | '$'
+                | '('
+                | ')'
+                | '{'
+                | '}'
+                | '='
+                | '!'
+                | '<'
+                | '>'
+                | '|'
+                | ':'
+                | '-'
+        ) || c == delim
+        {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn format_utc_in_zone(utc: DateTime<Utc>, format: &str, zone: SiteZone) -> Option<String> {
+    match zone {
+        SiteZone::Fixed(secs) => {
+            let offset = FixedOffset::east_opt(secs)?;
+            php_date_format(&utc.with_timezone(&offset), format)
+        }
+        SiteZone::Named(tz) => php_date_format(&utc.with_timezone(&tz), format),
+    }
+}
+
+fn offset_at_utc(utc: DateTime<Utc>, zone: SiteZone) -> i32 {
+    match zone {
+        SiteZone::Fixed(secs) => secs,
+        SiteZone::Named(tz) => utc.with_timezone(&tz).offset().fix().local_minus_utc(),
+    }
+}
+
+/// wp-includes/functions.php::wp_date( $format, $timestamp = null, $timezone = null ).
+pub fn wp_date<C: HookContext>(
+    ctx: &mut C,
+    format: &[u8],
+    timestamp: &Value,
+    timezone: Option<SiteZone>,
+    site_zone: SiteZone,
+    now: impl FnOnce() -> i64,
+) -> Value {
+    let ts = if matches!(timestamp, Value::Null) {
+        now()
+    } else if is_php_numeric(timestamp) {
+        timestamp.to_int()
+    } else {
+        return Value::Bool(false);
+    };
+    let tz = timezone.unwrap_or(site_zone);
+    let Some(utc) = DateTime::from_timestamp(ts, 0) else {
+        return Value::Bool(false);
+    };
+    let fmt_bytes =
+        match wprs_php::pcre::preg_replace(b"/(?<!\\\\)r/", b"D, d M Y H:i:s O", format, None) {
+            Ok((replaced, _)) => replaced,
+            Err(_) => format.to_vec(),
+        };
+    let fmt_str = std::str::from_utf8(&fmt_bytes).unwrap_or("");
+    let formatted = format_utc_in_zone(utc, fmt_str, tz).unwrap_or_default();
+    let date_val = Value::String(formatted.into_bytes());
+    apply_filters(
+        ctx,
+        "wp_date",
+        date_val,
+        &[Value::String(fmt_bytes), Value::Int(ts), Value::Null],
+    )
+}
+
+/// wp-includes/functions.php::date_i18n( $format, $timestamp_with_offset = false, $gmt = false ).
+pub fn date_i18n<C: HookContext>(
+    ctx: &mut C,
+    format: &[u8],
+    timestamp_with_offset: &Value,
+    gmt: bool,
+    site_zone: SiteZone,
+    gmt_offset: f64,
+    now: impl FnOnce() -> i64,
+) -> Value {
+    let now_ts = now();
+    let (ts, ts_val) = if is_php_numeric(timestamp_with_offset) {
+        (
+            timestamp_with_offset.to_int(),
+            timestamp_with_offset.clone(),
+        )
+    } else {
+        let computed = if gmt {
+            now_ts
+        } else {
+            now_ts + (gmt_offset * (HOUR_IN_SECONDS as f64)).trunc() as i64
+        };
+        (computed, Value::Int(computed))
+    };
+
+    let date = if format == b"U" {
+        ts_val.clone()
+    } else if gmt && matches!(timestamp_with_offset, Value::Bool(false)) {
+        wp_date(
+            ctx,
+            format,
+            &Value::Int(now_ts),
+            Some(SiteZone::Fixed(0)),
+            site_zone,
+            || now_ts,
+        )
+    } else if matches!(timestamp_with_offset, Value::Bool(false)) {
+        wp_date(ctx, format, &Value::Int(now_ts), None, site_zone, || now_ts)
+    } else {
+        let utc_from_offset = DateTime::from_timestamp(ts, 0).unwrap_or(DateTime::UNIX_EPOCH);
+        let naive = utc_from_offset.naive_utc();
+        let real_utc = site_zone
+            .local_to_utc(naive)
+            .unwrap_or(DateTime::UNIX_EPOCH);
+        wp_date(
+            ctx,
+            format,
+            &Value::Int(real_utc.timestamp()),
+            Some(site_zone),
+            site_zone,
+            || now_ts,
+        )
+    };
+
+    apply_filters(
+        ctx,
+        "date_i18n",
+        date,
+        &[Value::String(format.to_vec()), ts_val, Value::Bool(gmt)],
+    )
+}
+
+/// wp-includes/functions.php::mysql2date( $format, $date, $translate = true ).
+pub fn mysql2date<C: HookContext>(
+    ctx: &mut C,
+    format: &[u8],
+    date: &[u8],
+    translate: bool,
+    site_zone: SiteZone,
+) -> Value {
+    if date.is_empty() || date == b"0" {
+        return Value::Bool(false);
+    }
+    let Some(utc) = parse_iso8601_to_utc(date, site_zone) else {
+        return Value::Bool(false);
+    };
+    if format == b"G" || format == b"U" {
+        let offset = i64::from(offset_at_utc(utc, site_zone));
+        return Value::Int(utc.timestamp() + offset);
+    }
+    if translate {
+        return wp_date(
+            ctx,
+            format,
+            &Value::Int(utc.timestamp()),
+            Some(site_zone),
+            site_zone,
+            || 0,
+        );
+    }
+    let fmt_str = std::str::from_utf8(format).unwrap_or("");
+    match format_utc_in_zone(utc, fmt_str, site_zone) {
+        Some(s) => Value::String(s.into_bytes()),
+        None => Value::Bool(false),
+    }
+}
+
+/// wp-includes/functions.php::current_time( $type, $gmt = false ).
+pub fn current_time(
+    kind: &[u8],
+    gmt: bool,
+    site_zone: SiteZone,
+    gmt_offset: f64,
+    now: i64,
+) -> Value {
+    if kind == b"timestamp" || kind == b"U" {
+        let ts = if gmt {
+            now
+        } else {
+            now + (gmt_offset * (HOUR_IN_SECONDS as f64)).trunc() as i64
+        };
+        return Value::Int(ts);
+    }
+    let fmt = if kind == b"mysql" {
+        "Y-m-d H:i:s"
+    } else {
+        std::str::from_utf8(kind).unwrap_or("")
+    };
+    let tz = if gmt { SiteZone::Fixed(0) } else { site_zone };
+    let utc = DateTime::from_timestamp(now, 0).unwrap_or(DateTime::UNIX_EPOCH);
+    let formatted = format_utc_in_zone(utc, fmt, tz).unwrap_or_default();
+    Value::String(formatted.into_bytes())
+}
+
+/// wp-includes/functions.php::wp_timezone().
+/// Returns `(timezone_name, SiteZone)` matching `new DateTimeZone( wp_timezone_string() )`.
+pub fn wp_timezone(timezone_string: &Value, gmt_offset: &Value) -> (Vec<u8>, Option<SiteZone>) {
+    let tz_bytes = wp_timezone_string(timezone_string, gmt_offset);
+    let tz_str = std::str::from_utf8(&tz_bytes).unwrap_or("");
+    let zone = if let Ok(tz) = tz_str.parse::<Tz>() {
+        Some(SiteZone::Named(tz))
+    } else {
+        parse_fixed_offset(&tz_bytes).map(SiteZone::Fixed)
+    };
+    (tz_bytes, zone)
+}
+
+/// wp-includes/functions.php::current_datetime().
+/// Returns `(timezone_name, utc_offset_seconds, unix_timestamp)`.
+pub fn current_datetime(
+    timezone_string: &Value,
+    gmt_offset: &Value,
+    now_unix: i64,
+) -> Option<(Vec<u8>, i32, i64)> {
+    let (name, zone) = wp_timezone(timezone_string, gmt_offset);
+    let utc = DateTime::from_timestamp(now_unix, 0)?;
+    let offset = zone?.offset_at(utc)?;
+    Some((name, offset, now_unix))
 }
 
 #[cfg(test)]

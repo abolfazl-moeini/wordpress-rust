@@ -30,6 +30,14 @@ pub(crate) fn post_meta<C: ThemeContext>(
     id: i64,
     name: &str,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
+    if ctx.cache().has_meta(wprs_query::cache::MetaGroup::Post, id) {
+        return Ok(wprs_query::cache::get_meta_single(
+            ctx,
+            wprs_query::cache::MetaGroup::Post,
+            id,
+            name.as_bytes(),
+        )?);
+    }
     let prefix = ctx.table_prefix();
     Ok(ctx
         .query_column(&format!(
@@ -61,19 +69,8 @@ fn basename(path: &[u8]) -> &[u8] {
 }
 
 /// _wp_get_attachment_relative_path.
-fn relative_path(file: &[u8]) -> Result<Vec<u8>, ThemeError> {
-    let dirname = match file.iter().rposition(|b| *b == b'/') {
-        Some(0) => b"/".to_vec(),
-        Some(i) => file[..i].to_vec(),
-        None => b".".to_vec(),
-    };
-    if dirname == b"." {
-        return Ok(Vec::new());
-    }
-    if dirname.windows(18).any(|w| w == b"wp-content/uploads") {
-        return unsupported("attachment paths inside wp-content/uploads");
-    }
-    Ok(dirname)
+pub fn relative_path(file: &[u8]) -> Vec<u8> {
+    wprs_media::srcset::relative_path(file)
 }
 
 fn replace(haystack: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
@@ -170,14 +167,21 @@ fn attachment_url<C: ThemeContext>(
         require_unhooked(ctx, &["get_the_guid", "wp_get_attachment_url"])?;
         return Ok(content::field(&attachment.post, "guid"));
     }
+    let mut url = upload_baseurl(ctx)?;
     if attachment
         .file
         .windows(18)
         .any(|w| w == b"wp-content/uploads")
     {
-        return unsupported("attachment paths inside wp-content/uploads");
+        url.push(b'/');
+        url.extend(relative_path(&attachment.file));
+        while url.ends_with(b"/") {
+            url.pop();
+        }
+        url.push(b'/');
+        url.extend(basename(&attachment.file));
+        return Ok(url);
     }
-    let mut url = upload_baseurl(ctx)?;
     url.push(b'/');
     url.extend(&attachment.file);
     Ok(url)
@@ -260,8 +264,15 @@ fn constrain_for_editor<C: ThemeContext>(
             limit(option_int(ctx, "large_size_w")?),
             option_int(ctx, "large_size_h")?,
         ),
-        other => additional_size(other)
-            .or(theme_size)
+        other => theme_size
+            .or_else(|| {
+                let name = std::str::from_utf8(other).ok()?;
+                if crate::classic::is_core_image_size_removed(ctx, name) {
+                    None
+                } else {
+                    additional_size(other)
+                }
+            })
             .unwrap_or((width, height)),
     };
     constrain_dimensions(ctx, width, height, max_width, max_height)
@@ -433,7 +444,7 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
     } else if src.windows(file.len()).any(|w| w == file.as_slice()) {
         return Ok(None);
     }
-    let mut dirname = relative_path(&file)?;
+    let mut dirname = relative_path(&file);
     if !dirname.is_empty() && !dirname.ends_with(b"/") {
         dirname.push(b'/');
     }
@@ -442,10 +453,7 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
         base.push(b'/');
     }
     base.extend(&dirname);
-    let src_name = basename(src);
-    if has_edit_hash(src_name) {
-        return unsupported("srcset for edited images");
-    }
+    let src_hash = wprs_media::srcset::edit_hash(basename(src)).map(<[u8]>::to_vec);
     let max_width = 2048;
     // Keyed by width, in PHP array order.
     let mut sources: Vec<(i64, Vec<u8>)> = Vec::new();
@@ -456,6 +464,13 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
         if !src_matched && !needle.is_empty() && src.windows(needle.len()).any(|w| w == needle) {
             src_matched = true;
             is_src = true;
+        }
+        if let Some(hash) = &src_hash {
+            // ! strpos( $image['file'], $hash ): also skips a match at 0.
+            let found = file.windows(hash.len()).position(|w| w == hash.as_slice());
+            if !matches!(found, Some(at) if at > 0) {
+                continue;
+            }
         }
         if width > max_width && !is_src {
             continue;
@@ -484,12 +499,6 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
         srcset.pop();
     }
     Ok(Some(srcset))
-}
-
-/// preg_match( '/-e[0-9]{13}/' ).
-fn has_edit_hash(name: &[u8]) -> bool {
-    name.windows(15)
-        .any(|w| w[0] == b'-' && w[1] == b'e' && w[2..].iter().all(u8::is_ascii_digit))
 }
 
 /// wp_get_attachment_image( $id, $size, false, $attr ).
@@ -968,12 +977,16 @@ fn image_tag<C: ThemeContext>(
     if attrs.get(&key("height")).and_then(numeric).is_none() {
         attrs.insert(key("height"), Value::Int(height));
     }
-    let loading = wprs_feeds::media::wp_get_loading_optimization_attributes(
-        ctx,
-        "img",
-        &attrs,
-        &text(b"wp_get_attachment_image"),
-    )?;
+    let default_context = if post_thumbnail {
+        text(b"the_post_thumbnail")
+    } else {
+        text(b"wp_get_attachment_image")
+    };
+    let context =
+        wprs_hooks::apply_filters(ctx, "wp_get_attachment_image_context", default_context, &[]);
+    crate::classic::take_hook_error(ctx)?;
+    let loading =
+        wprs_feeds::media::wp_get_loading_optimization_attributes(ctx, "img", &attrs, &context)?;
     for (name, value) in loading.iter() {
         attrs.insert(name.clone(), value.clone());
     }
@@ -1003,8 +1016,13 @@ fn image_tag<C: ThemeContext>(
             }
         }
     }
+    let add_auto_sizes =
+        wprs_hooks::apply_filters(ctx, "wp_img_tag_add_auto_sizes", Value::Bool(true), &[])
+            .to_bool();
+    crate::classic::take_hook_error(ctx)?;
     let lazy = matches!(attrs.get(&key("loading")), Some(Value::String(v)) if v == b"lazy");
-    if lazy
+    if add_auto_sizes
+        && lazy
         && let Some(Value::String(sizes)) = attrs.get(&key("sizes"))
         && !wprs_feeds::media::sizes_includes_valid_auto(sizes)
     {
@@ -1036,12 +1054,12 @@ fn image_tag<C: ThemeContext>(
     attrs.remove(&key("height"));
     width = width.abs();
     height = height.abs();
+    let hwstring = wprs_media::srcset::image_hwstring(width, height);
     let mut html = b"<img".to_vec();
-    if width != 0 {
-        html.extend(format!(" width=\"{width}\"").as_bytes());
-    }
-    if height != 0 {
-        html.extend(format!(" height=\"{height}\"").as_bytes());
+    let hw_trimmed = hwstring.strip_suffix(b" ").unwrap_or(&hwstring);
+    if !hw_trimmed.is_empty() {
+        html.push(b' ');
+        html.extend(hw_trimmed);
     }
     for (name, value) in attrs.iter() {
         let name = match name {
@@ -1125,6 +1143,417 @@ pub fn wp_get_attachment_image_src<C: ThemeContext>(
     image_downsize(ctx, &attachment, size)
 }
 
+/// media.php::_wp_get_image_size_from_meta.
+pub fn get_image_size_from_meta(size_name: &[u8], meta: &PhpArray) -> Option<(i64, i64)> {
+    if size_name == b"full" {
+        return Some((
+            int(meta.get(&key("width"))).abs(),
+            int(meta.get(&key("height"))).abs(),
+        ));
+    }
+    let sizes = array(meta.get(&key("sizes")))?;
+    let entry = array(sizes.get(&Key::from_bytes(size_name.to_vec()))).filter(|d| !d.is_empty())?;
+    Some((
+        int(entry.get(&key("width"))).abs(),
+        int(entry.get(&key("height"))).abs(),
+    ))
+}
+
+/// media.php::wp_calculate_image_srcset.
+pub fn wp_calculate_image_srcset<C: ThemeContext>(
+    ctx: &mut C,
+    size: (i64, i64),
+    src: &[u8],
+    meta: &PhpArray,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    calculate_srcset(ctx, size, src, meta)
+}
+
+/// media.php::wp_calculate_image_sizes.
+pub fn wp_calculate_image_sizes<C: ThemeContext>(
+    ctx: &mut C,
+    size: &Value,
+    image_src: Option<&[u8]>,
+    image_meta: Option<&PhpArray>,
+    attachment_id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    require_unhooked(ctx, &["wp_calculate_image_sizes"])?;
+    let width = match size {
+        Value::Array(arr) => arr.get(&Key::Int(0)).map_or(0, |v| v.to_int().abs()),
+        Value::String(s) => {
+            let loaded;
+            let meta = match image_meta {
+                Some(m) if !m.is_empty() => Some(m),
+                _ if attachment_id != 0 => {
+                    loaded = wp_get_attachment_metadata(ctx, attachment_id)?;
+                    loaded.as_ref()
+                }
+                _ => image_meta,
+            };
+            meta.and_then(|m| get_image_size_from_meta(s, m))
+                .map_or(0, |(w, _)| w.abs())
+        }
+        _ => 0,
+    };
+    let _ = image_src;
+    Ok((width != 0).then(|| format!("(max-width: {width}px) 100vw, {width}px").into_bytes()))
+}
+
+/// post.php::wp_mime_type_icon( $attachment_id, '.svg' ) for an attachment.
+fn mime_type_icon_for_attachment<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(ctx, &["wp_mime_type_icon", "ext2type", "icon_dir"])?;
+    const ICONS: [&str; 9] = [
+        "archive",
+        "audio",
+        "code",
+        "default",
+        "document",
+        "interactive",
+        "spreadsheet",
+        "text",
+        "video",
+    ];
+    const EXT2TYPE: &[(&str, &[&str])] = &[
+        (
+            "image",
+            &[
+                "jpg", "jpeg", "jpe", "gif", "png", "bmp", "tif", "tiff", "ico", "heic", "heif",
+                "webp", "avif",
+            ],
+        ),
+        (
+            "audio",
+            &[
+                "aac", "ac3", "aif", "aiff", "flac", "m3a", "m4a", "m4b", "mka", "mp1", "mp2",
+                "mp3", "ogg", "oga", "ram", "wav", "wma",
+            ],
+        ),
+        (
+            "video",
+            &[
+                "3g2", "3gp", "3gpp", "asf", "avi", "divx", "dv", "flv", "m4v", "mkv", "mov",
+                "mp4", "mpeg", "mpg", "mpv", "ogm", "ogv", "qt", "rm", "vob", "wmv",
+            ],
+        ),
+        (
+            "document",
+            &[
+                "doc", "docx", "docm", "dotm", "odt", "pages", "pdf", "xps", "oxps", "rtf", "wp",
+                "wpd", "psd", "xcf",
+            ],
+        ),
+        (
+            "spreadsheet",
+            &["numbers", "ods", "xls", "xlsx", "xlsm", "xlsb"],
+        ),
+        (
+            "interactive",
+            &[
+                "swf", "key", "ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "sldx", "sldm", "odp",
+            ],
+        ),
+        ("text", &["asc", "csv", "tsv", "txt"]),
+        (
+            "archive",
+            &[
+                "bz2", "cab", "dmg", "gz", "rar", "sea", "sit", "sqx", "tar", "tgz", "zip", "7z",
+            ],
+        ),
+        ("code", &["css", "htm", "html", "php", "js"]),
+    ];
+    let mut candidates: Vec<String> = Vec::new();
+    let file = String::from_utf8_lossy(&attachment.file).into_owned();
+    let ext = match file.find('.') {
+        Some(at) if at > 0 && !file[at + 1..].is_empty() => {
+            let rest = &file[at + 1..];
+            rest.rsplit('.').next().unwrap_or(rest).to_string()
+        }
+        _ => file,
+    };
+    if !ext.is_empty() {
+        candidates.push(ext.clone());
+        let lower = ext.to_ascii_lowercase();
+        if let Some((ty, _)) = EXT2TYPE
+            .iter()
+            .find(|(_, exts)| exts.contains(&lower.as_str()))
+        {
+            candidates.push((*ty).to_string());
+        }
+    }
+    let mime =
+        String::from_utf8_lossy(&content::field(&attachment.post, "post_mime_type")).into_owned();
+    if !mime.is_empty() {
+        let slash = mime.find('/');
+        candidates.push(slash.map_or(String::new(), |at| mime[..at].to_string()));
+        candidates.push(slash.map_or(mime.clone(), |at| mime[at + 1..].to_string()));
+        candidates.push(mime.replace('/', "_"));
+    }
+    let matched: Vec<&str> = ICONS
+        .iter()
+        .copied()
+        .filter(|icon| candidates.iter().any(|c| c == icon))
+        .collect();
+    if matched.len() > 1 {
+        return unsupported("mime type icons with several matches");
+    }
+    let icon = matched.first().copied().unwrap_or("default");
+    let Value::String(mut site) = wprs_options::get(ctx, "siteurl", None)? else {
+        return unsupported("non-string siteurl");
+    };
+    site.extend(format!("/wp-includes/images/media/{icon}.svg").as_bytes());
+    Ok(site)
+}
+
+/// `(url, width, height, is_intermediate)` returned by `image_downsize()` and
+/// `wp_get_attachment_image_src()`.
+pub type ImageSrc = (Vec<u8>, i64, i64, bool);
+
+/// image_downsize( $id, $size ) returning `(url, width, height, is_intermediate)`.
+fn image_downsize_value<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+    size: &Value,
+) -> Result<Option<ImageSrc>, ThemeError> {
+    let empty = PhpArray::new();
+    let meta = attachment.meta.as_ref().unwrap_or(&empty);
+    match size {
+        Value::Array(arr) => {
+            let Some((url, width, height)) = image_downsize_array(ctx, attachment, arr)? else {
+                return Ok(None);
+            };
+            let is_intermediate = if arr.is_empty() {
+                false
+            } else {
+                let v0 = arr.get(&Key::Int(0));
+                let v1 = arr.get(&Key::Int(1));
+                let dims = (size_dim(v0)?, size_dim(v1)?);
+                let strict_zero =
+                    matches!(v0, Some(Value::Int(0))) || matches!(v1, Some(Value::Int(0)));
+                intermediate_size_dims(ctx, meta, dims, strict_zero)?.is_some()
+            };
+            Ok(Some((url, width, height, is_intermediate)))
+        }
+        other => {
+            let size_bytes = match other {
+                Value::String(s) => s.clone(),
+                Value::Int(n) => n.to_string().into_bytes(),
+                Value::Bool(true) => b"1".to_vec(),
+                Value::Bool(false) | Value::Null => Vec::new(),
+                Value::Float(_) => return unsupported("float image sizes"),
+                _ => return unsupported("non-scalar image sizes"),
+            };
+            let Some((url, width, height)) = image_downsize(ctx, attachment, &size_bytes)? else {
+                return Ok(None);
+            };
+            let is_intermediate = !size_bytes.is_empty()
+                && size_bytes != b"0"
+                && array(meta.get(&key("sizes")))
+                    .and_then(|sizes| array(sizes.get(&Key::from_bytes(size_bytes))))
+                    .is_some_and(|data| !data.is_empty());
+            Ok(Some((url, width, height, is_intermediate)))
+        }
+    }
+}
+
+/// media.php::get_image_tag( $id, $alt, $title, $align, $size = 'medium' ).
+pub fn get_image_tag<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    alt: &[u8],
+    title: &[u8],
+    align: &[u8],
+    size: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(ctx, &["get_image_tag_class", "get_image_tag"])?;
+    let (img_src, width, height) = match attachment(ctx, id)? {
+        Some(att) => match image_downsize_value(ctx, &att, size)? {
+            Some((src, w, h, _)) => (src, w, h),
+            None => (Vec::new(), 0, 0),
+        },
+        None => (Vec::new(), 0, 0),
+    };
+    let hwstring = wprs_media::srcset::image_hwstring(width, height);
+    let title_attr = if !title.is_empty() && title != b"0" {
+        let mut t = b"title=\"".to_vec();
+        t.extend(content::esc_attr(ctx, title)?);
+        t.extend_from_slice(b"\" ");
+        t
+    } else {
+        Vec::new()
+    };
+    let value_bytes = |v: &Value| -> Vec<u8> {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Int(n) => n.to_string().into_bytes(),
+            Value::Float(f) => f.to_string().into_bytes(),
+            Value::Bool(true) => b"1".to_vec(),
+            _ => Vec::new(),
+        }
+    };
+    let size_class = match size {
+        Value::Array(arr) => {
+            let mut joined = Vec::new();
+            for (i, (_, v)) in arr.iter().enumerate() {
+                if i > 0 {
+                    joined.push(b'x');
+                }
+                joined.extend(value_bytes(v));
+            }
+            joined
+        }
+        other => value_bytes(other),
+    };
+    let mut class = b"align".to_vec();
+    class.extend(content::esc_attr(ctx, align)?);
+    class.extend_from_slice(b" size-");
+    class.extend(content::esc_attr(ctx, &size_class)?);
+    class.extend_from_slice(b" wp-image-");
+    class.extend(id.to_string().as_bytes());
+    let mut html = b"<img src=\"".to_vec();
+    html.extend(content::esc_url(ctx, &img_src)?);
+    html.extend_from_slice(b"\" alt=\"");
+    html.extend(content::esc_attr(ctx, alt)?);
+    html.extend_from_slice(b"\" ");
+    html.extend(title_attr);
+    html.extend(hwstring);
+    html.extend_from_slice(b"class=\"");
+    html.extend(class);
+    html.extend_from_slice(b"\" />");
+    Ok(html)
+}
+
+/// media.php::wp_get_attachment_image_src( $id, $size, $icon ) returning
+/// `(url, width, height, is_intermediate)`.
+pub fn wp_get_attachment_image_src_value<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+    icon: bool,
+) -> Result<Option<ImageSrc>, ThemeError> {
+    require_unhooked(ctx, &["wp_get_attachment_image_src"])?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(None);
+    };
+    if let Some(downsize) = image_downsize_value(ctx, &attachment, size)? {
+        return Ok(Some(downsize));
+    }
+    if icon {
+        let src = mime_type_icon_for_attachment(ctx, &attachment)?;
+        if !src.is_empty() {
+            return Ok(Some((src, 48, 64, false)));
+        }
+    }
+    Ok(None)
+}
+
+/// media.php::wp_get_attachment_image_url( $id, $size, $icon ).
+pub fn wp_get_attachment_image_url_value<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+    icon: bool,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    Ok(wp_get_attachment_image_src_value(ctx, id, size, icon)?.map(|(url, ..)| url))
+}
+
+/// media.php::wp_get_attachment_image_srcset( $id, $size, $image_meta ).
+pub fn wp_get_attachment_image_srcset<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+    image_meta: Option<&PhpArray>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some((src, width, height, _)) = wp_get_attachment_image_src_value(ctx, id, size, false)?
+    else {
+        return Ok(None);
+    };
+    let loaded;
+    let meta = match image_meta {
+        Some(m) => m,
+        None => {
+            loaded = wp_get_attachment_metadata(ctx, id)?;
+            let Some(m) = loaded.as_ref() else {
+                return Ok(None);
+            };
+            m
+        }
+    };
+    calculate_srcset(ctx, (width.abs(), height.abs()), &src, meta)
+}
+
+/// media.php::wp_get_attachment_image_sizes( $id, $size, $image_meta ).
+pub fn wp_get_attachment_image_sizes<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+    image_meta: Option<&PhpArray>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some((src, width, height, _)) = wp_get_attachment_image_src_value(ctx, id, size, false)?
+    else {
+        return Ok(None);
+    };
+    let loaded;
+    let meta = match image_meta {
+        Some(m) => Some(m),
+        None => {
+            loaded = wp_get_attachment_metadata(ctx, id)?;
+            loaded.as_ref()
+        }
+    };
+    let mut size_arr = PhpArray::new();
+    size_arr.insert(Key::Int(0), Value::Int(width.abs()));
+    size_arr.insert(Key::Int(1), Value::Int(height.abs()));
+    wp_calculate_image_sizes(ctx, &Value::Array(size_arr), Some(&src), meta, id)
+}
+
+/// media.php::wp_get_attachment_image( $id, $size, $icon, $attr ).
+pub fn wp_get_attachment_image_full<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+    icon: bool,
+    attr: &[(Vec<u8>, Value)],
+    post_thumbnail: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &[
+            "wp_get_attachment_image_src",
+            "wp_get_attachment_image",
+            "wp_calculate_image_sizes",
+        ],
+    )?;
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(Vec::new());
+    };
+    let size_class = match size {
+        Value::Array(arr) => implode_size(arr)?,
+        Value::String(s) => s.clone(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Bool(false) | Value::Null => Vec::new(),
+        Value::Float(_) => return unsupported("float image sizes"),
+        _ => return unsupported("non-scalar image sizes"),
+    };
+    let Some((src, width, height, _)) = wp_get_attachment_image_src_value(ctx, id, size, icon)?
+    else {
+        return Ok(Vec::new());
+    };
+    image_tag(
+        ctx,
+        id,
+        &attachment,
+        (src, width, height),
+        &size_class,
+        size.clone(),
+        attr,
+        post_thumbnail,
+    )
+}
+
 /// wp_get_attachment_image_url( $id, array( $width, $height ) ): the URL
 /// image_downsize picks for a box (image_get_intermediate_size's array
 /// branch, else the full image).
@@ -1193,4 +1622,61 @@ pub fn image_url_for_box<C: ThemeContext>(
         url = replace(&url, &url_basename, file);
     }
     Ok(Some(url))
+}
+
+/// `image_get_intermediate_size( $post_id, $size )`: returns the matched
+/// intermediate size's `file` basename, or `None` when no intermediate size
+/// matches.
+pub fn image_get_intermediate_size_file<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &["wp_get_attachment_metadata", "image_get_intermediate_size"],
+    )?;
+    let Some(post) = crate::comments::get_post(ctx, id)? else {
+        return Ok(None);
+    };
+    if content::field(&post, "post_type") != b"attachment" {
+        return Ok(None);
+    }
+    let Some(meta) = post_meta(ctx, id, "_wp_attachment_metadata")?.and_then(|stored| {
+        match wprs_php::storage::decode_stored(&stored) {
+            Value::Array(meta) if !meta.is_empty() => Some(meta),
+            _ => None,
+        }
+    }) else {
+        return Ok(None);
+    };
+    if !size.to_bool() {
+        return Ok(None);
+    }
+    let Some(sizes) = array(meta.get(&key("sizes"))).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    match size {
+        Value::Array(arr) => {
+            let v0 = arr.get(&Key::Int(0));
+            let v1 = arr.get(&Key::Int(1));
+            let dims = (size_dim(v0)?, size_dim(v1)?);
+            let strict_zero =
+                matches!(v0, Some(Value::Int(0))) || matches!(v1, Some(Value::Int(0)));
+            Ok(intermediate_size_dims(ctx, &meta, dims, strict_zero)?.map(|(file, _, _)| file))
+        }
+        other => {
+            let size_bytes = match other {
+                Value::String(b) => b.clone(),
+                Value::Int(n) => n.to_string().into_bytes(),
+                _ => Vec::new(),
+            };
+            let Some(data) =
+                array(sizes.get(&Key::from_bytes(size_bytes))).filter(|d| !d.is_empty())
+            else {
+                return Ok(None);
+            };
+            Ok(bytes(data.get(&key("file"))))
+        }
+    }
 }
