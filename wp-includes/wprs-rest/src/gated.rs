@@ -169,9 +169,6 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
         // The item route registers `name` only (the URL's); `input` of /run
         // accepts every JSON type.
         r if r.starts_with("/wp-abilities/v1/abilities/") => &[],
-        // slug (string, required) and the optional is_active and template_prefix
-        // matter only to the handler, which a logged-out request never reaches.
-        "/wp/v2/template-parts/lookup" => &[],
         _ => return None,
     })
 }
@@ -181,7 +178,6 @@ pub(crate) fn unported_args(route: &str) -> Option<&'static [&'static str]> {
 pub(crate) fn required_args(route: &str, method: &str) -> &'static [&'static str] {
     match (route, method) {
         ("/wp/v2/block-directory/search", "GET") => &["term"],
-        ("/wp/v2/template-parts/lookup", "GET") => &["slug"],
         ("/wp/v2/menus" | "/wp/v2/wp_pattern_category", "POST") => &["name"],
         (crate::application_passwords::COLLECTION, "POST") => &["name"],
         (r"/wp/v2/media/(?P<id>[\d]+)/edit", "POST") => &["src"],

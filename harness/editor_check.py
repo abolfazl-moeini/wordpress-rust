@@ -194,6 +194,20 @@ def requests(data):
         ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
     ]:
         get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
+    # The template-parts lookup (same controller, fallback resolved as a wp_template).
+    part_lookup = '/?rest_route=/wp/v2/template-parts/lookup&slug='
+    for role in ['administrator', 'editor', 'author', 'subscriber', 'anonymous']:
+        get(f'{role}:part-lookup-header', role, part_lookup + 'header')
+        get(f'{role}:part-lookup-missing-slug', role, '/?rest_route=/wp/v2/template-parts/lookup')
+    for name, query in [
+        ('footer', 'footer'),
+        ('page', 'page'),
+        ('bogus', 'bogus'),
+        ('custom', 'wp-custom-template-landing&is_custom=true'),
+        ('prefix', 'category-news&template_prefix=category'),
+        ('bad-custom', 'page&is_custom=maybe'),
+    ]:
+        get(f'administrator:part-lookup-{name}', 'administrator', part_lookup + query)
     # The link control's searches (WP_REST_Search_Controller) for logged-in users.
     search = '/?rest_route=/wp/v2/search&_locale=user'
     for role in ['administrator', 'contributor', 'subscriber']:
@@ -925,6 +939,86 @@ def requests(data):
     out.append(('administrator:widget-type-encode-nav-menu', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/widget-types/nav_menu/encode',
                 {'form_data': 'widget-nav_menu[2][title]=Hi&widget-nav_menu[2][nav_menu]=7'}))
+    # WP_Widget_Text form() and update().
+    tv = seed_widget('text', "array('title' => 'T\"x', 'text' => 'Hi & <b>you</b></textarea>', 'filter' => true, 'visual' => true)")
+    tl = seed_widget('text', "array('title' => 'Old', 'text' => \"line1\\nline2 <b>\\\"q\\\"</b>\", 'filter' => false)")
+    t4 = seed_widget('text', "array('title' => 'Four', 'text' => '<p>x</p>', 'filter' => 'content')")
+    tn = seed_widget('text', "array('title' => 'Plain', 'text' => 'just text')")
+    out.append(('administrator:widget-text-get-visual', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tv))
+    out.append(('administrator:widget-text-get-visual-chrome', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, 'chrome', None, tv))
+    out.append(('administrator:widget-text-get-legacy', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tl))
+    out.append(('administrator:widget-text-get-filter-content', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, 'firefox', None, t4))
+    out.append(('administrator:widget-text-get-plain', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tn))
+    out.append(('administrator:widget-text-update', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'text': 'New <em>text</em>', 'filter': True}}},
+                None, None, tv))
+    out.append(('administrator:widget-text-update-visual-off', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'title': 'T', 'text': 'a', 'visual': False}}}, None, None, tv))
+    out.append(('administrator:widget-text-update-upgrade', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'text': 'b'}}}, None, None, t4))
+    out.append(('administrator:widget-text-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'text', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'text': 'Body', 'filter': 'content'}}}, None, None, tv))
+    out.append(('administrator:widget-text-form-data', 'administrator', 'PUT', widget + 'text-2',
+                {'form_data': 'widget-text[2][title]=Posted&widget-text[2][text]=Some+text&widget-text[2][filter]=on&widget-text[2][visual]=on'},
+                None, None, tv))
+    out.append(('administrator:widget-type-encode-text', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/text/encode',
+                {'form_data': 'widget-text[2][title]=Hi&widget-text[2][text]=A+b&widget-text[2][filter]=on'}))
+    # WP_Widget_Media_{Audio,Video,Image,Gallery} form() and update(): instances
+    # without media, so the widget renders empty.
+    ma = seed_widget('media_audio', "array('title' => 'Au\"d', 'preload' => 'auto', 'loop' => true, 'mp3' => '')")
+    mi = seed_widget('media_image', "array('title' => 'Im', 'size' => 'large', 'width' => 20, 'alt' => 'a\"lt', 'link_type' => 'none')")
+    mv = seed_widget('media_video', "array('title' => 'Vi', 'content' => '<b>c</b>')")
+    mg = seed_widget('media_gallery', "array('title' => 'Ga', 'ids' => array(900001, 900002), 'columns' => 4)")
+    out.append(('administrator:widget-media-audio-get', 'administrator', 'GET', widget + 'media_audio-2&context=edit',
+                None, None, None, ma))
+    out.append(('administrator:widget-media-image-get', 'administrator', 'GET', widget + 'media_image-2&context=edit',
+                None, None, None, mi))
+    out.append(('administrator:widget-media-video-get', 'administrator', 'GET', widget + 'media_video-2&context=edit',
+                None, None, None, mv))
+    out.append(('administrator:widget-media-gallery-get', 'administrator', 'GET', widget + 'media_gallery-2&context=edit',
+                None, None, None, mg))
+    out.append(('administrator:widget-media-audio-update', 'administrator', 'PUT', widget + 'media_audio-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'preload': 'bogus', 'loop': '', 'attachment_id': '-3',
+                                      'ogg': 'javascript:x', 'extra': 'y'}}}, None, None, ma))
+    out.append(('administrator:widget-media-audio-update-valid', 'administrator', 'PUT', widget + 'media_audio-2',
+                {'instance': {'raw': {'preload': 'metadata', 'loop': 'false', 'attachment_id': '0', 'wav': ''}}},
+                None, None, ma))
+    out.append(('administrator:widget-media-video-update', 'administrator', 'PUT', widget + 'media_video-2',
+                {'instance': {'raw': {'content': '<script>a()</script><b onclick="x">y</b>', 'title': 'N', 'loop': True,
+                                      'preload': 'none'}}}, None, None, mv))
+    out.append(('administrator:widget-media-image-update', 'administrator', 'PUT', widget + 'media_image-2',
+                {'instance': {'raw': {'size': 'bogus', 'width': '12', 'height': 5, 'caption': '<script>x</script><b>c</b>',
+                                      'alt': ' <i>al</i> ', 'link_type': 'file', 'link_url': 'http://example.com/a b',
+                                      'image_classes': 'a  b %20c 0 d!', 'link_rel': ' noopener  noreferrer ',
+                                      'link_target_blank': True, 'image_title': ' <b>t</b> '}}}, None, None, mi))
+    out.append(('administrator:widget-media-image-update-invalid', 'administrator', 'PUT', widget + 'media_image-2',
+                {'instance': {'raw': {'width': -4, 'height': 'abc', 'size': 'full', 'link_target_blank': 'maybe'}}},
+                None, None, mi))
+    out.append(('administrator:widget-media-gallery-update', 'administrator', 'PUT', widget + 'media_gallery-2',
+                {'instance': {'raw': {'ids': [900005, 900005, '900006'], 'columns': 12, 'link_type': 'file',
+                                      'orderby_random': 1, 'size': 'thumbnail'}}}, None, None, mg))
+    out.append(('administrator:widget-media-gallery-update-columns', 'administrator', 'PUT', widget + 'media_gallery-2',
+                {'instance': {'raw': {'ids': '900007, 900008', 'columns': '5', 'title': ' <u>G</u> '}}},
+                None, None, mg))
+    out.append(('administrator:widget-media-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'media_gallery', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'ids': [900009], 'columns': 2}}}, None, None, mg))
+    out.append(('administrator:widget-media-form-data', 'administrator', 'PUT', widget + 'media_image-2',
+                {'form_data': 'widget-media_image[2][title]=Posted&widget-media_image[2][alt]=Alt&widget-media_image[2][width]=30&widget-media_image[2][link_target_blank]=1'},
+                None, None, mi))
+    out.append(('administrator:widget-type-encode-media-audio', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/media_audio/encode',
+                {'form_data': 'widget-media_audio[2][title]=Hi&widget-media_audio[2][preload]=none&widget-media_audio[2][loop]=1'}))
+    out.append(('administrator:widget-type-encode-media-gallery', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/media_gallery/encode',
+                {'form_data': 'widget-media_gallery[2][ids]=900001,900002&widget-media_gallery[2][columns]=3'}))
     # WP_REST_Widget_Types_Controller::encode_form_data().
     encode = '/?rest_route=/wp/v2/widget-types/'
     for name, id, body in [
@@ -1047,6 +1141,26 @@ def requests(data):
          {'id': '{id}', 'format': 'standard'}),
         ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
     ]))
+    # REST widgets on a block theme (wp_render_widget + _wp_block_theme_register_classic_sidebars).
+    out.append(('administrator:widgets-get-block-theme', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets&context=edit', None))
+    out.append(('administrator:widget-get-block-theme', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets/block-2', None))
+    classic_sidebars = (
+        "set_theme_mod('wp_classic_sidebars', array("
+        "'sidebar-1' => array("
+        "'name' => 'Footer', 'id' => 'sidebar-1', 'description' => '', 'class' => '', "
+        "'before_widget' => '<section id=\"%1$s\" class=\"widget %2$s\">', 'after_widget' => '</section>', "
+        "'before_title' => '<h2 class=\"widget-title\">', 'after_title' => '</h2>', "
+        "'before_sidebar' => '', 'after_sidebar' => '', 'show_in_rest' => false"
+        ")));"
+    )
+    out.append(('administrator:widgets-get-block-theme-classic-sidebars', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets&context=edit', None, None, None,
+                [['eval', classic_sidebars]]))
+    out.append(('administrator:widget-get-block-theme-classic-sidebars', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets/block-2', None, None, None,
+                [['eval', classic_sidebars]]))
     return out
 
 

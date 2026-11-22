@@ -585,6 +585,7 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deletebookmark999999', 'delete-bookmark_999999'),
                ('addbookmark', 'add-bookmark'),
                ('updatebookmark90210', 'update-bookmark_90210'),
+               ('updatecomment1', 'update-comment_1'),
                ('bulkbookmarks', 'bulk-bookmarks'),
                ('resetpw2', 'reset-password-for-2'),
                ('resetpw999999', 'reset-password-for-999999')]
@@ -641,6 +642,33 @@ AJAX = '/wp-admin/admin-ajax.php'
 LINK = '/wp-admin/link.php'
 
 
+COMMENT = '/wp-admin/comment.php'
+COMMENT_EDIT = COMMENT + '?action=editcomment&c=1'
+
+
+def comment_edit_fixture(native, users=None):
+    native.wp('eval',
+              "update_option('thread_comments', 1); update_option('thread_comments_depth', 3); "
+              "update_option('gmt_offset', 5.5); global $wpdb; "
+              "$wpdb->update($wpdb->comments, ['comment_date' => '2026-11-15 10:20:30', "
+              "'comment_date_gmt' => '2026-11-15 04:50:30', 'comment_type' => 'comment'], ['comment_ID' => 1]); "
+              "$post = (int) get_comment(1)->comment_post_ID; "
+              "$base = ['comment_post_ID' => $post, 'comment_type' => 'comment', "
+              "'comment_approved' => '1', 'comment_date' => '2026-11-14 12:00:00', "
+              "'comment_date_gmt' => '2026-11-14 06:30:00']; "
+              "$wpdb->insert($wpdb->comments, $base + ['comment_ID' => 90240, "
+              "'comment_author' => \"Pat & Friends\", 'comment_content' => '<strong>An older comment.</strong>']); "
+              "$wpdb->insert($wpdb->comments, $base + ['comment_ID' => 90241, "
+              "'comment_author' => 'Child', 'comment_content' => 'An existing reply.', 'comment_parent' => 1]); "
+              "wp_update_comment_count_now($post);")
+
+
+def comment_edit_form(*fields, nonce='{nonce:updatecomment1}'):
+    return [('action', 'editedcomment'), ('comment_ID', '1'), ('comment_post_ID', '1'),
+            ('c', '1'), ('p', '1'), ('_wpnonce', nonce), ('_wp_http_referer', COMMENT_EDIT),
+            *fields]
+
+
 def link_fixture(native, users=None):
     native.wp('eval',
               "update_option('link_manager_enabled', 1); update_option('gmt_offset', 5.5); "
@@ -650,6 +678,27 @@ def link_fixture(native, users=None):
               "'link_name' => 'Existing Link', 'link_url' => 'https://example.com/old', "
               "'link_notes' => 'Keep this note', 'link_rating' => 3]); "
               "wp_set_link_cats(90210, [$cat['term_id']]);")
+
+
+def link_list_fixture(native, users=None):
+    link_fixture(native)
+    native.wp('eval',
+              "require_once ABSPATH . 'wp-admin/includes/bookmark.php'; "
+              "wp_insert_link(['link_name' => \"Editor's \\\"Private\\\" Link\", "
+              "'link_url' => 'https://www.example.com/abcdefghijklmnopqrstuvwxyz/path?a=1&b=2', "
+              "'link_rating' => 7, 'link_visible' => 'N', 'link_rel' => 'friend met', "
+              "'link_category' => [get_option('default_link_category')]]);")
+
+
+def link_form_layout_fixture(native, users):
+    link_fixture(native)
+    uid = user_id(users, 'administrator')
+    native.wp('eval',
+              f"update_user_option({uid}, 'screen_layout_link', 1, true); "
+              f"update_user_option({uid}, 'closedpostboxes_link', ['linkcategorydiv'], true); "
+              f"update_user_option({uid}, 'metaboxhidden_link', ['linktargetdiv'], true); "
+              f"update_user_option({uid}, 'meta-box-order_link', ['side' => 'linkadvanceddiv,linksubmitdiv', "
+              "'normal' => 'linkxfndiv,linkcategorydiv,linktargetdiv'], true);")
 
 
 PROGRAMS = [
@@ -1544,10 +1593,60 @@ PROGRAMS = [
      [('action', 'send-password-reset'), ('user_id', '2'), ('nonce', '{nonce:resetpw2}')]),
     ('ajax-send-password-reset-missing', 'administrator', 'POST', AJAX,
      [('action', 'send-password-reset'), ('user_id', '999999'), ('nonce', '{nonce:resetpw999999}')]),
+    ('comment-edit-approved', 'administrator', 'GET', COMMENT_EDIT, None,
+     {'setup': comment_edit_fixture, 'headers': {'Referer': '/wp-admin/edit-comments.php?comment_status=approved'}}),
+    ('comment-edit-threading-off', 'administrator', 'GET', COMMENT_EDIT, None,
+     {'setup': lambda native, users=None: native.wp('option', 'update', 'thread_comments', '0'),
+      'headers': {'Sec-CH-UA-Mobile': '?1'}}),
+    ('comment-edit-missing', 'administrator', 'GET', COMMENT + '?action=editcomment&c=999999', None),
+    ('comment-edit-denied', 'subscriber', 'GET', COMMENT_EDIT, None),
+    ('comment-edit-trashed', 'administrator', 'GET', COMMENT_EDIT, None,
+     lambda native, users=None: native.wp('comment', 'delete', '1')),
+    ('comment-edit-save', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('newcomment_author', "O'Neil & Co"), ('newcomment_author_email', 'updated@example.org'),
+                       ('newcomment_author_url', 'https://example.org/?a=1&b=2'),
+                       ('content', "It's <strong>updated</strong>. <script>bad()</script>"),
+                       ('comment_status', '0'), ('referredby', '/wp-admin/edit-comments.php?comment_status=all')),
+     {'setup': comment_edit_fixture, 'after': [('administrator', COMMENT_EDIT)]}),
+    ('comment-edit-save-parent-date', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('comment_parent', '90240'), ('hidden_jj', '15'),
+                       ('aa', '2026'), ('mm', '11'), ('jj', '16'), ('hh', '12'), ('mn', '21'), ('ss', '30')),
+     {'setup': comment_edit_fixture, 'after': [('administrator', COMMENT_EDIT)]}),
+    ('comment-edit-save-parent-cycle', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('comment_parent', '90241')), comment_edit_fixture),
+    ('comment-edit-save-bad-nonce', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('content', 'Do not save'), nonce='0123456789')),
     ('link-actions-disabled', 'administrator', 'GET', LINK, None),
     ('link-actions-author', 'author', 'GET', LINK, None, link_fixture),
     ('link-actions-empty', 'administrator', 'GET', LINK, None, link_fixture),
     ('link-edit-missing', 'administrator', 'GET', LINK + '?action=edit&link_id=999999', None, link_fixture),
+    ('link-add-form', 'administrator', 'GET', '/wp-admin/link-add.php', None, link_fixture),
+    ('link-add-form-prefilled', 'administrator', 'GET',
+     '/wp-admin/link-add.php?added=true&linkurl=example.com%2Fpath%3Fx%3D1%26y%3D2&name=Owner%27s%20Link',
+     None, link_fixture),
+    ('link-add-form-enabled-author', 'author', 'GET', '/wp-admin/link-add.php', None, link_fixture),
+    ('link-edit-form', 'administrator', 'GET', LINK + '?action=edit&link_id=90210&cat_id=1',
+     None, link_fixture),
+    ('link-edit-form-private', 'administrator', 'GET', LINK + '?action=edit&link_id=90211',
+     None, link_list_fixture),
+    ('link-edit-form-layout', 'administrator', 'GET', LINK + '?action=edit&link_id=90210',
+     None, {'setup': link_form_layout_fixture, 'headers': {'Sec-CH-UA-Mobile': '?1'}}),
+    ('link-manager-enabled', 'administrator', 'GET', '/wp-admin/link-manager.php', None, link_list_fixture),
+    ('link-manager-enabled-author', 'author', 'GET', '/wp-admin/link-manager.php', None, link_fixture),
+    ('link-manager-search', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?s=Link&orderby=rating&order=desc', None, link_list_fixture),
+    ('link-manager-category', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=999999', None, link_fixture),
+    ('link-manager-filter-redirect', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=1&filter_action=Filter&action=delete&linkcheck%5B%5D=90210'
+     '&_wp_http_referer=%2Fwp-admin%2Flink-manager.php&_wpnonce={nonce:bulkbookmarks}',
+     None, link_fixture),
+    ('link-manager-bulk-delete', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?action=delete&linkcheck%5B%5D=90210&linkcheck%5B%5D=999999'
+     '&_wpnonce={nonce:bulkbookmarks}', None,
+     {'setup': link_fixture, 'after': [('administrator', '/wp-admin/link-manager.php?deleted=2')]}),
+    ('link-manager-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/link-manager.php',
+     [('action', 'delete'), ('linkcheck[]', '90210'), ('_wpnonce', '0123456789')], link_fixture),
     ('link-add', 'administrator', 'POST', LINK,
      [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
       ('_wp_http_referer', '/wp-admin/link-add.php?from=test'),
