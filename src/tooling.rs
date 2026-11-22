@@ -307,6 +307,186 @@ fn tooling_ctx(database: &Arc<wprs_db::Database>) -> Result<Ctx> {
 /// One content-tags-check call: `filter` (wp_filter_content_tags with an
 /// optional context), `the_content` (apply_filters) or `attrs`
 /// (wp_get_loading_optimization_attributes). `in_the_loop` sets the main
+fn content_tags_seed(ctx: &mut Ctx, call: &serde_json::Value) -> std::result::Result<(), String> {
+    let Some(items) = call["attachments"].as_array() else {
+        return Ok(());
+    };
+    for item in items {
+        let id = item["id"].as_i64().unwrap_or(0);
+        if id <= 0 {
+            continue;
+        }
+        let post_type = item["post_type"].as_str().unwrap_or("attachment");
+        let mime = item["mime"]
+            .as_str()
+            .unwrap_or(if post_type == "attachment" {
+                "image/jpeg"
+            } else {
+                ""
+            });
+        let file = item["file"].as_str().unwrap_or("");
+        let title = item["title"].as_str().unwrap_or("Sized fixture");
+        let excerpt = item["excerpt"].as_str().unwrap_or("");
+        let slug = item["slug"].as_str().unwrap_or("sized-fixture");
+        let guid = match item["guid"].as_str() {
+            Some(g) => g.as_bytes().to_vec(),
+            None => {
+                let mut base = match wprs_options::get(ctx, "siteurl", None) {
+                    Ok(wprs_php::Value::String(s)) => s,
+                    _ => b"http://127.0.0.1:8081".to_vec(),
+                };
+                base.extend(b"/wp-content/uploads/");
+                base.extend(file.as_bytes());
+                base
+            }
+        };
+        let col = |name: &str, val: &[u8]| (name.to_owned(), Some(val.to_vec()));
+        let row = vec![
+            col("ID", id.to_string().as_bytes()),
+            col("post_author", b"1"),
+            col("post_date", b"2020-01-15 10:00:00"),
+            col("post_date_gmt", b"2020-01-15 10:00:00"),
+            col("post_content", b""),
+            col("post_title", title.as_bytes()),
+            col("post_excerpt", excerpt.as_bytes()),
+            col(
+                "post_status",
+                if post_type == "attachment" {
+                    b"inherit"
+                } else {
+                    b"publish"
+                },
+            ),
+            col("comment_status", b"open"),
+            col("ping_status", b"closed"),
+            col("post_password", b""),
+            col("post_name", slug.as_bytes()),
+            col("to_ping", b""),
+            col("pinged", b""),
+            col("post_modified", b"2020-01-15 10:00:00"),
+            col("post_modified_gmt", b"2020-01-15 10:00:00"),
+            col("post_content_filtered", b""),
+            col("post_parent", b"0"),
+            col("guid", &guid),
+            col("menu_order", b"0"),
+            col("post_type", post_type.as_bytes()),
+            col("post_mime_type", mime.as_bytes()),
+            col("comment_count", b"0"),
+        ];
+        ctx.cache.add_post(id, row);
+        let mut meta_entries: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        if let Some(f) = item["file"].as_str() {
+            meta_entries.push((b"_wp_attached_file".to_vec(), f.as_bytes().to_vec()));
+        }
+        if !item["meta"].is_null() {
+            let val = wprs_php::Value::from_json(item["meta"].clone());
+            let encoded = wprs_php::encode_stored(&val).map_err(|e| e.to_string())?;
+            meta_entries.push((b"_wp_attachment_metadata".to_vec(), encoded));
+        }
+        if let Some(alt) = item["alt"].as_str() {
+            meta_entries.push((
+                b"_wp_attachment_image_alt".to_vec(),
+                alt.as_bytes().to_vec(),
+            ));
+        }
+        if let Some(tid) = item["thumbnail_id"].as_i64() {
+            meta_entries.push((b"_thumbnail_id".to_vec(), tid.to_string().into_bytes()));
+        }
+        ctx.cache
+            .set_meta(wprs_query::cache::MetaGroup::Post, id, meta_entries);
+    }
+    Ok(())
+}
+
+fn json_to_size_value(v: &serde_json::Value, default: &[u8]) -> wprs_php::Value {
+    if v.is_null() {
+        wprs_php::Value::String(default.to_vec())
+    } else {
+        wprs_php::Value::from_json(v.clone())
+    }
+}
+
+fn json_to_php_array(v: &serde_json::Value) -> Option<wprs_php::PhpArray> {
+    match wprs_php::Value::from_json(v.clone()) {
+        wprs_php::Value::Array(arr) => Some(arr),
+        _ => None,
+    }
+}
+
+fn json_to_attr_pairs(v: &serde_json::Value) -> Vec<(Vec<u8>, wprs_php::Value)> {
+    let Some(obj) = v.as_object() else {
+        return Vec::new();
+    };
+    obj.iter()
+        .map(|(k, val)| {
+            (
+                k.as_bytes().to_vec(),
+                wprs_php::Value::from_json(val.clone()),
+            )
+        })
+        .collect()
+}
+
+fn content_tags_make_intermediate_size(
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let width = call["width"].as_i64().unwrap_or(0);
+    let height = call["height"].as_i64().unwrap_or(0);
+    let crop = match &call["crop"] {
+        serde_json::Value::Bool(true) => wprs_media::editor::Crop::Center,
+        serde_json::Value::Array(arr) if arr.len() >= 2 => {
+            let x = match arr[0].as_str().unwrap_or("center") {
+                "left" => wprs_media::editor::XCrop::Left,
+                "right" => wprs_media::editor::XCrop::Right,
+                _ => wprs_media::editor::XCrop::Center,
+            };
+            let y = match arr[1].as_str().unwrap_or("center") {
+                "top" => wprs_media::editor::YCrop::Top,
+                "bottom" => wprs_media::editor::YCrop::Bottom,
+                _ => wprs_media::editor::YCrop::Center,
+            };
+            wprs_media::editor::Crop::Position(x, y)
+        }
+        _ => wprs_media::editor::Crop::None,
+    };
+    let dir = std::env::temp_dir().join(format!("wprs-imis-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let filename = call["filename"].as_str().unwrap_or("sample.png");
+    let path = dir.join(filename);
+    if let Some(hex) = call["png_hex"].as_str().filter(|s| !s.is_empty()) {
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0))
+            .collect();
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    }
+    let res = wprs_media::editor::image_make_intermediate_size(&path, width, height, crop);
+    let out = match res {
+        Ok(Some(saved)) => {
+            let exists = saved.path.is_file() && saved.filesize > 0;
+            if !exists {
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err("generated intermediate size file missing".into());
+            }
+            json!({
+                "file": String::from_utf8_lossy(&saved.file),
+                "width": saved.width,
+                "height": saved.height,
+                "mime-type": saved.mime,
+                "filesize": "<filesize>",
+            })
+        }
+        Ok(None) => json!(false),
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(e.to_string());
+        }
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(out)
+}
+
 /// query's loop flag first.
 fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Value {
     use wprs_feeds::FeedContext;
@@ -324,13 +504,16 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
     }
     let content = text("content").unwrap_or_default();
     let context = text("context");
-    let result = match call["fn"].as_str() {
+    let result: std::result::Result<serde_json::Value, String> = match call["fn"].as_str() {
+        Some("seed") => content_tags_seed(ctx, call).map(|()| json!(true)),
         Some("filter") => {
             wprs_feeds::media::wp_filter_content_tags(ctx, &content, context.as_deref())
                 .map(|out| json!(String::from_utf8_lossy(&out)))
+                .map_err(|e| e.to_string())
         }
         Some("the_content") => wprs_feeds::content::the_content(ctx, &content)
-            .map(|out| json!(String::from_utf8_lossy(&out))),
+            .map(|out| json!(String::from_utf8_lossy(&out)))
+            .map_err(|e| e.to_string()),
         Some("attrs") => {
             let attr = match wprs_php::Value::from_json(call["attr"].clone()) {
                 wprs_php::Value::Array(attr) => attr,
@@ -354,12 +537,174 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
                     }
                     serde_json::Value::Object(map)
                 })
+                .map_err(|e| e.to_string())
         }
+        Some("attachment_image") => {
+            let id = call["id"].as_i64().unwrap_or(0);
+            let size = json_to_size_value(&call["size"], b"thumbnail");
+            let icon = call["icon"].as_bool().unwrap_or(false);
+            let attr = json_to_attr_pairs(&call["attr"]);
+            wprs_theme::attachment::wp_get_attachment_image_full(ctx, id, &size, icon, &attr, false)
+                .map(|html| json!(String::from_utf8_lossy(&html)))
+                .map_err(|e| e.to_string())
+        }
+        Some("post_thumbnail") => {
+            let post_id = call["post_id"].as_i64().unwrap_or(0);
+            let size = json_to_size_value(&call["size"], b"post-thumbnail");
+            let attr = json_to_attr_pairs(&call["attr"]);
+            let thumb_id = match wprs_theme::comments::get_post(ctx, post_id) {
+                Ok(Some(_)) => wprs_query::cache::get_meta_single(
+                    ctx,
+                    wprs_query::cache::MetaGroup::Post,
+                    post_id,
+                    b"_thumbnail_id",
+                )
+                .ok()
+                .flatten()
+                .map_or(0, |v| wprs_php::Value::String(v).to_int()),
+                _ => 0,
+            };
+            if thumb_id == 0 {
+                Ok(json!(""))
+            } else {
+                wprs_theme::attachment::wp_get_attachment_image_full(
+                    ctx, thumb_id, &size, false, &attr, true,
+                )
+                .map(|html| json!(String::from_utf8_lossy(&html)))
+                .map_err(|e| e.to_string())
+            }
+        }
+        Some("attachment_image_src") => {
+            let id = call["id"].as_i64().unwrap_or(0);
+            let size = json_to_size_value(&call["size"], b"thumbnail");
+            let icon = call["icon"].as_bool().unwrap_or(false);
+            wprs_theme::attachment::wp_get_attachment_image_src_value(ctx, id, &size, icon)
+                .map(|res| match res {
+                    Some((url, w, h, inter)) => {
+                        json!([String::from_utf8_lossy(&url), w, h, inter])
+                    }
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("attachment_image_url") => {
+            let id = call["id"].as_i64().unwrap_or(0);
+            let size = json_to_size_value(&call["size"], b"thumbnail");
+            let icon = call["icon"].as_bool().unwrap_or(false);
+            wprs_theme::attachment::wp_get_attachment_image_url_value(ctx, id, &size, icon)
+                .map(|res| match res {
+                    Some(url) => json!(String::from_utf8_lossy(&url)),
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("attachment_image_srcset") => {
+            let id = call["id"].as_i64().unwrap_or(0);
+            let size = json_to_size_value(&call["size"], b"medium");
+            let meta = json_to_php_array(&call["meta"]);
+            wprs_theme::attachment::wp_get_attachment_image_srcset(ctx, id, &size, meta.as_ref())
+                .map(|res| match res {
+                    Some(s) => json!(String::from_utf8_lossy(&s)),
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("attachment_image_sizes") => {
+            let id = call["id"].as_i64().unwrap_or(0);
+            let size = json_to_size_value(&call["size"], b"medium");
+            let meta = json_to_php_array(&call["meta"]);
+            wprs_theme::attachment::wp_get_attachment_image_sizes(ctx, id, &size, meta.as_ref())
+                .map(|res| match res {
+                    Some(s) => json!(String::from_utf8_lossy(&s)),
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("calculate_srcset") => {
+            let w = call["size"][0].as_i64().unwrap_or(0);
+            let h = call["size"][1].as_i64().unwrap_or(0);
+            let src = call["src"].as_str().unwrap_or("").as_bytes();
+            let meta = json_to_php_array(&call["meta"]).unwrap_or_default();
+            wprs_theme::attachment::wp_calculate_image_srcset(ctx, (w, h), src, &meta)
+                .map(|res| match res {
+                    Some(s) => json!(String::from_utf8_lossy(&s)),
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("calculate_sizes") => {
+            let size = wprs_php::Value::from_json(call["size"].clone());
+            let src = call["src"].as_str().map(str::as_bytes);
+            let meta = json_to_php_array(&call["meta"]);
+            let id = call["id"].as_i64().unwrap_or(0);
+            wprs_theme::attachment::wp_calculate_image_sizes(ctx, &size, src, meta.as_ref(), id)
+                .map(|res| match res {
+                    Some(s) => json!(String::from_utf8_lossy(&s)),
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("add_srcset_and_sizes") => {
+            let image = call["image"].as_str().unwrap_or("").as_bytes();
+            let meta = json_to_php_array(&call["meta"]).unwrap_or_default();
+            let id = call["id"].as_i64().unwrap_or(0);
+            wprs_feeds::media::wp_image_add_srcset_and_sizes(ctx, image, &meta, id)
+                .map(|res| json!(String::from_utf8_lossy(&res)))
+                .map_err(|e| e.to_string())
+        }
+        Some("src_get_dimensions") => {
+            let src = call["src"].as_str().unwrap_or("").as_bytes();
+            let meta = json_to_php_array(&call["meta"]).unwrap_or_default();
+            let id = call["id"].as_i64().unwrap_or(0);
+            wprs_feeds::media::wp_image_src_get_dimensions(ctx, src, &meta, id)
+                .map(|res| match res {
+                    Some((w, h)) => json!([w, h]),
+                    None => json!(false),
+                })
+                .map_err(|e| e.to_string())
+        }
+        Some("file_matches_meta") => {
+            let loc = call["location"].as_str().unwrap_or("").as_bytes();
+            let meta = json_to_php_array(&call["meta"]).unwrap_or_default();
+            let id = call["id"].as_i64().unwrap_or(0);
+            wprs_feeds::media::wp_image_file_matches_image_meta(ctx, loc, &meta, id)
+                .map(|matched| json!(matched))
+                .map_err(|e| e.to_string())
+        }
+        Some("size_from_meta") => {
+            let size_name = call["size_name"].as_str().unwrap_or("").as_bytes();
+            let meta = json_to_php_array(&call["meta"]).unwrap_or_default();
+            Ok(
+                match wprs_theme::attachment::get_image_size_from_meta(size_name, &meta) {
+                    Some((w, h)) => json!([w, h]),
+                    None => json!(false),
+                },
+            )
+        }
+        Some("relative_path") => {
+            let file = call["file"].as_str().unwrap_or("").as_bytes();
+            let rel = wprs_theme::attachment::relative_path(file);
+            Ok(json!(String::from_utf8_lossy(&rel)))
+        }
+        Some("matches_ratio") => {
+            let w1 = call["w1"].as_i64().unwrap_or(0);
+            let h1 = call["h1"].as_i64().unwrap_or(0);
+            let w2 = call["w2"].as_i64().unwrap_or(0);
+            let h2 = call["h2"].as_i64().unwrap_or(0);
+            Ok(json!(wprs_media::srcset::matches_ratio(w1, h1, w2, h2)))
+        }
+        Some("hwstring") => {
+            let w = call["width"].as_i64().unwrap_or(0);
+            let h = call["height"].as_i64().unwrap_or(0);
+            let hw = wprs_media::srcset::image_hwstring(w, h);
+            Ok(json!(String::from_utf8_lossy(&hw)))
+        }
+        Some("make_intermediate_size") => content_tags_make_intermediate_size(call),
         _ => return json!({"error": "unknown call"}),
     };
     match result {
         Ok(value) => value,
-        Err(error) => json!({"error": error.to_string()}),
+        Err(error) => json!({"error": error}),
     }
 }
 

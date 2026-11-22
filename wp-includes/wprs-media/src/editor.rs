@@ -212,6 +212,9 @@ pub fn resize_dimensions_crop(
 
 /// image_make_intermediate_size( $file, $width, $height, $crop ): resizes
 /// an image file on disk and writes the generated sub-size beside it.
+/// Returns `Ok(None)` when `$width` and `$height` are zero, the source file
+/// cannot be loaded as a supported image, or `image_resize_dimensions`
+/// refuses the target dimensions.
 pub fn image_make_intermediate_size(
     file: &Path,
     width: i64,
@@ -221,11 +224,15 @@ pub fn image_make_intermediate_size(
     if width == 0 && height == 0 {
         return Ok(None);
     }
-    let data = std::fs::read(file).map_err(|e| MediaError::Io(e.to_string()))?;
-    let Some(size) = crate::image::getimagesize(&data)? else {
+    let Ok(data) = std::fs::read(file) else {
         return Ok(None);
     };
-    let editor = Editor::load(file, &data, size.mime)?;
+    let Ok(Some(size)) = crate::image::getimagesize(&data) else {
+        return Ok(None);
+    };
+    let Ok(editor) = Editor::load(file, &data, size.mime) else {
+        return Ok(None);
+    };
     let Some(dims) = resize_dimensions_crop(editor.width(), editor.height(), width, height, crop)
     else {
         return Ok(None);
