@@ -6234,5 +6234,17 @@
       "editor:administrator:widgets-get-block-theme-classic-sidebars",
       "editor:administrator:widget-get-block-theme-classic-sidebars"
     ]
+  },
+  "function:wp-includes/functions.php:wp_get_image_mime": {
+    "rust": "wprs-media::image::wp_get_image_mime (GIF/JPEG/PNG/WebP signatures plus AVIF/HEIC/HEIF ftyp magic detection)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_is_heic_image_mime_type": {
+    "rust": "wprs-media::image::wp_is_heic_image_mime_type (image/heic, image/heif, image/heic-sequence, image/heif-sequence)",
+    "cases": [
+      "media:upload"
+    ]
   }
 }

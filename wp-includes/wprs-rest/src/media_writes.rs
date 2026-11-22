@@ -468,6 +468,9 @@ fn check_filetype_and_ext(
                 "image/tiff" => Some("tif"),
                 "image/webp" => Some("webp"),
                 "image/avif" => Some("avif"),
+                "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence" => {
+                    Some("heic")
+                }
                 _ => None,
             };
             match to_ext {
@@ -1458,7 +1461,7 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
     let data = std::fs::read(file)
         .map_err(|e| RestError::Unsupported(format!("reading the uploaded file: {e}")))?;
     if mime.starts_with("image/") {
-        if mime == "image/heic" {
+        if wprs_media::image::wp_is_heic_image_mime_type(mime) {
             return unsupported("HEIC metadata");
         }
         if let Some(size) = wprs_media::image::getimagesize(&data)?
