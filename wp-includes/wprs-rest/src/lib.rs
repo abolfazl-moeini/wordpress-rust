@@ -1247,7 +1247,10 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
             && !(method == "DELETE"
                 && matches!(
                     route_pattern,
-                    r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+                    r"/wp/v2/users/(?P<id>[\d]+)"
+                        | "/wp/v2/users/me"
+                        | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
                 ))
         {
             allow_get.insert(

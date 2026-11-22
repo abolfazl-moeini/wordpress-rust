@@ -747,7 +747,7 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         }
         "/wp/v2/taxonomies" => args.push(("type", Arg::Str)),
         r"/wp/v2/types/(?P<type>[\w-]+)" => args.insert(0, ("type", Unported)),
-        r"/wp/v2/statuses/(?P<status>[\w-]+)" => args.insert(0, ("status", Unported)),
+        r"/wp/v2/statuses/(?P<status>[\w-]+)" => args.insert(0, ("status", Arg::Text)),
         r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)" => args.insert(0, ("taxonomy", Unported)),
         _ => return None,
     }
@@ -1243,6 +1243,8 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
                                 | "/wp/v2/types"
                                 | r"/wp/v2/types/(?P<type>[\w-]+)"
+                                | "/wp/v2/statuses"
+                                | r"/wp/v2/statuses/(?P<status>[\w-]+)"
                                 | "/wp/v2/taxonomies"
                                 | r"/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)"
                                 | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions"
@@ -1575,6 +1577,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                             | crate::icons::COLLECTION
                             | crate::oembed::PROXY
                             | crate::block_renderer::ROUTE
+                            | r"/wp/v2/statuses/(?P<status>[\w-]+)"
                     ) =>
                 {
                     invalid.push(invalid_string(name));

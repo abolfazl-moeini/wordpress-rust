@@ -1642,6 +1642,8 @@ def attachment_menu_programs(data):
             get(f'/wp/v2/menu-items/{ids["draft_attachment_link"]}&context=edit&_fields=id'),
             get(f'/wp/v2/menu-items/{ids["custom_attachment_link"]}&_fields=id,type,object_id'),
             get(f'/wp/v2/menus/{ids["attachment_menu"]}&_fields=id,count'),
+            get(f'/wp/v2/categories/{ids["attachment_category"]}&_fields=id,count'),
+            get(f'/wp/v2/tags/{ids["attachment_tag"]}&_fields=id,count'),
         ]),
     ]
 
