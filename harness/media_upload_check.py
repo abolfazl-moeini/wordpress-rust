@@ -1573,6 +1573,18 @@ def theme_option_programs(data):
     ]
 
 
+def attachment_comment_programs(data):
+    ids = data['ids']
+    return [
+        ('delete-attachment-comments', [
+            json_step('DELETE', f'/wp/v2/media/{ids["commented_attachment"]}&force=true'),
+            get(f'/wp/v2/comments/{ids["attachment_comment"]}'),
+            get(f'/wp/v2/comments/{ids["attachment_reply"]}'),
+            get(f'/wp/v2/comments/{ids["external_reply"]}&_fields=id,parent'),
+        ]),
+    ]
+
+
 def with_content_md5(step, checksum):
     step['headers']['Content-MD5'] = checksum
     return step
@@ -1633,13 +1645,17 @@ def cases(native, root, local, binary, config, selected, fetch):
 
     def all_programs(data):
         yield from programs(data)
-        # Apply the theme options only after the existing programs finish.
-        current[0] = 'theme options setup'
-        native.wp('eval-file', str(php), 'theme-options', str(payload))
-        setup_state.unlink()
-        native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
-        snapshot('transfer')
-        yield from theme_option_programs(json.loads(payload.read_text()))
+        # Keep fixtures for attachment deletion out of the regular programs.
+        for mode, programs_for_mode in [
+            ('theme-options', theme_option_programs),
+            ('attachment-comments', attachment_comment_programs),
+        ]:
+            current[0] = mode + ' setup'
+            native.wp('eval-file', str(php), mode, str(payload))
+            setup_state.unlink()
+            native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
+            snapshot('transfer')
+            yield from programs_for_mode(json.loads(payload.read_text()))
 
     setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
