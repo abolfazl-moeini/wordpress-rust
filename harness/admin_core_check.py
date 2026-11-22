@@ -1929,6 +1929,8 @@ PROGRAMS = [
     ('ajax-add-user-bad-nonce', 'administrator', 'POST', AJAX,
      [('action', 'add-user'), ('_ajax_nonce', 'badnonce'),
       ('user_login', 'ajaxbaduser'), ('email', 'ajaxbaduser@example.test')], None),
+    ('ajax-upload-attachment-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'upload-attachment'), ('_ajax_nonce', 'badnonce')], None),
 ]
 
 

@@ -6,13 +6,13 @@ This inventory records source symbols and runtime registrations. Verification is
 
 | Kind | Total | Verified |
 | --- | ---: | ---: |
-| admin-ajax | 96 | 59 |
+| admin-ajax | 96 | 60 |
 | admin-entry | 135 | 3 |
-| ajax-callback | 96 | 47 |
+| ajax-callback | 96 | 48 |
 | block | 115 | 0 |
 | class | 824 | 2 |
 | cli-command | 415 | 0 |
-| function | 4383 | 74 |
+| function | 4383 | 75 |
 | hook | 3110 | 0 |
 | method | 7526 | 76 |
 | rest-route | 257 | 7 |
@@ -107,7 +107,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST update-theme | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST update-welcome-panel | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::update_welcome_panel; admin:core-writes |
 | admin-ajax | POST update-widget | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST upload-attachment | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST upload-attachment | wp-admin/admin-ajax.php | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | admin-ajax | POST widgets-order | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | admin-ajax | POST wp-link-ajax | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
 | admin-ajax | POST wp-privacy-erase-personal-data | wp-admin/admin-ajax.php | implemented | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
@@ -339,7 +339,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_update_theme | runtime | not started |  |
 | ajax-callback | wp_ajax_update_welcome_panel | runtime | not started |  |
 | ajax-callback | wp_ajax_update_widget | runtime | not started |  |
-| ajax-callback | wp_ajax_upload_attachment | runtime | not started |  |
+| ajax-callback | wp_ajax_upload_attachment | runtime | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | ajax-callback | wp_ajax_widgets_order | runtime | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | ajax-callback | wp_ajax_wp_compression_test | runtime | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
 | ajax-callback | wp_ajax_wp_fullscreen_save_post | runtime | not started |  |
@@ -1793,7 +1793,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_update_theme | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_update_welcome_panel | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_update_widget | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_upload_attachment | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_upload_attachment | wp-admin/includes/ajax-actions.php | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | function | wp_ajax_widgets_order | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | function | wp_ajax_wp_compression_test | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
 | function | wp_ajax_wp_fullscreen_save_post | wp-admin/includes/ajax-actions.php | not started |  |

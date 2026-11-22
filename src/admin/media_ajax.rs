@@ -84,9 +84,120 @@ fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
 
 /// admin-ajax.php for a request carrying authentication cookies.
 /// None for any action other than the media ones.
+/// Multipart POST to admin-ajax.php: wp_ajax_upload_attachment().
+fn serve_multipart_upload(
+    ctx: &mut Ctx,
+    query: &str,
+    content_type: &[u8],
+) -> Result<Option<Response>> {
+    let body = ctx.rest_body.0.clone();
+    let parsed =
+        wprs_rest::media_writes::parse_multipart_files(&body, content_type, b"async-upload")
+            .map_err(|e| e.to_string())?;
+    let mut request: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    if let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) {
+        for (key, value) in get.iter() {
+            if let (Key::String(key), Value::String(value)) = (key, value) {
+                request.push((key.clone(), value.clone()));
+            }
+        }
+    }
+    let mut post_action = None;
+    for (name, value) in &parsed.fields {
+        if name == b"action" {
+            post_action = Some(value.clone());
+        }
+        request.retain(|(n, _)| n != name);
+        request.push((name.clone(), value.clone()));
+    }
+    if post_action.as_deref() != Some(b"upload-attachment") {
+        return Ok(None);
+    }
+    if let Some(constant) = ctx.unported_login_constant {
+        return Err(format!("admin-ajax.php with {constant}"));
+    }
+    match option(ctx, "siteurl")? {
+        Value::String(url) if url.starts_with(b"http://") => (),
+        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+    }
+    for hook in [
+        "determine_current_user",
+        "nocache_headers",
+        "admin_init",
+        "wp_ajax_upload-attachment",
+        "wp_prepare_attachment_for_js",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
+    let auth = ctx
+        .cookies
+        .iter()
+        .find(|(n, _)| n == names.auth.as_bytes())
+        .map(|(_, v)| v.clone())
+        .filter(|v| !v.is_empty());
+    let user_id = match auth {
+        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
+            .map_err(|e| e.to_string())?,
+        None => None,
+    };
+    let Some(user_id) = user_id else {
+        return unsupported("admin-ajax.php with invalid authentication cookies");
+    };
+    ctx.current_user = user_id;
+    let mut admin = Admin::new(ctx, "admin-ajax.php")?;
+    super::screens::admin_init(ctx, &mut admin)?;
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    let mut headers: Vec<(String, String)> = vec![
+        (
+            "Content-Type".into(),
+            format!("text/html; charset={charset}"),
+        ),
+        ("X-Robots-Tag".into(), "noindex".into()),
+        ("X-Content-Type-Options".into(), "nosniff".into()),
+        ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+        (
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ),
+        ("X-Frame-Options".into(), "SAMEORIGIN".into()),
+        (
+            "Referrer-Policy".into(),
+            "strict-origin-when-cross-origin".into(),
+        ),
+    ];
+    let field = |name: &str| {
+        request
+            .iter()
+            .find(|(n, _)| n == name.as_bytes())
+            .map(|(_, v)| v.clone())
+    };
+    let (id, status, body) =
+        super::media::upload_attachment_body(ctx, &mut admin, &field, parsed.file)?;
+    if let Some(id) = id {
+        headers.push(("X-WP-Upload-Attachment-ID".into(), id.to_string()));
+    }
+    Ok(Some(Response {
+        status,
+        headers,
+        body,
+    }))
+}
+
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     if !matches!(ctx.method.as_str(), "GET" | "POST") {
         return Ok(None);
+    }
+    // Multipart POST: wp_ajax_upload_attachment().
+    if ctx.method == "POST"
+        && let Some(content_type) = ctx.rest_body.1.clone()
+        && content_type
+            .split(|b| *b == b';')
+            .next()
+            .is_some_and(|t| t.trim_ascii().eq_ignore_ascii_case(b"multipart/form-data"))
+    {
+        return serve_multipart_upload(ctx, query, &content_type);
     }
     // $_REQUEST['action'], read without the full form parse so other
     // actions are left to their own handlers.
@@ -118,6 +229,9 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         }
         Some(b"media-create-image-subsizes") => {
             ctx.method == "POST" && post_action.as_deref() == Some(b"media-create-image-subsizes")
+        }
+        Some(b"upload-attachment") => {
+            ctx.method == "POST" && post_action.as_deref() == Some(b"upload-attachment")
         }
         _ => false,
     };
@@ -157,6 +271,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             | b"get-attachment"
             | b"delete-post"
             | b"media-create-image-subsizes"
+            | b"upload-attachment"
     ) {
         return unsupported(&format!("admin-ajax.php action {}", lossy(&action)));
     }
@@ -176,6 +291,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "wp_ajax_get-attachment",
         "wp_ajax_delete-post",
         "wp_ajax_media-create-image-subsizes",
+        "wp_ajax_upload-attachment",
         "ajax_query_attachments_args",
         "wp_prepare_attachment_for_js",
     ] {
@@ -232,6 +348,32 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             format!("text/html; charset={charset}")
         };
         headers.insert(0, ("Content-Type".into(), content_type));
+        return Ok(Some(Response {
+            status,
+            headers,
+            body,
+        }));
+    }
+    if action == b"upload-attachment" {
+        let field = |name: &str| {
+            request
+                .iter()
+                .rev()
+                .find(|f| f.name == name.as_bytes() && f.sub.is_none())
+                .map(|f| f.value.clone())
+        };
+        let (id, status, body) =
+            super::media::upload_attachment_body(ctx, &mut admin, &field, None)?;
+        if let Some(id) = id {
+            headers.push(("X-WP-Upload-Attachment-ID".into(), id.to_string()));
+        }
+        headers.insert(
+            0,
+            (
+                "Content-Type".into(),
+                format!("text/html; charset={charset}"),
+            ),
+        );
         return Ok(Some(Response {
             status,
             headers,
