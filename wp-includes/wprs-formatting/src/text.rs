@@ -89,6 +89,18 @@ pub fn pre_kses_less_than<C: EscapeContext>(
     }
     Ok(out)
 }
+
+/// formatting.php::wp_pre_kses_less_than_callback: escapes a `<...` match when
+/// it does not contain `>`, otherwise returns it unchanged.
+pub fn pre_kses_less_than_callback<C: EscapeContext>(
+    ctx: &mut C,
+    matched: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    if !matched.contains(&b'>') {
+        return escaping::esc_html(ctx, matched);
+    }
+    Ok(Value::String(matched.to_vec()))
+}
 pub fn sanitize_fields<C: EscapeContext>(
     ctx: &mut C,
     value: &Value,

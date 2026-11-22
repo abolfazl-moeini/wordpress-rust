@@ -400,3 +400,9 @@ pub fn wp_targeted_link_rel<C: EscapeContext + ProtocolContext>(
     process_html(ctx, &text[last..], &mut out)?;
     Ok(out)
 }
+
+/// formatting.php::wp_init_targeted_link_rel_filters (deprecated 6.7.0, no-op).
+pub fn wp_init_targeted_link_rel_filters() {}
+
+/// formatting.php::wp_remove_targeted_link_rel_filters (deprecated 6.7.0, no-op).
+pub fn wp_remove_targeted_link_rel_filters() {}
