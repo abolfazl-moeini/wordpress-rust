@@ -24,7 +24,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | GET autocomplete-user | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
 | admin-ajax | GET dashboard-widgets | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::dashboard_widgets; admin:core-writes |
 | admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
-| admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | verified | src/admin/media_ajax.rs::imgedit_preview; admin:core-writes |
 | admin-ajax | GET logged-in | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::serve; admin:core-writes, media:upload |
 | admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs; admin:core-writes |
 | admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | implemented | src/admin/terms.rs::ajax; ajax-rest-nonce |
@@ -295,7 +295,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_heartbeat | runtime | implemented | src/admin/ajax.rs::serve; site-editor:check |
 | ajax-callback | wp_ajax_hidden_columns | runtime | implemented | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:terms |
 | ajax-callback | wp_ajax_image_editor | runtime | not started |  |
-| ajax-callback | wp_ajax_imgedit_preview | runtime | not started |  |
+| ajax-callback | wp_ajax_imgedit_preview | runtime | verified | src/admin/media_ajax.rs::imgedit_preview; admin:core-writes |
 | ajax-callback | wp_ajax_inline_save | runtime | implemented | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:terms |
 | ajax-callback | wp_ajax_inline_save_tax | runtime | implemented | src/admin/terms.rs::ajax; admin:terms |
 | ajax-callback | wp_ajax_install_plugin | runtime | not started |  |
@@ -1751,7 +1751,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_heartbeat | wp-admin/includes/ajax-actions.php | implemented | src/admin/ajax.rs::serve; site-editor:check |
 | function | wp_ajax_hidden_columns | wp-admin/includes/ajax-actions.php | implemented | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:terms |
 | function | wp_ajax_image_editor | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | verified | src/admin/media_ajax.rs::imgedit_preview; admin:core-writes |
 | function | wp_ajax_inline_save | wp-admin/includes/ajax-actions.php | implemented | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:terms |
 | function | wp_ajax_inline_save_tax | wp-admin/includes/ajax-actions.php | implemented | src/admin/terms.rs::ajax; admin:terms |
 | function | wp_ajax_install_plugin | wp-admin/includes/ajax-actions.php | not started |  |
@@ -1976,10 +1976,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_zip_file_is_valid | wp-admin/includes/file.php | not started |  |
 | function | _crop_image_resource | wp-admin/includes/image-edit.php | not started |  |
 | function | _flip_image_resource | wp-admin/includes/image-edit.php | not started |  |
-| function | _image_get_preview_ratio | wp-admin/includes/image-edit.php | not started |  |
+| function | _image_get_preview_ratio | wp-admin/includes/image-edit.php | verified | src/admin/media_ajax.rs::preview_ratio; admin:core-writes |
 | function | _rotate_image_resource | wp-admin/includes/image-edit.php | not started |  |
-| function | image_edit_apply_changes | wp-admin/includes/image-edit.php | not started |  |
-| function | stream_preview_image | wp-admin/includes/image-edit.php | not started |  |
+| function | image_edit_apply_changes | wp-admin/includes/image-edit.php | verified | src/admin/media_ajax.rs::image_edit_apply_changes; admin:core-writes |
+| function | stream_preview_image | wp-admin/includes/image-edit.php | verified | src/admin/media_ajax.rs::imgedit_preview; admin:core-writes |
 | function | wp_image_editor | wp-admin/includes/image-edit.php | not started |  |
 | function | wp_restore_image | wp-admin/includes/image-edit.php | not started |  |
 | function | wp_save_image | wp-admin/includes/image-edit.php | not started |  |

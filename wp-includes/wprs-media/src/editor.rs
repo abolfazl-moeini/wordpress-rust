@@ -300,7 +300,7 @@ impl Editor {
         )
     }
 
-    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+    fn encode_image(&self, image: &::image::DynamicImage) -> Result<Vec<u8>, MediaError> {
         let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
         let mut bytes = Vec::new();
         let cursor = &mut std::io::Cursor::new(&mut bytes);
@@ -324,6 +324,28 @@ impl Editor {
                 .map_err(|e| io(&e))?,
             other => return Err(MediaError::Unsupported(format!("saving {other} images"))),
         }
+        Ok(bytes)
+    }
+
+    /// Encode the current image to bytes in its mime format (WP_Image_Editor::stream).
+    pub fn encode(&self) -> Result<Vec<u8>, MediaError> {
+        self.encode_image(&self.image)
+    }
+
+    /// WP_Image_Editor::resize( $max_w, $max_h, false ).
+    pub fn resized_to(self, max_w: i64, max_h: i64) -> Editor {
+        match resize_dimensions(self.width(), self.height(), max_w, max_h, false) {
+            Some(dims) => Editor {
+                image: self.resized(dims),
+                ..self
+            },
+            None => self,
+        }
+    }
+
+    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+        let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
+        let bytes = self.encode_image(image)?;
         std::fs::write(path, &bytes).map_err(|e| io(&e))?;
         let file = path
             .file_name()
