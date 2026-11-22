@@ -1015,7 +1015,8 @@ CASES = [
         ['plugin', 'get', 'hello', '--field=name'],
         ['plugin', 'get', 'a', '--format=csv', '--fields=name'],
         ['plugin', 'path', 'hello'], ['plugin', 'path', 'wprs-reference', '--dir'],
-        ['plugin', 'status', 'hello'], ['plugin', 'status', 'nope', 'extra'],
+        # Stamps the update_plugins transient with time() when it is stale.
+        {'argv': ['plugin', 'status', 'hello'], 'clock': True}, ['plugin', 'status', 'nope', 'extra'],
         ['plugin', 'activte'],
         ['option', 'get', 'active_plugins', '--format=json'],
     ]),
