@@ -374,9 +374,9 @@ fn submit(ctx: &mut Ctx, request: &Request, link: &Link) -> Result<String> {
 	",
     );
     if link.id != 0 {
-        write!(
+        writeln!(
             out,
-            "<a class=\"preview button\" href=\"{}\" target=\"_blank\">Visit Link</a>\n",
+            "<a class=\"preview button\" href=\"{}\" target=\"_blank\">Visit Link</a>",
             link.url
         )
         .unwrap();
