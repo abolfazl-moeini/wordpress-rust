@@ -11,6 +11,7 @@ mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod core;
 mod cron;
 mod format;
 mod init;
@@ -23,6 +24,7 @@ mod post_meta;
 mod rewrite;
 mod term;
 mod term_meta;
+mod theme;
 mod transient;
 mod user;
 mod user_caps;
@@ -40,6 +42,7 @@ static TABLES: &[&[Command]] = &[
     cache::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    core::COMMANDS,
     cron::COMMANDS,
     menu::COMMANDS,
     menu_item::COMMANDS,
@@ -49,6 +52,7 @@ static TABLES: &[&[Command]] = &[
     rewrite::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
+    theme::COMMANDS,
     transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,

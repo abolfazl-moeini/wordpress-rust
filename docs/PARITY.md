@@ -11,8 +11,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 134 |
-| function | 4383 | 402 |
+| cli-command | 415 | 143 |
+| function | 4383 | 407 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
 | rest-route | 257 | 40 |
@@ -1357,17 +1357,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp config path | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp config set | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp config shuffle-salts | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp core | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp core | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp core usage and subcommand suggestions); cli:core:version |
 | cli-command | wp core check-update | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp core download | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp core install | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp core is-installed | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp core is-installed | WP-CLI 2.11.0 | verified | src/cli/core.rs (Core_Command::is_installed); cli:core:version |
 | cli-command | wp core multisite-convert | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp core multisite-install | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp core update | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp core update-db | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp core verify-checksums | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp core version | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp core version | WP-CLI 2.11.0 | verified | src/cli/core.rs (Core_Command::version); cli:core:version |
 | cli-command | wp cron | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp cron usage and subcommand suggestions); cli:cron:usage |
 | cli-command | wp cron event | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp cron event usage); cli:cron:usage |
 | cli-command | wp cron event delete | WP-CLI 2.11.0 | verified | src/cli/cron.rs (Cron_Event_Command::delete); cli:cron:usage, cli:cron:delete-run |
@@ -1616,7 +1616,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp term migrate | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp term recount | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp term update | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::update over wp_update_term); cli:term:write |
-| cli-command | wp theme | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp theme usage); cli:theme:mod |
 | cli-command | wp theme activate | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme auto-updates | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme auto-updates disable | WP-CLI 2.11.0 | not started |  |
@@ -1630,11 +1630,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp theme is-active | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme is-installed | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme mod | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme mod get | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme mod list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme mod remove | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme mod set | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme mod | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp theme mod usage and subcommand suggestions); cli:theme:mod |
+| cli-command | wp theme mod get | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::get); cli:theme:mod |
+| cli-command | wp theme mod list | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::list_); cli:theme:mod |
+| cli-command | wp theme mod remove | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::remove); cli:theme:mod |
+| cli-command | wp theme mod set | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::set); cli:theme:mod |
 | cli-command | wp theme path | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme search | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme status | WP-CLI 2.11.0 | not started |  |
@@ -5870,8 +5870,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_template | wp-includes/theme.php | not started |  |
 | function | get_template_directory | wp-includes/theme.php | not started |  |
 | function | get_template_directory_uri | wp-includes/theme.php | verified | wprs-theme::patterns::template_directory_uri; theme:dynamic-blocks |
-| function | get_theme_mod | wp-includes/theme.php | not started |  |
-| function | get_theme_mods | wp-includes/theme.php | not started |  |
+| function | get_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod); cli:theme:mod |
+| function | get_theme_mods | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods); cli:theme:mod |
 | function | get_theme_root | wp-includes/theme.php | not started |  |
 | function | get_theme_root_uri | wp-includes/theme.php | not started |  |
 | function | get_theme_roots | wp-includes/theme.php | not started |  |
@@ -5892,12 +5892,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_theme_directory | wp-includes/theme.php | not started |  |
 | function | register_theme_feature | wp-includes/theme.php | not started |  |
 | function | remove_editor_styles | wp-includes/theme.php | not started |  |
-| function | remove_theme_mod | wp-includes/theme.php | not started |  |
-| function | remove_theme_mods | wp-includes/theme.php | not started |  |
+| function | remove_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mod); cli:theme:mod |
+| function | remove_theme_mods | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods); cli:theme:mod |
 | function | remove_theme_support | wp-includes/theme.php | not started |  |
 | function | require_if_theme_supports | wp-includes/theme.php | not started |  |
 | function | search_theme_directories | wp-includes/theme.php | not started |  |
-| function | set_theme_mod | wp-includes/theme.php | not started |  |
+| function | set_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod); cli:theme:mod |
 | function | switch_theme | wp-includes/theme.php | not started |  |
 | function | the_custom_header_markup | wp-includes/theme.php | not started |  |
 | function | the_header_image_tag | wp-includes/theme.php | not started |  |

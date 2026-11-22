@@ -6152,5 +6152,89 @@
     "cases": [
       "cli:widget"
     ]
+  },
+  "function:wp-includes/theme.php:get_theme_mods": {
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "function:wp-includes/theme.php:get_theme_mod": {
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "function:wp-includes/theme.php:set_theme_mod": {
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "function:wp-includes/theme.php:remove_theme_mod": {
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mod)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "function:wp-includes/theme.php:remove_theme_mods": {
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme": {
+    "rust": "src/cli/mod.rs (wp theme usage)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme mod": {
+    "rust": "src/cli/mod.rs (wp theme mod usage and subcommand suggestions)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme mod get": {
+    "rust": "src/cli/theme.rs (Theme_Mod_Command::get)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme mod list": {
+    "rust": "src/cli/theme.rs (Theme_Mod_Command::list_)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme mod remove": {
+    "rust": "src/cli/theme.rs (Theme_Mod_Command::remove)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme mod set": {
+    "rust": "src/cli/theme.rs (Theme_Mod_Command::set)",
+    "cases": [
+      "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp core": {
+    "rust": "src/cli/mod.rs (wp core usage and subcommand suggestions)",
+    "cases": [
+      "cli:core:version"
+    ]
+  },
+  "cli-command:WP-CLI:wp core version": {
+    "rust": "src/cli/core.rs (Core_Command::version)",
+    "cases": [
+      "cli:core:version"
+    ]
+  },
+  "cli-command:WP-CLI:wp core is-installed": {
+    "rust": "src/cli/core.rs (Core_Command::is_installed)",
+    "cases": [
+      "cli:core:version"
+    ]
   }
 }
