@@ -16,11 +16,15 @@ COUNTS = {
     'esc_js': 768, 'wp_specialchars_decode': 768,
     'wp_slash': 512, 'wp_unslash': 512, 'stripslashes_deep': 384, 'stripslashes_from_strings_only': 384,
     'urlencode_deep': 384, 'rawurlencode_deep': 384, 'urldecode_deep': 384, 'map_deep': 512,
+    'WP_Http::make_absolute_url': 768, 'links_add_base_url': 768, '_links_add_base': 512,
+    'wp_parse_str': 768, 'sanitize_title_for_query': 512,
 }
 DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
-FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
+FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else
+                    'wp-includes/class-wp-http.php' if name == 'WP_Http::make_absolute_url' else SOURCE, count)
+             for name, count in COUNTS.items()}
 
 PATH = ['/', '\\', '//', '\\/', 'a', 'dir', 'file.jpg', '.', '..', ' ', '+', '%2F', '%5C', '%20', 'é', '日本',
         '\n', '\0', 'x.php', '.jpg', '?q=1', '#f', 'C:', '~']
@@ -130,6 +134,39 @@ SLASHED = ['a', 'é', ' ', '\\', '\\\\', "\\'", '\\"', '\\0', '\\x', "'", '"', '
            '%E9', '%C3%A9', '%00', '~', '-', '_', '.', '/', '?', '&', '=', '#', '日']
 FLOATS = [0.0, -0.0, 1.5, -2.25, 0.1, 1e20, 1e-5, 123456789012345.0, 3.0, 1 / 3]
 DEEP_KEYS = [0, 1, 2, 5, -1, 'a', 'key', "k'", 'k\\', '', ' ', 'é', '%41', '01', 'x y']
+
+ABS_BASES = [
+    'http://example.com/dir/page.html', 'https://example.com:8080/a/b/c?old=1#old', 'http://example.com',
+    'http://example.com/', 'http://example.com/0', 'https://user:pass@h.test/x/y/', 'http://example.com/a/b/c/',
+    '0', '', 'http:///', 'example.com/foo', '/just/a/path', 'foo', 'ftp://files.test:21/pub/dir/',
+]
+ABS_REL_WHOLE = [
+    'a/b', '/a/b', '//cdn.example.com/x.js', '//cdn.example.com:8443/x.js?a=1#h', '?q=1', '#frag', '', '0', '?0', '#0',
+    'http:///', '../x', '../../x', '../../../x', '.../x', 'a/../../b', './../x', '../x/../y', 'http://other.com/x',
+    'https://other.com:443/p?q=1#f', 'mailto:a@b', '///a/b', '?a=1&b=2#sec', '/a/../b', 'a/./b', '/../../z',
+    '0/a', 'a/0', '//host', '//host:99999/x',
+]
+ABS_REL = ['/', '../', './', '.../', 'a', 'b', '0', '?q=1', '?0', '#f', '#0', '//cdn.test', ':8080', 'http://', 'x.html', '']
+LINK_URLS = [
+    'a/b', '/a/b', '../up.png', '../../x', 'http://ext.test/p', 'https://ext.test/q?a=1', 'HTTP://EXT.TEST/x',
+    'mailto:a@b.test', 'ftp://f.test/x', 'javascript:alert(1)', 'custom_proto:foo', 'a_b:bar', '012345678901234567890:long',
+    '//cdn.test/img.jpg', '?page=2', '#top', '0', 'a\nb', 'http:///', 'irc://c.test', 'tel:+1234',
+]
+PARSE_STR_PAIRS = [
+    b'a=1', b'b=2', b'a=3', b'a[]=1', b'a[]=2', b'a[b]=1', b'a[b][c]=2', b'a[0]=x', b'a[-5]=x', b'a[01]=y',
+    b'a[ ]=1', b'a[\t]=1', b'a[  ]=1', b'a[b.c]=1', b'a[b c]=1', b'a[b.c=1', b'a[b c=1', b'a[b[c=1', b'a[b[c]=1',
+    b'a[b]c=1', b'a[b][c.d=1', b'[a]=1', b'[a=1', b' a =1', b'  a=1', b'a.b=1', b'a+b=1', b'foo', b'=1', b'',
+    b'a=1%002', b'a%00b=1', b'a[b%00c]=1', b'a\x00b=1', b'a[9223372036854775807]=x', b'k=%C3%A9+%2F',
+    b'0=z', b'-1=neg', b'a[b][]=1', b'a[b]d[e]=1', b'deep' + b'[x]' * 65 + b'=1',
+]
+PARSE_STR_TOKENS = [b'a', b'b', b'0', b'=', b'&', b'[', b']', b'.', b' ', b'+', b'%20', b'%5B', b'%5D', b'%00',
+                    b'\x00', b'\t', b'1', b'-1', 'é'.encode()]
+SLUG_PARTS = [
+    'Hello', 'World', ' ', '  ', '\t', '\n', '-', '--', '_', '.', '/', '%20', '%2F', '%zz', '%', '---41---', '%%41',
+    '<b>', '</b>', '<i>x</i>', '&amp;', '&nbsp;', '&#8212;', '&mdash;', '&x;', 'Café', 'ÉCLAIR', 'Über', '日本語', '😀',
+    'İ', 'Σ', 'ΑΣ', 'ẞ', 'ǅ', '\u2014', '\u2019', '\u00a0', '\u00d7', '%c2%a0', '%c3%97', 'a' * 30, '日' * 25,
+    b'\xff', b'\xc3', b'\xed\xa0\x80', '0', '9', '@', '!',
+]
 
 
 def deep_value(rng, depth=0):
@@ -298,6 +335,34 @@ def programs(function):
             if function == 'map_deep':
                 item['callback'] = rng.choice(['absint', 'rawurlencode', 'stripslashes_from_strings_only', 'wp_slash',
                                                'urldecode'])
+        elif function == 'WP_Http::make_absolute_url':
+            item = {'rel': mixed(rng, ABS_REL, 4).hex() if rng.random() < .45 else rng.choice(ABS_REL_WHOLE).encode().hex(),
+                    'base': rng.choice(ABS_BASES).encode().hex()}
+        elif function == '_links_add_base':
+            item = {'attr': rng.choice(['href', 'HREF', 'src', 'SRC', 'action', 'data-src', '']).encode().hex(),
+                    'quote': rng.choice(['"', "'"]).encode().hex(),
+                    'url': (rng.choice(LINK_URLS) if rng.random() < .6 else mixed(rng, ABS_REL, 3).decode('latin1')).encode('latin1').hex(),
+                    'base': rng.choice(ABS_BASES).encode().hex()}
+        elif function == 'links_add_base_url':
+            parts = []
+            for _ in range(rng.randrange(0, 6)):
+                if rng.random() < .35:
+                    parts.append(rng.choice(['<a ', '<IMG ', '<form ', '>', '</a>', ' text ', '\n', '="bare"', 'href=""', "href='a\""]))
+                else:
+                    q = rng.choice(['"', "'"])
+                    parts.append(f"{rng.choice(['href', 'HREF', 'src', 'SRC', 'action', 'cite', 'data-src'])}={q}{rng.choice(LINK_URLS)}{q}")
+            item = {'hex': ''.join(parts).encode().hex(), 'base': rng.choice(ABS_BASES).encode().hex(),
+                    'attrs': rng.choice([None, None, ['href'], ['src', 'href'], ['src', 'action', 'cite'], ['data-src'], []])}
+        elif function == 'wp_parse_str':
+            if rng.random() < .6:
+                raw = b'&'.join(rng.choice(PARSE_STR_PAIRS) for _ in range(rng.randrange(0, 6)))
+            else:
+                raw = mixed(rng, PARSE_STR_TOKENS, 8)
+            flt = rng.choice([None, None, None, {'array': []}, {'array': [[{'bytes': b'k'.hex()}, {'bytes': b'v'.hex()}]]}])
+            item = {'hex': raw.hex(), 'filter': flt}
+        elif function == 'sanitize_title_for_query':
+            item = {'hex': mixed(rng, SLUG_PARTS, 10).hex(),
+                    'filter': rng.choice([None, None, None, False, '', 'filtered-slug'.encode().hex()])}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

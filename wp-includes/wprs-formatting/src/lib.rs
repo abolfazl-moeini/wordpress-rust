@@ -16,6 +16,7 @@ pub mod escaping;
 pub mod html401;
 pub mod html_api;
 pub mod kses;
+pub mod links;
 pub mod numbers;
 pub mod protocols;
 pub mod query_arg;
