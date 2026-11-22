@@ -8695,5 +8695,23 @@
     "cases": [
       "synced_blocks_check:embed"
     ]
+  },
+  "block:wp-includes/blocks/rss/block.json:core/rss": {
+    "rust": "wprs-theme::blocks::render (core/rss: empty feed, own-site loop notice, WP_HTTP_BLOCK_EXTERNAL fetch errors; feeds with items refuse)",
+    "cases": [
+      "theme:rss-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/rss.php:render_block_core_rss": {
+    "rust": "wprs-theme::blocks::rss_blocked_fetch (no-data paths and SimplePie empty-path normalisation; feeds with items refuse)",
+    "cases": [
+      "theme:rss-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/page-list-item/block.json:core/page-list-item": {
+    "rust": "wprs-theme::blocks::render (registered without a render callback)",
+    "cases": [
+      "theme:rss-blocks"
+    ]
   }
 }

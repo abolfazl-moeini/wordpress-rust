@@ -36,7 +36,8 @@ def block_cases(native, root, local, binary, config, selected):
             + navigation_link_cases(native, root, local, binary, config, selected)
             + gallery_dynamic_cases(native, root, local, binary, config, selected)
             + static_block_cases(native, root, local, binary, config, selected)
-            + site_block_cases(native, root, local, binary, config, selected))
+            + site_block_cases(native, root, local, binary, config, selected)
+            + rss_block_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -356,6 +357,30 @@ def site_block_cases(native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     return [_probe_blocks(native, root, local, binary, config, suite, SITE_BLOCK_PATHS, [(0, block) for block in SITE_BLOCKS])]
+
+
+# render_block_core_rss on the paths that need no feed data: an empty feed URL
+# (fetch_feed('') has no items), other hosts while WP_HTTP_BLOCK_EXTERNAL
+# blocks the fetch, and core/page-list-item (registered, no render callback).
+RSS_BLOCK_PATHS = ['/', '/?p=5', '/?page_id=12']
+RSS_BLOCKS = [
+    _site_block('rss'),
+    _site_block('rss', {'feedURL': ''}),
+    _site_block('rss', {'feedURL': 'https://example.com/feed/'}),
+    _site_block('rss', {'feedURL': 'https://example.com'}),
+    _site_block('rss', {'feedURL': 'http://example.org/?feed=rss2&cat=3', 'blockLayout': 'grid', 'columns': 3,
+                        'displayDate': True, 'displayAuthor': True, 'displayExcerpt': True}),
+    _site_block('rss', {'feedURL': 'https://wordpress.org/news/feed/', 'itemsToShow': 2, 'openInNewTab': True,
+                        'rel': 'nofollow', 'className': 'my-feed', 'align': 'wide'}),
+    _site_block('page-list-item', {'id': 2, 'label': 'Sample Page', 'link': '/?page_id=2', 'title': 'Sample Page'}),
+]
+
+
+def rss_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:rss-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, RSS_BLOCK_PATHS, [(0, block) for block in RSS_BLOCKS])]
 
 
 def media_block_cases(native, root, local, binary, config, selected):

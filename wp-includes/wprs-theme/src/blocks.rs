@@ -1232,6 +1232,28 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
         return unsupported("RSS feed URLs SimplePie would normalise");
     }
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // SimplePie\IRI normalises the URL before WP_Http sees it: hosts are
+    // lowercased, default ports and dot segments removed, percent-encoding
+    // normalised. Only the empty http(s) path is rebuilt here (get_iri()
+    // appends the scheme's '/'); the other rewrites still refuse.
+    let path = &rest[host.len()..];
+    let path_end = path.find(['?', '#']).unwrap_or(path.len());
+    if host.contains([':', '@'])
+        || host.bytes().any(|c| c.is_ascii_uppercase())
+        || text.contains('%')
+        || path[..path_end]
+            .split('/')
+            .any(|seg| seg == "." || seg == "..")
+    {
+        return unsupported("RSS feed URLs SimplePie would normalise");
+    }
+    let normalised = if path_end == 0 && !host.is_empty() {
+        let scheme_len = text.len() - rest.len();
+        format!("{}{host}/{path}", &text[..scheme_len])
+    } else {
+        text.to_owned()
+    };
+    let text = normalised.as_str();
     let site = crate::page::site_url(ctx, "")?;
     let site_host = String::from_utf8_lossy(&site)
         .split("://")
@@ -1258,7 +1280,7 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
             return unsupported("fetch_feed or WP_Http callbacks");
         }
     }
-    let hash = wprs_php::functions::md5_hex(url);
+    let hash = wprs_php::functions::md5_hex(text.as_bytes());
     let prefix = ctx.table_prefix();
     let cached = ctx.query_column(&format!(
         "SELECT COUNT(*) FROM {prefix}options WHERE option_name = '_site_transient_feed_{hash}'"

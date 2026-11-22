@@ -9,10 +9,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | 96 | 0 |
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
-| block | 115 | 113 |
+| block | 115 | 115 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 461 |
+| function | 4383 | 462 |
 | hook | 3110 | 0 |
 | method | 7526 | 219 |
 | rest-route | 257 | 19 |
@@ -403,7 +403,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | core/navigation-submenu | wp-includes/blocks/navigation-submenu/block.json | verified | wprs-theme::navigation_items::renderers; theme:navigation-colors, theme:dynamic-blocks |
 | block | core/navigation | wp-includes/blocks/navigation/block.json | verified | wprs-theme::blocks::render (core/navigation arm); theme:dynamic-blocks |
 | block | core/nextpage | wp-includes/blocks/nextpage/block.json | verified | wprs-blocks::render::register_defaults (render_block filters); theme:static-blocks |
-| block | core/page-list-item | wp-includes/blocks/page-list-item/block.json | not started |  |
+| block | core/page-list-item | wp-includes/blocks/page-list-item/block.json | verified | wprs-theme::blocks::render (registered without a render callback); theme:rss-blocks |
 | block | core/page-list | wp-includes/blocks/page-list/block.json | verified | wprs-theme::navigation::renderers; theme:dynamic-blocks |
 | block | core/paragraph | wp-includes/blocks/paragraph/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); theme:dynamic-blocks |
 | block | core/pattern | wp-includes/blocks/pattern/block.json | verified | wprs-theme::blocks::render (core/pattern arm); theme:dynamic-blocks |
@@ -436,7 +436,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | core/query | wp-includes/blocks/query/block.json | verified | wprs-theme::query_loop::renderers; theme:dynamic-blocks |
 | block | core/quote | wp-includes/blocks/quote/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); theme:dynamic-blocks |
 | block | core/read-more | wp-includes/blocks/read-more/block.json | verified | wprs-theme::read_more::renderers; theme:dynamic-blocks |
-| block | core/rss | wp-includes/blocks/rss/block.json | not started |  |
+| block | core/rss | wp-includes/blocks/rss/block.json | verified | wprs-theme::blocks::render (core/rss: empty feed, own-site loop notice, WP_HTTP_BLOCK_EXTERNAL fetch errors; feeds with items refuse); theme:rss-blocks |
 | block | core/search | wp-includes/blocks/search/block.json | verified | wprs-theme::search::renderers; theme:dynamic-blocks |
 | block | core/separator | wp-includes/blocks/separator/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); theme:dynamic-blocks |
 | block | core/shortcode | wp-includes/blocks/shortcode/block.json | verified | wprs-theme::blocks::render (core/shortcode arm); theme:static-blocks |
@@ -3078,7 +3078,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_core_read_more | wp-includes/blocks/read-more.php | not started |  |
 | function | render_block_core_read_more | wp-includes/blocks/read-more.php | verified | wprs-theme::read_more::render; theme:dynamic-blocks |
 | function | register_block_core_rss | wp-includes/blocks/rss.php | not started |  |
-| function | render_block_core_rss | wp-includes/blocks/rss.php | not started |  |
+| function | render_block_core_rss | wp-includes/blocks/rss.php | verified | wprs-theme::blocks::rss_blocked_fetch (no-data paths and SimplePie empty-path normalisation; feeds with items refuse); theme:rss-blocks |
 | function | apply_block_core_search_border_style | wp-includes/blocks/search.php | not started |  |
 | function | apply_block_core_search_border_styles | wp-includes/blocks/search.php | not started |  |
 | function | classnames_for_block_core_search | wp-includes/blocks/search.php | verified | wprs-theme::search::render; theme:dynamic-blocks |
