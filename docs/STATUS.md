@@ -8,7 +8,7 @@ Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after off
 Updated: 2026-11-20 (editors under every bundled block theme).
 Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
 Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest. Next in REST content: themes coverage).
-Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu widgets also save, show rendered_form and POST widget-types/<id>/encode; text, rss, media widget forms/updates and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
+Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu/text widgets also save, show rendered_form and POST widget-types/<id>/encode; audio/image/video/gallery media widgets also save and show forms, empty-content ones render empty (media with content refuses: render_media not ported); text widgets with markup and no visual flag (DOM check), rss and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 
 ## Scope and priority
@@ -210,8 +210,8 @@ capabilities) and M5 (REST reads).
   (the reactivation success and failure frames are ported with iframe_header/footer; the
   failure frame of installed plugins, bulk update frames and zip installs refuse). plugins.php
   delete-selected shows its confirmation page; verify-delete works for plugins in missing
-  folders (installed plugins and delete errors refuse). Link Manager form
-  actions work (`admin:core-writes`). The enabled list and add/edit forms refuse.
+  folders (installed plugins and delete errors refuse). Link Manager's list,
+  bulk delete, Add/Edit Link forms and their save actions work (`admin:core-writes`).
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 - Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021

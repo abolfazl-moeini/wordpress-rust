@@ -281,14 +281,32 @@ fn render<C: RestContext + 'static>(
     widget_id: &[u8],
     sidebar_id: &[u8],
 ) -> Result<Vec<u8>, RestError> {
-    if wprs_theme::classic::loaded(ctx).is_none() {
-        return unsupported("rendering widgets for a block theme");
-    }
+    let sidebar = if wprs_theme::classic::loaded(ctx).is_some() {
+        ctx.theme_state()
+            .classic
+            .widgets
+            .sidebars
+            .iter()
+            .find(|(id, _)| id == sidebar_id)
+            .map(|(_, sidebar)| sidebar.clone())
+    } else {
+        crate::sidebars::registered_sidebars(ctx)?
+            .into_iter()
+            .find(|(id, _)| id == sidebar_id)
+            .map(|(_, sidebar)| sidebar)
+    };
+    let sidebar = match sidebar {
+        Some(sidebar) => Some(sidebar),
+        None if sidebar_id == b"wp_inactive_widgets" => Some(PhpArray::new()),
+        None => None,
+    };
     let saved = ctx.theme_state().main.clone();
     if saved.is_none() {
         ctx.theme_state().main = Some(wprs_query::wp_query::WpQuery::default());
     }
-    let result = wprs_theme::classic::widgets::wp_render_widget(ctx, widget_id, sidebar_id);
+    let result = wprs_theme::classic::widgets::wp_render_widget_with_sidebar(
+        ctx, widget_id, sidebar_id, sidebar,
+    );
     ctx.theme_state().main = saved;
     Ok(result?)
 }

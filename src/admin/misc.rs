@@ -27,10 +27,6 @@ pub(crate) fn moderation(ctx: &mut Ctx) -> Result<Response> {
 /// The screens this module serves.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen::get("press-this.php", |ctx, _, query| press_this(ctx, query)),
-    Screen::get("link-manager.php", |ctx, pagenow, _| {
-        link_screen(ctx, pagenow)
-    }),
-    Screen::get("link-add.php", |ctx, pagenow, _| link_screen(ctx, pagenow)),
     Screen::get("plugin-editor.php", |ctx, _, _| plugin_editor(ctx)),
 ];
 
@@ -76,7 +72,7 @@ pub(crate) fn press_this(ctx: &mut Ctx, query: &str) -> Result<Response> {
 
 /// link-manager.php and link-add.php with the link manager off:
 /// the menu denies them and wp_link_manager_disabled_message() answers.
-pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Response> {
+pub(super) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Response> {
     if wprs_options::get(ctx, "link_manager_enabled", None)
         .map_err(|e| e.to_string())?
         .to_bool()
@@ -87,8 +83,11 @@ pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Respon
         Ok(_) => return unsupported("the link manager screen"),
         Err(denied) => denied,
     };
+    link_denied(ctx, denied)
+}
+
+pub(super) fn link_denied(ctx: &mut Ctx, mut response: Response) -> Result<Response> {
     let message = link_disabled_message(ctx)?;
-    let mut response = denied;
     let body = lossy(&response.body).replace(
         "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
         &format!("<div class=\"wp-die-message\">{message}</div>"),
