@@ -49,7 +49,6 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
             "rest_cannot_export_templates",
             "Sorry, you are not allowed to export templates and template parts.",
         ),
-        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"#, "POST") => Rule::ManageWidgets,
         (
             "/wp-abilities/v1/categories"
             | "/wp-abilities/v1/abilities"
@@ -57,7 +56,6 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
             | r#"/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+)"#,
             "GET",
         ) => Rule::Read,
-        (r#"/wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run"#, _) => Rule::AbilityRun,
         _ => return None,
     })
 }
@@ -68,12 +66,8 @@ enum Rule {
     EditPosts(&'static str, &'static str),
     /// Every capability, else the controller's error.
     Require(&'static [&'static [u8]], &'static str, &'static str),
-    /// WP_REST_Widgets_Controller::permissions_check.
-    ManageWidgets,
     /// The abilities read check (`read`; a bool false becomes rest_forbidden).
     Read,
-    /// WP_REST_Abilities_V1_Run_Controller::check_ability_permissions.
-    AbilityRun,
 }
 
 fn check<C: RestContext>(ctx: &mut C, c: &crate::handlers::Check<'_>, method: &str) -> Check {
@@ -83,7 +77,6 @@ fn check<C: RestContext>(ctx: &mut C, c: &crate::handlers::Check<'_>, method: &s
     match rule {
         Rule::EditPosts(code, message) => edit_posts(ctx, code, message),
         Rule::Require(caps, code, message) => require(ctx, caps, code, message),
-        Rule::ManageWidgets => crate::widgets::manage_permission(ctx),
         Rule::Read => {
             if can(ctx, b"read", &[])? {
                 Ok(Ok(()))
@@ -93,7 +86,6 @@ fn check<C: RestContext>(ctx: &mut C, c: &crate::handlers::Check<'_>, method: &s
                 Ok(Err(error))
             }
         }
-        Rule::AbilityRun => run_permission(c.matched.param("name").unwrap_or_default()),
     }
 }
 
@@ -123,26 +115,6 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         }
     }
     out
-}
-
-/// The abilities core registers on wp_abilities_api_init (wp_register_core_abilities).
-const CORE_ABILITIES: &[&[u8]] = &[
-    b"core/get-site-info",
-    b"core/get-user-info",
-    b"core/get-environment-info",
-];
-
-/// WP_REST_Abilities_V1_Run_Controller::check_ability_permissions for a name
-/// that is no registered ability.
-pub(crate) fn run_permission(name: &[u8]) -> Result<Result<(), RestErrorResponse>, RestError> {
-    if CORE_ABILITIES.contains(&name) {
-        return crate::unsupported("running a registered ability");
-    }
-    Ok(Err(RestErrorResponse {
-        code: "rest_ability_not_found",
-        message: "Ability not found.",
-        status: 404,
-    }))
 }
 
 /// Whether `context=edit` is accepted on a gated route: every one of these

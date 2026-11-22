@@ -11,6 +11,7 @@ a case whose databases differ re-transfers the reference before the next.
 All mutation is restricted to the named disposable fixture databases.
 """
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,9 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixed_clock  # noqa: E402
+
+# A 21x15 PNG in this checkout, read in place by both programs.
+SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
 
 # (case name, [invocation]); an invocation is an argv list or
 # {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
@@ -930,7 +934,359 @@ CASES = [
         ['option', 'get', 'widget_search', '--format=json'],
         ['option', 'get', 'widget_meta', '--format=json'],
     ]),
+    ('theme:mod', [['theme'], ['theme', 'mod'], ['theme', 'mod', 'gte'], ['theme', 'mod', 'get'],
+                   ['theme', 'mod', 'remove'], ['theme', 'mod', 'set', 'x'],
+                   ['theme', 'mod', 'get', 'x', '--format=xml'], ['theme', 'mod', 'list', 'extra'],
+                   ['theme', 'mod', 'list'], ['theme', 'mod', 'get', '--all', '--format=json'],
+                   ['theme', 'mod', 'set', 'background_color', '000000'],
+                   ['theme', 'mod', 'set', 'background_color', '000000'],
+                   ['theme', 'mod', 'set', 'link_color', '#dd9933'],
+                   ['option', 'update', 'theme_mods_twentytwentyfive',
+                    '{"custom_css_post_id":-1,"background_color":"000000","link_color":"#dd9933",'
+                    '"header_image_data":{"url":"x.png","width":10,"nested":{"a":1}},"7":"seven"}',
+                    '--format=json'],
+                   ['theme', 'mod', 'get', '7'],
+                   ['theme', 'mod', 'list'], ['theme', 'mod', 'list', '--format=csv'],
+                   ['theme', 'mod', 'list', '--format=yaml'], ['theme', 'mod', 'list', '--format=json'],
+                   ['theme', 'mod', 'list', '--field=key'],
+                   ['theme', 'mod', 'get', 'background_color', 'header_textcolor', 'link_color'],
+                   ['theme', 'mod', 'get', 'background_color', '--field=value'],
+                   ['theme', 'mod', 'get', 'header_image_data', '--format=json'],
+                   ['theme', 'mod', 'get', 'background_color', '--all'],
+                   ['theme', 'mod', 'remove', 'missing_mod'],
+                   ['theme', 'mod', 'remove', 'background_color'],
+                   ['theme', 'mod', 'remove', 'link_color', 'header_image_data'],
+                   ['theme', 'mod', 'list'],
+                   ['theme', 'mod', 'remove', 'custom_css_post_id'],
+                   ['option', 'get', 'theme_mods_twentytwentyfive'],
+                   ['theme', 'mod', 'list'], ['theme', 'mod', 'get', '--all', '--format=json'],
+                   ['theme', 'mod', 'set', 'background_color', 'abc', '--quiet'],
+                   ['theme', 'mod', 'remove', '--all'],
+                   ['option', 'get', 'theme_mods_twentytwentyfive']]),
+    ('core:version', [['core'], ['core', 'version'], ['core', 'version', '--extra'],
+                      ['core', 'version', 'extra'], ['core', 'is-installed'],
+                      ['core', 'is-installed', '--network'], ['core', 'versoin'], ['core', 'is-installed', '--quiet']]),
+    # Every step is clocked: activation writes theme_mods times and the
+    # theme_roots transient timeout.
+    ('theme:activate', [{'argv': a, 'clock': True} for a in [
+        ['theme', 'is-installed', 'twentytwentyfive'],
+        ['theme', 'is-installed', 'twentytwentyfiv'],
+        ['theme', 'is-installed', 'nope'],
+        ['theme', 'is-installed'],
+        ['theme', 'is-active', 'twentytwentyfive'],
+        ['theme', 'is-active', 'twentytwentyfour'],
+        ['theme', 'is-active', 'nope'],
+        ['theme', 'activate'],
+        ['theme', 'activate', 'nope'],
+        ['theme', 'activate', 'Twentytwentyfour'],
+        ['theme', 'activate', 'twentytwentyfiv'],
+        ['theme', 'activate', 'twentytwentyfive'],
+        ['theme', 'activate', 'twentytwentyfour'],
+        ['theme', 'is-active', 'twentytwentyfour'],
+        ['theme', 'is-active', 'twentytwentyfive'],
+        ['option', 'get', 'stylesheet'],
+        ['option', 'get', 'template'],
+        ['option', 'get', 'theme_switched'],
+        ['theme', 'activate', 'twentytwentyfour'],
+        ['theme', 'activate', 'twentytwentythree'],
+        ['theme', 'mod', 'list', '--format=json'],
+    ]]),
+    # The stock PHP plugins are moved out of the reference site
+    # (PHP_PLUGINS_ASIDE): wprs reads no PHP plugin files, so the comparable
+    # site has no plugins installed. `plugin search` would reach WordPress.org.
+    ('plugin:manage', [
+        ['plugin'], ['plugin', 'is-installed'], ['plugin', 'is-installed', 'hello'],
+        ['plugin', 'is-installed', 'wprs-reference'],
+        ['plugin', 'is-active', 'hello'], ['plugin', 'is-active', 'hello', '--network'],
+        ['plugin', 'activate'], ['plugin', 'activate', 'hello'],
+        ['plugin', 'activate', 'hello', 'akismet/akismet.php'],
+        ['plugin', 'activate', 'hello', '--network'], ['plugin', 'activate', '--all'],
+        ['plugin', 'activate', 'a', '--all'], ['plugin', 'activate', '--all', '--exclude=a,b'],
+        ['plugin', 'activate', 'a', '--quiet'],
+        ['plugin', 'deactivate'], ['plugin', 'deactivate', 'hello'],
+        ['plugin', 'deactivate', '--all'], ['plugin', 'deactivate', '--all', '--exclude=hello'],
+        ['plugin', 'deactivate', 'a', '--network'],
+        ['plugin', 'deactivate', 'a', '--uninstall', '--network'],
+        ['plugin', 'toggle'], ['plugin', 'toggle', 'hello'], ['plugin', 'toggle', 'a', 'b', '--network'],
+        ['plugin', 'uninstall'], ['plugin', 'uninstall', 'hello'], ['plugin', 'uninstall', '--all'],
+        ['plugin', 'uninstall', 'a', '--all'],
+        ['plugin', 'uninstall', 'a', '--skip-delete', '--deactivate'],
+        ['plugin', 'delete'], ['plugin', 'delete', 'hello'], ['plugin', 'delete', 'a', 'b'],
+        ['plugin', 'delete', '--all'], ['plugin', 'delete', '--all', '--exclude=a'],
+        ['plugin', 'delete', 'a', '--quiet'],
+        ['plugin', 'get'], ['plugin', 'get', 'hello'], ['plugin', 'get', 'hello', '--format=xml'],
+        ['plugin', 'get', 'hello', '--field=name'],
+        ['plugin', 'get', 'a', '--format=csv', '--fields=name'],
+        ['plugin', 'path', 'hello'], ['plugin', 'path', 'wprs-reference', '--dir'],
+        # Stamps the update_plugins transient with time() when it is stale.
+        {'argv': ['plugin', 'status', 'hello'], 'clock': True}, ['plugin', 'status', 'nope', 'extra'],
+        ['plugin', 'activte'],
+        ['option', 'get', 'active_plugins', '--format=json'],
+    ]),
+    # Empties the fixture: RESTORE_AFTER puts it back before the next case.
+    # `--uploads` is only declined: confirming would delete the reference
+    # site's uploads.
+    ('site:empty', [
+        ['site'], ['site', 'meta'], ['site', 'option'], ['site', 'empty', '--foo'],
+        {'argv': ['site', 'empty'], 'stdin': 'n\n'},
+        {'argv': ['site', 'empty', '--uploads'], 'stdin': 'n\n'},
+        {'argv': ['site', 'empty'], 'stdin': ''},
+        {'argv': ['site', 'empty', '--yes'], 'clock': True},
+        ['post', 'list', '--post_type=any', '--format=count'],
+        ['comment', 'list', '--format=count'],
+        ['term', 'list', 'category', '--format=json'],
+        ['option', 'get', 'sticky_posts', '--format=json'],
+        ['option', 'get', 'wp_page_for_privacy_policy'],
+        ['option', 'get', 'category_children', '--format=json'],
+        {'argv': ['site', 'empty'], 'stdin': 'y\n', 'clock': True},
+        ['post', 'list', '--post_type=any', '--format=count'],
+    ]),
+    # Rewrites the fixture: RESTORE_AFTER puts it back before the next case.
+    ('search-replace', [
+        ['search-replace'], ['search-replace', 'a'], ['search-replace', 'same', 'same'],
+        ['search-replace', 'a', 'b', '--format=xml'], ['search-replace', 'a', 'b', 'wprs_no_table'],
+        ['search-replace', 'a', 'b', '--regex-limit=0'],
+        ['search-replace', 'Hello', 'Howdy', '--dry-run'],
+        ['search-replace', 'Hello', 'Howdy', '--dry-run', '--precise', '--format=count'],
+        ['option', 'add', 'harness_sr', '{"k":"needle in a hay","n":[1,"needle"],"needle":"x"}',
+         '--format=json'],
+        ['option', 'add', 'harness_sr_plain', 'one needle, two needle'],
+        ['search-replace', 'needle', 'longer-pin', 'wp_opt*', '--report-changed-only'],
+        ['option', 'get', 'harness_sr', '--format=json'], ['option', 'get', 'harness_sr_plain'],
+        ['search-replace', 'longer-pin', 'pin', 'wp_options', '--precise', '--no-report'],
+        ['option', 'get', 'harness_sr', '--format=json'], ['option', 'get', 'harness_sr_plain'],
+        ['search-replace', 'pin', 'needle', 'wp_options', '--skip-columns=option_value'],
+        ['search-replace', 'pin', 'needle', 'wp_options', '--include-columns=option_value',
+         '--format=count'],
+        ['search-replace', 'Hello', 'Howdy', '--skip-tables=wp_user*,wp_term*'],
+        ['post', 'list', '--post_type=any', '--fields=ID,post_title', '--format=csv'],
+        ['search-replace', 'Howdy', 'Hi', 'wp_posts', 'wp_comments', '--verbose', '--format=count'],
+        ['search-replace', 'Hi', 'Hello', '--quiet'],
+        ['option', 'add', 'harness_sr_url', '{"u":"http://a.test/x/y","l":["http://a.test/x"]}',
+         '--format=json'],
+        ['option', 'add', 'harness_sr_raw', '[http://a.test/x] not json'],
+        ['post', 'meta', 'add', '1', 'harness_sr_meta', '{"deep":{"url":"http://a.test/x/z"}}',
+         '--format=json'],
+        ['search-replace', 'http://a.test/x', 'https://b.test', '--dry-run', '--report-changed-only'],
+        ['search-replace', 'http://a.test/x', 'https://b.test', 'wp_options', 'wp_postmeta',
+         '--report-changed-only'],
+        ['option', 'get', 'harness_sr_url', '--format=json'], ['option', 'get', 'harness_sr_raw'],
+        ['post', 'meta', 'get', '1', 'harness_sr_meta', '--format=json'],
+        ['search-replace', 'https://b.test', 'http://a.test/x', 'wp_postmeta', '--no-recurse-objects',
+         '--format=count'],
+        ['post', 'meta', 'get', '1', 'harness_sr_meta', '--format=json'],
+    ]),
+    # wp_update_themes() runs offline on both sides (WP_HTTP_BLOCK_EXTERNAL,
+    # docs/DEVIATIONS.md "Updates checks fail as if offline"): every
+    # invocation that checks stamps update_themes' last_checked, so all are
+    # clocked; the transient is deleted at the end. `theme get` without
+    # --fields prints the theme directories, which differ between the two
+    # installations.
+    ('theme:list', [{'argv': a, 'clock': True} for a in [
+        ['theme', 'list', '--skip-update-check'],
+        ['option', 'get', '_site_transient_update_themes'],
+        ['theme', 'list'], ['option', 'get', '_site_transient_update_themes', '--format=json'],
+        ['theme', 'list', '--format=csv'], ['theme', 'list', '--format=json'],
+        ['theme', 'list', '--format=yaml'], ['theme', 'list', '--format=count'],
+        ['theme', 'list', '--format=xml'], ['theme', 'list', '--status=inactive', '--format=csv'],
+        ['theme', 'list', '--status=parent'], ['theme', 'list', '--status=bogus'],
+        ['theme', 'list', '--status'], ['theme', 'list', '--version=1.5,1.6', '--format=yaml'],
+        ['theme', 'list', '--update=none', '--field=name'], ['theme', 'list', '--field=title'],
+        ['theme', 'list', '--field=bogus'], ['theme', 'list', 'extra'],
+        ['theme', 'list', '--format=json',
+         '--fields=name,title,description,author,update,update_version,update_package,update_id,auto_update'],
+        ['option', 'update', 'auto_update_themes', '["twentytwentyfour"]', '--format=json'],
+        ['theme', 'list', '--auto_update=on'], ['theme', 'list', '--fields=name,auto_update'],
+        ['option', 'delete', 'auto_update_themes'],
+        ['theme', 'status'], ['theme', 'status', 'twentytwentyfive'],
+        ['theme', 'status', 'twentytwentyfour'], ['theme', 'status', 'nope'],
+        ['theme', 'status', 'twentytwentyfiv'], ['theme', 'status', 'a', 'b'],
+        ['theme', 'get'], ['theme', 'get', 'nope'], ['theme', 'get', 'twentytwentyfiv'],
+        ['theme', 'get', 'twentytwentyfour',
+         '--fields=name,title,version,status,parent_theme,template,stylesheet,screenshot,description,author,tags,'
+         'theme_root_uri'],
+        ['theme', 'get', 'twentytwentyfive', '--fields=tags,name,status', '--format=json'],
+        ['theme', 'get', 'twentytwentythree', '--fields=description,author', '--format=yaml'],
+        ['theme', 'get', 'twentytwentyfour', '--fields=version,screenshot', '--format=csv'],
+        ['theme', 'get', 'twentytwentyfour', '--field=tags'],
+        ['theme', 'get', 'twentytwentyfour', '--field=tags', '--format=json'],
+        ['theme', 'get', 'twentytwentyfour', '--field=bogus'],
+        ['theme', 'get', 'twentytwentyfour', '--format=xml'],
+        ['option', 'delete', '_site_transient_update_themes'],
+    ]]),
+    ('role:manage', [
+        ['role'], ['cap'], ['role', 'list'], ['role', 'list', '--format=csv'],
+        ['role', 'list', '--format=json'], ['role', 'list', '--format=yaml'],
+        ['role', 'list', '--format=count'], ['role', 'list', '--field=role'],
+        ['role', 'list', '--fields=role'], ['role', 'list', '--format=xml'],
+        ['role', 'exists', 'editor'], ['role', 'exists', 'nope'], ['role', 'exists'],
+        ['role', 'create', 'approver', 'Approver'], ['role', 'create', 'approver', 'Again'],
+        ['role', 'create', '0', 'Zero'], ['role', 'create', 'x', '0'], ['role', 'create', 'x'],
+        ['role', 'create', 'productadmin', 'Product Administrator', '--clone=editor'],
+        ['role', 'create', 'clone2', 'Clone', '--clone=nope'],
+        ['role', 'create', 'emptyclone', 'Empty Clone', '--clone=approver'],
+        ['role', 'list', '--format=csv'], ['option', 'get', 'wp_user_roles', '--format=json'],
+        ['cap', 'list', 'productadmin'], ['cap', 'list', 'approver'],
+        ['cap', 'list', 'nope'], ['cap', 'list', 'author', '--show-grant'],
+        ['cap', 'list', 'author', '--format=csv', '--show-grant'],
+        ['cap', 'list', 'author', '--format=json'], ['cap', 'list', 'author', '--format=count'],
+        ['cap', 'list', 'author', '--format=yaml', '--show-grant'],
+        ['cap', 'add', 'approver', 'spectate'], ['cap', 'add', 'approver', 'spectate', 'read'],
+        ['cap', 'add', 'approver', 'deny_this', '--grant=false'],
+        ['cap', 'add', 'approver', 'deny_this', '--no-grant'],
+        ['cap', 'add', 'approver', 'deny_this'], ['cap', 'add', 'approver', 'other', '--grant=maybe'],
+        ['cap', 'add', 'nope', 'read'], ['cap', 'add', 'approver'],
+        ['cap', 'list', 'approver', '--show-grant'], ['cap', 'list', 'approver', '--format=table'],
+        ['cap', 'remove', 'approver', 'spectate', 'missing', 'read'],
+        ['cap', 'remove', 'nope', 'read'], ['cap', 'remove', 'editor', 'moderate_comments'],
+        ['cap', 'add', 'author', 'edit_others_posts'], ['cap', 'remove', 'author', 'upload_files'],
+        ['option', 'update', 'default_role', 'approver'],
+        ['role', 'delete', 'approver'], ['option', 'get', 'default_role'],
+        ['role', 'delete', 'approver'], ['role', 'delete', 'nope'],
+        ['role', 'reset'], ['role', 'reset', 'productadmin'],
+        ['role', 'reset', 'editor', 'productadmin'], ['role', 'reset', 'subscriber'],
+        ['role', 'list', '--format=csv'], ['role', 'reset', 'author', 'author', 'contributor'],
+        ['option', 'get', 'wp_user_roles', '--format=json'],
+        ['cap', 'remove', 'editor', 'read'], ['role', 'reset', '--all'],
+        ['role', 'reset', '--all'],
+        ['role', 'delete', 'productadmin'], ['role', 'delete', 'emptyclone'],
+        ['role', 'reset', '--all'], ['role', 'list'],
+        ['option', 'get', 'wp_user_roles', '--format=json'],
+    ]),
+    ('post-term:manage', [
+        ['post', 'term'], ['user', 'term'],
+        ['post', 'term', 'list', '1', 'category'], ['post', 'term', 'list', '1', 'category', 'post_tag', '--format=json'],
+        ['post', 'term', 'list', '1', 'category', '--format=ids'], ['post', 'term', 'list', '1', 'post_tag', '--format=count'],
+        ['post', 'term', 'list', '1', 'category', '--fields=term_id,count,object_id', '--format=csv'],
+        ['post', 'term', 'list', '1', 'category', '--fields=term_id,count,parent', '--format=csv'],
+        ['post', 'term', 'list', '1', 'category', '--field=slug'], ['post', 'term', 'list', '1', 'nope'],
+        ['post', 'term', 'list', '9999', 'category'], ['post', 'term', 'list', '2', 'category'],
+        ['post', 'term', 'add', '1', 'post_tag', 'CLI Tag One', 'cli-tag-two'],
+        ['post', 'term', 'list', '1', 'post_tag', '--fields=name,slug'],
+        ['term', 'list', 'post_tag', '--fields=name,slug,count', '--format=csv'],
+        ['post', 'term', 'add', '1', 'post_tag', 'CLI Tag One'],
+        ['post', 'term', 'add', '1', 'category', '1', '--by=id'],
+        ['post', 'term', 'add', '1', 'category', 'Fresh Cat'],
+        ['post', 'term', 'list', '1', 'category', '--fields=name,slug'],
+        ['post', 'term', 'set', '1', 'category', 'uncategorized'],
+        ['post', 'term', 'list', '1', 'category', '--fields=name,slug'],
+        ['term', 'list', 'category', '--fields=name,count', '--format=csv'],
+        ['post', 'term', 'remove', '1', 'post_tag', 'cli-tag-one'],
+        ['post', 'term', 'add', '1', 'post_tag', '  ', 'Second Tag'],
+        ['post', 'term', 'remove', '1', 'post_tag', 'cli-tag-two', 'Second Tag'],
+        ['post', 'term', 'remove', '1', 'post_tag'],
+        ['post', 'term', 'remove', '1', 'post_tag', 'x', '--all'],
+        ['post', 'term', 'remove', '1', 'post_tag', '--all'],
+        ['post', 'term', 'list', '1', 'post_tag', '--format=count'],
+        ['post', 'term', 'remove', '1', 'category', '--all'],
+        ['post', 'term', 'list', '1', 'category', '--format=ids'],
+        ['post', 'term', 'set', '1', 'category', '9999', '--by=id'],
+        ['post', 'term', 'list', '1', 'category', '--format=count'],
+        ['post', 'term', 'add', '2', 'post_format', 'post-format-aside'],
+        ['post', 'term', 'add', '9999', 'category', 'x'], ['post', 'term', 'add', 'abc', 'category', 'x'],
+        ['post', 'term', 'set', '1', 'nav_menu', 'x'], ['post', 'term', 'add', '1', 'category'],
+        ['user', 'term', 'list', '1', 'category'], ['user', 'term', 'add', '1', 'category', 'x'],
+        ['user', 'term', 'set', '1', 'user_group', 'x'], ['user', 'term', 'remove', '1', 'category', '--all'],
+        ['term', 'list', 'category', '--fields=name,count', '--format=csv'],
+    ]),
+    ('taxonomy:list', [
+        ['taxonomy'], ['taxonomy', 'list'], ['taxonomy', 'list', '--format=csv'],
+        ['taxonomy', 'list', '--format=json'], ['taxonomy', 'list', '--format=yaml'],
+        ['taxonomy', 'list', '--format=count'], ['taxonomy', 'list', '--field=name'],
+        ['taxonomy', 'list', '--fields=name,count', '--format=csv'],
+        ['taxonomy', 'list', '--object_type=post'], ['taxonomy', 'list', '--object_type=nope'],
+        ['taxonomy', 'list', '--object_type=post', '--strict', '--format=csv'],
+        ['taxonomy', 'list', '--public=1', '--format=csv'], ['taxonomy', 'list', '--hierarchical=1', '--format=csv'],
+        ['taxonomy', 'list', '--format=ids'], ['taxonomy', 'list', '--fields=name,nope'],
+    ]),
+    ('taxonomy:get', [
+        ['taxonomy', 'get'], ['taxonomy', 'get', 'category'], ['taxonomy', 'get', 'nope'],
+        ['taxonomy', 'get', 'post_tag', '--format=json'], ['taxonomy', 'get', 'nav_menu', '--format=yaml'],
+        ['taxonomy', 'get', 'link_category', '--format=json'], ['taxonomy', 'get', 'post_format', '--format=json'],
+        ['taxonomy', 'get', 'wp_theme', '--format=json'], ['taxonomy', 'get', 'wp_template_part_area', '--format=json'],
+        ['taxonomy', 'get', 'wp_pattern_category', '--format=json'],
+        ['taxonomy', 'get', 'category', '--field=cap'], ['taxonomy', 'get', 'category', '--fields=name,count'],
+        ['taxonomy', 'get', 'category', '--field=labels', '--format=json'],
+        ['taxonomy', 'get', 'post_tag', '--fields=name,object_type', '--format=csv'],
+    ]),
+    ('post-type:list', [
+        ['post-type'], ['post-type', 'list'], ['post-type', 'list', '--format=csv'],
+        ['post-type', 'list', '--format=json'], ['post-type', 'list', '--format=yaml'],
+        ['post-type', 'list', '--format=count'], ['post-type', 'list', '--field=name'],
+        ['post-type', 'list', '--fields=name,count', '--format=csv'],
+        ['post-type', 'list', '--public=1', '--format=csv'], ['post-type', 'list', '--hierarchical=1'],
+        ['post-type', 'list', '--public=0', '--_builtin=1', '--field=name'],
+        ['post-type', 'list', '--capability_type=post', '--fields=name,label', '--format=csv'],
+        ['post-type', 'list', '--exclude_from_search=0', '--field=name'],
+        ['post-type', 'list', '--publicly_queryable=1', '--field=name'],
+        ['post-type', 'list', '--map_meta_cap=0', '--field=name'],
+        ['post-type', 'list', '--name=nope'], ['post-type', 'list', '--format=ids'],
+        ['post-type', 'list', '--fields=name,nope'],
+        ['post-type', 'list', '--fields=name,description,label,cap', '--format=json'],
+    ]),
+    ('post-type:get', [
+        ['post-type', 'get'], ['post-type', 'get', 'post'], ['post-type', 'get', 'nope'],
+        ['post-type', 'get', 'page', '--format=json'], ['post-type', 'get', 'attachment', '--format=yaml'],
+        ['post-type', 'get', 'revision', '--format=json'], ['post-type', 'get', 'nav_menu_item', '--format=json'],
+        ['post-type', 'get', 'custom_css', '--format=json'],
+        ['post-type', 'get', 'customize_changeset', '--format=json'],
+        ['post-type', 'get', 'oembed_cache', '--format=json'], ['post-type', 'get', 'user_request', '--format=json'],
+        ['post-type', 'get', 'wp_block', '--format=json'], ['post-type', 'get', 'wp_template', '--format=json'],
+        ['post-type', 'get', 'wp_template_part', '--format=json'],
+        ['post-type', 'get', 'wp_global_styles', '--format=json'],
+        ['post-type', 'get', 'wp_navigation', '--format=json'],
+        ['post-type', 'get', 'wp_font_family', '--format=json'], ['post-type', 'get', 'wp_font_face', '--format=json'],
+        ['post-type', 'get', 'post', '--field=supports', '--format=json'],
+        ['post-type', 'get', 'post', '--fields=name,count'], ['post-type', 'get', 'page', '--field=cap'],
+        ['post-type', 'get', 'post', '--fields=name,count', '--format=csv'],
+    ]),    ('media:image-size', [
+        ['media', 'image-size'], ['media', 'image-size', '--format=csv'],
+        ['media', 'image-size', '--format=json'], ['media', 'image-size', '--format=yaml'],
+        ['media', 'image-size', '--format=count'], ['media', 'image-size', '--fields=name,ratio'],
+        ['media', 'image-size', '--field=name'], ['media', 'image-size', '--format=xml'],
+        ['option', 'update', 'medium_crop', '1'], ['option', 'update', 'medium_size_h', '200'],
+        ['option', 'update', 'thumbnail_size_w', '0'], ['option', 'update', 'thumbnail_size_h', '0'],
+        ['option', 'update', 'medium_large_size_w', '0'], ['option', 'update', 'large_crop', 'yes'],
+        ['option', 'update', 'large_size_h', '0'],
+        ['media', 'image-size'], ['media', 'image-size', '--format=json'],
+    ]),
+    # Attachment files: the fixture's attachments have none; a small image
+    # from this checkout (read only, below every registered size, so no
+    # sub-size file is written) stands in for one.
+    ('media:regenerate', [
+        ['media', 'regenerate', '--yes', '--image_size=bogus'],
+        {'argv': ['media', 'regenerate'], 'stdin': 'n\n'},
+        {'argv': ['media', 'regenerate', '--image_size=thumbnail'], 'stdin': 'n\n'},
+        ['media', 'regenerate', '1'], ['media', 'regenerate', '--yes'],
+        ['media', 'regenerate', '28', '34', '--only-missing'],
+        ['media', 'regenerate', '28', '--quiet'],
+        ['post', 'meta', 'add', '28', '_wp_attached_file', '2020/01/missing.png'],
+        ['media', 'regenerate', '28'],
+        ['post', 'meta', 'add', '35', '_wp_attached_file', SMALL_IMAGE],
+        ['media', 'regenerate', '35', '--only-missing'],
+        ['media', 'regenerate', '35', '--image_size=thumbnail', '--only-missing'],
+        ['media', 'regenerate', '35'], ['media', 'regenerate', '35', '--only-missing'],
+        ['post', 'meta', 'get', '35', '_wp_attachment_metadata', '--format=json'],
+        ['media', 'regenerate', '35', '--delete-unknown'],
+        ['media', 'regenerate', '35', '28', '--skip-delete'],
+        ['media', 'regenerate', '35', '35', '--image_size=medium', '--only-missing'],
+    ]),
 ]
+
+# Cases whose reference re-creates theme pattern file caches after a theme
+# switch: docs/DEVIATIONS.md, "Theme pattern file caches are not stored".
+# Those rows are mirrored to the target after each invocation, as
+# admin_core_check does, so later rows get the same option IDs.
+MIRROR_PATTERN_CACHES = {'theme:activate'}
+
+# Cases run with the reference site's stock PHP plugins moved aside
+# (admin_core_check.no_php_plugins).
+PHP_PLUGINS_ASIDE = {'plugin:manage'}
+
+# Cases that empty the fixture: both sites are restored from the suite's
+# checkpoint after their comparison, so later cases see the fixture.
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate'}
+
 
 def cases(native, root, local, binary, config, selected, fetch):
     prefix = 'cli:'
@@ -971,16 +1327,29 @@ def cases(native, root, local, binary, config, selected, fetch):
         snapshot('transfer')
         for name, steps in wanted:
             differences = []
-            for step in steps:
-                if isinstance(step, dict) and step.get('clock'):
-                    # Both programs stamp the same second (harness/fixed_clock.py).
-                    fixed_clock.step()
-                want, got = invoke(reference, step), invoke(target, step)
-                if want != got:
-                    differences.append({'invocation': step, 'reference': want, 'wprs': got})
+            aside = contextlib.nullcontext()
+            if name in PHP_PLUGINS_ASIDE:
+                import admin_core_check
+                aside = admin_core_check.no_php_plugins(local)
+            with aside:
+                for step in steps:
+                    if isinstance(step, dict) and step.get('clock'):
+                        # Both programs stamp the same second (harness/fixed_clock.py).
+                        fixed_clock.step()
+                    want, got = invoke(reference, step), invoke(target, step)
+                    if want != got:
+                        differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                    if name in MIRROR_PATTERN_CACHES:
+                        import admin_core_check
+                        admin_core_check.mirror_pattern_caches(native)
             database = snapshot('compare')
             if not database['passed']:
                 differences.append({'database': database})
+                snapshot('transfer')
+            if name in RESTORE_AFTER:
+                # The restore consumes the checkpoint: save it again.
+                native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+                native.wp('eval-file', checkpoint_php, 'save', str(pristine))
                 snapshot('transfer')
             rows.append({'id': prefix + name, 'kind': 'cli', 'passed': not differences,
                          'programs': len(steps), 'differences': differences})

@@ -1454,10 +1454,39 @@ fn enqueue_block_style_variation_styles<C: ThemeContext>(ctx: &mut C) {
     }
 }
 
+/// wp_render_custom_css_support_styles() registers `wp-block-custom-css`
+/// while blocks render; wp_enqueue_block_custom_css() queued it at
+/// wp_enqueue_scripts priority 1, right after the variation styles handle.
+fn enqueue_block_custom_css<C: ThemeContext>(ctx: &mut C) {
+    let custom_css = crate::custom_css::styles(ctx);
+    let handle = crate::custom_css::HANDLE;
+    let styles = &mut assets(ctx).styles;
+    if custom_css.is_empty() {
+        return;
+    }
+    if let Some(style) = styles.get(handle) {
+        style.after = custom_css;
+        return;
+    }
+    let mut style = Styles::inline_only(handle);
+    style.deps = vec!["wp-block-library".into(), "global-styles".into()];
+    style.after = custom_css;
+    styles.register(style);
+    if !styles.queue.iter().any(|h| h == handle) {
+        let at = styles
+            .queue
+            .iter()
+            .position(|h| h == "block-style-variation-styles")
+            .map_or(0, |i| i + 1);
+        styles.queue.insert(at, handle.into());
+    }
+}
+
 /// The block style handles block rendering enqueued (WP_Block::render's
 /// wp_enqueue_style() calls), added to the classic queue.
 fn sync_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     enqueue_block_style_variation_styles(ctx);
+    enqueue_block_custom_css(ctx);
     let site = page::site_url(ctx, "")?;
     for handle in ctx.render_state().enqueued_styles.clone() {
         if assets(ctx).styles.queue.contains(&handle) {

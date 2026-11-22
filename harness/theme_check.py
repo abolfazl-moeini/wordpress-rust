@@ -29,6 +29,518 @@ def cases(native, root, local, binary, config, selected):
 
 
 def block_cases(native, root, local, binary, config, selected):
+    return (dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
+            + media_block_cases(native, root, local, binary, config, selected)
+            + post_meta_block_cases(native, root, local, binary, config, selected)
+            + navigation_color_cases(native, root, local, binary, config, selected)
+            + navigation_link_cases(native, root, local, binary, config, selected)
+            + gallery_dynamic_cases(native, root, local, binary, config, selected)
+            + static_block_cases(native, root, local, binary, config, selected)
+            + site_block_cases(native, root, local, binary, config, selected)
+            + rss_block_cases(native, root, local, binary, config, selected)
+            + custom_css_block_cases(native, root, local, binary, config, selected)
+            + block_settings_cases(native, root, local, binary, config, selected)
+            + block_supports_cases(native, root, local, binary, config, selected))
+
+
+# Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
+# latest comments, social links): render callbacks and their block supports.
+WIDGET_BLOCK_PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402', '/?m=2024', '/?p=999999999']
+WIDGET_BLOCKS = [
+    '<!-- wp:archives /-->',
+    '<!-- wp:archives {"showPostCounts":true,"type":"yearly"} /-->',
+    '<!-- wp:archives {"type":"daily","showLabel":false} /-->',
+    '<!-- wp:archives {"type":"weekly","showPostCounts":true} /-->',
+    '<!-- wp:archives {"type":"postbypost"} /-->',
+    '<!-- wp:archives {"displayAsDropdown":true} /-->',
+    '<!-- wp:archives {"displayAsDropdown":true,"showLabel":false,"showPostCounts":true,"type":"yearly"} /-->',
+    '<!-- wp:archives {"className":"custom","anchor":"arch","fontSize":"small","style":{"color":{"text":"#112233"},"spacing":{"padding":{"top":"1rem"}}}} /-->',
+    '<!-- wp:categories /-->',
+    '<!-- wp:categories {"showHierarchy":true,"showPostCounts":true} /-->',
+    '<!-- wp:categories {"showOnlyTopLevel":true,"showEmpty":true} /-->',
+    '<!-- wp:categories {"displayAsDropdown":true} /-->',
+    '<!-- wp:categories {"displayAsDropdown":true,"showEmpty":true,"showLabel":false,"showPostCounts":true} /-->',
+    '<!-- wp:categories {"taxonomy":"post_tag"} /-->',
+    '<!-- wp:categories {"taxonomy":"post_tag","displayAsDropdown":true,"showEmpty":true} /-->',
+    '<!-- wp:categories {"className":"custom","style":{"typography":{"fontWeight":"300"},"color":{"background":"#eeeeee"}}} /-->',
+    '<!-- wp:calendar /-->',
+    '<!-- wp:calendar {"month":2,"year":2024} /-->',
+    '<!-- wp:calendar {"month":7,"year":2021} /-->',
+    '<!-- wp:calendar {"className":"custom","backgroundColor":"base","textColor":"contrast","style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} /-->',
+    '<!-- wp:calendar {"style":{"color":{"background":"#123456","text":"#fedcba"}}} /-->',
+    '<!-- wp:tag-cloud /-->',
+    '<!-- wp:tag-cloud {"numberOfTags":5,"showTagCounts":true} /-->',
+    '<!-- wp:tag-cloud {"taxonomy":"category","smallestFontSize":"10px","largestFontSize":"20px"} /-->',
+    '<!-- wp:tag-cloud {"smallestFontSize":"1em","largestFontSize":"3em","className":"is-style-outline"} /-->',
+    '<!-- wp:tag-cloud {"taxonomy":"missing"} /-->',
+    '<!-- wp:latest-comments /-->',
+    '<!-- wp:latest-comments {"commentsToShow":3,"displayAvatar":false,"displayDate":false,"displayExcerpt":false} /-->',
+    '<!-- wp:latest-comments {"commentsToShow":2,"displayContent":"full"} /-->',
+    '<!-- wp:latest-comments {"displayContent":"none","className":"custom","style":{"spacing":{"margin":{"top":"2rem"}}}} /-->',
+    '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"http://example.test/feed","service":"feed"} /--><!-- wp:social-link {"url":"mailto:a@example.test","service":"mail"} /--></ul><!-- /wp:social-links -->',
+    '<!-- wp:social-links {"openInNewTab":true,"showLabels":true,"size":"has-large-icon-size","className":"is-style-logos-only"} --><ul class="wp-block-social-links has-large-icon-size has-visible-labels is-style-logos-only"><!-- wp:social-link {"url":"https://wordpress.org","service":"wordpress","label":"WP <em>site</em>"} /--><!-- wp:social-link {"url":"example.test/x","service":"x","rel":"me"} /--><!-- wp:social-link {"service":"github"} /--></ul><!-- /wp:social-links -->',
+    '<!-- wp:social-links {"iconColor":"contrast","iconColorValue":"#111111","iconBackgroundColor":"base","iconBackgroundColorValue":"#ffffff","layout":{"type":"flex","justifyContent":"center"}} --><ul class="wp-block-social-links has-icon-color has-icon-background-color"><!-- wp:social-link {"url":"https://example.test","service":"chain"} /--><!-- wp:social-link {"url":"https://example.test/u","service":"unknownservice"} /--></ul><!-- /wp:social-links -->',
+]
+
+
+# Media blocks (cover featured-image backgrounds, media-text, gallery, image,
+# video, file). The fixture's thumbnails sit on drafts, so the runs are logged
+# in as the administrator, plus a logged-out pass where the drafts 404.
+MEDIA_BLOCK_PATHS = ['/', '/?p=5', '/?name=wprs-thumb-unattached', '/?name=wprs-thumb-private', '/?name=wprs-thumb-missing', '/?name=wprs-thumb-post']
+_COVER = ('<!-- wp:cover {attrs} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+          '<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Over the image</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->')
+_MEDIA_TEXT = ('<!-- wp:media-text {attrs} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"></figure>'
+               '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the media.</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->')
+_IMAGE = ('<!-- wp:image {{"id":{id},"sizeSlug":"large","linkDestination":"none"}} --><figure class="wp-block-image size-large">'
+          '<img src="http://127.0.0.1:8081/{id}.jpg" alt="" class="wp-image-{id}"/></figure><!-- /wp:image -->')
+
+
+def _gallery(attrs, images=None, caption=''):
+    return ('<!-- wp:gallery ' + json.dumps(attrs) + ' --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">'
+            + (images if images is not None else _IMAGE.format(id=12) + _IMAGE.format(id=13)) + caption + '</figure><!-- /wp:gallery -->')
+
+
+MEDIA_BLOCKS = [
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"dimRatio":50}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"focalPoint":{"x":0.25,"y":0.755},"sizeSlug":"large"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"focalPoint":{"x":-0.001,"y":1}}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"hasParallax":true}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"isRepeated":true,"focalPoint":{"x":0.1,"y":0.2}}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"hasParallax":true,"isRepeated":true,"sizeSlug":"thumbnail"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"backgroundType":"video"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":"yes"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true}').replace('wp-block-cover__inner-container', 'inner'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"className":"custom","style":{"spacing":{"padding":{"top":"2rem"}},"border":{"radius":"8px"}}}'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true}'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true,"mediaPosition":"right"}').replace(' is-stacked-on-mobile', ' has-media-on-the-right is-stacked-on-mobile'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true,"imageFill":true,"focalPoint":{"x":0.25,"y":0.755}}').replace(' is-stacked-on-mobile', ' is-stacked-on-mobile is-image-fill'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true,"mediaSizeSlug":"thumbnail"}'),
+    _MEDIA_TEXT.replace('{attrs}', '{"mediaType":"image"}'),
+    _gallery({'linkTo': 'none'}),
+    _gallery({'columns': 2, 'linkTo': 'none'}),
+    _gallery({'style': {'spacing': {'blockGap': '1rem'}}}),
+    _gallery({'style': {'spacing': {'blockGap': {'left': 'var:preset|spacing|30', 'top': '2px'}}}}),
+    _gallery({'align': 'wide', 'className': 'custom', 'imageCrop': False}, None, '<figcaption class="blocks-gallery-caption wp-element-caption">Gallery caption</figcaption>'),
+    _gallery({'backgroundColor': 'base', 'style': {'border': {'width': '2px'}, 'spacing': {'padding': {'top': '1rem'}}}}),
+    _gallery({}, ''),
+    _IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
+    _IMAGE.format(id=28).replace('"linkDestination":"none"', '"linkDestination":"none","style":{"border":{"radius":"4px"},"shadow":"var:preset|shadow|natural"}'),
+    '<!-- wp:video {"id":999999} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"></video></figure><!-- /wp:video -->',
+    '<!-- wp:video --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"></video><figcaption class="wp-element-caption">Clip</figcaption></figure><!-- /wp:video -->',
+    '<!-- wp:file {"id":28,"href":"http://127.0.0.1:8081/a.pdf"} --><div class="wp-block-file"><a id="wp-block-file--media-1" href="http://127.0.0.1:8081/a.pdf">a</a><a href="http://127.0.0.1:8081/a.pdf" class="wp-block-file__button wp-element-button" download aria-describedby="wp-block-file--media-1">Download</a></div><!-- /wp:file -->',
+    '<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="http://127.0.0.1:8081/a.mp3"></audio></figure><!-- /wp:audio -->',
+]
+
+
+# Post and term meta blocks (comment count and link, time to read, author
+# biography, term name and count, query total, home link) with block supports,
+# on their own and inside a query loop.
+POST_META_PATHS = ['/', '/?p=5', '/?p=6', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?paged=2', '/?p=999999999']
+_LOOP = '<!-- wp:query {"queryId":9,"query":{"perPage":3,"postType":"post","inherit":false}} --><!-- wp:post-template -->{inner}<!-- /wp:post-template --><!-- /wp:query -->'
+POST_META_BLOCKS = [
+    '<!-- wp:post-comments-count /-->',
+    '<!-- wp:post-comments-count {"textAlign":"center","className":"custom","fontSize":"small","style":{"color":{"text":"#112233","background":"#eeeeee"},"spacing":{"padding":{"top":"1rem"}}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-comments-count {"style":{"typography":{"fontWeight":"700"}}} /-->'),
+    '<!-- wp:post-comments-link /-->',
+    '<!-- wp:post-comments-link {"textAlign":"right","backgroundColor":"base","textColor":"contrast","style":{"typography":{"lineHeight":"2"},"border":{"width":"1px"}}} /-->',
+    '<!-- wp:post-comments-link {"style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-comments-link {"fontSize":"large"} /-->'),
+    '<!-- wp:post-time-to-read {"textAlign":"center","fontSize":"small","style":{"color":{"text":"#123456"},"spacing":{"margin":{"top":"1rem"}}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-time-to-read {"displayMode":"words","className":"custom","style":{"typography":{"letterSpacing":"1px"}}} /-->'),
+    '<!-- wp:post-author-biography /-->',
+    '<!-- wp:post-author-biography {"textAlign":"center","className":"custom","backgroundColor":"base","style":{"spacing":{"padding":{"left":"2rem"}},"typography":{"fontStyle":"italic"}}} /-->',
+    _LOOP.replace("{inner}", '<!-- wp:post-author-biography {"fontSize":"small"} /-->'),
+    '<!-- wp:term-name {"textColor":"contrast","fontSize":"large","style":{"spacing":{"padding":{"top":"1rem"}}}} /-->',
+    '<!-- wp:term-name {"isLink":true,"level":3,"style":{"color":{"background":"#eeeeee"},"typography":{"fontWeight":"300"}}} /-->',
+    '<!-- wp:term-count {"bracketType":"square","className":"custom","style":{"color":{"text":"#112233"},"typography":{"lineHeight":"1.5"}}} /-->',
+    '<!-- wp:query {"queryId":3,"query":{"inherit":true}} --><!-- wp:query-total {"className":"custom","fontSize":"small","style":{"color":{"text":"#112233"}}} /--><!-- /wp:query -->',
+    '<!-- wp:query {"queryId":4,"query":{"perPage":2,"postType":"post","inherit":false}} --><!-- wp:query-total {"displayType":"range-display","style":{"spacing":{"margin":{"top":"1rem"}}}} /--><!-- /wp:query -->',
+    '<!-- wp:home-link {"label":"Start"} /-->',
+    '<!-- wp:navigation {"overlayMenu":"never"} --><!-- wp:home-link {"label":"Home","className":"custom"} /--><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast","backgroundColor":"base"} --><!-- wp:home-link /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","style":{"color":{"text":"#123456","background":"#fedcba"}}} --><!-- wp:home-link {"label":"Start","fontSize":"small"} /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast","style":{"color":{"background":"#fedcba"},"typography":{"fontWeight":"300"}}} --><!-- wp:home-link /--><!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","customTextColor":"#abcdef","customBackgroundColor":"#010203","fontSize":"small","layout":{"type":"flex","justifyContent":"center"}} --><!-- wp:home-link /--><!-- wp:navigation-link {"label":"Blog","url":"#"} /--><!-- /wp:navigation -->',
+]
+
+
+def post_meta_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:post-meta-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, POST_META_PATHS, [(0, block) for block in POST_META_BLOCKS])]
+
+
+# Responsive navigation colours: block_core_navigation_build_css_colors text,
+# background and overlay halves on the responsive (overlay) container.
+NAVIGATION_COLOR_PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2']
+_NAV_ITEMS = '<!-- wp:home-link /--><!-- wp:navigation-link {"label":"Blog","url":"#"} /-->'
+# A plain submenu, a coloured one with a nested coloured submenu, and a later
+# coloured submenu without children: the first submenu with children turns on
+# colour support for the rest of the request.
+_SUBMENUS = ('<!-- wp:navigation-submenu {"label":"First","url":"#a","textColor":"contrast"} --><!-- wp:navigation-link {"label":"One","url":"#1"} /--><!-- /wp:navigation-submenu -->'
+             '<!-- wp:navigation-submenu {"label":"Second","url":"#b","backgroundColor":"base","style":{"color":{"text":"#abcdef"}}} --><!-- wp:navigation-submenu {"label":"Nested","url":"#n","style":{"color":{"background":"#010203"}}} --><!-- wp:navigation-link {"label":"Two","url":"#2"} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation-submenu -->'
+             '<!-- wp:navigation-submenu {"label":"Third","url":"#c","textColor":"base","customClassName":"x"} /-->')
+NAVIGATION_COLOR_BLOCKS = [
+    '<!-- wp:navigation {"textColor":"contrast","backgroundColor":"base"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customTextColor":"#abcdef","customBackgroundColor":"#010203","fontSize":"small"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"always","overlayTextColor":"contrast","overlayBackgroundColor":"base"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customOverlayTextColor":"#112233","customOverlayBackgroundColor":"#fefefe","layout":{"type":"flex","justifyContent":"right","orientation":"vertical"}} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayTextColor":"contrast","customOverlayBackgroundColor":"#fefefe","textColor":"base","customBackgroundColor":"#000000","hasIcon":false} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customOverlayTextColor":"red; position: fixed","style":{"color":{"text":"#123456","background":"#fedcba"},"typography":{"fontWeight":"300"},"spacing":{"blockGap":"2rem"}}} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"isResponsive":true,"textColor":"contrast","overlayBackgroundColor":"base","className":"custom"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayTextColor":"contrast","overlayBackgroundColor":"base"} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customOverlayTextColor":"#112233","customOverlayBackgroundColor":"#fefefe","openSubmenusOnClick":true} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayTextColor":"contrast","customOverlayBackgroundColor":"#fefefe","textColor":"base"} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","customOverlayTextColor":"#112233","overlayBackgroundColor":"base","showSubmenuIcon":false} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+]
+
+
+def navigation_color_cases(native, root, local, binary, config, selected):
+    suite = 'theme:navigation-colors'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, NAVIGATION_COLOR_PATHS, [(0, block) for block in NAVIGATION_COLOR_BLOCKS])]
+
+
+# render_block_core_navigation_link: link attributes, the active item
+# (id + kind against the queried object), URL decoding, descriptions,
+# submenus of links and typography supports. Non-responsive navigations keep
+# the markup free of wp_unique_id modal ids.
+NAVIGATION_LINK_PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2']
+_LINKS = ('<!-- wp:navigation-link {"label":"Post","type":"post","id":5,"url":"/?p=5","kind":"post-type"} /-->'
+          '<!-- wp:navigation-link {"label":"Page","type":"page","id":12,"url":"/?page_id=12"} /-->'
+          '<!-- wp:navigation-link {"label":"Cat","type":"category","id":2,"url":"/?cat=2","kind":"taxonomy"} /-->'
+          '<!-- wp:navigation-link {"label":"Wrong kind","id":2,"url":"/?cat=2","kind":"post-type"} /-->'
+          '<!-- wp:navigation-link {"label":"Custom","id":5,"url":"https://example.com/","kind":"custom"} /-->'
+          '<!-- wp:navigation-link {"label":"<strong>Bold</strong> <script>x</script>","url":"https://example.com/?q=caf%C3%A9&r=a b","opensInNewTab":true,"rel":"noopener \\"x\\"","title":"T <i>"} /-->'
+          '<!-- wp:navigation-link {"label":"Nofollow","url":"https://example.com/plain?x=1","nofollow":true,"description":"About <em>us</em>"} /-->'
+          '<!-- wp:navigation-link {"label":"","url":"#empty"} /-->'
+          '<!-- wp:navigation-link {"label":"0","url":"#zero"} /-->'
+          '<!-- wp:navigation-link {"label":"No URL","description":"0"} /-->')
+_STYLED = ('<!-- wp:navigation-link {"label":"Styled","url":"#s","fontSize":"small","className":"one two","anchor":"nav-anchor","style":{"typography":{"lineHeight":"1.5","fontStyle":"italic","fontWeight":"700","textTransform":"uppercase","textDecoration":"underline","letterSpacing":"2px"}}} /-->'
+           '<!-- wp:navigation-link {"label":"Sized","url":"#t","style":{"typography":{"fontSize":"19px"}},"fontFamily":"heading"} /-->')
+_PARENT = ('<!-- wp:navigation-link {"label":"Parent","url":"#p","id":5,"kind":"post-type"} -->'
+           '<!-- wp:navigation-link {"label":"Child","url":"#c"} /-->'
+           '<!-- wp:navigation-link {"label":"Child two","url":"#c2","description":"Deep"} -->'
+           '<!-- wp:navigation-link {"label":"Grandchild","url":"#g"} /-->'
+           '<!-- /wp:navigation-link -->'
+           '<!-- /wp:navigation-link -->'
+           '<!-- wp:navigation-link {"label":"Empty parent","url":"#e"} --><!-- wp:navigation-link {"label":"","url":"#x"} /--><!-- /wp:navigation-link -->')
+NAVIGATION_LINK_BLOCKS = [
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + _LINKS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast"} -->' + _STYLED + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + _PARENT + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","showSubmenuIcon":false,"openSubmenusOnClick":true} -->' + _PARENT + '<!-- /wp:navigation -->',
+]
+
+
+def navigation_link_cases(native, root, local, binary, config, selected):
+    suite = 'theme:navigation-link'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, NAVIGATION_LINK_PATHS, [(0, block) for block in NAVIGATION_LINK_BLOCKS])]
+
+
+# Dynamic galleries (dynamicContent, core/attached-media): the images attached
+# to the current post rendered as core/image blocks. Post 16 (private, shown
+# to the administrator) has an attached image; the other paths have none.
+GALLERY_DYNAMIC_PATHS = ['/', '/?p=5', '/?p=16', '/?p=20']
+_DYNAMIC = '<!-- wp:gallery {attrs} -->{content}<!-- /wp:gallery -->'
+GALLERY_DYNAMIC_BLOCKS = [
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media"}}', content=''),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media","args":{"orderBy":"title","order":"asc"}},"linkTo":"media","linkTarget":"_blank","columns":3}',
+                    content='<figcaption class="blocks-gallery-caption wp-element-caption">Attached</figcaption>'),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media","args":{"orderBy":"menu_order","order":"sideways"}},"linkTo":"attachment","sizeSlug":"thumbnail","imageCrop":false,"aspectRatio":"4/3"}', content=''),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media"},"linkTo":"file","align":"wide","className":"custom","style":{"spacing":{"blockGap":"1rem"}},"backgroundColor":"base"}', content=''),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/unknown"}}', content='<figcaption class="blocks-gallery-caption wp-element-caption">Dropped</figcaption>'),
+    _DYNAMIC.format(attrs='{"dynamicContent":{"source":"core/attached-media"},"aspectRatio":"16/9;color:red"}', content=''),
+]
+
+
+def gallery_dynamic_cases(native, root, local, binary, config, selected):
+    suite = 'theme:gallery-dynamic'
+    if selected is not None and selected != suite:
+        return []
+    runs = [(1, block) for block in GALLERY_DYNAMIC_BLOCKS] + [(0, GALLERY_DYNAMIC_BLOCKS[0])]
+    return [_probe_blocks(native, root, local, binary, config, suite, GALLERY_DYNAMIC_PATHS, runs)]
+
+
+# Static blocks (no render callback): what reaches them on the front end is
+# the render_block filters (block supports, custom CSS, visibility) plus the
+# render_block_core/details fetchpriority filter and the shortcode callback.
+STATIC_BLOCK_PATHS = ['/', '/?p=5']
+_DETAILS_IMG = '<img src="http://127.0.0.1:8081/a.jpg" alt=""/><img src="http://127.0.0.1:8081/b.jpg" alt="" fetchpriority="high"/>'
+STATIC_BLOCKS = [
+    '<!-- wp:code --><pre class="wp-block-code"><code>let x = 1 &lt; 2;</code></pre><!-- /wp:code -->',
+    '<!-- wp:code {"fontSize":"small","style":{"typography":{"lineHeight":"1.4","fontWeight":"700"},"border":{"width":"1px","radius":"4px"},"spacing":{"padding":{"top":"1rem"}}}} --><pre class="wp-block-code has-border-color has-small-font-size" style="border-width:1px;border-radius:4px;padding-top:1rem;font-weight:700;line-height:1.4"><code>x</code></pre><!-- /wp:code -->',
+    '<!-- wp:preformatted {"backgroundColor":"base","textColor":"contrast"} --><pre class="wp-block-preformatted has-contrast-color has-base-background-color has-text-color has-background">Text\n  indented</pre><!-- /wp:preformatted -->',
+    '<!-- wp:preformatted {"style":{"typography":{"fontSize":"19px"}}} --><pre class="wp-block-preformatted" style="font-size:19px">Fluid</pre><!-- /wp:preformatted -->',
+    '<!-- wp:verse {"style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} --><pre class="wp-block-verse has-link-color">Line <a href="#">link</a></pre><!-- /wp:verse -->',
+    '<!-- wp:pullquote --><figure class="wp-block-pullquote"><blockquote><p>Quote</p><cite>Who</cite></blockquote></figure><!-- /wp:pullquote -->',
+    '<!-- wp:pullquote {"align":"wide","className":"is-style-plain","style":{"elements":{"link":{"color":{"text":"#00ff00"}}},"border":{"width":"2px"}}} --><figure class="wp-block-pullquote alignwide is-style-plain has-link-color" style="border-width:2px"><blockquote><p>Q <a href="#">l</a></p></blockquote></figure><!-- /wp:pullquote -->',
+    '<!-- wp:spacer --><div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->',
+    '<!-- wp:spacer {"height":"var:preset|spacing|50","style":{"spacing":{"margin":{"top":"0","bottom":"0"}}}} --><div style="margin-top:0;margin-bottom:0;height:var(--wp--preset--spacing--50)" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->',
+    '<!-- wp:table --><figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>a</td><td>b</td></tr></tbody></table><figcaption class="wp-element-caption">Cap</figcaption></figure><!-- /wp:table -->',
+    '<!-- wp:table {"className":"is-style-stripes","backgroundColor":"base","style":{"border":{"width":"1px"}}} --><figure class="wp-block-table is-style-stripes"><table class="has-base-background-color has-background" style="border-width:1px"><thead><tr><th>h</th></tr></thead><tbody><tr><td>c</td></tr></tbody></table></figure><!-- /wp:table -->',
+    '<!-- wp:details --><details class="wp-block-details"><summary>More</summary><!-- wp:paragraph --><p>Hidden</p><!-- /wp:paragraph --></details><!-- /wp:details -->',
+    '<!-- wp:details --><details class="wp-block-details"><summary>Pics</summary><!-- wp:html -->' + _DETAILS_IMG + '<!-- /wp:html --></details><!-- /wp:details -->',
+    '<!-- wp:details {"showContent":true} --><details class="wp-block-details" open><summary>Open</summary><!-- wp:html -->' + _DETAILS_IMG + '<!-- /wp:html --></details><!-- /wp:details -->',
+    '<!-- wp:details {"style":{"elements":{"link":{"color":{"text":"#0000ff"}}},"spacing":{"blockGap":"2rem"}},"layout":{"type":"flex","orientation":"vertical"}} --><details class="wp-block-details has-link-color"><summary>Flex</summary><!-- wp:paragraph --><p><a href="#">x</a></p><!-- /wp:paragraph --></details><!-- /wp:details -->',
+    '<!-- wp:html --><div class="raw">5 < 6 &amp; <b>bold</b></div><!-- /wp:html -->',
+    '<!-- wp:more --><!--more--><!-- /wp:more -->',
+    '<!-- wp:more {"customText":"Keep reading","noTeaser":true} --><!--more Keep reading--><!--noteaser--><!-- /wp:more -->',
+    '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->',
+    '<!-- wp:shortcode -->[gallery ids="1"]\n\nSecond paragraph<!-- /wp:shortcode -->',
+    '<!-- wp:freeform --><p>Classic <em>content</em></p><!-- /wp:freeform -->',
+    '<p>Classic outside a block</p>\n\nSecond line',
+    '<!-- wp:missing {"originalName":"acme/gone","originalContent":"<div>gone</div>"} --><div>gone</div><!-- /wp:missing -->',
+    '<!-- wp:text-columns {"columns":2} --><div class="wp-block-text-columns alignundefined columns-2"><div class="wp-block-column"><p>A</p></div><div class="wp-block-column"><p>B</p></div></div><!-- /wp:text-columns -->',
+]
+
+
+def static_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:static-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, STATIC_BLOCK_PATHS, [(0, block) for block in STATIC_BLOCKS])]
+
+
+# 7.x site blocks: breadcrumbs (render_block_core_breadcrumbs over the
+# template hierarchy), icon, terms-query/term-template, and the static math
+# block, on the paths their branches read.
+SITE_BLOCK_PATHS = ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
+                    '/?cat=1&paged=2', '/?tag=wprs-tag', '/?m=2024', '/?m=202402', '/?m=20240229',
+                    '/?year=2024&monthnum=2&day=29', '/?s=Harness', '/?s=zzznomatch&paged=2', '/?p=999',
+                    '/?author=1', '/?p=1&page=2']
+
+
+def _site_block(name, attrs=None):
+    return f'<!-- wp:{name} ' + json.dumps(attrs) + ' /-->' if attrs else f'<!-- wp:{name} /-->'
+
+
+def _terms_query(query, template):
+    return ('<!-- wp:terms-query %s --><div class="wp-block-terms-query"><!-- wp:term-template %s --><!-- wp:term-name {"isLink":true} /-->'
+            '<!-- wp:term-count /--><!-- /wp:term-template --></div><!-- /wp:terms-query -->') % (json.dumps(query), json.dumps(template))
+
+
+def _term_query(taxonomy, order_by, per_page=10, hide_empty=False, inherit=False, order='asc'):
+    return {'termQuery': {'perPage': per_page, 'taxonomy': taxonomy, 'order': order, 'orderBy': order_by, 'include': [],
+                          'hideEmpty': hide_empty, 'showNested': False, 'inherit': inherit}}
+
+
+SITE_BLOCKS = [
+    _site_block('breadcrumbs'),
+    _site_block('breadcrumbs', {'showOnHomePage': True}),
+    _site_block('breadcrumbs', {'showHomeItem': False}),
+    _site_block('breadcrumbs', {'showCurrentItem': False}),
+    _site_block('breadcrumbs', {'showHomeItem': False, 'showCurrentItem': False, 'showOnHomePage': True}),
+    _site_block('breadcrumbs', {'separator': '\\ "x" >'}),
+    _site_block('breadcrumbs', {'separator': 5, 'prefersTaxonomy': True}),
+    _site_block('breadcrumbs', {'align': 'wide', 'className': 'custom', 'anchor': 'crumbs'}),
+    _site_block('breadcrumbs', {'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}, 'color': {'text': '#112233'}}}),
+    _site_block('icon'),
+    _site_block('icon', {'icon': ''}),
+    _site_block('icon', {'flipHorizontal': True}),
+    _terms_query({}, {}),
+    _terms_query(_term_query('category', 'count', per_page=1, hide_empty=True, order='desc'), {}),
+    _terms_query(_term_query('post_tag', 'name'), {'className': 'custom'}),
+    _terms_query(_term_query('category', 'name', inherit=True), {}),
+    _terms_query(_term_query('nonexistent', 'name', hide_empty=True), {}),
+    _terms_query({}, {'style': {'elements': {'link': {'color': {'text': '#ff0000'}}}}, 'align': 'wide'}),
+    _site_block('term-template'),
+    '<!-- wp:math {"latex":"x^2","mathML":"<semantics><msup><mi>x</mi><mn>2</mn></msup></semantics>"} --><div class="wp-block-math"><math display="block"><semantics><msup><mi>x</mi><mn>2</mn></msup></semantics></math></div><!-- /wp:math -->',
+    '<!-- wp:math {"backgroundColor":"base","style":{"border":{"width":"1px"},"spacing":{"padding":{"top":"1rem"}}}} --><div class="wp-block-math has-base-background-color has-background" style="border-width:1px;padding-top:1rem"><math display="block"><mi>y</mi></math></div><!-- /wp:math -->',
+]
+
+
+def site_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:site-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, SITE_BLOCK_PATHS, [(0, block) for block in SITE_BLOCKS])]
+
+
+# render_block_core_rss on the paths that need no feed data: an empty feed URL
+# (fetch_feed('') has no items), other hosts while WP_HTTP_BLOCK_EXTERNAL
+# blocks the fetch, and core/page-list-item (registered, no render callback).
+RSS_BLOCK_PATHS = ['/', '/?p=5', '/?page_id=12']
+RSS_BLOCKS = [
+    _site_block('rss'),
+    _site_block('rss', {'feedURL': ''}),
+    _site_block('rss', {'feedURL': 'https://example.com/feed/'}),
+    _site_block('rss', {'feedURL': 'https://example.com'}),
+    _site_block('rss', {'feedURL': 'http://example.org/?feed=rss2&cat=3', 'blockLayout': 'grid', 'columns': 3,
+                        'displayDate': True, 'displayAuthor': True, 'displayExcerpt': True}),
+    _site_block('rss', {'feedURL': 'https://wordpress.org/news/feed/', 'itemsToShow': 2, 'openInNewTab': True,
+                        'rel': 'nofollow', 'className': 'my-feed', 'align': 'wide'}),
+    _site_block('page-list-item', {'id': 2, 'label': 'Sample Page', 'link': '/?page_id=2', 'title': 'Sample Page'}),
+]
+
+
+def rss_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:rss-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, RSS_BLOCK_PATHS, [(0, block) for block in RSS_BLOCKS])]
+
+
+# block-supports/custom-css.php: the wp-custom-css-<hash> class (md5 of the
+# filtered parsed block), the has-custom-css class on the first tag, and the
+# scoped CSS added to the wp-block-custom-css handle (custom_css field).
+CUSTOM_CSS_BLOCK_PATHS = ['/', '/?p=5']
+CUSTOM_CSS_BLOCKS = [
+    '<!-- wp:paragraph {"style":{"css":"color: red;"}} --><p>Red</p><!-- /wp:paragraph -->',
+    '<!-- wp:paragraph {"className":"lead","style":{"css":"color:red; & a{color:blue} & strong { font-weight: 900 }"}} --><p class="lead">A <a href="#">b</a> <strong>c</strong></p><!-- /wp:paragraph -->',
+    '<!-- wp:heading {"style":{"css":"&::before{content:\\"\\u00e9 / x\\"} & > em::after{content:\\"!\\"}"}} --><h2 class="wp-block-heading">Head <em>x</em></h2><!-- /wp:heading -->',
+    '<!-- wp:paragraph {"style":{"css":"</style><script>x()</script>"}} --><p>Markup</p><!-- /wp:paragraph -->',
+    '<!-- wp:paragraph {"style":{"css":" \\n\\t "}} --><p>Blank</p><!-- /wp:paragraph -->',
+    '<!-- wp:paragraph {"style":{"css":"color:green"}} --><p>Same</p><!-- /wp:paragraph --><!-- wp:paragraph {"style":{"css":"color:green"}} --><p>Same</p><!-- /wp:paragraph -->',
+    '<!-- wp:group {"layout":{"type":"constrained"}} --><div class="wp-block-group"><!-- wp:paragraph {"style":{"css":"margin:0","typography":{"fontSize":"2rem"}}} --><p style="font-size:2rem">Inner</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+    '<!-- wp:group {"style":{"css":"& .x{padding:1px}","elements":{"link":{"color":{"text":"#ff0000"}}}}} --><div class="wp-block-group"><p class="x"><a href="#">L</a></p></div><!-- /wp:group -->',
+    '<!-- wp:post-title {"className":"t","style":{"css":"letter-spacing:1px","typography":{"fontWeight":"300"}}} /-->',
+    '<!-- wp:site-title {"style":{"css":"&:hover{opacity:.5}"}} /-->',
+    '<!-- wp:paragraph {"style":{"css":0}} --><p>Number</p><!-- /wp:paragraph -->',
+]
+
+
+def custom_css_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:custom-css-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, CUSTOM_CSS_BLOCK_PATHS,
+                          [(0, block) for block in CUSTOM_CSS_BLOCKS], script='theme-custom-css-check.php')]
+
+
+BLOCK_SETTINGS_PATHS = ['/', '/?p=5']
+# Block-level presets (__experimentalSettings on core/group): origin-keyed
+# presets survive remove_insecure_properties, bare lists and unsafe values do
+# not; block nodes, nested groups and blocks without support.
+BLOCK_SETTINGS_BLOCKS = [
+    '<!-- wp:group {"settings":{"color":{"palette":{"theme":[{"slug":"brand","color":"#123456","name":"Brand"},{"slug":"accent","color":"rgb(1, 2, 3)","name":"Accent"}]}}}} --><div class="wp-block-group"><p>Palette</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"color":{"palette":[{"slug":"bare","color":"#ff0000","name":"Bare"}]}}} --><div class="wp-block-group"><p>Bare list</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"color":{"palette":{"custom":[{"slug":"ok","color":"red","name":"OK"},{"slug":"bad name","color":"blue","name":"Bad"},{"slug":"amp","color":"green","name":"A & B"},{"slug":"evil","color":"expression(alert(1))","name":"Evil"}]},"gradients":{"theme":[{"slug":"sunset","gradient":"linear-gradient(135deg,#ff0 0%,#f00 100%)","name":"Sunset"}]},"duotone":{"theme":[{"slug":"duo","colors":["#000","#fff"],"name":"Duo"}]}},"custom":{"line":"1.5"},"spacing":{"blockGap":"2rem"}}} --><div class="wp-block-group"><p>Mixed</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"blocks":{"core/paragraph":{"color":{"palette":{"theme":[{"slug":"para","color":"#abcdef","name":"Para"}]}}},"core/button":{"color":{"palette":{"theme":[{"slug":"btn","color":"#fedcba","name":"Btn"}]}}}}}} --><div class="wp-block-group"><p>Blocks</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"spacing":{"spacingSizes":{"theme":[{"slug":"s","size":"4px","name":"S"}]}},"shadow":{"presets":{"theme":[{"slug":"soft","shadow":"0 1px 2px #000","name":"Soft"}]}},"dimensions":{"aspectRatios":{"theme":[{"slug":"wide","ratio":"16/9","name":"Wide"}]}},"typography":{"fontFamilies":{"theme":[{"slug":"mono","fontFamily":"monospace","name":"Mono"}]}}}} --><div class="wp-block-group"><!-- wp:group {"settings":{"color":{"palette":{"theme":[{"slug":"inner","color":"#010101","name":"Inner"}]}}}} --><div class="wp-block-group"><p>Inner</p></div><!-- /wp:group --></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{}} --><div class="wp-block-group"><p>Empty</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"color":{"custom":false}},"layout":{"type":"constrained"}} --><div class="wp-block-group"><p>No presets</p></div><!-- /wp:group -->',
+    '<!-- wp:paragraph {"settings":{"color":{"palette":{"theme":[{"slug":"p","color":"#111111","name":"P"}]}}}} --><p>Unsupported</p><!-- /wp:paragraph -->',
+    '<!-- wp:group {"tagName":"section","settings":{"color":{"palette":{"theme":[{"slug":"sec","color":"#222","name":"Sec"}]}}}} --><section class="wp-block-group"><p>Section</p></section><!-- /wp:group -->',
+]
+
+
+def block_settings_cases(native, root, local, binary, config, selected):
+    suite = 'theme:block-settings'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, BLOCK_SETTINGS_PATHS,
+                          [(0, block) for block in BLOCK_SETTINGS_BLOCKS], script='theme-block-settings-check.php')]
+
+
+# Block supports through get_block_wrapper_attributes and the render_block
+# filters: colors, typography (fluid sizes), border, spacing, dimensions,
+# shadow, align/className/anchor/ariaLabel, elements, background, position,
+# layout (flow, constrained, flex, grid, child layout), states and viewport
+# visibility, with the block-supports stylesheet they add.
+BLOCK_SUPPORTS_PATHS = ['/', '/?p=5']
+_WRAPPER_SUPPORTS = [
+    {'textColor': 'accent-3'},
+    {'textColor': 'contrast', 'backgroundColor': 'accent-1'},
+    {'gradient': 'vivid-cyan-blue-to-vivid-purple'},
+    {'style': {'color': {'background': '#00ff00', 'text': '#111'}}},
+    {'style': {'color': {'gradient': 'linear-gradient(135deg,rgb(6,147,227) 0%,rgb(155,81,224) 100%)'}}},
+    {'textColor': 'accent-2', 'style': {'color': {'text': '#123456'}}},
+    {'borderColor': 'accent-4', 'style': {'border': {'width': '2px'}}},
+    {'style': {'border': {'color': '#abcdef', 'width': '3px', 'style': 'dashed', 'radius': '8px'}}},
+    {'style': {'border': {'radius': 4, 'width': 1}}},
+    {'style': {'border': {'radius': {'topLeft': '1px', 'bottomRight': '2em'}}}},
+    {'style': {'border': {'top': {'color': 'var:preset|color|accent-5', 'width': '1px', 'style': 'solid'}, 'bottom': {'color': '#000'}}}},
+    {'fontSize': 'small', 'fontFamily': 'fira-code', 'style': {'typography': {'fontStyle': 'italic', 'textAlign': 'center'}}},
+    {'style': {'typography': {'fontSize': '2.5rem'}}},
+    {'style': {'typography': {'fontSize': '12px', 'lineHeight': '1.5', 'letterSpacing': '2px', 'textTransform': 'uppercase'}}},
+    {'style': {'typography': {'fontSize': 'clamp(1rem, 2vw, 3rem)', 'fontFamily': 'var:preset|font-family|manrope', 'fontWeight': '700', 'textDecoration': 'underline'}}},
+    {'style': {'typography': {'fontSize': 32}}},
+    {'style': {'spacing': {'padding': {'top': 'var:preset|spacing|30', 'left': '2px'}, 'margin': {'bottom': '1em'}}}},
+    {'style': {'spacing': {'padding': '10px', 'margin': 'var:preset|spacing|20'}}},
+    {'style': {'dimensions': {'minHeight': '100px'}, 'shadow': 'var:preset|shadow|natural'}},
+    {'style': {'shadow': '6px 6px 9px rgba(0, 0, 0, 0.2)'}},
+    {'align': 'wide', 'className': 'custom extra custom', 'anchor': 'the-id', 'ariaLabel': 'Label "x"'},
+    {'align': 'full', 'className': ''},
+    {'style': {'elements': {'link': {'color': {'text': '#ff00ff'}, ':hover': {'color': {'text': 'var:preset|color|contrast'}}}}}},
+]
+_SUPPORT_BLOCKS = ['core/post-title', 'core/site-tagline', 'core/post-date']
+
+
+def _group(attrs, inner='<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->', tag='div', style=''):
+    opener = f'<{tag} class="wp-block-group"' + (f' style="{style}"' if style else '') + '>'
+    return f'<!-- wp:group {json.dumps(attrs)} -->{opener}{inner}</{tag}><!-- /wp:group -->'
+
+
+def _para(attrs, text='P'):
+    return f'<!-- wp:paragraph {json.dumps(attrs)} --><p>{text}</p><!-- /wp:paragraph -->'
+
+
+BLOCK_SUPPORTS_BLOCKS = [_site_block(name, attrs) for name in _SUPPORT_BLOCKS for attrs in _WRAPPER_SUPPORTS] + [
+    # Elements.
+    _group({'style': {'elements': {'heading': {'color': {'text': '#333', 'background': 'var:preset|color|base'}}, 'h2': {'color': {'text': 'red'}}}}}),
+    _group({'style': {'elements': {'button': {'color': {'text': '#fff', 'background': '#000'}}, 'link': {'typography': {'textDecoration': 'none'}}}}}),
+    '<!-- wp:paragraph {"style":{"elements":{"link":{"color":{"text":"#0000ff"}}}}} --><p class="has-link-color">A <a href="#">link</a></p><!-- /wp:paragraph -->',
+    # Fluid typography on static blocks.
+    '<!-- wp:paragraph {"style":{"typography":{"fontSize":"2.5rem"}}} --><p style="font-size:2.5rem">Fluid</p><!-- /wp:paragraph -->',
+    '<!-- wp:heading {"level":3,"style":{"typography":{"fontSize":"48px"}}} --><h3 class="wp-block-heading" style="font-size:48px">H</h3><!-- /wp:heading -->',
+    # Background and position.
+    _group({'style': {'background': {'backgroundImage': {'url': 'http://127.0.0.1:8081/bg.png'}, 'backgroundSize': 'contain'}}}, style='padding-top:1rem'),
+    _group({'style': {'background': {'backgroundImage': {'url': 'https://example.com/a b.png'}, 'backgroundSize': 'contain', 'backgroundPosition': '0% 100%', 'backgroundRepeat': 'no-repeat', 'backgroundAttachment': 'fixed'}}}),
+    _group({'style': {'background': {'gradient': 'var:preset|gradient|vivid-cyan-blue-to-vivid-purple', 'backgroundImage': {'url': 'http://127.0.0.1:8081/x.png'}}}}),
+    _group({'style': {'position': {'type': 'sticky', 'top': '0px'}}}),
+    _group({'style': {'position': {'type': 'sticky', 'top': '20px'}}}),
+    _group({'style': {'position': {'type': 'fixed', 'top': '1rem', 'left': '0'}}}),
+    # Layout: flow, constrained, flex, grid, gaps and child layout.
+    _group({'layout': {'type': 'default'}}),
+    _group({'layout': {'type': 'constrained'}}),
+    _group({'layout': {'type': 'constrained', 'contentSize': '600px', 'wideSize': '900px', 'justifyContent': 'left'}}),
+    _group({'layout': {'type': 'flex', 'flexWrap': 'nowrap', 'justifyContent': 'space-between', 'verticalAlignment': 'center'}}),
+    _group({'layout': {'type': 'flex', 'orientation': 'vertical', 'justifyContent': 'right'}, 'style': {'spacing': {'blockGap': '2rem'}}}),
+    _group({'layout': {'type': 'grid', 'columnCount': 3, 'minimumColumnWidth': '12rem'}}),
+    _group({'layout': {'type': 'grid', 'minimumColumnWidth': None}, 'style': {'spacing': {'blockGap': {'top': '1rem', 'left': 'var:preset|spacing|30'}}}}),
+    _group({'layout': {'type': 'flex'}}, _para({'style': {'layout': {'selfStretch': 'fixed', 'flexSize': '200px'}}}) + _para({'style': {'layout': {'selfStretch': 'fill'}}})),
+    _group({'layout': {'type': 'grid', 'columnCount': 4}}, _para({'style': {'layout': {'columnSpan': 2, 'rowSpan': 2}}}) + _para({'style': {'layout': {'columnStart': 2, 'rowStart': 1}}})),
+    _group({'layout': {'type': 'constrained'}}, _group({'align': 'wide', 'layout': {'type': 'flex'}, 'style': {'spacing': {'blockGap': '0'}}})),
+    # ariaLabel on a dynamic block that supports it.
+    _site_block('icon', {'ariaLabel': 'Star "icon"', 'anchor': 'star'}),
+    _site_block('icon', {'ariaLabel': ''}),
+    # States and viewport visibility.
+    '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button {"style":{":hover":{"color":{"text":"#ff0000","background":"#0000ff"}},":focus":{"border":{"color":"#000","width":"2px"}}}} --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->',
+    _group({'metadata': {'blockVisibility': {'viewport': {'mobile': False}}}}),
+    _group({'metadata': {'blockVisibility': {'viewport': {'mobile': False, 'tablet': False, 'desktop': True}}}}),
+]
+
+
+def block_supports_cases(native, root, local, binary, config, selected):
+    suite = 'theme:block-supports'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, BLOCK_SUPPORTS_PATHS,
+                          [(0, block) for block in BLOCK_SUPPORTS_BLOCKS])]
+
+
+def media_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:media-blocks'
+    if selected is not None and selected != suite:
+        return []
+    runs = [(1, block) for block in MEDIA_BLOCKS] + [(0, block) for block in MEDIA_BLOCKS[:4]]
+    return [_probe_blocks(native, root, local, binary, config, suite, MEDIA_BLOCK_PATHS, runs)]
+
+
+def widget_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:widget-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, WIDGET_BLOCK_PATHS, [(0, block) for block in WIDGET_BLOCKS])]
+
+
+def dynamic_block_cases(native, root, local, binary, config, selected):
     suite = 'theme:dynamic-blocks'
     if selected is not None and selected != suite:
         return []
@@ -243,6 +755,10 @@ def block_cases(native, root, local, binary, config, selected):
         (1, '<!-- wp:loginout {"displayLoginAsForm":true} /-->'),
         (1, '<!-- wp:loginout {"displayLoginAsForm":true,"redirectToCurrent":false,"className":"custom","anchor":"auth-box","fontSize":"small"} /-->'),
     ]
+    return [_probe_blocks(native, root, local, binary, config, suite, paths, block_runs)]
+
+
+def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs, script='theme-blocks-check.php'):
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
     # call: concurrent harness runs share harness/.local). Results keep order.
@@ -254,7 +770,7 @@ def block_cases(native, root, local, binary, config, selected):
         inputs = local / f'theme-block-inputs-{os.getpid()}-{next(counter)}.json'
         inputs.write_text(json.dumps(block_paths))
         try:
-            args = [str(root / 'harness/php/theme-blocks-check.php'), str(inputs), block]
+            args = [str(root / 'harness/php' / script), str(inputs), block]
             if user_id:
                 args.append(str(user_id))
             return json.loads(native.wp('eval-file', *args))
@@ -262,7 +778,7 @@ def block_cases(native, root, local, binary, config, selected):
             inputs.unlink(missing_ok=True)
 
     def expected_for(user_id, block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block or '"displayAsDropdown"' in block or 'wp:gallery' in block or 'wp:media-text' in block or '"type": "sticky"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(user_id, block, group) for group in groups]
 
@@ -295,8 +811,8 @@ def block_cases(native, root, local, binary, config, selected):
         differences.extend({'user': user_id, 'block': block, 'reference': want, 'wprs': got}
                            for want, got in zip(expected, actual) if want != got)
     inputs.unlink(missing_ok=True)
-    return [{'id': suite, 'kind': 'theme', 'passed': not differences,
-             'programs': len(paths) * len(block_runs), 'differences': differences}]
+    return {'id': suite, 'kind': 'theme', 'passed': not differences,
+            'programs': len(paths) * len(block_runs), 'differences': differences}
 
 
 def pattern_cases(native, root, local, binary, selected):

@@ -1,4 +1,5 @@
 //! wp-admin/comment.php: edit and moderate a comment.
+mod confirm;
 mod form;
 
 use super::options::{Request, nonce_ays, unslash, verify_nonce};
@@ -98,9 +99,23 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
     let Value::String(action) = action else {
         return unsupported("a non-string comment action");
     };
-    let action = String::from_utf8_lossy(&action);
-    if request.request("dt").is_some() || matches!(action.as_ref(), "cdc" | "mac") {
-        return unsupported("comment.php confirmation screens");
+    let mut action = String::from_utf8_lossy(&action).into_owned();
+    if request
+        .post
+        .get(&wprs_php::Key::from_bytes(b"deletecomment".to_vec()))
+        .is_some()
+    {
+        action = "deletecomment".into();
+    }
+    match action.as_str() {
+        "cdc" => action = "delete".into(),
+        "mac" => action = "approve".into(),
+        _ => {}
+    }
+    match request.get.get(&wprs_php::Key::from_bytes(b"dt".to_vec())) {
+        Some(Value::String(dt)) if dt == b"spam" => action = "spam".into(),
+        Some(Value::String(dt)) if dt == b"trash" => action = "trash".into(),
+        _ => {}
     }
     if let Some(c) = request.request("c") {
         let id = absint(&c);
@@ -117,19 +132,18 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
         }
     }
     let id = absint(&request.request("c").unwrap_or_default());
-    match action.as_ref() {
+    match action.as_str() {
         "editcomment" => return form::edit(ctx, admin, request, id),
         "editedcomment" => return form::save(ctx, admin, request),
         "delete" | "approve" | "trash" | "spam" => {
-            return unsupported("comment.php confirmation screens");
+            return confirm::screen(ctx, admin, &action, id);
         }
-        _ if !ACTIONS.contains(&action.as_ref()) => {
+        _ if !ACTIONS.contains(&action.as_str()) => {
             return super::screens::die(ctx, admin, "Unknown action.", None, 500);
         }
-        _ if ctx.method != "GET" => return unsupported("comment.php moderation form posts"),
         _ => {}
     }
-    let nonce_action = if matches!(action.as_ref(), "approvecomment" | "unapprovecomment") {
+    let nonce_action = if matches!(action.as_str(), "approvecomment" | "unapprovecomment") {
         format!("approve-comment_{id}")
     } else {
         format!("delete-comment_{id}")
@@ -140,15 +154,22 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
         let referer = super::options::nonce_ays_referer(ctx, request);
         return nonce_ays(ctx, admin, referer.as_deref());
     }
-    let noredir = request.request("noredir").is_some();
+    let noredir = request.request_value("noredir").is_some();
     let Some((post_id, _)) = comment_post_status(ctx, id)? else {
-        return unsupported("comment_footer_die() for missing comments");
+        return confirm::footer_die(
+            ctx,
+            admin,
+            "Invalid comment ID. <a href=\"edit-comments.php\">Go back</a>.",
+        );
     };
-    let _ = &admin;
     if !wprs_auth::capabilities::current_user_can(ctx, b"edit_comment", &[Value::Int(id)])
         .map_err(|e| e.to_string())?
     {
-        return unsupported("comment_footer_die() for comments the user cannot edit");
+        return confirm::footer_die(
+            ctx,
+            admin,
+            "Sorry, you are not allowed to edit comments on this post.",
+        );
     }
     let referer = wp_get_referer(ctx, request)?;
     let original = match request
@@ -163,7 +184,7 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
             referer
         }
         (_, Some(original)) if !noredir => original,
-        _ if matches!(action.as_ref(), "approvecomment" | "unapprovecomment") => {
+        _ if matches!(action.as_str(), "approvecomment" | "unapprovecomment") => {
             login::admin_url(ctx, &format!("edit-comments.php?p={post_id}"), "admin")?
         }
         _ => login::admin_url(ctx, "edit-comments.php", "admin")?,
@@ -184,7 +205,7 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
     let redir = wprs_formatting::query_arg::add_query_arg(ctx, &removed, &redir)
         .map_err(|e| e.to_string())?;
     let rest = |e: wprs_rest::RestError| e.to_string();
-    let added: Vec<(&str, Value)> = match action.as_ref() {
+    let added: Vec<(&str, Value)> = match action.as_str() {
         "deletecomment" => {
             wprs_rest::delete_or_trash_comment(ctx, id).map_err(rest)?;
             vec![("deleted", Value::String(b"1".to_vec()))]

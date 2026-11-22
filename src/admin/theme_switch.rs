@@ -183,8 +183,9 @@ pub(crate) fn delete_pattern_cache(ctx: &mut Ctx, stylesheet: &str) -> Result<()
     Ok(())
 }
 
-/// switch_theme( $stylesheet ) from wp-admin for a compiled-in theme.
-pub(crate) fn switch_theme(ctx: &mut Ctx, stylesheet: &str) -> Result<()> {
+/// switch_theme( $stylesheet ) for a compiled-in theme; `is_admin` is
+/// is_admin() (true from wp-admin, false from WP-CLI).
+pub(crate) fn switch_theme(ctx: &mut Ctx, stylesheet: &str, is_admin: bool) -> Result<()> {
     require_hooks(ctx)?;
     let (_, new_style, new_block) =
         compiled(ctx, stylesheet).ok_or("switch_theme of a missing theme")?;
@@ -243,7 +244,7 @@ pub(crate) fn switch_theme(ctx: &mut Ctx, stylesheet: &str) -> Result<()> {
         &Value::Null,
     )?;
     // is_admin(): migrate from the old mods_{name} option.
-    if opt(ctx, &format!("theme_mods_{stylesheet}"))? == Value::Bool(false) {
+    if is_admin && opt(ctx, &format!("theme_mods_{stylesheet}"))? == Value::Bool(false) {
         // ( array ) get_option( 'mods_' . $new_name ).
         let mut defaults = match opt(ctx, &format!("mods_{name}"))? {
             Value::Array(a) => a,

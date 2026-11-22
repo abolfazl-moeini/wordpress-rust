@@ -10,12 +10,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 4 |
+| class | 824 | 5 |
 | cli-command | 415 | 0 |
-| function | 4383 | 413 |
-| hook | 3110 | 29 |
-| method | 7526 | 269 |
-| rest-route | 257 | 36 |
+| function | 4383 | 530 |
+| hook | 3110 | 32 |
+| method | 7526 | 334 |
+| rest-route | 257 | 174 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -829,7 +829,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Network_Query | wp-includes/class-wp-network-query.php | not started |  |
 | class | WP_Network | wp-includes/class-wp-network.php | not started |  |
 | class | WP_Object_Cache | wp-includes/class-wp-object-cache.php | not started |  |
-| class | WP_oEmbed_Controller | wp-includes/class-wp-oembed-controller.php | not started |  |
+| class | WP_oEmbed_Controller | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::oembed (WP_oEmbed_Controller embed and proxy endpoints); editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment, editor:administrator:oembed-proxy-thumbnail, editor:administrator:oembed-proxy-cached, editor:administrator:oembed-proxy-local-missing-no-discover, editor:administrator:oembed-proxy-external-not-found |
 | class | WP_oEmbed | wp-includes/class-wp-oembed.php | not started |  |
 | class | WP_Paused_Extensions_Storage | wp-includes/class-wp-paused-extensions-storage.php | not started |  |
 | class | WP_PHPMailer | wp-includes/class-wp-phpmailer.php | not started |  |
@@ -3737,15 +3737,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_typography_get_css_variable_inline_style | wp-includes/deprecated.php | not started |  |
 | function | wp_unregister_GLOBALS | wp-includes/deprecated.php | not started |  |
 | function | wp_update_https_detection_errors | wp-includes/deprecated.php | not started |  |
-| function | _oembed_create_xml | wp-includes/embed.php | not started |  |
+| function | _oembed_create_xml | wp-includes/embed.php | verified | wprs-rest::oembed::create_xml; editor:anonymous:oembed-embed-xml, http:rest-oembed-proxy-page-xml-format |
 | function | _oembed_filter_feed_content | wp-includes/embed.php | verified | wprs-feeds::content; http:feed |
 | function | _oembed_rest_pre_serve_request | wp-includes/embed.php | not started |  |
 | function | _wp_oembed_get_object | wp-includes/embed.php | not started |  |
 | function | enqueue_embed_scripts | wp-includes/embed.php | not started |  |
 | function | get_oembed_endpoint_url | wp-includes/embed.php | not started |  |
-| function | get_oembed_response_data | wp-includes/embed.php | not started |  |
-| function | get_oembed_response_data_for_url | wp-includes/embed.php | not started |  |
-| function | get_oembed_response_data_rich | wp-includes/embed.php | not started |  |
+| function | get_oembed_response_data | wp-includes/embed.php | verified | wprs-rest::oembed::oembed_response_data; editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment |
+| function | get_oembed_response_data_for_url | wp-includes/embed.php | verified | wprs-rest::oembed::oembed_response_data; editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment |
+| function | get_oembed_response_data_rich | wp-includes/embed.php | verified | wprs-rest::oembed::oembed_response_data (rich embed HTML, thumbnail and video metadata); editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment |
 | function | get_post_embed_html | wp-includes/embed.php | not started |  |
 | function | get_post_embed_url | wp-includes/embed.php | not started |  |
 | function | print_embed_comments_button | wp-includes/embed.php | not started |  |
@@ -3826,122 +3826,122 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _deep_replace | wp-includes/formatting.php | verified | wprs-formatting::protocols::deep_replace (byte/scalar API; coercion diagnostics explicit); suite:_deep_replace |
 | function | _get_wptexturize_shortcode_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | _get_wptexturize_split_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
-| function | _links_add_base | wp-includes/formatting.php | not started |  |
-| function | _links_add_target | wp-includes/formatting.php | not started |  |
+| function | _links_add_base | wp-includes/formatting.php | verified | wprs-formatting::links::links_add_base; suite:_links_add_base |
+| function | _links_add_target | wp-includes/formatting.php | verified | wprs-formatting::strings::links_add_target (callback inlined); suite:links_add_target |
 | function | _make_clickable_rel_attr | wp-includes/formatting.php | verified | wprs-feeds::clickable::rel_attr; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | _make_email_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable email callback; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | _make_url_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::url_cb; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | _make_web_ftp_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::web_ftp_cb; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | _print_emoji_detection_script | wp-includes/formatting.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | _sanitize_text_fields | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_fields (byte/scalar API; coercion diagnostics explicit); suite:_sanitize_text_fields |
-| function | _split_str_by_whitespace | wp-includes/formatting.php | not started |  |
+| function | _split_str_by_whitespace | wp-includes/formatting.php | verified | wprs-formatting::strings::split_str_by_whitespace; suite:_split_str_by_whitespace |
 | function | _wp_emoji_list | wp-includes/formatting.php | not started |  |
 | function | _wp_iso_convert | wp-includes/formatting.php | not started |  |
 | function | _wp_specialchars | wp-includes/formatting.php | verified | wprs-formatting::escaping::specialchars (byte API; charset diagnostics explicit); suite:_wp_specialchars |
 | function | _wptexturize_pushpop_element | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | antispambot | wp-includes/formatting.php | not started |  |
-| function | backslashit | wp-includes/formatting.php | not started |  |
-| function | balanceTags | wp-includes/formatting.php | not started |  |
+| function | backslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::backslashit; suite:backslashit |
+| function | balanceTags | wp-includes/formatting.php | verified | wprs-formatting::balance::balance_tags; suite:balanceTags |
 | function | capital_P_dangit | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:capital_P_dangit |
 | function | convert_chars | wp-includes/formatting.php | verified | wprs-formatting::chars::convert_chars (no $deprecated); suite:convert_chars |
-| function | convert_invalid_entities | wp-includes/formatting.php | not started |  |
+| function | convert_invalid_entities | wp-includes/formatting.php | verified | wprs-formatting::comment::convert_invalid_entities; suite:convert_invalid_entities |
 | function | convert_smilies | wp-includes/formatting.php | verified | wprs-formatting::smilies::convert_smilies; suite:convert_smilies |
 | function | ent2ncr | wp-includes/formatting.php | verified | wprs-formatting::chars::ent2ncr; suite:ent2ncr |
 | function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_attr |
 | function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_html |
-| function | esc_js | wp-includes/formatting.php | not started |  |
+| function | esc_js | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_js; suite:esc_js, admin:core-writes |
 | function | esc_sql | wp-includes/formatting.php | not started |  |
-| function | esc_textarea | wp-includes/formatting.php | not started |  |
+| function | esc_textarea | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_textarea; suite:esc_textarea |
 | function | esc_url | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit); suite:esc_url |
 | function | esc_url_raw | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url_raw (byte/scalar API; coercion diagnostics explicit); suite:esc_url_raw |
-| function | esc_xml | wp-includes/formatting.php | not started |  |
+| function | esc_xml | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_xml; suite:esc_xml |
 | function | force_balance_tags | wp-includes/formatting.php | verified | wprs-formatting::balance::force_balance_tags; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | format_for_editor | wp-includes/formatting.php | not started |  |
 | function | format_to_edit | wp-includes/formatting.php | not started |  |
 | function | get_date_from_gmt | wp-includes/formatting.php | not started |  |
 | function | get_gmt_from_date | wp-includes/formatting.php | not started |  |
 | function | get_html_split_regex | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
-| function | get_url_in_content | wp-includes/formatting.php | not started |  |
-| function | htmlentities2 | wp-includes/formatting.php | not started |  |
-| function | human_time_diff | wp-includes/formatting.php | not started |  |
+| function | get_url_in_content | wp-includes/formatting.php | verified | wprs-formatting::html_api::get_url_in_content; suite:get_url_in_content |
+| function | htmlentities2 | wp-includes/formatting.php | verified | wprs-formatting::html401::htmlentities2; suite:htmlentities2 |
+| function | human_time_diff | wp-includes/formatting.php | verified | wprs-formatting::time::human_time_diff; suite:human_time_diff |
 | function | is_email | wp-includes/formatting.php | verified | wprs-formatting::email::is_email (byte-string API; deprecated is_email argument adapter remains open); suite:is_email |
-| function | iso8601_timezone_to_offset | wp-includes/formatting.php | not started |  |
-| function | iso8601_to_datetime | wp-includes/formatting.php | not started |  |
-| function | links_add_base_url | wp-includes/formatting.php | not started |  |
-| function | links_add_target | wp-includes/formatting.php | not started |  |
+| function | iso8601_timezone_to_offset | wp-includes/formatting.php | verified | wprs-formatting::time::iso8601_timezone_to_offset; suite:iso8601_timezone_to_offset |
+| function | iso8601_to_datetime | wp-includes/formatting.php | verified | wprs-formatting::time::iso8601_to_datetime; suite:iso8601_to_datetime |
+| function | links_add_base_url | wp-includes/formatting.php | verified | wprs-formatting::links::links_add_base_url; suite:links_add_base_url |
+| function | links_add_target | wp-includes/formatting.php | verified | wprs-formatting::strings::links_add_target; suite:links_add_target |
 | function | make_clickable | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes); http:rest-comments, http:rest-comment, http:rest-comment-reply |
-| function | map_deep | wp-includes/formatting.php | not started |  |
-| function | maybe_hash_hex_color | wp-includes/formatting.php | not started |  |
-| function | normalize_whitespace | wp-includes/formatting.php | not started |  |
+| function | map_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::map_deep; suite:map_deep |
+| function | maybe_hash_hex_color | wp-includes/formatting.php | verified | wprs-formatting::strings::maybe_hash_hex_color; suite:maybe_hash_hex_color |
+| function | normalize_whitespace | wp-includes/formatting.php | verified | wprs-formatting::strings::normalize_whitespace; suite:normalize_whitespace |
 | function | print_emoji_detection_script | wp-includes/formatting.php | not started |  |
-| function | rawurlencode_deep | wp-includes/formatting.php | not started |  |
-| function | remove_accents | wp-includes/formatting.php | not started |  |
+| function | rawurlencode_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::rawurlencode_deep; suite:rawurlencode_deep |
+| function | remove_accents | wp-includes/formatting.php | verified | wprs-formatting::accents::remove_accents (locale passed explicitly); suite:remove_accents |
 | function | sanitize_email | wp-includes/formatting.php | verified | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
 | function | sanitize_file_name | wp-includes/formatting.php | not started |  |
-| function | sanitize_hex_color | wp-includes/formatting.php | not started |  |
-| function | sanitize_hex_color_no_hash | wp-includes/formatting.php | not started |  |
+| function | sanitize_hex_color | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_hex_color; suite:sanitize_hex_color |
+| function | sanitize_hex_color_no_hash | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_hex_color_no_hash; suite:sanitize_hex_color_no_hash |
 | function | sanitize_html_class | wp-includes/formatting.php | verified | wprs-rest::posts::sanitize_html_class; http:rest-post, http:rest-posts |
-| function | sanitize_key | wp-includes/formatting.php | not started |  |
-| function | sanitize_locale_name | wp-includes/formatting.php | not started |  |
-| function | sanitize_mime_type | wp-includes/formatting.php | not started |  |
+| function | sanitize_key | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_key; suite:sanitize_key |
+| function | sanitize_locale_name | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_locale_name; suite:sanitize_locale_name |
+| function | sanitize_mime_type | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_mime_type; suite:sanitize_mime_type |
 | function | sanitize_option | wp-includes/formatting.php | verified | wprs-formatting::sanitize_option (implemented numeric/charset/status/GMT/email/text/URL/path/list branches; installer default-role lookup and empty timezone; remaining diagnostics and locale/zone branches explicit); suite:sanitize-option |
-| function | sanitize_sql_orderby | wp-includes/formatting.php | not started |  |
+| function | sanitize_sql_orderby | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_sql_orderby; suite:sanitize_sql_orderby |
 | function | sanitize_text_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_text_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_text_field |
 | function | sanitize_textarea_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_textarea_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_textarea_field |
 | function | sanitize_title | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title (save context, ASCII); installer:fresh-site |
-| function | sanitize_title_for_query | wp-includes/formatting.php | not started |  |
-| function | sanitize_title_with_dashes | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_with_dashes (ASCII; utf8_uri_encode pending); installer:fresh-site |
-| function | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
+| function | sanitize_title_for_query | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_for_query; suite:sanitize_title_for_query |
+| function | sanitize_title_with_dashes | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_with_dashes; installer:fresh-site, suite:sanitize_title_for_query |
+| function | sanitize_trackback_urls | wp-includes/formatting.php | verified | wprs-formatting::links::sanitize_trackback_urls; suite:sanitize_trackback_urls |
 | function | sanitize_url | wp-includes/formatting.php | verified | wprs-formatting::url::sanitize_url (byte/scalar API; coercion diagnostics explicit); suite:sanitize_url |
 | function | sanitize_user | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending); installer:fresh-site |
-| function | seems_utf8 | wp-includes/formatting.php | not started |  |
+| function | seems_utf8 | wp-includes/formatting.php | verified | wprs-formatting::strings::seems_utf8; suite:seems_utf8 |
 | function | shortcode_unautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:shortcode_unautop |
-| function | stripslashes_deep | wp-includes/formatting.php | not started |  |
-| function | stripslashes_from_strings_only | wp-includes/formatting.php | not started |  |
-| function | tag_escape | wp-includes/formatting.php | not started |  |
-| function | trailingslashit | wp-includes/formatting.php | not started |  |
+| function | stripslashes_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::stripslashes_deep; suite:stripslashes_deep |
+| function | stripslashes_from_strings_only | wp-includes/formatting.php | verified | wprs-formatting::deep::stripslashes_from_strings_only; suite:stripslashes_from_strings_only |
+| function | tag_escape | wp-includes/formatting.php | verified | wprs-formatting::strings::tag_escape; suite:tag_escape |
+| function | trailingslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::trailingslashit; suite:trailingslashit |
 | function | translate_smiley | wp-includes/formatting.php | verified | wprs-formatting::smilies; suite:convert_smilies |
-| function | untrailingslashit | wp-includes/formatting.php | not started |  |
-| function | url_shorten | wp-includes/formatting.php | not started |  |
-| function | urldecode_deep | wp-includes/formatting.php | not started |  |
-| function | urlencode_deep | wp-includes/formatting.php | verified | wprs-rest::url::urlencode_flat (flat scalar arrays); http:rest-post, http:rest-posts |
-| function | utf8_uri_encode | wp-includes/formatting.php | not started |  |
-| function | wp_basename | wp-includes/formatting.php | not started |  |
+| function | untrailingslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::untrailingslashit; suite:untrailingslashit |
+| function | url_shorten | wp-includes/formatting.php | verified | wprs-formatting::strings::url_shorten; suite:url_shorten |
+| function | urldecode_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::urldecode_deep; suite:urldecode_deep |
+| function | urlencode_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::urlencode_deep; suite:urlencode_deep, http:rest-post, http:rest-posts |
+| function | utf8_uri_encode | wp-includes/formatting.php | verified | wprs-formatting::accents::utf8_uri_encode; suite:utf8_uri_encode |
+| function | wp_basename | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_basename; suite:wp_basename |
 | function | wp_check_invalid_utf8 | wp-includes/formatting.php | verified | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | wp_encode_emoji | wp-includes/formatting.php | not started |  |
 | function | wp_enqueue_emoji_styles | wp-includes/formatting.php | not started |  |
-| function | wp_html_excerpt | wp-includes/formatting.php | not started |  |
+| function | wp_html_excerpt | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_html_excerpt; suite:wp_html_excerpt |
 | function | wp_html_split | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | wp_init_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
 | function | wp_iso_descrambler | wp-includes/formatting.php | not started |  |
-| function | wp_make_link_relative | wp-includes/formatting.php | not started |  |
-| function | wp_parse_str | wp-includes/formatting.php | not started |  |
+| function | wp_make_link_relative | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_make_link_relative; suite:wp_make_link_relative |
+| function | wp_parse_str | wp-includes/formatting.php | verified | wprs-formatting::query_arg::wp_parse_str; suite:wp_parse_str |
 | function | wp_pre_kses_block_attributes | wp-includes/formatting.php | not started |  |
 | function | wp_pre_kses_less_than | wp-includes/formatting.php | verified | wprs-formatting::text::pre_kses_less_than (byte/scalar API; coercion diagnostics explicit); suite:wp_pre_kses_less_than |
 | function | wp_pre_kses_less_than_callback | wp-includes/formatting.php | not started |  |
-| function | wp_rel_callback | wp-includes/formatting.php | not started |  |
-| function | wp_rel_nofollow | wp-includes/formatting.php | not started |  |
-| function | wp_rel_nofollow_callback | wp-includes/formatting.php | not started |  |
-| function | wp_rel_ugc | wp-includes/formatting.php | not started |  |
+| function | wp_rel_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_callback; suite:wp_rel_callback, suite:wp_rel_nofollow_callback, suite:wp_rel_nofollow, suite:wp_rel_ugc |
+| function | wp_rel_nofollow | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_nofollow; suite:wp_rel_nofollow |
+| function | wp_rel_nofollow_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_nofollow_callback; suite:wp_rel_nofollow_callback |
+| function | wp_rel_ugc | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_ugc; suite:wp_rel_ugc |
 | function | wp_remove_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
 | function | wp_replace_in_html_tags | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
-| function | wp_slash | wp-includes/formatting.php | not started |  |
+| function | wp_slash | wp-includes/formatting.php | verified | wprs-formatting::deep::wp_slash; suite:wp_slash |
 | function | wp_spaces_regexp | wp-includes/formatting.php | verified | wprs-formatting::texturize::spaces_regexp; suite:wptexturize |
-| function | wp_specialchars_decode | wp-includes/formatting.php | not started |  |
+| function | wp_specialchars_decode | wp-includes/formatting.php | verified | wprs-formatting::decode::wp_specialchars_decode; suite:wp_specialchars_decode |
 | function | wp_sprintf | wp-includes/formatting.php | not started |  |
 | function | wp_sprintf_l | wp-includes/formatting.php | verified | wprs-rest::params::sprintf_l (en_US); http:rest-posts-orderby-bad |
 | function | wp_staticize_emoji | wp-includes/formatting.php | not started |  |
 | function | wp_staticize_emoji_for_email | wp-includes/formatting.php | not started |  |
 | function | wp_strip_all_tags | wp-includes/formatting.php | verified | wprs-formatting::text::strip_all_tags (byte/scalar API; coercion diagnostics explicit); suite:wp_strip_all_tags |
-| function | wp_targeted_link_rel | wp-includes/formatting.php | not started |  |
-| function | wp_targeted_link_rel_callback | wp-includes/formatting.php | not started |  |
+| function | wp_targeted_link_rel | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_targeted_link_rel; suite:wp_targeted_link_rel |
+| function | wp_targeted_link_rel_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_targeted_link_rel_callback; suite:wp_targeted_link_rel_callback |
 | function | wp_trim_excerpt | wp-includes/formatting.php | verified | wprs-feeds::content (wrapper-block inner rendering pending); http:feed |
 | function | wp_trim_words | wp-includes/formatting.php | verified | wprs-formatting::chars::wp_trim_words (English word counting); suite:wp_trim_words |
-| function | wp_unslash | wp-includes/formatting.php | not started |  |
+| function | wp_unslash | wp-includes/formatting.php | verified | wprs-formatting::deep::wp_unslash; suite:wp_unslash |
 | function | wpautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | wptexturize | wp-includes/formatting.php | verified | wprs-formatting::texturize::wptexturize (English strings; $wp_cockneyreplace override pending); suite:wptexturize |
 | function | wptexturize_primes | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
-| function | zeroise | wp-includes/formatting.php | not started |  |
+| function | zeroise | wp-includes/formatting.php | verified | wprs-formatting::strings::zeroise; suite:zeroise |
 | function | __return_empty_array | wp-includes/functions.php | not started |  |
 | function | __return_empty_string | wp-includes/functions.php | not started |  |
 | function | __return_false | wp-includes/functions.php | not started |  |
@@ -3970,8 +3970,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _mce_set_direction | wp-includes/functions.php | not started |  |
 | function | _scalar_wp_die_handler | wp-includes/functions.php | not started |  |
 | function | _validate_cache_id | wp-includes/functions.php | not started |  |
-| function | _wp_array_get | wp-includes/functions.php | not started |  |
-| function | _wp_array_set | wp-includes/functions.php | not started |  |
+| function | _wp_array_get | wp-includes/functions.php | verified | wprs-php::functions_php::_wp_array_get; suite:_wp_array_get |
+| function | _wp_array_set | wp-includes/functions.php | verified | wprs-php::functions_php::_wp_array_set; suite:_wp_array_set |
 | function | _wp_check_alternate_file_names | wp-includes/functions.php | not started |  |
 | function | _wp_check_existing_file_names | wp-includes/functions.php | not started |  |
 | function | _wp_die_process_input | wp-includes/functions.php | not started |  |
@@ -3980,14 +3980,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_json_sanity_check | wp-includes/functions.php | not started |  |
 | function | _wp_mysql_week | wp-includes/functions.php | not started |  |
 | function | _wp_timezone_choice_usort_callback | wp-includes/functions.php | not started |  |
-| function | _wp_to_kebab_case | wp-includes/functions.php | not started |  |
+| function | _wp_to_kebab_case | wp-includes/functions.php | verified | wprs-php::functions_php::_wp_to_kebab_case; suite:_wp_to_kebab_case |
 | function | _wp_upload_dir | wp-includes/functions.php | not started |  |
 | function | _xml_wp_die_handler | wp-includes/functions.php | not started |  |
 | function | _xmlrpc_wp_die_handler | wp-includes/functions.php | not started |  |
 | function | add_magic_quotes | wp-includes/functions.php | not started |  |
 | function | add_query_arg | wp-includes/functions.php | verified | wprs-rest::url::add_query_arg (explicit URL, flat scalar arguments); http:rest-users, http:rest-post, http:rest-posts |
 | function | apache_mod_loaded | wp-includes/functions.php | not started |  |
-| function | bool_from_yn | wp-includes/functions.php | not started |  |
+| function | bool_from_yn | wp-includes/functions.php | verified | wprs-php::functions_php::bool_from_yn; suite:bool_from_yn |
 | function | build_query | wp-includes/functions.php | verified | wprs-rest::url::build_query (flat scalar arrays); http:rest-post, http:rest-posts |
 | function | cache_javascript_headers | wp-includes/functions.php | not started |  |
 | function | clean_dirsize_cache | wp-includes/functions.php | not started |  |
@@ -4010,11 +4010,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_main_network_id | wp-includes/functions.php | not started |  |
 | function | get_main_site_id | wp-includes/functions.php | not started |  |
 | function | get_num_queries | wp-includes/functions.php | not started |  |
-| function | get_status_header_desc | wp-includes/functions.php | not started |  |
+| function | get_status_header_desc | wp-includes/functions.php | verified | wprs-php::functions_php::get_status_header_desc; suite:get_status_header_desc |
 | function | get_tag_regex | wp-includes/functions.php | not started |  |
 | function | get_temp_dir | wp-includes/functions.php | not started |  |
 | function | get_weekstartend | wp-includes/functions.php | not started |  |
-| function | human_readable_duration | wp-includes/functions.php | not started |  |
+| function | human_readable_duration | wp-includes/functions.php | verified | wprs-php::functions_php::human_readable_duration; suite:human_readable_duration |
 | function | iis7_supports_permalinks | wp-includes/functions.php | not started |  |
 | function | is_blog_installed | wp-includes/functions.php | not started |  |
 | function | is_lighttpd_before_150 | wp-includes/functions.php | not started |  |
@@ -4022,69 +4022,69 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_main_site | wp-includes/functions.php | not started |  |
 | function | is_new_day | wp-includes/functions.php | not started |  |
 | function | is_php_version_compatible | wp-includes/functions.php | not started |  |
-| function | is_serialized | wp-includes/functions.php | not started |  |
-| function | is_serialized_string | wp-includes/functions.php | not started |  |
+| function | is_serialized | wp-includes/functions.php | verified | wprs-php::storage::is_serialized; suite:is_serialized |
+| function | is_serialized_string | wp-includes/functions.php | verified | wprs-php::functions_php::is_serialized_string; suite:is_serialized_string |
 | function | is_site_meta_supported | wp-includes/functions.php | not started |  |
 | function | is_utf8_charset | wp-includes/functions.php | verified | wprs-formatting::utf8::is_utf8_charset (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | is_wp_version_compatible | wp-includes/functions.php | not started |  |
-| function | maybe_serialize | wp-includes/functions.php | not started |  |
-| function | maybe_unserialize | wp-includes/functions.php | not started |  |
+| function | maybe_serialize | wp-includes/functions.php | verified | wprs-php::functions_php::maybe_serialize; suite:maybe_serialize |
+| function | maybe_unserialize | wp-includes/functions.php | verified | wprs-php::functions_php::maybe_unserialize; suite:maybe_unserialize |
 | function | mbstring_binary_safe_encoding | wp-includes/functions.php | not started |  |
 | function | mysql2date | wp-includes/functions.php | not started |  |
 | function | mysql_to_rfc3339 | wp-includes/functions.php | verified | wprs-rest::posts::rfc3339 (well-formed non-zero dates); http:rest-post, http:rest-posts |
 | function | nocache_headers | wp-includes/functions.php | not started |  |
-| function | number_format_i18n | wp-includes/functions.php | not started |  |
-| function | path_is_absolute | wp-includes/functions.php | not started |  |
-| function | path_join | wp-includes/functions.php | not started |  |
+| function | number_format_i18n | wp-includes/functions.php | verified | wprs-formatting::numbers::number_format_i18n; suite:number_format_i18n |
+| function | path_is_absolute | wp-includes/functions.php | verified | wprs-php::functions_php::path_is_absolute; suite:path_is_absolute |
+| function | path_join | wp-includes/functions.php | verified | wprs-php::functions_php::path_join; suite:path_join |
 | function | recurse_dirsize | wp-includes/functions.php | not started |  |
 | function | remove_query_arg | wp-includes/functions.php | not started |  |
 | function | reset_mbstring_encoding | wp-includes/functions.php | not started |  |
 | function | send_frame_options_header | wp-includes/functions.php | verified | src/login.rs serve; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | send_nosniff_header | wp-includes/functions.php | not started |  |
-| function | size_format | wp-includes/functions.php | not started |  |
+| function | size_format | wp-includes/functions.php | verified | wprs-formatting::numbers::size_format; suite:size_format |
 | function | smilies_init | wp-includes/functions.php | verified | wprs-formatting::smilies (lazy per request); suite:convert_smilies |
 | function | status_header | wp-includes/functions.php | not started |  |
-| function | validate_file | wp-includes/functions.php | not started |  |
+| function | validate_file | wp-includes/functions.php | verified | wprs-php::functions_php::validate_file; suite:validate_file |
 | function | win_is_writable | wp-includes/functions.php | not started |  |
 | function | wp | wp-includes/functions.php | not started |  |
 | function | wp_admin_headers | wp-includes/functions.php | verified | src/login.rs serve; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | wp_admin_notice | wp-includes/functions.php | not started |  |
 | function | wp_allowed_protocols | wp-includes/functions.php | verified | wprs-formatting::protocols::allowed_protocols (byte/scalar API; coercion diagnostics explicit); suite:wp_allowed_protocols |
-| function | wp_array_slice_assoc | wp-includes/functions.php | not started |  |
+| function | wp_array_slice_assoc | wp-includes/functions.php | verified | wprs-php::functions_php::wp_array_slice_assoc; suite:wp_array_slice_assoc |
 | function | wp_auth_check | wp-includes/functions.php | not started |  |
 | function | wp_auth_check_html | wp-includes/functions.php | not started |  |
 | function | wp_auth_check_load | wp-includes/functions.php | not started |  |
 | function | wp_cache_get_last_changed | wp-includes/functions.php | not started |  |
 | function | wp_cache_set_last_changed | wp-includes/functions.php | not started |  |
-| function | wp_check_filetype | wp-includes/functions.php | not started |  |
+| function | wp_check_filetype | wp-includes/functions.php | verified | wprs-media::mime::check_filetype; suite:wp_check_filetype |
 | function | wp_check_filetype_and_ext | wp-includes/functions.php | implemented | wprs-rest::media_writes::check_filetype_and_ext (image MIME sniffing and fileinfo detection for PDF, MP3, MP4, WAV, fonts and plain text); media:upload |
 | function | wp_check_jsonp_callback | wp-includes/functions.php | not started |  |
-| function | wp_checkdate | wp-includes/functions.php | not started |  |
+| function | wp_checkdate | wp-includes/functions.php | verified | wprs-php::functions_php::wp_checkdate; suite:wp_checkdate |
 | function | wp_date | wp-includes/functions.php | not started |  |
 | function | wp_debug_backtrace_summary | wp-includes/functions.php | not started |  |
 | function | wp_delete_file | wp-includes/functions.php | not started |  |
 | function | wp_delete_file_from_directory | wp-includes/functions.php | not started |  |
 | function | wp_die | wp-includes/functions.php | not started |  |
 | function | wp_direct_php_update_button | wp-includes/functions.php | not started |  |
-| function | wp_ext2type | wp-includes/functions.php | not started |  |
+| function | wp_ext2type | wp-includes/functions.php | verified | wprs-media::mime::ext2type; suite:wp_ext2type |
 | function | wp_extract_urls | wp-includes/functions.php | not started |  |
 | function | wp_fast_hash | wp-includes/functions.php | not started |  |
 | function | wp_filesize | wp-includes/functions.php | not started |  |
-| function | wp_filter_object_list | wp-includes/functions.php | not started |  |
+| function | wp_filter_object_list | wp-includes/functions.php | verified | wprs-php::functions_php::wp_filter_object_list; suite:wp_filter_object_list |
 | function | wp_find_hierarchy_loop | wp-includes/functions.php | not started |  |
 | function | wp_find_hierarchy_loop_tortoise_hare | wp-includes/functions.php | not started |  |
-| function | wp_fuzzy_number_match | wp-includes/functions.php | not started |  |
+| function | wp_fuzzy_number_match | wp-includes/functions.php | verified | wprs-php::functions_php::wp_fuzzy_number_match; suite:wp_fuzzy_number_match |
 | function | wp_generate_uuid4 | wp-includes/functions.php | not started |  |
 | function | wp_get_admin_notice | wp-includes/functions.php | verified | src/login.rs admin_notice (no attributes or dismissal); http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-loggedout, http:login-checkemail-confirm |
-| function | wp_get_default_extension_for_mime_type | wp-includes/functions.php | not started |  |
+| function | wp_get_default_extension_for_mime_type | wp-includes/functions.php | verified | wprs-media::mime::default_extension_for_mime_type; suite:wp_get_default_extension_for_mime_type |
 | function | wp_get_default_update_https_url | wp-includes/functions.php | not started |  |
 | function | wp_get_default_update_php_url | wp-includes/functions.php | not started |  |
 | function | wp_get_direct_php_update_url | wp-includes/functions.php | not started |  |
 | function | wp_get_direct_update_https_url | wp-includes/functions.php | not started |  |
-| function | wp_get_ext_types | wp-includes/functions.php | not started |  |
+| function | wp_get_ext_types | wp-includes/functions.php | verified | wprs-media::mime::EXT_TYPES; suite:wp_get_ext_types |
 | function | wp_get_http_headers | wp-includes/functions.php | not started |  |
 | function | wp_get_image_mime | wp-includes/functions.php | implemented | wprs-media::image::wp_get_image_mime (GIF/JPEG/PNG/WebP signatures plus AVIF/HEIC/HEIF ftyp magic detection); media:upload |
-| function | wp_get_mime_types | wp-includes/functions.php | not started |  |
+| function | wp_get_mime_types | wp-includes/functions.php | verified | wprs-media::mime::MIME_TYPES; suite:wp_get_mime_types |
 | function | wp_get_nocache_headers | wp-includes/functions.php | verified | wprs-rest::serve (no nocache_headers callbacks); http:rest-cookie-bad-nonce |
 | function | wp_get_original_referer | wp-includes/functions.php | not started |  |
 | function | wp_get_raw_referer | wp-includes/functions.php | not started |  |
@@ -4095,16 +4095,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_upload_dir | wp-includes/functions.php | not started |  |
 | function | wp_get_wp_version | wp-includes/functions.php | not started |  |
 | function | wp_guess_url | wp-includes/functions.php | not started |  |
-| function | wp_is_heic_image_mime_type | wp-includes/functions.php | implemented | wprs-media::image::wp_is_heic_image_mime_type (image/heic, image/heif, image/heic-sequence, image/heif-sequence); media:upload |
-| function | wp_is_numeric_array | wp-includes/functions.php | not started |  |
+| function | wp_is_heic_image_mime_type | wp-includes/functions.php | verified | wprs-php::functions_php::wp_is_heic_image_mime_type; uploads: wprs-media::image::wp_is_heic_image_mime_type; media:upload, suite:wp_is_heic_image_mime_type |
+| function | wp_is_numeric_array | wp-includes/functions.php | verified | wprs-php::functions_php::wp_is_numeric_array; suite:wp_is_numeric_array |
 | function | wp_is_serving_rest_request | wp-includes/functions.php | not started |  |
-| function | wp_is_stream | wp-includes/functions.php | not started |  |
-| function | wp_is_uuid | wp-includes/functions.php | not started |  |
+| function | wp_is_stream | wp-includes/functions.php | verified | wprs-php::functions_php::wp_is_stream; suite:wp_is_stream |
+| function | wp_is_uuid | wp-includes/functions.php | verified | wprs-php::functions_php::wp_is_uuid; suite:wp_is_uuid |
 | function | wp_is_writable | wp-includes/functions.php | not started |  |
 | function | wp_json_encode | wp-includes/functions.php | not started |  |
 | function | wp_json_file_decode | wp-includes/functions.php | not started |  |
-| function | wp_list_filter | wp-includes/functions.php | not started |  |
-| function | wp_list_pluck | wp-includes/functions.php | not started |  |
+| function | wp_list_filter | wp-includes/functions.php | verified | wprs-php::functions_php::wp_list_filter; suite:wp_list_filter |
+| function | wp_list_pluck | wp-includes/functions.php | verified | wprs-php::functions_php::wp_list_pluck; suite:wp_list_pluck |
 | function | wp_list_sort | wp-includes/functions.php | not started |  |
 | function | wp_maybe_decline_date | wp-includes/functions.php | not started |  |
 | function | wp_maybe_load_widgets | wp-includes/functions.php | not started |  |
@@ -4112,13 +4112,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_nonce_ays | wp-includes/functions.php | verified | src/login.rs logout (log-out action); http:login-logout-no-nonce, http:login-logout-bad-nonce |
 | function | wp_nonce_field | wp-includes/functions.php | not started |  |
 | function | wp_nonce_url | wp-includes/functions.php | not started |  |
-| function | wp_normalize_path | wp-includes/functions.php | not started |  |
+| function | wp_normalize_path | wp-includes/functions.php | verified | wprs-php::functions_php::wp_normalize_path; suite:wp_normalize_path |
 | function | wp_ob_end_flush_all | wp-includes/functions.php | not started |  |
 | function | wp_original_referer_field | wp-includes/functions.php | not started |  |
 | function | wp_parse_args | wp-includes/functions.php | not started |  |
-| function | wp_parse_id_list | wp-includes/functions.php | not started |  |
-| function | wp_parse_list | wp-includes/functions.php | verified | wprs-rest::params::parse_list_values; http:rest-posts-include, http:rest-posts-include-bad |
-| function | wp_parse_slug_list | wp-includes/functions.php | implemented | wprs-rest::params Slugs (ASCII slugs); http:rest-posts-slug, http:rest-pages-slug |
+| function | wp_parse_id_list | wp-includes/functions.php | verified | wprs-php::functions_php::wp_parse_id_list; suite:wp_parse_id_list |
+| function | wp_parse_list | wp-includes/functions.php | verified | wprs-php::functions_php::wp_parse_list; REST lists: wprs-rest::params::parse_list_values; http:rest-posts-include, http:rest-posts-include-bad, suite:wp_parse_list |
+| function | wp_parse_slug_list | wp-includes/functions.php | verified | wprs-rest::params Slugs (ASCII slugs); http:rest-posts-slug, http:rest-pages-slug |
 | function | wp_post_preview_js | wp-includes/functions.php | not started |  |
 | function | wp_privacy_anonymize_data | wp-includes/functions.php | not started |  |
 | function | wp_privacy_anonymize_ip | wp-includes/functions.php | not started |  |
@@ -4142,7 +4142,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_suspend_cache_invalidation | wp-includes/functions.php | not started |  |
 | function | wp_timezone | wp-includes/functions.php | not started |  |
 | function | wp_timezone_choice | wp-includes/functions.php | not started |  |
-| function | wp_timezone_override_offset | wp-includes/functions.php | implemented | wprs-rest::index::gmt_offset; http:rest-index |
+| function | wp_timezone_override_offset | wp-includes/functions.php | verified | wprs-rest::index::gmt_offset; http:rest-index |
 | function | wp_timezone_string | wp-includes/functions.php | not started |  |
 | function | wp_trigger_error | wp-includes/functions.php | not started |  |
 | function | wp_unique_filename | wp-includes/functions.php | not started |  |
@@ -4298,7 +4298,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | ms_allowed_http_request_hosts | wp-includes/http.php | not started |  |
 | function | send_origin_headers | wp-includes/http.php | not started |  |
 | function | wp_http_supports | wp-includes/http.php | not started |  |
-| function | wp_http_validate_url | wp-includes/http.php | not started |  |
+| function | wp_http_validate_url | wp-includes/http.php | verified | wprs-rest::url_details::wp_http_validate_url (scheme, credentials, private ranges, ports); http:rest-url-details-private-ip, http:rest-url-details-credentials, http:rest-url-details-bad-port, http:rest-url-details-blocked |
 | function | wp_parse_url | wp-includes/http.php | verified | wprs-formatting::url_parse::wp_parse_url (byte/scalar API; coercion diagnostics explicit); suite:wp_parse_url |
 | function | wp_remote_get | wp-includes/http.php | not started |  |
 | function | wp_remote_head | wp-includes/http.php | not started |  |
@@ -4367,7 +4367,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_array_lc | wp-includes/kses.php | not started |  |
 | function | wp_kses_attr | wp-includes/kses.php | not started |  |
 | function | wp_kses_attr_check | wp-includes/kses.php | not started |  |
-| function | wp_kses_attr_parse | wp-includes/kses.php | not started |  |
+| function | wp_kses_attr_parse | wp-includes/kses.php | verified | wprs-formatting::kses::attr_parse; suite:wp_kses_attr_parse |
 | function | wp_kses_bad_protocol | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol |
 | function | wp_kses_bad_protocol_once | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once |
 | function | wp_kses_bad_protocol_once2 | wp-includes/kses.php | verified | wprs-formatting::protocols::bad_protocol_once2 (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_bad_protocol_once2 |
@@ -4375,7 +4375,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_data | wp-includes/kses.php | verified | wprs-formatting::kses::data (data/strip/user-description contexts and boolean attribute policies; default block callbacks, post policy, CSS/value restrictions and diagnostics remain explicit gaps); suite:wp_kses_data |
 | function | wp_kses_decode_entities | wp-includes/kses.php | verified | wprs-formatting::protocols::decode_entities (byte/scalar API; coercion diagnostics explicit); suite:wp_kses_decode_entities |
 | function | wp_kses_hair | wp-includes/kses.php | verified | wprs-formatting::kses::hair (byte input, array protocol/URI policies; diagnostic-dependent invalid policies return errors); suite:wp_kses_hair |
-| function | wp_kses_hair_parse | wp-includes/kses.php | not started |  |
+| function | wp_kses_hair_parse | wp-includes/kses.php | verified | wprs-formatting::kses::hair_parse; suite:wp_kses_hair_parse |
 | function | wp_kses_hook | wp-includes/kses.php | not started |  |
 | function | wp_kses_html_error | wp-includes/kses.php | not started |  |
 | function | wp_kses_named_entities | wp-includes/kses.php | not started |  |
@@ -4383,13 +4383,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_kses_normalize_entities | wp-includes/kses.php | verified | wprs-formatting::entities::normalize_entities; suite:wp_kses_normalize_entities |
 | function | wp_kses_normalize_entities2 | wp-includes/kses.php | not started |  |
 | function | wp_kses_normalize_entities3 | wp-includes/kses.php | not started |  |
-| function | wp_kses_one_attr | wp-includes/kses.php | not started |  |
+| function | wp_kses_one_attr | wp-includes/kses.php | verified | wprs-formatting::kses::one_attr (post policy, filtered URI attributes and protocols from the context); suite:wp_kses_one_attr |
 | function | wp_kses_post | wp-includes/kses.php | not started |  |
 | function | wp_kses_post_deep | wp-includes/kses.php | not started |  |
 | function | wp_kses_split | wp-includes/kses.php | not started |  |
 | function | wp_kses_split2 | wp-includes/kses.php | not started |  |
 | function | wp_kses_stripslashes | wp-includes/kses.php | not started |  |
-| function | wp_kses_uri_attributes | wp-includes/kses.php | not started |  |
+| function | wp_kses_uri_attributes | wp-includes/kses.php | verified | wprs-formatting::kses::uri_attributes; suite:wp_kses_uri_attributes |
 | function | wp_kses_version | wp-includes/kses.php | not started |  |
 | function | wp_kses_xml_named_entities | wp-includes/kses.php | not started |  |
 | function | __ | wp-includes/l10n.php | not started |  |
@@ -4556,8 +4556,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_force_plain_post_permalink | wp-includes/link-template.php | not started |  |
 | function | wp_get_canonical_url | wp-includes/link-template.php | not started |  |
 | function | wp_get_shortlink | wp-includes/link-template.php | not started |  |
-| function | wp_internal_hosts | wp-includes/link-template.php | verified | wprs-feeds::clickable::internal_hosts (request-local cache); http:rest-comments, http:rest-comment, http:rest-comment-reply |
-| function | wp_is_internal_link | wp-includes/link-template.php | verified | wprs-feeds::clickable::is_internal_link; http:rest-comments, http:rest-comment, http:rest-comment-reply |
+| function | wp_internal_hosts | wp-includes/link-template.php | verified | wprs-formatting::rel::internal_hosts (request-local cache); http:rest-comments, http:rest-comment, http:rest-comment-reply, suite:wp_rel_callback, suite:wp_rel_nofollow |
+| function | wp_is_internal_link | wp-includes/link-template.php | verified | wprs-formatting::rel::is_internal_link (home_url via wprs-feeds::clickable); http:rest-comments, http:rest-comment, http:rest-comment-reply, suite:wp_rel_callback, suite:wp_rel_nofollow |
 | function | wp_shortlink_header | wp-includes/link-template.php | not started |  |
 | function | wp_shortlink_wp_head | wp-includes/link-template.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | absint | wp-includes/load.php | verified | wprs-php::absint; suite:absint |
@@ -4701,7 +4701,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_img_tag_add_srcset_and_sizes_attr | wp-includes/media.php | verified | wprs-feeds::media::attachment_without_metadata (attachments without stored metadata only); media:content-tags |
 | function | wp_img_tag_add_width_and_height_attr | wp-includes/media.php | verified | wprs-feeds::media::attachment_without_metadata (attachments without stored metadata only); media:content-tags |
 | function | wp_increase_content_media_count | wp-includes/media.php | verified | wprs-feeds::media::MediaState::content_media_count; media:content-tags |
-| function | wp_is_client_side_media_processing_enabled | wp-includes/media.php | implemented | wprs-rest::index::client_side_media_processing (HTTP); http:rest-admin-index |
+| function | wp_is_client_side_media_processing_enabled | wp-includes/media.php | verified | wprs-rest::index::client_side_media_processing (HTTP); http:rest-admin-index |
 | function | wp_lazy_loading_enabled | wp-includes/media.php | verified | wprs-feeds::media::wp_lazy_loading_enabled; media:content-tags |
 | function | wp_max_upload_size | wp-includes/media.php | not started |  |
 | function | wp_maybe_add_fetchpriority_high_attr | wp-includes/media.php | verified | wprs-feeds::media::maybe_add_fetchpriority_high_attr; media:content-tags |
@@ -5086,7 +5086,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | post_class | wp-includes/post-template.php | not started |  |
 | function | post_custom | wp-includes/post-template.php | not started |  |
 | function | post_password_required | wp-includes/post-template.php | verified | wprs-feeds::content (no wp-postpass cookie); http:feed |
-| function | prepend_attachment | wp-includes/post-template.php | implemented | wprs-rest::media::prepend_attachment (images and files; video/audio refuse); http:rest-media-unattached, http:rest-media |
+| function | prepend_attachment | wp-includes/post-template.php | verified | wprs-rest::media::prepend_attachment (images and files; video/audio refuse); http:rest-media-unattached, http:rest-media |
 | function | the_ID | wp-includes/post-template.php | not started |  |
 | function | the_attachment_link | wp-includes/post-template.php | not started |  |
 | function | the_content | wp-includes/post-template.php | not started |  |
@@ -5098,7 +5098,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | walk_page_dropdown_tree | wp-includes/post-template.php | not started |  |
 | function | walk_page_tree | wp-includes/post-template.php | not started |  |
 | function | wp_dropdown_pages | wp-includes/post-template.php | not started |  |
-| function | wp_get_attachment_link | wp-includes/post-template.php | implemented | wprs-rest::media::attachment_link (default arguments, medium size); http:rest-media-unattached |
+| function | wp_get_attachment_link | wp-includes/post-template.php | verified | wprs-rest::media::attachment_link (default arguments, medium size); http:rest-media-unattached |
 | function | wp_link_pages | wp-includes/post-template.php | not started |  |
 | function | wp_list_pages | wp-includes/post-template.php | not started |  |
 | function | wp_list_post_revisions | wp-includes/post-template.php | not started |  |
@@ -5356,7 +5356,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_handle_multi_type_schema | wp-includes/rest-api.php | not started |  |
 | function | rest_handle_options_request | wp-includes/rest-api.php | not started |  |
 | function | rest_is_array | wp-includes/rest-api.php | not started |  |
-| function | rest_is_boolean | wp-includes/rest-api.php | implemented | wprs-rest::params Bool; http:rest-posts-sticky, http:rest-posts-sticky-invalid |
+| function | rest_is_boolean | wp-includes/rest-api.php | verified | wprs-rest::params Bool; http:rest-posts-sticky, http:rest-posts-sticky-invalid |
 | function | rest_is_field_included | wp-includes/rest-api.php | not started |  |
 | function | rest_is_integer | wp-includes/rest-api.php | verified | wprs-rest::params::integer; http:rest-posts-per-page-type |
 | function | rest_is_ip_address | wp-includes/rest-api.php | not started |  |
@@ -5370,7 +5370,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_parse_request_arg | wp-includes/rest-api.php | not started |  |
 | function | rest_preload_api_request | wp-includes/rest-api.php | not started |  |
 | function | rest_sanitize_array | wp-includes/rest-api.php | not started |  |
-| function | rest_sanitize_boolean | wp-includes/rest-api.php | implemented | wprs-rest::params Bool; http:rest-posts-not-sticky, http:rest-posts-ignore-sticky-false |
+| function | rest_sanitize_boolean | wp-includes/rest-api.php | verified | wprs-rest::params Bool; http:rest-posts-not-sticky, http:rest-posts-ignore-sticky-false |
 | function | rest_sanitize_object | wp-includes/rest-api.php | not started |  |
 | function | rest_sanitize_request_arg | wp-includes/rest-api.php | not started |  |
 | function | rest_sanitize_value_from_schema | wp-includes/rest-api.php | not started |  |
@@ -5428,7 +5428,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | flush_rewrite_rules | wp-includes/rewrite.php | not started |  |
 | function | remove_permastruct | wp-includes/rewrite.php | not started |  |
 | function | remove_rewrite_tag | wp-includes/rewrite.php | not started |  |
-| function | url_to_postid | wp-includes/rewrite.php | not started |  |
+| function | url_to_postid | wp-includes/rewrite.php | verified | wprs-rest::oembed::url_to_postid + wprs-query::wp::url_to_postid_rewrite (plain and pretty permalinks, static front page); editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-pretty-post, editor:anonymous:oembed-embed-pretty-page, editor:anonymous:oembed-embed-pretty-missing |
 | function | wp_resolve_numeric_slug_conflicts | wp-includes/rewrite.php | not started |  |
 | function | wp_robots | wp-includes/robots-template.php | verified | wprs-theme::page::robots (core filters); http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | wp_robots_max_image_preview_large | wp-includes/robots-template.php | not started |  |
@@ -5514,23 +5514,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_script_modules | wp-includes/script-modules.php | not started |  |
 | function | wp_set_script_module_translations | wp-includes/script-modules.php | not started |  |
 | function | _filter_do_shortcode_context | wp-includes/shortcodes.php | not started |  |
-| function | add_shortcode | wp-includes/shortcodes.php | not started |  |
+| function | add_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::add_shortcode / ShortcodeRegistry::add (doing_it_wrong_run on invalid names); suite:add_shortcode |
 | function | apply_shortcodes | wp-includes/shortcodes.php | not started |  |
-| function | do_shortcode | wp-includes/shortcodes.php | not started |  |
+| function | do_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode / do_shortcode_tagged (registered callbacks through ShortcodeHost); suite:do_shortcode |
 | function | do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
-| function | do_shortcodes_in_html_tags | wp-includes/shortcodes.php | not started |  |
-| function | get_shortcode_atts_regex | wp-includes/shortcodes.php | not started |  |
-| function | get_shortcode_regex | wp-includes/shortcodes.php | not started |  |
-| function | get_shortcode_tags_in_content | wp-includes/shortcodes.php | not started |  |
-| function | has_shortcode | wp-includes/shortcodes.php | not started |  |
-| function | remove_all_shortcodes | wp-includes/shortcodes.php | not started |  |
-| function | remove_shortcode | wp-includes/shortcodes.php | not started |  |
-| function | shortcode_atts | wp-includes/shortcodes.php | not started |  |
-| function | shortcode_exists | wp-includes/shortcodes.php | not started |  |
-| function | shortcode_parse_atts | wp-includes/shortcodes.php | not started |  |
-| function | strip_shortcode_tag | wp-includes/shortcodes.php | not started |  |
-| function | strip_shortcodes | wp-includes/shortcodes.php | not started |  |
-| function | unescape_invalid_shortcodes | wp-includes/shortcodes.php | not started |  |
+| function | do_shortcodes_in_html_tags | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcodes_in_html_tags (callbacks and wp_kses_one_attr through ShortcodeHost); suite:do_shortcodes_in_html_tags |
+| function | get_shortcode_atts_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::SHORTCODE_ATTS_REGEX; suite:get_shortcode_atts_regex |
+| function | get_shortcode_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_regex_source; suite:get_shortcode_regex |
+| function | get_shortcode_tags_in_content | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_tags_in_content (registered tags passed in); suite:get_shortcode_tags_in_content |
+| function | has_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::has_shortcode (registered tags passed in); suite:has_shortcode |
+| function | remove_all_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::ShortcodeRegistry::remove_all; suite:remove_all_shortcodes |
+| function | remove_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::ShortcodeRegistry::remove; suite:remove_shortcode |
+| function | shortcode_atts | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::shortcode_atts (shortcode_atts_{$shortcode} filter); suite:shortcode_atts |
+| function | shortcode_exists | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::ShortcodeRegistry::exists; suite:shortcode_exists |
+| function | shortcode_parse_atts | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::shortcode_parse_atts; suite:shortcode_parse_atts |
+| function | strip_shortcode_tag | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::strip_shortcode_tag; suite:strip_shortcodes |
+| function | strip_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::strip_shortcodes / strip_shortcodes_tagged; suite:strip_shortcodes |
+| function | unescape_invalid_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::unescape_invalid_shortcodes; suite:unescape_invalid_shortcodes |
 | function | get_sitemap_url | wp-includes/sitemaps.php | not started |  |
 | function | wp_get_sitemap_providers | wp-includes/sitemaps.php | not started |  |
 | function | wp_register_sitemap_provider | wp-includes/sitemaps.php | not started |  |
@@ -5776,7 +5776,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_cache_set_terms_last_changed | wp-includes/taxonomy.php | not started |  |
 | function | wp_check_term_hierarchy_for_loops | wp-includes/taxonomy.php | not started |  |
 | function | wp_check_term_meta_support_prefilter | wp-includes/taxonomy.php | not started |  |
-| function | wp_count_terms | wp-includes/taxonomy.php | implemented | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
+| function | wp_count_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
 | function | wp_defer_term_counting | wp-includes/taxonomy.php | not started |  |
 | function | wp_delete_category | wp-includes/taxonomy.php | not started |  |
 | function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | verified | wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion); media:upload |
@@ -7741,7 +7741,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | excerpt_more | wp-includes/formatting.php | not started |  |
 | hook | format_for_editor | wp-includes/formatting.php | not started |  |
 | hook | format_to_edit | wp-includes/formatting.php | not started |  |
-| hook | human_time_diff | wp-includes/formatting.php | not started |  |
+| hook | human_time_diff | wp-includes/formatting.php | verified | wprs-formatting::time::human_time_diff; suite:human_time_diff |
 | hook | is_email | wp-includes/formatting.php | not started |  |
 | hook | js_escape | wp-includes/formatting.php | not started |  |
 | hook | make_clickable_rel | wp-includes/formatting.php | not started |  |
@@ -7759,7 +7759,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | sanitize_text_field | wp-includes/formatting.php | not started |  |
 | hook | sanitize_textarea_field | wp-includes/formatting.php | not started |  |
 | hook | sanitize_title | wp-includes/formatting.php | not started |  |
-| hook | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
+| hook | sanitize_trackback_urls | wp-includes/formatting.php | verified | wprs-formatting::links::sanitize_trackback_urls; suite:sanitize_trackback_urls |
 | hook | sanitize_user | wp-includes/formatting.php | not started |  |
 | hook | script_loader_src | wp-includes/formatting.php | not started |  |
 | hook | smilies_src | wp-includes/formatting.php | not started |  |
@@ -7770,7 +7770,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_spaces_regexp | wp-includes/formatting.php | not started |  |
 | hook | wp_sprintf | wp-includes/formatting.php | not started |  |
 | hook | wp_sprintf_l | wp-includes/formatting.php | not started |  |
-| hook | wp_targeted_link_rel | wp-includes/formatting.php | not started |  |
+| hook | wp_targeted_link_rel | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_targeted_link_rel_callback; suite:wp_targeted_link_rel_callback, suite:wp_targeted_link_rel |
 | hook | wp_trim_excerpt | wp-includes/formatting.php | not started |  |
 | hook | wp_trim_words | wp-includes/formatting.php | not started |  |
 | hook | admin_memory_limit | wp-includes/functions.php | not started |  |
@@ -11973,9 +11973,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Comment_Query::fill_descendants | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::get_comment_ids | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::get_comments | wp-includes/class-wp-comment-query.php | not started |  |
-| method | WP_Comment_Query::get_search_sql | wp-includes/class-wp-comment-query.php | implemented | wprs-rest::comments::get_items search; http:rest-comments-search, http:rest-comments-search-content |
+| method | WP_Comment_Query::get_search_sql | wp-includes/class-wp-comment-query.php | verified | wprs-rest::comments::get_items search; http:rest-comments-search, http:rest-comments-search-content |
 | method | WP_Comment_Query::parse_order | wp-includes/class-wp-comment-query.php | not started |  |
-| method | WP_Comment_Query::parse_orderby | wp-includes/class-wp-comment-query.php | implemented | wprs-rest::comments::comment_orderby (REST orderby values); http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-type, http:rest-comments-orderby-include |
+| method | WP_Comment_Query::parse_orderby | wp-includes/class-wp-comment-query.php | verified | wprs-rest::comments::comment_orderby (REST orderby values); http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-type, http:rest-comments-orderby-include |
 | method | WP_Comment_Query::parse_query | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::query | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::set_found_comments | wp-includes/class-wp-comment-query.php | not started |  |
@@ -12484,7 +12484,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Http::handle_redirects | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::head | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::is_ip_address | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::make_absolute_url | wp-includes/class-wp-http.php | not started |  |
+| method | WP_Http::make_absolute_url | wp-includes/class-wp-http.php | verified | wprs-formatting::links::make_absolute_url; suite:WP_Http::make_absolute_url |
 | method | WP_Http::normalize_cookies | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::parse_url | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::post | wp-includes/class-wp-http.php | not started |  |
@@ -12677,10 +12677,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Object_Cache::set_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::stats | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::switch_to_blog | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite); suite:cache |
-| method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | not started |  |
-| method | WP_oEmbed_Controller::get_proxy_item | wp-includes/class-wp-oembed-controller.php | not started |  |
-| method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | not started |  |
-| method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | not started |  |
+| method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::oembed::embed_response; editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment |
+| method | WP_oEmbed_Controller::get_proxy_item | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::oembed::proxy_response (transient cache, local embed data, WP_HTTP_BLOCK_EXTERNAL); editor:administrator:oembed-proxy-thumbnail, editor:administrator:oembed-proxy-cached, editor:administrator:oembed-proxy-local-missing-no-discover, editor:administrator:oembed-proxy-external-not-found |
+| method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::oembed::permissions (edit_posts); http:rest-oembed-proxy-subscriber, http:rest-oembed-proxy-anonymous, editor:administrator:oembed-proxy-thumbnail |
+| method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::oembed::handlers and permissions (/oembed/1.0/embed and /oembed/1.0/proxy); editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment, editor:administrator:oembed-proxy-thumbnail, editor:administrator:oembed-proxy-cached, editor:administrator:oembed-proxy-local-missing-no-discover, editor:administrator:oembed-proxy-external-not-found |
 | method | WP_oEmbed::__call | wp-includes/class-wp-oembed.php | not started |  |
 | method | WP_oEmbed::__construct | wp-includes/class-wp-oembed.php | not started |  |
 | method | WP_oEmbed::_add_provider_early | wp-includes/class-wp-oembed.php | not started |  |
@@ -13059,10 +13059,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Term_Query::__construct | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::format_terms | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::generate_cache_key | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::get_search_sql | wp-includes/class-wp-term-query.php | implemented | wprs-rest::terms::get_items search; http:rest-categories-search, http:rest-categories-search-miss, http:rest-tags-search-desc |
-| method | WP_Term_Query::get_terms | wp-includes/class-wp-term-query.php | implemented | wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing |
-| method | WP_Term_Query::parse_order | wp-includes/class-wp-term-query.php | implemented | wprs-rest::terms::get_items order; http:rest-categories-include-desc, http:rest-tags-search-desc |
-| method | WP_Term_Query::parse_orderby | wp-includes/class-wp-term-query.php | implemented | wprs-rest::terms::get_items orderby (no meta orderby); http:rest-categories-include-order, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-include-slugs |
+| method | WP_Term_Query::get_search_sql | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items search; http:rest-categories-search, http:rest-categories-search-miss, http:rest-tags-search-desc |
+| method | WP_Term_Query::get_terms | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing |
+| method | WP_Term_Query::parse_order | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items order; http:rest-categories-include-desc, http:rest-tags-search-desc |
+| method | WP_Term_Query::parse_orderby | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items orderby (no meta orderby); http:rest-categories-include-order, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-include-slugs |
 | method | WP_Term_Query::parse_orderby_meta | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::parse_query | wp-includes/class-wp-term-query.php | not started |  |
 | method | WP_Term_Query::populate_terms | wp-includes/class-wp-term-query.php | not started |  |
@@ -13296,10 +13296,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_User_Query::get | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::get_cache_last_changed | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::get_results | wp-includes/class-wp-user-query.php | not started |  |
-| method | WP_User_Query::get_search_sql | wp-includes/class-wp-user-query.php | implemented | wprs-rest::users::get_items search (both-wild, non-list_users columns); http:rest-users-search, http:rest-users-search-id, http:rest-users-search-miss |
+| method | WP_User_Query::get_search_sql | wp-includes/class-wp-user-query.php | verified | wprs-rest::users::get_items search (both-wild, non-list_users columns); http:rest-users-search, http:rest-users-search-id, http:rest-users-search-miss |
 | method | WP_User_Query::get_total | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::parse_order | wp-includes/class-wp-user-query.php | not started |  |
-| method | WP_User_Query::parse_orderby | wp-includes/class-wp-user-query.php | implemented | wprs-rest::users::get_items orderby (REST orderby values); http:rest-users-include-order, http:rest-users-orderby-id, http:rest-users-orderby-slug, http:rest-users-orderby-url, http:rest-users-orderby-include-empty, http:rest-users-include-slugs, http:rest-users-include-slugs-empty |
+| method | WP_User_Query::parse_orderby | wp-includes/class-wp-user-query.php | verified | wprs-rest::users::get_items orderby (REST orderby values); http:rest-users-include-order, http:rest-users-orderby-id, http:rest-users-orderby-slug, http:rest-users-orderby-url, http:rest-users-orderby-include-empty, http:rest-users-include-slugs, http:rest-users-include-slugs-empty |
 | method | WP_User_Query::prepare_query | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::query | wp-includes/class-wp-user-query.php | not started |  |
 | method | WP_User_Query::set | wp-includes/class-wp-user-query.php | not started |  |
@@ -14980,10 +14980,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Response::set_matched_handler | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
 | method | WP_REST_Response::set_matched_route | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
 | method | WP_REST_Server::__construct | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| method | WP_REST_Server::add_active_theme_link_to_index | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::should_add_active_theme_link; http:rest-admin-index, http:rest-subscriber-index, http:rest-index |
-| method | WP_REST_Server::add_image_to_index | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::add_image (zero IDs); http:rest-index |
-| method | WP_REST_Server::add_site_icon_to_index | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::add_site_icon (no icon set); http:rest-index, http:rest-index-fields |
-| method | WP_REST_Server::add_site_logo_to_index | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::site_logo_id (no logo set); http:rest-index, http:rest-index-fields |
+| method | WP_REST_Server::add_active_theme_link_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::should_add_active_theme_link; http:rest-admin-index, http:rest-subscriber-index, http:rest-index |
+| method | WP_REST_Server::add_image_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::add_image (zero IDs); http:rest-index |
+| method | WP_REST_Server::add_site_icon_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::add_site_icon (no icon set); http:rest-index, http:rest-index-fields |
+| method | WP_REST_Server::add_site_logo_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::site_logo_id (no logo set); http:rest-index, http:rest-index-fields |
 | method | WP_REST_Server::check_authentication | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::dispatch | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::dispatch (object-valued dispatch filters must be unhooked); http:rest-unknown, http:rest-users, http:rest-post, http:rest-posts |
 | method | WP_REST_Server::embed_links | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::embed_links (request-local cache; _embed with _fields unsupported); http:rest-post-embed, http:rest-posts-embed, http:rest-comment-embed, http:rest-post-embed-author |
@@ -14991,13 +14991,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Server::error_to_response | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::RestErrorResponse (single error, array status data); http:rest-unknown |
 | method | WP_REST_Server::get_compact_response_links | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::compact_links (default wp curie); http:rest-users, http:rest-post, http:rest-posts |
 | method | WP_REST_Server::get_data_for_route | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| method | WP_REST_Server::get_data_for_routes | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::data_for_routes (generated per-route data, runtime self links); http:rest-index, http:rest-index-fields, http:rest-index-routes-field, http:rest-namespace-wp |
+| method | WP_REST_Server::get_data_for_routes | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::data_for_routes (generated per-route data, runtime self links); http:rest-index, http:rest-index-fields, http:rest-index-routes-field, http:rest-namespace-wp |
 | method | WP_REST_Server::get_headers | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| method | WP_REST_Server::get_index | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::get_index (anonymous, view context); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
+| method | WP_REST_Server::get_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::get_index (anonymous, view context); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
 | method | WP_REST_Server::get_json_encode_options | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::get_json_last_error | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| method | WP_REST_Server::get_max_batch_size | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::batch::MAX_BATCH_SIZE (unfiltered); http:rest-batch-requests-at-limit, http:rest-batch-requests-over-limit |
-| method | WP_REST_Server::get_namespace_index | wp-includes/rest-api/class-wp-rest-server.php | implemented | wprs-rest::index::get_namespace_index; http:rest-namespace-wp, http:rest-namespace-oembed, http:rest-namespace-site-health, http:rest-namespace-block-editor, http:rest-namespace-abilities, http:rest-namespace-param, http:rest-namespace-invalid |
+| method | WP_REST_Server::get_max_batch_size | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::batch::MAX_BATCH_SIZE (unfiltered); http:rest-batch-requests-at-limit, http:rest-batch-requests-over-limit |
+| method | WP_REST_Server::get_namespace_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-wp, http:rest-namespace-oembed, http:rest-namespace-site-health, http:rest-namespace-block-editor, http:rest-namespace-abilities, http:rest-namespace-param, http:rest-namespace-invalid |
 | method | WP_REST_Server::get_namespaces | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::get_raw_data | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::get_response_links | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::compact_links; http:rest-users, http:rest-post, http:rest-posts |
@@ -15076,8 +15076,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Attachments_Controller::edit_media_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::filter_wp_unique_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::finalize_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::get_attachment_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | implemented | wprs-rest::media::media_fields filename; http:rest-media-unattached |
-| method | WP_REST_Attachments_Controller::get_attachment_filesize | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | implemented | wprs-rest::media::media_fields filesize (metadata or no file); http:rest-media-unattached |
+| method | WP_REST_Attachments_Controller::get_attachment_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields filename; http:rest-media-unattached |
+| method | WP_REST_Attachments_Controller::get_attachment_filesize | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields filesize (metadata or no file); http:rest-media-unattached |
 | method | WP_REST_Attachments_Controller::get_attachment_upload_subdir | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_edit_media_item_args | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
@@ -15092,9 +15092,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Attachments_Controller::post_process_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::post_process_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | implemented | wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse); http:rest-media, http:rest-media-unattached, http:rest-admin-media |
-| method | WP_REST_Attachments_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | implemented | wprs-rest::posts::get_items (inherit default status; media_type/mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
-| method | WP_REST_Attachments_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | implemented | wprs-rest::media::attached_to_link; http:rest-media, http:rest-admin-media |
+| method | WP_REST_Attachments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse); http:rest-media, http:rest-media-unattached, http:rest-admin-media |
+| method | WP_REST_Attachments_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::posts::get_items (inherit default status; media_type/mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
+| method | WP_REST_Attachments_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::attached_to_link; http:rest-media, http:rest-admin-media |
 | method | WP_REST_Attachments_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::remove_client_side_media_processing_filters | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::sideload_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
@@ -15117,20 +15117,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Autosaves_Controller::get_parent | wp-includes/rest-api/endpoints/class-wp-rest-autosaves-controller.php | verified | wprs-rest::revisions::get_parent; editor:administrator:post-autosaves-edit, editor:administrator:missing-revisions, editor:administrator:autosave-missing, editor:administrator:menu-item-autosave-missing |
 | method | WP_REST_Autosaves_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-autosaves-controller.php | verified | wprs-rest::revisions::prepare and prepare_revision (autosave=true with preview_link); editor:administrator:post-autosaves-edit, editor:administrator:post-autosave, editor:administrator:page-autosave, editor:administrator:menu-item-autosaves-edit, editor:administrator:menu-item-autosave-item-edit |
 | method | WP_REST_Autosaves_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-autosaves-controller.php | verified | wprs-rest::revisions::handlers and permissions and wprs-rest::menu_items::handlers and permissions; editor:administrator:post-autosaves-edit, editor:administrator:post-autosave, editor:administrator:autosave-published, editor:administrator:page-autosaves-edit, editor:administrator:page-autosave, editor:administrator:page-autosave-create, editor:administrator:menu-item-autosaves-view, editor:administrator:menu-item-autosave-item-edit, editor:administrator:menu-item-autosave-create |
-| method | WP_REST_Block_Directory_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
+| method | WP_REST_Block_Directory_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | verified | wprs-rest::block_directory (route registration); http:rest-block-directory-admin, http:rest-block-directory-admin-paged, http:rest-block-directory-admin-missing-term, http:rest-block-directory-admin-empty-term, http:rest-block-directory-admin-per-page, http:rest-block-directory-subscriber, http:rest-block-directory-anonymous, http:rest-block-directory-context-array |
 | method | WP_REST_Block_Directory_Controller::find_plugin_for_slug | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
-| method | WP_REST_Block_Directory_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
+| method | WP_REST_Block_Directory_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | verified | wprs-rest::params (context view default, term required minLength 1, search unset); http:rest-block-directory-admin, http:rest-block-directory-admin-paged, http:rest-block-directory-admin-missing-term, http:rest-block-directory-admin-empty-term, http:rest-block-directory-admin-per-page, http:rest-block-directory-subscriber, http:rest-block-directory-anonymous, http:rest-block-directory-context-array |
 | method | WP_REST_Block_Directory_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
-| method | WP_REST_Block_Directory_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
-| method | WP_REST_Block_Directory_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
+| method | WP_REST_Block_Directory_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | verified | wprs-rest::block_directory::get_items (blocked request path only); http:rest-block-directory-admin, http:rest-block-directory-admin-paged, http:rest-block-directory-admin-missing-term, http:rest-block-directory-admin-empty-term, http:rest-block-directory-admin-per-page, http:rest-block-directory-subscriber, http:rest-block-directory-anonymous, http:rest-block-directory-context-array |
+| method | WP_REST_Block_Directory_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | verified | wprs-rest::gated::rule (rest_block_directory_cannot_view); http:rest-block-directory-admin, http:rest-block-directory-admin-paged, http:rest-block-directory-admin-missing-term, http:rest-block-directory-admin-empty-term, http:rest-block-directory-admin-per-page, http:rest-block-directory-subscriber, http:rest-block-directory-anonymous, http:rest-block-directory-context-array |
 | method | WP_REST_Block_Directory_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
 | method | WP_REST_Block_Directory_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
-| method | WP_REST_Block_Directory_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | not started |  |
+| method | WP_REST_Block_Directory_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php | verified | wprs-rest::block_directory::handlers + gated::rule; http:rest-block-directory-admin, http:rest-block-directory-admin-paged, http:rest-block-directory-admin-missing-term, http:rest-block-directory-admin-empty-term, http:rest-block-directory-admin-per-page, http:rest-block-directory-subscriber, http:rest-block-directory-anonymous, http:rest-block-directory-context-array |
 | method | WP_REST_Block_Pattern_Categories_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
 | method | WP_REST_Block_Pattern_Categories_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
-| method | WP_REST_Block_Pattern_Categories_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | implemented | wprs-rest::registries::pattern_categories; http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields |
-| method | WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | implemented | wprs-rest::registries::pattern_categories_permission; http:rest-pattern-categories-anonymous, http:rest-subscriber-pattern-categories, http:rest-admin-pattern-categories |
-| method | WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | implemented | wprs-rest::registries::pattern_categories; http:rest-admin-pattern-categories |
+| method | WP_REST_Block_Pattern_Categories_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | verified | wprs-rest::registries::pattern_categories; http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields |
+| method | WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | verified | wprs-rest::registries::pattern_categories_permission; http:rest-pattern-categories-anonymous, http:rest-subscriber-pattern-categories, http:rest-admin-pattern-categories |
+| method | WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | verified | wprs-rest::registries::pattern_categories; http:rest-admin-pattern-categories |
 | method | WP_REST_Block_Pattern_Categories_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php | not started |  |
 | method | WP_REST_Block_Patterns_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-block-patterns-controller.php | not started |  |
 | method | WP_REST_Block_Patterns_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-block-patterns-controller.php | not started |  |
@@ -15176,10 +15176,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Comments_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
-| method | WP_REST_Comments_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | implemented | wprs-rest::comments::get_items (logged out); http:rest-comments-search, http:rest-comments-search-content, http:rest-comments-order-asc, http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-parent, http:rest-comments-orderby-type, http:rest-comments-orderby-include, http:rest-comments-exclude, http:rest-comments-parent, http:rest-comments-parent-exclude, http:rest-comments-offset, http:rest-comments-defaults-explicit, http:rest-comments-status-key |
-| method | WP_REST_Comments_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | implemented | wprs-rest::comments::get_items_permission (logged-out, post filter); http:rest-comments-author-forbidden, http:rest-comments-params-forbidden, http:rest-comments-post-draft, http:rest-comments-status-forbidden |
+| method | WP_REST_Comments_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::get_items (logged out); http:rest-comments-search, http:rest-comments-search-content, http:rest-comments-order-asc, http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-parent, http:rest-comments-orderby-type, http:rest-comments-orderby-include, http:rest-comments-exclude, http:rest-comments-parent, http:rest-comments-parent-exclude, http:rest-comments-offset, http:rest-comments-defaults-explicit, http:rest-comments-status-key |
+| method | WP_REST_Comments_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::get_items_permission (logged-out, post filter); http:rest-comments-author-forbidden, http:rest-comments-params-forbidden, http:rest-comments-post-draft, http:rest-comments-status-forbidden |
 | method | WP_REST_Comments_Controller::handle_status_param | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
-| method | WP_REST_Comments_Controller::normalize_query_param | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | implemented | wprs-rest::comments::comment_orderby; http:rest-comments-orderby-id, http:rest-comments-orderby-post, http:rest-comments-orderby-parent, http:rest-comments-orderby-include |
+| method | WP_REST_Comments_Controller::normalize_query_param | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | verified | wprs-rest::comments::comment_orderby; http:rest-comments-orderby-id, http:rest-comments-orderby-post, http:rest-comments-orderby-parent, http:rest-comments-orderby-include |
 | method | WP_REST_Comments_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
 | method | WP_REST_Comments_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php | not started |  |
@@ -15198,7 +15198,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_context_param | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_endpoint_args_for_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
-| method | WP_REST_Controller::get_fields_for_response | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | implemented | wprs-rest::params::includes_links (_links/_embedded inclusion); http:rest-embed-fields-id, http:rest-embed-fields-embedded, http:rest-embed-fields-links, http:rest-embed-fields-nested, http:rest-posts-fields |
+| method | WP_REST_Controller::get_fields_for_response | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | verified | wprs-rest::params::includes_links (_links/_embedded inclusion); http:rest-embed-fields-id, http:rest-embed-fields-embedded, http:rest-embed-fields-links, http:rest-embed-fields-nested, http:rest-posts-fields |
 | method | WP_REST_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
 | method | WP_REST_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-controller.php | not started |  |
@@ -15326,12 +15326,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Menu_Items_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php | verified | wprs-rest::menu_items::prepare_links; editor:administrator:menu-items-get-item, editor:administrator:menu-item-create-page, editor:administrator:menu-item-create-category |
 | method | WP_REST_Menu_Items_Controller::update_item | wp-includes/rest-api/endpoints/class-wp-rest-menu-items-controller.php | verified | wprs-rest::menu_items::update_item; editor:administrator:menu-item-update, editor:administrator:menu-item-update-fields, editor:administrator:menu-item-update-move, editor:administrator:menu-item-put, editor:administrator:menu-item-patch |
 | method | WP_REST_Menu_Locations_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
-| method | WP_REST_Menu_Locations_Controller::check_has_read_only_access | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | implemented | wprs-rest::registries::menu_locations_permission; http:rest-menu-locations-anonymous, http:rest-subscriber-menu-locations, http:rest-admin-menu-locations |
+| method | WP_REST_Menu_Locations_Controller::check_has_read_only_access | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | verified | wprs-rest::registries::menu_locations_permission; http:rest-menu-locations-anonymous, http:rest-subscriber-menu-locations, http:rest-admin-menu-locations |
 | method | WP_REST_Menu_Locations_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
-| method | WP_REST_Menu_Locations_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | implemented | wprs-rest::registries::menu_location; http:rest-admin-menu-location-missing |
+| method | WP_REST_Menu_Locations_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | verified | wprs-rest::registries::menu_location; http:rest-admin-menu-location-missing |
 | method | WP_REST_Menu_Locations_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
-| method | WP_REST_Menu_Locations_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | implemented | wprs-rest::registries::menu_locations; http:rest-admin-menu-locations |
+| method | WP_REST_Menu_Locations_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | verified | wprs-rest::registries::menu_locations; http:rest-admin-menu-locations |
 | method | WP_REST_Menu_Locations_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
 | method | WP_REST_Menu_Locations_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php | not started |  |
@@ -15442,9 +15442,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Posts_Controller::prepare_date_response | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
-| method | WP_REST_Posts_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | implemented | wprs-rest::posts::get_items orderby mapping and sticky defaults; http:rest-posts-slug-order, http:rest-posts-include, http:rest-posts-include-slugs |
+| method | WP_REST_Posts_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::get_items orderby mapping and sticky defaults; http:rest-posts-slug-order, http:rest-posts-include, http:rest-posts-include-slugs |
 | method | WP_REST_Posts_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
-| method | WP_REST_Posts_Controller::prepare_tax_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | implemented | wprs-rest::posts::get_items tax_query (term ID lists; the object form and OR relations refuse); http:rest-posts-categories, http:rest-posts-categories-exclude, http:rest-posts-tags-and-categories, http:rest-posts-tags-exclude |
+| method | WP_REST_Posts_Controller::prepare_tax_query | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::get_items tax_query (term ID lists; the object form and OR relations refuse); http:rest-posts-categories, http:rest-posts-categories-exclude, http:rest-posts-tags-and-categories, http:rest-posts-tags-exclude |
 | method | WP_REST_Posts_Controller::prepare_taxonomy_limit_schema | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::protected_title_format | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
@@ -15471,18 +15471,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Search_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | not started |  |
 | method | WP_REST_Search_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | not started |  |
 | method | WP_REST_Search_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | not started |  |
-| method | WP_REST_Search_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | implemented | wprs-rest::search::get_items (post handler); http:rest-search, http:rest-search-term, http:rest-search-paged, http:rest-search-page-past, http:rest-search-zero, http:rest-search-include, http:rest-search-exclude, http:rest-search-embed, http:rest-search-type-invalid, http:rest-search-per-page-invalid |
+| method | WP_REST_Search_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | verified | wprs-rest::search::get_items (post handler); http:rest-search, http:rest-search-term, http:rest-search-paged, http:rest-search-page-past, http:rest-search-zero, http:rest-search-include, http:rest-search-exclude, http:rest-search-embed, http:rest-search-type-invalid, http:rest-search-per-page-invalid |
 | method | WP_REST_Search_Controller::get_items_permission_check | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | not started |  |
-| method | WP_REST_Search_Controller::get_search_handler | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | implemented | wprs-rest::search::get_items type dispatch; http:rest-search, http:rest-search-type-invalid |
-| method | WP_REST_Search_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | implemented | wprs-rest::search::prepare_item; http:rest-search, http:rest-search-include, http:rest-search-embed |
+| method | WP_REST_Search_Controller::get_search_handler | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | verified | wprs-rest::search::get_items type dispatch; http:rest-search, http:rest-search-type-invalid |
+| method | WP_REST_Search_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | verified | wprs-rest::search::prepare_item; http:rest-search, http:rest-search-include, http:rest-search-embed |
 | method | WP_REST_Search_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | not started |  |
 | method | WP_REST_Search_Controller::sanitize_subtypes | wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php | not started |  |
 | method | WP_REST_Settings_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | not started |  |
-| method | WP_REST_Settings_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | implemented | wprs-rest::settings::get_item; http:rest-admin-settings, http:rest-admin-settings-fields |
-| method | WP_REST_Settings_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | implemented | wprs-rest::settings::permission; http:rest-admin-settings, http:rest-admin-settings-fields, http:rest-subscriber-settings, http:rest-settings-anonymous |
+| method | WP_REST_Settings_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | verified | wprs-rest::settings::get_item; http:rest-admin-settings, http:rest-admin-settings-fields |
+| method | WP_REST_Settings_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | verified | wprs-rest::settings::permission; http:rest-admin-settings, http:rest-admin-settings-fields, http:rest-subscriber-settings, http:rest-settings-anonymous |
 | method | WP_REST_Settings_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | not started |  |
-| method | WP_REST_Settings_Controller::get_registered_options | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | implemented | wprs-rest::settings::settings (core show_in_rest registrations); http:rest-admin-settings |
-| method | WP_REST_Settings_Controller::prepare_value | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | implemented | wprs-rest::settings::prepare_value (string/integer/boolean schemas, email/uri formats, enums); http:rest-admin-settings |
+| method | WP_REST_Settings_Controller::get_registered_options | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | verified | wprs-rest::settings::settings (core show_in_rest registrations); http:rest-admin-settings |
+| method | WP_REST_Settings_Controller::prepare_value | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | verified | wprs-rest::settings::prepare_value (string/integer/boolean schemas, email/uri formats, enums); http:rest-admin-settings |
 | method | WP_REST_Settings_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | not started |  |
 | method | WP_REST_Settings_Controller::sanitize_callback | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | not started |  |
 | method | WP_REST_Settings_Controller::set_additional_properties_to_false | wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php | not started |  |
@@ -15572,7 +15572,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Terms_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
-| method | WP_REST_Terms_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | implemented | wprs-rest::terms::get_items (category/post_tag, view/embed); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing, http:rest-categories-hide-empty-invalid, http:rest-categories-orderby-invalid |
+| method | WP_REST_Terms_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | verified | wprs-rest::terms::get_items (category/post_tag, view/embed); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing, http:rest-categories-hide-empty-invalid, http:rest-categories-orderby-invalid |
 | method | WP_REST_Terms_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | verified | wprs-rest::terms::get_items_permission (logged-out); http:rest-tags-post-draft, http:rest-tags-post-missing |
 | method | WP_REST_Terms_Controller::get_term | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
@@ -15582,21 +15582,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Terms_Controller::update_item | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Terms_Controller::update_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
-| method | WP_REST_Themes_Controller::_sanitize_stylesheet_callback | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | implemented | wprs-rest::themes::requested_stylesheet; http:rest-themes-decoded-item |
+| method | WP_REST_Themes_Controller::_sanitize_stylesheet_callback | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::requested_stylesheet; http:rest-themes-decoded-item |
 | method | WP_REST_Themes_Controller::check_read_active_theme_permission | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
-| method | WP_REST_Themes_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | implemented | wprs-rest::themes::get_item; http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-missing-item |
-| method | WP_REST_Themes_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | implemented | wprs-rest::themes::item_permission; http:rest-themes-active-item, http:rest-themes-inactive-editor, http:rest-themes-active-subscriber, http:rest-themes-active-anonymous |
+| method | WP_REST_Themes_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::get_item; http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-missing-item |
+| method | WP_REST_Themes_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::item_permission; http:rest-themes-active-item, http:rest-themes-inactive-editor, http:rest-themes-active-subscriber, http:rest-themes-active-anonymous |
 | method | WP_REST_Themes_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
-| method | WP_REST_Themes_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | implemented | wprs-rest::themes::get_items; http:rest-themes-all, http:rest-themes-both-statuses, http:rest-themes-active, http:rest-themes-inactive, http:rest-themes-empty-statuses |
+| method | WP_REST_Themes_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::get_items; http:rest-themes-all, http:rest-themes-both-statuses, http:rest-themes-active, http:rest-themes-inactive, http:rest-themes-empty-statuses |
 | method | WP_REST_Themes_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::is_same_theme | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
-| method | WP_REST_Themes_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | implemented | wprs-rest::themes::prepare (compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-nested-fields, http:rest-themes-support-fields |
-| method | WP_REST_Themes_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | implemented | wprs-rest::themes::prepare (links for compiled-in themes); http:rest-themes-all, http:rest-themes-inactive-item, http:rest-themes-links-only |
+| method | WP_REST_Themes_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::prepare (compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-nested-fields, http:rest-themes-support-fields |
+| method | WP_REST_Themes_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | verified | wprs-rest::themes::prepare (links for compiled-in themes); http:rest-themes-all, http:rest-themes-inactive-item, http:rest-themes-links-only |
 | method | WP_REST_Themes_Controller::prepare_theme_support | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
 | method | WP_REST_Themes_Controller::sanitize_theme_status | wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php | not started |  |
-| method | WP_REST_URL_Details_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
+| method | WP_REST_URL_Details_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | verified | wprs-rest::url_details (route registration); http:rest-url-details-missing, http:rest-url-details-private-ip, http:rest-url-details-credentials, http:rest-url-details-bad-port, http:rest-url-details-blocked, http:rest-url-details-subscriber, http:rest-url-details-anonymous |
 | method | WP_REST_URL_Details_Controller::build_cache_key_for_url | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
 | method | WP_REST_URL_Details_Controller::get_cache | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
 | method | WP_REST_URL_Details_Controller::get_description | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
@@ -15609,9 +15609,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_URL_Details_Controller::get_remote_url | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
 | method | WP_REST_URL_Details_Controller::get_title | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
 | method | WP_REST_URL_Details_Controller::parse_url_details | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
-| method | WP_REST_URL_Details_Controller::permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
+| method | WP_REST_URL_Details_Controller::permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | verified | wprs-rest::url_details::permission (rest_cannot_view_url_details); http:rest-url-details-missing, http:rest-url-details-private-ip, http:rest-url-details-credentials, http:rest-url-details-bad-port, http:rest-url-details-blocked, http:rest-url-details-subscriber, http:rest-url-details-anonymous |
 | method | WP_REST_URL_Details_Controller::prepare_metadata_for_output | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
-| method | WP_REST_URL_Details_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
+| method | WP_REST_URL_Details_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | verified | wprs-rest::url_details::handlers; http:rest-url-details-missing, http:rest-url-details-private-ip, http:rest-url-details-credentials, http:rest-url-details-bad-port, http:rest-url-details-blocked, http:rest-url-details-subscriber, http:rest-url-details-anonymous |
 | method | WP_REST_URL_Details_Controller::set_cache | wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php | not started |  |
 | method | WP_REST_Users_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::check_reassign | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
@@ -15629,8 +15629,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Users_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::get_item_permission (logged-out); http:rest-user, http:rest-user-no-posts |
 | method | WP_REST_Users_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
-| method | WP_REST_Users_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | implemented | wprs-rest::users::get_items (users who cannot list_users); http:rest-users-search, http:rest-users-search-id, http:rest-users-search-miss, http:rest-users-include-order, http:rest-users-exclude, http:rest-users-orderby-id, http:rest-users-orderby-slug, http:rest-users-orderby-url, http:rest-users-orderby-include-empty, http:rest-users-slug, http:rest-users-include-slugs, http:rest-users-include-slugs-empty, http:rest-users-offset |
-| method | WP_REST_Users_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | implemented | wprs-rest::users::get_items_permission (who=authors for editors refuses); http:rest-users-orderby-email, http:rest-users-orderby-registered, http:rest-users-roles, http:rest-users-capabilities, http:rest-users-who-authors, http:rest-users |
+| method | WP_REST_Users_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::get_items (users who cannot list_users); http:rest-users-search, http:rest-users-search-id, http:rest-users-search-miss, http:rest-users-include-order, http:rest-users-exclude, http:rest-users-orderby-id, http:rest-users-orderby-slug, http:rest-users-orderby-url, http:rest-users-orderby-include-empty, http:rest-users-slug, http:rest-users-include-slugs, http:rest-users-include-slugs-empty, http:rest-users-offset |
+| method | WP_REST_Users_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | verified | wprs-rest::users::get_items_permission (who=authors for editors refuses); http:rest-users-orderby-email, http:rest-users-orderby-registered, http:rest-users-roles, http:rest-users-capabilities, http:rest-users-who-authors, http:rest-users |
 | method | WP_REST_Users_Controller::get_user | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
 | method | WP_REST_Users_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php | not started |  |
@@ -15672,8 +15672,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Widget_Types_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | not started |  |
 | method | WP_REST_Widget_Types_Controller::prepare_links | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | not started |  |
 | method | WP_REST_Widget_Types_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | not started |  |
-| method | WP_REST_Widget_Types_Controller::render | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | not started |  |
-| method | WP_REST_Widget_Types_Controller::render_legacy_widget_preview_iframe | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | not started |  |
+| method | WP_REST_Widget_Types_Controller::render | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | implemented | wprs-rest::widget_types::render; editor:administrator:widget-type-render-archives, editor:administrator:widget-type-render-bad-instance, editor:administrator:widget-type-render-block, editor:administrator:widget-type-render-calendar, editor:administrator:widget-type-render-custom-html, editor:administrator:widget-type-render-meta, editor:administrator:widget-type-render-pages, editor:administrator:widget-type-render-recent-posts, editor:administrator:widget-type-render-search, editor:administrator:widget-type-render-search-instance, editor:administrator:widget-type-render-tag-cloud, editor:administrator:widget-type-render-unknown, editor:anonymous:widget-type-render-search, editor:editor:widget-type-render-search |
+| method | WP_REST_Widget_Types_Controller::render_legacy_widget_preview_iframe | wp-includes/rest-api/endpoints/class-wp-rest-widget-types-controller.php | implemented | wprs-theme::page::rest_legacy_widget_preview; editor:administrator:widget-type-render-archives, editor:administrator:widget-type-render-bad-instance, editor:administrator:widget-type-render-block, editor:administrator:widget-type-render-calendar, editor:administrator:widget-type-render-custom-html, editor:administrator:widget-type-render-meta, editor:administrator:widget-type-render-pages, editor:administrator:widget-type-render-recent-posts, editor:administrator:widget-type-render-search, editor:administrator:widget-type-render-search-instance, editor:administrator:widget-type-render-tag-cloud, editor:administrator:widget-type-render-unknown, editor:anonymous:widget-type-render-search, editor:editor:widget-type-render-search |
 | method | WP_REST_Widgets_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php | not started |  |
 | method | WP_REST_Widgets_Controller::check_read_sidebar_permission | wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php | not started |  |
 | method | WP_REST_Widgets_Controller::create_item | wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php | not started |  |
@@ -15731,10 +15731,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Post_Format_Search_Handler::search_items | wp-includes/rest-api/search/class-wp-rest-post-format-search-handler.php | not started |  |
 | method | WP_REST_Post_Search_Handler::__construct | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | not started |  |
 | method | WP_REST_Post_Search_Handler::detect_rest_item_route | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | not started |  |
-| method | WP_REST_Post_Search_Handler::prepare_item | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | implemented | wprs-rest::search::prepare_item; http:rest-search, http:rest-search-include |
-| method | WP_REST_Post_Search_Handler::prepare_item_links | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | implemented | wprs-rest::search::prepare_item links; http:rest-search, http:rest-search-embed |
+| method | WP_REST_Post_Search_Handler::prepare_item | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | verified | wprs-rest::search::prepare_item; http:rest-search, http:rest-search-include |
+| method | WP_REST_Post_Search_Handler::prepare_item_links | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | verified | wprs-rest::search::prepare_item links; http:rest-search, http:rest-search-embed |
 | method | WP_REST_Post_Search_Handler::protected_title_format | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | not started |  |
-| method | WP_REST_Post_Search_Handler::search_items | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | implemented | wprs-rest::search::get_items; http:rest-search, http:rest-search-term, http:rest-search-paged, http:rest-search-page-past, http:rest-search-zero, http:rest-search-include, http:rest-search-exclude, http:rest-search-embed, http:rest-search-type-invalid, http:rest-search-per-page-invalid |
+| method | WP_REST_Post_Search_Handler::search_items | wp-includes/rest-api/search/class-wp-rest-post-search-handler.php | verified | wprs-rest::search::get_items; http:rest-search, http:rest-search-term, http:rest-search-paged, http:rest-search-page-past, http:rest-search-zero, http:rest-search-include, http:rest-search-exclude, http:rest-search-embed, http:rest-search-type-invalid, http:rest-search-per-page-invalid |
 | method | WP_REST_Search_Handler::get_subtypes | wp-includes/rest-api/search/class-wp-rest-search-handler.php | not started |  |
 | method | WP_REST_Search_Handler::get_type | wp-includes/rest-api/search/class-wp-rest-search-handler.php | not started |  |
 | method | WP_REST_Search_Handler::prepare_item | wp-includes/rest-api/search/class-wp-rest-search-handler.php | not started |  |
@@ -16720,49 +16720,49 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Text::render_control_template_scripts | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::update | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::widget | wp-includes/widgets/class-wp-widget-text.php | not started |  |
-| rest-route | DELETE /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | verified | wprs-rest::abilities::run_permission (rest_ability_invalid_method); http:rest-abilities-run-delete |
+| rest-route | DELETE /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::delete_item, wp_block); site-editor:administrator:method-blocks |
+| rest-route | DELETE /wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-blocks |
+| rest-route | DELETE /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::delete_item (CATEGORY); editor:administrator:category-delete |
+| rest-route | DELETE /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::delete_item; editor:administrator:comment-delete |
+| rest-route | DELETE /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Faces_Controller::delete_item); site-editor:administrator:fonts:font-face-delete |
+| rest-route | DELETE /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Families_Controller::delete_item); site-editor:administrator:fonts:font-delete |
 | rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::delete (force deletion including edited-image backups and active theme options); media:upload |
-| rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-delete, editor:administrator:menu-item-delete-draft, editor:administrator:menu-item-delete-edit, editor:administrator:menu-item-delete-force-false, editor:administrator:menu-item-delete-missing, editor:administrator:menu-item-delete-not-menu-item, editor:administrator:menu-item-delete-page-link, editor:administrator:menu-item-delete-unforced, editor:editor:menu-item-delete |
 | rest-route | DELETE /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::delete_item, wp_navigation); site-editor:administrator:method-navigation |
+| rest-route | DELETE /wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-navigation |
+| rest-route | DELETE /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_deletes::delete_item (PAGE); editor:administrator:page-delete |
 | rest-route | DELETE /wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::delete_item and delete_permission with PAGE (WP_REST_Revisions_Controller); editor:administrator:page-revision-delete, editor:administrator:page-revision-delete-missing |
-| rest-route | DELETE /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::delete_item; editor:administrator:plugin-delete |
+| rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_deletes::delete_item; editor:administrator:post-delete |
 | rest-route | DELETE /wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::delete_item and delete_permission with POST (WP_REST_Revisions_Controller); editor:administrator:post-revision-delete, editor:editor:post-revision-delete, editor:subscriber:post-revision-delete, editor:anonymous:post-revision-delete, editor:administrator:post-revision-delete-missing-parent, editor:administrator:post-revision-delete-missing-revision |
-| rest-route | DELETE /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::delete_item (POST_TAG); editor:administrator:tag-delete |
 | rest-route | DELETE /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/templates/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_delete::delete; editor:administrator:user-delete |
 | rest-route | DELETE /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/users/me | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users_delete::delete_current_item; editor:subscriber:users-me-delete |
 | rest-route | DELETE /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET / | wp-includes/rest-api/ | implemented | wprs-rest::index::get_index (anonymous, view context, en_US; route descriptions from generated data/route-data.json); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
-| rest-route | GET /oembed/1.0 | wp-includes/rest-api/ | implemented | wprs-rest::index::get_namespace_index; http:rest-namespace-oembed |
-| rest-route | GET /oembed/1.0/embed | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /oembed/1.0/proxy | wp-includes/rest-api/ | implemented | wprs-rest::oembed::local_response (local posts and pages by query permalink); http:rest-oembed-proxy-post, http:rest-oembed-proxy-page-xml-format, http:rest-oembed-proxy-invalid-format, http:rest-oembed-proxy-invalid-url-type, http:rest-oembed-proxy-missing-url, http:rest-oembed-proxy-missing-url-before-format, http:rest-oembed-proxy-subscriber, http:rest-oembed-proxy-anonymous |
-| rest-route | GET /wp-abilities/v1 | wp-includes/rest-api/ | implemented | wprs-rest::index::get_namespace_index; http:rest-namespace-abilities |
-| rest-route | GET /wp-abilities/v1/abilities | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-abilities/v1/categories | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-block-editor/v1 | wp-includes/rest-api/ | implemented | wprs-rest::index::get_namespace_index; http:rest-namespace-block-editor |
+| rest-route | GET / | wp-includes/rest-api/ | verified | wprs-rest::index::get_index (anonymous, view context, en_US; route descriptions from generated data/route-data.json); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
+| rest-route | GET /oembed/1.0 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-oembed |
+| rest-route | GET /oembed/1.0/embed | wp-includes/rest-api/ | verified | wprs-rest::oembed::embed_response; editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment |
+| rest-route | GET /oembed/1.0/proxy | wp-includes/rest-api/ | verified | wprs-rest::oembed::proxy_response (local posts/pages/attachments, transient cache, WP_HTTP_BLOCK_EXTERNAL); http:rest-oembed-proxy-post, http:rest-oembed-proxy-page-xml-format, http:rest-oembed-proxy-invalid-format, http:rest-oembed-proxy-invalid-url-type, http:rest-oembed-proxy-missing-url, http:rest-oembed-proxy-missing-url-before-format, http:rest-oembed-proxy-subscriber, http:rest-oembed-proxy-anonymous, editor:administrator:oembed-proxy-thumbnail, editor:administrator:oembed-proxy-cached, editor:administrator:oembed-proxy-local-missing-no-discover, editor:administrator:oembed-proxy-external-not-found |
+| rest-route | GET /wp-abilities/v1 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-abilities |
+| rest-route | GET /wp-abilities/v1/abilities | wp-includes/rest-api/ | verified | wprs-rest::abilities::get_abilities (core registry: core/get-site-info, get-user-info, get-environment-info; category/namespace filters, pagination, contexts; meta filter Unsupported); http:rest-abilities-list, http:rest-abilities-list-subscriber, http:rest-abilities-list-page, http:rest-abilities-list-category, http:rest-abilities-list-namespace, http:rest-abilities-list-namespace-none, http:rest-abilities-list-edit |
+| rest-route | GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+) | wp-includes/rest-api/ | verified | wprs-rest::abilities::get_ability; http:rest-abilities-item, http:rest-abilities-item-user, http:rest-abilities-item-env-fields, http:rest-abilities-item-missing, http:rest-abilities-item-bad-context |
+| rest-route | GET /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | verified | wprs-rest::abilities::run_ability (core/get-site-info and core/get-user-info with the default input; core/get-environment-info and request input stay Unsupported); http:rest-abilities-run-site-info, http:rest-abilities-run-site-info-subscriber, http:rest-abilities-run-user-info, http:rest-abilities-run-user-info-subscriber, http:rest-abilities-run-missing, http:rest-abilities-run-site-info-anonymous, http:rest-abilities-run-user-info-anonymous |
+| rest-route | GET /wp-abilities/v1/categories | wp-includes/rest-api/ | verified | wprs-rest::abilities::get_categories (site, user); http:rest-abilities-categories, http:rest-abilities-categories-subscriber, http:rest-abilities-categories-page |
+| rest-route | GET /wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*) | wp-includes/rest-api/ | verified | wprs-rest::abilities::get_category; http:rest-abilities-category, http:rest-abilities-category-missing |
+| rest-route | GET /wp-block-editor/v1 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-block-editor |
 | rest-route | GET /wp-block-editor/v1/export | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-block-editor/v1/navigation-fallback | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-block-editor/v1/url-details | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp-site-health/v1 | wp-includes/rest-api/ | implemented | wprs-rest::index::get_namespace_index; http:rest-namespace-site-health |
+| rest-route | GET /wp-block-editor/v1/url-details | wp-includes/rest-api/ | verified | wprs-rest::url_details::parse_url_details (has_valid_params, permissions_check, no_response for blocked or unsafe hosts; fetching a document stays Unsupported); http:rest-url-details-missing, http:rest-url-details-private-ip, http:rest-url-details-credentials, http:rest-url-details-bad-port, http:rest-url-details-blocked, http:rest-url-details-subscriber, http:rest-url-details-anonymous |
+| rest-route | GET /wp-site-health/v1 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-site-health |
 | rest-route | GET /wp-site-health/v1/directory-sizes | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-site-health/v1/tests/authorization-header | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-site-health/v1/tests/background-updates | wp-includes/rest-api/ | not started |  |
@@ -16770,20 +16770,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp-site-health/v1/tests/https-status | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-site-health/v1/tests/loopback-requests | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp-site-health/v1/tests/page-cache | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2 | wp-includes/rest-api/ | implemented | wprs-rest::index::get_namespace_index (anonymous, view context, en_US); http:rest-namespace-wp, http:rest-namespace-param, http:rest-namespace-invalid |
-| rest-route | GET /wp/v2/block-directory/search | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/block-patterns/categories | wp-includes/rest-api/ | implemented | wprs-rest::registries::pattern_categories (core + Twenty Twenty-Five, en_US); http:rest-pattern-categories-anonymous, http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields, http:rest-subscriber-pattern-categories |
+| rest-route | GET /wp/v2 | wp-includes/rest-api/ | verified | wprs-rest::index::get_namespace_index (anonymous, view context, en_US); http:rest-namespace-wp, http:rest-namespace-param, http:rest-namespace-invalid |
+| rest-route | GET /wp/v2/block-directory/search | wp-includes/rest-api/ | verified | wprs-rest::block_directory::get_items (argument validation, install_plugins/activate_plugins permission, plugins_api() failing as a blocked WordPress.org request: plugins_api_failed 500 with additional_data; wordpress.org is never contacted, so listings stay Unsupported); http:rest-block-directory-admin, http:rest-block-directory-admin-paged, http:rest-block-directory-admin-missing-term, http:rest-block-directory-admin-empty-term, http:rest-block-directory-admin-per-page, http:rest-block-directory-subscriber, http:rest-block-directory-anonymous, http:rest-block-directory-context-array |
+| rest-route | GET /wp/v2/block-patterns/categories | wp-includes/rest-api/ | verified | wprs-rest::registries::pattern_categories (core + Twenty Twenty-Five, en_US); http:rest-pattern-categories-anonymous, http:rest-admin-pattern-categories, http:rest-admin-pattern-categories-fields, http:rest-subscriber-pattern-categories |
 | rest-route | GET /wp/v2/block-patterns/patterns | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/block-renderer/(?P<name>[a-z0-9-]+/[a-z0-9-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/block-types | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/block-renderer/(?P<name>[a-z0-9-]+/[a-z0-9-]+) | wp-includes/rest-api/ | verified | wprs-rest::block_renderer::render; editor:administrator:block-renderer-get |
+| rest-route | GET /wp/v2/block-types | wp-includes/rest-api/ | verified | wprs-rest::block_types::get_items; editor:administrator:block-types |
+| rest-route | GET /wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | verified | wprs-rest::block_types::get_items (namespace); editor:administrator:block-types-namespace |
+| rest-route | GET /wp/v2/block-types/(?P<namespace>[a-zA-Z0-9_-]+)/(?P<name>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | verified | wprs-rest::block_types::get_item; editor:administrator:block-type-item |
 | rest-route | GET /wp/v2/blocks | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/blocks/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::get_item, wp_block); site-editor:administrator:method-blocks |
+| rest-route | GET /wp/v2/blocks/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-blocks |
+| rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-blocks |
+| rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-blocks |
+| rest-route | GET /wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-blocks |
 | rest-route | GET /wp/v2/categories | wp-includes/rest-api/ | verified | wprs-rest::terms::get_items CATEGORY (default parameters); http:rest-categories |
 | rest-route | GET /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::get_item CATEGORY; http:rest-category |
 | rest-route | GET /wp/v2/comments | wp-includes/rest-api/ | verified | wprs-rest::comments::get_items (default parameters, view context); http:rest-comments |
@@ -16796,30 +16796,30 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/global-styles/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::global_styles::get_revision (WP_REST_Revisions_Controller::get_item); site-editor:administrator:method-global-styles |
+| rest-route | GET /wp/v2/global-styles/themes/(?P<stylesheet>[\/\s%\w\.\(\)\[\]\@_\-]+)/variations | wp-includes/rest-api/ | verified | wprs-rest::global_styles (WP_REST_Global_Styles_Controller::get_theme_items); editor:administrator:global-styles-other-variations, editor:administrator:global-styles-variation-titles |
 | rest-route | GET /wp/v2/global-styles/themes/(?P<stylesheet>[^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/icon-collections | wp-includes/rest-api/ | implemented | wprs-rest::icons::collection_data (bundled core registry, en_US); http:rest-icons-collections |
-| rest-route | GET /wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | implemented | wprs-rest::icons::get_collection (bundled core registry, en_US); http:rest-icons-collection-item, http:rest-icons-collection-item-missing |
-| rest-route | GET /wp/v2/icons | wp-includes/rest-api/ | implemented | wprs-rest::icons::get_icons (bundled core registry, en_US); http:rest-icons-all, http:rest-icons-search, http:rest-icons-null-list-arguments |
-| rest-route | GET /wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | implemented | wprs-rest::icons::get_icons (bundled core registry, en_US); http:rest-icons-collection-override, http:rest-icons-collection-missing, http:rest-icons-invalid-collection, http:rest-icons-invalid-search |
-| rest-route | GET /wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | implemented | wprs-rest::icons::get_icon (bundled core registry, en_US); http:rest-icons-item, http:rest-icons-item-override, http:rest-icons-item-missing, http:rest-icons-subscriber |
-| rest-route | GET /wp/v2/media | wp-includes/rest-api/ | implemented | wprs-rest::posts::get_items with ATTACHMENT (view/embed; search, dates, media_type and mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
-| rest-route | GET /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::posts::get_item with ATTACHMENT (view context); http:rest-media-unattached, http:rest-media-missing-parent, http:rest-media-private-parent, http:rest-media-private, http:rest-media-missing, http:rest-media-not-attachment, http:rest-admin-media-self, http:rest-admin-media-private-parent, http:rest-subscriber-media-private-parent |
-| rest-route | GET /wp/v2/menu-items | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/icon-collections | wp-includes/rest-api/ | verified | wprs-rest::icons::collection_data (bundled core registry, en_US); http:rest-icons-collections, editor:administrator:icon-collections |
+| rest-route | GET /wp/v2/icon-collections/(?P<slug>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | verified | wprs-rest::icons::get_collection (bundled core registry, en_US); http:rest-icons-collection-item, http:rest-icons-collection-item-missing, editor:administrator:icon-collection-item |
+| rest-route | GET /wp/v2/icons | wp-includes/rest-api/ | verified | wprs-rest::icons::get_icons (bundled core registry, en_US); http:rest-icons-all, http:rest-icons-search, http:rest-icons-null-list-arguments, editor:administrator:icons-all |
+| rest-route | GET /wp/v2/icons/(?P<collection>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | verified | wprs-rest::icons::get_icons (bundled core registry, en_US); http:rest-icons-collection-override, http:rest-icons-collection-missing, http:rest-icons-invalid-collection, http:rest-icons-invalid-search, editor:administrator:icons-collection |
+| rest-route | GET /wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | verified | wprs-rest::icons::get_icon (bundled core registry, en_US); http:rest-icons-item, http:rest-icons-item-override, http:rest-icons-item-missing, http:rest-icons-subscriber, editor:administrator:icon-item |
+| rest-route | GET /wp/v2/media | wp-includes/rest-api/ | verified | wprs-rest::posts::get_items with ATTACHMENT (view/embed; search, dates, media_type and mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
+| rest-route | GET /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::get_item with ATTACHMENT (view context); http:rest-media-unattached, http:rest-media-missing-parent, http:rest-media-private-parent, http:rest-media-private, http:rest-media-missing, http:rest-media-not-attachment, http:rest-admin-media-self, http:rest-admin-media-private-parent, http:rest-subscriber-media-private-parent |
+| rest-route | GET /wp/v2/menu-items | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-items-get-all, editor:administrator:menu-items-get-bad-order, editor:administrator:menu-items-get-draft, editor:administrator:menu-items-get-edit, editor:administrator:menu-items-get-exclude-menu, editor:administrator:menu-items-get-menu, editor:administrator:menu-items-get-menu-order, editor:administrator:menu-items-get-paged, editor:administrator:menu-items-get-texts, editor:administrator:menu-items-get-title-desc, editor:editor:menu-items-get |
+| rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-items-get-item, editor:administrator:menu-items-get-item-draft, editor:administrator:menu-items-get-item-missing, editor:administrator:menu-items-get-item-not-menu-item, editor:administrator:menu-items-get-item-view, editor:administrator:menu-items-get-texts-view |
 | rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosaves with NAV_MENU_ITEM (WP_REST_Autosaves_Controller); editor:administrator:menu-item-autosaves-view, editor:administrator:menu-item-autosaves-edit |
 | rest-route | GET /wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosave with NAV_MENU_ITEM (WP_REST_Autosaves_Controller); editor:administrator:menu-item-autosave-item-edit, editor:administrator:menu-item-autosave-item-none |
-| rest-route | GET /wp/v2/menu-locations | wp-includes/rest-api/ | implemented | wprs-rest::registries::menu_locations (bundled block theme: none registered); http:rest-menu-locations-anonymous, http:rest-admin-menu-locations, http:rest-subscriber-menu-locations |
-| rest-route | GET /wp/v2/menu-locations/(?P<location>[\w-]+) | wp-includes/rest-api/ | implemented | wprs-rest::registries::menu_location (bundled block theme: none registered); http:rest-menu-location-anonymous, http:rest-admin-menu-location-missing |
+| rest-route | GET /wp/v2/menu-locations | wp-includes/rest-api/ | verified | wprs-rest::registries::menu_locations (bundled block theme: none registered); http:rest-menu-locations-anonymous, http:rest-admin-menu-locations, http:rest-subscriber-menu-locations |
+| rest-route | GET /wp/v2/menu-locations/(?P<location>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::registries::menu_location (bundled block theme: none registered); http:rest-menu-location-anonymous, http:rest-admin-menu-location-missing |
 | rest-route | GET /wp/v2/menus | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/navigation | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/navigation/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/navigation/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/navigation/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-navigation |
+| rest-route | GET /wp/v2/navigation/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-navigation |
+| rest-route | GET /wp/v2/navigation/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-navigation |
+| rest-route | GET /wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-navigation |
 | rest-route | GET /wp/v2/pages | wp-includes/rest-api/ | verified | wprs-rest::posts::get_items with PAGE (view context); http:rest-pages, http:rest-pages-author-exclude |
 | rest-route | GET /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::get_item with PAGE (view context); http:rest-page |
 | rest-route | GET /wp/v2/pages/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosaves with PAGE (WP_REST_Autosaves_Controller); editor:administrator:page-autosaves-edit |
@@ -16827,18 +16827,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/pages/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_items with PAGE (WP_REST_Revisions_Controller); editor:administrator:page-revisions-edit, editor:administrator:page-revisions-per-page-1-page-2, editor:administrator:page-revisions-page-two |
 | rest-route | GET /wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_item with PAGE (WP_REST_Revisions_Controller); editor:administrator:page-revision, editor:administrator:page-revision-missing |
 | rest-route | GET /wp/v2/pattern-directory/patterns | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/plugins | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/plugins | wp-includes/rest-api/ | verified | wprs-rest::plugins::get_items (empty compiled-in catalog); editor:subscriber:plugins-get |
+| rest-route | GET /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::get_item; editor:administrator:plugin-get |
 | rest-route | GET /wp/v2/posts | wp-includes/rest-api/ | verified | wprs-rest::posts::get_items (default parameters, view context); http:rest-posts |
 | rest-route | GET /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::get_item (view context); http:rest-post |
 | rest-route | GET /wp/v2/posts/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosaves with POST (WP_REST_Autosaves_Controller); editor:administrator:post-autosaves-edit, editor:administrator:post-autosaves-view, editor:administrator:draft-autosaves-edit, editor:administrator:missing-revisions, editor:editor:post-autosaves-edit, editor:subscriber:post-autosaves-edit, editor:anonymous:post-autosaves-edit |
 | rest-route | GET /wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosave with POST (WP_REST_Autosaves_Controller); editor:administrator:post-autosave, editor:administrator:third-autosave-none, editor:editor:post-autosave, editor:author:post-autosave |
 | rest-route | GET /wp/v2/posts/(?P<parent>[\d]+)/revisions | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_items with POST (WP_REST_Revisions_Controller); editor:administrator:post-revisions, editor:administrator:post-revisions-edit, editor:administrator:post-revisions-embed, editor:administrator:post-revisions-fields, editor:administrator:post-revisions-per-page-1, editor:administrator:post-revisions-per-page-1-page-2, editor:editor:post-revisions, editor:subscriber:post-revisions, editor:anonymous:post-revisions |
 | rest-route | GET /wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_item with POST (WP_REST_Revisions_Controller); editor:administrator:post-revision, editor:administrator:post-revision-mismatch, editor:administrator:post-revision-missing, editor:subscriber:post-revision |
-| rest-route | GET /wp/v2/search | wp-includes/rest-api/ | implemented | wprs-rest::search::get_items (post handler; no subtype parameter); http:rest-search, http:rest-search-term, http:rest-search-paged, http:rest-search-page-past, http:rest-search-zero, http:rest-search-include, http:rest-search-exclude, http:rest-search-embed, http:rest-search-type-invalid, http:rest-search-per-page-invalid |
-| rest-route | GET /wp/v2/settings | wp-includes/rest-api/ | implemented | wprs-rest::settings::get_item (core registered settings); http:rest-admin-settings, http:rest-admin-settings-fields, http:rest-subscriber-settings, http:rest-settings-anonymous |
-| rest-route | GET /wp/v2/sidebars | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/search | wp-includes/rest-api/ | verified | wprs-rest::search::get_items (post handler; no subtype parameter); http:rest-search, http:rest-search-term, http:rest-search-paged, http:rest-search-page-past, http:rest-search-zero, http:rest-search-include, http:rest-search-exclude, http:rest-search-embed, http:rest-search-type-invalid, http:rest-search-per-page-invalid |
+| rest-route | GET /wp/v2/settings | wp-includes/rest-api/ | verified | wprs-rest::settings::get_item (core registered settings); http:rest-admin-settings, http:rest-admin-settings-fields, http:rest-subscriber-settings, http:rest-settings-anonymous |
+| rest-route | GET /wp/v2/sidebars | wp-includes/rest-api/ | verified | wprs-rest::sidebars (WP_REST_Sidebars_Controller); editor:administrator:sidebars-list, editor:administrator:sidebars-list-edit, editor:administrator:sidebars-list-embed, editor:administrator:sidebars-list-fields, editor:anonymous:sidebars-list, editor:editor:sidebars-list, editor:subscriber:sidebars-list |
+| rest-route | GET /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::sidebars (WP_REST_Sidebars_Controller); editor:administrator:sidebar-get, editor:administrator:sidebar-get-edit, editor:administrator:sidebar-get-missing, editor:administrator:sidebar-get-sidebar-1, editor:anonymous:sidebar-get, editor:editor:sidebar-get, editor:subscriber:sidebar-get |
 | rest-route | GET /wp/v2/statuses | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_statuses (logged-out); http:rest-statuses |
 | rest-route | GET /wp/v2/statuses/(?P<status>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_status (logged-out); http:rest-status, http:rest-status-draft, http:rest-status-missing |
 | rest-route | GET /wp/v2/tags | wp-includes/rest-api/ | verified | wprs-rest::terms::get_items POST_TAG (default parameters); http:rest-tags |
@@ -16859,8 +16859,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/templates/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/lookup | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/themes | wp-includes/rest-api/ | implemented | wprs-rest::themes::get_items (installed compiled-in themes and status filters); http:rest-themes-all, http:rest-themes-both-statuses, http:rest-themes-active, http:rest-themes-inactive, http:rest-themes-empty-statuses, http:rest-themes-nested-fields, http:rest-themes-support-fields |
-| rest-route | GET /wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?) | wp-includes/rest-api/ | implemented | wprs-rest::themes::get_item (installed compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-missing-item, http:rest-themes-decoded-item, http:rest-themes-inactive-editor, http:rest-themes-active-subscriber, http:rest-themes-active-anonymous, http:rest-themes-links-only |
+| rest-route | GET /wp/v2/themes | wp-includes/rest-api/ | verified | wprs-rest::themes::get_items (installed compiled-in themes and status filters); http:rest-themes-all, http:rest-themes-both-statuses, http:rest-themes-active, http:rest-themes-inactive, http:rest-themes-empty-statuses, http:rest-themes-nested-fields, http:rest-themes-support-fields |
+| rest-route | GET /wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?) | wp-includes/rest-api/ | verified | wprs-rest::themes::get_item (installed compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-missing-item, http:rest-themes-decoded-item, http:rest-themes-inactive-editor, http:rest-themes-active-subscriber, http:rest-themes-active-anonymous, http:rest-themes-links-only |
 | rest-route | GET /wp/v2/types | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_types (view/embed); http:rest-types |
 | rest-route | GET /wp/v2/types/(?P<type>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_type; http:rest-type-post, http:rest-type-embed, http:rest-type-hidden, http:rest-type-missing |
 | rest-route | GET /wp/v2/users | wp-includes/rest-api/ | verified | wprs-rest::users::get_items (default parameters, view context); http:rest-users |
@@ -16870,113 +16870,113 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/introspect | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::get_current_item; http:rest-me, http:rest-me-anonymous |
 | rest-route | GET /wp/v2/view-config | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/widget-types | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/widgets | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/widget-types | wp-includes/rest-api/ | verified | wprs-rest::widget_types (WP_REST_Widget_Types_Controller); editor:administrator:widget-types-list, editor:administrator:widget-types-list-edit, editor:administrator:widget-types-list-embed, editor:administrator:widget-types-list-fields, editor:anonymous:widget-types-list, editor:editor:widget-types-list, editor:subscriber:widget-types-list |
+| rest-route | GET /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+) | wp-includes/rest-api/ | verified | wprs-rest::widget_types (WP_REST_Widget_Types_Controller); editor:administrator:widget-type-get, editor:administrator:widget-type-get-block, editor:administrator:widget-type-get-missing, editor:administrator:widget-type-get-text, editor:anonymous:widget-type-get, editor:editor:widget-type-get, editor:subscriber:widget-type-get |
+| rest-route | GET /wp/v2/widgets | wp-includes/rest-api/ | verified | wprs-rest::widgets (WP_REST_Widgets_Controller); editor:administrator:widgets-list, editor:administrator:widgets-list-edit, editor:administrator:widgets-list-fields, editor:administrator:widgets-list-sidebar, editor:administrator:widgets-list-sidebar-missing, editor:anonymous:widgets-list, editor:editor:widgets-list, editor:subscriber:widgets-list |
+| rest-route | GET /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | verified | wprs-rest::widgets, widget_writes, widget_update (WP_REST_Widgets_Controller); editor:administrator:widget-cloud-get, editor:administrator:widget-get, editor:administrator:widget-get-edit, editor:administrator:widget-get-missing, editor:administrator:widget-html-get, editor:administrator:widget-legacy-get-archives, editor:administrator:widget-legacy-get-calendar, editor:administrator:widget-legacy-get-categories, editor:administrator:widget-legacy-get-meta, editor:administrator:widget-legacy-get-pages, editor:administrator:widget-legacy-get-recent-comments, editor:administrator:widget-legacy-get-recent-posts, editor:administrator:widget-legacy-get-search, editor:administrator:widget-legacy-get-view, editor:administrator:widget-media-audio-get, editor:administrator:widget-media-gallery-get, editor:administrator:widget-media-image-get, editor:administrator:widget-media-video-get, editor:administrator:widget-nav-get, editor:administrator:widget-nav-get-nomenu, editor:administrator:widget-text-get-filter-content, editor:administrator:widget-text-get-legacy, editor:administrator:widget-text-get-plain, editor:administrator:widget-text-get-visual, editor:administrator:widget-text-get-visual-chrome, editor:anonymous:widget-get, editor:editor:widget-get, editor:subscriber:widget-get |
 | rest-route | GET /wp/v2/wp_pattern_category | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PATCH /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | verified | wprs-rest::abilities::run_permission (rest_ability_invalid_method); http:rest-abilities-run-patch |
+| rest-route | PATCH /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_block); site-editor:administrator:method-blocks |
+| rest-route | PATCH /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (CATEGORY); editor:administrator:category-patch |
+| rest-route | PATCH /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::update_item; editor:administrator:comment-patch |
+| rest-route | PATCH /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Families_Controller::update_item); site-editor:administrator:fonts:font-methods |
+| rest-route | PATCH /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | verified | wprs-rest::global_styles (WP_REST_Global_Styles_Controller::update_item); site-editor:administrator:method-global-styles |
+| rest-route | PATCH /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::update; editor:administrator:media-patch |
 | rest-route | PATCH /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items::update_item (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-patch |
-| rest-route | PATCH /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/settings | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PATCH /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::term_writes (WP_REST_Menus_Controller::update_item); site-editor:administrator:method-menus |
+| rest-route | PATCH /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_navigation); site-editor:administrator:method-navigation |
+| rest-route | PATCH /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::update_item (PAGE); editor:administrator:page-patch |
+| rest-route | PATCH /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::update_item; editor:administrator:plugin-patch |
+| rest-route | PATCH /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::update_item; editor:administrator:post-patch |
+| rest-route | PATCH /wp/v2/settings | wp-includes/rest-api/ | verified | wprs-rest::settings (WP_REST_Settings_Controller::update_item); site-editor:administrator:method-settings |
+| rest-route | PATCH /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::sidebars (WP_REST_Sidebars_Controller::update_item); site-editor:administrator:method-sidebars |
+| rest-route | PATCH /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (POST_TAG); editor:administrator:tag-patch |
 | rest-route | PATCH /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PATCH /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_update::update; editor:administrator:user-patch |
 | rest-route | PATCH /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/users/me | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /batch/v1 | wp-includes/rest-api/ | implemented | wprs-rest::batch (schema and supported-method dispatch); http:rest-batch-missing-requests, http:rest-batch-null-requests, http:rest-batch-requests-object, http:rest-batch-requests-scalar, http:rest-batch-requests-empty-list, http:rest-batch-requests-at-limit, http:rest-batch-requests-over-limit, http:rest-batch-item-before-size, http:rest-batch-missing-path, http:rest-batch-invalid-path-type, http:rest-batch-invalid-method, http:rest-batch-invalid-body, http:rest-batch-invalid-header, http:rest-batch-invalid-headers-object, http:rest-batch-invalid-validation, http:rest-batch-invalid-validation-type, http:rest-batch-multiple-schema-errors, http:rest-batch-unparseable-path, http:rest-batch-unparseable-require-all, http:rest-batch-headers-and-empty-body |
-| rest-route | POST /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/block-renderer/(?P<name>[a-z0-9-]+/[a-z0-9-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/blocks | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/blocks/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/categories | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/comments | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/font-families | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/edit | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/post-process | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/menu-items | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PATCH /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::update_current_item; editor:administrator:users-me-patch |
+| rest-route | PATCH /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | verified | wprs-rest::widget_update (WP_REST_Widgets_Controller::update_item); editor:administrator:widget-cloud-patch |
+| rest-route | PATCH /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::term_writes (WP_REST_Terms_Controller::update_item, wp_pattern_category); site-editor:administrator:method-pattern-categories |
+| rest-route | POST /batch/v1 | wp-includes/rest-api/ | verified | wprs-rest::batch (schema and supported-method dispatch); http:rest-batch-missing-requests, http:rest-batch-null-requests, http:rest-batch-requests-object, http:rest-batch-requests-scalar, http:rest-batch-requests-empty-list, http:rest-batch-requests-at-limit, http:rest-batch-requests-over-limit, http:rest-batch-item-before-size, http:rest-batch-missing-path, http:rest-batch-invalid-path-type, http:rest-batch-invalid-method, http:rest-batch-invalid-body, http:rest-batch-invalid-header, http:rest-batch-invalid-headers-object, http:rest-batch-invalid-validation, http:rest-batch-invalid-validation-type, http:rest-batch-multiple-schema-errors, http:rest-batch-unparseable-path, http:rest-batch-unparseable-require-all, http:rest-batch-headers-and-empty-body |
+| rest-route | POST /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | verified | wprs-rest::abilities::run_permission (rest_ability_invalid_method: core abilities are read-only); http:rest-abilities-run-post, http:rest-abilities-run-post-missing |
+| rest-route | POST /wp/v2/block-renderer/(?P<name>[a-z0-9-]+/[a-z0-9-]+) | wp-includes/rest-api/ | verified | wprs-rest::block_renderer::render; editor:administrator:block-renderer-post |
+| rest-route | POST /wp/v2/blocks | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::create_item, wp_block); site-editor:administrator:method-blocks |
+| rest-route | POST /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_block); site-editor:administrator:method-blocks |
+| rest-route | POST /wp/v2/blocks/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-blocks |
+| rest-route | POST /wp/v2/categories | wp-includes/rest-api/ | verified | wprs-rest::terms::create_item (CATEGORY); editor:administrator:category-create |
+| rest-route | POST /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (CATEGORY); editor:administrator:category-post-update |
+| rest-route | POST /wp/v2/comments | wp-includes/rest-api/ | verified | wprs-rest::comment_writes::create; editor:administrator:comment-date-iso-z-ms |
+| rest-route | POST /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::update_item; editor:administrator:comment-post-update |
+| rest-route | POST /wp/v2/font-families | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Families_Controller::create_item); site-editor:administrator:fonts:font-install, site-editor:administrator:fonts:font-validation |
+| rest-route | POST /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Faces_Controller::create_item); site-editor:administrator:fonts:font-upload, site-editor:administrator:fonts:font-upload-errors |
+| rest-route | POST /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Families_Controller::update_item); site-editor:administrator:fonts:font-update |
+| rest-route | POST /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | verified | wprs-rest::global_styles (WP_REST_Global_Styles_Controller::update_item); site-editor:administrator:save-global-styles, site-editor:administrator:method-global-styles |
+| rest-route | POST /wp/v2/media | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::create; media:upload |
+| rest-route | POST /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::update; media:upload |
+| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/edit | wp-includes/rest-api/ | implemented | wprs-rest::media_edit::edit; media:upload |
+| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/post-process | wp-includes/rest-api/ | implemented | wprs-rest::media_sideload::post_process; media:upload |
+| rest-route | POST /wp/v2/menu-items | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-create, editor:administrator:menu-item-create-archive-bad-type, editor:administrator:menu-item-create-archive-no-object, editor:administrator:menu-item-create-archive-post, editor:administrator:menu-item-create-archive-post-titled, editor:administrator:menu-item-create-bad-menu, editor:administrator:menu-item-create-category, editor:administrator:menu-item-create-category-no-object, editor:administrator:menu-item-create-category-renamed, editor:administrator:menu-item-create-defaults, editor:administrator:menu-item-create-draft, editor:administrator:menu-item-create-exists, editor:administrator:menu-item-create-fields, editor:administrator:menu-item-create-no-title, editor:administrator:menu-item-create-no-url, editor:administrator:menu-item-create-page, editor:administrator:menu-item-create-page-bad-type, editor:administrator:menu-item-create-page-missing, editor:administrator:menu-item-create-page-no-object, editor:administrator:menu-item-create-page-no-title, editor:administrator:menu-item-create-page-renamed, editor:administrator:menu-item-create-page-trashed, editor:administrator:menu-item-create-tag-no-object, editor:administrator:menu-item-create-term-bad-taxonomy, editor:administrator:menu-item-create-term-missing, editor:administrator:menu-item-create-texts, editor:editor:menu-item-create |
+| rest-route | POST /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-update, editor:administrator:menu-item-update-fields, editor:administrator:menu-item-update-missing, editor:administrator:menu-item-update-move, editor:administrator:menu-item-update-no-title, editor:administrator:menu-item-update-no-url, editor:administrator:menu-item-update-not-menu-item, editor:administrator:menu-item-update-nothing, editor:administrator:menu-item-update-page, editor:administrator:menu-item-update-page-other, editor:administrator:menu-item-update-page-renamed, editor:administrator:menu-item-update-publish, editor:administrator:menu-item-update-raw-empty, editor:administrator:menu-item-update-texts, editor:administrator:menu-item-update-texts-kept, editor:administrator:menu-item-update-to-page, editor:administrator:menu-item-update-unpublish, editor:editor:menu-item-update |
 | rest-route | POST /wp/v2/menu-items/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with NAV_MENU_ITEM (WP_REST_Autosaves_Controller); editor:administrator:menu-item-autosave-create, editor:administrator:menu-item-autosave-repeat, editor:administrator:menu-item-autosave-draft, editor:administrator:menu-item-autosave-missing, editor:editor:menu-item-autosave-denied |
 | rest-route | POST /wp/v2/menus | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/navigation | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/navigation/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/pages | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/navigation | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::create_item, wp_navigation); site-editor:administrator:method-navigation |
+| rest-route | POST /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_navigation); site-editor:administrator:method-navigation |
+| rest-route | POST /wp/v2/navigation/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller); site-editor:administrator:method-navigation |
+| rest-route | POST /wp/v2/pages | wp-includes/rest-api/ | verified | wprs-rest::posts::create_item (PAGE); editor:administrator:page-create |
+| rest-route | POST /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::update_item (PAGE); editor:administrator:page-post-update |
 | rest-route | POST /wp/v2/pages/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with PAGE (WP_REST_Autosaves_Controller); editor:administrator:page-autosave-create |
-| rest-route | POST /wp/v2/plugins | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/plugins | wp-includes/rest-api/ | verified | wprs-rest::plugins::create_item; editor:administrator:plugins-create |
+| rest-route | POST /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::update_item; editor:administrator:plugin-post |
+| rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | verified | wprs-rest::post_save::create_item; editor:administrator:post-create |
+| rest-route | POST /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_save::update_item; editor:administrator:post-post-update |
 | rest-route | POST /wp/v2/posts/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with POST (WP_REST_Autosaves_Controller); editor:administrator:flow-autosave-draft, editor:administrator:autosave-published, editor:editor:autosave-others-published, editor:contributor:autosave-denied, editor:administrator:flow-autosave-meta, editor:administrator:flow-autosave-draft-meta, editor:administrator:autosave-missing |
 | rest-route | POST /wp/v2/settings | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/tags | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/template-parts | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/tags | wp-includes/rest-api/ | verified | wprs-rest::terms::create_item (POST_TAG); editor:administrator:tag-create |
+| rest-route | POST /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (POST_TAG); editor:administrator:tag-post-update |
+| rest-route | POST /wp/v2/template-parts | wp-includes/rest-api/ | verified | wprs-rest::templates (WP_REST_Templates_Controller::create_item); site-editor:administrator:add-template, site-editor:administrator:method-template-parts |
 | rest-route | POST /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/templates | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/templates | wp-includes/rest-api/ | verified | wprs-rest::templates (WP_REST_Templates_Controller::create_item); site-editor:administrator:create-template, site-editor:administrator:add-template, site-editor:administrator:method-templates |
 | rest-route | POST /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/users | wp-includes/rest-api/ | implemented | wprs-rest::users_create::create (profiles, roles and preferences); rest:user-create:preferences, rest:user-create:preferences-ignore-unregistered, http:rest-user-create-editor |
-| rest-route | POST /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/users | wp-includes/rest-api/ | verified | wprs-rest::users_create::create (profiles, roles and preferences); rest:user-create:preferences, rest:user-create:preferences-ignore-unregistered, http:rest-user-create-editor |
+| rest-route | POST /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_update::update; editor:administrator:user-post-update |
 | rest-route | POST /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/users/me | wp-includes/rest-api/ | implemented | wprs-rest::users::update_current_item (preference save); site-editor:administrator:preferences |
+| rest-route | POST /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::update_current_item (preference save); site-editor:administrator:preferences, editor:administrator:users-me-post |
 | rest-route | POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render | wp-includes/rest-api/ | verified | wprs-rest::widget_types::render, wprs-theme::page::rest_legacy_widget_preview (WP_REST_Widget_Types_Controller::render); editor:administrator:widget-type-render-archives, editor:administrator:widget-type-render-bad-instance, editor:administrator:widget-type-render-block, editor:administrator:widget-type-render-calendar, editor:administrator:widget-type-render-custom-html, editor:administrator:widget-type-render-meta, editor:administrator:widget-type-render-pages, editor:administrator:widget-type-render-recent-posts, editor:administrator:widget-type-render-search, editor:administrator:widget-type-render-search-instance, editor:administrator:widget-type-render-tag-cloud, editor:administrator:widget-type-render-unknown, editor:anonymous:widget-type-render-search, editor:editor:widget-type-render-search |
 | rest-route | POST /wp/v2/widgets | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/wp_pattern_category | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/wp_pattern_category | wp-includes/rest-api/ | verified | wprs-rest::term_writes (WP_REST_Terms_Controller::create_item, wp_pattern_category); site-editor:administrator:method-pattern-categories |
 | rest-route | POST /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | verified | wprs-rest::abilities::run_permission (rest_ability_invalid_method); http:rest-abilities-run-put-user |
+| rest-route | PUT /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_block); site-editor:administrator:method-blocks |
+| rest-route | PUT /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (CATEGORY); editor:administrator:category-put |
+| rest-route | PUT /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::update_item; editor:administrator:comment-put |
+| rest-route | PUT /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::font_families (WP_REST_Font_Families_Controller::update_item); site-editor:administrator:fonts:font-update |
+| rest-route | PUT /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | verified | wprs-rest::global_styles (WP_REST_Global_Styles_Controller::update_item); site-editor:administrator:method-global-styles |
+| rest-route | PUT /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::update; editor:administrator:media-put |
 | rest-route | PUT /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items::update_item (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-put, editor:administrator:batch-update-menu-items |
-| rest-route | PUT /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::term_writes (WP_REST_Menus_Controller::update_item); site-editor:administrator:method-menus |
+| rest-route | PUT /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_navigation); site-editor:administrator:method-navigation |
+| rest-route | PUT /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::update_item (PAGE); editor:administrator:page-put |
+| rest-route | PUT /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::update_item; editor:administrator:plugin-put |
+| rest-route | PUT /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::posts::update_item; editor:administrator:post-put |
 | rest-route | PUT /wp/v2/settings | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (POST_TAG); editor:administrator:tag-put |
 | rest-route | PUT /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::users_update::update (profiles, roles and preferences); rest:user-create:update-preferences, rest:user-create:update-preferences-invalid-date-profile, http:rest-user-update-preferences-modified-type |
+| rest-route | PUT /wp/v2/users/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::users_update::update (profiles, roles and preferences); rest:user-create:update-preferences, rest:user-create:update-preferences-invalid-date-profile, http:rest-user-update-preferences-modified-type, editor:administrator:user-put |
 | rest-route | PUT /wp/v2/users/(?P<user_id>(?:[\d]+\|me))/application-passwords/(?P<uuid>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/users/me | wp-includes/rest-api/ | implemented | wprs-rest::users::update_current_item (preference saves and resets); rest:user-create:update-me-preferences-sanitize-date, rest:user-create:update-me-preferences-delete, site-editor:editor:preferences |
+| rest-route | PUT /wp/v2/users/me | wp-includes/rest-api/ | verified | wprs-rest::users::update_current_item (preference saves and resets); rest:user-create:update-me-preferences-sanitize-date, rest:user-create:update-me-preferences-delete, site-editor:editor:preferences |
 | rest-route | PUT /wp/v2/widgets/(?P<id>[\w\-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/wp_pattern_category/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::term_writes (WP_REST_Terms_Controller::update_item, wp_pattern_category); site-editor:administrator:method-pattern-categories |
 | xmlrpc-method | blogger.deletePost | wp-includes/class-wp-xmlrpc-server.php | not started |  |
 | xmlrpc-method | blogger.editPost | wp-includes/class-wp-xmlrpc-server.php | not started |  |
 | xmlrpc-method | blogger.getPost | wp-includes/class-wp-xmlrpc-server.php | not started |  |

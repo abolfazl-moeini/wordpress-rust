@@ -93,3 +93,22 @@ pub(super) fn core_cron_events(ctx: &mut Ctx) -> Result<(), Halt> {
     }
     Ok(())
 }
+
+/// check_theme_switched() (init, priority 99): the `after_switch_theme`
+/// callbacks once after `wp theme activate` switched themes. A classic
+/// theme runs it from its own `init`, which WP-CLI loads but wprs's CLI
+/// does not, so a pending switch under a classic theme is refused.
+pub(super) fn check_theme_switched(ctx: &mut Ctx) -> Result<(), Halt> {
+    let switched = wprs_options::get(ctx, "theme_switched", None)
+        .map_err(|e| unsupported(format_args!("get_option( 'theme_switched' ) ({e})")))?;
+    if !switched.to_bool() {
+        return Ok(());
+    }
+    if wprs_theme::classic::active(ctx)
+        .map_err(|e| unsupported(format_args!("the active theme ({e})")))?
+        .is_some()
+    {
+        return Err(unsupported("check_theme_switched() under a classic theme"));
+    }
+    crate::admin::theme_switch::check_theme_switched(ctx).map_err(unsupported)
+}
