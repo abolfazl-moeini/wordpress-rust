@@ -15,6 +15,8 @@ use wprs_query::Row;
 
 pub(crate) const COLLECTION: &str = "/wp/v2/menu-items";
 pub(crate) const ITEM: &str = r"/wp/v2/menu-items/(?P<id>[\d]+)";
+const AUTOSAVES: &str = r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves";
+const AUTOSAVE: &str = r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)";
 
 /// The request fields create_item reads; anything else that changes the
 /// result (meta, author, sticky) is not ported.
@@ -1316,6 +1318,21 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             posts::get_item(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
         }),
         Handler::new(ITEM, EDITABLE, |ctx, c| update_item(ctx, c.matched, c.args)),
+        Handler::new(AUTOSAVES, READABLE, |ctx, c| {
+            crate::revisions::get_autosaves(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
+        }),
+        Handler::new(AUTOSAVES, CREATABLE, |ctx, c| {
+            crate::revisions::create_autosave(
+                ctx,
+                &posts::NAV_MENU_ITEM,
+                c.matched,
+                c.args,
+                c.query,
+            )
+        }),
+        Handler::new(AUTOSAVE, READABLE, |ctx, c| {
+            crate::revisions::get_autosave(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
+        }),
         Handler::new(ITEM, DELETABLE, |ctx, c| {
             delete_item(ctx, c.matched, c.args)
         }),

@@ -217,6 +217,7 @@ fn prepare_revision<C: RestContext + 'static>(
         if !includes(name)
             || (q.embed && matches!(name, "guid" | "content"))
             || (name == "excerpt" && !ty.excerpt())
+            || (matches!(name, "content" | "excerpt") && ty.name == "nav_menu_item")
         {
             continue;
         }
@@ -235,7 +236,9 @@ fn prepare_revision<C: RestContext + 'static>(
             };
             data.push(("rendered", rendered));
         }
-        if name == "guid" && edit && includes("guid.raw") {
+        // The menu items schema declares guid without sub-properties, so its
+        // raw value survives the context filter of the autosaves controller.
+        if name == "guid" && (edit || ty.name == "nav_menu_item") && includes("guid.raw") {
             data.push(("raw", text(&raw)));
         }
         fields.push((name, assoc(data)));
@@ -256,7 +259,7 @@ fn prepare_revision<C: RestContext + 'static>(
             Value::String(text) => text,
             _ => return unsupported("non-string footnotes meta"),
         };
-        if ty.name == "wp_navigation" {
+        if matches!(ty.name, "wp_navigation" | "nav_menu_item") {
             // No meta is registered for the type: an empty PHP array.
             fields.push(("meta", list(Vec::new())));
         } else if ty.synced_pattern {
@@ -658,14 +661,40 @@ pub(crate) fn create_autosave<C: RestContext + 'static>(
         Err(error) => return Ok(Err(error)),
     };
     let id = post_id(&parent);
-    let (prepared, edit_date) = match crate::post_save::prepare(ctx, ty, Some(&parent), args)? {
-        Ok(prepared) => prepared,
-        Err(error) => return Ok(Err(error)),
+    let menu_item = ty.name == "nav_menu_item";
+    let (prepared, edit_date) = if menu_item {
+        // The menu items controller's prepare_item_for_database returns
+        // menu-item-* keys, none of which is a post field: the autosave
+        // revision is created empty. Its argument validation (menus,
+        // parents, item types and urls) is not ported.
+        for key in [
+            "menus",
+            "parent",
+            "type",
+            "object",
+            "object_id",
+            "url",
+            "status",
+            "meta",
+        ] {
+            if crate::post_writes::param(args, key).is_some() {
+                return unsupported(format!("menu item autosaves with the {key} argument"));
+            }
+        }
+        (Vec::new(), false)
+    } else {
+        match crate::post_save::prepare(ctx, ty, Some(&parent), args)? {
+            Ok(prepared) => prepared,
+            Err(error) => return Ok(Err(error)),
+        }
     };
     let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
     let status = field(&parent, "post_status");
     let is_draft = status == b"draft" || status == b"auto-draft";
     let own_draft = is_draft && int(&field(&parent, "post_author")) == user;
+    if menu_item && own_draft && !post_lock_is_active(ctx, id)? {
+        return unsupported("autosaving the author's own draft menu item");
+    }
     if !own_draft || post_lock_is_active(ctx, id)? {
         let autosave_id = create_post_autosave(ctx, &parent, &prepared, args, user)?;
         let autosave = get_post(ctx, autosave_id)?.ok_or(RestError::Database)?;

@@ -8112,5 +8112,31 @@
       "site-editor:administrator:app-passwords:introspect-id",
       "site-editor:anonymous:app-passwords:introspect"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-items/(?P<id>[\\d]+)/autosaves": {
+    "rust": "wprs-rest::menu_items, revisions (WP_REST_Autosaves_Controller::get_items)",
+    "cases": [
+      "editor:administrator:menu-item-autosave-list",
+      "editor:administrator:menu-item-autosave-list-edit",
+      "editor:administrator:menu-item-autosave-list-saved",
+      "editor:administrator:menu-item-autosave-list-saved-edit",
+      "editor:administrator:menu-item-autosave-list-missing",
+      "editor:administrator:menu-item-autosave-list-not-menu-item",
+      "editor:editor:menu-item-autosave-list"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/menu-items/(?P<id>[\\d]+)/autosaves": {
+    "rust": "wprs-rest::menu_items, revisions (WP_REST_Autosaves_Controller::create_item)",
+    "cases": [
+      "editor:administrator:menu-item-autosave-create",
+      "editor:administrator:menu-item-autosave-create-again"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-items/(?P<parent>[\\d]+)/autosaves/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::menu_items, revisions (WP_REST_Autosaves_Controller::get_item)",
+    "cases": [
+      "editor:administrator:menu-item-autosave-item",
+      "editor:administrator:menu-item-autosave-item-saved"
+    ]
   }
 }

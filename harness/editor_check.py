@@ -755,6 +755,27 @@ def requests(data):
     for method in ('PUT', 'PATCH'):
         out.append((f'administrator:menu-item-{method.lower()}', 'administrator', method, items + '990311',
                     {'title': 'Via ' + method}, None, None, delete_setup))
+    # Autosaves routes of the menu-items controller: the post type has no
+    # revisions support, so WP_REST_Autosaves_Controller answers from the
+    # parent's (empty) revision children; creating one saves an autosave.
+    for name, method, path, body in [('list', 'GET', '990311/autosaves', None),
+                                     ('list-edit', 'GET', '990311/autosaves&context=edit', None),
+                                     ('item', 'GET', '990311/autosaves/990311', None),
+                                     ('create', 'POST', '990311/autosaves', {'title': 'Autosaved'}),
+                                     ('list-missing', 'GET', '999999/autosaves', None),
+                                     ('list-not-menu-item', 'GET', '1/autosaves', None)]:
+        out.append((f'administrator:menu-item-autosave-{name}', 'administrator', method, items + path, body,
+                    None, None, delete_setup))
+    saved = ("wp_set_current_user(1); $r = new WP_REST_Request('POST', '/wp/v2/menu-items/990311/autosaves'); "
+             "$r->set_body_params(['title' => 'Autosaved']); rest_do_request($r);")
+    for name, path in [('list-saved', '990311/autosaves'), ('list-saved-edit', '990311/autosaves&context=edit'),
+                       ('item-saved', '990311/autosaves/990311&context=edit')]:
+        out.append((f'administrator:menu-item-autosave-{name}', 'administrator', 'GET', items + path, None,
+                    None, None, delete_setup + [['eval', saved]]))
+    out.append(('administrator:menu-item-autosave-create-again', 'administrator', 'POST', items + '990311/autosaves',
+                {'title': 'Again'}, None, None, delete_setup + [['eval', saved]]))
+    out.append(('editor:menu-item-autosave-list', 'editor', 'GET', items + '990311/autosaves', None,
+                None, None, delete_setup))
     out.append(('editor:menu-item-update', 'editor', 'POST', items + '990312', {'title': 'Renamed'},
                 None, None, delete_setup))
     out.append(('administrator:batch-update-menu-items', 'administrator', 'POST', batch,
