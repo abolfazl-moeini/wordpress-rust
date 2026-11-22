@@ -532,6 +532,8 @@ pub(crate) fn user_global_styles_post_id<C: RestContext>(
         require_unhooked(ctx, hook)?;
     }
     let p = ctx.table_prefix();
+    let escaped = wprs_db::esc_sql(stylesheet.as_bytes());
+    let stylesheet = String::from_utf8_lossy(&escaped);
     let rows = ctx.query_column(&format!(
         "SELECT {p}posts.ID FROM {p}posts LEFT JOIN {p}term_relationships ON ({p}posts.ID = {p}term_relationships.object_id) WHERE 1=1 AND ( {p}term_relationships.term_taxonomy_id IN (SELECT tt.term_taxonomy_id FROM {p}term_taxonomy tt INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ) AND {p}posts.post_type = 'wp_global_styles' AND (({p}posts.post_status = 'publish')) GROUP BY {p}posts.ID ORDER BY {p}posts.post_date DESC LIMIT 0, 1"
     ))?;

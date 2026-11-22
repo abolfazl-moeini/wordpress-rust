@@ -1510,5 +1510,30 @@ foreach ([
     $add('rest-batch-' . $name, $base . '/?rest_route=/batch/v1');
     $corpus[array_key_last($corpus)] += ['method' => 'POST', 'json' => $body];
 }
+$themes = $base . '/?rest_route=/wp/v2/themes';
+// Only the full collection read creates the active theme's global styles
+// post. The HTTP runner compares independent GETs in parallel.
+foreach ([
+    'all' => ['', $logged_in_cookie, 1],
+    'both-statuses' => ['&status=inactive,active&_fields=stylesheet,status', $logged_in_cookie, 1],
+    'inactive' => ['&status=inactive', $logged_in_cookie, 1],
+    'empty-statuses' => ['&status=', $logged_in_cookie, 1],
+    'active' => ['&status=active&_fields=stylesheet,status', $editor_cookie, $editor_id],
+    'active-item' => ['/twentytwentyfive&_fields=stylesheet,status,theme_supports', $editor_cookie, $editor_id],
+    'inactive-item' => ['/twentytwentyfour', $logged_in_cookie, 1],
+    'missing-item' => ['/wprs-missing-theme', $logged_in_cookie, 1],
+    'decoded-item' => ['/%2574wentytwentyfive&_fields=stylesheet,status', $editor_cookie, $editor_id],
+    'inactive-editor' => ['/twentytwentyfour', $editor_cookie, $editor_id],
+    'active-subscriber' => ['/twentytwentyfive', $subscriber_cookie, $subscriber->ID],
+    'active-anonymous' => ['/twentytwentyfive', null, 0],
+    'nested-fields' => ['&_fields=name.rendered,theme_supports.post-formats,status', $logged_in_cookie, 1],
+    'support-fields' => ['&status=active&_fields=theme_supports.formats', $editor_cookie, $editor_id],
+    'links-only' => ['/twentytwentythree&_fields=_links', $logged_in_cookie, 1],
+] as $name => [$suffix, $cookie, $user]) {
+    $add('rest-themes-' . $name, $themes . $suffix);
+    if ($cookie !== null) {
+        $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+    }
+}
 file_put_contents($args[0], wp_json_encode(['family' => 'smoke', 'reference_version' => get_bloginfo('version'), 'cases' => $corpus], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 echo count($corpus) . " smoke HTTP cases generated\n";

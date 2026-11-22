@@ -20,6 +20,7 @@ masked too (integrator decision 2026-11-20, harness/NORMALISE.md).
 All mutation is restricted to the named disposable fixture databases.
 """
 import base64
+import hashlib
 from urllib.parse import quote
 import json
 import os
@@ -362,6 +363,7 @@ def programs(data):
     image = {key: base64.b64decode(value) for key, value in data['images'].items()}
     video = {name: (Path(__file__).resolve().parent / 'media' / f'{name}.mp4').read_bytes() for name in ('64x48', '320x240', '160x90', '48x64', '64x48-aac-mono', '320x240-aac-stereo', '64x48-tail', '96x64-tail', '64x48-rot90', '64x48-rot180', '64x48-portrait', '64x48-lavf', '64x48-tags', '96x64-tail-tags', '64x48-aac-tags')}
     prose = b'Hello from the media harness.\nSecond line of plain prose.\n'
+    prose_md5 = hashlib.md5(prose).hexdigest()
     png = image['png-64x48']
     thumb, medium = image['jpeg-150x150'], image['jpeg-300x225']
     exif_ifd0 = [(0x010E, 2, 'A lakeside morning'), (0x0110, 2, 'Test Camera X100'),
@@ -1534,7 +1536,22 @@ def programs(data):
                                          'content': '[audio mp3="http://example.org/a.mp3" ogg="http://example.org/a.ogg" loop="on" autoplay="1" muted="FALSE" preload="metadata" class="my-player" style=""]\n\n[audio src="http://example.org/b.wav?x=1&y=2" preload="sometimes" muted="true"]\n\n[audio wav="http://example.org/c.txt"]'}),
                                      page('/?p={last}'),
                                      page('/?p={last}', user='administrator')]),
+        ('raw-content-md5', [
+            with_content_md5(raw('checksum.txt', prose, 'text/plain'), '0'),
+            with_content_md5(raw('checksum.txt', prose, 'text/plain'), ''),
+            with_content_md5(raw('checksum.txt', prose, 'text/plain'), prose_md5.upper()),
+            with_content_md5(raw('checksum.txt', prose, 'text/plain'), f'{prose_md5}  '),
+        ]),
+        ('multipart-content-md5', [
+            with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), hashlib.md5(b'other file').hexdigest()),
+            with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), prose_md5),
+        ]),
     ]
+
+
+def with_content_md5(step, checksum):
+    step['headers']['Content-MD5'] = checksum
+    return step
 
 
 def snapshot_files(root):

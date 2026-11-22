@@ -55,7 +55,7 @@ impl wprs_theme::ThemeContext for Ctx {
     fn classic_themes(&self) -> &'static [&'static dyn wprs_theme::classic::Theme<Self>] {
         &crate::CLASSIC_THEMES
     }
-    fn installed_classic_themes(&self) -> &[String] {
+    fn installed_classic_theme_names(&self) -> &[String] {
         crate::admin::INSTALLED_CLASSIC_THEMES
             .get()
             .map_or(&[], Vec::as_slice)

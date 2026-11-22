@@ -6,16 +6,19 @@
 //! TTY, so no colours). Each command module lists its commands in a
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
+mod cache;
 mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod cron;
 mod format;
 mod init;
 mod meta;
 mod option;
 mod post;
 mod post_meta;
+mod rewrite;
 mod term;
 mod term_meta;
 mod transient;
@@ -30,11 +33,14 @@ use wprs_php::{Key, Value};
 
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
+    cache::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    cron::COMMANDS,
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
+    rewrite::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
     transient::COMMANDS,
@@ -352,6 +358,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .features
         .get_mut::<wprs_rest::KsesFiltersRemoved>()
         .0 = true;
+    init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
     Ok(ctx)
 }

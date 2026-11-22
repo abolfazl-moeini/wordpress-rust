@@ -55,13 +55,7 @@ pub(crate) static INSTALLED_CLASSIC_THEMES: std::sync::OnceLock<Vec<String>> =
 /// active one, which certainly was.
 fn classic_installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     let mut out = Vec::new();
-    let active = wprs_theme::classic::active(ctx).map_err(|e| e.to_string())?;
-    let configured = INSTALLED_CLASSIC_THEMES.get();
-    for theme in wprs_theme::ThemeContext::classic_themes(ctx) {
-        let named = configured.is_some_and(|names| names.iter().any(|n| n == theme.stylesheet()));
-        if !named && active.is_none_or(|a| a.stylesheet.stylesheet() != theme.stylesheet()) {
-            continue;
-        }
+    for theme in wprs_theme::classic::installed(ctx).map_err(|e| e.to_string())? {
         let files = theme.files();
         let Some(screenshot) = ["png", "gif", "jpg", "jpeg", "webp"]
             .iter()
@@ -290,20 +284,8 @@ pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     let mut themes: Vec<Installed> = bundled::ALL.iter().map(|t| Installed::of(t)).collect();
     themes.extend(classic_installed(ctx)?);
     themes.sort_by_key(|t| format!("{}/style.css", t.stylesheet));
-    let mut roots = PhpArray::new();
-    for theme in &themes {
-        roots.insert(
-            Key::from_bytes(theme.stylesheet.as_bytes().to_vec()),
-            Value::String(b"/themes".to_vec()),
-        );
-    }
-    let roots = Value::Array(roots);
-    let stored =
-        wprs_options::site_transients::get(ctx, "theme_roots").map_err(|e| e.to_string())?;
-    if stored != roots {
-        wprs_options::site_transients::set(ctx, "theme_roots", roots, &Value::Int(1800))
-            .map_err(|e| e.to_string())?;
-    }
+    wprs_theme::theme_info::cache_theme_roots(ctx, themes.iter().map(|theme| theme.stylesheet))
+        .map_err(|e| e.to_string())?;
     Ok(themes)
 }
 
