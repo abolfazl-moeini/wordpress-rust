@@ -105,6 +105,37 @@ foreach ($payload['cases'] as $case) {
                 ],
             ];
         }
+    } elseif ($fn === 'wp_remote_fopen') {
+        $res = wp_remote_fopen($input['url'] ?? '');
+        $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'wp_remote_retrieve_cookie') {
+        $resp = wp_remote_get($input['url'] ?? '');
+        $cookie = is_wp_error($resp) ? '' : wp_remote_retrieve_cookie($resp, $input['cookie_name'] ?? '');
+        if ($cookie instanceof WP_Http_Cookie) {
+            $res = ['name' => $cookie->name, 'value' => $cookie->value, 'path' => $cookie->path];
+        } else {
+            $res = null;
+        }
+        $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'wp_remote_retrieve_cookie_value') {
+        $resp = wp_remote_get($input['url'] ?? '');
+        $val = is_wp_error($resp) ? '' : wp_remote_retrieve_cookie_value($resp, $input['cookie_name'] ?? '');
+        $results[] = ['id' => $case['id'], 'result' => $val === '' ? null : $val];
+    } elseif ($fn === 'wp_oembed_add_provider') {
+        $format = (string) ($input['format'] ?? '');
+        $provider = (string) ($input['provider'] ?? '');
+        $regex = !empty($input['regex']);
+        wp_oembed_add_provider($format, $provider, $regex);
+        $oembed = _wp_oembed_get_object();
+        $res = $oembed->get_provider($input['url'] ?? '', ['discover' => false]);
+        wp_oembed_remove_provider($format);
+        $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'wp_oembed_remove_provider') {
+        $format = (string) ($input['format'] ?? '');
+        $removed = wp_oembed_remove_provider($format);
+        $oembed = _wp_oembed_get_object();
+        $res = $oembed->get_provider($input['url'] ?? '', ['discover' => false]);
+        $results[] = ['id' => $case['id'], 'result' => ['removed' => $removed, 'provider' => $res]];
     } elseif ($fn === 'WP_oEmbed::get_provider') {
         $oembed = new WP_oEmbed();
         $res = $oembed->get_provider($input['url'] ?? '', ['discover' => $input['discover'] ?? true]);

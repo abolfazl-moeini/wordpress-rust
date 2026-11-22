@@ -252,6 +252,46 @@ def cases(native, root, local, binary, config, selected, fetch):
                 'proxy_password': 'secret',
                 'proxy_bypass_hosts': 'bypass.example, *.internal.test',
             }),
+            ('http_client:remote-fopen-ok', 'wp_remote_fopen', {
+                'url': f'{base}/ok',
+                'home': base,
+            }),
+            ('http_client:remote-fopen-unsafe', 'wp_remote_fopen', {
+                'url': f'{base}/ok',
+                'home': 'http://example.com',
+            }),
+            ('http_client:remote-retrieve-cookie-found', 'wp_remote_retrieve_cookie', {
+                'url': f'{base}/ok',
+                'cookie_name': 'sid',
+            }),
+            ('http_client:remote-retrieve-cookie-missing', 'wp_remote_retrieve_cookie', {
+                'url': f'{base}/ok',
+                'cookie_name': 'missing_cookie',
+            }),
+            ('http_client:remote-retrieve-cookie-value-found', 'wp_remote_retrieve_cookie_value', {
+                'url': f'{base}/ok',
+                'cookie_name': 'sid',
+            }),
+            ('http_client:remote-retrieve-cookie-value-missing', 'wp_remote_retrieve_cookie_value', {
+                'url': f'{base}/ok',
+                'cookie_name': 'missing_cookie',
+            }),
+            ('http_client:oembed-add-provider-wildcard', 'wp_oembed_add_provider', {
+                'format': 'https://custom.example.com/watch/*',
+                'provider': 'https://custom.example.com/oembed',
+                'regex': False,
+                'url': 'https://custom.example.com/watch/abc123',
+            }),
+            ('http_client:oembed-add-provider-regex', 'wp_oembed_add_provider', {
+                'format': '#https?://regex\\.example\\.org/video/.*#i',
+                'provider': 'https://regex.example.org/oembed',
+                'regex': True,
+                'url': 'https://regex.example.org/video/42',
+            }),
+            ('http_client:oembed-remove-provider', 'wp_oembed_remove_provider', {
+                'format': '#https?://((m|www)\\.)?youtube\\.com/watch.*#i',
+                'url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            }),
         ]
 
         selected_cases = [

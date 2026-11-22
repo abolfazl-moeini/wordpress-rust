@@ -103,7 +103,12 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Http::make_absolute_url", http_client),
     ("WP_Http::is_ip_address", http_client),
     ("wp_remote_request", http_client),
+    ("wp_remote_fopen", http_client),
+    ("wp_remote_retrieve_cookie", http_client),
+    ("wp_remote_retrieve_cookie_value", http_client),
     ("WP_oEmbed::get_provider", http_client),
+    ("wp_oembed_add_provider", http_client),
+    ("wp_oembed_remove_provider", http_client),
     ("WP_oEmbed::get_data", http_client),
     ("WP_oEmbed::get_html", http_client),
     ("wp_oembed_ensure_format", http_client),
@@ -470,6 +475,81 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
                     "message": err.message,
                 })),
             }
+        }
+        "wp_remote_fopen" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            Ok(match wprs_http_client::wp_remote_fopen(&mut ctx, url) {
+                Some(body) => Json::String(String::from_utf8_lossy(&body).into_owned()),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_remote_retrieve_cookie" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let cookie_name = input
+                .get("cookie_name")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let resp = wprs_http_client::wp_remote_get(
+                &mut ctx,
+                url,
+                wprs_http_client::RequestArgs::default(),
+            );
+            Ok(match resp {
+                Ok(r) => match wprs_http_client::wp_remote_retrieve_cookie(&r, cookie_name) {
+                    Some(c) => json!({
+                        "name": c.name,
+                        "value": c.value,
+                        "path": c.path,
+                    }),
+                    None => Json::Null,
+                },
+                Err(_) => Json::Null,
+            })
+        }
+        "wp_remote_retrieve_cookie_value" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let cookie_name = input
+                .get("cookie_name")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let resp = wprs_http_client::wp_remote_get(
+                &mut ctx,
+                url,
+                wprs_http_client::RequestArgs::default(),
+            );
+            Ok(match resp {
+                Ok(r) => match wprs_http_client::wp_remote_retrieve_cookie_value(&r, cookie_name) {
+                    Some("") | None => Json::Null,
+                    Some(v) => Json::String(v.to_string()),
+                },
+                Err(_) => Json::Null,
+            })
+        }
+        "wp_oembed_add_provider" => {
+            let format = input.get("format").and_then(Json::as_str).unwrap_or("");
+            let provider = input.get("provider").and_then(Json::as_str).unwrap_or("");
+            let regex = input.get("regex").and_then(Json::as_bool).unwrap_or(false);
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let mut oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            oembed.add_provider(format, provider, regex);
+            Ok(match oembed.get_provider(&mut ctx, url, false) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_oembed_remove_provider" => {
+            let format = input.get("format").and_then(Json::as_str).unwrap_or("");
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let mut oembed = wprs_http_client::oembed::WpOEmbed::new(&mut ctx);
+            let removed = oembed.remove_provider(format);
+            let provider = match oembed.get_provider(&mut ctx, url, false) {
+                Some(p) => Json::String(p),
+                None => Json::Bool(false),
+            };
+            Ok(json!({
+                "removed": removed,
+                "provider": provider,
+            }))
         }
         "WP_oEmbed::get_provider" => {
             let url = input.get("url").and_then(Json::as_str).unwrap_or("");

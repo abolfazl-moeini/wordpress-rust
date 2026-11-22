@@ -529,6 +529,19 @@ pub fn wp_remote_retrieve_cookie_value<'a>(
     wp_remote_retrieve_cookie(response, name).map(|c| c.value.as_str())
 }
 
+/// `wp_remote_fopen( $uri )`: safe GET with a 10-second timeout returning the response body.
+pub fn wp_remote_fopen<C: HttpContext>(ctx: &mut C, uri: &str) -> Option<Vec<u8>> {
+    if uri.trim().is_empty() || url::Url::parse(uri).is_err() {
+        return None;
+    }
+    let args = RequestArgs {
+        timeout: Some(10.0),
+        ..Default::default()
+    };
+    let response = wp_safe_remote_get(ctx, uri, args).ok()?;
+    Some(wp_remote_retrieve_body(&response).to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

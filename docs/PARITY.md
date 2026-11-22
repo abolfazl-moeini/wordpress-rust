@@ -26,7 +26,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET logged-in | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | implemented | src/admin/post_ajax.rs::oembed_cache_ajax; admin:core-writes:ajax-oembed-cache-get |
 | admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET wp-compression-test | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST activate-plugin | wp-admin/admin-ajax.php | not started |  |
@@ -79,7 +79,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST menu-locations-save | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST menu-quick-search | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST meta-box-order | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST oembed-cache | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST oembed-cache | wp-admin/admin-ajax.php | implemented | src/admin/post_ajax.rs::oembed_cache_ajax; admin:core-writes:ajax-oembed-cache-post |
 | admin-ajax | POST parse-embed | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST parse-media-shortcode | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST query-attachments | wp-admin/admin-ajax.php | not started |  |
@@ -829,7 +829,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Network_Query | wp-includes/class-wp-network-query.php | not started |  |
 | class | WP_Network | wp-includes/class-wp-network.php | not started |  |
 | class | WP_Object_Cache | wp-includes/class-wp-object-cache.php | not started |  |
-| class | WP_oEmbed_Controller | wp-includes/class-wp-oembed-controller.php | not started |  |
+| class | WP_oEmbed_Controller | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed (GET /oembed/1.0/embed and /oembed/1.0/proxy); media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml, http:rest-oembed-proxy-post |
 | class | WP_oEmbed | wp-includes/class-wp-oembed.php | implemented | wprs-http-client::oembed::WpOEmbed (sanctioned providers, discovery, JSON/XML fetch, data2html); http_client:oembed-provider-youtube, http_client:oembed-provider-vimeo, http_client:oembed-provider-bluesky, http_client:oembed-provider-unknown, http_client:oembed-provider-discover-json, http_client:oembed-provider-discover-xml, http_client:oembed-get-data-json, http_client:oembed-get-data-xml, http_client:oembed-get-html-link, http_client:oembed-get-html-photo |
 | class | WP_Paused_Extensions_Storage | wp-includes/class-wp-paused-extensions-storage.php | not started |  |
 | class | WP_PHPMailer | wp-includes/class-wp-phpmailer.php | not started |  |
@@ -3737,15 +3737,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_typography_get_css_variable_inline_style | wp-includes/deprecated.php | not started |  |
 | function | wp_unregister_GLOBALS | wp-includes/deprecated.php | not started |  |
 | function | wp_update_https_detection_errors | wp-includes/deprecated.php | not started |  |
-| function | _oembed_create_xml | wp-includes/embed.php | not started |  |
+| function | _oembed_create_xml | wp-includes/embed.php | implemented | wprs-rest::oembed::format_xml; media:upload:rest-oembed-embed-xml |
 | function | _oembed_filter_feed_content | wp-includes/embed.php | verified | wprs-feeds::content; http:feed |
-| function | _oembed_rest_pre_serve_request | wp-includes/embed.php | not started |  |
+| function | _oembed_rest_pre_serve_request | wp-includes/embed.php | implemented | wprs-rest::oembed::serve_xml; media:upload:rest-oembed-embed-xml |
 | function | _wp_oembed_get_object | wp-includes/embed.php | not started |  |
 | function | enqueue_embed_scripts | wp-includes/embed.php | not started |  |
-| function | get_oembed_endpoint_url | wp-includes/embed.php | not started |  |
-| function | get_oembed_response_data | wp-includes/embed.php | not started |  |
-| function | get_oembed_response_data_for_url | wp-includes/embed.php | not started |  |
-| function | get_oembed_response_data_rich | wp-includes/embed.php | not started |  |
+| function | get_oembed_endpoint_url | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:post-1, http:page-2 |
+| function | get_oembed_response_data | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
+| function | get_oembed_response_data_for_url | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
+| function | get_oembed_response_data_rich | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
 | function | get_post_embed_html | wp-includes/embed.php | not started |  |
 | function | get_post_embed_url | wp-includes/embed.php | not started |  |
 | function | print_embed_comments_button | wp-includes/embed.php | not started |  |
@@ -3768,13 +3768,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_filter_pre_oembed_result | wp-includes/embed.php | implemented | wprs-rest::oembed::wp_filter_pre_oembed_result; media:upload |
 | function | wp_maybe_enqueue_oembed_host_js | wp-includes/embed.php | implemented | wprs-feeds::content::filter_embed_oembed_html (enqueues wp-embed for blockquote.wp-embedded-content); media:upload |
 | function | wp_maybe_load_embeds | wp-includes/embed.php | not started |  |
-| function | wp_oembed_add_discovery_links | wp-includes/embed.php | not started |  |
+| function | wp_oembed_add_discovery_links | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:post-1, http:page-2 |
 | function | wp_oembed_add_host_js | wp-includes/embed.php | implemented | wprs-feeds::content::filter_embed_oembed_html (enqueues wp-embed); media:upload |
-| function | wp_oembed_add_provider | wp-includes/embed.php | not started |  |
+| function | wp_oembed_add_provider | wp-includes/embed.php | implemented | wprs-http-client::oembed::WpOEmbed::add_provider; http_client:oembed-add-provider-wildcard, http_client:oembed-add-provider-regex |
 | function | wp_oembed_ensure_format | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_ensure_format; http_client:oembed-ensure-format-json, http_client:oembed-ensure-format-xml, http_client:oembed-ensure-format-invalid |
 | function | wp_oembed_get | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_get; http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich, http_client:oembed-get-html-rich-iframe |
 | function | wp_oembed_register_route | wp-includes/embed.php | not started |  |
-| function | wp_oembed_remove_provider | wp-includes/embed.php | not started |  |
+| function | wp_oembed_remove_provider | wp-includes/embed.php | implemented | wprs-http-client::oembed::WpOEmbed::remove_provider; http_client:oembed-remove-provider |
 | function | wp_get_extension_error_description | wp-includes/error-protection.php | not started |  |
 | function | wp_is_fatal_error_handler_enabled | wp-includes/error-protection.php | not started |  |
 | function | wp_paused_plugins | wp-includes/error-protection.php | not started |  |
@@ -4129,7 +4129,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_raise_memory_limit | wp-includes/functions.php | not started |  |
 | function | wp_recursive_ksort | wp-includes/functions.php | not started |  |
 | function | wp_referer_field | wp-includes/functions.php | not started |  |
-| function | wp_remote_fopen | wp-includes/functions.php | not started |  |
+| function | wp_remote_fopen | wp-includes/functions.php | implemented | wprs-http-client::wp_remote_fopen; http_client:remote-fopen-ok, http_client:remote-fopen-unsafe |
 | function | wp_removable_query_args | wp-includes/functions.php | not started |  |
 | function | wp_schedule_delete_old_privacy_export_files | wp-includes/functions.php | not started |  |
 | function | wp_schedule_personal_data_cleanup_requests | wp-includes/functions.php | not started |  |
@@ -4305,8 +4305,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_remote_post | wp-includes/http.php | implemented | wprs-http-client::wp_remote_post; http_client:remote-post-echo, http_client:remote-redirect-post-to-get |
 | function | wp_remote_request | wp-includes/http.php | implemented | wprs-http-client::wp_remote_request; http_client:remote-get-ok, http_client:remote-post-echo, http_client:remote-head, http_client:remote-404 |
 | function | wp_remote_retrieve_body | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_body; http_client:remote-get-ok, http_client:remote-post-echo, http_client:remote-head |
-| function | wp_remote_retrieve_cookie | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_cookie_value | wp-includes/http.php | not started |  |
+| function | wp_remote_retrieve_cookie | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_cookie; http_client:remote-retrieve-cookie-found, http_client:remote-retrieve-cookie-missing |
+| function | wp_remote_retrieve_cookie_value | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_cookie_value; http_client:remote-retrieve-cookie-value-found, http_client:remote-retrieve-cookie-value-missing |
 | function | wp_remote_retrieve_cookies | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_cookies; http_client:remote-get-ok, http_client:remote-redirect-cookie |
 | function | wp_remote_retrieve_header | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_header; http_client:remote-get-ok |
 | function | wp_remote_retrieve_headers | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_headers; http_client:remote-get-ok |
@@ -7257,7 +7257,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | oembed_request_post_id | wp-includes/class-wp-oembed-controller.php | not started |  |
 | hook | oembed_result | wp-includes/class-wp-oembed-controller.php | not started |  |
 | hook | rest_oembed_ttl | wp-includes/class-wp-oembed-controller.php | not started |  |
-| hook | oembed_dataparse | wp-includes/class-wp-oembed.php | not started |  |
+| hook | oembed_dataparse | wp-includes/class-wp-oembed.php | implemented | wprs-http-client::oembed::WpOEmbed::data2html (applies oembed_dataparse); http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich |
 | hook | oembed_fetch_url | wp-includes/class-wp-oembed.php | not started |  |
 | hook | oembed_linktypes | wp-includes/class-wp-oembed.php | not started |  |
 | hook | oembed_providers | wp-includes/class-wp-oembed.php | not started |  |
@@ -12677,10 +12677,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Object_Cache::set_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::stats | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::switch_to_blog | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite); suite:cache |
-| method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | not started |  |
-| method | WP_oEmbed_Controller::get_proxy_item | wp-includes/class-wp-oembed-controller.php | not started |  |
-| method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | not started |  |
-| method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | not started |  |
+| method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::get_embed; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
+| method | WP_oEmbed_Controller::get_proxy_item | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::get_proxy; http:rest-oembed-proxy-post, http:rest-oembed-proxy-page-xml-format |
+| method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::permissions::oembed_proxy_permissions_check; http:rest-oembed-proxy-post |
+| method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::handlers; media:upload:rest-oembed-embed, http:rest-oembed-proxy-post |
 | method | WP_oEmbed::__call | wp-includes/class-wp-oembed.php | not started |  |
 | method | WP_oEmbed::__construct | wp-includes/class-wp-oembed.php | implemented | wprs-http-client::oembed::WpOEmbed::new; http_client:oembed-provider-youtube, http_client:oembed-provider-vimeo, http_client:oembed-provider-bluesky |
 | method | WP_oEmbed::_add_provider_early | wp-includes/class-wp-oembed.php | not started |  |

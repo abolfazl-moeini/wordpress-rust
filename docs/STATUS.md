@@ -185,8 +185,9 @@ capabilities) and M5 (REST reads).
   with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive` reached 890/1841
   passing (305 failed, 646 skipped/not run); remaining server-side wprs-only
   failures are Area 3 outbound HTTP requests (5), test themes/plugins, and
-  Gutenberg-plugin-only specs. Area 2 complete; moving to Area 3 (HTTP client
-  and oEmbed).
+  Gutenberg-plugin-only specs. Area 2 complete; Area 3 (HTTP client and oEmbed,
+  SPEC §6.16) complete (`wp_remote_*`, `wp_safe_remote_*`, `wp_remote_fopen`,
+  `WP_HTTP_Proxy`, `WP_oEmbed`, `WP_oEmbed_Controller`, `WP_Embed`, discovery).
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
