@@ -5,7 +5,7 @@ use crate::{
 };
 use wprs_hooks::apply_filters;
 use wprs_php::{Value, encode_stored, tags::strip_tags};
-fn bytes<E>(value: &Value) -> Result<Vec<u8>, EscapeError<E>> {
+pub(crate) fn bytes<E>(value: &Value) -> Result<Vec<u8>, EscapeError<E>> {
     match value {
         Value::String(v) => Ok(v.clone()),
         Value::Array(_) | Value::Object { .. } => {
@@ -88,6 +88,18 @@ pub fn pre_kses_less_than<C: EscapeContext>(
         }
     }
     Ok(out)
+}
+
+/// formatting.php::wp_pre_kses_less_than_callback: escapes a `<...` match when
+/// it does not contain `>`, otherwise returns it unchanged.
+pub fn pre_kses_less_than_callback<C: EscapeContext>(
+    ctx: &mut C,
+    matched: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    if !matched.contains(&b'>') {
+        return escaping::esc_html(ctx, matched);
+    }
+    Ok(Value::String(matched.to_vec()))
 }
 pub fn sanitize_fields<C: EscapeContext>(
     ctx: &mut C,

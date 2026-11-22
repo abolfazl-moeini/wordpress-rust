@@ -85,6 +85,23 @@ if ($mode === 'setup') {
         $images["{$type}-{$w}x{$h}"] = base64_encode(ob_get_clean());
     }
     $data['images'] = $images;
+    // Edited-image backups are located relative to metadata's file, even
+    // when the current attached file is in a different upload directory.
+    $edited = wp_insert_attachment([
+        'post_title' => 'Edited-image cleanup fixture',
+        'post_mime_type' => 'image/jpeg',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/edited.jpg'),
+    ], '2020/02/edited.jpg');
+    update_post_meta($edited, '_wp_attachment_metadata', [
+        'file' => '2020/01/edited.jpg', 'width' => 120, 'height' => 90, 'sizes' => [],
+    ]);
+    update_post_meta($edited, '_wp_attachment_backup_sizes', [
+        'full-orig' => ['file' => 'edited-original.jpg', 'width' => 120, 'height' => 90],
+        'thumbnail-orig' => ['file' => 'edited-missing.jpg', 'width' => 60, 'height' => 45],
+    ]);
+    $data['ids']['edited_backup'] = $edited;
     // The ID the first attachment a program uploads receives (each program
     // starts from the same checkpoint, which keeps AUTO_INCREMENT), and its
     // post.php nonces per user, for programs that edit their own upload.
@@ -100,6 +117,124 @@ if ($mode === 'setup') {
     unset($_COOKIE[LOGGED_IN_COOKIE]);
     $write();
     echo "media fixtures prepared\n";
+    return;
+}
+if ($mode === 'theme-options') {
+    $logos = [];
+    foreach (['site_logo', 'custom_logo'] as $name) {
+        $logos[$name] = wp_insert_attachment([
+            'post_title' => $name . ' deletion fixture',
+            'post_mime_type' => 'image/png',
+            'post_status' => 'inherit',
+            'post_date' => '2020-02-15 10:00:00',
+            'guid' => content_url("uploads/2020/02/{$name}.png"),
+        ]);
+    }
+    // The site logo overrides the custom logo ID during deletion. The header
+    // URL is normalised, while the background URL is compared as stored.
+    $logo_url = wp_get_attachment_url($logos['site_logo']);
+    $mods = array_merge(get_theme_mods(), [
+        'custom_logo' => $logos['custom_logo'],
+        'header_text' => false,
+        'header_image' => '  ' . set_url_scheme($logo_url, 'https') . '  ',
+        'header_image_data' => ['attachment_id' => $logos['custom_logo']],
+        'background_image' => $logo_url,
+        'background_image_thumb' => $logo_url,
+    ]);
+    update_option('theme_mods_' . get_stylesheet(), $mods);
+    update_option('site_logo', $logos['site_logo']);
+    $data['ids'] += $logos;
+    $write();
+    return;
+}
+if ($mode === 'attachment-comments') {
+    $attachment = wp_insert_attachment([
+        'post_title' => 'Attachment with comments',
+        'post_mime_type' => 'image/png',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/commented.png'),
+        'comment_status' => 'open',
+    ], false, $data['ids']['published'], true);
+    if (is_wp_error($attachment)) {
+        throw new RuntimeException($attachment->get_error_message());
+    }
+    $comment = [
+        'comment_post_ID' => $attachment,
+        'comment_content' => 'Attachment comment',
+        'comment_date' => '2020-02-15 10:00:00',
+        'comment_approved' => '1',
+    ];
+    $parent = wp_insert_comment($comment);
+    $child = wp_insert_comment(array_merge($comment, [
+        'comment_parent' => $parent,
+        'comment_approved' => '0',
+    ]));
+    $survivor = wp_insert_comment(array_merge($comment, [
+        'comment_post_ID' => $data['ids']['published'],
+        'comment_parent' => $child,
+    ]));
+    if (!$parent || !$child || !$survivor) {
+        throw new RuntimeException('Attachment comment fixture failed');
+    }
+    update_comment_meta($parent, 'media_deletion_fixture', 'parent meta');
+    update_comment_meta($child, 'media_deletion_fixture', 'child meta');
+    update_comment_meta($survivor, 'media_deletion_fixture', 'surviving meta');
+    $data['ids'] += ['commented_attachment' => $attachment, 'attachment_comment' => $parent,
+        'attachment_reply' => $child, 'external_reply' => $survivor];
+    $write();
+    return;
+}
+if ($mode === 'attachment-menu-items') {
+    $attachment = wp_insert_attachment([
+        'post_title' => 'Attachment linked from a menu',
+        'post_mime_type' => 'image/png',
+        'post_status' => 'inherit',
+        'post_date' => '2020-02-15 10:00:00',
+        'guid' => content_url('uploads/2020/02/menu-attachment.png'),
+    ], false, $data['ids']['published'], true);
+    $menu = wp_create_nav_menu('Media deletion fixture');
+    if (is_wp_error($attachment) || is_wp_error($menu)) {
+        throw new RuntimeException('Attachment menu fixture failed');
+    }
+    $linked = [
+        'menu-item-type' => 'post_type',
+        'menu-item-object' => 'attachment',
+        'menu-item-object-id' => $attachment,
+        'menu-item-status' => 'publish',
+    ];
+    $published = wp_update_nav_menu_item($menu, 0, $linked);
+    $draft = wp_update_nav_menu_item($menu, 0, array_replace($linked, ['menu-item-status' => 'draft']));
+    $custom = wp_update_nav_menu_item($menu, 0, [
+        'menu-item-type' => 'custom',
+        'menu-item-title' => 'Custom link to the attachment',
+        'menu-item-url' => wp_get_attachment_url($attachment),
+        'menu-item-status' => 'publish',
+    ]);
+    foreach ([$published, $draft, $custom] as $item) {
+        if (is_wp_error($item) || !$item) {
+            throw new RuntimeException('Attachment menu item fixture failed');
+        }
+    }
+    // Even with the same stored object ID, the custom link must survive.
+    update_post_meta($custom, '_menu_item_object_id', $attachment);
+    $cat = wp_insert_term('Media category fixture', 'category');
+    $tag = wp_insert_term('Media tag fixture', 'post_tag');
+    if (is_wp_error($cat) || is_wp_error($tag)) {
+        throw new RuntimeException('Attachment term fixture failed');
+    }
+    wp_set_object_terms($attachment, [(int)$cat['term_id']], 'category');
+    wp_set_object_terms($attachment, [(int)$tag['term_id']], 'post_tag');
+    wp_set_object_terms($data['ids']['published'], [(int)$cat['term_id']], 'category', true);
+    $wpdb->update($wpdb->term_taxonomy, ['count' => 5], ['term_taxonomy_id' => (int)$cat['term_taxonomy_id']]);
+    $wpdb->update($wpdb->term_taxonomy, ['count' => 3], ['term_taxonomy_id' => (int)$tag['term_taxonomy_id']]);
+    clean_term_cache([(int)$cat['term_id']], 'category');
+    clean_term_cache([(int)$tag['term_id']], 'post_tag');
+    $data['ids'] += ['menu_attachment' => $attachment, 'attachment_menu' => $menu,
+        'published_attachment_link' => $published, 'draft_attachment_link' => $draft,
+        'custom_attachment_link' => $custom,
+        'attachment_category' => (int)$cat['term_id'], 'attachment_tag' => (int)$tag['term_id']];
+    $write();
     return;
 }
 throw new RuntimeException('Unknown media contract mode');

@@ -7,8 +7,8 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
 Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
-Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest. Next in REST content: themes coverage).
-Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu widgets also save, show rendered_form and POST widget-types/<id>/encode; text, rss, media widget forms/updates and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
+Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest; REST content routes Area 1 complete and verified across http:rest- and rest:user-create (media:upload rows await media_upload_check); advancing to Area 2: REST permission matrix).
+Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu/text widgets also save, show rendered_form and POST widget-types/<id>/encode; audio/image/video/gallery media widgets also save and show forms, empty-content ones render empty (media with content refuses: render_media not ported); text widgets with markup and no visual flag (DOM check), rss and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 Updated: 2026-11-22 (parity backfill batch 0: multi-report `wprs parity` + cumulative `parity-report.json` + `./harness/run parity` + smoke REST routes; cli-command 0->109/415, rest-route 40->85/257, function 402/4383, method 268/7528).
 Updated: 2026-11-22 (parity backfill batch 1: core blocks; block 0->73/115).
@@ -109,16 +109,16 @@ capabilities) and M5 (REST reads).
   oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 284
   programs). Refused: local-URL oEmbeds, IPLS, binary MCDI and other non-text ID3 frames (non-GIF/JPEG/PNG APIC, CTOC, ...),
   VBRI headers and LAME tags before 3.90, ID3v1 text in the media-modal description path and ID3v1 after Xing streams, YouTube/Vimeo.
-  Media 2026-11-21 (final): MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
-  audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers. Worklist was empty.
+  Media 2026-11-22: Area 1 (image sub-sizes on upload, `wp_update_image_subsizes`, positional crops in `image_resize_dimensions`, `image_make_intermediate_size`, and `POST admin-ajax.php?action=media-create-image-subsizes` with legacy support and 10-minute failed-upload cleanup) is complete and verified (`media:upload`, SPEC §2.3/§6.13 metadata/filename/MIME/decoded-dimension comparison); advancing to Area 2 (Image editing). MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
+  audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
-  comment, auto-draft and recovery-key cleanup; update-check events run with
+  comment, auto-draft, export-file and recovery-key cleanup; update-check events run with
   no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
-  and export-file cleanup refuse before writing.
+  scheduled check refuses before writing.
 - Comment moderation covers row and bulk actions, status metadata, Undo,
   Empty Spam/Trash, and list views with user and post filters
   (`admin:comment-moderation`, 36 programs, `admin:edit-comments`, 29 screens).
@@ -146,7 +146,13 @@ capabilities) and M5 (REST reads).
   link lists, upgrade screen, revisions with diff and restore, offline
   update checks and installs, and Site Health Status/Info with REST and Ajax
   (`admin:core` 57 screens, `admin:core-writes` 142+ programs). Core `admin-ajax.php`
-  interactive actions are ported (Area 1 done); image-editor/crop/upload/subsizes,
+  interactive actions are ported (Area 1 done); Customizer (`customize.php`,
+  `WP_Customize_Manager`, changesets/AJAX, preview frames and selective refresh)
+  is ported for bundled themes (Area 2 done; classic-theme widgets refuse);
+  Privacy tools (export/erase personal data requests end-to-end with mail, export-file cleanup)
+  and Site Health (Status/Info tabs, direct/async REST & Ajax tests, directory sizes) are ported
+  (Area 3 done; `wp_site_health_scheduled_check` cron callback refuses);
+  image-editor/crop/upload,
   oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
   update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
   IDs, revisioned footnotes, directory sizes, update frames, upgrades and
@@ -210,8 +216,8 @@ capabilities) and M5 (REST reads).
   (the reactivation success and failure frames are ported with iframe_header/footer; the
   failure frame of installed plugins, bulk update frames and zip installs refuse). plugins.php
   delete-selected shows its confirmation page; verify-delete works for plugins in missing
-  folders (installed plugins and delete errors refuse). Link Manager form
-  actions work (`admin:core-writes`). The enabled list and add/edit forms refuse.
+  folders (installed plugins and delete errors refuse). Link Manager's list,
+  bulk delete, Add/Edit Link forms and their save actions work (`admin:core-writes`).
 - Login: wp-login.php GET/POST sign-on, sessions, auth cookies, reauth
   redirect; admin-ajax.php (anonymous, and the logged-in term actions).
 - Classic themes (ADR 0014): Twenty Twenty-One as a compiled crate (theme-2021
@@ -263,16 +269,18 @@ custom CSS keeps pseudo elements outside `:where()`.
 Still refused: global-styles duotone presets on the front end, nested
 variations, root styles in variation stylesheets.
 
-WP-CLI (2026-11-21, ADR 0016): `wprs wp ...` with WP-CLI's argument
-validation and output; `wp option` (all), `wp post`
-get/exists/list/create/update/delete (post and page; files, taxonomies,
-meta_input and --from-post refuse) and `wp post meta` (all) ported
-(`cli_check` 16 cases). Next: user (+meta, set-role), term, comment.
+WP-CLI (ADR 0016): `wprs wp ...` with WP-CLI's argument validation and
+output. Ported: option, post (+meta), user (+meta, roles/caps), term (+meta),
+comment, transient, cache, rewrite, cron, menu, sidebar, widget, theme
+mod/activate, core version/is-installed, plugin manage, site empty and
+search-replace (value-aware on wprs JSON storage columns; --regex, --export
+and --log refuse). Next: media regenerate, export/import, db query/export.
 
 ## Next tasks
 
-1. Continue remaining dynamic blocks, element/colour wrapper supports, then
-   pretty permalinks.
+1. Blocks: all 115 core block rows verified (2026-11-22). Left in area 1:
+   core/rss feeds with items (fetch_feed loopback HTTP + SimplePie parse),
+   and counting already-ported block-supports helpers; then global styles.
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.

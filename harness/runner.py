@@ -34,6 +34,9 @@ from kses_corpus import hair_programs, data_programs
 from html_corpus import programs as html_programs, FUNCTION as HTML_FUNCTION, SOURCE as HTML_SOURCE, COUNT as HTML_COUNT
 from texturize_corpus import programs as texturize_programs, FUNCTION as TEXTURIZE_FUNCTION, SOURCE as TEXTURIZE_SOURCE, COUNT as TEXTURIZE_COUNT
 from feedtext_corpus import programs as feedtext_programs, FUNCTIONS as FEEDTEXT_FUNCTIONS
+from strings_corpus import programs as strings_programs, FUNCTIONS as STRINGS_FUNCTIONS
+from functions_corpus import programs as functions_programs, FUNCTIONS as FUNCTIONS_PHP_FUNCTIONS
+from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
 from tag_processor_corpus import programs as tag_programs, FUNCTION as TAG_FUNCTION, SOURCE as TAG_SOURCE, COUNT as TAG_COUNT
@@ -73,6 +76,9 @@ GOLDENS = {
     TEXTURIZE_FUNCTION: (TEXTURIZE_SOURCE, TEXTURIZE_COUNT),
     **AUTOP_FUNCTIONS,
     **FEEDTEXT_FUNCTIONS,
+    **STRINGS_FUNCTIONS,
+    **FUNCTIONS_PHP_FUNCTIONS,
+    **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
     **{function: ('wp-includes/formatting.php', 1024) for function in ('esc_url', 'sanitize_url', 'esc_url_raw')},
@@ -301,6 +307,27 @@ def prepare():
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in STRINGS_FUNCTIONS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(strings_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/strings-golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in FUNCTIONS_PHP_FUNCTIONS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(functions_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/functions-golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in SHORTCODES_FUNCTIONS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(shortcodes_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/shortcodes-golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
     print(f'{generate_protocol_requests(native, ROOT)} request-scoped protocol oracle programs generated')
     print(f'{generate_utf8_requests(native, ROOT)} request-scoped UTF-8 oracle programs generated')
@@ -1169,7 +1196,8 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'login_mail_check', 'register_check', 'preview_check', 'editor_check', 'site_editor_check',
                 'media_upload_check', 'cron_check', 'admin_comment_check', 'admin_terms_check', 'admin_users_check',
                 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
-                'admin_core_check', 'rest_user_create_check', 'admin_nav_menus_check', 'cli_check']
+                'admin_core_check', 'rest_user_create_check', 'admin_nav_menus_check', 'cli_check',
+                'media_blocks_check', 'synced_blocks_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s4) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
@@ -1178,10 +1206,10 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
 # 850-890 s. Re-balance when a suite grows; `./harness/run quick` prints the
 # per-suite stage timings.
 SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login_mail_check',
-               'confirm_action_check'],
+               'confirm_action_check', 'media_blocks_check'],
               ['media_upload_check', 'cron_check', 'admin_settings_check', 'login_reset_check', 'preview_check'],
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',
-               'cli_check'],
+               'cli_check', 'synced_blocks_check'],
               ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',
                'admin_comment_check', 'admin_nav_menus_check']]
 

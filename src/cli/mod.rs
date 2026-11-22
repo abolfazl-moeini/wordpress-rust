@@ -11,44 +11,70 @@ mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod core;
 mod cron;
 mod format;
 mod init;
+mod media;
+mod media_regenerate;
 mod menu;
+mod menu_item;
 mod meta;
+mod object_terms;
 mod option;
+mod plugin;
 mod post;
 mod post_meta;
+mod post_type;
 mod rewrite;
+mod role;
+mod search_replace;
+mod site;
+mod taxonomy;
 mod term;
 mod term_meta;
+mod theme;
+mod theme_info;
 mod transient;
 mod user;
 mod user_caps;
 mod user_meta;
 mod user_write;
+mod widget;
 
 use crate::Ctx;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
     cache::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    core::COMMANDS,
     cron::COMMANDS,
     menu::COMMANDS,
+    media::COMMANDS,
+    menu_item::COMMANDS,
+    object_terms::COMMANDS,
     option::COMMANDS,
+    plugin::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
+    post_type::COMMANDS,
     rewrite::COMMANDS,
+    role::COMMANDS,
+    search_replace::COMMANDS,
+    site::COMMANDS,
+    taxonomy::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
+    theme::COMMANDS,
     transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
+    widget::COMMANDS,
 ];
 
 /// WP-CLI's global parameters, in its config-spec order (used for
@@ -138,6 +164,8 @@ pub(crate) struct Cli {
     quiet: bool,
     /// `$_SERVER['SERVER_NAME']`, empty until a command defaults it.
     pub server_name_set: bool,
+    /// ABSPATH without its trailing slash: `--path`, resolved.
+    pub root: PathBuf,
 }
 
 impl Cli {
@@ -264,55 +292,61 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     // Descend through composite commands: `parent` is the path so far.
     let mut parent = top.clone();
     let mut depth = 1;
-    let command = loop {
-        let name = |c: &Command| -> Option<&'static str> {
-            let rest = c.path.strip_prefix(parent.as_str())?.strip_prefix(' ')?;
-            (!rest.contains(' ')).then_some(rest)
-        };
-        let children: Vec<&'static Command> = all().filter(|c| name(c).is_some()).collect();
-        let Some(sub) = positional.get(depth) else {
-            // CompositeCommand::show_usage (subcommands in name order).
-            let mut sorted = children.clone();
-            sorted.sort_by_key(|c| c.path);
-            let mut out = Vec::new();
-            for (i, command) in sorted.iter().enumerate() {
-                let prefix = if i == 0 { "usage: " } else { "   or: " };
-                out.push(format!("{prefix}wp {} {}", command.path, command.synopsis));
-            }
-            out.push(String::new());
-            out.push(format!(
-                "See 'wp help {parent} <command>' for more information on a specific command."
-            ));
-            let mut stdout = std::io::stdout().lock();
-            for line in out {
-                let _ = writeln!(stdout, "{line}");
-            }
-            return Ok(());
-        };
-        let Some(command) = children
-            .iter()
-            .copied()
-            .find(|c| name(c) == Some(sub.as_str()) || c.alias == Some(sub.as_str()))
-        else {
-            let mut names: Vec<&str> = children.iter().filter_map(|c| name(c)).collect();
-            names.sort_unstable();
-            let suggestion = suggestion(sub, &names);
-            return Err(error(&format!(
-                "'{sub}' is not a registered subcommand of '{parent}'. See 'wp help {parent}' for available subcommands.{}",
-                if suggestion.is_empty() {
-                    String::new()
-                } else {
-                    format!("\nDid you mean '{suggestion}'?")
+    // A top-level leaf such as `search-replace`.
+    let leaf = all().find(|c| c.path == top.as_str());
+    let command = if let Some(leaf) = leaf {
+        leaf
+    } else {
+        loop {
+            let name = |c: &Command| -> Option<&'static str> {
+                let rest = c.path.strip_prefix(parent.as_str())?.strip_prefix(' ')?;
+                (!rest.contains(' ')).then_some(rest)
+            };
+            let children: Vec<&'static Command> = all().filter(|c| name(c).is_some()).collect();
+            let Some(sub) = positional.get(depth) else {
+                // CompositeCommand::show_usage (subcommands in name order).
+                let mut sorted = children.clone();
+                sorted.sort_by_key(|c| c.path);
+                let mut out = Vec::new();
+                for (i, command) in sorted.iter().enumerate() {
+                    let prefix = if i == 0 { "usage: " } else { "   or: " };
+                    out.push(format!("{prefix}wp {} {}", command.path, command.synopsis));
                 }
-            )));
-        };
-        depth += 1;
-        let path = command.path;
-        if command.run.is_none() && all().any(|c| c.path.starts_with(&format!("{path} "))) {
-            parent = path.to_string();
-            continue;
+                out.push(String::new());
+                out.push(format!(
+                    "See 'wp help {parent} <command>' for more information on a specific command."
+                ));
+                let mut stdout = std::io::stdout().lock();
+                for line in out {
+                    let _ = writeln!(stdout, "{line}");
+                }
+                return Ok(());
+            };
+            let Some(command) = children
+                .iter()
+                .copied()
+                .find(|c| name(c) == Some(sub.as_str()) || c.alias == Some(sub.as_str()))
+            else {
+                let mut names: Vec<&str> = children.iter().filter_map(|c| name(c)).collect();
+                names.sort_unstable();
+                let suggestion = suggestion(sub, &names);
+                return Err(error(&format!(
+                    "'{sub}' is not a registered subcommand of '{parent}'. See 'wp help {parent}' for available subcommands.{}",
+                    if suggestion.is_empty() {
+                        String::new()
+                    } else {
+                        format!("\nDid you mean '{suggestion}'?")
+                    }
+                )));
+            };
+            depth += 1;
+            let path = command.path;
+            if command.run.is_none() && all().any(|c| c.path.starts_with(&format!("{path} "))) {
+                parent = path.to_string();
+                continue;
+            }
+            break command;
         }
-        break command;
     };
     let Some(run) = command.run else {
         return Err(unsupported(format_args!("'wp {}' yet", command.path)));
@@ -323,6 +357,10 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
         ctx: boot(&globals)?,
         quiet: globals.quiet,
         server_name_set: false,
+        root: {
+            let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
+            root.canonicalize().unwrap_or(root)
+        },
     };
     run(&mut cli, &args, &assoc)
 }
@@ -363,6 +401,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .0 = true;
     init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
+    init::check_theme_switched(&mut ctx)?;
     Ok(ctx)
 }
 
@@ -696,7 +735,34 @@ pub(crate) fn print_value(value: &Value, assoc: &Assoc) -> Result<(), Halt> {
         .get("format")
         .map(format::arg_string)
         .unwrap_or_default();
-    format::print_value(value, &format)
+    format::print_value(&stored_objects(value), &format)
+}
+
+/// The value as PHP holds it: stored `{"__php_class", "__php_properties"}`
+/// maps (SPEC 5.3) become objects again, as unserialize() makes them.
+pub(crate) fn stored_objects(value: &Value) -> Value {
+    if let Some((class, properties)) = crate::admin::themes::stored_object(value) {
+        return Value::Object {
+            class,
+            properties: map_values(&properties),
+        };
+    }
+    match value {
+        Value::Array(array) => Value::Array(map_values(array)),
+        Value::Object { class, properties } => Value::Object {
+            class: class.clone(),
+            properties: map_values(properties),
+        },
+        scalar => scalar.clone(),
+    }
+}
+
+fn map_values(array: &PhpArray) -> PhpArray {
+    let mut out = PhpArray::new();
+    for (key, item) in array.iter() {
+        out.insert(key.clone(), stored_objects(item));
+    }
+    out
 }
 
 fn export_string(s: &[u8], out: &mut Vec<u8>) {
@@ -719,6 +785,28 @@ fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt
         Value::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
         Value::Float(_) => return Err(unsupported("var_export() of floats")),
         Value::String(s) => export_string(s, out),
+        Value::Object { class, properties } if class.eq_ignore_ascii_case("stdClass") => {
+            // PHP 7.3+: `(object) array(` with properties at level + 2.
+            if level > 1 {
+                out.push(b'\n');
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            out.extend_from_slice(b"(object) array(\n");
+            for (key, item) in properties.iter() {
+                out.extend(std::iter::repeat_n(b' ', level + 2));
+                match key {
+                    Key::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
+                    Key::String(s) => export_string(s, out),
+                }
+                out.extend_from_slice(b" => ");
+                var_export(item, level + 2, out)?;
+                out.extend_from_slice(b",\n");
+            }
+            if level > 1 {
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            out.push(b')');
+        }
         Value::Array(array) => {
             if level > 1 {
                 out.push(b'\n');
@@ -741,6 +829,72 @@ fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt
             out.push(b')');
         }
         Value::Object { .. } => return Err(unsupported("var_export() of objects")),
+    }
+    Ok(())
+}
+
+/// Utils\past_tense_verb() for the verbs used here.
+fn past_tense(verb: &str) -> String {
+    match verb {
+        "reset" => "reset".into(),
+        verb => match verb.strip_suffix('e') {
+            Some(stem) => format!("{stem}ed"),
+            None => format!("{verb}ed"),
+        },
+    }
+}
+
+fn ucfirst(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// Utils\report_batch_operation_results( $noun, $verb, $total,
+/// $successes, $failures, $skips ).
+pub(crate) fn report_batch(
+    cli: &mut Cli,
+    noun: &str,
+    verb: &str,
+    total: usize,
+    successes: usize,
+    failures: usize,
+    skips: Option<usize>,
+) -> Result<(), Halt> {
+    let plural = format!("{noun}s");
+    let past = past_tense(verb);
+    if failures > 0 {
+        let detail = match skips {
+            None => String::new(),
+            Some(0) => format!(" ({failures} failed)"),
+            Some(skips) => format!(" ({failures} failed, {skips} skipped)"),
+        };
+        return Err(if successes > 0 {
+            cli.error(&format!(
+                "Only {past} {successes} of {total} {plural}{detail}."
+            ))
+        } else {
+            cli.error(&format!("No {plural} {past}{detail}."))
+        });
+    }
+    let skipped = match skips {
+        Some(skips) if skips > 0 => format!(" ({skips} skipped)"),
+        _ => String::new(),
+    };
+    if successes > 0 || skips.unwrap_or(0) > 0 {
+        cli.success(&format!(
+            "{} {successes} of {total} {plural}{skipped}.",
+            ucfirst(&past)
+        ));
+    } else {
+        let message = if total > 1 {
+            ucfirst(&plural)
+        } else {
+            ucfirst(noun)
+        };
+        cli.success(&format!("{message} already {past}."));
     }
     Ok(())
 }

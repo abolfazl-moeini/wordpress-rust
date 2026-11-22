@@ -97,6 +97,9 @@ pub struct FeedState {
 
 use wprs_php::PhpArray;
 
+/// A local post's oEmbed (title, html).
+pub type LocalOembed = (Vec<u8>, Vec<u8>);
+
 pub trait FeedContext:
     wprs_query::QueryContext
     + wprs_formatting::smilies::SmiliesContext
@@ -120,6 +123,15 @@ pub trait FeedContext:
     /// requests such as the block editor's preloads run inside it).
     fn is_admin(&self) -> bool {
         false
+    }
+    /// wp_kses_one_attr( $attr, $element ) for do_shortcodes_in_html_tags();
+    /// None refuses.
+    fn kses_one_attr(
+        &mut self,
+        _attr: &[u8],
+        _element: &[u8],
+    ) -> Option<Result<Vec<u8>, FeedError>> {
+        None
     }
     /// gallery_shortcode( $attr ), rendered by the theme layer (its image
     /// and link helpers live there); None refuses.
@@ -152,6 +164,18 @@ pub trait FeedContext:
         Err(FeedError::Unsupported(
             "post meta writes outside the host".into(),
         ))
+    }
+    /// get_oembed_response_data_for_url( $url, array( 'width' => $width ) )
+    /// for wp_filter_pre_oembed_result(): the rich response's title and
+    /// html, or None where it returns false.
+    fn local_oembed(&mut self, _url: &[u8], _width: i64) -> Result<Option<LocalOembed>, FeedError> {
+        Err(FeedError::Unsupported("oEmbed for local URLs".into()))
+    }
+    /// wp_enqueue_script( $handle ) for a registered core script.
+    fn enqueue_script(&mut self, handle: &str) -> Result<(), FeedError> {
+        Err(FeedError::Unsupported(format!(
+            "wp_enqueue_script( '{handle}' )"
+        )))
     }
     /// wp_get_attachment_url( $id ), owned by the theme layer.
     fn attachment_url(&mut self, _id: i64) -> Result<Option<Vec<u8>>, FeedError> {

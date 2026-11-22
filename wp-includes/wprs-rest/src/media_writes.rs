@@ -403,6 +403,9 @@ fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if wprs_media::id3::is_isom_mp4(data) {
         return Ok("video/mp4");
     }
+    if wprs_media::id3::is_riff_wav(data) {
+        return Ok("audio/x-wav");
+    }
     // Web fonts (libmagic's fonts magic, checked against PHP 8.3's finfo).
     if data.starts_with(b"wOF2") {
         return Ok("font/woff2");
@@ -465,6 +468,9 @@ fn check_filetype_and_ext(
                 "image/tiff" => Some("tif"),
                 "image/webp" => Some("webp"),
                 "image/avif" => Some("avif"),
+                "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence" => {
+                    Some("heic")
+                }
                 _ => None,
             };
             match to_ext {
@@ -1053,8 +1059,32 @@ fn assoc_value(pairs: Vec<(&str, Value)>) -> PhpArray {
     array
 }
 
+fn parse_crop(value: &Value) -> wprs_media::editor::Crop {
+    use wprs_media::editor::{Crop, XCrop, YCrop};
+    if let Value::Array(arr) = value {
+        if arr.is_empty() {
+            return Crop::None;
+        }
+        if arr.iter().count() != 2 {
+            return Crop::Center;
+        }
+        let x = match arr.get(&Key::Int(0)) {
+            Some(Value::String(s)) if s == b"left" => XCrop::Left,
+            Some(Value::String(s)) if s == b"right" => XCrop::Right,
+            _ => XCrop::Center,
+        };
+        let y = match arr.get(&Key::Int(1)) {
+            Some(Value::String(s)) if s == b"top" => YCrop::Top,
+            Some(Value::String(s)) if s == b"bottom" => YCrop::Bottom,
+            _ => YCrop::Center,
+        };
+        return Crop::Position(x, y);
+    }
+    Crop::from_bool(value.to_bool())
+}
+
 /// wp_get_registered_image_subsizes() with the core sizes.
-pub(crate) fn registered_subsizes<C: RestContext>(
+pub fn registered_subsizes<C: RestContext>(
     ctx: &mut C,
 ) -> Result<Vec<wprs_media::editor::SubSize>, RestError> {
     let mut sizes = Vec::new();
@@ -1065,14 +1095,11 @@ pub(crate) fn registered_subsizes<C: RestContext>(
             continue;
         }
         let crop = wprs_options::get(ctx, &format!("{name}_crop"), None)?;
-        if matches!(crop, Value::Array(_)) {
-            return unsupported("positional image crops");
-        }
         sizes.push(wprs_media::editor::SubSize {
             name: name.into(),
             width,
             height,
-            crop: crop.to_bool(),
+            crop: parse_crop(&crop),
         });
     }
     for name in ["1536x1536", "2048x2048"] {
@@ -1081,16 +1108,17 @@ pub(crate) fn registered_subsizes<C: RestContext>(
             name: name.into(),
             width: edge,
             height: edge,
-            crop: false,
+            crop: wprs_media::editor::Crop::None,
         });
     }
     Ok(sizes)
 }
 
-/// wp_update_image_subsizes( $id ) for an attachment with metadata:
-/// wp_get_missing_image_subsizes(), then _wp_make_subsizes() for them and
-/// wp_update_attachment_metadata(). No missing size changes nothing.
-pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// wp_update_image_subsizes( $id ): wp_create_image_subsizes() when metadata
+/// is empty, otherwise wp_get_missing_image_subsizes(), _wp_make_subsizes()
+/// for them, and wp_update_attachment_metadata(). No missing size or
+/// non-image attachment changes nothing.
+pub fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     for hook in [
         "wp_get_missing_image_subsizes",
         "wp_generate_attachment_metadata",
@@ -1098,48 +1126,24 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         "intermediate_image_sizes_advanced",
         "wp_get_attachment_metadata",
         "get_attached_file",
+        "wp_get_original_image_path",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let mut meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
-        .into_iter()
-        .next()
-    {
-        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
-            Value::Array(meta) if !meta.is_empty() => meta,
-            _ => return unsupported("post-process for attachments without metadata"),
-        },
-        None => return unsupported("post-process for attachments without metadata"),
+    let Some(post) = posts::get_post(ctx, id)? else {
+        return Ok(());
     };
-    let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
     let file = meta_rows(ctx, id, "_wp_attached_file")?
         .into_iter()
         .next()
         .unwrap_or_default();
     // wp_attachment_is_image().
-    if !field(&post, "post_mime_type").starts_with(b"image/") || file.is_empty() {
+    if field(&post, "post_type") != b"attachment"
+        || !field(&post, "post_mime_type").starts_with(b"image/")
+        || file.is_empty()
+    {
         return Ok(());
     }
-    let get = |meta: &PhpArray, name: &str| {
-        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
-            .cloned()
-    };
-    // wp_get_original_image_path(): the original beside a -scaled copy.
-    let original = match get(&meta, "original_image") {
-        Some(Value::String(name)) if !name.is_empty() && name != b"0" => {
-            if name.contains(&b'/')
-                || ctx
-                    .hooks()
-                    .has("wp_get_original_image_path", None, None)
-                    .to_bool()
-            {
-                return unsupported("original images outside the attachment's directory");
-            }
-            Some(name)
-        }
-        Some(v) if v.to_bool() => return unsupported("non-string original_image metadata"),
-        _ => None,
-    };
     let Some(basedir) = ctx.uploads_basedir() else {
         return unsupported("uploads without a configured content directory");
     };
@@ -1147,6 +1151,60 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
     if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
         return unsupported("attachment paths outside the uploads directory");
     }
+    let mut meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
+        .into_iter()
+        .next()
+    {
+        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
+            Value::Array(meta) if !meta.is_empty() => meta,
+            _ => {
+                let path = basedir.join(&relative);
+                if !path.is_file() {
+                    return Ok(());
+                }
+                let data = std::fs::read(&path)
+                    .map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+                if let Some(size) = wprs_media::image::getimagesize(&data)?
+                    && wprs_media::image::is_displayable(&size)
+                {
+                    let created =
+                        create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true)?;
+                    update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(created))?;
+                }
+                return Ok(());
+            }
+        },
+        None => {
+            let path = basedir.join(&relative);
+            if !path.is_file() {
+                return Ok(());
+            }
+            let data =
+                std::fs::read(&path).map_err(|e| RestError::from(MediaError::Io(e.to_string())))?;
+            if let Some(size) = wprs_media::image::getimagesize(&data)?
+                && wprs_media::image::is_displayable(&size)
+            {
+                let created = create_image_subsizes(ctx, id, &path, &data, &size, &basedir, true)?;
+                update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(created))?;
+            }
+            return Ok(());
+        }
+    };
+    let get = |meta: &PhpArray, name: &str| {
+        meta.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    // wp_get_original_image_path(): the original beside a -scaled copy.
+    let original = match get(&meta, "original_image") {
+        Some(Value::String(name)) if !name.is_empty() && name != b"0" => {
+            if name.contains(&b'/') {
+                return unsupported("original images outside the attachment's directory");
+            }
+            Some(name)
+        }
+        Some(v) if v.to_bool() => return unsupported("non-string original_image metadata"),
+        _ => None,
+    };
     let mut path = basedir.join(&relative);
     if let Some(name) = &original {
         path = path.with_file_name(String::from_utf8_lossy(name).into_owned());
@@ -1181,7 +1239,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         .into_iter()
         // Either orientation here; the rotated source decides below.
         .filter(|size| {
-            wprs_media::editor::resize_dimensions(
+            wprs_media::editor::resize_dimensions_crop(
                 full_width,
                 full_height,
                 size.width,
@@ -1189,7 +1247,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
                 size.crop,
             )
             .is_some()
-                || wprs_media::editor::resize_dimensions(
+                || wprs_media::editor::resize_dimensions_crop(
                     full_height,
                     full_width,
                     size.width,
@@ -1237,7 +1295,7 @@ pub(crate) fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Res
         editor
     };
     missing.retain(|size| {
-        wprs_media::editor::resize_dimensions(
+        wprs_media::editor::resize_dimensions_crop(
             editor.width(),
             editor.height(),
             size.width,
@@ -1455,7 +1513,7 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
     let data = std::fs::read(file)
         .map_err(|e| RestError::Unsupported(format!("reading the uploaded file: {e}")))?;
     if mime.starts_with("image/") {
-        if mime == "image/heic" {
+        if wprs_media::image::wp_is_heic_image_mime_type(mime) {
             return unsupported("HEIC metadata");
         }
         if let Some(size) = wprs_media::image::getimagesize(&data)?
@@ -1499,6 +1557,22 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
                 Value::Int(cover.height),
             );
             meta.insert(Key::from_bytes(b"image".to_vec()), Value::Array(image));
+        }
+        return Ok(meta);
+    }
+    if mime == "audio/wav"
+        && file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+    {
+        for hook in ["wp_read_audio_metadata", "wp_audio_extensions"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return unsupported(format!("{hook} callbacks"));
+            }
+        }
+        let mut meta = PhpArray::new();
+        for (name, value) in wprs_media::id3::read_wav_metadata(&data)? {
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), php_value(value));
         }
         return Ok(meta);
     }
@@ -2492,54 +2566,159 @@ pub fn update_attachment_post_with<C: RestContext>(
 
 /// wp_delete_attachment( $id, true ): the branches this port refuses.
 fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
-    let prefix = ctx.table_prefix();
-    // _delete_attachment_theme_mod.
-    if wprs_options::get(ctx, "site_logo", None)?.to_int() == id {
-        return unsupported("deleting the site logo attachment");
-    }
-    let stylesheet = crate::string_of(wprs_options::get(ctx, "stylesheet", None)?, "stylesheet")?;
-    if let Value::Array(mods) = wprs_options::get(
-        ctx,
-        &format!("theme_mods_{}", String::from_utf8_lossy(&stylesheet)),
-        None,
-    )? && ["custom_logo", "header_image", "background_image"]
-        .iter()
-        .any(|name| {
-            mods.get(&Key::from_bytes(name.as_bytes().to_vec()))
-                .is_some()
-        })
-    {
-        return unsupported("deleting attachments with header, background or logo theme mods");
-    }
-    for (sql, what) in [
-        (
-            format!("SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"),
-            "attachments with comments",
-        ),
-        (
-            format!(
-                "SELECT object_id FROM {prefix}term_relationships WHERE object_id = {id} LIMIT 1"
-            ),
-            "attachments with terms",
-        ),
-        (
-            format!(
-                "SELECT meta_id FROM {prefix}postmeta WHERE meta_key = '_menu_item_object_id' AND meta_value = '{id}' LIMIT 1"
-            ),
-            "attachments in navigation menus",
-        ),
-        (
-            format!(
-                "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_attachment_backup_sizes' LIMIT 1"
-            ),
-            "attachments with edited-image backups",
-        ),
+    for hook in [
+        "wp_get_object_terms",
+        "get_object_terms",
+        "wp_get_object_terms_args",
+        "update_term_count",
+        "update_post_term_count_statuses",
+        "edit_term_taxonomy",
+        "edited_term_taxonomy",
     ] {
-        if !ctx.query_column(&sql)?.is_empty() {
-            return unsupported(format!("deleting {what}"));
+        require_unhooked(ctx, hook)?;
+    }
+    let prefix = ctx.table_prefix();
+    if !ctx
+        .query_column(&format!(
+            "SELECT tr.object_id FROM {prefix}term_relationships AS tr INNER JOIN {prefix}term_taxonomy AS tt ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy NOT IN ('category', 'post_tag') LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("deleting attachments with non-core terms");
+    }
+    crate::term_writes::delete_post_menu_items_check(ctx, id)
+}
+
+fn deletion_header_image<C: RestContext>(ctx: &mut C) -> Result<Value, RestError> {
+    use wprs_theme::classic::{mods::get_theme_mod, supports::get_theme_support};
+
+    let default = get_theme_support(ctx, "custom-header", &[text(b"default-image")]);
+    let header = get_theme_mod(ctx, "header_image", default)?;
+    if let Value::String(url) = &header {
+        match url.as_slice() {
+            b"remove-header" => return Ok(Value::Bool(false)),
+            b"random-default-image" | b"random-uploaded-image" => {
+                return unsupported("deleting attachments with a random header image");
+            }
+            _ => {}
         }
     }
+    let header = wprs_hooks::apply_filters(ctx, "get_header_image", header, &[]);
+    wprs_theme::classic::take_hook_error(ctx)?;
+    let Value::String(url) = header else {
+        return Ok(Value::Bool(false));
+    };
+    let url = wprs_formatting::protocols::trim(&url);
+    // set_url_scheme() uses HTTP in the server's plain-HTTP request context.
+    let scheme_end = url
+        .iter()
+        .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
+        .filter(|at| *at > 0 && url[*at..].starts_with(b"://"));
+    let url = if url.starts_with(b"//") {
+        [b"http:".as_slice(), url].concat()
+    } else if let Some(at) = scheme_end {
+        [b"http".as_slice(), &url[at..]].concat()
+    } else {
+        url.to_vec()
+    };
+    let url = wprs_hooks::apply_filters(
+        ctx,
+        "set_url_scheme",
+        Value::String(url),
+        &[text(b"http"), Value::Null],
+    );
+    let header = wprs_formatting::url::sanitize_url(ctx, url, Value::Null)
+        .map_err(|error| RestError::Unsupported(error.to_string()))?;
+    wprs_theme::classic::take_hook_error(ctx)?;
+    Ok(header)
+}
+
+/// theme.php::_delete_attachment_theme_mod(), run before the attachment row
+/// and metadata disappear.
+fn delete_attachment_theme_mods<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+    use wprs_theme::classic::{
+        mods::{get_theme_mod, remove_theme_mod},
+        supports::get_theme_support,
+    };
+
+    let header = deletion_header_image(ctx)?;
+    let default = get_theme_support(ctx, "custom-background", &[text(b"default-image")]);
+    let background = get_theme_mod(ctx, "background_image", default)?;
+    let custom_logo = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?.to_int();
+    let site_logo = wprs_options::get(ctx, "site_logo", None)?.to_int();
+    let url = if header.to_bool() || background.to_bool() {
+        wprs_theme::attachment::wp_get_attachment_url(ctx, id)?.map(Value::String)
+    } else {
+        None
+    };
+
+    if custom_logo != 0 && custom_logo == id {
+        remove_theme_mod(ctx, "custom_logo")?;
+        remove_theme_mod(ctx, "header_text")?;
+    }
+    if site_logo != 0 && site_logo == id {
+        wprs_options::delete(ctx, "site_logo")?;
+    }
+    if header.to_bool() && url.as_ref() == Some(&header) {
+        remove_theme_mod(ctx, "header_image")?;
+        remove_theme_mod(ctx, "header_image_data")?;
+    }
+    if background.to_bool() && url.as_ref() == Some(&background) {
+        remove_theme_mod(ctx, "background_image")?;
+    }
     Ok(())
+}
+
+fn attachment_meta_array<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+) -> Result<PhpArray, RestError> {
+    Ok(match meta_rows(ctx, id, key)?.first() {
+        Some(stored) => match wprs_php::storage::decode_stored(stored) {
+            Value::Array(array) => array,
+            _ => PhpArray::new(),
+        },
+        None => PhpArray::new(),
+    })
+}
+
+/// Backup filenames are relative to the metadata file's directory, which
+/// can differ from the directory in _wp_attached_file.
+fn delete_attachment_backups(basedir: &Path, meta: &PhpArray, backups: &PhpArray) {
+    if backups.is_empty() {
+        return;
+    }
+    let meta_file = match meta.get(&Key::from_bytes(b"file".to_vec())) {
+        Some(Value::String(file)) => String::from_utf8_lossy(file),
+        _ => "".into(),
+    };
+    let directory = basedir.join(
+        Path::new(meta_file.as_ref())
+            .parent()
+            .unwrap_or(Path::new("")),
+    );
+    let (Ok(uploads), Ok(real_directory)) = (basedir.canonicalize(), directory.canonicalize())
+    else {
+        return;
+    };
+    if !real_directory.starts_with(uploads) {
+        return;
+    }
+    for (_, size) in backups.iter() {
+        if let Value::Array(size) = size
+            && let Some(Value::String(name)) = size.get(&Key::from_bytes(b"file".to_vec()))
+            && !name.is_empty()
+        {
+            let path = directory.join(String::from_utf8_lossy(name).as_ref());
+            if let Ok(real_file) = path.canonicalize()
+                && real_file != real_directory
+                && real_file.starts_with(&real_directory)
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
 }
 
 /// wp_delete_attachment( $id, true ) once checked: the rows, then
@@ -2550,27 +2729,60 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
         .into_iter()
         .next()
         .unwrap_or_default();
-    let meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
-        .into_iter()
-        .next()
-    {
-        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
-            Value::Array(meta) => meta,
-            _ => PhpArray::new(),
-        },
-        None => PhpArray::new(),
-    };
+    let meta = attachment_meta_array(ctx, id, "_wp_attachment_metadata")?;
+    let backups = attachment_meta_array(ctx, id, "_wp_attachment_backup_sizes")?;
+    let comments = ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}comments WHERE comment_post_ID = {id} ORDER BY comment_ID DESC"
+    ))?;
+    for comment in &comments {
+        crate::comment_deletes::delete_checks(ctx, comment)?;
+    }
+    let recount = comments
+        .iter()
+        .any(|comment| field(comment, "comment_approved") == b"1");
+    if recount {
+        require_unhooked(ctx, "edit_post_attachment")?;
+    }
+    delete_attachment_theme_mods(ctx, id)?;
+    // wp_delete_object_term_relationships( $post_id, array( 'category', 'post_tag' ) )
+    // and get_object_taxonomies( 'attachment' ) (empty in core).
+    for taxonomy in ["category", "post_tag"] {
+        let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
+        if !tt_ids.is_empty() {
+            let list = tt_ids
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join("', '");
+            ctx.query_column(&format!(
+                "DELETE FROM {prefix}term_relationships WHERE object_id = {id} AND term_taxonomy_id IN ('{list}')"
+            ))?;
+            crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+        }
+    }
     // delete_metadata( 'post', null, '_thumbnail_id', $post_id, true ).
     ctx.query_column(&format!(
         "DELETE FROM {prefix}postmeta WHERE meta_key = '_thumbnail_id' AND meta_value = '{id}'"
     ))?;
+    // wp_delete_attachment defers counting while deleting its comments,
+    // then flushes the count before deleting the attachment.
+    for comment in &comments {
+        let comment_id = Value::String(field(comment, "comment_ID")).to_int();
+        crate::comment_deletes::delete_comment(ctx, comment_id, false)?;
+    }
+    if recount {
+        crate::comment_deletes::update_comment_count_now(ctx, id)?;
+    }
     ctx.query_column(&format!(
         "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
     ))?;
+    // delete_post runs _wp_delete_post_menu_item before the attachment row goes.
+    crate::term_writes::delete_post_menu_items(ctx, id)?;
     ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
     // wp_delete_attachment_files.
-    if !file.is_empty() && !file.starts_with(b"/") && !file.contains(&b'\\') {
-        let Some(basedir) = ctx.uploads_basedir() else {
+    let basedir = ctx.uploads_basedir();
+    let main = if !file.is_empty() && !file.starts_with(b"/") && !file.contains(&b'\\') {
+        let Some(basedir) = basedir.as_ref() else {
             return unsupported("uploads without a configured content directory");
         };
         let relative = String::from_utf8_lossy(&file).into_owned();
@@ -2604,6 +2816,14 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
             }
             let _ = std::fs::remove_file(dir.join(name));
         }
+        Some(main)
+    } else {
+        None
+    };
+    if let Some(basedir) = basedir {
+        delete_attachment_backups(&basedir, &meta, &backups);
+    }
+    if let Some(main) = main {
         let _ = std::fs::remove_file(main);
     }
     Ok(())

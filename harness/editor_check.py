@@ -194,6 +194,20 @@ def requests(data):
         ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
     ]:
         get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
+    # The template-parts lookup (same controller, fallback resolved as a wp_template).
+    part_lookup = '/?rest_route=/wp/v2/template-parts/lookup&slug='
+    for role in ['administrator', 'editor', 'author', 'subscriber', 'anonymous']:
+        get(f'{role}:part-lookup-header', role, part_lookup + 'header')
+        get(f'{role}:part-lookup-missing-slug', role, '/?rest_route=/wp/v2/template-parts/lookup')
+    for name, query in [
+        ('footer', 'footer'),
+        ('page', 'page'),
+        ('bogus', 'bogus'),
+        ('custom', 'wp-custom-template-landing&is_custom=true'),
+        ('prefix', 'category-news&template_prefix=category'),
+        ('bad-custom', 'page&is_custom=maybe'),
+    ]:
+        get(f'administrator:part-lookup-{name}', 'administrator', part_lookup + query)
     # The link control's searches (WP_REST_Search_Controller) for logged-in users.
     search = '/?rest_route=/wp/v2/search&_locale=user'
     for role in ['administrator', 'contributor', 'subscriber']:
@@ -738,6 +752,30 @@ def requests(data):
                            ('-not-menu-item', 1, {'title': 'Nope'})]:
         out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
                     None, None, delete_setup))
+    for method in ('PUT', 'PATCH'):
+        out.append((f'administrator:menu-item-{method.lower()}', 'administrator', method, items + '990311',
+                    {'title': 'Via ' + method}, None, None, delete_setup))
+    # Autosaves routes of the menu-items controller: the post type has no
+    # revisions support, so WP_REST_Autosaves_Controller answers from the
+    # parent's (empty) revision children; creating one saves an autosave.
+    for name, method, path, body in [('list', 'GET', '990311/autosaves', None),
+                                     ('list-edit', 'GET', '990311/autosaves&context=edit', None),
+                                     ('item', 'GET', '990311/autosaves/990311', None),
+                                     ('create', 'POST', '990311/autosaves', {'title': 'Autosaved'}),
+                                     ('list-missing', 'GET', '999999/autosaves', None),
+                                     ('list-not-menu-item', 'GET', '1/autosaves', None)]:
+        out.append((f'administrator:menu-item-autosave-{name}', 'administrator', method, items + path, body,
+                    None, None, delete_setup))
+    saved = ("wp_set_current_user(1); $r = new WP_REST_Request('POST', '/wp/v2/menu-items/990311/autosaves'); "
+             "$r->set_body_params(['title' => 'Autosaved']); rest_do_request($r);")
+    for name, path in [('list-saved', '990311/autosaves'), ('list-saved-edit', '990311/autosaves&context=edit'),
+                       ('item-saved', '990311/autosaves/990311&context=edit')]:
+        out.append((f'administrator:menu-item-autosave-{name}', 'administrator', 'GET', items + path, None,
+                    None, None, delete_setup + [['eval', saved]]))
+    out.append(('administrator:menu-item-autosave-create-again', 'administrator', 'POST', items + '990311/autosaves',
+                {'title': 'Again'}, None, None, delete_setup + [['eval', saved]]))
+    out.append(('editor:menu-item-autosave-list', 'editor', 'GET', items + '990311/autosaves', None,
+                None, None, delete_setup))
     out.append(('editor:menu-item-update', 'editor', 'POST', items + '990312', {'title': 'Renamed'},
                 None, None, delete_setup))
     out.append(('administrator:batch-update-menu-items', 'administrator', 'POST', batch,
@@ -768,6 +806,35 @@ def requests(data):
                     None, None, texts_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
+    # Widget-area reads: WP_REST_Sidebars_Controller, WP_REST_Widgets_Controller
+    # and WP_REST_Widget_Types_Controller get_items/get_item, with the
+    # permission checks by role.
+    rest = '/?rest_route=/wp/v2/'
+    for role in ['administrator', 'editor', 'subscriber', 'anonymous']:
+        get(f'{role}:sidebars-list', role, rest + 'sidebars')
+        get(f'{role}:sidebar-get', role, rest + 'sidebars/wp_inactive_widgets')
+        get(f'{role}:widgets-list', role, rest + 'widgets')
+        get(f'{role}:widget-get', role, rest + 'widgets/block-2')
+        get(f'{role}:widget-types-list', role, rest + 'widget-types')
+        get(f'{role}:widget-type-get', role, rest + 'widget-types/search')
+    get('administrator:sidebars-list-edit', 'administrator', rest + 'sidebars&context=edit')
+    get('administrator:sidebars-list-embed', 'administrator', rest + 'sidebars&context=embed')
+    get('administrator:sidebars-list-fields', 'administrator', rest + 'sidebars&_fields=id,name,widgets')
+    get('administrator:sidebar-get-edit', 'administrator', rest + 'sidebars/wp_inactive_widgets&context=edit')
+    get('administrator:sidebar-get-missing', 'administrator', rest + 'sidebars/nonexistent')
+    get('administrator:sidebar-get-sidebar-1', 'administrator', rest + 'sidebars/sidebar-1')
+    get('administrator:widgets-list-edit', 'administrator', rest + 'widgets&context=edit')
+    get('administrator:widgets-list-sidebar', 'administrator', rest + 'widgets&sidebar=wp_inactive_widgets')
+    get('administrator:widgets-list-sidebar-missing', 'administrator', rest + 'widgets&sidebar=nonexistent')
+    get('administrator:widgets-list-fields', 'administrator', rest + 'widgets&_fields=id,id_base,sidebar')
+    get('administrator:widget-get-edit', 'administrator', rest + 'widgets/block-2&context=edit')
+    get('administrator:widget-get-missing', 'administrator', rest + 'widgets/block-99')
+    get('administrator:widget-types-list-edit', 'administrator', rest + 'widget-types&context=edit')
+    get('administrator:widget-types-list-embed', 'administrator', rest + 'widget-types&context=embed')
+    get('administrator:widget-types-list-fields', 'administrator', rest + 'widget-types&_fields=id,name')
+    get('administrator:widget-type-get-text', 'administrator', rest + 'widget-types/text')
+    get('administrator:widget-type-get-block', 'administrator', rest + 'widget-types/block&context=edit')
+    get('administrator:widget-type-get-missing', 'administrator', rest + 'widget-types/nonexistent')
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
     # the widget's update callback; otherwise the widget moves to
     # wp_inactive_widgets), alone and through a batch.
@@ -901,6 +968,8 @@ def requests(data):
                 None, None, None, tc))
     out.append(('administrator:widget-cloud-update', 'administrator', 'PUT', widget + 'tag_cloud-2',
                 {'instance': {'raw': {'title': ' <i>T</i> ', 'taxonomy': 'post_tag'}}}, None, None, tc))
+    out.append(('administrator:widget-cloud-patch', 'administrator', 'PATCH', widget + 'tag_cloud-2',
+                {'instance': {'raw': {'title': 'Patched', 'taxonomy': 'post_tag'}}}, None, None, tc))
     out.append(('administrator:widget-cloud-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
                 {'id_base': 'tag_cloud', 'sidebar': 'wp_inactive_widgets',
                  'instance': {'raw': {'title': 'New', 'count': True, 'taxonomy': 'nope'}}}, None, None, tc))
@@ -925,6 +994,86 @@ def requests(data):
     out.append(('administrator:widget-type-encode-nav-menu', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/widget-types/nav_menu/encode',
                 {'form_data': 'widget-nav_menu[2][title]=Hi&widget-nav_menu[2][nav_menu]=7'}))
+    # WP_Widget_Text form() and update().
+    tv = seed_widget('text', "array('title' => 'T\"x', 'text' => 'Hi & <b>you</b></textarea>', 'filter' => true, 'visual' => true)")
+    tl = seed_widget('text', "array('title' => 'Old', 'text' => \"line1\\nline2 <b>\\\"q\\\"</b>\", 'filter' => false)")
+    t4 = seed_widget('text', "array('title' => 'Four', 'text' => '<p>x</p>', 'filter' => 'content')")
+    tn = seed_widget('text', "array('title' => 'Plain', 'text' => 'just text')")
+    out.append(('administrator:widget-text-get-visual', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tv))
+    out.append(('administrator:widget-text-get-visual-chrome', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, 'chrome', None, tv))
+    out.append(('administrator:widget-text-get-legacy', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tl))
+    out.append(('administrator:widget-text-get-filter-content', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, 'firefox', None, t4))
+    out.append(('administrator:widget-text-get-plain', 'administrator', 'GET', widget + 'text-2&context=edit',
+                None, None, None, tn))
+    out.append(('administrator:widget-text-update', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'text': 'New <em>text</em>', 'filter': True}}},
+                None, None, tv))
+    out.append(('administrator:widget-text-update-visual-off', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'title': 'T', 'text': 'a', 'visual': False}}}, None, None, tv))
+    out.append(('administrator:widget-text-update-upgrade', 'administrator', 'PUT', widget + 'text-2',
+                {'instance': {'raw': {'text': 'b'}}}, None, None, t4))
+    out.append(('administrator:widget-text-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'text', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'text': 'Body', 'filter': 'content'}}}, None, None, tv))
+    out.append(('administrator:widget-text-form-data', 'administrator', 'PUT', widget + 'text-2',
+                {'form_data': 'widget-text[2][title]=Posted&widget-text[2][text]=Some+text&widget-text[2][filter]=on&widget-text[2][visual]=on'},
+                None, None, tv))
+    out.append(('administrator:widget-type-encode-text', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/text/encode',
+                {'form_data': 'widget-text[2][title]=Hi&widget-text[2][text]=A+b&widget-text[2][filter]=on'}))
+    # WP_Widget_Media_{Audio,Video,Image,Gallery} form() and update(): instances
+    # without media, so the widget renders empty.
+    ma = seed_widget('media_audio', "array('title' => 'Au\"d', 'preload' => 'auto', 'loop' => true, 'mp3' => '')")
+    mi = seed_widget('media_image', "array('title' => 'Im', 'size' => 'large', 'width' => 20, 'alt' => 'a\"lt', 'link_type' => 'none')")
+    mv = seed_widget('media_video', "array('title' => 'Vi', 'content' => '<b>c</b>')")
+    mg = seed_widget('media_gallery', "array('title' => 'Ga', 'ids' => array(900001, 900002), 'columns' => 4)")
+    out.append(('administrator:widget-media-audio-get', 'administrator', 'GET', widget + 'media_audio-2&context=edit',
+                None, None, None, ma))
+    out.append(('administrator:widget-media-image-get', 'administrator', 'GET', widget + 'media_image-2&context=edit',
+                None, None, None, mi))
+    out.append(('administrator:widget-media-video-get', 'administrator', 'GET', widget + 'media_video-2&context=edit',
+                None, None, None, mv))
+    out.append(('administrator:widget-media-gallery-get', 'administrator', 'GET', widget + 'media_gallery-2&context=edit',
+                None, None, None, mg))
+    out.append(('administrator:widget-media-audio-update', 'administrator', 'PUT', widget + 'media_audio-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'preload': 'bogus', 'loop': '', 'attachment_id': '-3',
+                                      'ogg': 'javascript:x', 'extra': 'y'}}}, None, None, ma))
+    out.append(('administrator:widget-media-audio-update-valid', 'administrator', 'PUT', widget + 'media_audio-2',
+                {'instance': {'raw': {'preload': 'metadata', 'loop': 'false', 'attachment_id': '0', 'wav': ''}}},
+                None, None, ma))
+    out.append(('administrator:widget-media-video-update', 'administrator', 'PUT', widget + 'media_video-2',
+                {'instance': {'raw': {'content': '<script>a()</script><b onclick="x">y</b>', 'title': 'N', 'loop': True,
+                                      'preload': 'none'}}}, None, None, mv))
+    out.append(('administrator:widget-media-image-update', 'administrator', 'PUT', widget + 'media_image-2',
+                {'instance': {'raw': {'size': 'bogus', 'width': '12', 'height': 5, 'caption': '<script>x</script><b>c</b>',
+                                      'alt': ' <i>al</i> ', 'link_type': 'file', 'link_url': 'http://example.com/a b',
+                                      'image_classes': 'a  b %20c 0 d!', 'link_rel': ' noopener  noreferrer ',
+                                      'link_target_blank': True, 'image_title': ' <b>t</b> '}}}, None, None, mi))
+    out.append(('administrator:widget-media-image-update-invalid', 'administrator', 'PUT', widget + 'media_image-2',
+                {'instance': {'raw': {'width': -4, 'height': 'abc', 'size': 'full', 'link_target_blank': 'maybe'}}},
+                None, None, mi))
+    out.append(('administrator:widget-media-gallery-update', 'administrator', 'PUT', widget + 'media_gallery-2',
+                {'instance': {'raw': {'ids': [900005, 900005, '900006'], 'columns': 12, 'link_type': 'file',
+                                      'orderby_random': 1, 'size': 'thumbnail'}}}, None, None, mg))
+    out.append(('administrator:widget-media-gallery-update-columns', 'administrator', 'PUT', widget + 'media_gallery-2',
+                {'instance': {'raw': {'ids': '900007, 900008', 'columns': '5', 'title': ' <u>G</u> '}}},
+                None, None, mg))
+    out.append(('administrator:widget-media-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'media_gallery', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'ids': [900009], 'columns': 2}}}, None, None, mg))
+    out.append(('administrator:widget-media-form-data', 'administrator', 'PUT', widget + 'media_image-2',
+                {'form_data': 'widget-media_image[2][title]=Posted&widget-media_image[2][alt]=Alt&widget-media_image[2][width]=30&widget-media_image[2][link_target_blank]=1'},
+                None, None, mi))
+    out.append(('administrator:widget-type-encode-media-audio', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/media_audio/encode',
+                {'form_data': 'widget-media_audio[2][title]=Hi&widget-media_audio[2][preload]=none&widget-media_audio[2][loop]=1'}))
+    out.append(('administrator:widget-type-encode-media-gallery', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/media_gallery/encode',
+                {'form_data': 'widget-media_gallery[2][ids]=900001,900002&widget-media_gallery[2][columns]=3'}))
     # WP_REST_Widget_Types_Controller::encode_form_data().
     encode = '/?rest_route=/wp/v2/widget-types/'
     for name, id, body in [
@@ -944,6 +1093,25 @@ def requests(data):
                 {'form_data': 'widget-search[2][title]=Hello'}))
     out.append(('anonymous:widget-type-encode-search', 'anonymous', 'POST', encode + 'search/encode',
                 {'form_data': 'widget-search[2][title]=Hello'}))
+    # Legacy widget preview page (WP_REST_Widget_Types_Controller::render).
+    for name, id, body in [
+            ('search', 'search', {}),
+            ('search-instance', 'search', {'instance': {'encoded': 'YToxOntzOjU6InRpdGxlIjtzOjU6IkhlbGxvIjt9',
+                                                        'hash': 'bad'}}),
+            ('unknown', 'nonexistent', {}),
+            ('bad-instance', 'search', {'instance': 'x'}),
+            ('calendar', 'calendar', {}),
+            ('archives', 'archives', {}),
+            ('meta', 'meta', {}),
+            ('pages', 'pages', {}),
+            ('recent-posts', 'recent-posts', {}),
+            ('tag-cloud', 'tag_cloud', {}),
+            ('custom-html', 'custom_html', {}),
+            ('block', 'block', {})]:
+        out.append((f'administrator:widget-type-render-{name}', 'administrator', 'POST',
+                    f'{encode}{id}/render', body))
+    out.append(('editor:widget-type-render-search', 'editor', 'POST', encode + 'search/render', {}))
+    out.append(('anonymous:widget-type-render-search', 'anonymous', 'POST', encode + 'search/render', {}))
     # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
     # moved into a sidebar leave the others; omitted ones go inactive.
     sidebar = '/?rest_route=/wp/v2/sidebars/'
@@ -1047,6 +1215,277 @@ def requests(data):
          {'id': '{id}', 'format': 'standard'}),
         ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
     ]))
+    # REST widgets on a block theme (wp_render_widget + _wp_block_theme_register_classic_sidebars).
+    out.append(('administrator:widgets-get-block-theme', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets&context=edit', None))
+    out.append(('administrator:widget-get-block-theme', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets/block-2', None))
+    classic_sidebars = (
+        "set_theme_mod('wp_classic_sidebars', array("
+        "'sidebar-1' => array("
+        "'name' => 'Footer', 'id' => 'sidebar-1', 'description' => '', 'class' => '', "
+        "'before_widget' => '<section id=\"%1$s\" class=\"widget %2$s\">', 'after_widget' => '</section>', "
+        "'before_title' => '<h2 class=\"widget-title\">', 'after_title' => '</h2>', "
+        "'before_sidebar' => '', 'after_sidebar' => '', 'show_in_rest' => false"
+        ")));"
+    )
+    out.append(('administrator:widgets-get-block-theme-classic-sidebars', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets&context=edit', None, None, None,
+                [['eval', classic_sidebars]]))
+    out.append(('administrator:widget-get-block-theme-classic-sidebars', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets/block-2', None, None, None,
+                [['eval', classic_sidebars]]))
+    # Page single revision, single autosave, autosave creation, and revision
+    # delete routes (WP_REST_Revisions_Controller and WP_REST_Autosaves_Controller).
+    page_revision = data['revisions'][0] - 1 if data['revisions'] else 0
+    get('administrator:page-revision', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/revisions/{page_revision}&context=edit')
+    get('administrator:page-revision-missing', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/revisions/999999')
+    get('administrator:page-autosave', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/autosaves/{page_revision}&context=edit')
+    out.append(('administrator:page-autosave-create', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/pages/{page}/autosaves',
+                {'id': page, 'title': 'Page autosave title', 'content': '<p>Page autosave</p>'}))
+    for role in ['administrator', 'editor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:post-revision-delete', role, 'DELETE',
+                    f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}&force=true', None))
+    out.append(('administrator:post-revision-delete-missing-parent', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/posts/999999/revisions/{revision}&force=true', None))
+    out.append(('administrator:post-revision-delete-missing-revision', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/posts/{published}/revisions/999999&force=true', None))
+    out.append(('administrator:page-revision-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/pages/{page}/revisions/{page_revision}&force=true', None))
+    out.append(('administrator:page-revision-delete-missing', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/pages/{page}/revisions/999999&force=true', None))
+    # Menu item PUT/PATCH updates and menu-items autosave routes
+    # (WP_REST_Menu_Items_Controller + WP_REST_Autosaves_Controller).
+    out.append(('administrator:menu-item-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/menu-items/990312', {'title': 'Put title'},
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/menu-items/990312', {'title': 'Patch title'},
+                None, None, delete_setup))
+    menu_item_autosave = (
+        "wp_set_current_user(1); "
+        "_wp_put_post_revision(['ID' => 990312, 'post_title' => 'Saved menu autosave', "
+        "'post_content' => '', 'post_excerpt' => ''], true);"
+    )
+    menu_autosave_setup = delete_setup + [['eval', menu_item_autosave]]
+    out.append(('administrator:menu-item-autosaves-view', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves', None,
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosaves-edit', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves&context=edit', None,
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosave-item-edit', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves/1&context=edit', None,
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosave-item-none', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990311/autosaves/1', None,
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-autosave-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990311/autosaves', {'title': 'Autosaved link'},
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-autosave-repeat', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves', {'title': 'Repeated link'},
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosave-draft', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990314/autosaves', {'title': 'Draft link'},
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-autosave-missing', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/999999/autosaves', {'title': 'Missing'},
+                None, None, delete_setup))
+    out.append(('editor:menu-item-autosave-denied', 'editor', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves', {'title': 'Denied'},
+                None, None, delete_setup))
+    # WP_oEmbed_Controller (/oembed/1.0/embed and /oembed/1.0/proxy):
+    # local posts, pages, static front page, password-protected posts,
+    # featured images, image and video attachments, transient cache hits,
+    # audio and video embed handlers, and offline/unmatched 404s.
+    from urllib.parse import quote
+    ref_base = instance.reference_base()
+    oembed_media_setup = [['eval', (
+        "wp_insert_post(['import_id' => 990341, 'post_type' => 'attachment', 'post_status' => 'inherit', "
+        "'post_title' => 'Embed image', 'post_name' => 'embed-image', 'post_mime_type' => 'image/jpeg', "
+        "'post_author' => 1, 'guid' => '" + ref_base + "/wp-content/uploads/2024/02/embed.jpg']); "
+        "update_post_meta(990341, '_wp_attached_file', '2024/02/embed.jpg'); "
+        "update_post_meta(990341, '_wp_attachment_metadata', ['width' => 800, 'height' => 600, "
+        "'file' => '2024/02/embed.jpg', 'sizes' => ['medium' => ['file' => 'embed-300x225.jpg', "
+        "'width' => 300, 'height' => 225, 'mime-type' => 'image/jpeg']]]); "
+        "wp_insert_post(['import_id' => 990342, 'post_type' => 'attachment', 'post_status' => 'inherit', "
+        "'post_title' => 'Embed video', 'post_name' => 'embed-video', 'post_mime_type' => 'video/mp4', "
+        "'post_author' => 1, 'guid' => '" + ref_base + "/wp-content/uploads/2024/02/clip.mp4']); "
+        "update_post_meta(990342, '_wp_attached_file', '2024/02/clip.mp4'); "
+        "update_post_meta(990342, '_thumbnail_id', 990341); "
+        f"update_post_meta({published}, '_thumbnail_id', 990341);"
+    )]]
+    oembed_embed = '/?rest_route=/oembed/1.0/embed&url='
+    oembed_proxy = '/?rest_route=/oembed/1.0/proxy&url='
+    get('anonymous:oembed-embed-post', 'anonymous',
+        oembed_embed + quote(f'{ref_base}/?p={published}', safe=''))
+    get('anonymous:oembed-embed-xml', 'anonymous',
+        '/?rest_route=/oembed/1.0/embed&format=xml&url=' + quote(f'{ref_base}/?p={published}', safe=''))
+    get('anonymous:oembed-embed-password', 'anonymous',
+        oembed_embed + quote(f'{ref_base}/?p={ids["password"]}', safe=''))
+    get('anonymous:oembed-embed-draft', 'anonymous',
+        oembed_embed + quote(f'{ref_base}/?p={draft}', safe=''))
+    get('anonymous:oembed-embed-non-embeddable', 'anonymous',
+        oembed_embed + quote(f'{ref_base}/?p={styles}', safe=''))
+    out.append(('anonymous:oembed-embed-front-page', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/', safe=''), None, None, None,
+                [['option', 'update', 'show_on_front', 'page'],
+                 ['option', 'update', 'page_on_front', str(page)]]))
+    out.append(('anonymous:oembed-embed-thumbnail', 'anonymous', 'GET',
+                '/?rest_route=/oembed/1.0/embed&maxwidth=400&url=' + quote(f'{ref_base}/?p={published}', safe=''),
+                None, None, None, oembed_media_setup))
+    out.append(('anonymous:oembed-embed-image-attachment', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/?attachment_id=990341', safe=''),
+                None, None, None, oembed_media_setup))
+    out.append(('anonymous:oembed-embed-video-attachment', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/?attachment_id=990342', safe=''),
+                None, None, None, oembed_media_setup))
+    out.append(('administrator:oembed-proxy-thumbnail', 'administrator', 'GET',
+                oembed_proxy + quote(f'{ref_base}/?p={published}', safe=''),
+                None, None, None, oembed_media_setup))
+    cached_proxy = (
+        "$args = ['format' => 'json', 'maxwidth' => 600, 'discover' => true, "
+        "'url' => 'https://example.org/cached-video']; "
+        "set_transient('oembed_' . md5(serialize($args)), "
+        "(object) ['type' => 'video', 'provider_name' => 'Cached Provider', "
+        "'html' => '<iframe src=\"https://example.org/embed\"></iframe>'], DAY_IN_SECONDS);"
+    )
+    out.append(('administrator:oembed-proxy-cached', 'administrator', 'GET',
+                oembed_proxy + quote('https://example.org/cached-video', safe=''),
+                None, None, None, [['eval', cached_proxy]]))
+    get('administrator:oembed-proxy-local-missing-no-discover', 'administrator',
+        '/?rest_route=/oembed/1.0/proxy&discover=false&url=' + quote(f'{ref_base}/?p=999999', safe=''))
+    get('administrator:oembed-proxy-external-not-found', 'administrator',
+        oembed_proxy + quote('https://example.org/watch?v=1', safe=''))
+    oembed_pretty_setup = [
+        ['option', 'update', 'permalink_structure', '/%postname%/'],
+        ['rewrite', 'flush'],
+        ['eval', (
+            "wp_insert_post(['import_id' => 990343, 'post_type' => 'post', 'post_status' => 'publish', "
+            "'post_title' => 'Pretty oEmbed Post', 'post_name' => 'oembed-pretty-post', 'post_author' => 1]); "
+            "wp_insert_post(['import_id' => 990344, 'post_type' => 'page', 'post_status' => 'publish', "
+            "'post_title' => 'Pretty oEmbed Page', 'post_name' => 'oembed-pretty-page', 'post_author' => 1]);"
+        )],
+    ]
+    out.append(('anonymous:oembed-embed-pretty-post', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/oembed-pretty-post/', safe=''),
+                None, None, None, oembed_pretty_setup))
+    out.append(('anonymous:oembed-embed-pretty-page', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/oembed-pretty-page/', safe=''),
+                None, None, None, oembed_pretty_setup))
+    out.append(('anonymous:oembed-embed-pretty-missing', 'anonymous', 'GET',
+                oembed_embed + quote(f'{ref_base}/no-such-pretty-post/', safe=''),
+                None, None, None, oembed_pretty_setup))
+    # Content REST route coverage (posts, pages, categories, tags, comments,
+    # users, block-types, block-renderer, plugins, icons).
+    out.append(('administrator:post-put', 'administrator', 'PUT',
+                f'/?rest_route=/wp/v2/posts/{published}', {'title': 'Put post title'}))
+    out.append(('administrator:post-patch', 'administrator', 'PATCH',
+                f'/?rest_route=/wp/v2/posts/{published}', {'title': 'Patch post title'}))
+    out.append(('administrator:page-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/pages', {'title': 'Created page', 'status': 'draft'}))
+    out.append(('administrator:page-post-update', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/pages/{page}', {'title': 'Updated page'}))
+    out.append(('administrator:page-put', 'administrator', 'PUT',
+                f'/?rest_route=/wp/v2/pages/{page}', {'title': 'Put page title'}))
+    out.append(('administrator:page-patch', 'administrator', 'PATCH',
+                f'/?rest_route=/wp/v2/pages/{page}', {'title': 'Patch page title'}))
+    cat_setup = [['eval', (
+        "global $wpdb; $wpdb->insert($wpdb->terms, ['term_id' => 990351, 'name' => 'Temp cat', 'slug' => 'temp-cat']); "
+        "$wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990351, 'term_id' => 990351, "
+        "'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0]); "
+        "$wpdb->insert($wpdb->terms, ['term_id' => 990352, 'name' => 'Temp tag', 'slug' => 'temp-tag']); "
+        "$wpdb->insert($wpdb->term_taxonomy, ['term_taxonomy_id' => 990352, 'term_id' => 990352, "
+        "'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]); "
+        "clean_term_cache([990351, 990352]);"
+    )]]
+    out.append(('administrator:category-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/categories', {'name': 'Created category'}))
+    out.append(('administrator:category-post-update', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/categories/990351', {'name': 'Post cat'}, None, None, cat_setup))
+    out.append(('administrator:category-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/categories/990351', {'name': 'Put cat'}, None, None, cat_setup))
+    out.append(('administrator:category-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/categories/990351', {'name': 'Patch cat'}, None, None, cat_setup))
+    out.append(('administrator:category-delete', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/categories/990351&force=true', None, None, None, cat_setup))
+    out.append(('administrator:tag-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/tags', {'name': 'Created tag'}))
+    out.append(('administrator:tag-post-update', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/tags/990352', {'name': 'Post tag'}, None, None, cat_setup))
+    out.append(('administrator:tag-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/tags/990352', {'name': 'Put tag'}, None, None, cat_setup))
+    out.append(('administrator:tag-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/tags/990352', {'name': 'Patch tag'}, None, None, cat_setup))
+    out.append(('administrator:tag-delete', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/tags/990352&force=true', None, None, None, cat_setup))
+    out.append(('administrator:comment-post-update', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/comments/1', {'content': 'Post updated comment'}))
+    out.append(('administrator:comment-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/comments/1', {'content': 'Put updated comment'}))
+    out.append(('administrator:comment-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/comments/1', {'content': 'Patch updated comment'}))
+    out.append(('administrator:comment-delete', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/comments/1&force=true', None))
+    sub_id = data['users']['subscriber']['id']
+    out.append(('administrator:user-post-update', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/users/{sub_id}', {'name': 'Post subscriber'}))
+    out.append(('administrator:user-put', 'administrator', 'PUT',
+                f'/?rest_route=/wp/v2/users/{sub_id}', {'name': 'Put subscriber'}))
+    out.append(('administrator:user-patch', 'administrator', 'PATCH',
+                f'/?rest_route=/wp/v2/users/{sub_id}', {'name': 'Patch subscriber'}))
+    out.append(('administrator:user-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/users/{sub_id}&force=true&reassign=1', None))
+    out.append(('administrator:users-me-post', 'administrator', 'POST',
+                me, {'meta': {'persisted_preferences': {}}}))
+    out.append(('administrator:users-me-patch', 'administrator', 'PATCH',
+                me, {'meta': {'persisted_preferences': {}}}))
+    out.append(('subscriber:users-me-delete', 'subscriber', 'DELETE',
+                '/?rest_route=/wp/v2/users/me&force=true&reassign=1', None))
+    get('administrator:block-types', 'administrator', '/?rest_route=/wp/v2/block-types&_fields=name')
+    get('administrator:block-types-namespace', 'administrator', '/?rest_route=/wp/v2/block-types/core&_fields=name')
+    get('administrator:block-type-item', 'administrator', '/?rest_route=/wp/v2/block-types/core/archives')
+    get('administrator:block-renderer-get', 'administrator',
+        f'/?rest_route=/wp/v2/block-renderer/core/archives&context=edit&post_id={published}')
+    out.append(('administrator:block-renderer-post', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/block-renderer/core/archives&context=edit',
+                {'post_id': published, 'attributes': {'showPostCounts': True}}))
+    get('subscriber:plugins-get', 'subscriber', '/?rest_route=/wp/v2/plugins')
+    out.append(('administrator:plugins-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/plugins', {'slug': 'akismet'}))
+    get('administrator:plugin-get', 'administrator', '/?rest_route=/wp/v2/plugins/missing/missing')
+    out.append(('administrator:plugin-post', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/plugins/missing/missing', {'status': 'active'}))
+    out.append(('administrator:plugin-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/plugins/missing/missing', {'status': 'active'}))
+    out.append(('administrator:plugin-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/plugins/missing/missing', {'status': 'active'}))
+    out.append(('administrator:plugin-delete', 'administrator', 'DELETE',
+                '/?rest_route=/wp/v2/plugins/missing/missing', None))
+    get('administrator:icons-all', 'administrator', '/?rest_route=/wp/v2/icons&_fields=name')
+    get('administrator:icons-collection', 'administrator', '/?rest_route=/wp/v2/icons/core&_fields=name')
+    get('administrator:icon-item', 'administrator', '/?rest_route=/wp/v2/icons/core/archive')
+    get('administrator:icon-collections', 'administrator', '/?rest_route=/wp/v2/icon-collections')
+    get('administrator:icon-collection-item', 'administrator', '/?rest_route=/wp/v2/icon-collections/core')
+    out.append(('administrator:post-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/posts', {'title': 'Created post', 'status': 'draft'}))
+    out.append(('administrator:post-post-update', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/posts/{published}', {'title': 'Updated post'}))
+    out.append(('administrator:post-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/posts/{published}&force=true', None))
+    out.append(('administrator:page-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/pages/{page}&force=true', None))
+    out.append(('administrator:media-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/media/990341', {'title': 'Put media title'},
+                None, None, oembed_media_setup))
+    out.append(('administrator:media-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/media/990341', {'title': 'Patch media title'},
+                None, None, oembed_media_setup))
     return out
 
 

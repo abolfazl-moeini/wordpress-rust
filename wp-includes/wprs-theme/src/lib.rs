@@ -9,6 +9,7 @@ pub mod admin_bar;
 mod archives;
 mod assets;
 pub mod attachment;
+pub mod block_settings;
 pub mod block_templates;
 pub mod block_visibility;
 pub mod blocks;
@@ -22,6 +23,8 @@ mod categories;
 pub mod classic;
 pub mod comment_feed;
 pub mod comments;
+pub mod custom_css;
+pub mod customize_preview;
 pub mod date;
 pub mod duotone;
 pub mod elements;
@@ -41,6 +44,7 @@ mod loginout;
 mod media_text;
 mod navigation;
 mod navigation_items;
+mod navigation_link;
 mod overlay_close;
 pub mod page;
 pub mod patterns;
@@ -189,6 +193,10 @@ pub trait ThemeContext:
     /// post's ID, creating it when no menu is published.
     fn navigation_fallback(&mut self) -> Result<Option<i64>, ThemeError> {
         Err(ThemeError::Unsupported("navigation fallback posts".into()))
+    }
+    /// user_can_richedit() for the current user.
+    fn theme_user_can_richedit(&mut self) -> Result<bool, ThemeError> {
+        Err(ThemeError::Unsupported("user_can_richedit()".into()))
     }
     fn theme_can(&mut self, cap: &str, args: &[Value]) -> Result<bool, ThemeError> {
         if self.current_user_id() == 0 {
@@ -484,9 +492,12 @@ pub(crate) fn document_headers<C: ThemeContext>(
     {
         headers.push(header);
     }
-    // WP::send_headers: nocache for logged-in viewers and protected singulars.
+    // WP::send_headers: nocache for logged-in viewers, protected singulars,
+    // and Customizer preview frames.
+    let previewing = customize_preview::is_active(ctx);
     let sent_404 = ctx.theme_state().sent_404;
-    if sent_404
+    if previewing
+        || sent_404
         || ctx.current_user_id() != 0
         || main.flags.is_singular
             && !main.flags.is_404
@@ -518,6 +529,15 @@ pub(crate) fn document_headers<C: ThemeContext>(
         headers.push((
             "Cache-Control".into(),
             "max-age=600, must-revalidate".into(),
+        ));
+    }
+    if previewing {
+        headers.push(("X-Robots".into(), "noindex, nofollow, noarchive".into()));
+        headers.push(("X-Robots-Tag".into(), "noindex, nofollow, noarchive".into()));
+        headers.push(("X-Frame-Options".into(), "SAMEORIGIN".into()));
+        headers.push((
+            "Content-Security-Policy".into(),
+            "frame-ancestors 'self'".into(),
         ));
     }
     Ok(headers)

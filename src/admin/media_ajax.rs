@@ -6,6 +6,7 @@ use super::page::{Admin, lossy, nonce, option, option_bytes};
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use serde_json::{Map, Value as Json, json};
+use wprs_auth::cookie::AuthContext as _;
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
@@ -13,6 +14,7 @@ use wprs_rest::RestContext as _;
 
 /// One `$_REQUEST` entry: `name`, `name[sub]`, or a list item
 /// `query[post__in][]` / `query[post__not_in][]` (`list`).
+#[derive(Clone)]
 struct Field {
     name: Vec<u8>,
     sub: Option<Vec<u8>>,
@@ -89,31 +91,41 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     // $_REQUEST['action'], read without the full form parse so other
     // actions are left to their own handlers.
     let mut peeked = None;
+    let mut post_action = None;
     let body = if ctx.method == "POST" {
         ctx.rest_body.0.clone()
     } else {
         Vec::new()
     };
-    for source in [query.as_bytes(), body.as_slice()] {
+    for (is_post, source) in [(false, query.as_bytes()), (true, body.as_slice())] {
         for pair in source.split(|b| *b == b'&') {
             let (k, v) = match pair.iter().position(|b| *b == b'=') {
                 Some(at) => (&pair[..at], &pair[at + 1..]),
                 None => (pair, &b""[..]),
             };
             if wprs_php::functions::urldecode(k) == b"action" {
-                peeked = Some(wprs_php::functions::urldecode(v));
+                let decoded = wprs_php::functions::urldecode(v);
+                if is_post {
+                    post_action = Some(decoded.clone());
+                }
+                peeked = Some(decoded);
             }
         }
     }
-    if !peeked.as_deref().is_some_and(|a| {
-        matches!(
-            a,
-            b"query-attachments" | b"save-attachment" | b"get-attachment" | b"delete-post"
-        )
-    }) {
+    let is_media_action = match peeked.as_deref() {
+        Some(b"query-attachments" | b"save-attachment" | b"get-attachment" | b"delete-post") => {
+            true
+        }
+        Some(b"media-create-image-subsizes") => {
+            ctx.method == "POST" && post_action.as_deref() == Some(b"media-create-image-subsizes")
+        }
+        _ => false,
+    };
+    if !is_media_action {
         return Ok(None);
     }
     let mut request = form(query.as_bytes())?;
+    let mut post_fields = Vec::new();
     if ctx.method == "POST" {
         let (body, content_type) = ctx.rest_body.clone();
         let form_type = content_type.as_deref().is_some_and(|t| {
@@ -126,9 +138,9 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             return unsupported("admin-ajax.php bodies outside form encoding");
         }
         // $_REQUEST: POST values override GET ones (request_order 'GP').
-        let post = form(&body)?;
-        request.retain(|f| !post.iter().any(|p| p.name == f.name));
-        request.extend(post);
+        post_fields = form(&body)?;
+        request.retain(|f| !post_fields.iter().any(|p| p.name == f.name));
+        request.extend(post_fields.clone());
     }
     let action = request
         .iter()
@@ -140,7 +152,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     if !matches!(
         action.as_slice(),
-        b"query-attachments" | b"save-attachment" | b"get-attachment" | b"delete-post"
+        b"query-attachments"
+            | b"save-attachment"
+            | b"get-attachment"
+            | b"delete-post"
+            | b"media-create-image-subsizes"
     ) {
         return unsupported(&format!("admin-ajax.php action {}", lossy(&action)));
     }
@@ -159,6 +175,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "wp_ajax_save-attachment",
         "wp_ajax_get-attachment",
         "wp_ajax_delete-post",
+        "wp_ajax_media-create-image-subsizes",
         "ajax_query_attachments_args",
         "wp_prepare_attachment_for_js",
     ] {
@@ -212,6 +229,21 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             format!("application/json; charset={charset}")
         } else {
             // wp_die( $n ): admin-ajax.php's text/html.
+            format!("text/html; charset={charset}")
+        };
+        headers.insert(0, ("Content-Type".into(), content_type));
+        return Ok(Some(Response {
+            status,
+            headers,
+            body,
+        }));
+    }
+    if action == b"media-create-image-subsizes" {
+        let (json, status, body) =
+            media_create_image_subsizes(ctx, &request, &post_fields, &mut headers)?;
+        let content_type = if json {
+            format!("application/json; charset={charset}")
+        } else {
             format!("text/html; charset={charset}")
         };
         headers.insert(0, ("Content-Type".into(), content_type));
@@ -351,6 +383,92 @@ fn delete_post(ctx: &mut Ctx, request: &[Field]) -> Result<(u16, Vec<u8>)> {
     require_unhooked(ctx, "pre_delete_post")?;
     wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(|e| e.to_string())?;
     Ok((200, b"1".to_vec()))
+}
+
+/// wp_ajax_media_create_image_subsizes().
+fn media_create_image_subsizes(
+    ctx: &mut Ctx,
+    request: &[Field],
+    post_fields: &[Field],
+    headers: &mut Vec<(String, String)>,
+) -> Result<(bool, u16, Vec<u8>)> {
+    let json_error = |message: &str| -> Result<(bool, u16, Vec<u8>)> {
+        let body = serde_json::to_vec(&json!({
+            "success": false,
+            "data": { "message": message },
+        }))
+        .map_err(|e| e.to_string())?;
+        Ok((true, 200, body))
+    };
+    // check_ajax_referer( 'media-form' ).
+    require_unhooked(ctx, "check_ajax_referer")?;
+    let sent = scalar(request, "_ajax_nonce")
+        .or_else(|| scalar(request, "_wpnonce"))
+        .unwrap_or_default();
+    if !verify_nonce(ctx, &sent, "media-form")? {
+        return Ok((false, 403, b"-1".to_vec()));
+    }
+    if !can(ctx, "upload_files", &[])? {
+        return json_error("Sorry, you are not allowed to upload files.");
+    }
+    if post_fields
+        .iter()
+        .any(|f| f.name == b"attachment_id" && f.sub.is_some())
+    {
+        return unsupported("media-create-image-subsizes with non-scalar attachment_id");
+    }
+    let attachment_id_raw = scalar(post_fields, "attachment_id").unwrap_or_default();
+    if attachment_id_raw.is_empty() || attachment_id_raw == b"0" {
+        return json_error("Upload failed. Please reload and try again.");
+    }
+    let attachment_id = Value::String(attachment_id_raw).to_int();
+    let cleanup = scalar(post_fields, "_wp_upload_failed_cleanup")
+        .is_some_and(|v| !v.is_empty() && v != b"0");
+    if cleanup {
+        let is_image = wprs_theme::attachment::wp_attachment_is_image(ctx, attachment_id)
+            .map_err(|e| e.to_string())?;
+        if is_image
+            && can(ctx, "delete_post", &[Value::Int(attachment_id)])?
+            && let Some(attachment) =
+                wprs_theme::comments::get_post(ctx, attachment_id).map_err(|e| e.to_string())?
+        {
+            let gmt_bytes = field(&attachment, "post_date_gmt");
+            let gmt = String::from_utf8_lossy(&gmt_bytes);
+            if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(&gmt, "%Y-%m-%d %H:%M:%S") {
+                let ts = parsed.and_utc().timestamp();
+                if ctx.now() - ts < 600 {
+                    wprs_rest::media_writes::wp_delete_attachment(ctx, attachment_id)
+                        .map_err(|e| e.to_string())?;
+                    return Ok((true, 200, b"{\"success\":true}".to_vec()));
+                }
+            }
+        }
+    }
+    headers.push((
+        "X-WP-Upload-Attachment-ID".into(),
+        attachment_id.to_string(),
+    ));
+    wprs_rest::media_writes::update_image_subsizes(ctx, attachment_id)
+        .map_err(|e| e.to_string())?;
+    let legacy = scalar(post_fields, "_legacy_support").is_some_and(|v| !v.is_empty() && v != b"0");
+    let response = if legacy {
+        json!({ "id": attachment_id })
+    } else {
+        let attachment =
+            match wprs_theme::comments::get_post(ctx, attachment_id).map_err(|e| e.to_string())? {
+                Some(post) if field(&post, "post_type") == b"attachment" => {
+                    prepare_attachment_for_js(ctx, &post)?
+                }
+                _ => None,
+            };
+        let Some(attachment) = attachment else {
+            return json_error("Upload failed.");
+        };
+        attachment
+    };
+    let body = serde_json::to_vec(&json!({ "success": true, "data": response }))
+        .map_err(|e| e.to_string())?;
+    Ok((true, 200, body))
 }
 
 /// wp_ajax_save_attachment() (MEDIA_TRASH is off, so `status` changes are
@@ -1250,44 +1368,4 @@ fn meta_value_int(ctx: &mut Ctx, id: i64, key: &str) -> Result<i64> {
     })
 }
 
-/// human_readable_duration( $duration ) in English: false (None) unless
-/// the duration is `ii:ss` or `HH:ii:ss`.
-pub(crate) fn human_readable_duration(duration: &[u8]) -> Option<String> {
-    let duration = std::str::from_utf8(duration).ok()?;
-    if duration.is_empty() || duration == "0" {
-        return None;
-    }
-    let duration = duration.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']);
-    let duration = duration.strip_prefix('-').unwrap_or(duration);
-    let parts: Vec<&str> = duration.split(':').collect();
-    let digits = |s: &str, max: usize, bounded: bool| {
-        !s.is_empty()
-            && s.len() <= max
-            && s.bytes().all(|b| b.is_ascii_digit())
-            && (!bounded || s.len() < 2 || s.as_bytes()[0] <= b'5')
-    };
-    // PHP's `$` also matches before one final newline; trim removed it.
-    let (hour, minute, second) = match parts.as_slice() {
-        [h, m, s] if digits(h, usize::MAX, false) && digits(m, 2, true) && digits(s, 2, true) => {
-            (Some(*h), *m, *s)
-        }
-        [m, s] if digits(m, 2, true) && digits(s, 2, true) => (None, *m, *s),
-        _ => return None,
-    };
-    let unit = |value: &str, one: &str, many: &str| {
-        let n: i64 = value.parse().unwrap_or(i64::MAX);
-        // _n(): singular only for exactly 1.
-        if n == 1 {
-            format!("{n} {one}")
-        } else {
-            format!("{n} {many}")
-        }
-    };
-    let mut out = Vec::new();
-    if let Some(hour) = hour {
-        out.push(unit(hour, "hour", "hours"));
-    }
-    out.push(unit(minute, "minute", "minutes"));
-    out.push(unit(second, "second", "seconds"));
-    Some(out.join(", "))
-}
+pub(crate) use wprs_php::functions_php::human_readable_duration;

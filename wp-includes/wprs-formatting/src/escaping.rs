@@ -382,6 +382,207 @@ pub fn esc_attr_value<C: EscapeContext>(
     escaped_value(ctx, text, "attribute_escape")
 }
 
+/// formatting.php::esc_textarea: PHP's htmlspecialchars( $text, ENT_QUOTES,
+/// get_option( 'blog_charset' ) ) with double encoding, then the esc_textarea
+/// filter with the original text. The option value is not canonicalized, so a
+/// charset PHP does not know stays an explicit unsupported (warning) path.
+pub fn esc_textarea<C: EscapeContext>(
+    ctx: &mut C,
+    text: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    let charset = ctx.blog_charset().map_err(EscapeError::Context)?;
+    let charset = Charset::resolve(&charset_bytes(&charset)?)?;
+    let safe = htmlspecialchars(text, Quotes::from_value(&Value::Int(3)), charset, true);
+    Ok(apply_filters(
+        ctx,
+        "esc_textarea",
+        Value::String(safe),
+        &[Value::String(text.to_vec())],
+    ))
+}
+
+/// formatting.php::format_to_edit: runs the `format_to_edit` filter and,
+/// unless `rich_text` is true, passes the result through `esc_textarea`.
+pub fn format_to_edit<C: EscapeContext>(
+    ctx: &mut C,
+    content: &[u8],
+    rich_text: bool,
+) -> Result<Value, EscapeError<C::Error>> {
+    let content = apply_filters(ctx, "format_to_edit", Value::String(content.to_vec()), &[]);
+    if !rich_text {
+        let bytes = crate::text::bytes(&content)?;
+        return esc_textarea(ctx, &bytes);
+    }
+    Ok(content)
+}
+
+/// formatting.php::format_for_editor: escapes with `htmlspecialchars(..., ENT_NOQUOTES,
+/// get_option('blog_charset'))` when truthy, then runs `format_for_editor`.
+pub fn format_for_editor<C: EscapeContext>(
+    ctx: &mut C,
+    text: &[u8],
+    default_editor: Option<&[u8]>,
+) -> Result<Value, EscapeError<C::Error>> {
+    let out = if !text.is_empty() && text != b"0" {
+        let charset = ctx.blog_charset().map_err(EscapeError::Context)?;
+        let charset = Charset::resolve(&charset_bytes(&charset)?)?;
+        htmlspecialchars(text, Quotes::from_value(&Value::Int(0)), charset, true)
+    } else {
+        text.to_vec()
+    };
+    let editor = match default_editor {
+        Some(e) => Value::String(e.to_vec()),
+        None => Value::Null,
+    };
+    Ok(apply_filters(
+        ctx,
+        "format_for_editor",
+        Value::String(out),
+        &[editor],
+    ))
+}
+
+/// The esc_xml pattern, `{$cdata_regex}` interpolated as in the PHP heredoc.
+const ESC_XML: &[u8] = br"/
+	(?=.*?\<\!\[CDATA\[.*?\]\]\>)                 # lookahead that will match anything followed by a CDATA Section
+	(?<non_cdata_followed_by_cdata>(.*?)) # the 'anything' matched by the lookahead
+	(?<cdata>(\<\!\[CDATA\[.*?\]\]\>))            # the CDATA Section matched by the lookahead
+
+|	                                      # alternative
+
+	(?<non_cdata>(.*))                    # non-CDATA Section
+/sx";
+
+/// formatting.php::esc_xml: invalid UTF-8 cleared, CDATA sections kept as
+/// they are, the rest through _wp_specialchars( ..., ENT_XML1 ), then the
+/// esc_xml filter with the original text. A PCRE failure yields '' as PHP's
+/// `(string) null`.
+pub fn esc_xml<C: EscapeContext>(ctx: &mut C, text: &[u8]) -> Result<Value, EscapeError<C::Error>> {
+    let safe = utf8::wp_check_invalid_utf8(ctx, text, false).map_err(EscapeError::Context)?;
+    let mut failure = None;
+    let replaced = wprs_php::pcre::preg_replace_callback(ESC_XML, &safe, None, |s, g, out| {
+        let part = |n: usize| g.get(n).copied().flatten().map(|(a, b)| &s[a..b]);
+        let (text, cdata) = match part(5) {
+            // isset( $matches['non_cdata'] ): PHP drops unset trailing groups.
+            Some(non_cdata) => (non_cdata, &b""[..]),
+            None => (part(1).unwrap_or_default(), part(3).unwrap_or_default()),
+        };
+        match specialchars(ctx, text, &Value::Int(16), &Value::Bool(false), false) {
+            Ok(escaped) => out.extend_from_slice(&escaped),
+            Err(error) => failure = failure.take().or(Some(error)),
+        }
+        out.extend_from_slice(cdata);
+    });
+    if let Some(error) = failure {
+        return Err(error);
+    }
+    let safe = replaced.map(|(out, _)| out).unwrap_or_default();
+    Ok(apply_filters(
+        ctx,
+        "esc_xml",
+        Value::String(safe),
+        &[Value::String(text.to_vec())],
+    ))
+}
+
+/// formatting.php::esc_js: invalid UTF-8 cleared, `_wp_specialchars( ...,
+/// ENT_COMPAT )`, stripslashes, every `&#39;`/`&#x27;` form back to a quote,
+/// carriage returns dropped, addslashes and newlines written as `\n`, then the
+/// js_escape filter with the original text.
+pub fn esc_js<C: EscapeContext>(ctx: &mut C, text: &[u8]) -> Result<Value, EscapeError<C::Error>> {
+    let safe = utf8::wp_check_invalid_utf8(ctx, text, false).map_err(EscapeError::Context)?;
+    let safe = specialchars(ctx, &safe, &Value::Int(2), &Value::Bool(false), false)?;
+    let safe = js_single_quotes(&crate::comment::stripslashes(&safe));
+    let safe: Vec<u8> = safe.into_iter().filter(|b| *b != b'\r').collect();
+    let mut out = Vec::with_capacity(safe.len());
+    for byte in crate::comment::addslashes(&safe) {
+        if byte == b'\n' {
+            out.extend(b"\\n");
+        } else {
+            out.push(byte);
+        }
+    }
+    Ok(apply_filters(
+        ctx,
+        "js_escape",
+        Value::String(out),
+        &[Value::String(text.to_vec())],
+    ))
+}
+
+/// `preg_replace( '/&#(x)?0*(?(1)27|39);?/i', "'", $text )`.
+fn js_single_quotes(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].starts_with(b"&#") {
+            let mut j = i + 2;
+            let hex = text.get(j).is_some_and(|b| b.eq_ignore_ascii_case(&b'x'));
+            if hex {
+                j += 1;
+            }
+            while text.get(j) == Some(&b'0') {
+                j += 1;
+            }
+            let digits: &[u8] = if hex { b"27" } else { b"39" };
+            if text[j..].starts_with(digits) {
+                j += 2;
+                if text.get(j) == Some(&b';') {
+                    j += 1;
+                }
+                out.push(b'\'');
+                i = j;
+                continue;
+            }
+        }
+        out.push(text[i]);
+        i += 1;
+    }
+    out
+}
+
+/// mysqli_real_escape_string semantics for utf8mb4/utf8 connections:
+/// NUL, LF, CR, backslash, quotes, and Ctrl-Z are backslash-escaped.
+fn mysqli_escape_bytes(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    for &byte in value {
+        match byte {
+            0 => out.extend_from_slice(b"\\0"),
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\\' => out.extend_from_slice(b"\\\\"),
+            b'\'' => out.extend_from_slice(b"\\'"),
+            b'"' => out.extend_from_slice(b"\\\""),
+            0x1a => out.extend_from_slice(b"\\Z"),
+            byte => out.push(byte),
+        }
+    }
+    out
+}
+
+/// formatting.php::esc_sql / wpdb::_escape: recursively escapes arrays and
+/// escapes scalar values using mysqli_real_escape_string semantics (non-scalar
+/// values become `""`).
+pub fn esc_sql(data: &Value) -> Value {
+    match data {
+        Value::Array(arr) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (k, v) in arr.iter() {
+                out.insert(k.clone(), esc_sql(v));
+            }
+            Value::Array(out)
+        }
+        Value::String(s) => Value::String(mysqli_escape_bytes(s)),
+        Value::Int(n) => Value::String(mysqli_escape_bytes(n.to_string().as_bytes())),
+        Value::Float(f) => {
+            let s = encode_stored(&Value::Float(*f)).unwrap_or_default();
+            Value::String(mysqli_escape_bytes(&s))
+        }
+        Value::Bool(true) => Value::String(b"1".to_vec()),
+        Value::Bool(false) | Value::Null | Value::Object { .. } => Value::String(Vec::new()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

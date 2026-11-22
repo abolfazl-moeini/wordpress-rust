@@ -73,10 +73,11 @@ fn count_user_posts<C: RestContext>(ctx: &mut C, user_id: i64) -> Result<i64, Re
     .to_int())
 }
 
-/// WP_REST_Users_Controller::get_item_permissions_check for a logged-out user.
+/// WP_REST_Users_Controller::get_item_permissions_check.
 pub(crate) fn get_item_permission<C: RestContext>(
     ctx: &mut C,
     matched: &Matched,
+    q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let invalid = RestErrorResponse {
         code: "rest_user_invalid_id",
@@ -97,9 +98,18 @@ pub(crate) fn get_item_permission<C: RestContext>(
         return Ok(Err(invalid));
     }
     let viewer = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if viewer != 0 && viewer as i64 == id {
+        return Ok(Ok(()));
+    }
+    if q.edit && !crate::can(ctx, b"edit_user", &[Value::Int(id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_forbidden_context",
+            message: "Sorry, you are not allowed to edit this user.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
     if viewer != 0
-        && (viewer as i64 == id
-            || crate::can(ctx, b"edit_user", &[Value::Int(id)])?
+        && (crate::can(ctx, b"edit_user", &[Value::Int(id)])?
             || crate::can(ctx, b"list_users", &[])?)
     {
         return Ok(Ok(()));
@@ -567,7 +577,11 @@ pub(crate) fn get_item<C: RestContext>(
             status: 404,
         }));
     };
-    let mut response = prepare_item(ctx, &user)?;
+    let mut response = if q.edit {
+        prepare_item_edit(ctx, &user)?
+    } else {
+        prepare_item(ctx, &user)?
+    };
     if q.embed {
         response.data = crate::embed_view(response.data, EMBED);
     }
@@ -607,6 +621,54 @@ pub(crate) fn user_locale<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<u8
             _ => b"en_US".to_vec(),
         },
     })
+}
+
+/// The `core/get-user-info` ability's execute callback for the current user:
+/// every field, in the order the ability registers them.
+pub(crate) fn ability_user_info<C: RestContext>(
+    ctx: &mut C,
+) -> Result<Vec<(&'static str, Value)>, RestError> {
+    let id = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    let prefix = ctx.table_prefix();
+    let Some(user) = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+    else {
+        return crate::unsupported("a current user without a users row");
+    };
+    let caps_user = wprs_auth::capabilities::get_userdata(ctx, &Value::Int(id))
+        .map_err(|e| RestError::Unsupported(format!("{e:?}")))?
+        .ok_or_else(|| RestError::Unsupported("a current user without capabilities".into()))?;
+    let roles = list(
+        caps_user
+            .roles
+            .iter()
+            .map(|role| match role {
+                Key::String(s) => text(s),
+                Key::Int(n) => Value::Int(*n),
+            })
+            .collect(),
+    );
+    let locale = user_locale(ctx, id)?;
+    let first_name = user_meta(ctx, id, "first_name")?.unwrap_or_default();
+    let last_name = user_meta(ctx, id, "last_name")?.unwrap_or_default();
+    let nickname = user_meta(ctx, id, "nickname")?.unwrap_or_default();
+    Ok(vec![
+        ("id", Value::Int(id)),
+        ("display_name", text(&field(&user, "display_name"))),
+        ("user_nicename", text(&field(&user, "user_nicename"))),
+        ("user_login", text(&field(&user, "user_login"))),
+        ("roles", roles),
+        ("locale", text(&locale)),
+        ("first_name", text(&first_name)),
+        ("last_name", text(&last_name)),
+        ("nickname", text(&nickname)),
+        ("description", text(&description(ctx, id)?)),
+        ("user_url", text(&field(&user, "user_url"))),
+    ])
 }
 
 /// WP_REST_Users_Controller::prepare_item_for_response in the edit context.
@@ -1170,7 +1232,7 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         }),
         Permission::new("/wp/v2/users", CREATABLE, |ctx, _| create_permission(ctx)),
         Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", READABLE, |ctx, c| {
-            get_item_permission(ctx, c.matched)
+            get_item_permission(ctx, c.matched, c.query)
         }),
         Permission::new(r"/wp/v2/users/(?P<id>[\d]+)", EDITABLE, |ctx, c| {
             crate::users_update::permission(ctx, c.matched, c.args)

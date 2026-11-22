@@ -33,6 +33,16 @@ impl wprs_feeds::FeedContext for Ctx {
     fn is_admin(&self) -> bool {
         self.request_uri.starts_with(b"/wp-admin/")
     }
+    fn kses_one_attr(
+        &mut self,
+        attr: &[u8],
+        element: &[u8],
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        Some(
+            wprs_formatting::kses::one_attr(self, attr, element)
+                .map_err(|e| wprs_feeds::FeedError::Unsupported(e.to_string())),
+        )
+    }
     fn gallery_shortcode(
         &mut self,
         attr: &wprs_php::PhpArray,
@@ -71,6 +81,29 @@ impl wprs_feeds::FeedContext for Ctx {
     ) -> Result<(), wprs_feeds::FeedError> {
         wprs_rest::media_writes::set_meta(self, id, key, &wprs_php::Value::String(value.to_vec()))
             .map_err(|e| wprs_feeds::FeedError::Unsupported(e.to_string()))
+    }
+    fn local_oembed(
+        &mut self,
+        url: &[u8],
+        width: i64,
+    ) -> Result<Option<wprs_feeds::LocalOembed>, wprs_feeds::FeedError> {
+        let data = wprs_rest::oembed::response_data_for_url(self, url, width)
+            .map_err(|e| wprs_feeds::FeedError::Unsupported(e.to_string()))?;
+        Ok(data.map(|d| (d.title, d.html)))
+    }
+    fn enqueue_script(&mut self, handle: &str) -> Result<(), wprs_feeds::FeedError> {
+        if !wprs_feeds::FeedContext::is_block_theme(self) {
+            // Classic themes print the head before the content enqueues it;
+            // the late header script's footer printing is not ported.
+            return Err(wprs_feeds::FeedError::Unsupported(format!(
+                "late wp_enqueue_script( '{handle}' ) in classic themes"
+            )));
+        }
+        let scripts = &mut wprs_theme::ThemeContext::theme_state(self).enqueued_scripts;
+        if !scripts.iter().any(|h| h == handle) {
+            scripts.push(handle.into());
+        }
+        Ok(())
     }
     fn attachment_url(&mut self, id: i64) -> Result<Option<Vec<u8>>, wprs_feeds::FeedError> {
         wprs_theme::attachment::wp_get_attachment_url(self, id).map_err(|e| match e {

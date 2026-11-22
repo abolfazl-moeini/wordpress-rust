@@ -14,6 +14,7 @@ mod cron;
 mod ctx;
 mod escaping_vectors;
 mod front;
+mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
@@ -25,6 +26,8 @@ mod parity;
 mod render_vectors;
 mod sanitize_option_vectors;
 mod setup_config;
+mod shortcodes_vectors;
+mod strings_vectors;
 mod tag_vectors;
 mod texturize_vectors;
 mod tooling;
@@ -262,6 +265,8 @@ struct Ctx {
     block_external_http: bool,
     /// _show_post_preview() verified the preview nonce on this request.
     show_post_preview: bool,
+    /// _set_preview() added _wp_preview_meta_filter to get_post_metadata.
+    preview_meta_active: bool,
     /// wp_set_comment_status( ..., 'approve' ) added
     /// wp_new_comment_notify_postauthor to the wp_set_comment_status action.
     comment_status_notify: bool,
@@ -319,6 +324,7 @@ impl Ctx {
             wp_constants: Default::default(),
             block_external_http: false,
             show_post_preview: false,
+            preview_meta_active: false,
             comment_status_notify: false,
             mail: Default::default(),
         }
@@ -1228,6 +1234,23 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn custom_css_support_styles(
+        &mut self,
+        block: wprs_php::Value,
+    ) -> Result<wprs_php::Value, wprs_blocks::render::RenderError> {
+        wprs_theme::custom_css::support_styles(self, block)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn block_level_preset_styles(
+        &mut self,
+        block: &wprs_php::Value,
+        class_name: &[u8],
+    ) -> Result<(), wprs_blocks::render::RenderError> {
+        wprs_theme::block_settings::preset_styles(self, block, &String::from_utf8_lossy(class_name))
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_dynamic_block(
         &mut self,
         block: &wprs_blocks::Block,
@@ -1467,10 +1490,23 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
     };
     if !empty {
         // Core registers these no-privilege handlers before dispatching.
-        if let Some(wprs_php::Value::String(s)) = &action
-            && (s == b"heartbeat" || s == b"generate-password")
-        {
-            return Err("admin-ajax.php no-privilege core actions".into());
+        if let Some(wprs_php::Value::String(s)) = &action {
+            if s == b"heartbeat" {
+                return Err("admin-ajax.php no-privilege core actions".into());
+            }
+            if s == b"generate-password" {
+                if ctx.hooks.has("admin_init", None, None).to_bool() {
+                    return Err("admin_init callbacks for admin-ajax.php".into());
+                }
+                if ctx
+                    .hooks
+                    .has("wp_ajax_nopriv_generate-password", None, None)
+                    .to_bool()
+                {
+                    return Err("wp_ajax_nopriv_generate-password callbacks".into());
+                }
+                return Ok(Some(admin::utility_ajax::generate_password_ajax(ctx)?));
+            }
         }
         if ctx.hooks.has("admin_init", None, None).to_bool() {
             return Err("admin_init callbacks for admin-ajax.php".into());

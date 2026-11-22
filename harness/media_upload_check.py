@@ -99,6 +99,20 @@ def mp3_frames(header, count):
     return (b'\xff\xfb' + header + bytes(length - 4)) * count
 
 
+def pcm_wav(channels=1, sample_rate=8000, bits_per_sample=16, data_len=16000,
+            avg_bytes_per_sec=None, extra_fmt=b''):
+    """A minimal RIFF/WAVE PCM file (fmt + data chunks only)."""
+    block_align = channels * (bits_per_sample // 8)
+    if avg_bytes_per_sec is None:
+        avg_bytes_per_sec = sample_rate * block_align
+    fmt = struct.pack('<HHIIHH', 1, channels, sample_rate, avg_bytes_per_sec, block_align, bits_per_sample) + extra_fmt
+    pad = b'\x00' if (data_len & 1) else b''
+    body = (b'WAVE'
+            + b'fmt ' + struct.pack('<I', len(fmt)) + fmt
+            + b'data' + struct.pack('<I', data_len) + bytes(data_len) + pad)
+    return b'RIFF' + struct.pack('<I', len(body)) + body
+
+
 def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
     """An MPEG-1 Layer III stream led by a Xing/Info header frame (no LAME
     tag) over frames whose two header bytes are given one by one."""
@@ -764,6 +778,47 @@ def programs(data):
         ('rest-post-process-missing', [json_step('POST', '/wp/v2/media/999999/post-process', {'action': 'create-image-subsizes'})]),
         ('rest-post-process-author', [json_step('POST', '/wp/v2/media/' + str(ids['sized']) + '/post-process',
                                                 {'action': 'create-image-subsizes'}, user='author')]),
+        # POST admin-ajax.php?action=media-create-image-subsizes (wp_ajax_media_create_image_subsizes):
+        # missing sub-sizes, legacy support, failed-upload cleanup, and error paths.
+        ('ajax-media-create-subsizes-missing', [
+            {**raw('wide.png', image['png-800x600'], 'image/png'),
+             'route': '/wp/v2/media&generate_sub_sizes=false'},
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-legacy', [
+            {**raw('wide.png', image['png-800x600'], 'image/png'),
+             'route': '/wp/v2/media&generate_sub_sizes=false'},
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_legacy_support': '1',
+                        '_ajax_nonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-cleanup', [
+            {**raw('wide.png', image['png-800x600'], 'image/png'),
+             'route': '/wp/v2/media&generate_sub_sizes=false'},
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_wp_upload_failed_cleanup': '1',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-cleanup-old', [
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': str(ids['sized']),
+                        '_wp_upload_failed_cleanup': '1',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+        ]),
+        ('ajax-media-create-subsizes-errors', [
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': str(ids['sized']),
+                        '_wpnonce': '0123456789'}),
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': str(ids['sized']),
+                        '_wpnonce': data['users']['subscriber']['media_nonce']}, user='subscriber'),
+            ajax(data, {'action': 'media-create-image-subsizes',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '999999',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+            raw('notes.txt', prose, 'text/plain'),
+            ajax(data, {'action': 'media-create-image-subsizes', 'attachment_id': '{last}',
+                        '_wpnonce': data['users']['administrator']['media_nonce']}),
+            admin_page(data, '/wp-admin/admin-ajax.php?action=media-create-image-subsizes'),
+        ]),
         # query-attachments post__in / post__not_in lists (the gallery
         # frame's selection order) and orderby=post__in.
         ('ajax-query-attachments-post-in', [raw('pixel.png', png, 'image/png'),
@@ -1546,6 +1601,85 @@ def programs(data):
             with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), hashlib.md5(b'other file').hexdigest()),
             with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), prose_md5),
         ]),
+        ('delete-edited-image-backups', [
+            # Upload the backup into the dated parent's directory. The
+            # same filename in the current upload directory must survive.
+            raw_route('edited-original.jpg', image['jpeg-120x90'], 'image/jpeg',
+                      f'/wp/v2/media&post={ids["sized_post"]}'),
+            raw('edited-original.jpg', image['jpeg-120x90'], 'image/jpeg'),
+            json_step('DELETE', f'/wp/v2/media/{ids["edited_backup"]}&force=true'),
+            get(f'/wp/v2/media/{ids["edited_backup"]}'),
+        ]),
+        # PCM WAV uploads (finfo audio/x-wav, wp_read_audio_metadata RIFF/WAVE,
+        # media_handle_upload and playlist rendering).
+        ('raw-wav-pcm', [
+            raw('tone-mono.wav', pcm_wav(1, 8000, 16, 16000), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+            raw('tone-stereo.wav', pcm_wav(2, 44100, 16, 400, extra_fmt=b'\x00\x00'), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+            raw('tone-4ch.wav', pcm_wav(4, 48000, 24, 5760), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+            raw('tone-half-ratio.wav', pcm_wav(1, 8000, 16, 200, avg_bytes_per_sec=8000), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+        ]),
+        ('multipart-wav-pcm', [
+            multipart({'title': 'Uploaded WAV'}, ('sample.wav', pcm_wav(1, 8000, 16, 32000), 'audio/wav')),
+            get('/wp/v2/media/{last}?context=edit'),
+        ]),
+        ('admin-wav-upload', [
+            async_upload(data, 'admin-tone.wav', pcm_wav(1, 8000, 16, 16000), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+        ]),
+        ('front-wav-playlist', [
+            raw('track.wav', pcm_wav(1, 8000, 16, 16000), 'audio/wav'),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'WAV playlist', 'status': 'publish',
+                'content': f'[playlist ids="{ids["next_upload"]}"]',
+            }),
+            page('/?p={last}'),
+        ]),
+    ]
+
+
+def theme_option_programs(data):
+    ids = data['ids']
+    return [
+        ('delete-theme-site-logo', [
+            json_step('DELETE', f'/wp/v2/media/{ids["site_logo"]}&force=true'),
+            get(f'/wp/v2/media/{ids["site_logo"]}'),
+            get(f'/wp/v2/media/{ids["custom_logo"]}'),
+        ]),
+        ('delete-shadowed-custom-logo', [
+            json_step('DELETE', f'/wp/v2/media/{ids["custom_logo"]}&force=true'),
+            get(f'/wp/v2/media/{ids["site_logo"]}'),
+        ]),
+    ]
+
+
+def attachment_comment_programs(data):
+    ids = data['ids']
+    return [
+        ('delete-attachment-comments', [
+            json_step('DELETE', f'/wp/v2/media/{ids["commented_attachment"]}&force=true'),
+            get(f'/wp/v2/comments/{ids["attachment_comment"]}'),
+            get(f'/wp/v2/comments/{ids["attachment_reply"]}'),
+            get(f'/wp/v2/comments/{ids["external_reply"]}&_fields=id,parent'),
+        ]),
+    ]
+
+
+def attachment_menu_programs(data):
+    ids = data['ids']
+    return [
+        ('delete-attachment-menu-items', [
+            json_step('DELETE', f'/wp/v2/media/{ids["menu_attachment"]}&force=true'),
+            get(f'/wp/v2/menu-items/{ids["published_attachment_link"]}&_fields=id'),
+            get(f'/wp/v2/menu-items/{ids["draft_attachment_link"]}&context=edit&_fields=id'),
+            get(f'/wp/v2/menu-items/{ids["custom_attachment_link"]}&_fields=id,type,object_id'),
+            get(f'/wp/v2/menus/{ids["attachment_menu"]}&_fields=id,count'),
+            get(f'/wp/v2/categories/{ids["attachment_category"]}&_fields=id,count'),
+            get(f'/wp/v2/tags/{ids["attachment_tag"]}&_fields=id,count'),
+        ]),
     ]
 
 
@@ -1607,6 +1741,21 @@ def cases(native, root, local, binary, config, selected, fetch):
                   *(json.dumps([str(part) for part in step]) for step in steps))
         return json.loads(state.read_text())
 
+    def all_programs(data):
+        yield from programs(data)
+        # Keep fixtures for attachment deletion out of the regular programs.
+        for mode, programs_for_mode in [
+            ('theme-options', theme_option_programs),
+            ('attachment-comments', attachment_comment_programs),
+            ('attachment-menu-items', attachment_menu_programs),
+        ]:
+            current[0] = mode + ' setup'
+            native.wp('eval-file', str(php), mode, str(payload))
+            setup_state.unlink()
+            native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
+            snapshot('transfer')
+            yield from programs_for_mode(json.loads(payload.read_text()))
+
     setup_state.unlink(missing_ok=True)
     native.wp('eval-file', checkpoint_php, 'save', str(pristine))
     rows = []
@@ -1653,7 +1802,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             # True while the target already holds the transferred setup state
             # (the previous program's restore transferred it).
             synced = False
-            for name, steps in programs(data):
+            for name, steps in all_programs(data):
                 current[0] = name
                 for _attempt in range(3):
                     program_checkpoint.unlink(missing_ok=True)
@@ -1975,7 +2124,11 @@ def run_program(steps, data, fetch, base, native=None):
                 path = step['path'].replace('{last}', str(last.get(side, 0)))
             else:
                 path = '/?rest_route=' + step['route'].replace('{last}', str(last.get(side, 0)))
-            responses[side] = fetch(origins[side], path, headers, step['method'], step['body'])
+            body = step['body']
+            if isinstance(body, bytes) and (b'{last}' in body or b'%7Blast%7D' in body):
+                replacement = str(last.get(side, 0)).encode()
+                body = body.replace(b'%7Blast%7D', replacement).replace(b'{last}', replacement)
+            responses[side] = fetch(origins[side], path, headers, step['method'], body)
             elapsed[side] = round(time.time() - started, 3)
         threads = [threading.Thread(target=send, args=(side,)) for side in origins]
         for thread in threads:

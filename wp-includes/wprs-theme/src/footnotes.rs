@@ -26,10 +26,14 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         return Ok(Vec::new());
     }
     crate::widgets::require_unhooked(ctx, &["get_post_metadata", "default_post_metadata"])?;
+    // _wp_preview_meta_filter(): when _set_preview() ran on this request and
+    // the global post matches $object_id with revisioned `footnotes` meta,
+    // read the latest autosave's footnotes instead of the post's own meta.
+    let meta_id = preview_footnotes_id(ctx, id, &post)?;
     let Some(meta) = wprs_query::cache::get_meta_single(
         ctx,
         wprs_query::cache::MetaGroup::Post,
-        id,
+        meta_id,
         b"footnotes",
     )?
     else {
@@ -79,6 +83,35 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         out.extend("\">\u{21a9}\u{fe0e}</a></li>".as_bytes());
     }
     Ok(wrap("ol", &attributes, &out))
+}
+
+/// _wp_preview_meta_filter() for the revisioned `footnotes` post meta key.
+fn preview_footnotes_id<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    post: &wprs_query::Row,
+) -> Result<i64, ThemeError> {
+    if !ctx.preview_meta_active() {
+        return Ok(id);
+    }
+    if ctx.current_post().is_none_or(|(cur_id, _)| cur_id != id) {
+        return Ok(id);
+    }
+    let post_type = content::field(post, "post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page" | b"wp_block") {
+        return Ok(id);
+    }
+    crate::widgets::require_unhooked(ctx, &["wp_post_revision_meta_keys"])?;
+    let prefix = ctx.table_prefix();
+    let autosave = ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}posts WHERE post_name = '{id}-autosave-v1' AND post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' ORDER BY post_date DESC LIMIT 0, 1"
+        ))?
+        .into_iter()
+        .next()
+        .map(|raw| Value::String(raw).to_int())
+        .filter(|&aid| aid > 0);
+    Ok(autosave.unwrap_or(id))
 }
 
 /// The dynamic blocks this module renders (their render_callback).

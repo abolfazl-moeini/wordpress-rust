@@ -233,6 +233,22 @@ pub trait RenderContext: HookContext {
     fn elements_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("element styles")
     }
+    /// wp_render_custom_css_support_styles for a registered block with a
+    /// non-blank string `style.css` and customCSS support.
+    fn custom_css_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
+        unsupported("custom CSS block support")
+    }
+    /// _wp_add_block_level_preset_styles for a block with
+    /// `__experimentalSettings` support and non-empty `settings`: the scoped
+    /// preset variables and classes, queued with
+    /// wp_enqueue_block_support_styles. `class_name` has no leading dot.
+    fn block_level_preset_styles(
+        &mut self,
+        _block: &Value,
+        _class_name: &[u8],
+    ) -> Result<(), RenderError> {
+        unsupported("block-level preset styles")
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -1091,6 +1107,13 @@ fn restore_group_inner_container<C: RenderContext>(
 fn content_of(args: &[Value]) -> Vec<u8> {
     args.first().map(bytes).unwrap_or_default()
 }
+/// settings.php::_wp_get_presets_class_name: md5( serialize( $block ) ).
+fn presets_class_name(block: &Value) -> Result<Vec<u8>, RenderError> {
+    let serialized = wprs_php::storage::php_serialize(block)
+        .map_err(|error| RenderError::Unsupported(format!("serialize: {error:?}")))?;
+    Ok(format!("wp-settings-{}", wprs_php::functions::md5_hex(&serialized)).into_bytes())
+}
+
 fn block_of(args: &[Value]) -> &Value {
     args.get(1).unwrap_or(&Value::Null)
 }
@@ -1135,6 +1158,35 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         restore_image_outer_container,
+    );
+    // blocks/details.php: closed Details blocks load their images late.
+    add(
+        registry,
+        "render_block_core/details",
+        "block_core_details_set_img_fetchpriority_low",
+        10,
+        2,
+        |_, a| {
+            let content = match a.first() {
+                Some(Value::String(content)) => content.clone(),
+                _ => return Ok(Value::String(Vec::new())),
+            };
+            if attr(block_of(a), &["showContent"]).is_some_and(Value::to_bool) {
+                return Ok(Value::String(content));
+            }
+            let mut tags = TagProcessor::new(content);
+            let query = wprs_html::tag_processor::Query {
+                tag_name: Some(b"IMG".to_vec()),
+                ..Default::default()
+            };
+            while tags.next_tag(Some(&query)) {
+                tags.set_attribute(
+                    b"fetchpriority",
+                    wprs_html::tag_processor::AttributeValue::Text(b"low".to_vec()),
+                );
+            }
+            Ok(Value::String(tags.get_updated_html()))
+        },
     );
     // block-supports/duotone.php, loaded after layout.php.
     add(
@@ -1215,7 +1267,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             {
                 return Ok(Value::String(content));
             }
-            unsupported("block-level preset settings")
+            Ok(add_first_class(&content, &presets_class_name(block)?))
         },
     );
     add(
@@ -1587,7 +1639,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
+            let mut block = a.first().cloned().unwrap_or(Value::Null);
             if block_name(&block).as_deref() == Some(b"core/navigation") {
                 for (property, prefix) in [
                     ("fontStyle", b"var:preset|font-style|".as_slice()),
@@ -1599,17 +1651,26 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                     if empty(value) {
                         continue;
                     }
-                    // Values without the preset prefix (and not the legacy
-                    // strikethrough decoration) are left as they are.
-                    let changes = match value {
+                    let updated = match value {
                         Some(Value::String(v)) => {
-                            v.starts_with(prefix)
-                                || (property == "textDecoration" && v == b"strikethrough")
+                            let stripped = v.strip_prefix(prefix).unwrap_or(v.as_slice());
+                            let final_val =
+                                if property == "textDecoration" && stripped == b"strikethrough" {
+                                    b"line-through".as_slice()
+                                } else {
+                                    stripped
+                                };
+                            (final_val != v.as_slice()).then(|| final_val.to_vec())
                         }
-                        _ => true,
+                        _ => return unsupported("navigation typographic preset migration"),
                     };
-                    if changes {
-                        return unsupported("navigation typographic preset migration");
+                    if let Some(new_val) = updated
+                        && let Value::Array(fields) = &mut block
+                        && let Some(Value::Array(attrs)) = fields.get_mut(&key("attrs"))
+                        && let Some(Value::Array(style)) = attrs.get_mut(&key("style"))
+                        && let Some(Value::Array(typography)) = style.get_mut(&key("typography"))
+                    {
+                        typography.insert(key(property), Value::String(new_val));
                     }
                 }
             }
@@ -1692,13 +1753,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_custom_css_support_styles",
         10,
         1,
-        |_, a| {
+        |ctx, a| {
             let block = a.first().cloned().unwrap_or(Value::Null);
             if let Some(Value::String(css)) = attr(&block, &["style", "css"])
                 && css.iter().any(|c| !b" \t\n\r\0\x0b".contains(c))
                 && block_has_support(block_type_of(&block), &["customCSS"], true)
             {
-                return unsupported("custom CSS block support");
+                return ctx.custom_css_support_styles(block);
             }
             Ok(block)
         },
@@ -1711,14 +1772,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "_wp_add_block_level_preset_styles",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if !block_has_support(block_type_of(block), &["__experimentalSettings"], false)
                 || empty(attr(block, &["settings"]))
             {
                 return Ok(Value::Null);
             }
-            unsupported("block-level preset styles")
+            let class_name = presets_class_name(block)?;
+            ctx.block_level_preset_styles(block, &class_name)?;
+            Ok(Value::Null)
         },
     );
     add(

@@ -29,6 +29,9 @@ SCREENS = [
     ('privacy-guide-author', 'author', '/wp-admin/options-privacy.php?tab=policyguide'),
     # After the guide cached core's text: the next screens check it again.
     ('privacy-guide-again', 'administrator', '/wp-admin/options-privacy.php?tab=policyguide'),
+    ('privacy-policy-guide', 'administrator', '/wp-admin/privacy-policy-guide.php'),
+    ('privacy-policy-guide-tab', 'administrator', '/wp-admin/privacy-policy-guide.php?tab=policyguide'),
+    ('privacy-policy-guide-editor', 'editor', '/wp-admin/privacy-policy-guide.php'),
     ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
     ('general', 'administrator', '/wp-admin/options-general.php'),
     ('general-updated', 'administrator', '/wp-admin/options-general.php?settings-updated=true'),

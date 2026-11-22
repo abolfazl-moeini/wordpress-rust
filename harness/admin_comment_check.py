@@ -88,6 +88,18 @@ PROGRAMS = [
     ('approve-notify', 'administrator', 'approvecomment', 'approve', {}, None),
     ('approve-own-post-notify', 'administrator', 'approvecomment', 'approve', {}, None),
     ('unapprove-notify', 'administrator', 'unapprovecomment', 'approve', {}, None),
+    # The Moderate Comment confirmation screen and its redirects, and
+    # comment_footer_die() for the moderation actions.
+    ('confirm-approve-pending', 'administrator', 'approve', 'approve', {}, None),
+    ('confirm-trash-approved', 'administrator', 'trash', 'delete', {}, None),
+    ('confirm-dt-spam-reply', 'administrator', 'editcomment', 'delete', {'dt': 'spam'}, None),
+    ('confirm-cdc-spam', 'administrator', 'cdc', 'delete', {}, None),
+    ('confirm-mac-trashed', 'administrator', 'mac', 'approve', {}, None),
+    ('confirm-same', 'administrator', 'approve', 'approve', {}, None),
+    ('confirm-missing', 'administrator', 'delete', 'delete', {}, None),
+    ('confirm-denied', 'author', 'trash', 'delete', {}, None),
+    ('moderate-missing', 'administrator', 'trashcomment', 'delete', {}, None),
+    ('moderate-denied', 'author', 'trashcomment', 'delete', {}, None),
 ]
 # Captured mail each program sends on both sides (wp_set_comment_status's
 # post author notification); every other program sends none.

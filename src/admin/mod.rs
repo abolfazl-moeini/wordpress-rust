@@ -4,6 +4,7 @@
 mod about;
 mod ajax;
 mod anonymous;
+mod authorize_application;
 mod block_editor_settings;
 mod comment;
 mod comment_ajax;
@@ -11,10 +12,12 @@ mod comments_bulk;
 mod comments_list;
 pub(crate) mod cron;
 mod cross_origin;
+pub(crate) mod customize;
+mod customize_ajax;
 mod dashboard;
 mod edit;
 mod edit_form_attachment;
-mod edit_form_blocks;
+pub(crate) mod edit_form_blocks;
 mod editor;
 mod export;
 mod general;
@@ -53,14 +56,14 @@ mod text_diff;
 mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;
-mod themes;
+pub(crate) mod themes;
 pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
 mod upload;
 pub(crate) mod user_edit;
 mod users;
-mod utility_ajax;
+pub(crate) mod utility_ajax;
 mod widgets_menus_ajax;
 mod widgets_screen;
 mod wxr_import;
@@ -229,6 +232,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = customize_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     terms::ajax(ctx, query)

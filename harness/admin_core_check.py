@@ -102,6 +102,34 @@ SCREENS = [
     ('plugin-editor', 'administrator', '/wp-admin/plugin-editor.php'),
     ('plugin-editor-editor', 'editor', '/wp-admin/plugin-editor.php'),
     ('include-link-parse-opml', 'administrator', '/wp-admin/link-parse-opml.php'),
+    ('customize', 'administrator', '/wp-admin/customize.php?changeset_uuid=11111111-1111-4111-8111-111111111111'),
+    ('customize-editor', 'editor', '/wp-admin/customize.php'),
+    ('customize-author', 'author', '/wp-admin/customize.php'),
+    ('customize-invalid-uuid', 'administrator', '/wp-admin/customize.php?changeset_uuid=not-a-uuid'),
+    ('customize-theme-missing', 'administrator',
+     '/wp-admin/customize.php?changeset_uuid=44444444-4444-4444-8444-444444444444&theme=no-such-theme'),
+    ('customize-params', 'administrator',
+     '/wp-admin/customize.php?changeset_uuid=22222222-2222-4222-8222-222222222222&url=http%3A%2F%2F127.0.0.1%3A8081%2F%3Fp%3D1&return=http%3A%2F%2F127.0.0.1%3A8081%2Fwp-admin%2Fthemes.php&autofocus%5Bsection%5D=title_tagline'),
+    ('authorize-application', 'administrator', '/wp-admin/authorize-application.php'),
+    ('authorize-application-subscriber', 'subscriber',
+     '/wp-admin/authorize-application.php?app_name=Demo&success_url=https%3A%2F%2Fexample.com%2Fcb'),
+    ('authorize-application-loopback', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=http%3A%2F%2F127.0.0.1%3A8080%2Fcb'
+     '&reject_url=http%3A%2F%2F%5B%3A%3A1%5D%2Freject&app_id=550e8400-e29b-41d4-a716-446655440000'),
+    ('authorize-application-custom-scheme', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=myapp%3A%2F%2Fcallback'),
+    ('authorize-application-bad-url', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=not-a-url'),
+    ('authorize-application-bad-scheme', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=http%3A%2F%2Fexample.com%2Fcb'
+     '&reject_url=https%3A%2F%2Fexample.com%2Fno'),
+    ('authorize-application-js-url', 'administrator',
+     '/wp-admin/authorize-application.php?reject_url=javascript%3A%2F%2Fexample.com'),
+    ('authorize-application-bad-app-id', 'administrator',
+     '/wp-admin/authorize-application.php?app_id=not-a-uuid'),
+    ('authorize-application-multi-error', 'administrator',
+     '/wp-admin/authorize-application.php?success_url=http%3A%2F%2Fexample.com%2Fcb'
+     '&reject_url=data%3A%2F%2Fexample.com&app_id=bad'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
@@ -585,9 +613,15 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deletebookmark999999', 'delete-bookmark_999999'),
                ('addbookmark', 'add-bookmark'),
                ('updatebookmark90210', 'update-bookmark_90210'),
+               ('updatecomment1', 'update-comment_1'),
+               ('deletecomment1', 'delete-comment_1'),
+               ('approvecomment1', 'approve-comment_1'),
+               ('deletecomment999999', 'delete-comment_999999'),
                ('bulkbookmarks', 'bulk-bookmarks'),
                ('resetpw2', 'reset-password-for-2'),
-               ('resetpw999999', 'reset-password-for-999999')]
+               ('resetpw999999', 'reset-password-for-999999'),
+               ('updates', 'updates'),
+               ('authapp', 'authorize_application_password')]
 
 
 def made_nonces(native, root, users, nonces):
@@ -641,6 +675,33 @@ AJAX = '/wp-admin/admin-ajax.php'
 LINK = '/wp-admin/link.php'
 
 
+COMMENT = '/wp-admin/comment.php'
+COMMENT_EDIT = COMMENT + '?action=editcomment&c=1'
+
+
+def comment_edit_fixture(native, users=None):
+    native.wp('eval',
+              "update_option('thread_comments', 1); update_option('thread_comments_depth', 3); "
+              "update_option('gmt_offset', 5.5); global $wpdb; "
+              "$wpdb->update($wpdb->comments, ['comment_date' => '2026-11-15 10:20:30', "
+              "'comment_date_gmt' => '2026-11-15 04:50:30', 'comment_type' => 'comment'], ['comment_ID' => 1]); "
+              "$post = (int) get_comment(1)->comment_post_ID; "
+              "$base = ['comment_post_ID' => $post, 'comment_type' => 'comment', "
+              "'comment_approved' => '1', 'comment_date' => '2026-11-14 12:00:00', "
+              "'comment_date_gmt' => '2026-11-14 06:30:00']; "
+              "$wpdb->insert($wpdb->comments, $base + ['comment_ID' => 90240, "
+              "'comment_author' => \"Pat & Friends\", 'comment_content' => '<strong>An older comment.</strong>']); "
+              "$wpdb->insert($wpdb->comments, $base + ['comment_ID' => 90241, "
+              "'comment_author' => 'Child', 'comment_content' => 'An existing reply.', 'comment_parent' => 1]); "
+              "wp_update_comment_count_now($post);")
+
+
+def comment_edit_form(*fields, nonce='{nonce:updatecomment1}'):
+    return [('action', 'editedcomment'), ('comment_ID', '1'), ('comment_post_ID', '1'),
+            ('c', '1'), ('p', '1'), ('_wpnonce', nonce), ('_wp_http_referer', COMMENT_EDIT),
+            *fields]
+
+
 def link_fixture(native, users=None):
     native.wp('eval',
               "update_option('link_manager_enabled', 1); update_option('gmt_offset', 5.5); "
@@ -650,6 +711,27 @@ def link_fixture(native, users=None):
               "'link_name' => 'Existing Link', 'link_url' => 'https://example.com/old', "
               "'link_notes' => 'Keep this note', 'link_rating' => 3]); "
               "wp_set_link_cats(90210, [$cat['term_id']]);")
+
+
+def link_list_fixture(native, users=None):
+    link_fixture(native)
+    native.wp('eval',
+              "require_once ABSPATH . 'wp-admin/includes/bookmark.php'; "
+              "wp_insert_link(['link_name' => \"Editor's \\\"Private\\\" Link\", "
+              "'link_url' => 'https://www.example.com/abcdefghijklmnopqrstuvwxyz/path?a=1&b=2', "
+              "'link_rating' => 7, 'link_visible' => 'N', 'link_rel' => 'friend met', "
+              "'link_category' => [get_option('default_link_category')]]);")
+
+
+def link_form_layout_fixture(native, users):
+    link_fixture(native)
+    uid = user_id(users, 'administrator')
+    native.wp('eval',
+              f"update_user_option({uid}, 'screen_layout_link', 1, true); "
+              f"update_user_option({uid}, 'closedpostboxes_link', ['linkcategorydiv'], true); "
+              f"update_user_option({uid}, 'metaboxhidden_link', ['linktargetdiv'], true); "
+              f"update_user_option({uid}, 'meta-box-order_link', ['side' => 'linkadvanceddiv,linksubmitdiv', "
+              "'normal' => 'linkxfndiv,linkcategorydiv,linktargetdiv'], true);")
 
 
 PROGRAMS = [
@@ -1544,10 +1626,80 @@ PROGRAMS = [
      [('action', 'send-password-reset'), ('user_id', '2'), ('nonce', '{nonce:resetpw2}')]),
     ('ajax-send-password-reset-missing', 'administrator', 'POST', AJAX,
      [('action', 'send-password-reset'), ('user_id', '999999'), ('nonce', '{nonce:resetpw999999}')]),
+    ('ajax-toggle-auto-updates-theme-enable', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'enable')]),
+    ('ajax-toggle-auto-updates-theme-disable', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'disable')],
+     lambda native, users=None: native.wp('option', 'update', 'auto_update_themes', '["twentytwentyfive"]', '--format=json')),
+    ('ajax-toggle-auto-updates-missing-item', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'no-such-theme'), ('state', 'enable')]),
+    ('ajax-toggle-auto-updates-bad-state', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '{nonce:updates}'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'bogus')]),
+    ('ajax-toggle-auto-updates-bad-nonce', 'administrator', 'POST', AJAX,
+     [('action', 'toggle-auto-updates'), ('_ajax_nonce', '0123456789'),
+      ('type', 'theme'), ('asset', 'twentytwentyfive'), ('state', 'enable')]),
+    ('ajax-oembed-cache-get', 'administrator', 'GET', AJAX + '?action=oembed-cache&post=1', None),
+    ('ajax-oembed-cache-post', 'administrator', 'POST', AJAX + '?post=1',
+     [('action', 'oembed-cache')]),
+    ('ajax-oembed-cache-missing', 'administrator', 'GET', AJAX + '?action=oembed-cache&post=999999', None),
+    ('comment-edit-approved', 'administrator', 'GET', COMMENT_EDIT, None,
+     {'setup': comment_edit_fixture, 'headers': {'Referer': '/wp-admin/edit-comments.php?comment_status=approved'}}),
+    ('comment-edit-threading-off', 'administrator', 'GET', COMMENT_EDIT, None,
+     {'setup': lambda native, users=None: native.wp('option', 'update', 'thread_comments', '0'),
+      'headers': {'Sec-CH-UA-Mobile': '?1'}}),
+    ('comment-edit-missing', 'administrator', 'GET', COMMENT + '?action=editcomment&c=999999', None),
+    ('comment-edit-denied', 'subscriber', 'GET', COMMENT_EDIT, None),
+    ('comment-edit-trashed', 'administrator', 'GET', COMMENT_EDIT, None,
+     lambda native, users=None: native.wp('comment', 'delete', '1')),
+    ('comment-edit-save', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('newcomment_author', "O'Neil & Co"), ('newcomment_author_email', 'updated@example.org'),
+                       ('newcomment_author_url', 'https://example.org/?a=1&b=2'),
+                       ('content', "It's <strong>updated</strong>. <script>bad()</script>"),
+                       ('comment_status', '0'), ('referredby', '/wp-admin/edit-comments.php?comment_status=all')),
+     {'setup': comment_edit_fixture, 'after': [('administrator', COMMENT_EDIT)]}),
+    ('comment-edit-save-parent-date', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('comment_parent', '90240'), ('hidden_jj', '15'),
+                       ('aa', '2026'), ('mm', '11'), ('jj', '16'), ('hh', '12'), ('mn', '21'), ('ss', '30')),
+     {'setup': comment_edit_fixture, 'after': [('administrator', COMMENT_EDIT)]}),
+    ('comment-edit-save-parent-cycle', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('comment_parent', '90241')), comment_edit_fixture),
+    ('comment-edit-save-bad-nonce', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('content', 'Do not save'), nonce='0123456789')),
     ('link-actions-disabled', 'administrator', 'GET', LINK, None),
     ('link-actions-author', 'author', 'GET', LINK, None, link_fixture),
     ('link-actions-empty', 'administrator', 'GET', LINK, None, link_fixture),
     ('link-edit-missing', 'administrator', 'GET', LINK + '?action=edit&link_id=999999', None, link_fixture),
+    ('link-add-form', 'administrator', 'GET', '/wp-admin/link-add.php', None, link_fixture),
+    ('link-add-form-prefilled', 'administrator', 'GET',
+     '/wp-admin/link-add.php?added=true&linkurl=example.com%2Fpath%3Fx%3D1%26y%3D2&name=Owner%27s%20Link',
+     None, link_fixture),
+    ('link-add-form-enabled-author', 'author', 'GET', '/wp-admin/link-add.php', None, link_fixture),
+    ('link-edit-form', 'administrator', 'GET', LINK + '?action=edit&link_id=90210&cat_id=1',
+     None, link_fixture),
+    ('link-edit-form-private', 'administrator', 'GET', LINK + '?action=edit&link_id=90211',
+     None, link_list_fixture),
+    ('link-edit-form-layout', 'administrator', 'GET', LINK + '?action=edit&link_id=90210',
+     None, {'setup': link_form_layout_fixture, 'headers': {'Sec-CH-UA-Mobile': '?1'}}),
+    ('link-manager-enabled', 'administrator', 'GET', '/wp-admin/link-manager.php', None, link_list_fixture),
+    ('link-manager-enabled-author', 'author', 'GET', '/wp-admin/link-manager.php', None, link_fixture),
+    ('link-manager-search', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?s=Link&orderby=rating&order=desc', None, link_list_fixture),
+    ('link-manager-category', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=999999', None, link_fixture),
+    ('link-manager-filter-redirect', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=1&filter_action=Filter&action=delete&linkcheck%5B%5D=90210'
+     '&_wp_http_referer=%2Fwp-admin%2Flink-manager.php&_wpnonce={nonce:bulkbookmarks}',
+     None, link_fixture),
+    ('link-manager-bulk-delete', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?action=delete&linkcheck%5B%5D=90210&linkcheck%5B%5D=999999'
+     '&_wpnonce={nonce:bulkbookmarks}', None,
+     {'setup': link_fixture, 'after': [('administrator', '/wp-admin/link-manager.php?deleted=2')]}),
+    ('link-manager-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/link-manager.php',
+     [('action', 'delete'), ('linkcheck[]', '90210'), ('_wpnonce', '0123456789')], link_fixture),
     ('link-add', 'administrator', 'POST', LINK,
      [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
       ('_wp_http_referer', '/wp-admin/link-add.php?from=test'),
@@ -1584,6 +1736,164 @@ PROGRAMS = [
     ('link-move', 'administrator', 'POST', LINK,
      [('move', 'Move'), ('_wpnonce', '{nonce:bulkbookmarks}'), ('linkcheck[]', '90210'), ('cat_id', '1')],
      link_fixture),
+    ('authorize-application-basic-auth', 'administrator', 'GET',
+     '/wp-admin/authorize-application.php?reject_url=https%3A%2F%2Fexample.com%2Freject', None,
+     {'headers': {'Authorization': 'Basic dXNlcjpwd2Q='}}),
+    ('authorize-application-reject', 'administrator', 'POST', '/wp-admin/authorize-application.php',
+     [('action', 'authorize_application_password'), ('_wpnonce', '{nonce:authapp}'),
+      ('reject', 'No, I do not approve of this connection'),
+      ('reject_url', 'https://example.com/rejected'), ('success_url', ''),
+      ('app_name', 'Demo'), ('app_id', '')]),
+    ('authorize-application-reject-default', 'administrator', 'POST', '/wp-admin/authorize-application.php',
+     [('action', 'authorize_application_password'), ('_wpnonce', '{nonce:authapp}'),
+      ('reject', 'No'), ('reject_url', ''), ('success_url', ''),
+      ('app_name', ''), ('app_id', '')]),
+    ('authorize-application-bad-nonce', 'administrator', 'POST', '/wp-admin/authorize-application.php',
+     [('action', 'authorize_application_password'), ('_wpnonce', '0123456789'),
+      ('reject', 'No'), ('reject_url', ''), ('success_url', ''),
+      ('app_name', ''), ('app_id', '')]),
+    # wp-admin/admin-post.php: logged-out (admin_post_nopriv*), POST, array/sanitised actions,
+    # and send_origin_headers() (allowed/disallowed Origin and OPTIONS preflight).
+    ('admin-post-nopriv-empty', 'administrator', 'GET', '/wp-admin/admin-post.php', None,
+     {'headers': {'Cookie': ''}}),
+    ('admin-post-nopriv-unknown', 'administrator', 'GET', '/wp-admin/admin-post.php?action=frob', None,
+     {'headers': {'Cookie': ''}}),
+    ('admin-post-nopriv-post', 'administrator', 'POST', '/wp-admin/admin-post.php',
+     [('action', 'frob')], {'headers': {'Cookie': ''}}),
+    ('admin-post-post-overrides-get', 'administrator', 'POST', '/wp-admin/admin-post.php?action=frob',
+     [('action', '')]),
+    ('admin-post-array-action', 'administrator', 'GET', '/wp-admin/admin-post.php?action[]=frob', None),
+    ('admin-post-sanitised-empty', 'administrator', 'GET',
+     '/wp-admin/admin-post.php?action=%3Cb%3E%20%3C%2Fb%3E', None),
+    ('admin-post-sanitised-unknown', 'administrator', 'GET',
+     '/wp-admin/admin-post.php?action=%3Cb%3Efrob%3C%2Fb%3E', None),
+    ('admin-post-origin-allowed', 'administrator', 'GET', '/wp-admin/admin-post.php', None,
+     {'headers': {'Cookie': '', 'Origin': 'http://127.0.0.1'}}),
+    ('admin-post-origin-allowed-unknown', 'administrator', 'GET', '/wp-admin/admin-post.php?action=frob', None,
+     {'headers': {'Cookie': '', 'Origin': 'https://127.0.0.1'}}),
+    ('admin-post-origin-disallowed', 'administrator', 'GET', '/wp-admin/admin-post.php', None,
+     {'headers': {'Cookie': '', 'Origin': 'https://evil.example'}}),
+    ('admin-post-options-allowed', 'administrator', 'OPTIONS', '/wp-admin/admin-post.php', None,
+     {'headers': {'Cookie': '', 'Origin': 'http://127.0.0.1'}}),
+    ('admin-post-options-disallowed', 'administrator', 'OPTIONS', '/wp-admin/admin-post.php', None,
+     {'headers': {'Cookie': '', 'Origin': 'https://evil.example'}}),
+    ('admin-post-options-no-origin', 'administrator', 'OPTIONS', '/wp-admin/admin-post.php', None,
+     {'headers': {'Cookie': ''}}),
+    # wp-admin/comment.php POST moderation forms (all 7 actions, deletecomment
+    # submit button override, noredir/referer/original-referer, bad nonce, missing).
+    ('comment-post-trash', 'administrator', 'POST', COMMENT,
+     [('action', 'trashcomment'), ('c', '1'), ('_wpnonce', '{nonce:deletecomment1}'), ('noredir', '1')]),
+    ('comment-post-untrash', 'administrator', 'POST', COMMENT,
+     [('action', 'untrashcomment'), ('c', '1'), ('_wpnonce', '{nonce:deletecomment1}'),
+      ('_wp_http_referer', '/wp-admin/edit-comments.php?comment_status=trash&trashed=1&ids=1')],
+     lambda native, users=None: native.wp('comment', 'delete', '1')),
+    ('comment-post-spam', 'administrator', 'POST', COMMENT,
+     [('action', 'spamcomment'), ('c', '1'), ('_wpnonce', '{nonce:deletecomment1}'),
+      ('_wp_http_referer', '/wp-admin/comment.php?action=spam&c=1'),
+      ('_wp_original_http_referer', '/wp-admin/edit-comments.php?comment_status=approved')]),
+    ('comment-post-unspam', 'administrator', 'POST', COMMENT,
+     [('action', 'unspamcomment'), ('c', '1'), ('_wpnonce', '{nonce:deletecomment1}')],
+     lambda native, users=None: native.wp('comment', 'spam', '1')),
+    ('comment-post-unapprove', 'administrator', 'POST', COMMENT,
+     [('action', 'unapprovecomment'), ('c', '1'), ('_wpnonce', '{nonce:approvecomment1}'), ('noredir', '1')]),
+    ('comment-post-approve', 'administrator', 'POST', COMMENT,
+     [('action', 'approvecomment'), ('c', '1'), ('_wpnonce', '{nonce:approvecomment1}'), ('noredir', '1')],
+     lambda native, users=None: native.wp('comment', 'unapprove', '1')),
+    ('comment-post-delete-button', 'administrator', 'POST', COMMENT,
+     [('action', 'editcomment'), ('deletecomment', 'Delete Comment'), ('c', '1'),
+      ('_wpnonce', '{nonce:deletecomment1}')]),
+    ('comment-post-bad-nonce', 'administrator', 'POST', COMMENT,
+     [('action', 'trashcomment'), ('c', '1'), ('_wpnonce', '0123456789'),
+      ('_wp_http_referer', '/wp-admin/edit-comments.php?s=a\\b\\\\c')]),
+    ('comment-post-missing', 'administrator', 'POST', COMMENT,
+     [('action', 'trashcomment'), ('c', '999999'), ('_wpnonce', '{nonce:deletecomment999999}')]),
+    # Customizer: previewing another block theme, existing custom_css post, and published changeset rejection.
+    ('customize-theme-preview', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=33333333-3333-4333-8333-333333333333&theme=twentytwentyfour',
+     None,
+     lambda native, users=None: native.wp(
+         'eval', "wp_get_theme('twentytwentyfour')->get_block_patterns();")),
+    ('customize-custom-css', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=55555555-5555-4555-8555-555555555555',
+     None,
+     lambda native, users=None: native.wp(
+         'eval', "wp_update_custom_css_post('body { color: #123456; }', array('stylesheet' => 'twentytwentyfive'));")),
+    ('customize-changeset-published', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=66666666-6666-4666-8666-666666666666',
+     None,
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=publish',
+         '--post_name=66666666-6666-4666-8666-666666666666', '--post_content={}')),
+    # Customizer AJAX: save, trash, refresh_nonces, override_lock, dismiss_autosave_or_lock.
+    ('customize-refresh-nonces', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_refresh_nonces'), ('wp_customize', 'on')], None),
+    ('customize-save-invalid-nonce', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_save'), ('wp_customize', 'on'), ('nonce', 'badnonce')], None),
+    ('customize-save-bad-status', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_save'), ('wp_customize', 'on'),
+      ('nonce', '{nonce:save-customize_twentytwentyfive}'),
+      ('customize_changeset_status', 'bogus')], None),
+    ('customize-save-draft', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_save'), ('wp_customize', 'on'),
+      ('nonce', '{nonce:save-customize_twentytwentyfive}'),
+      ('customize_changeset_uuid', '77777777-7777-4777-8777-777777777777'),
+      ('customize_changeset_status', 'draft'),
+      ('customize_changeset_title', 'My Draft'),
+      ('customize_changeset_data', '{"blogname":{"value":"Draft Title"}}')], None),
+    ('customize-save-unrecognized', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_save'), ('wp_customize', 'on'),
+      ('nonce', '{nonce:save-customize_twentytwentyfive}'),
+      ('customize_changeset_uuid', '99999999-9999-4999-8999-999999999999'),
+      ('customize_changeset_status', 'draft'),
+      ('customize_changeset_data', '{"no_such_setting":{"value":"x"}}')], None),
+    ('customize-trash', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_trash'), ('wp_customize', 'on'),
+      ('nonce', '{nonce:trash_customize_changeset}'),
+      ('customize_changeset_uuid', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')],
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '--post_content={}')),
+    ('customize-override-lock', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_override_changeset_lock'), ('wp_customize', 'on'),
+      ('nonce', '{nonce:customize_override_changeset_lock}'),
+      ('customize_changeset_uuid', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')],
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '--post_content={}')),
+    ('customize-dismiss-lock', 'administrator', 'POST', '/wp-admin/admin-ajax.php',
+     [('action', 'customize_dismiss_autosave_or_lock'), ('wp_customize', 'on'),
+      ('nonce', '{nonce:customize_dismiss_autosave_or_lock}'),
+      ('customize_changeset_uuid', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
+      ('dismiss_lock', '1')],
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=cccccccc-cccc-4ccc-8ccc-cccccccccccc', '--post_content={}')),
+    # Customizer preview frames (front-end customize_changeset_uuid).
+    ('customize-preview-invalid-uuid', 'administrator', 'GET',
+     '/?customize_changeset_uuid=not-a-uuid', None, None),
+    ('customize-preview-nonexistent-sub', 'subscriber', 'GET',
+     '/?customize_changeset_uuid=dddddddd-dddd-4ddd-8ddd-dddddddddddd', None, None),
+    ('customize-preview-unauth-channel', 'subscriber', 'GET',
+     '/?customize_changeset_uuid=eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee&customize_messenger_channel=preview-0',
+     None,
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '--post_content={}')),
+    ('customize-preview-feed-sub', 'subscriber', 'GET',
+     '/?feed=rss2&customize_changeset_uuid=ffffffff-ffff-4fff-8fff-ffffffffffff',
+     None,
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=draft',
+         '--post_name=ffffffff-ffff-4fff-8fff-ffffffffffff',
+         '--post_content={"blogname":{"value":"Previewed Site Title"},"blogdescription":{"value":"Previewed Tagline"}}')),
+    ('customize-render-partials-missing', 'administrator', 'POST', '/',
+     [('wp_customize', 'on'), ('wp_customize_render_partials', '1')], None),
+    ('customize-render-partials-malformed', 'administrator', 'POST', '/',
+     [('wp_customize', 'on'), ('wp_customize_render_partials', '1'),
+      ('partials', 'notjson')], None),
+    ('customize-render-partials-ok', 'administrator', 'POST', '/',
+     [('wp_customize', 'on'), ('wp_customize_render_partials', '1'),
+      ('partials', '{"blogname":[{}]}')], None),
 ]
 
 

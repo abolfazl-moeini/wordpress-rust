@@ -328,8 +328,14 @@ fn sanitize<C: RestContext>(ctx: &mut C, value: Value) -> Result<Value, RestErro
         .map_err(|e| RestError::Unsupported(format!("{e:?}")))
 }
 
-/// WP_REST_Templates_Controller::get_template_fallback for wp_template.
-pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
+/// WP_REST_Templates_Controller::get_template_fallback (the controller of
+/// either route base; the fallback is always resolved as a wp_template and
+/// prepared by the controller `ty`).
+pub(crate) fn lookup<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    q: &crate::params::Query,
+) -> Outcome {
     for hook in [
         "pre_get_block_templates",
         "get_block_templates",
@@ -367,7 +373,7 @@ pub(crate) fn lookup<C: RestContext + 'static>(ctx: &mut C, q: &crate::params::Q
             .is_none_or(|t| t.content.is_empty() || t.content == "0");
         if hierarchy.is_empty() || !empty {
             return match found {
-                Some(template) => prepare_template(ctx, &WP_TEMPLATE, template, "view").map(Ok),
+                Some(template) => prepare_template(ctx, ty, template, "view").map(Ok),
                 None => Ok(Ok(RestResponse::new(Value::Object {
                     class: "stdClass".into(),
                     properties: PhpArray::new(),
@@ -702,11 +708,13 @@ pub(crate) fn prepare_template<C: RestContext + 'static>(
         ("wp_id", Value::Int(template.wp_id.unwrap_or(0))),
         ("has_theme_file", Value::Bool(template.has_theme_file)),
     ];
-    if template.kind == "wp_template" {
+    // filter_response_by_context drops what the controller's schema lacks:
+    // the parts controller has no is_custom (nor the templates one an area).
+    if template.kind == "wp_template" && ty.name == "wp_template" {
         data.push(("is_custom", Value::Bool(template.is_custom)));
     }
     data.push(("author", Value::Int(template.author.unwrap_or(0))));
-    if template.kind == "wp_template_part" {
+    if template.kind == "wp_template_part" && ty.name == "wp_template_part" {
         data.push((
             "area",
             template
@@ -1011,13 +1019,23 @@ fn save<C: RestContext>(
     before: Option<wprs_query::Row>,
     changes: &Changes,
 ) -> Result<Result<i64, RestErrorResponse>, RestError> {
+    save_with(ctx, ty, before, changes, false)
+}
+
+fn save_with<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    before: Option<wprs_query::Row>,
+    changes: &Changes,
+    autosave: bool,
+) -> Result<Result<i64, RestErrorResponse>, RestError> {
     let id = match crate::post_save::insert_post_with(
         ctx,
         post_type(ty),
         before,
         &changes.prepared,
         false,
-        false,
+        autosave,
     )? {
         Ok(id) => id,
         Err(error) => return Ok(Err(error)),
@@ -1304,8 +1322,14 @@ pub(crate) fn delete_item<C: RestContext + 'static>(
 pub(crate) const TEMPLATE_REVISIONS: &str =
     r#"/wp/v2/templates/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions"#;
 pub(crate) const TEMPLATE_REVISION: &str = r#"/wp/v2/templates/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+)"#;
+pub(crate) const TEMPLATE_AUTOSAVES: &str =
+    r#"/wp/v2/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/autosaves"#;
+pub(crate) const TEMPLATE_AUTOSAVE: &str = r#"/wp/v2/templates/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/autosaves/(?P<id>[\d]+)"#;
 pub(crate) const PART_REVISIONS: &str = r#"/wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions"#;
 pub(crate) const PART_REVISION: &str = r#"/wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+)"#;
+pub(crate) const PART_AUTOSAVES: &str =
+    r#"/wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/autosaves"#;
+pub(crate) const PART_AUTOSAVE: &str = r#"/wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)/autosaves/(?P<id>[\d]+)"#;
 
 /// WP_REST_Template_Revisions_Controller::get_parent: the template's post.
 fn revision_parent<C: RestContext>(
@@ -1316,7 +1340,19 @@ fn revision_parent<C: RestContext>(
     Result<(wprs_theme::block_templates::BlockTemplate, wprs_query::Row), RestErrorResponse>,
     RestError,
 > {
-    let raw = matched.param("parent").unwrap_or_default();
+    revision_parent_param(ctx, ty, matched, "parent")
+}
+
+fn revision_parent_param<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    param: &str,
+) -> Result<
+    Result<(wprs_theme::block_templates::BlockTemplate, wprs_query::Row), RestErrorResponse>,
+    RestError,
+> {
+    let raw = matched.param(param).unwrap_or_default();
     let id = String::from_utf8(sanitize_template_id(raw))
         .map_err(|_| RestError::Unsupported("non-UTF-8 template ID".into()))?;
     let Some(template) =
@@ -1362,12 +1398,59 @@ pub(crate) fn revisions_permission<C: RestContext>(
     Ok(Ok(()))
 }
 
-/// WP_REST_Template_Revisions_Controller::prepare_item_for_response.
+/// WP_REST_Template_Autosaves_Controller::get_items_permissions_check.
+pub(crate) fn autosaves_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let (_, post) = match revision_parent_param(ctx, ty, matched, "id")? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    if !can(ctx, b"edit_post", &[Value::Int(id)])? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_read",
+            message: "Sorry, you are not allowed to view autosaves of this post.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
+/// WP_REST_Template_Autosaves_Controller::create_item_permissions_check.
+pub(crate) fn create_autosave_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &crate::Matched,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let raw = matched.param("id").unwrap_or_default();
+    if sanitize_template_id(raw).is_empty() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid item ID.",
+            status: 404,
+        }));
+    }
+    manage_permission(ctx)
+}
+
+/// WP_REST_Template_Revisions_Controller / WP_REST_Template_Autosaves_Controller::prepare_item_for_response.
 fn prepare_revision<C: RestContext + 'static>(
     ctx: &mut C,
     ty: &TemplateType,
     revision: &wprs_query::Row,
     context: &str,
+) -> Result<RestResponse, RestError> {
+    prepare_revision_with_base(ctx, ty, revision, context, "revisions")
+}
+
+fn prepare_revision_with_base<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    revision: &wprs_query::Row,
+    context: &str,
+    sub_base: &str,
 ) -> Result<RestResponse, RestError> {
     let Some(template) =
         wprs_theme::block_templates::from_post(ctx, revision).map_err(theme_error)?
@@ -1385,12 +1468,109 @@ fn prepare_revision<C: RestContext + 'static>(
     let mut response = RestResponse::new(Value::Array(data));
     let mut links = Links::new();
     let base = format!("/wp/v2/{}/{id}", ty.rest_base);
-    let href = rest_url(ctx, format!("{base}/revisions/{wp_id}").as_bytes())?;
+    let href = rest_url(ctx, format!("{base}/{sub_base}/{wp_id}").as_bytes())?;
     add_link(&mut links, "self", href, Vec::new());
     let href = rest_url(ctx, base.as_bytes())?;
     add_link(&mut links, "parent", href, Vec::new());
     response.links = links;
     Ok(response)
+}
+
+/// WP_REST_Template_Autosaves_Controller::get_items.
+pub(crate) fn get_autosaves<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    q: &crate::params::Query,
+    head: bool,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let (_, post) = match revision_parent_param(ctx, ty, matched, "id")? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    if head {
+        return Ok(Ok(RestResponse::new(crate::list(Vec::new()))));
+    }
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    let marker = format!("{parent_id}-autosave");
+    let mut items = Vec::new();
+    for revision in crate::revisions::children(ctx, parent_id)? {
+        let name = wprs_feeds::content::field(&revision, "post_name");
+        if name.windows(marker.len()).any(|w| w == marker.as_bytes()) {
+            let response =
+                prepare_revision_with_base(ctx, ty, &revision, context_name(q), "autosaves")?;
+            items.push(crate::for_collection(ctx, response)?);
+        }
+    }
+    Ok(Ok(RestResponse::new(crate::list(items))))
+}
+
+/// WP_REST_Template_Autosaves_Controller::get_item.
+pub(crate) fn get_autosave<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let (_, post) = match revision_parent(ctx, ty, matched)? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    let prefix = ctx.table_prefix();
+    let autosave = ctx
+        .query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE {prefix}posts.post_name = '{parent_id}-autosave-v1' AND {prefix}posts.post_parent = {parent_id} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC LIMIT 0, 1"
+        ))?
+        .into_iter()
+        .next();
+    let Some(autosave) = autosave else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_no_autosave",
+            message: "There is no autosave revision for this template.",
+            status: 404,
+        }));
+    };
+    prepare_revision_with_base(ctx, ty, &autosave, context_name(q), "autosaves").map(Ok)
+}
+
+/// WP_REST_Template_Autosaves_Controller::create_item.
+pub(crate) fn create_autosave<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    args: &PhpArray,
+) -> Outcome {
+    write_hooks(ctx, ty)?;
+    let (template, post) = match revision_parent_param(ctx, ty, matched, "id")? {
+        Ok(found) => found,
+        Err(error) => return Ok(Err(error)),
+    };
+    let changes = match prepare_for_database(ctx, ty, Some(&template), args)? {
+        Ok(changes) => changes,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let user = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64;
+    let status = wprs_feeds::content::field(&post, "post_status");
+    let is_draft = status == b"draft" || status == b"auto-draft";
+    let own_draft = is_draft
+        && Value::String(wprs_feeds::content::field(&post, "post_author")).to_int() == user;
+    let autosave_id = if own_draft && !crate::revisions::post_lock_is_active(ctx, id)? {
+        match save_with(ctx, ty, Some(post), &changes, true)? {
+            Ok(id) => id,
+            Err(mut error) => {
+                error.status = 400;
+                return Ok(Err(error));
+            }
+        }
+    } else {
+        crate::revisions::create_post_autosave(ctx, &post, &changes.prepared, args, user)?
+    };
+    let autosave = crate::posts::get_post(ctx, autosave_id)?.ok_or(RestError::Database)?;
+    prepare_revision_with_base(ctx, ty, &autosave, "edit", "autosaves").map(Ok)
 }
 
 /// WP_REST_Revisions_Controller::get_items with the default parameters.
@@ -1453,6 +1633,41 @@ pub(crate) fn get_revision<C: RestContext + 'static>(
         return unsupported("template revisions of another parent");
     }
     prepare_revision(ctx, ty, &revision, context_name(q)).map(Ok)
+}
+
+/// WP_REST_Revisions_Controller::delete_item for template revisions.
+pub(crate) fn delete_revision<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &TemplateType,
+    matched: &crate::Matched,
+    args: &PhpArray,
+    q: &crate::params::Query,
+) -> Outcome {
+    require_unfiltered(ctx, ty)?;
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let revision = if id > 0 {
+        crate::posts::get_post(ctx, id)?
+    } else {
+        None
+    };
+    let Some(revision) =
+        revision.filter(|r| wprs_feeds::content::field(r, "post_type") == b"revision")
+    else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid revision ID.",
+            status: 404,
+        }));
+    };
+    if !crate::post_deletes::force(args)? {
+        return Ok(Err(crate::revisions::trash_not_supported()));
+    }
+    let previous = prepare_revision(ctx, ty, &revision, context_name(q))?.data;
+    crate::revisions::delete_revision_rows(ctx, id)?;
+    Ok(Ok(RestResponse::new(crate::assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
 }
 
 /// WP_REST_Template_Revisions_Controller::delete_item_permissions_check.
@@ -1525,7 +1740,11 @@ pub(crate) fn validate_params(
     args: &PhpArray,
 ) -> Result<Option<RestResponse>, RestError> {
     let create = method == "POST" && matches!(route, "/wp/v2/templates" | "/wp/v2/template-parts");
-    let lookup = method == "GET" && route == "/wp/v2/templates/lookup";
+    let lookup = method == "GET"
+        && matches!(
+            route,
+            "/wp/v2/templates/lookup" | "/wp/v2/template-parts/lookup"
+        );
     if !create && !lookup {
         return Ok(None);
     }
@@ -1598,7 +1817,10 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
     vec![
         Handler::new("/wp/v2/templates/lookup", READABLE, |ctx, c| {
-            lookup(ctx, c.query)
+            lookup(ctx, &WP_TEMPLATE, c.query)
+        }),
+        Handler::new("/wp/v2/template-parts/lookup", READABLE, |ctx, c| {
+            lookup(ctx, &WP_TEMPLATE_PART, c.query)
         }),
         Handler::new("/wp/v2/templates", READABLE, |ctx, c| {
             get_items(ctx, &WP_TEMPLATE, c.query)
@@ -1642,6 +1864,30 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new(PART_REVISION, READABLE, |ctx, c| {
             get_revision(ctx, &WP_TEMPLATE_PART, c.matched, c.query)
         }),
+        Handler::new(TEMPLATE_REVISION, DELETABLE, |ctx, c| {
+            delete_revision(ctx, &WP_TEMPLATE, c.matched, c.args, c.query)
+        }),
+        Handler::new(PART_REVISION, DELETABLE, |ctx, c| {
+            delete_revision(ctx, &WP_TEMPLATE_PART, c.matched, c.args, c.query)
+        }),
+        Handler::new(TEMPLATE_AUTOSAVES, READABLE, |ctx, c| {
+            get_autosaves(ctx, &WP_TEMPLATE, c.matched, c.query, c.head)
+        }),
+        Handler::new(TEMPLATE_AUTOSAVES, CREATABLE, |ctx, c| {
+            create_autosave(ctx, &WP_TEMPLATE, c.matched, c.args)
+        }),
+        Handler::new(TEMPLATE_AUTOSAVE, READABLE, |ctx, c| {
+            get_autosave(ctx, &WP_TEMPLATE, c.matched, c.query)
+        }),
+        Handler::new(PART_AUTOSAVES, READABLE, |ctx, c| {
+            get_autosaves(ctx, &WP_TEMPLATE_PART, c.matched, c.query, c.head)
+        }),
+        Handler::new(PART_AUTOSAVES, CREATABLE, |ctx, c| {
+            create_autosave(ctx, &WP_TEMPLATE_PART, c.matched, c.args)
+        }),
+        Handler::new(PART_AUTOSAVE, READABLE, |ctx, c| {
+            get_autosave(ctx, &WP_TEMPLATE_PART, c.matched, c.query)
+        }),
     ]
 }
 
@@ -1658,6 +1904,7 @@ pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>>
         Validator::new("/wp/v2/templates", CREATABLE, check),
         Validator::new("/wp/v2/template-parts", CREATABLE, check),
         Validator::new("/wp/v2/templates/lookup", READABLE, check),
+        Validator::new("/wp/v2/template-parts/lookup", READABLE, check),
     ]
 }
 
@@ -1704,6 +1951,24 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         }),
         Permission::new(PART_REVISION, DELETABLE, |ctx, c| {
             revision_delete_permission(ctx, &WP_TEMPLATE_PART, c.matched)
+        }),
+        Permission::new(TEMPLATE_AUTOSAVES, READABLE, |ctx, c| {
+            autosaves_permission(ctx, &WP_TEMPLATE, c.matched)
+        }),
+        Permission::new(TEMPLATE_AUTOSAVES, CREATABLE, |ctx, c| {
+            create_autosave_permission(ctx, c.matched)
+        }),
+        Permission::new(TEMPLATE_AUTOSAVE, READABLE, |ctx, c| {
+            revisions_permission(ctx, &WP_TEMPLATE, c.matched)
+        }),
+        Permission::new(PART_AUTOSAVES, READABLE, |ctx, c| {
+            autosaves_permission(ctx, &WP_TEMPLATE_PART, c.matched)
+        }),
+        Permission::new(PART_AUTOSAVES, CREATABLE, |ctx, c| {
+            create_autosave_permission(ctx, c.matched)
+        }),
+        Permission::new(PART_AUTOSAVE, READABLE, |ctx, c| {
+            revisions_permission(ctx, &WP_TEMPLATE_PART, c.matched)
         }),
     ]
 }

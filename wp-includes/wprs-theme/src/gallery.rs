@@ -3,7 +3,8 @@
 //! `--wp--style--unstable-gallery-gap` block-supports rule.
 //!
 //! Viewport (`@mobile`/`@tablet`) gaps follow `settings.viewport`; dynamic
-//! galleries (`dynamicContent`) and lightbox state refuse.
+//! galleries (`dynamicContent`) resolve `core/attached-media`; lightbox state
+//! refuses in the image renderer.
 use crate::blocks::attribute;
 use crate::widgets::unsupported;
 use crate::{ThemeContext, ThemeError};
@@ -96,11 +97,20 @@ pub fn render<C: ThemeContext>(
     block: &Block,
     content: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    if attribute(block, &["dynamicContent"])
-        .is_some_and(|v| !matches!(v, Value::Null) && v.to_bool())
-    {
-        return unsupported("dynamic gallery content");
-    }
+    let dynamic;
+    let content = match attribute(block, &["dynamicContent"]) {
+        Some(source) if !matches!(source, Value::Null) && source.to_bool() => {
+            let source = source.clone();
+            match dynamic_content(ctx, block, &source, content)? {
+                Some(markup) => {
+                    dynamic = markup;
+                    dynamic.as_slice()
+                }
+                None => return Ok(Vec::new()),
+            }
+        }
+        _ => content,
+    };
     let style = match attribute(block, &["style"]) {
         Some(Value::Array(style)) => style.clone(),
         _ => PhpArray::new(),
@@ -205,4 +215,296 @@ fn registry_get(array: &PhpArray, path: &[&str]) -> Value {
 pub(crate) fn renderers<C: crate::ThemeContext>() -> Vec<crate::blocks::Renderer<C>> {
     use crate::blocks::Renderer;
     vec![Renderer::new(b"core/gallery", render)]
+}
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn text(value: &[u8]) -> Value {
+    Value::String(value.to_vec())
+}
+
+/// An attribute with its block.json default (`$attributes[...] ?? default`).
+fn attr_or(block: &Block, name: &str, default: Value) -> Value {
+    match attribute(block, &[name]) {
+        Some(Value::Null) | None => default,
+        Some(value) => value.clone(),
+    }
+}
+
+/// The dynamic-mode half of block_core_gallery_render: resolve the source,
+/// render one image block per attachment and build the gallery figure. `None`
+/// when nothing resolved (the callback returns '').
+fn dynamic_content<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    source: &Value,
+    content: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let ids = resolve_dynamic_source(ctx, source)?;
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    // _prime_post_caches() only warms caches.
+    // $image_context: the gallery's context plus the provided values.
+    let provided = vec![
+        (
+            key("allowResize"),
+            attr_or(block, "allowResize", Value::Bool(false)),
+        ),
+        (
+            key("imageCrop"),
+            attr_or(block, "imageCrop", Value::Bool(true)),
+        ),
+        (
+            key("fixedHeight"),
+            attr_or(block, "fixedHeight", Value::Bool(true)),
+        ),
+        (
+            key("navigationButtonType"),
+            attr_or(block, "navigationButtonType", text(b"icon")),
+        ),
+    ];
+    let mut images = Vec::new();
+    for id in ids {
+        images.extend(render_dynamic_image(ctx, block, id, &provided)?);
+    }
+    let mut classes = b"wp-block-gallery has-nested-images".to_vec();
+    match attribute(block, &["columns"]) {
+        Some(Value::Null) | None => classes.extend(b" columns-default"),
+        Some(columns) => classes.extend(format!(" columns-{}", columns.to_int()).as_bytes()),
+    }
+    if attr_or(block, "imageCrop", Value::Bool(true)).to_bool() {
+        classes.extend(b" is-cropped");
+    }
+    let wrapper = crate::blocks::wrapper(ctx, block, &classes)?;
+    Ok(Some(
+        [
+            b"<figure ".as_slice(),
+            &wrapper,
+            b">",
+            &images,
+            content,
+            b"</figure>",
+        ]
+        .concat(),
+    ))
+}
+
+/// block_core_gallery_resolve_dynamic_source: the ordered image attachment IDs.
+fn resolve_dynamic_source<C: ThemeContext>(
+    ctx: &mut C,
+    source: &Value,
+) -> Result<Vec<i64>, ThemeError> {
+    let Value::Array(source) = source else {
+        return Ok(Vec::new());
+    };
+    let args = match source.get(&key("args")) {
+        Some(Value::Array(args)) => args.clone(),
+        _ => PhpArray::new(),
+    };
+    if !matches!(source.get(&key("source")), Some(Value::String(name)) if name == b"core/attached-media")
+    {
+        // Unknown or not-yet-implemented source type.
+        return Ok(Vec::new());
+    }
+    // $block->context['postId'] ?? get_the_ID().
+    let post_id = match ctx.render_state().context.get(&key("postId")).cloned() {
+        Some(value) if !matches!(value, Value::Null) => value,
+        _ => match ctx.feed_state().post.as_ref() {
+            Some(post) => Value::Int(wprs_query::wp_query::post_id(post)),
+            None => Value::Bool(false),
+        },
+    };
+    if !post_id.to_bool() {
+        return Ok(Vec::new());
+    }
+    let orderby = match args.get(&key("orderBy")) {
+        None | Some(Value::Null) => b"date".to_vec(),
+        Some(Value::String(value)) if value == b"date" || value == b"title" => value.clone(),
+        Some(_) => b"date".to_vec(),
+    };
+    let order = match args.get(&key("order")) {
+        None | Some(Value::Null) => b"DESC".as_slice(),
+        Some(Value::String(value)) if value.eq_ignore_ascii_case(b"asc") => b"ASC",
+        Some(Value::String(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_)) => b"DESC",
+        Some(_) => return unsupported("non-scalar dynamic gallery order"),
+    };
+    let mut vars = PhpArray::new();
+    vars.insert(key("post_parent"), post_id);
+    vars.insert(key("post_type"), text(b"attachment"));
+    vars.insert(key("post_status"), text(b"inherit"));
+    vars.insert(key("post_mime_type"), text(b"image"));
+    vars.insert(key("orderby"), text(&orderby));
+    vars.insert(key("order"), text(order));
+    vars.insert(key("posts_per_page"), Value::Int(100));
+    vars.insert(key("no_found_rows"), Value::Bool(true));
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query.query(ctx, vars)?;
+    Ok(query
+        .posts
+        .iter()
+        .map(wprs_query::wp_query::post_id)
+        .collect())
+}
+
+/// block_core_gallery_dynamic_image_link_attributes.
+fn dynamic_image_link_attributes<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    id: i64,
+) -> Result<Vec<(&'static str, Value)>, ThemeError> {
+    let link_to = attr_or(block, "linkTo", text(b"none"));
+    let mut attrs: Vec<(&'static str, Value)> = Vec::new();
+    match &link_to {
+        Value::String(to) if to == b"media" || to == b"file" => {
+            let url = crate::attachment::wp_get_attachment_url(ctx, id)?;
+            attrs.push(("href", url.map_or(Value::Bool(false), Value::String)));
+            attrs.push(("linkDestination", text(b"media")));
+        }
+        Value::String(to) if to == b"attachment" || to == b"post" => {
+            let Some(post) = crate::comments::get_post(ctx, id)? else {
+                return unsupported("attachment link for a missing attachment");
+            };
+            let link = wprs_feeds::permalinks::get_attachment_link(ctx, &post)?;
+            attrs.push(("href", Value::String(link)));
+            attrs.push(("linkDestination", text(b"attachment")));
+        }
+        Value::String(to) if to == b"lightbox" => {
+            attrs.push(("linkDestination", text(b"none")));
+            let mut lightbox = PhpArray::new();
+            lightbox.insert(key("enabled"), Value::Bool(true));
+            attrs.push(("lightbox", Value::Array(lightbox)));
+        }
+        Value::String(_) => {}
+        _ => return unsupported("non-string gallery linkTo"),
+    }
+    let has_href = attrs
+        .iter()
+        .any(|(name, value)| *name == "href" && value.to_bool());
+    if has_href
+        && matches!(attribute(block, &["linkTarget"]), Some(Value::String(t)) if t == b"_blank")
+    {
+        attrs.push(("linkTarget", text(b"_blank")));
+        attrs.push(("rel", text(b"noopener")));
+    }
+    Ok(attrs)
+}
+
+/// block_core_gallery_render_dynamic_image: one core/image block rendered
+/// through the block pipeline with the gallery's image context.
+fn render_dynamic_image<C: ThemeContext>(
+    ctx: &mut C,
+    block: &Block,
+    id: i64,
+    provided: &[(Key, Value)],
+) -> Result<Vec<u8>, ThemeError> {
+    let size_slug = match attr_or(block, "sizeSlug", text(b"large")) {
+        Value::String(size) => size,
+        _ => return unsupported("non-string gallery sizeSlug"),
+    };
+    let aspect_ratio = attr_or(block, "aspectRatio", text(b"auto"));
+    let ratio = match &aspect_ratio {
+        Value::String(ratio) if !ratio.is_empty() && ratio != b"0" && ratio != b"auto" => {
+            Some(ratio.clone())
+        }
+        Value::String(_) | Value::Bool(false) => None,
+        _ => return unsupported("non-string gallery aspectRatio"),
+    };
+    let mut img_attr = vec![(b"class".to_vec(), text(format!("wp-image-{id}").as_bytes()))];
+    if let Some(ratio) = &ratio {
+        let css = crate::style_engine::safecss(
+            ctx,
+            &[b"aspect-ratio:".as_slice(), ratio, b";object-fit:cover;"].concat(),
+        )?;
+        img_attr.push((b"style".to_vec(), Value::String(css)));
+    }
+    let mut markup =
+        crate::attachment::wp_get_attachment_image_with(ctx, id, &size_slug, &img_attr, false)?;
+    if markup.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut attrs = PhpArray::new();
+    attrs.insert(key("id"), Value::Int(id));
+    attrs.insert(key("data-id"), text(id.to_string().as_bytes()));
+    attrs.insert(key("sizeSlug"), Value::String(size_slug.clone()));
+    for (name, value) in dynamic_image_link_attributes(ctx, block, id)? {
+        attrs.insert(key(name), value);
+    }
+    if let Some(ratio) = &ratio {
+        attrs.insert(key("aspectRatio"), Value::String(ratio.clone()));
+        attrs.insert(key("scale"), text(b"cover"));
+    }
+    if let Some(href) = attrs.get(&key("href")).cloned()
+        && href.to_bool()
+    {
+        let href = match href {
+            Value::String(href) => href,
+            _ => return unsupported("non-string gallery image href"),
+        };
+        let mut link = [
+            b"<a href=\"".as_slice(),
+            &wprs_feeds::content::esc_url(ctx, &href)?,
+            b"\"",
+        ]
+        .concat();
+        for (name, attr) in [("linkTarget", "target"), ("rel", "rel")] {
+            if let Some(Value::String(value)) = attrs.get(&key(name)).cloned() {
+                link.extend(
+                    [
+                        b" ".as_slice(),
+                        attr.as_bytes(),
+                        b"=\"",
+                        &crate::blocks::escaped(ctx, &value)?,
+                        b"\"",
+                    ]
+                    .concat(),
+                );
+            }
+        }
+        markup = [link.as_slice(), b">", &markup, b"</a>"].concat();
+    }
+    // The raw caption (post_excerpt), through wp_kses_post().
+    let caption = match crate::comments::get_post(ctx, id)? {
+        Some(post) => wprs_feeds::content::field(&post, "post_excerpt"),
+        None => Vec::new(),
+    };
+    if !caption.is_empty() {
+        let caption = crate::classic::general::wp_kses_post(ctx, &caption)?;
+        markup.extend(
+            [
+                b"<figcaption class=\"wp-element-caption\">".as_slice(),
+                &caption,
+                b"</figcaption>",
+            ]
+            .concat(),
+        );
+    }
+    let figure = [
+        b"<figure class=\"wp-block-image size-".as_slice(),
+        &crate::blocks::escaped(ctx, &size_slug)?,
+        b"\">",
+        &markup,
+        b"</figure>",
+    ]
+    .concat();
+    let image = Block {
+        name: Some(b"core/image".to_vec()),
+        attrs: Value::Array(attrs),
+        inner_blocks: Vec::new(),
+        inner_html: figure.clone(),
+        inner_content: vec![Some(figure)],
+    };
+    // ( new WP_Block( $image_block, $context ) )->render().
+    let saved = ctx.render_state().context.clone();
+    for (name, value) in provided.iter() {
+        ctx.render_state()
+            .context
+            .insert(name.clone(), value.clone());
+    }
+    let rendered = wprs_blocks::render::render(ctx, &image)
+        .map_err(|error| ThemeError::Unsupported(error.to_string()));
+    ctx.render_state().context = saved;
+    rendered
 }

@@ -416,20 +416,8 @@ fn prepare_item<C: RestContext>(
 }
 
 /// wp_get_nav_menu_object( $menu_id ): whether the nav_menu term exists.
-/// Core post types registered without REST support, which `type_objects`
-/// does not describe.
-const UNDESCRIBED_POST_TYPES: &[&[u8]] = &[
-    b"revision",
-    b"customize_changeset",
-    b"oembed_cache",
-    b"user_request",
-];
-
 /// get_post_type_object( $name ) is not null.
 fn post_type_registered(name: &[u8]) -> Result<bool, RestError> {
-    if UNDESCRIBED_POST_TYPES.contains(&name) {
-        return unsupported("post type archive menu items of post types without REST support");
-    }
     Ok(crate::type_objects::post_type_args(&String::from_utf8_lossy(name)).is_some())
 }
 
@@ -811,10 +799,12 @@ pub fn wp_update_nav_menu_item<C: RestContext>(
         target: bytes("menu-item-target"),
         classes: bytes("menu-item-classes"),
         xfn: bytes("menu-item-xfn"),
-        status: if before.is_some() {
-            b"publish".to_vec()
-        } else {
-            b"draft".to_vec()
+        // 'menu-item-status' (default ''): a new item is a draft unless
+        // 'publish'; an update publishes unless 'draft'.
+        status: match (before.is_some(), bytes("menu-item-status").as_slice()) {
+            (false, b"publish") | (true, b"draft") => bytes("menu-item-status"),
+            (false, _) => b"draft".to_vec(),
+            (true, _) => b"publish".to_vec(),
         },
     };
     Ok(save_nav_menu_item(ctx, &item, before)?.map_err(|error| error.message.to_string()))
@@ -1302,6 +1292,22 @@ pub(crate) fn delete_item<C: RestContext + 'static>(
     ]))))
 }
 
+/// WP_REST_Menu_Items_Controller::prepare_item_for_database when called by
+/// WP_REST_Autosaves_Controller::create_item: returns an object with
+/// menu-item-* properties (no post_* fields).
+pub(crate) fn prepare_autosave<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    id: i64,
+    args: &PhpArray,
+) -> Result<(), RestError> {
+    let base = stored_item(ctx, post, id)?;
+    match prepare_item(ctx, args, base)? {
+        Ok(_) => Ok(()),
+        Err(_) => unsupported("menu item autosaves failing prepare_item_for_database"),
+    }
+}
+
 /// The handlers of each endpoint (register_routes).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
@@ -1317,6 +1323,31 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new(ITEM, DELETABLE, |ctx, c| {
             delete_item(ctx, c.matched, c.args)
         }),
+        Handler::new(
+            r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| {
+                crate::revisions::get_autosaves(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
+            },
+        ),
+        Handler::new(
+            r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| {
+                crate::revisions::create_autosave(
+                    ctx,
+                    &posts::NAV_MENU_ITEM,
+                    c.matched,
+                    c.args,
+                    c.query,
+                )
+            },
+        ),
+        Handler::new(
+            r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| crate::revisions::get_autosave(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query),
+        ),
     ]
 }
 
@@ -1347,7 +1378,14 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         Permission::new(
             r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
             CREATABLE,
-            |ctx, c| post_save::update_permission(ctx, &posts::NAV_MENU_ITEM, c.matched, c.args),
+            |ctx, c| {
+                crate::revisions::create_autosave_permission(
+                    ctx,
+                    &posts::NAV_MENU_ITEM,
+                    c.matched,
+                    c.args,
+                )
+            },
         ),
         Permission::new(
             r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
