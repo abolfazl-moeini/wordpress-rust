@@ -1069,6 +1069,29 @@ def programs(data):
         ('rest-edit-text', [raw('notes.txt', prose, 'text/plain'),
                             json_step('POST', '/wp/v2/media/{last}/edit', {
                                 'src': upload_url('notes.txt'), 'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}]})]),
+        ('rest-edit-post-fields', [
+            {**raw('photo.jpg', image['jpeg-300x225'], 'image/jpeg'),
+             'route': '/wp/v2/media&alt_text=Original%20alt&title=Original%20title&type=image'},
+            json_step('POST', '/wp/v2/media/{last}/edit', {
+                'src': upload_url('photo.jpg'),
+                'modifiers': [{'type': 'rotate', 'args': {'angle': 90}}],
+                'title': {'raw': 'Edited title'},
+                'caption': 'Edited caption',
+                'description': {'raw': 'Edited description'},
+                'alt_text': '  Edited <b>alt</b>  ',
+                'post': ids['published']}),
+            json_step('POST', f'/wp/v2/media/{ids["next_upload"]}/edit', {
+                'src': upload_url('photo.jpg'),
+                'modifiers': [{'type': 'flip', 'args': {'flip': {'horizontal': True, 'vertical': False}}}],
+                'alt_text': ''})]),
+        ('rest-create-url', [
+            json_step('POST', '/wp/v2/media', {'url': 123}),
+            json_step('POST', '/wp/v2/media', {'url': 'http://10.0.0.1/photo.png'}),
+            json_step('POST', '/wp/v2/media', {'url': 'ftp://example.org/photo.png'}),
+            json_step('POST', '/wp/v2/media', {'url': 'https://example.org/'}),
+            json_step('POST', '/wp/v2/media', {'url': 'https://example.org/script.php'}),
+            json_step('POST', '/wp/v2/media', {'url': 'https://example.org/photo.jpg'}),
+            json_step('POST', '/wp/v2/media', {'url': 'https://example.org/photo.jpg'}, user='subscriber')]),
         # Auto-embeds through the internal handlers: audio and video file
         # URLs on their own line or in their own paragraph become [audio] /
         # [video] shortcodes; a URL inside a sentence stays text.

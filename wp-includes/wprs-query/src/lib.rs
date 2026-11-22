@@ -88,6 +88,13 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
     fn show_post_preview(&self) -> bool {
         false
     }
+    /// Record that _set_preview() registered _wp_preview_meta_filter on
+    /// get_post_metadata for this request.
+    fn activate_preview_meta(&mut self) {}
+    /// Whether _set_preview() registered _wp_preview_meta_filter on this request.
+    fn preview_meta_active(&self) -> bool {
+        false
+    }
 }
 
 pub(crate) fn key(name: &str) -> Key {

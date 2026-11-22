@@ -579,7 +579,7 @@ pub(crate) fn get_autosave<C: RestContext + 'static>(
 }
 
 /// wp_check_post_lock( $post_id ): another user's lock within the window.
-fn post_lock_is_active<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+pub(crate) fn post_lock_is_active<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
     let prefix = ctx.table_prefix();
     let meta = |ctx: &mut C, key: &str| -> Result<Option<Vec<u8>>, RestError> {
         Ok(ctx
@@ -656,7 +656,7 @@ pub(crate) fn create_autosave<C: RestContext + 'static>(
 /// revision when the submitted fields differ from the post, or the user's
 /// existing autosave when nothing changed. Overwriting an existing
 /// autosave and revisioned meta are not ported.
-fn create_post_autosave<C: RestContext>(
+pub(crate) fn create_post_autosave<C: RestContext>(
     ctx: &mut C,
     post: &Row,
     prepared: &crate::post_save::Prepared,

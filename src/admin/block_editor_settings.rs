@@ -580,9 +580,6 @@ fn post_content_attributes(ctx: &mut Ctx, post: &Row) -> Result<Option<Value>> {
     else {
         return Ok(None);
     };
-    if template.source != "theme" {
-        return unsupported("post content attributes of a database template");
-    }
     let blocks = wprs_blocks::Parser::new(template.content.as_bytes()).parse();
     fn first(blocks: &[wprs_blocks::Block]) -> Option<&wprs_blocks::Block> {
         for block in blocks {

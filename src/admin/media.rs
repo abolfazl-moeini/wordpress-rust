@@ -4,7 +4,6 @@
 use super::page::{self, Admin, lossy, php_json};
 use super::{Result, require_unhooked};
 use crate::{Ctx, login};
-use wprs_theme::ThemeContext as _;
 
 /// wp_max_upload_size(): min( upload_max_filesize, post_max_size ) of the
 /// reference's PHP defaults (2M and 8M); wprs has no php.ini.
@@ -248,8 +247,7 @@ pub(crate) fn async_upload(
     }
     // check_admin_referer( 'media-form' ).
     let nonce = field("_wpnonce").unwrap_or_default();
-    let valid = ctx.theme_nonce(b"media-form").map_err(|e| e.to_string())?;
-    if nonce != valid {
+    if !super::media_ajax::verify_nonce(ctx, &nonce, "media-form")? {
         return super::unsupported("async-upload.php nonce failures (wp_nonce_ays)");
     }
     for hook in [

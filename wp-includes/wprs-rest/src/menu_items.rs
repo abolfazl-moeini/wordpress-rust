@@ -811,10 +811,12 @@ pub fn wp_update_nav_menu_item<C: RestContext>(
         target: bytes("menu-item-target"),
         classes: bytes("menu-item-classes"),
         xfn: bytes("menu-item-xfn"),
-        status: if before.is_some() {
-            b"publish".to_vec()
-        } else {
-            b"draft".to_vec()
+        // 'menu-item-status' (default ''): a new item is a draft unless
+        // 'publish'; an update publishes unless 'draft'.
+        status: match (before.is_some(), bytes("menu-item-status").as_slice()) {
+            (false, b"publish") | (true, b"draft") => bytes("menu-item-status"),
+            (false, _) => b"draft".to_vec(),
+            (true, _) => b"publish".to_vec(),
         },
     };
     Ok(save_nav_menu_item(ctx, &item, before)?.map_err(|error| error.message.to_string()))

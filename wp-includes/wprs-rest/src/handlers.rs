@@ -341,6 +341,7 @@ fn all_validators<C: RestContext>() -> Vec<Validator<C>> {
         crate::batch::validators(),
         crate::font_families::validators(),
         crate::media_sideload::validators(),
+        crate::media_writes::validators(),
         crate::menu_items::validators(),
         crate::oembed::validators(),
         crate::posts::validators(),

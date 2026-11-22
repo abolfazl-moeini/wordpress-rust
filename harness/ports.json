@@ -5554,6 +5554,26 @@
       "cli:user:read"
     ]
   },
+  "cli-command:WP-CLI:wp user create": {
+    "rust": "src/cli/user_write.rs (User_Command::create over wp_insert_user, single site)",
+    "cases": [
+      "cli:user:create",
+      "cli:user:delete"
+    ]
+  },
+  "cli-command:WP-CLI:wp user update": {
+    "rust": "src/cli/user_write.rs (User_Command::update over wp_update_user)",
+    "cases": [
+      "cli:user:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp user delete": {
+    "rust": "src/cli/user_write.rs (User_Command::delete over wp_delete_user, single site)",
+    "cases": [
+      "cli:user:delete",
+      "cli:user:create"
+    ]
+  },
   "cli-command:WP-CLI:wp user set-role": {
     "rust": "src/cli/user_caps.rs (User_Command::set_role over WP_User::set_role)",
     "cases": [
@@ -5792,6 +5812,303 @@
     "rust": "src/cli/comment_write.rs (Comment_Command::update; wp_update_comment)",
     "cases": [
       "cli:comment:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient get": {
+    "rust": "src/cli/transient.rs (Transient_Command::get)",
+    "cases": [
+      "cli:transient:usage",
+      "cli:transient:get-set"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient set": {
+    "rust": "src/cli/transient.rs (Transient_Command::set)",
+    "cases": [
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient delete": {
+    "rust": "src/cli/transient.rs (Transient_Command::delete)",
+    "cases": [
+      "cli:transient:usage",
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient list": {
+    "rust": "src/cli/transient.rs (Transient_Command::list_)",
+    "cases": [
+      "cli:transient:get-set",
+      "cli:transient:delete-bulk"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient type": {
+    "rust": "src/cli/transient.rs (Transient_Command::type)",
+    "cases": [
+      "cli:transient:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache add": {
+    "rust": "src/cli/cache.rs (Cache_Command::add)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache decr": {
+    "rust": "src/cli/cache.rs (Cache_Command::decr)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache delete": {
+    "rust": "src/cli/cache.rs (Cache_Command::delete)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache flush": {
+    "rust": "src/cli/cache.rs (Cache_Command::flush)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache flush-group": {
+    "rust": "src/cli/cache.rs (Cache_Command::flush_group)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache get": {
+    "rust": "src/cli/cache.rs (Cache_Command::get)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache incr": {
+    "rust": "src/cli/cache.rs (Cache_Command::incr)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache replace": {
+    "rust": "src/cli/cache.rs (Cache_Command::replace)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache set": {
+    "rust": "src/cli/cache.rs (Cache_Command::set)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache supports": {
+    "rust": "src/cli/cache.rs (Cache_Command::supports)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache type": {
+    "rust": "src/cli/cache.rs (Cache_Command::type)",
+    "cases": [
+      "cli:cache:usage",
+      "cli:cache:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cache": {
+    "rust": "src/cli/mod.rs (wp cache usage and subcommand suggestions)",
+    "cases": [
+      "cli:cache:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite": {
+    "rust": "src/cli/mod.rs (wp rewrite usage and subcommand suggestions)",
+    "cases": [
+      "cli:rewrite:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite flush": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::flush; --hard writes no .htaccess)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite list": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::list_; source attribution via wprs-query Rewrite::rules_by_source)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:list",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp rewrite structure": {
+    "rust": "src/cli/rewrite.rs (Rewrite_Command::structure; runcommand flush runs in process)",
+    "cases": [
+      "cli:rewrite:usage",
+      "cli:rewrite:structure"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron": {
+    "rust": "src/cli/mod.rs (wp cron usage and subcommand suggestions)",
+    "cases": [
+      "cli:cron:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event": {
+    "rust": "src/cli/mod.rs (wp cron event usage)",
+    "cases": [
+      "cli:cron:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron schedule": {
+    "rust": "src/cli/mod.rs (wp cron schedule usage)",
+    "cases": [
+      "cli:cron:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event list": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::list_)",
+    "cases": [
+      "cli:cron:list",
+      "cli:cron:schedule",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event schedule": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::schedule; strtotime() subset: now, +N unit, Y-m-d H:i:s)",
+    "cases": [
+      "cli:cron:schedule",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event unschedule": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::unschedule, wp_unschedule_hook)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event delete": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::delete)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron event run": {
+    "rust": "src/cli/cron.rs (Cron_Event_Command::run; hooks with callbacks refuse)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:delete-run"
+    ]
+  },
+  "cli-command:WP-CLI:wp cron schedule list": {
+    "rust": "src/cli/cron.rs (Cron_Schedule_Command::list_)",
+    "cases": [
+      "cli:cron:usage",
+      "cli:cron:schedule-list"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu": {
+    "rust": "src/cli/mod.rs (wp menu usage)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu create": {
+    "rust": "src/cli/menu.rs (Menu_Command::create)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu delete": {
+    "rust": "src/cli/menu.rs (Menu_Command::delete)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu list": {
+    "rust": "src/cli/menu.rs (Menu_Command::list_)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location": {
+    "rust": "src/cli/mod.rs (wp menu location usage)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location assign": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::assign)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location list": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::list_)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location remove": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::remove)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item": {
+    "rust": "src/cli/mod.rs (wp menu item usage)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item add-custom": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::add_custom)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item add-post": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::add_post)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item add-term": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::add_term)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item delete": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::delete)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item list": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::list_)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item update": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::update)",
+    "cases": [
+      "cli:menu:item"
     ]
   }
 }

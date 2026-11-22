@@ -369,11 +369,26 @@ pub(crate) fn build(
             delete_post_revision(ctx, wprs_query::wp_query::post_id(&autosave))?;
         }
     }
-    // New posts take their post format's block template.
+    // If there's no template set on a new post, use the post format, instead.
     if is_new_post && ty.name == "post" {
-        let default_format = option_bytes(ctx, "default_post_format")?;
-        if !default_format.is_empty() && default_format != b"0" {
-            return unsupported("a default post format");
+        let p = ctx.table_prefix();
+        if let Some(slug) = ctx
+            .query_column(&format!(
+                "SELECT t.slug FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy = 'post_format' AND tr.object_id = {id} ORDER BY t.name ASC LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+        {
+            let format = lossy(&slug);
+            let format = format.strip_prefix("post-format-").unwrap_or(&format);
+            if matches!(format, "audio" | "gallery" | "image" | "quote" | "video") {
+                let mut block = PhpArray::new();
+                block.insert(Key::Int(0), text(format!("core/{format}").as_bytes()));
+                let mut template = PhpArray::new();
+                template.insert(Key::Int(0), Value::Array(block));
+                settings.push(("template".into(), Value::Array(template)));
+            }
         }
     }
     // wp_is_block_theme() && supportsTemplateMode.

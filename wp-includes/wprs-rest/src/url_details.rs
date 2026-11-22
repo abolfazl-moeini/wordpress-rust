@@ -159,7 +159,7 @@ pub(crate) fn wp_http_validate_url<C: RestContext>(
 
 /// WP_Http::block_request with WP_HTTP_BLOCK_EXTERNAL defined (and no
 /// WP_ACCESSIBLE_HOSTS): every host but localhost and the site's own.
-fn block_request<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<bool, RestError> {
+pub(crate) fn block_request<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<bool, RestError> {
     if wprs_formatting::url_parse::wp_parse_url(url, -1) == Value::Bool(false) {
         return Ok(true);
     }

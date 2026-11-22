@@ -1407,6 +1407,15 @@ pub(crate) fn insert_auto_draft(ctx: &mut Ctx, uid: u64, post_type: &str) -> Res
         "UPDATE {p}posts SET guid = '{guid}' WHERE ID = {id}"
     ))
     .map_err(|e| e.to_string())?;
+    if post_type == "post"
+        && wprs_theme::theme_info::current_theme_supports(ctx, "post-formats")
+            .map_err(|e| e.to_string())?
+    {
+        let default_format = option_bytes(ctx, "default_post_format")?;
+        if !default_format.is_empty() && default_format != b"0" {
+            wprs_rest::set_post_format(ctx, id, &default_format).map_err(|e| e.to_string())?;
+        }
+    }
     if super::cron::next_scheduled(ctx, "wp_scheduled_auto_draft_delete")?.is_none() {
         super::cron::schedule_event(ctx, "daily", "wp_scheduled_auto_draft_delete")?;
     }

@@ -117,7 +117,10 @@ fn dates_arg<C: RestContext>(
             && !value.is_empty()
             && value != b"0"
         {
-            return crate::post_save::rest_date(ctx, value, utc).map(Some);
+            let Some(pair) = crate::post_save::rest_date(ctx, value, utc)? else {
+                return unsupported(format!("invalid REST comment {name}"));
+            };
+            return Ok(Some(pair));
         }
     }
     Ok(None)

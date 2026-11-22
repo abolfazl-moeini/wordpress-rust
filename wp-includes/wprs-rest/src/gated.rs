@@ -49,11 +49,7 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
             "rest_cannot_export_templates",
             "Sorry, you are not allowed to export templates and template parts.",
         ),
-        (
-            r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode"#
-            | r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"#,
-            "POST",
-        ) => Rule::ManageWidgets,
+        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"#, "POST") => Rule::ManageWidgets,
         (
             "/wp-abilities/v1/categories"
             | "/wp-abilities/v1/abilities"

@@ -196,9 +196,61 @@ on `HEAD /` via `core/site-logo`, breaking REST root discovery), with
   zero `banner-project-description` or `/wp/v2/themes` 501s remain across the
   5 affected specs (26/38 passed).
 
+- Full `rest_parse_date()` / `rest_get_date_with_gmt()` in `wprs-query` and
+  `wprs-rest` (ISO8601 dates with `Z`, fractional seconds, `±HH` / `±HH:MM`
+  offsets, and `t`/` ` separators, plus `date`/`date_gmt: null` reset on post
+  writes), `post-new.php` initial-edit query arguments (`post_title`,
+  `content`, `excerpt` via `esc_html` on the in-memory auto-draft), and
+  `default_post_format` / `set_post_format()` on auto-draft creation,
+  `edit-form-blocks.php` post-format block templates (`core/audio`,
+  `core/gallery`, `core/image`, `core/quote`, `core/video`), and REST post
+  `format` writes. Targeted spec check: 29/30 passed across
+  `switch-to-draft.spec.js` (8/8), `block-fields-pattern-overrides.spec.js`
+  (all passed), and `change-detection.spec.js` (only `edit.php?trashed=`
+  remains).
+- Editable post fields (`title`, `caption`, `description`, `alt_text`, `post`)
+  on `POST /wp/v2/media/<id>/edit`, ignoring unregistered attachment arguments
+  (such as Gutenberg's `type`) on `POST/PUT /wp/v2/media`, `url` parameter
+  validation and `create_item_from_url()` pre-fetch/blocked-HTTP paths on
+  `POST /wp/v2/media`, `OPTIONS` on `/wp/v2/templates/<id>` and
+  `/wp/v2/template-parts/<id>`, `edit.php` bulk-action notice arguments
+  (`updated`, `locked`, `deleted`, `trashed`, `untrashed`, `ids`, `skipped`)
+  with Undo/Edit links and `REQUEST_URI` stripping, and two-tick
+  `wp_verify_nonce()` verification in `async-upload.php`. Targeted spec check:
+  39/43 passed across `image.spec.js` and `change-detection.spec.js`
+  (`change-detection.spec.js` 100% pass; `image.spec.js` rotating modal and
+  Openverse drag-and-drop pass; only outbound HTTP sideload, a PHP test plugin,
+  and `emptytheme` fail).
+
+### Fourth run (2026-11-22): reset theme mapped after media edit, REST dates, patterns, and themes
+
+Measured on wprs `1be8517f` with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive harness/m6/m6_run.sh wprs`:
+
+| Site | Tests | Passed | Failed | Skipped or did not run |
+| ---- | ----: | -----: | -----: | ---------------------: |
+| wprs, reset theme mapped | 1841 | 878 | 315 | 648 (41 skipped, 607 did not run) |
+
+| Failures | Root cause | Area |
+| -: | --- | --- |
+| 94 | Test theme not available (`emptytheme`, `gutenberg-test-themes/*`, `darktheme`, `emptyhybrid`). | Not comparable |
+| 75 | Needs a PHP test plugin or `/wp/v2/plugins`. | Not comparable |
+| 55 | Editor behaviour differs without a server error (mostly TT1 palette/layout assertions under the TT5 alias: contrast-checker 7, cover 6, buttons 3, navigation 3, font-size-picker 3, publishing 3). | Theme alias / investigate per spec |
+| 50 | `editor/collaboration` (`sanitize_option` string-coercion on `options.php`; fails on PHP too). | Gutenberg-plugin-only |
+| 11 | Settings screens with query arguments (`connectors`, `guidelines`, `user-post-types`, `user-taxonomies`). | Gutenberg-plugin-only |
+| 5 | `rest_no_route` (`user-post-types`, `user-taxonomies`; fail on PHP too). | Gutenberg-plugin-only |
+| 5 | Outbound HTTP requests (`image`, `links`, `navigation`). | Area 3 (HTTP client / oEmbed) |
+| 4 | `site-editor-inserter`: Patterns tab active state on zoom level. | Investigate |
+| 2 each | Fileinfo beyond prose/PDF (`paragraph`, `playlist`); `OPTIONS /wp/v2/block-directory/search` (`block-directory`); non-GIF/JPEG/PNG/WebP image signatures (`heic-unsupported-error`); template autosaves (`template-id-format`); rendering widgets for a block theme (`widgets`). | Various |
+| 1 each | `GET /wp/v2/users/<id>?context=edit` (`avatar`); autosave previews with footnotes (`footnotes`); client-only assertions (`block-switcher`, `list-view`, `post-summary`, `wasm-inlining`). | Various |
+
+### Fixed after the fourth run
+
+- `OPTIONS /wp/v2/block-directory/search` (and template/template-part autosaves `OPTIONS`).
+- `GET /wp/v2/users/<id>?context=edit` (matching `WP_REST_Users_Controller::get_item_permissions_check()` `rest_forbidden_context` check and edit-context response).
+- `WP_REST_Template_Autosaves_Controller` (`GET`/`POST /wp/v2/templates/<id>/autosaves`, `GET /wp/v2/templates/<parent>/autosaves/<id>`, and `/wp/v2/template-parts/...` equivalents), plus allowing database templates in `wp_get_post_content_block_attributes()`.
+- `_wp_preview_meta_filter()` for revisioned `footnotes` post meta during autosave previews (`QueryContext::activate_preview_meta()` / `preview_meta_active()`, wired in `WP_Query::set_preview()` and `core/footnotes`).
+- Targeted spec check: 11/11 passed across `avatar.spec.js` (1/1), `block-directory.spec.js` (2/2), `footnotes.spec.js` (6/6), and `template-id-format.spec.js` (2/2).
+
 ### Next
 
-In order: REST dates outside local ISO8601 seconds (`switch-to-draft`, 4 tests),
-`post-new.php?post_title=` (`block-fields-pattern-overrides`, `change-detection`,
-3 tests), REST updates of `default_post_format` (3 tests), image edit post fields /
-attachment args (`image.spec.js`), and outbound HTTP / oEmbed (Area 3).
+In order: remaining small wprs-only M6 clusters (`heic-unsupported-error` non-GIF/JPEG/PNG/WebP image signatures, `playlist` audio fileinfo detection, `site-editor-inserter` Patterns tab), then Area 3 (HTTP client and oEmbed, SPEC 6.16).

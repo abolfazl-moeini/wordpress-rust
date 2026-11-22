@@ -39,7 +39,7 @@ pub use post_deletes::{
     wp_delete_post_unforced_check, wp_trash_post, wp_untrash_post,
 };
 pub use post_save::{
-    gmt_from_date, wp_insert_draft_page, wp_save_post_fields, wp_set_object_terms,
+    gmt_from_date, set_post_format, wp_insert_draft_page, wp_save_post_fields, wp_set_object_terms,
     wp_unique_post_slug, wp_update_post_fields,
 };
 pub use post_writes::KsesFiltersRemoved;
@@ -73,8 +73,10 @@ mod site_terms;
 mod templates;
 mod term_writes;
 mod widget_types;
+mod widget_update;
 mod widget_writes;
 mod widgets;
+pub use term_writes::wp_get_nav_menu_object_id;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, delete_menu_item_post, wp_delete_nav_menu, wp_delete_term,
     wp_insert_term, wp_update_nav_menu_name, wp_update_term,

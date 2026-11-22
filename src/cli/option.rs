@@ -289,7 +289,7 @@ fn delete(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
 }
 
 /// Option_Command::esc_like with the `*` and `?` wildcards.
-fn like_pattern(pattern: &str) -> Vec<u8> {
+pub(super) fn like_pattern(pattern: &str) -> Vec<u8> {
     let mut out = Vec::new();
     for &b in pattern.as_bytes() {
         match b {
@@ -303,7 +303,7 @@ fn like_pattern(pattern: &str) -> Vec<u8> {
 }
 
 /// wpdb::prepare( '%s', $value ).
-fn quoted(value: &[u8]) -> Vec<u8> {
+pub(super) fn quoted(value: &[u8]) -> Vec<u8> {
     [b"'".as_slice(), &wprs_db::esc_sql(value), b"'"].concat()
 }
 
@@ -311,7 +311,10 @@ fn quoted(value: &[u8]) -> Vec<u8> {
 /// structured values as JSON (SPEC 5.3), WordPress as PHP serialization.
 pub(super) fn wordpress_text(raw: &[u8]) -> Result<(Vec<u8>, Value), Halt> {
     match wprs_php::decode_stored(raw) {
-        Value::String(text) => Ok((text.clone(), Value::String(text))),
+        // maybe_serialize() serializes a string that is_serialized() again.
+        Value::String(text) if !wprs_php::is_serialized(&text, true) => {
+            Ok((text.clone(), Value::String(text)))
+        }
         value => Ok((
             wprs_php::php_serialize(&value)
                 .map_err(|e| unsupported(format_args!("serializing a stored value ({e})")))?,
@@ -462,7 +465,7 @@ fn list(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
         let size = option.value.len().to_string();
         let empty = option.value.is_empty() || option.value == b"0";
         let value = match option.decoded {
-            Value::String(text) if unserialize && !empty => maybe_unserialize(&text)?,
+            // maybe_unserialize( maybe_serialize( $value ) ) is the value.
             decoded if unserialize && !empty => decoded,
             _ => Value::String(option.value),
         };
@@ -483,23 +486,6 @@ fn list(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
         items.push(item);
     }
     Formatter::new(assoc, &["option_name", "option_value"]).display_items(cli, items)
-}
-
-/// maybe_unserialize() of WordPress's stored text.
-fn maybe_unserialize(text: &[u8]) -> Result<Value, Halt> {
-    let looks_serialized = matches!(
-        text,
-        [b'N', b';', ..]
-            | [
-                b'a' | b'O' | b'C' | b's' | b'S' | b'i' | b'b' | b'd' | b'E',
-                b':',
-                ..
-            ]
-    );
-    if !looks_serialized {
-        return Ok(Value::String(text.to_vec()));
-    }
-    Err(unsupported("maybe_unserialize() of serialized text"))
 }
 
 /// RecursiveDataStructureTraverser::traverse_to.
