@@ -2191,14 +2191,26 @@
     "rust": "wprs-rest::terms::prepare_links",
     "cases": [
       "http:rest-categories",
-      "http:rest-tags"
+      "http:rest-tags",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_item_for_response": {
     "rust": "wprs-rest::terms::prepare_item (view context)",
     "cases": [
       "http:rest-categories",
-      "http:rest-tags"
+      "http:rest-tags",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/comments": {
@@ -5267,7 +5279,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items": {
-    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed)",
+    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed); shared terms resolve to the last taxonomy row (edit-context list)",
     "cases": [
       "http:rest-categories-search",
       "http:rest-categories-search-miss",
@@ -5290,7 +5302,13 @@
       "http:rest-tags-search-desc",
       "http:rest-tags-include-missing",
       "http:rest-categories-hide-empty-invalid",
-      "http:rest-categories-orderby-invalid"
+      "http:rest-categories-orderby-invalid",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
     ]
   },
   "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_terms": {

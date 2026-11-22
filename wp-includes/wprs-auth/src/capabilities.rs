@@ -576,6 +576,11 @@ pub const TAXONOMIES: &[(&str, [&str; 4])] = &[
         ],
     ),
 ];
+/// get_taxonomy( $name ) is not false.
+pub fn taxonomy_registered(name: &[u8]) -> bool {
+    taxonomy(name).is_some()
+}
+
 fn taxonomy(name: &[u8]) -> Option<&'static [&'static str; 4]> {
     TAXONOMIES
         .iter()

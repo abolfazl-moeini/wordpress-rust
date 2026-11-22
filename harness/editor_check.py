@@ -1556,7 +1556,7 @@ def requests(data):
         ('widget-types-edit', '/wp/v2/widget-types&context=edit'),
         ('block-types-edit', '/wp/v2/block-types&context=edit'),
         ('block-type-edit', '/wp/v2/block-types/core/paragraph&context=edit'),
-        # The wp_pattern_category list in edit context reaches the fixture's shared terms (refused).
+        ('pattern-categories-edit', '/wp/v2/wp_pattern_category&context=edit'),
         ('blocks-edit', '/wp/v2/blocks&context=edit'),
         ('font-families-edit', '/wp/v2/font-families&context=edit'),
         ('font-collections-edit', '/wp/v2/font-collections&context=edit'),
