@@ -11,6 +11,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, SignatureScheme, StreamOwned};
 
 use crate::cookie::{WpHttpCookie, build_cookie_header};
+use crate::proxy::WpHttpProxy;
 use crate::validate::{is_blocked_wordpress_org_host, is_resolved_ip_safe, parse_url_parts};
 use crate::{
     CaseInsensitiveHeaders, HttpContext, HttpError, HttpResponse, RequestArgs, ResponseStatus,
@@ -160,7 +161,50 @@ pub(crate) fn send_single_request<C: HttpContext>(
         .is_some_and(|h| h.eq_ignore_ascii_case(host));
 
     let clean_host = host.trim_matches(['[', ']']);
-    let addrs: Vec<SocketAddr> = (clean_host, port)
+    let proxy = WpHttpProxy::new(ctx);
+    let via_proxy = proxy.is_enabled() && proxy.send_through_proxy(ctx, url);
+
+    let (connect_host, connect_port) = if via_proxy {
+        (
+            proxy.host().trim_matches(['[', ']']).to_string(),
+            proxy.port(),
+        )
+    } else {
+        (clean_host.to_string(), port)
+    };
+
+    if args.reject_unsafe_urls.unwrap_or(false) && !via_proxy {
+        let addrs: Vec<SocketAddr> = (connect_host.as_str(), connect_port)
+            .to_socket_addrs()
+            .map_err(|e| HttpError::new("http_request_failed", format!("cURL error 6: {e}")))?
+            .collect();
+        if addrs.is_empty() {
+            return Err(HttpError::new(
+                "http_request_failed",
+                "Could not resolve host.",
+            ));
+        }
+        let mut safe = None;
+        for addr in addrs {
+            if is_resolved_ip_safe(ctx, addr.ip(), clean_host, url, same_host) {
+                safe = Some(addr);
+                break;
+            }
+        }
+        let target_addr = safe.ok_or_else(|| {
+            HttpError::new("http_request_failed", "A valid URL was not provided.")
+        })?;
+        let timeout = Duration::from_secs_f64(args.timeout.unwrap_or(5.0).max(0.1));
+        let tcp = TcpStream::connect_timeout(&target_addr, timeout)
+            .map_err(|e| HttpError::new("http_request_failed", format!("cURL error 7: {e}")))?;
+        let _ = tcp.set_read_timeout(Some(timeout));
+        let _ = tcp.set_write_timeout(Some(timeout));
+        return send_over_tcp(
+            ctx, tcp, url, &parsed, host, clean_host, port, is_tls, false, &proxy, args,
+        );
+    }
+
+    let addrs: Vec<SocketAddr> = (connect_host.as_str(), connect_port)
         .to_socket_addrs()
         .map_err(|e| HttpError::new("http_request_failed", format!("cURL error 6: {e}")))?
         .collect();
@@ -170,25 +214,55 @@ pub(crate) fn send_single_request<C: HttpContext>(
             "Could not resolve host.",
         ));
     }
-
-    let target_addr = if args.reject_unsafe_urls.unwrap_or(false) {
-        let mut safe = None;
-        for addr in addrs {
-            if is_resolved_ip_safe(ctx, addr.ip(), clean_host, url, same_host) {
-                safe = Some(addr);
-                break;
-            }
-        }
-        safe.ok_or_else(|| HttpError::new("http_request_failed", "A valid URL was not provided."))?
-    } else {
-        addrs[0]
-    };
+    let target_addr = addrs[0];
 
     let timeout = Duration::from_secs_f64(args.timeout.unwrap_or(5.0).max(0.1));
     let tcp = TcpStream::connect_timeout(&target_addr, timeout)
         .map_err(|e| HttpError::new("http_request_failed", format!("cURL error 7: {e}")))?;
     let _ = tcp.set_read_timeout(Some(timeout));
     let _ = tcp.set_write_timeout(Some(timeout));
+    send_over_tcp(
+        ctx, tcp, url, &parsed, host, clean_host, port, is_tls, via_proxy, &proxy, args,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_over_tcp<C: HttpContext>(
+    _ctx: &mut C,
+    mut tcp: TcpStream,
+    url: &str,
+    parsed: &crate::validate::ParsedUrlParts,
+    host: &str,
+    clean_host: &str,
+    port: u16,
+    is_tls: bool,
+    via_proxy: bool,
+    proxy: &WpHttpProxy,
+    args: &RequestArgs,
+) -> Result<HttpResponse, HttpError> {
+    if is_tls && via_proxy {
+        let mut connect_req =
+            format!("CONNECT {clean_host}:{port} HTTP/1.1\r\nHost: {clean_host}:{port}\r\n");
+        if proxy.use_authentication() {
+            connect_req.push_str(&format!("{}\r\n", proxy.authentication_header()));
+        }
+        connect_req.push_str("\r\n");
+        tcp.write_all(connect_req.as_bytes()).map_err(|e| {
+            HttpError::new(
+                "http_request_failed",
+                format!("Proxy CONNECT write error: {e}"),
+            )
+        })?;
+        let _ = tcp.flush();
+        let status_line = read_proxy_connect_headers(&mut tcp)?;
+        let (code, message) = parse_status_line(&status_line)?;
+        if !(200..300).contains(&code) {
+            return Err(HttpError::new(
+                "http_request_failed",
+                format!("Proxy CONNECT failed: {code} {message}"),
+            ));
+        }
+    }
 
     let mut stream = if is_tls {
         let server_name = ServerName::try_from(clean_host.to_string()).map_err(|e| {
@@ -204,18 +278,22 @@ pub(crate) fn send_single_request<C: HttpContext>(
         TransportStream::Plain(tcp)
     };
 
-    let path_and_query = match (&parsed.path, &parsed.query) {
-        (Some(p), Some(q)) if !p.is_empty() => format!("{p}?{q}"),
-        (Some(p), None) if !p.is_empty() => p.clone(),
-        (_, Some(q)) => format!("/?{q}"),
-        _ => "/".to_string(),
+    let request_target = if via_proxy && !is_tls {
+        url.to_string()
+    } else {
+        match (&parsed.path, &parsed.query) {
+            (Some(p), Some(q)) if !p.is_empty() => format!("{p}?{q}"),
+            (Some(p), None) if !p.is_empty() => p.clone(),
+            (_, Some(q)) => format!("/?{q}"),
+            _ => "/".to_string(),
+        }
     };
     let http_ver = if args.httpversion.as_deref() == Some("1.1") {
         "1.1"
     } else {
         "1.0"
     };
-    let host_header = if parsed.port.is_some() {
+    let host_header = if parsed.port.is_some() || (via_proxy && !is_tls) {
         format!("{host}:{port}")
     } else {
         host.to_string()
@@ -225,7 +303,7 @@ pub(crate) fn send_single_request<C: HttpContext>(
     req_buf.push_str(&format!(
         "{} {} HTTP/{}\r\n",
         args.method.to_ascii_uppercase(),
-        path_and_query,
+        request_target,
         http_ver
     ));
 
@@ -237,6 +315,9 @@ pub(crate) fn send_single_request<C: HttpContext>(
 
     if !has_header("host") {
         req_buf.push_str(&format!("Host: {host_header}\r\n"));
+    }
+    if via_proxy && !is_tls && proxy.use_authentication() && !has_header("proxy-authorization") {
+        req_buf.push_str(&format!("{}\r\n", proxy.authentication_header()));
     }
     if !has_header("user-agent")
         && let Some(ref ua) = args.user_agent
@@ -266,14 +347,13 @@ pub(crate) fn send_single_request<C: HttpContext>(
     }
     req_buf.push_str("\r\n");
 
-    stream
-        .write_all(req_buf.as_bytes())
-        .map_err(|e| HttpError::new("http_request_failed", format!("Write error: {e}")))?;
+    let mut payload = req_buf.into_bytes();
     if let Some(ref body) = args.body {
-        stream
-            .write_all(body)
-            .map_err(|e| HttpError::new("http_request_failed", format!("Write error: {e}")))?;
+        payload.extend_from_slice(body);
     }
+    stream
+        .write_all(&payload)
+        .map_err(|e| HttpError::new("http_request_failed", format!("Write error: {e}")))?;
     let _ = stream.flush();
 
     if !args.blocking {
@@ -509,4 +589,32 @@ fn read_chunked_body<R: BufRead>(
         let _ = reader.read_exact(&mut crlf);
     }
     Ok(out)
+}
+
+fn read_proxy_connect_headers(tcp: &mut TcpStream) -> Result<String, HttpError> {
+    let mut header_bytes = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        let n = tcp.read(&mut byte).map_err(|e| {
+            HttpError::new(
+                "http_request_failed",
+                format!("Proxy CONNECT read error: {e}"),
+            )
+        })?;
+        if n == 0 {
+            break;
+        }
+        header_bytes.push(byte[0]);
+        if header_bytes.ends_with(b"\r\n\r\n") || header_bytes.ends_with(b"\n\n") {
+            break;
+        }
+        if header_bytes.len() > 64 * 1024 {
+            return Err(HttpError::new(
+                "http_request_failed",
+                "Proxy CONNECT response headers too large.",
+            ));
+        }
+    }
+    let text = String::from_utf8_lossy(&header_bytes);
+    Ok(text.lines().next().unwrap_or("").to_string())
 }

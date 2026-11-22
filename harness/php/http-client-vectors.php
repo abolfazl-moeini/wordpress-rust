@@ -120,6 +120,45 @@ foreach ($payload['cases'] as $case) {
     } elseif ($fn === 'wp_oembed_ensure_format') {
         $res = wp_oembed_ensure_format($input['format'] ?? '');
         $results[] = ['id' => $case['id'], 'result' => $res];
+    } elseif ($fn === 'WP_HTTP_Proxy') {
+        if (!defined('WP_PROXY_HOST') && isset($input['proxy_host'])) {
+            define('WP_PROXY_HOST', (string) $input['proxy_host']);
+        }
+        if (!defined('WP_PROXY_PORT') && isset($input['proxy_port'])) {
+            define('WP_PROXY_PORT', (int) $input['proxy_port']);
+        }
+        if (!defined('WP_PROXY_USERNAME') && isset($input['proxy_username'])) {
+            define('WP_PROXY_USERNAME', (string) $input['proxy_username']);
+        }
+        if (!defined('WP_PROXY_PASSWORD') && isset($input['proxy_password'])) {
+            define('WP_PROXY_PASSWORD', (string) $input['proxy_password']);
+        }
+        if (!defined('WP_PROXY_BYPASS_HOSTS') && isset($input['proxy_bypass_hosts'])) {
+            define('WP_PROXY_BYPASS_HOSTS', (string) $input['proxy_bypass_hosts']);
+        }
+        $site_filter = null;
+        if (is_string($home)) {
+            $site_filter = static function () use ($home) {
+                return $home;
+            };
+            add_filter('option_siteurl', $site_filter);
+        }
+        $proxy = new WP_HTTP_Proxy();
+        $res = [
+            'is_enabled' => $proxy->is_enabled(),
+            'use_authentication' => $proxy->use_authentication(),
+            'host' => $proxy->host(),
+            'port' => $proxy->port(),
+            'username' => $proxy->username(),
+            'password' => $proxy->password(),
+            'authentication' => $proxy->authentication(),
+            'authentication_header' => $proxy->authentication_header(),
+            'send_through_proxy' => $proxy->send_through_proxy($input['url'] ?? ''),
+        ];
+        if ($site_filter !== null) {
+            remove_filter('option_siteurl', $site_filter);
+        }
+        $results[] = ['id' => $case['id'], 'result' => $res];
     }
 
     if ($home_filter !== null) {

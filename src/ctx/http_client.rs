@@ -18,9 +18,24 @@ impl wprs_http_client::HttpContext for Ctx {
     }
 
     fn http_config(&self) -> wprs_http_client::HttpConfig {
+        let const_str = |name: &str| match self.wp_constants.get(name) {
+            Some(config::Constant::String(s)) => Some(s.clone()),
+            Some(config::Constant::Integer(n)) => Some(n.to_string()),
+            _ => None,
+        };
+        let const_u16 = |name: &str| match self.wp_constants.get(name) {
+            Some(config::Constant::Integer(n)) => u16::try_from(*n).ok(),
+            Some(config::Constant::String(s)) => s.trim().parse::<u16>().ok(),
+            _ => None,
+        };
         wprs_http_client::HttpConfig {
             block_external: self.block_external_http,
-            ..Default::default()
+            accessible_hosts: const_str("WP_ACCESSIBLE_HOSTS"),
+            proxy_host: const_str("WP_PROXY_HOST"),
+            proxy_port: const_u16("WP_PROXY_PORT"),
+            proxy_username: const_str("WP_PROXY_USERNAME"),
+            proxy_password: const_str("WP_PROXY_PASSWORD"),
+            proxy_bypass_hosts: const_str("WP_PROXY_BYPASS_HOSTS"),
         }
     }
 

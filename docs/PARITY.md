@@ -807,7 +807,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Http_Curl | wp-includes/class-wp-http-curl.php | not started |  |
 | class | WP_Http_Encoding | wp-includes/class-wp-http-encoding.php | not started |  |
 | class | WP_HTTP_IXR_Client | wp-includes/class-wp-http-ixr-client.php | not started |  |
-| class | WP_HTTP_Proxy | wp-includes/class-wp-http-proxy.php | not started |  |
+| class | WP_HTTP_Proxy | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy (WP_PROXY_HOST/PORT/USERNAME/PASSWORD/BYPASS_HOSTS and HTTP/CONNECT transport); http_client:proxy-send-external, http_client:proxy-bypass-localhost, http_client:proxy-bypass-siteurl, http_client:proxy-bypass-exact, http_client:proxy-bypass-wildcard |
 | class | WP_HTTP_Requests_Hooks | wp-includes/class-wp-http-requests-hooks.php | not started |  |
 | class | WP_HTTP_Requests_Response | wp-includes/class-wp-http-requests-response.php | not started |  |
 | class | WP_HTTP_Response | wp-includes/class-wp-http-response.php | not started |  |
@@ -3389,7 +3389,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_comments | wp-includes/comment.php | not started |  |
 | function | wp_create_initial_comment_meta | wp-includes/comment.php | not started |  |
 | function | wp_defer_comment_counting | wp-includes/comment.php | not started |  |
-| function | wp_delete_comment | wp-includes/comment.php | not started |  |
+| function | wp_delete_comment | wp-includes/comment.php | implemented | wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion); media:upload, admin:comment-moderation |
 | function | wp_filter_comment | wp-includes/comment.php | not started |  |
 | function | wp_get_comment_fields_max_lengths | wp-includes/comment.php | not started |  |
 | function | wp_get_comment_status | wp-includes/comment.php | not started |  |
@@ -4910,7 +4910,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _is_valid_nav_menu_item | wp-includes/nav-menu.php | not started |  |
 | function | _wp_auto_add_pages_to_menu | wp-includes/nav-menu.php | not started |  |
 | function | _wp_delete_customize_changeset_dependent_auto_drafts | wp-includes/nav-menu.php | not started |  |
-| function | _wp_delete_post_menu_item | wp-includes/nav-menu.php | not started |  |
+| function | _wp_delete_post_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::term_writes::delete_post_menu_items (force deletion of post_type menu links on attachment deletion); media:upload |
 | function | _wp_delete_tax_menu_item | wp-includes/nav-menu.php | not started |  |
 | function | _wp_menus_changed | wp-includes/nav-menu.php | not started |  |
 | function | _wp_reset_invalid_menu_item_parent | wp-includes/nav-menu.php | not started |  |
@@ -4925,7 +4925,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | update_menu_item_cache | wp-includes/nav-menu.php | not started |  |
 | function | wp_create_nav_menu | wp-includes/nav-menu.php | not started |  |
 | function | wp_delete_nav_menu | wp-includes/nav-menu.php | not started |  |
-| function | wp_get_associated_nav_menu_items | wp-includes/nav-menu.php | not started |  |
+| function | wp_get_associated_nav_menu_items | wp-includes/nav-menu.php | implemented | wprs-rest::term_writes::associated_nav_menu_items (post_type lookup for attachment deletion); media:upload |
 | function | wp_get_nav_menu_items | wp-includes/nav-menu.php | not started |  |
 | function | wp_get_nav_menu_name | wp-includes/nav-menu.php | not started |  |
 | function | wp_get_nav_menu_object | wp-includes/nav-menu.php | not started |  |
@@ -5225,7 +5225,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_count_attachments | wp-includes/post.php | not started |  |
 | function | wp_count_posts | wp-includes/post.php | not started |  |
 | function | wp_create_initial_post_meta | wp-includes/post.php | not started |  |
-| function | wp_delete_attachment | wp-includes/post.php | implemented | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries); media:upload |
+| function | wp_delete_attachment | wp-includes/post.php | implemented | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion including comments and classic menu links; attachments with terms refuse); media:upload |
 | function | wp_delete_attachment_files | wp-includes/post.php | implemented | wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups); media:upload |
 | function | wp_delete_auto_drafts | wp-includes/post.php | not started |  |
 | function | wp_delete_post | wp-includes/post.php | not started |  |
@@ -7209,7 +7209,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | use_curl_transport | wp-includes/class-wp-http-curl.php | not started |  |
 | hook | wp_http_accept_encoding | wp-includes/class-wp-http-encoding.php | not started |  |
 | hook | wp_http_ixr_client_headers | wp-includes/class-wp-http-ixr-client.php | not started |  |
-| hook | pre_http_send_through_proxy | wp-includes/class-wp-http-proxy.php | not started |  |
+| hook | pre_http_send_through_proxy | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::send_through_proxy; http_client:proxy-send-external |
 | hook | dynamic: "requests-{$hook}", $parameters, $this->request, $this->url ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores return $result; } } | wp-includes/class-wp-http-requests-hooks.php | not started |  |
 | hook | http_api_curl | wp-includes/class-wp-http-requests-hooks.php | not started |  |
 | hook | https_local_ssl_verify | wp-includes/class-wp-http-streams.php | not started |  |
@@ -12440,15 +12440,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Http_Encoding::should_decode | wp-includes/class-wp-http-encoding.php | not started |  |
 | method | WP_HTTP_IXR_Client::__construct | wp-includes/class-wp-http-ixr-client.php | not started |  |
 | method | WP_HTTP_IXR_Client::query | wp-includes/class-wp-http-ixr-client.php | not started |  |
-| method | WP_HTTP_Proxy::authentication | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::authentication_header | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::host | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::is_enabled | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::password | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::port | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::send_through_proxy | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::use_authentication | wp-includes/class-wp-http-proxy.php | not started |  |
-| method | WP_HTTP_Proxy::username | wp-includes/class-wp-http-proxy.php | not started |  |
+| method | WP_HTTP_Proxy::authentication | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::authentication; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::authentication_header | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::authentication_header; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::host | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::host; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::is_enabled | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::is_enabled; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::password | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::password; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::port | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::port; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::send_through_proxy | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::send_through_proxy; http_client:proxy-send-external, http_client:proxy-bypass-localhost, http_client:proxy-bypass-siteurl, http_client:proxy-bypass-exact, http_client:proxy-bypass-wildcard |
+| method | WP_HTTP_Proxy::use_authentication | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::use_authentication; http_client:proxy-send-external |
+| method | WP_HTTP_Proxy::username | wp-includes/class-wp-http-proxy.php | implemented | wprs-http-client::proxy::WpHttpProxy::username; http_client:proxy-send-external |
 | method | WP_HTTP_Requests_Hooks::__construct | wp-includes/class-wp-http-requests-hooks.php | not started |  |
 | method | WP_HTTP_Requests_Hooks::dispatch | wp-includes/class-wp-http-requests-hooks.php | not started |  |
 | method | WP_HTTP_Requests_Response::__construct | wp-includes/class-wp-http-requests-response.php | not started |  |
@@ -16727,7 +16727,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | DELETE /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::delete (force deletion including edited-image backups and active theme options); media:upload |
+| rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::delete (force deletion including comments, classic menu links, edited-image backups and active theme options); media:upload |
 | rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-delete, editor:administrator:menu-item-delete-draft, editor:administrator:menu-item-delete-edit, editor:administrator:menu-item-delete-force-false, editor:administrator:menu-item-delete-missing, editor:administrator:menu-item-delete-not-menu-item, editor:administrator:menu-item-delete-page-link, editor:administrator:menu-item-delete-unforced, editor:editor:menu-item-delete |
 | rest-route | DELETE /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::terms/term_writes (WP_REST_Menus_Controller on the nav_menu taxonomy); editor:administrator:menu-delete, editor:administrator:menu-delete-unforced |
 | rest-route | DELETE /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |

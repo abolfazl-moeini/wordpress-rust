@@ -107,6 +107,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_oEmbed::get_data", http_client),
     ("WP_oEmbed::get_html", http_client),
     ("wp_oembed_ensure_format", http_client),
+    ("WP_HTTP_Proxy", http_client),
     ("sanitize_text_field", escaping),
     ("sanitize_textarea_field", escaping),
     ("_wp_specialchars", escaping),
@@ -318,6 +319,7 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
     struct VectorHttpCtx {
         hooks: wprs_hooks::Hooks<Self>,
         home: String,
+        config: wprs_http_client::HttpConfig,
     }
     impl wprs_hooks::HookContext for VectorHttpCtx {
         fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
@@ -335,7 +337,7 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
             "7.1.4"
         }
         fn http_config(&self) -> wprs_http_client::HttpConfig {
-            wprs_http_client::HttpConfig::default()
+            self.config.clone()
         }
         fn temp_dir(&self) -> std::path::PathBuf {
             std::env::temp_dir()
@@ -347,9 +349,33 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
         .and_then(Json::as_str)
         .unwrap_or("http://example.com")
         .to_string();
+    let config = wprs_http_client::HttpConfig {
+        proxy_host: input
+            .get("proxy_host")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_port: input
+            .get("proxy_port")
+            .and_then(Json::as_u64)
+            .and_then(|p| u16::try_from(p).ok()),
+        proxy_username: input
+            .get("proxy_username")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_password: input
+            .get("proxy_password")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        proxy_bypass_hosts: input
+            .get("proxy_bypass_hosts")
+            .and_then(Json::as_str)
+            .map(str::to_string),
+        ..Default::default()
+    };
     let mut ctx = VectorHttpCtx {
         hooks: wprs_hooks::Hooks::new(std::sync::Arc::new(wprs_hooks::Registry::default())),
         home,
+        config,
     };
 
     match function {
@@ -494,6 +520,21 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
             Ok(Json::String(
                 wprs_http_client::oembed::wp_oembed_ensure_format(fmt).to_string(),
             ))
+        }
+        "WP_HTTP_Proxy" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let proxy = wprs_http_client::WpHttpProxy::new(&ctx);
+            Ok(json!({
+                "is_enabled": proxy.is_enabled(),
+                "use_authentication": proxy.use_authentication(),
+                "host": proxy.host(),
+                "port": proxy.port(),
+                "username": proxy.username(),
+                "password": proxy.password(),
+                "authentication": proxy.authentication(),
+                "authentication_header": proxy.authentication_header(),
+                "send_through_proxy": proxy.send_through_proxy(&mut ctx, url),
+            }))
         }
         _ => Err(format!("unknown http_client vector {function}").into()),
     }

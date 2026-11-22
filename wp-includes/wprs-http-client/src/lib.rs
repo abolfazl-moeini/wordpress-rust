@@ -7,6 +7,7 @@
 
 pub mod cookie;
 pub mod oembed;
+pub mod proxy;
 pub mod transport;
 pub mod validate;
 
@@ -18,6 +19,7 @@ use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_php::Value;
 
 pub use cookie::WpHttpCookie;
+pub use proxy::WpHttpProxy;
 pub use validate::{block_request, is_ip_address, make_absolute_url, wp_http_validate_url};
 
 /// Site-wide HTTP client configuration (`WP_HTTP_BLOCK_EXTERNAL`, `WP_ACCESSIBLE_HOSTS`, proxy).

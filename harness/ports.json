@@ -8058,5 +8058,79 @@
     "cases": [
       "http_client:oembed-get-html-rich-iframe"
     ]
+  },
+  "class:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy (WP_PROXY_HOST/PORT/USERNAME/PASSWORD/BYPASS_HOSTS and HTTP/CONNECT transport)",
+    "cases": [
+      "http_client:proxy-send-external",
+      "http_client:proxy-bypass-localhost",
+      "http_client:proxy-bypass-siteurl",
+      "http_client:proxy-bypass-exact",
+      "http_client:proxy-bypass-wildcard"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::is_enabled": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::is_enabled",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::use_authentication": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::use_authentication",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::host": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::host",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::port": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::port",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::username": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::username",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::password": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::password",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::authentication": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::authentication",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::authentication_header": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::authentication_header",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
+  },
+  "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::send_through_proxy": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::send_through_proxy",
+    "cases": [
+      "http_client:proxy-send-external",
+      "http_client:proxy-bypass-localhost",
+      "http_client:proxy-bypass-siteurl",
+      "http_client:proxy-bypass-exact",
+      "http_client:proxy-bypass-wildcard"
+    ]
+  },
+  "hook:wp-includes/class-wp-http-proxy.php:pre_http_send_through_proxy": {
+    "rust": "wprs-http-client::proxy::WpHttpProxy::send_through_proxy",
+    "cases": [
+      "http_client:proxy-send-external"
+    ]
   }
 }
