@@ -14,6 +14,47 @@ if ($mode === 'setup') {
     echo "cron fixtures prepared\n";
     return;
 }
+if ($mode === 'mirror-site-health') {
+    // Target must have written _transient_health-check-site-status-result with
+    // the same total test count; counts for runtime/machine-dependent tests
+    // (php_version, opcode_cache, dotorg_communication, etc.) differ per
+    // DEVIATIONS.md ("Site Health reports wprs runtime facts").
+    $target_db = getenv('WPRS_TARGET_DB') ?: '';
+    if (!preg_match('/^wprs_test(_[a-z0-9_]+)?$/D', $target_db)) {
+        throw new RuntimeException('Unexpected target database name');
+    }
+    $shared = getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local';
+    $c = json_decode(file_get_contents($shared . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], $target_db, 3307);
+    $target->set_charset('utf8mb4');
+    require_once __DIR__ . '/stored-values.php';
+    $name = '_transient_health-check-site-status-result';
+    $ref_row = $wpdb->get_row($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name), ARRAY_A);
+    $stmt = $target->prepare('SELECT option_value FROM wp_options WHERE option_name = ?');
+    $stmt->bind_param('s', $name);
+    $stmt->execute();
+    $tgt_row = $stmt->get_result()->fetch_assoc();
+    if (!$ref_row || !$tgt_row) {
+        throw new RuntimeException("Both servers must have written $name");
+    }
+    $ref_counts = json_decode($ref_row['option_value'], true, 512, JSON_THROW_ON_ERROR);
+    $tgt_counts = json_decode(wprs_decode_stored($tgt_row['option_value']), true, 512, JSON_THROW_ON_ERROR);
+    foreach (['good', 'recommended', 'critical'] as $k) {
+        if (!isset($ref_counts[$k]) || !is_int($ref_counts[$k]) || !isset($tgt_counts[$k]) || !is_int($tgt_counts[$k])) {
+            throw new RuntimeException("Invalid site health counts in $name");
+        }
+    }
+    if (array_sum($ref_counts) !== array_sum($tgt_counts)) {
+        throw new RuntimeException('Site health test count mismatch: ref=' . array_sum($ref_counts) . ' target=' . array_sum($tgt_counts));
+    }
+    $value = wprs_encode_stored(maybe_unserialize($ref_row['option_value']));
+    $update = $target->prepare('UPDATE wp_options SET option_value = ? WHERE option_name = ?');
+    $update->bind_param('ss', $value, $name);
+    $update->execute();
+    echo "mirrored site health status\n";
+    return;
+}
 if ($mode !== 'before') { throw new RuntimeException('Unknown cron contract mode'); }
 
 $ids = $data['ids'];
@@ -192,6 +233,9 @@ switch ($program) {
             clean_post_cache($id);
         }
         $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_privacy_personal_data_cleanup_requests');
+        break;
+    case 'site-health-scheduled-check':
+        $recurring($now - 60, 'weekly', WEEK_IN_SECONDS, 'wp_site_health_scheduled_check');
         break;
     case 'scheduler-single':
         $expired_transient('wprs_cron_sched', 900);

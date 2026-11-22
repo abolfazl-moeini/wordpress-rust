@@ -55,6 +55,7 @@ PROGRAMS = [
     ('recovery-keys-missing', 'GET', '', None),
     ('privacy-exports-absent', 'GET', '', None),
     ('privacy-cleanup-requests', 'GET', '', None),
+    ('site-health-scheduled-check', 'GET', '', None),
     # The reference answers wp-cron.php; the target runs the same events
     # from its in-process scheduler with no request at all.
     ('scheduler-single', 'SCHEDULER', '', None),
@@ -144,8 +145,14 @@ def cases(native, root, local, binary, config, selected, fetch):
                         else:
                             errors, stable = run_request(method, query, form, fetch, base)
                         if stable:
-                            chain([snapshot_php, 'compare', state],
-                                  [checkpoint_php, 'restore', program_checkpoint])
+                            steps = []
+                            if name == 'site-health-scheduled-check':
+                                steps.append([php, 'mirror-site-health', payload])
+                            steps.extend([
+                                [snapshot_php, 'compare', state],
+                                [checkpoint_php, 'restore', program_checkpoint],
+                            ])
+                            chain(*steps)
                             after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})

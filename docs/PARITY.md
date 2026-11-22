@@ -10077,7 +10077,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Site_Health::should_suggest_persistent_object_cache | wp-admin/includes/class-wp-site-health.php | implemented | src/admin/site_health.rs::persistent_object_cache; admin:core |
 | method | WP_Site_Health::show_site_health_tab | wp-admin/includes/class-wp-site-health.php | implemented | src/admin/site_health.rs::serve; admin:core |
 | method | WP_Site_Health::test_php_extension_availability | wp-admin/includes/class-wp-site-health.php | implemented | src/admin/site_health.rs::localize; admin:core |
-| method | WP_Site_Health::wp_cron_scheduled_check | wp-admin/includes/class-wp-site-health.php | implemented | src/admin/site_health.rs::maybe_create_scheduled_event; admin:core |
+| method | WP_Site_Health::wp_cron_scheduled_check | wp-admin/includes/class-wp-site-health.php | implemented | src/admin/site_health.rs::wp_cron_scheduled_check, wp-includes/wprs-rest/src/cron.rs::run_event; admin:core, cron:wp-cron |
 | method | WP_Site_Health::wp_schedule_test_init | wp-admin/includes/class-wp-site-health.php | implemented | src/admin/site_health.rs::maybe_create_scheduled_event; admin:core |
 | method | WP_Site_Icon::__construct | wp-admin/includes/class-wp-site-icon.php | not started |  |
 | method | WP_Site_Icon::additional_sizes | wp-admin/includes/class-wp-site-icon.php | not started |  |

@@ -1407,6 +1407,9 @@ impl wprs_rest::RestContext for Ctx {
     ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
         admin::site_health_sizes(self)
     }
+    fn site_health_scheduled_check(&mut self, run: bool) -> Result<(), String> {
+        admin::site_health_scheduled_check(self, run)
+    }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
     }

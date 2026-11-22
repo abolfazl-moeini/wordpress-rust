@@ -341,6 +341,7 @@ const PORTED_HOOKS: &[&str] = &[
     "recovery_mode_clean_expired_keys",
     "wp_privacy_delete_old_export_files",
     "wp_privacy_personal_data_cleanup_requests",
+    "wp_site_health_scheduled_check",
 ];
 
 /// Update checks and automatic updates are removed (SPEC §6.21): their
@@ -421,6 +422,10 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
                     "wp_privacy_personal_data_cleanup_requests" => {
                         crate::require_unhooked(ctx, "user_request_key_expiration")?;
+                    }
+                    "wp_site_health_scheduled_check" => {
+                        ctx.site_health_scheduled_check(false)
+                            .map_err(RestError::Unsupported)?;
                     }
                     _ => {}
                 }
@@ -808,6 +813,10 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
         "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, true)?,
         "wp_privacy_personal_data_cleanup_requests" => {
             crate::user_requests::wp_personal_data_cleanup_requests(ctx)?;
+        }
+        "wp_site_health_scheduled_check" => {
+            ctx.site_health_scheduled_check(true)
+                .map_err(RestError::Unsupported)?;
         }
         _ => {}
     }

@@ -11218,9 +11218,10 @@
     "notes": "Checks required and optional PHP extensions"
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_cron_scheduled_check": {
-    "rust": "src/admin/site_health.rs::maybe_create_scheduled_event",
+    "rust": "src/admin/site_health.rs::wp_cron_scheduled_check, wp-includes/wprs-rest/src/cron.rs::run_event",
     "cases": [
-      "admin:core"
+      "admin:core",
+      "cron:wp-cron"
     ],
     "notes": "Runs scheduled Site Health check"
   },

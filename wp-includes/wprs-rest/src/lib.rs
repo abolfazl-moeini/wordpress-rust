@@ -220,6 +220,12 @@ pub trait RestContext:
     ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
         Err("Site Health directory sizes".into())
     }
+    /// WP_Site_Health::wp_cron_scheduled_check() for the
+    /// `wp_site_health_scheduled_check` cron hook.
+    fn site_health_scheduled_check(&mut self, run: bool) -> Result<(), String> {
+        let _ = run;
+        Err("the wp_site_health_scheduled_check cron event".into())
+    }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
