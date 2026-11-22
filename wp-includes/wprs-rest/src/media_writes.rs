@@ -1985,14 +1985,18 @@ fn create_from_url<C: RestContext>(ctx: &mut C, url: &[u8]) -> Outcome {
         "wp_max_upload_size",
         "pre_http_request",
         "http_request_args",
+        "http_api_debug",
         "download_url_error_max_body_size",
     ] {
         require_unhooked(ctx, hook)?;
     }
     if ctx.block_external_http() && crate::url_details::block_request(ctx, url)? {
+        let mut message = b"User has blocked requests through HTTP to the URL: ".to_vec();
+        message.extend_from_slice(url);
+        message.push(b'.');
         let mut response = RestResponse::new(assoc(vec![
             ("code", text(b"http_request_not_executed")),
-            ("message", text(b"User has blocked requests through HTTP.")),
+            ("message", Value::String(message)),
             ("data", Value::Null),
         ]));
         response.status = 500;

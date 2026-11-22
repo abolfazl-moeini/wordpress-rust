@@ -1084,7 +1084,8 @@ def programs(data):
                 'alt_text': ''})]),
         ('rest-create-url', [
             json_step('POST', '/wp/v2/media', {'url': 123}),
-            json_step('POST', '/wp/v2/media', {'url': 'http://127.0.0.1/photo.png'}),
+            json_step('POST', '/wp/v2/media', {'url': 'http://10.0.0.1/photo.png'}),
+            json_step('POST', '/wp/v2/media', {'url': 'ftp://example.org/photo.png'}),
             json_step('POST', '/wp/v2/media', {'url': 'https://example.org/'}),
             json_step('POST', '/wp/v2/media', {'url': 'https://example.org/script.php'}),
             json_step('POST', '/wp/v2/media', {'url': 'https://example.org/photo.jpg'}),
