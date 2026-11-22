@@ -145,6 +145,10 @@
     ],
     "rust": "src/admin/post_ajax.rs::find_posts"
   },
+  "admin-ajax:wp-admin/admin-ajax.php:POST generate-password": {
+    "cases": [],
+    "rust": "src/admin/utility_ajax.rs::generate_password_ajax"
+  },
   "admin-ajax:wp-admin/admin-ajax.php:POST get-attachment": {
     "cases": [
       "media:upload"
@@ -418,6 +422,10 @@
     ],
     "rust": "src/admin/utility_ajax.rs::remove_post_lock"
   },
+  "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_nopriv_generate-password": {
+    "cases": [],
+    "rust": "src/main.rs::admin_ajax -> src/admin/utility_ajax.rs::generate_password_ajax"
+  },
   "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_nopriv_heartbeat": {
     "cases": [
       "site-editor:check"
@@ -639,6 +647,10 @@
     ],
     "rust": "src/admin/post_ajax.rs::find_posts"
   },
+  "ajax-callback:runtime:wp_ajax_generate_password": {
+    "cases": [],
+    "rust": "src/admin/utility_ajax.rs::generate_password_ajax"
+  },
   "ajax-callback:runtime:wp_ajax_get_attachment": {
     "cases": [
       "media:upload"
@@ -767,6 +779,10 @@
       "admin:core-writes"
     ],
     "rust": "src/admin/screen_ajax.rs::meta_box_order"
+  },
+  "ajax-callback:runtime:wp_ajax_nopriv_generate_password": {
+    "cases": [],
+    "rust": "src/main.rs::admin_ajax -> src/admin/utility_ajax.rs::generate_password_ajax"
   },
   "ajax-callback:runtime:wp_ajax_nopriv_heartbeat": {
     "cases": [
@@ -2212,6 +2228,10 @@
     ],
     "rust": "src/admin/post_ajax.rs::find_posts"
   },
+  "function:wp-admin/includes/ajax-actions.php:wp_ajax_generate_password": {
+    "cases": [],
+    "rust": "src/admin/utility_ajax.rs::generate_password_ajax"
+  },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_attachment": {
     "cases": [
       "media:upload"
@@ -2341,6 +2361,10 @@
       "admin:core-writes"
     ],
     "rust": "src/admin/screen_ajax.rs::meta_box_order"
+  },
+  "function:wp-admin/includes/ajax-actions.php:wp_ajax_nopriv_generate_password": {
+    "cases": [],
+    "rust": "src/main.rs::admin_ajax -> src/admin/utility_ajax.rs::generate_password_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_nopriv_heartbeat": {
     "cases": [

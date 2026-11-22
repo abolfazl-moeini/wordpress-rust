@@ -14,7 +14,7 @@ use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
-const POST_ACTIONS: [&str; 11] = [
+const POST_ACTIONS: [&str; 12] = [
     "date_format",
     "time_format",
     "wp-remove-post-lock",
@@ -26,6 +26,7 @@ const POST_ACTIONS: [&str; 11] = [
     "get-tagcloud",
     "delete-link",
     "send-password-reset",
+    "generate-password",
 ];
 
 const GET_ACTIONS: [&str; 4] = [
@@ -106,6 +107,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "get-tagcloud" => get_tagcloud(ctx, &request)?,
         "delete-link" => delete_link_ajax(ctx, &request)?,
         "send-password-reset" => send_password_reset_ajax(ctx, &request)?,
+        "generate-password" => generate_password_ajax(ctx)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -142,6 +144,13 @@ fn can(ctx: &mut Ctx, cap: &str, args: &[Value]) -> Result<bool> {
 fn json(ctx: &mut Ctx, body: &[u8]) -> Result<Response> {
     require_unhooked(ctx, "wp_send_json")?;
     ajax_response(ctx, 200, "application/json", body.to_vec())
+}
+
+/// wp_ajax_generate_password() and wp_ajax_nopriv_generate_password().
+pub(crate) fn generate_password_ajax(ctx: &mut Ctx) -> Result<Response> {
+    let pw = wprs_auth::pluggable::generate_password_special(24).map_err(|e| e.to_string())?;
+    let body = wp_json_encode(&serde_json::json!({ "success": true, "data": pw }));
+    json(ctx, body.as_bytes())
 }
 
 /// wp_ajax_date_format() and wp_ajax_time_format().
