@@ -3835,8 +3835,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _print_emoji_detection_script | wp-includes/formatting.php | implemented | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | _sanitize_text_fields | wp-includes/formatting.php | implemented | wprs-formatting::text::sanitize_fields (byte/scalar API; coercion diagnostics explicit); suite:_sanitize_text_fields |
 | function | _split_str_by_whitespace | wp-includes/formatting.php | implemented | wprs-formatting::strings::split_str_by_whitespace; suite:_split_str_by_whitespace |
-| function | _wp_emoji_list | wp-includes/formatting.php | not started |  |
-| function | _wp_iso_convert | wp-includes/formatting.php | not started |  |
+| function | _wp_emoji_list | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_emoji_list; suite:_wp_emoji_list |
+| function | _wp_iso_convert | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_iso_convert; suite:_wp_iso_convert |
 | function | _wp_specialchars | wp-includes/formatting.php | implemented | wprs-formatting::escaping::specialchars (byte API; charset diagnostics explicit); suite:_wp_specialchars |
 | function | _wptexturize_pushpop_element | wp-includes/formatting.php | implemented | wprs-formatting::texturize; suite:wptexturize |
 | function | antispambot | wp-includes/formatting.php | not started |  |
@@ -3850,16 +3850,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | esc_attr | wp-includes/formatting.php | implemented | wprs-formatting::escaping::esc_attr (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_attr |
 | function | esc_html | wp-includes/formatting.php | implemented | wprs-formatting::escaping::esc_html (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_html |
 | function | esc_js | wp-includes/formatting.php | implemented | wprs-formatting::escaping::esc_js; suite:esc_js, admin:core-writes |
-| function | esc_sql | wp-includes/formatting.php | not started |  |
+| function | esc_sql | wp-includes/formatting.php | implemented | wprs-formatting::escaping::esc_sql; wprs-db::esc_sql; suite:esc_sql |
 | function | esc_textarea | wp-includes/formatting.php | implemented | wprs-formatting::escaping::esc_textarea; suite:esc_textarea |
 | function | esc_url | wp-includes/formatting.php | implemented | wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit); suite:esc_url |
 | function | esc_url_raw | wp-includes/formatting.php | implemented | wprs-formatting::url::esc_url_raw (byte/scalar API; coercion diagnostics explicit); suite:esc_url_raw |
 | function | esc_xml | wp-includes/formatting.php | implemented | wprs-formatting::escaping::esc_xml; suite:esc_xml |
 | function | force_balance_tags | wp-includes/formatting.php | implemented | wprs-formatting::balance::force_balance_tags; http:rest-comments, http:rest-comment, http:rest-comment-reply |
-| function | format_for_editor | wp-includes/formatting.php | not started |  |
-| function | format_to_edit | wp-includes/formatting.php | not started |  |
-| function | get_date_from_gmt | wp-includes/formatting.php | not started |  |
-| function | get_gmt_from_date | wp-includes/formatting.php | not started |  |
+| function | format_for_editor | wp-includes/formatting.php | implemented | wprs-formatting::escaping::format_for_editor; suite:format_for_editor |
+| function | format_to_edit | wp-includes/formatting.php | implemented | wprs-formatting::escaping::format_to_edit; suite:format_to_edit |
+| function | get_date_from_gmt | wp-includes/formatting.php | implemented | wprs-formatting::time::get_date_from_gmt; suite:get_date_from_gmt |
+| function | get_gmt_from_date | wp-includes/formatting.php | implemented | wprs-formatting::time::get_gmt_from_date; suite:get_gmt_from_date |
 | function | get_html_split_regex | wp-includes/formatting.php | implemented | wprs-formatting::autop; suite:wpautop |
 | function | get_url_in_content | wp-includes/formatting.php | implemented | wprs-formatting::html_api::get_url_in_content; suite:get_url_in_content |
 | function | htmlentities2 | wp-includes/formatting.php | implemented | wprs-formatting::html401::htmlentities2; suite:htmlentities2 |
@@ -3877,7 +3877,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rawurlencode_deep | wp-includes/formatting.php | implemented | wprs-formatting::deep::rawurlencode_deep; suite:rawurlencode_deep |
 | function | remove_accents | wp-includes/formatting.php | implemented | wprs-formatting::accents::remove_accents (locale passed explicitly); suite:remove_accents |
 | function | sanitize_email | wp-includes/formatting.php | implemented | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
-| function | sanitize_file_name | wp-includes/formatting.php | not started |  |
+| function | sanitize_file_name | wp-includes/formatting.php | implemented | wprs-formatting::strings::sanitize_file_name; wprs-media::filename::sanitize_file_name; suite:sanitize_file_name |
 | function | sanitize_hex_color | wp-includes/formatting.php | implemented | wprs-formatting::strings::sanitize_hex_color; suite:sanitize_hex_color |
 | function | sanitize_hex_color_no_hash | wp-includes/formatting.php | implemented | wprs-formatting::strings::sanitize_hex_color_no_hash; suite:sanitize_hex_color_no_hash |
 | function | sanitize_html_class | wp-includes/formatting.php | implemented | wprs-rest::posts::sanitize_html_class; http:rest-post, http:rest-posts |
@@ -3908,30 +3908,30 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | utf8_uri_encode | wp-includes/formatting.php | implemented | wprs-formatting::accents::utf8_uri_encode; suite:utf8_uri_encode |
 | function | wp_basename | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_basename; suite:wp_basename |
 | function | wp_check_invalid_utf8 | wp-includes/formatting.php | implemented | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
-| function | wp_encode_emoji | wp-includes/formatting.php | not started |  |
+| function | wp_encode_emoji | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_encode_emoji; suite:wp_encode_emoji |
 | function | wp_enqueue_emoji_styles | wp-includes/formatting.php | not started |  |
 | function | wp_html_excerpt | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_html_excerpt; suite:wp_html_excerpt |
 | function | wp_html_split | wp-includes/formatting.php | implemented | wprs-formatting::autop; suite:wpautop |
-| function | wp_init_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
-| function | wp_iso_descrambler | wp-includes/formatting.php | not started |  |
+| function | wp_init_targeted_link_rel_filters | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_init_targeted_link_rel_filters; suite:wp_init_targeted_link_rel_filters |
+| function | wp_iso_descrambler | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_iso_descrambler; suite:wp_iso_descrambler |
 | function | wp_make_link_relative | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_make_link_relative; suite:wp_make_link_relative |
 | function | wp_parse_str | wp-includes/formatting.php | implemented | wprs-formatting::query_arg::wp_parse_str; suite:wp_parse_str |
 | function | wp_pre_kses_block_attributes | wp-includes/formatting.php | not started |  |
 | function | wp_pre_kses_less_than | wp-includes/formatting.php | implemented | wprs-formatting::text::pre_kses_less_than (byte/scalar API; coercion diagnostics explicit); suite:wp_pre_kses_less_than |
-| function | wp_pre_kses_less_than_callback | wp-includes/formatting.php | not started |  |
+| function | wp_pre_kses_less_than_callback | wp-includes/formatting.php | implemented | wprs-formatting::text::pre_kses_less_than_callback; suite:wp_pre_kses_less_than_callback |
 | function | wp_rel_callback | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_rel_callback; suite:wp_rel_callback, suite:wp_rel_nofollow_callback, suite:wp_rel_nofollow, suite:wp_rel_ugc |
 | function | wp_rel_nofollow | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_rel_nofollow; suite:wp_rel_nofollow |
 | function | wp_rel_nofollow_callback | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_rel_nofollow_callback; suite:wp_rel_nofollow_callback |
 | function | wp_rel_ugc | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_rel_ugc; suite:wp_rel_ugc |
-| function | wp_remove_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
+| function | wp_remove_targeted_link_rel_filters | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_remove_targeted_link_rel_filters; suite:wp_remove_targeted_link_rel_filters |
 | function | wp_replace_in_html_tags | wp-includes/formatting.php | implemented | wprs-formatting::autop; suite:wpautop |
 | function | wp_slash | wp-includes/formatting.php | implemented | wprs-formatting::deep::wp_slash; suite:wp_slash |
 | function | wp_spaces_regexp | wp-includes/formatting.php | implemented | wprs-formatting::texturize::spaces_regexp; suite:wptexturize |
 | function | wp_specialchars_decode | wp-includes/formatting.php | implemented | wprs-formatting::decode::wp_specialchars_decode; suite:wp_specialchars_decode |
-| function | wp_sprintf | wp-includes/formatting.php | not started |  |
-| function | wp_sprintf_l | wp-includes/formatting.php | implemented | wprs-rest::params::sprintf_l (en_US); http:rest-posts-orderby-bad |
-| function | wp_staticize_emoji | wp-includes/formatting.php | not started |  |
-| function | wp_staticize_emoji_for_email | wp-includes/formatting.php | not started |  |
+| function | wp_sprintf | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_sprintf; suite:wp_sprintf |
+| function | wp_sprintf_l | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_sprintf_l; wprs-rest::params::sprintf_l (en_US); http:rest-posts-orderby-bad, suite:wp_sprintf_l |
+| function | wp_staticize_emoji | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_staticize_emoji; suite:wp_staticize_emoji |
+| function | wp_staticize_emoji_for_email | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_staticize_emoji_for_email; suite:wp_staticize_emoji_for_email |
 | function | wp_strip_all_tags | wp-includes/formatting.php | implemented | wprs-formatting::text::strip_all_tags (byte/scalar API; coercion diagnostics explicit); suite:wp_strip_all_tags |
 | function | wp_targeted_link_rel | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_targeted_link_rel; suite:wp_targeted_link_rel |
 | function | wp_targeted_link_rel_callback | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_targeted_link_rel_callback; suite:wp_targeted_link_rel_callback |
@@ -7730,17 +7730,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | attribute_escape | wp-includes/formatting.php | not started |  |
 | hook | clean_url | wp-includes/formatting.php | not started |  |
 | hook | dynamic: "sanitize_option_{$option}", $value, $option, $original_value ); } /** * Maps a function to all non-iterable elements of an array or an object. * * This is similar to `array_walk_recursive()` but acts upon objects too. * * @since 4.4.0 * * @param mixed $value The array, object, or scalar. * @param callable $callback The function to map onto $value. * @return mixed The value with the callback applied to all non-arrays and non-objects inside it. * * @phpstan-template T * @phpstan-param T $value * @phpstan-return (T is array ? array<key-of<T>, mixed> : (T is object ? T : mixed)) */ function map_deep( $value, $callback ) { if ( is_array( $value | wp-includes/formatting.php | not started |  |
-| hook | emoji_ext | wp-includes/formatting.php | not started |  |
+| hook | emoji_ext | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_staticize_emoji; suite:wp_staticize_emoji |
 | hook | emoji_svg_ext | wp-includes/formatting.php | not started |  |
 | hook | emoji_svg_url | wp-includes/formatting.php | not started |  |
-| hook | emoji_url | wp-includes/formatting.php | not started |  |
+| hook | emoji_url | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_staticize_emoji; suite:wp_staticize_emoji |
 | hook | esc_html | wp-includes/formatting.php | not started |  |
 | hook | esc_textarea | wp-includes/formatting.php | not started |  |
 | hook | esc_xml | wp-includes/formatting.php | not started |  |
 | hook | excerpt_length | wp-includes/formatting.php | not started |  |
 | hook | excerpt_more | wp-includes/formatting.php | not started |  |
-| hook | format_for_editor | wp-includes/formatting.php | not started |  |
-| hook | format_to_edit | wp-includes/formatting.php | not started |  |
+| hook | format_for_editor | wp-includes/formatting.php | implemented | wprs-formatting::escaping::format_for_editor; suite:format_for_editor |
+| hook | format_to_edit | wp-includes/formatting.php | implemented | wprs-formatting::escaping::format_to_edit; suite:format_to_edit |
 | hook | human_time_diff | wp-includes/formatting.php | implemented | wprs-formatting::time::human_time_diff; suite:human_time_diff |
 | hook | is_email | wp-includes/formatting.php | not started |  |
 | hook | js_escape | wp-includes/formatting.php | not started |  |
@@ -7750,8 +7750,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pre_ent2ncr | wp-includes/formatting.php | not started |  |
 | hook | run_wptexturize | wp-includes/formatting.php | not started |  |
 | hook | sanitize_email | wp-includes/formatting.php | not started |  |
-| hook | sanitize_file_name | wp-includes/formatting.php | not started |  |
-| hook | sanitize_file_name_chars | wp-includes/formatting.php | not started |  |
+| hook | sanitize_file_name | wp-includes/formatting.php | implemented | wprs-formatting::strings::sanitize_file_name; suite:sanitize_file_name |
+| hook | sanitize_file_name_chars | wp-includes/formatting.php | implemented | wprs-formatting::strings::sanitize_file_name; suite:sanitize_file_name |
 | hook | sanitize_html_class | wp-includes/formatting.php | not started |  |
 | hook | sanitize_key | wp-includes/formatting.php | not started |  |
 | hook | sanitize_locale_name | wp-includes/formatting.php | not started |  |
@@ -7765,11 +7765,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | smilies_src | wp-includes/formatting.php | not started |  |
 | hook | tag_escape | wp-includes/formatting.php | not started |  |
 | hook | the_content | wp-includes/formatting.php | not started |  |
-| hook | wp_mail_content_type | wp-includes/formatting.php | not started |  |
+| hook | wp_mail_content_type | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_staticize_emoji_for_email; suite:wp_staticize_emoji_for_email |
 | hook | wp_parse_str | wp-includes/formatting.php | not started |  |
 | hook | wp_spaces_regexp | wp-includes/formatting.php | not started |  |
-| hook | wp_sprintf | wp-includes/formatting.php | not started |  |
-| hook | wp_sprintf_l | wp-includes/formatting.php | not started |  |
+| hook | wp_sprintf | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_sprintf; suite:wp_sprintf |
+| hook | wp_sprintf_l | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_sprintf_l; suite:wp_sprintf_l |
 | hook | wp_targeted_link_rel | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_targeted_link_rel_callback; suite:wp_targeted_link_rel_callback, suite:wp_targeted_link_rel |
 | hook | wp_trim_excerpt | wp-includes/formatting.php | not started |  |
 | hook | wp_trim_words | wp-includes/formatting.php | not started |  |
