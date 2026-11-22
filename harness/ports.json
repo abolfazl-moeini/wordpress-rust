@@ -6502,9 +6502,28 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_build_css_colors": {
-    "rust": "wprs-theme::navigation::navigation_css_colors (text/background; overlay colours in navigation::responsive, custom overlay colours refuse)",
+    "rust": "wprs-theme::navigation::navigation_css_colors (text/background) and navigation::overlay_css_colors (overlay halves)",
     "cases": [
-      "theme:post-meta-blocks"
+      "theme:post-meta-blocks",
+      "theme:navigation-colors"
+    ]
+  },
+  "block:wp-includes/blocks/navigation-submenu/block.json:core/navigation-submenu": {
+    "rust": "wprs-theme::navigation_items::renderers",
+    "cases": [
+      "theme:navigation-colors"
+    ]
+  },
+  "function:wp-includes/blocks/navigation-submenu.php:render_block_core_navigation_submenu": {
+    "rust": "wprs-theme::navigation_items::submenu (en_US labels; post-KSES of labels with markup refuses; request-wide colour support flag)",
+    "cases": [
+      "theme:navigation-colors"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_add_directives_to_submenu": {
+    "rust": "wprs-theme::navigation::add_directives_to_submenu",
+    "cases": [
+      "theme:navigation-colors"
     ]
   }
 }

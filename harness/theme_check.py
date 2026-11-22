@@ -31,7 +31,8 @@ def cases(native, root, local, binary, config, selected):
 def block_cases(native, root, local, binary, config, selected):
     return (dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
             + media_block_cases(native, root, local, binary, config, selected)
-            + post_meta_block_cases(native, root, local, binary, config, selected))
+            + post_meta_block_cases(native, root, local, binary, config, selected)
+            + navigation_color_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -160,6 +161,39 @@ def post_meta_block_cases(native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     return [_probe_blocks(native, root, local, binary, config, suite, POST_META_PATHS, [(0, block) for block in POST_META_BLOCKS])]
+
+
+# Responsive navigation colours: block_core_navigation_build_css_colors text,
+# background and overlay halves on the responsive (overlay) container.
+NAVIGATION_COLOR_PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2']
+_NAV_ITEMS = '<!-- wp:home-link /--><!-- wp:navigation-link {"label":"Blog","url":"#"} /-->'
+# A plain submenu, a coloured one with a nested coloured submenu, and a later
+# coloured submenu without children: the first submenu with children turns on
+# colour support for the rest of the request.
+_SUBMENUS = ('<!-- wp:navigation-submenu {"label":"First","url":"#a","textColor":"contrast"} --><!-- wp:navigation-link {"label":"One","url":"#1"} /--><!-- /wp:navigation-submenu -->'
+             '<!-- wp:navigation-submenu {"label":"Second","url":"#b","backgroundColor":"base","style":{"color":{"text":"#abcdef"}}} --><!-- wp:navigation-submenu {"label":"Nested","url":"#n","style":{"color":{"background":"#010203"}}} --><!-- wp:navigation-link {"label":"Two","url":"#2"} /--><!-- /wp:navigation-submenu --><!-- /wp:navigation-submenu -->'
+             '<!-- wp:navigation-submenu {"label":"Third","url":"#c","textColor":"base","customClassName":"x"} /-->')
+NAVIGATION_COLOR_BLOCKS = [
+    '<!-- wp:navigation {"textColor":"contrast","backgroundColor":"base"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customTextColor":"#abcdef","customBackgroundColor":"#010203","fontSize":"small"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"always","overlayTextColor":"contrast","overlayBackgroundColor":"base"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customOverlayTextColor":"#112233","customOverlayBackgroundColor":"#fefefe","layout":{"type":"flex","justifyContent":"right","orientation":"vertical"}} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayTextColor":"contrast","customOverlayBackgroundColor":"#fefefe","textColor":"base","customBackgroundColor":"#000000","hasIcon":false} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customOverlayTextColor":"red; position: fixed","style":{"color":{"text":"#123456","background":"#fedcba"},"typography":{"fontWeight":"300"},"spacing":{"blockGap":"2rem"}}} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"isResponsive":true,"textColor":"contrast","overlayBackgroundColor":"base","className":"custom"} -->' + _NAV_ITEMS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayTextColor":"contrast","overlayBackgroundColor":"base"} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"customOverlayTextColor":"#112233","customOverlayBackgroundColor":"#fefefe","openSubmenusOnClick":true} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayTextColor":"contrast","customOverlayBackgroundColor":"#fefefe","textColor":"base"} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never"} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+    '<!-- wp:navigation {"overlayMenu":"never","customOverlayTextColor":"#112233","overlayBackgroundColor":"base","showSubmenuIcon":false} -->' + _SUBMENUS + '<!-- /wp:navigation -->',
+]
+
+
+def navigation_color_cases(native, root, local, binary, config, selected):
+    suite = 'theme:navigation-colors'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, NAVIGATION_COLOR_PATHS, [(0, block) for block in NAVIGATION_COLOR_BLOCKS])]
 
 
 def media_block_cases(native, root, local, binary, config, selected):

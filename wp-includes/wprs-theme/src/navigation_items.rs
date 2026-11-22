@@ -3,7 +3,7 @@ use crate::blocks::{attribute, boolean, escaped, string, wrap, wrapper};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 
 fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
@@ -32,14 +32,18 @@ fn default_locale<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     }
     Ok(())
 }
-fn no_colors<C: ThemeContext>(ctx: &mut C, names: &[&str]) -> Result<(), ThemeError> {
-    for name in names {
-        if context(ctx, name).is_some() {
-            return unsupported("navigation item inherited colors");
-        }
-    }
-    Ok(())
+/// `$block->block_type->supports['color'] = true` set on core/navigation-
+/// submenu by its render callback; it lasts for the rest of the request.
+#[derive(Debug, Default)]
+pub(crate) struct SubmenuColorSupport(bool);
+
+pub(crate) fn submenu_color_support<C: ThemeContext>(ctx: &mut C) -> bool {
+    ctx.theme_state()
+        .features
+        .get_mut::<SubmenuColorSupport>()
+        .0
 }
+
 /// sprintf( '%s', $value ) for a context colour.
 fn sprintf_value(value: &Value) -> Result<Vec<u8>, ThemeError> {
     match value {
@@ -198,16 +202,6 @@ pub fn submenu<C: ThemeContext>(
     default_locale(ctx)?;
     if !should_render(ctx, block)? {
         return Ok(Vec::new());
-    }
-    no_colors(
-        ctx,
-        &["customOverlayTextColor", "customOverlayBackgroundColor"],
-    )?;
-    if attribute(block, &["textColor"]).is_some()
-        || attribute(block, &["backgroundColor"]).is_some()
-        || attribute(block, &["style", "color"]).is_some()
-    {
-        return unsupported("navigation submenu colors");
     }
     let Some(label) = string(block, "label").filter(|s| !s.is_empty() && s != b"0") else {
         return Ok(Vec::new());
@@ -386,33 +380,63 @@ pub fn submenu<C: ThemeContext>(
             }
             html = tags.get_updated_html();
         }
-        // The overlay colors become the container's colors
-        // (wp_apply_colors_support with named colors).
-        let mut container = b"wp-block-navigation__submenu-container".to_vec();
-        let named = |ctx: &mut C, name: &str| -> Result<Option<Vec<u8>>, ThemeError> {
-            match context(ctx, name) {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::String(color)) if color.is_empty() => Ok(None),
-                Some(Value::String(color)) => Ok(Some(
-                    crate::stylesheet::kebab(&String::from_utf8_lossy(&color))?.into_bytes(),
-                )),
-                Some(_) => unsupported("non-string navigation overlay colors"),
-            }
+        // Copy the overlay colours from the parent navigation's context into
+        // the attributes, force colour support on the block type (for the rest
+        // of the request) and run wp_apply_colors_support on them.
+        let mut colored = block.clone();
+        if matches!(colored.attrs, Value::Null) {
+            colored.attrs = Value::Array(PhpArray::new());
+        }
+        let Value::Array(attrs) = &mut colored.attrs else {
+            return unsupported("non-array navigation submenu attributes");
         };
-        if let Some(text) = named(ctx, "overlayTextColor")? {
-            container.extend([b" has-text-color has-".as_slice(), &text, b"-color"].concat());
+        for (context_name, attr) in [
+            ("overlayTextColor", "textColor"),
+            ("overlayBackgroundColor", "backgroundColor"),
+        ] {
+            match context(ctx, context_name) {
+                None => {}
+                Some(value @ Value::String(_)) => {
+                    attrs.insert(Key::from_bytes(attr.as_bytes().to_vec()), value);
+                }
+                Some(_) => return unsupported("non-string navigation overlay colors"),
+            }
         }
-        if let Some(background) = named(ctx, "overlayBackgroundColor")? {
-            container.extend(
-                [
-                    b" has-background has-".as_slice(),
-                    &background,
-                    b"-background-color",
-                ]
-                .concat(),
-            );
+        for (context_name, side) in [
+            ("customOverlayTextColor", "text"),
+            ("customOverlayBackgroundColor", "background"),
+        ] {
+            let Some(value) = context(ctx, context_name) else {
+                continue;
+            };
+            if !matches!(value, Value::String(_)) {
+                return unsupported("non-string navigation custom overlay colors");
+            }
+            let mut style = match attrs.get_bytes(b"style") {
+                None => PhpArray::new(),
+                Some(Value::Array(style)) => style.clone(),
+                Some(_) => return unsupported("non-array navigation submenu style"),
+            };
+            let mut color = match style.get_bytes(b"color") {
+                None => PhpArray::new(),
+                Some(Value::Array(color)) => color.clone(),
+                Some(_) => return unsupported("non-array navigation submenu color style"),
+            };
+            color.insert(Key::from_bytes(side.as_bytes().to_vec()), value);
+            style.insert(Key::from_bytes(b"color".to_vec()), Value::Array(color));
+            attrs.insert(Key::from_bytes(b"style".to_vec()), Value::Array(style));
         }
-        let attrs = wrapper(ctx, block, &container)?;
+        ctx.theme_state()
+            .features
+            .get_mut::<SubmenuColorSupport>()
+            .0 = true;
+        let colors = crate::supports::colors(ctx, &colored)?;
+        let mut container = b"wp-block-navigation__submenu-container".to_vec();
+        if !colors.class.is_empty() {
+            container.push(b' ');
+            container.extend(&colors.class);
+        }
+        let attrs = crate::blocks::wrapper_attributes(ctx, block, &container, &colors.style, None)?;
         html.extend(wrap("ul", &attrs, &inner));
     }
     html.extend(b"</li>");

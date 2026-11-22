@@ -1,7 +1,5 @@
 //! Navigation page-list fallback and default responsive overlay markup.
-use crate::blocks::{
-    attribute, boolean, escaped, string, wrap, wrapper, wrapper_attributes, wrapper_with_aria,
-};
+use crate::blocks::{attribute, boolean, escaped, string, wrap, wrapper_attributes};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
@@ -116,6 +114,50 @@ pub(crate) fn navigation_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<
         (
             "backgroundColor",
             "customBackgroundColor",
+            "has-background",
+            "-background-color",
+            "background-color",
+        ),
+    ] {
+        let named = attribute(block, &[named_key]);
+        let custom = attribute(block, &[custom_key]);
+        if named.is_some() || custom.is_some() {
+            classes.push(has_class.as_bytes().to_vec());
+        }
+        if let Some(color) = named {
+            classes.push([b"has-".as_slice(), &text(color)?, suffix.as_bytes()].concat());
+        } else if let Some(color) = custom {
+            inline.extend([property.as_bytes(), b": ", &text(color)?, b";"].concat());
+        }
+    }
+    Ok((classes, inline))
+}
+
+/// The overlay halves of block_core_navigation_build_css_colors(
+/// $attributes ): `overlay_css_classes` and `overlay_inline_styles`.
+fn overlay_css_colors(block: &Block) -> Result<(Vec<Vec<u8>>, Vec<u8>), ThemeError> {
+    let text = |value: &Value| -> Result<Vec<u8>, ThemeError> {
+        match value {
+            Value::String(s) => Ok(s.clone()),
+            Value::Null | Value::Bool(false) => Ok(Vec::new()),
+            Value::Bool(true) => Ok(b"1".to_vec()),
+            Value::Int(n) => Ok(n.to_string().into_bytes()),
+            _ => unsupported("non-scalar navigation overlay color"),
+        }
+    };
+    let mut classes = Vec::new();
+    let mut inline = Vec::new();
+    for (named_key, custom_key, has_class, suffix, property) in [
+        (
+            "overlayTextColor",
+            "customOverlayTextColor",
+            "has-text-color",
+            "-color",
+            "color",
+        ),
+        (
+            "overlayBackgroundColor",
+            "customOverlayBackgroundColor",
             "has-background",
             "-background-color",
             "background-color",
@@ -425,19 +467,13 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
 pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     for property in [
         "navigationMenuId",
-        "textColor",
-        "customTextColor",
         "rgbTextColor",
-        "backgroundColor",
-        "customBackgroundColor",
         "rgbBackgroundColor",
         "customFontSize",
         "styles",
         "__unstableLocation",
         "_isWithinOverlayTemplatePart",
         "overlay",
-        "customOverlayTextColor",
-        "customOverlayBackgroundColor",
     ] {
         if attribute(block, &[property]).is_some_and(Value::to_bool) {
             return unsupported("custom responsive navigation attributes");
@@ -449,12 +485,20 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     ) == b"hover";
     let children = inner_blocks(ctx, block)?;
     let rendered = render_children(ctx, block, &children)?;
+    // get_classes(): block_core_navigation_build_css_colors, then
     // block_core_navigation_build_css_font_sizes classes come first.
-    let mut classes = match attribute(block, &["fontSize"]) {
-        Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size "].concat(),
-        None => Vec::new(),
+    let (color_classes, color_styles) = navigation_css_colors(block)?;
+    let mut classes = color_classes.join(&b' ');
+    if !classes.is_empty() {
+        classes.push(b' ');
+    }
+    match attribute(block, &["fontSize"]) {
+        Some(Value::String(size)) => {
+            classes.extend([b"has-".as_slice(), size, b"-font-size "].concat())
+        }
+        None => {}
         Some(_) => return unsupported("non-string navigation fontSize"),
-    };
+    }
     classes.extend(b"is-responsive");
     if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
         && matches!(
@@ -472,10 +516,12 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     {
         classes.extend(b" no-wrap");
     }
-    let container = wrapper(
+    let container = wrapper_attributes(
         ctx,
         block,
         &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
+        &color_styles,
+        None,
     )?;
     // get_inner_blocks_html: list items are grouped into the container list.
     let mut pages = group_list_items(&container, rendered);
@@ -497,10 +543,11 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     } else {
         name
     };
-    let mut attrs = wrapper_with_aria(
+    let mut attrs = wrapper_attributes(
         ctx,
         block,
         &classes,
+        &color_styles,
         (!name.is_empty() && name != b"0").then_some(name.as_slice()),
     )?;
     attrs.extend(b" \n\t\t data-wp-interactive=\"core/navigation\" data-wp-context='{\"overlayOpenedBy\":{\"click\":false,\"hover\":false,\"focus\":false},\"type\":\"overlay\",\"roleAttribute\":\"\",\"ariaLabel\":\"Menu\"}'");
@@ -516,19 +563,22 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
     if always {
         overlay_classes.extend(b" hidden-by-default");
     }
-    if let Some(color) = string(block, "overlayTextColor") {
-        overlay_classes.extend([b" has-text-color has-".as_slice(), &color, b"-color"].concat());
+    // block_core_navigation_build_css_colors overlay halves: the classes are
+    // imploded into one entry of $responsive_container_classes.
+    let (overlay_css_classes, overlay_inline) = overlay_css_colors(block)?;
+    if !overlay_css_classes.is_empty() {
+        overlay_classes.push(b' ');
+        overlay_classes.extend(overlay_css_classes.join(&b' '));
     }
-    if let Some(color) = string(block, "overlayBackgroundColor") {
-        overlay_classes.extend(
-            [
-                b" has-background has-".as_slice(),
-                &color,
-                b"-background-color",
-            ]
-            .concat(),
-        );
-    }
+    // get_overlay_inline_styles(): esc_attr( safecss_filter_attr( ... ) ).
+    let overlay_style = crate::style_engine::safecss(ctx, &overlay_inline)?;
+    let overlay_style = escaped(ctx, &overlay_style)?;
+    let overlay_style = if overlay_style.is_empty() {
+        String::new()
+    } else {
+        String::from_utf8([b"style=\"".as_slice(), &overlay_style, b"\""].concat())
+            .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation overlay style".into()))?
+    };
     let overlay_classes = String::from_utf8(escaped(ctx, &overlay_classes)?)
         .map_err(|_| ThemeError::Unsupported("non-UTF8 navigation classes".into()))?;
     let has_icon = boolean(block, "hasIcon", true);
@@ -557,7 +607,7 @@ pub fn responsive<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>
 				data-wp-on--click="actions.openMenuOnClick"
 				data-wp-on--keydown="actions.handleMenuKeydown"
 			>{open_content}</button>
-				<div class="{overlay_classes}"  id="{modal}" 
+				<div class="{overlay_classes}" {overlay_style} id="{modal}" 
 				data-wp-class--has-modal-open="state.isMenuOpen"
 				data-wp-class--is-menu-open="state.isMenuOpen"
 				data-wp-watch="callbacks.initMenu"
