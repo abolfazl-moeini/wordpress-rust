@@ -125,7 +125,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/admin.php | wp-admin/admin.php | not started |  |
 | admin-entry | wp-admin/async-upload.php | wp-admin/async-upload.php | not started |  |
 | admin-entry | wp-admin/authorize-application.php | wp-admin/authorize-application.php | implemented | admin::authorize_application::handle (request validation, Basic Auth check, plain-HTTP unavailability with Go Back link, and POST reject redirects; POST approve refuses); admin:core, admin:core-writes |
-| admin-entry | wp-admin/comment.php | wp-admin/comment.php | implemented | admin::comment::handle (editcomment, editedcomment, the Moderate Comment confirmation screen with cdc/mac/dt aliases and its redirects, and the moderation action links; POST moderation forms refuse); admin:comment-moderation, admin:core-writes |
+| admin-entry | wp-admin/comment.php | wp-admin/comment.php | implemented | admin::comment::handle (editcomment, editedcomment, the Moderate Comment confirmation screen with cdc/mac/dt aliases and its redirects, and GET/POST moderation actions including deletecomment submit override); admin:comment-moderation, admin:core-writes |
 | admin-entry | wp-admin/contribute.php | wp-admin/contribute.php | not started |  |
 | admin-entry | wp-admin/credits.php | wp-admin/credits.php | not started |  |
 | admin-entry | wp-admin/custom-background.php | wp-admin/custom-background.php | not started |  |

@@ -141,7 +141,6 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
         _ if !ACTIONS.contains(&action.as_str()) => {
             return super::screens::die(ctx, admin, "Unknown action.", None, 500);
         }
-        _ if ctx.method != "GET" => return unsupported("comment.php moderation form posts"),
         _ => {}
     }
     let nonce_action = if matches!(action.as_str(), "approvecomment" | "unapprovecomment") {
@@ -155,7 +154,7 @@ fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Respons
         let referer = super::options::nonce_ays_referer(ctx, request);
         return nonce_ays(ctx, admin, referer.as_deref());
     }
-    let noredir = request.request("noredir").is_some();
+    let noredir = request.request_value("noredir").is_some();
     let Some((post_id, _)) = comment_post_status(ctx, id)? else {
         return confirm::footer_die(
             ctx,

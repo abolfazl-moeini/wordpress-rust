@@ -2768,7 +2768,7 @@
     ]
   },
   "admin-entry:wp-admin/comment.php:wp-admin/comment.php": {
-    "rust": "admin::comment::handle (editcomment, editedcomment, the Moderate Comment confirmation screen with cdc/mac/dt aliases and its redirects, and the moderation action links; POST moderation forms refuse)",
+    "rust": "admin::comment::handle (editcomment, editedcomment, the Moderate Comment confirmation screen with cdc/mac/dt aliases and its redirects, and GET/POST moderation actions including deletecomment submit override)",
     "cases": [
       "admin:comment-moderation",
       "admin:core-writes"
