@@ -155,7 +155,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/load-scripts.php | wp-admin/load-scripts.php | not started |  |
 | admin-entry | wp-admin/load-styles.php | wp-admin/load-styles.php | not started |  |
 | admin-entry | wp-admin/media-new.php | wp-admin/media-new.php | not started |  |
-| admin-entry | wp-admin/media-upload.php | wp-admin/media-upload.php | not started |  |
+| admin-entry | wp-admin/media-upload.php | wp-admin/media-upload.php | implemented | src/admin/media_upload.rs (handle; legacy media upload popup, upload_files/edit_post/action=edit checks, chromeless and type=file\|image\|audio\|video); admin:core |
 | admin-entry | wp-admin/media.php | wp-admin/media.php | not started |  |
 | admin-entry | wp-admin/menu-header.php | wp-admin/menu-header.php | not started |  |
 | admin-entry | wp-admin/menu.php | wp-admin/menu.php | not started |  |
@@ -168,9 +168,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/ms-themes.php | wp-admin/ms-themes.php | not started |  |
 | admin-entry | wp-admin/ms-upgrade-network.php | wp-admin/ms-upgrade-network.php | not started |  |
 | admin-entry | wp-admin/ms-users.php | wp-admin/ms-users.php | not started |  |
-| admin-entry | wp-admin/my-sites.php | wp-admin/my-sites.php | not started |  |
+| admin-entry | wp-admin/my-sites.php | wp-admin/my-sites.php | implemented | src/admin/misc.rs (my_sites; single-site multisite-disabled wp_die); admin:core |
 | admin-entry | wp-admin/nav-menus.php | wp-admin/nav-menus.php | not started |  |
-| admin-entry | wp-admin/network.php | wp-admin/network.php | not started |  |
+| admin-entry | wp-admin/network.php | wp-admin/network.php | implemented | src/admin/misc.rs (network; setup_network capability check and single-site WP_ALLOW_MULTISITE wp_die); admin:core |
 | admin-entry | wp-admin/network/about.php | wp-admin/network/about.php | not started |  |
 | admin-entry | wp-admin/network/admin.php | wp-admin/network/admin.php | not started |  |
 | admin-entry | wp-admin/network/contribute.php | wp-admin/network/contribute.php | not started |  |
@@ -229,7 +229,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/theme-editor.php | wp-admin/theme-editor.php | not started |  |
 | admin-entry | wp-admin/theme-install.php | wp-admin/theme-install.php | not started |  |
 | admin-entry | wp-admin/themes.php | wp-admin/themes.php | not started |  |
-| admin-entry | wp-admin/tools.php | wp-admin/tools.php | not started |  |
+| admin-entry | wp-admin/tools.php | wp-admin/tools.php | implemented | src/admin/screens.rs (tools) and src/admin/misc.rs (tools_redirect; pre-admin 301 redirects for wp-privacy-policy-guide, export_personal_data and remove_personal_data); admin:core |
 | admin-entry | wp-admin/update-core.php | wp-admin/update-core.php | not started |  |
 | admin-entry | wp-admin/update.php | wp-admin/update.php | not started |  |
 | admin-entry | wp-admin/upgrade-functions.php | wp-admin/upgrade-functions.php | not started |  |
@@ -2034,29 +2034,29 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | media_sideload_image | wp-admin/includes/media.php | not started |  |
 | function | media_single_attachment_fields_to_edit | wp-admin/includes/media.php | not started |  |
 | function | media_upload_flash_bypass | wp-admin/includes/media.php | not started |  |
-| function | media_upload_form | wp-admin/includes/media.php | not started |  |
+| function | media_upload_form | wp-admin/includes/media.php | implemented | src/admin/media.rs (upload_form_html shared by media-new.php and media-upload.php); admin:core |
 | function | media_upload_form_handler | wp-admin/includes/media.php | not started |  |
 | function | media_upload_gallery | wp-admin/includes/media.php | not started |  |
 | function | media_upload_gallery_form | wp-admin/includes/media.php | not started |  |
-| function | media_upload_header | wp-admin/includes/media.php | not started |  |
+| function | media_upload_header | wp-admin/includes/media.php | implemented | src/admin/media_upload.rs (render_type_form header and chromeless check); admin:core |
 | function | media_upload_html_bypass | wp-admin/includes/media.php | not started |  |
 | function | media_upload_library | wp-admin/includes/media.php | not started |  |
 | function | media_upload_library_form | wp-admin/includes/media.php | not started |  |
 | function | media_upload_max_image_resize | wp-admin/includes/media.php | not started |  |
-| function | media_upload_tabs | wp-admin/includes/media.php | not started |  |
+| function | media_upload_tabs | wp-admin/includes/media.php | implemented | src/admin/media_upload.rs (media_upload_tabs); admin:core |
 | function | media_upload_text_after | wp-admin/includes/media.php | not started |  |
-| function | media_upload_type_form | wp-admin/includes/media.php | not started |  |
+| function | media_upload_type_form | wp-admin/includes/media.php | implemented | src/admin/media_upload.rs (render_type_form); admin:core |
 | function | media_upload_type_url_form | wp-admin/includes/media.php | not started |  |
 | function | multisite_over_quota_message | wp-admin/includes/media.php | not started |  |
-| function | the_media_upload_tabs | wp-admin/includes/media.php | not started |  |
-| function | update_gallery_tab | wp-admin/includes/media.php | not started |  |
+| function | the_media_upload_tabs | wp-admin/includes/media.php | implemented | src/admin/media_upload.rs (the_media_upload_tabs); admin:core |
+| function | update_gallery_tab | wp-admin/includes/media.php | implemented | src/admin/media_upload.rs (media_upload_tabs gallery count); admin:core |
 | function | wp_add_id3_tag_data | wp-admin/includes/media.php | not started |  |
 | function | wp_caption_input_textarea | wp-admin/includes/media.php | not started |  |
 | function | wp_get_media_creation_timestamp | wp-admin/includes/media.php | not started |  |
-| function | wp_iframe | wp-admin/includes/media.php | not started |  |
+| function | wp_iframe | wp-admin/includes/media.php | implemented | src/admin/page.rs (wp_iframe; legacy media popup HTML wrapper without admin bar or wp-auth-check); admin:core |
 | function | wp_media_attach_action | wp-admin/includes/media.php | not started |  |
 | function | wp_media_insert_url_form | wp-admin/includes/media.php | not started |  |
-| function | wp_media_upload_handler | wp-admin/includes/media.php | not started |  |
+| function | wp_media_upload_handler | wp-admin/includes/media.php | implemented | src/admin/media_upload.rs (handle default type/tab dispatch); admin:core |
 | function | wp_read_audio_metadata | wp-admin/includes/media.php | implemented | wprs-media::id3::read_audio_metadata + read_wav_metadata (MPEG-1 Layer III with ID3v2/Xing/VBRI/LAME/ID3v1, and RIFF/WAVE PCM); media:upload |
 | function | wp_read_video_metadata | wp-admin/includes/media.php | not started |  |
 | function | add_cssclass | wp-admin/includes/menu.php | not started |  |

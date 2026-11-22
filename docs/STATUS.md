@@ -163,6 +163,9 @@ capabilities) and M5 (REST reads).
   and role=a,b; plugins.php validates plugin paths (plugin_basename/validate_file).
   Still refusing: orderby=meta_value, array users.php/plugins.php arguments,
   plugin files needing real plugin PHP, themes-not-installed (PHP fatal).
+- Classic wp-admin 2026-11-22: Area 1 (single-site wp-admin entry screens, including
+  font-library.php, options-connectors.php, media-upload.php, my-sites.php, network.php,
+  and tools.php legacy 301 redirects; `admin:core` 111 programs) is complete; advancing to Area 2 (Settings).
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
   page errors, create-privacy-page, the policy guide with its suggested

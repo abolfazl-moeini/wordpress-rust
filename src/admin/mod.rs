@@ -30,6 +30,7 @@ mod media;
 mod media_ajax;
 mod media_enqueue;
 mod media_list;
+mod media_upload;
 mod menu;
 mod misc;
 mod nav_menus;
