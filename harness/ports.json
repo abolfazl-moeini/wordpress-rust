@@ -16709,5 +16709,95 @@
     "cases": [
       "cli:user:check-password"
     ]
+  },
+  "cli-command:WP-CLI:wp user application-password": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command table; src/cli/user.rs Fetchers\\User)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password create": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::create; empty-name WP_Error and user errors proven, the random password and UUID are not compared)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password delete": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::delete; per-UUID warnings, --all)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password exists": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::exists, application_name_exists_for_user)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password get": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::get)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password list": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::list_: usort on --orderby/--order, --<field> filters, formats)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password record-usage": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::record_usage; the within-a-day branch and not-found error; the save needs REMOTE_ADDR and refuses)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "cli-command:WP-CLI:wp user application-password update": {
+    "rust": "src/cli/user_application_password.rs (User_Application_Password_Command::update, update_application_password)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::get_user_application_passwords": {
+    "rust": "src/cli/user_application_password.rs (user meta read (uuid back-fill saved))",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::get_user_application_password": {
+    "rust": "src/cli/user_application_password.rs (lookup by uuid)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::application_name_exists_for_user": {
+    "rust": "src/cli/user_application_password.rs (case-insensitive name match)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::update_application_password": {
+    "rust": "src/cli/user_application_password.rs (sanitized name change, not-found WP_Error)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::delete_application_password": {
+    "rust": "src/cli/user_application_password.rs (unset and save, not-found WP_Error)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::delete_all_application_passwords": {
+    "rust": "src/cli/user_application_password.rs (empty list save)",
+    "cases": [
+      "cli:user:application-password"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::set_user_application_passwords": {
+    "rust": "src/cli/user_application_password.rs (update_user_meta)",
+    "cases": [
+      "cli:user:application-password"
+    ]
   }
 }

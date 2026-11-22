@@ -11,10 +11,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 5 |
-| cli-command | 415 | 196 |
+| cli-command | 415 | 204 |
 | function | 4383 | 546 |
 | hook | 3110 | 41 |
-| method | 7526 | 334 |
+| method | 7526 | 341 |
 | rest-route | 257 | 174 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1648,14 +1648,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp user | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user add-cap | WP-CLI 2.11.0 | verified | src/cli/user_caps.rs (User_Command::add_cap over WP_User::add_cap); cli:user:roles |
 | cli-command | wp user add-role | WP-CLI 2.11.0 | verified | src/cli/user_caps.rs (User_Command::add_role over WP_User::add_role); cli:user:roles |
-| cli-command | wp user application-password | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password create | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password delete | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password exists | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password get | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password record-usage | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user application-password update | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp user application-password | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command table; src/cli/user.rs Fetchers\User); cli:user:application-password |
+| cli-command | wp user application-password create | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::create; empty-name WP_Error and user errors proven, the random password and UUID are not compared); cli:user:application-password |
+| cli-command | wp user application-password delete | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::delete; per-UUID warnings, --all); cli:user:application-password |
+| cli-command | wp user application-password exists | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::exists, application_name_exists_for_user); cli:user:application-password |
+| cli-command | wp user application-password get | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::get); cli:user:application-password |
+| cli-command | wp user application-password list | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::list_: usort on --orderby/--order, --<field> filters, formats); cli:user:application-password |
+| cli-command | wp user application-password record-usage | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::record_usage; the within-a-day branch and not-found error; the save needs REMOTE_ADDR and refuses); cli:user:application-password |
+| cli-command | wp user application-password update | WP-CLI 2.11.0 | verified | src/cli/user_application_password.rs (User_Application_Password_Command::update, update_application_password); cli:user:application-password |
 | cli-command | wp user check-password | WP-CLI 2.11.0 | verified | src/cli/user.rs (User_Command::check_password; wprs-auth pluggable::check_password); cli:user:check-password |
 | cli-command | wp user create | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::create over wp_insert_user, single site); cli:user:create, cli:user:delete |
 | cli-command | wp user delete | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::delete over wp_delete_user, single site); cli:user:delete, cli:user:create |
@@ -11828,19 +11828,19 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Ajax_Response::__construct | wp-includes/class-wp-ajax-response.php | not started |  |
 | method | WP_Ajax_Response::add | wp-includes/class-wp-ajax-response.php | not started |  |
 | method | WP_Ajax_Response::send | wp-includes/class-wp-ajax-response.php | not started |  |
-| method | WP_Application_Passwords::application_name_exists_for_user | wp-includes/class-wp-application-passwords.php | not started |  |
+| method | WP_Application_Passwords::application_name_exists_for_user | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (case-insensitive name match); cli:user:application-password |
 | method | WP_Application_Passwords::check_password | wp-includes/class-wp-application-passwords.php | not started |  |
 | method | WP_Application_Passwords::chunk_password | wp-includes/class-wp-application-passwords.php | not started |  |
 | method | WP_Application_Passwords::create_new_application_password | wp-includes/class-wp-application-passwords.php | not started |  |
-| method | WP_Application_Passwords::delete_all_application_passwords | wp-includes/class-wp-application-passwords.php | not started |  |
-| method | WP_Application_Passwords::delete_application_password | wp-includes/class-wp-application-passwords.php | not started |  |
-| method | WP_Application_Passwords::get_user_application_password | wp-includes/class-wp-application-passwords.php | not started |  |
-| method | WP_Application_Passwords::get_user_application_passwords | wp-includes/class-wp-application-passwords.php | not started |  |
+| method | WP_Application_Passwords::delete_all_application_passwords | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (empty list save); cli:user:application-password |
+| method | WP_Application_Passwords::delete_application_password | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (unset and save, not-found WP_Error); cli:user:application-password |
+| method | WP_Application_Passwords::get_user_application_password | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (lookup by uuid); cli:user:application-password |
+| method | WP_Application_Passwords::get_user_application_passwords | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (user meta read (uuid back-fill saved)); cli:user:application-password |
 | method | WP_Application_Passwords::hash_password | wp-includes/class-wp-application-passwords.php | not started |  |
 | method | WP_Application_Passwords::is_in_use | wp-includes/class-wp-application-passwords.php | not started |  |
 | method | WP_Application_Passwords::record_application_password_usage | wp-includes/class-wp-application-passwords.php | not started |  |
-| method | WP_Application_Passwords::set_user_application_passwords | wp-includes/class-wp-application-passwords.php | not started |  |
-| method | WP_Application_Passwords::update_application_password | wp-includes/class-wp-application-passwords.php | not started |  |
+| method | WP_Application_Passwords::set_user_application_passwords | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (update_user_meta); cli:user:application-password |
+| method | WP_Application_Passwords::update_application_password | wp-includes/class-wp-application-passwords.php | verified | src/cli/user_application_password.rs (sanitized name change, not-found WP_Error); cli:user:application-password |
 | method | WP_Block_Bindings_Registry::__wakeup | wp-includes/class-wp-block-bindings-registry.php | not started |  |
 | method | WP_Block_Bindings_Registry::get_all_registered | wp-includes/class-wp-block-bindings-registry.php | not started |  |
 | method | WP_Block_Bindings_Registry::get_instance | wp-includes/class-wp-block-bindings-registry.php | not started |  |

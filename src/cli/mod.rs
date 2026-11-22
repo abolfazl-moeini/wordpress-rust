@@ -38,6 +38,7 @@ mod theme;
 mod theme_info;
 mod transient;
 mod user;
+mod user_application_password;
 mod user_caps;
 mod user_meta;
 mod user_session;
@@ -77,6 +78,7 @@ static TABLES: &[&[Command]] = &[
     transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
+    user_application_password::COMMANDS,
     user_session::COMMANDS,
     widget::COMMANDS,
 ];
