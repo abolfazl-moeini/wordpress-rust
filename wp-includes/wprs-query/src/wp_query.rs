@@ -2520,23 +2520,15 @@ fn join_ids(ids: &[i64]) -> String {
     ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
 }
 
-/// formatting.php::sanitize_title_for_query (ASCII).
+/// formatting.php::sanitize_title_for_query.
 pub(crate) fn sanitize_title_for_query<C: QueryContext>(
     ctx: &mut C,
     title: &[u8],
 ) -> Result<Vec<u8>, QueryError> {
-    let slug = wprs_formatting::slug::sanitize_title_with_dashes::<std::convert::Infallible>(
-        title, false,
-    )?;
-    match apply_filters(
-        ctx,
-        "sanitize_title",
-        Value::String(slug),
-        &[text(title), text(b"query")],
-    ) {
-        Value::String(v) => Ok(v),
-        _ => Err(QueryError::Unsupported("non-string sanitize_title result")),
-    }
+    Ok(wprs_formatting::slug::sanitize_title_for_query::<
+        _,
+        std::convert::Infallible,
+    >(ctx, title)?)
 }
 
 /// Load full post rows for split-query IDs in the requested order

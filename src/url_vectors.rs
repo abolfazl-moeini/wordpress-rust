@@ -346,6 +346,94 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     if let Some(result) = replay_deep(function, &program) {
         return result;
     }
+    if function == "WP_Http::make_absolute_url" {
+        let result = wprs_formatting::links::make_absolute_url(
+            &bytes(&program["rel"])?,
+            &bytes(&program["base"])?,
+        );
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "_links_add_base" {
+        let mut ctx = Context::default();
+        let result = wprs_formatting::links::links_add_base(
+            &mut ctx,
+            &bytes(&program["attr"])?,
+            &bytes(&program["quote"])?,
+            &bytes(&program["url"])?,
+            &bytes(&program["base"])?,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "links_add_base_url" {
+        let mut ctx = Context::default();
+        let attrs = match &program["attrs"] {
+            Json::Null => vec![b"src".to_vec(), b"href".to_vec()],
+            Json::Array(list) => list
+                .iter()
+                .map(|a| a.as_str().map(|s| s.as_bytes().to_vec()))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("links_add_base_url attrs must be strings")?,
+            _ => return Err("links_add_base_url attrs must be a list".into()),
+        };
+        let result = wprs_formatting::links::links_add_base_url(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &bytes(&program["base"])?,
+            &attrs,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_parse_str" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(untransport(value)?),
+        };
+        ctx.hooks.add(
+            "wp_parse_str",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(transport(&args[0]));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result = wprs_formatting::query_arg::wp_parse_str(&mut ctx, &bytes(&program["hex"])?);
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "sanitize_title_for_query" {
+        let mut ctx = Context::default();
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            Json::Bool(false) => Some(Value::Bool(false)),
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "sanitize_title",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 3,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let result =
+            wprs_formatting::slug::sanitize_title_for_query::<_, std::convert::Infallible>(
+                &mut ctx,
+                &bytes(&program["hex"])?,
+            )
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {
             Some(style) => {

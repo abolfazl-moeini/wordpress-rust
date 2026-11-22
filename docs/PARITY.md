@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 486 |
+| function | 4383 | 490 |
 | hook | 3110 | 0 |
-| method | 7526 | 215 |
+| method | 7526 | 216 |
 | rest-route | 257 | 19 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3826,7 +3826,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _deep_replace | wp-includes/formatting.php | verified | wprs-formatting::protocols::deep_replace (byte/scalar API; coercion diagnostics explicit); suite:_deep_replace |
 | function | _get_wptexturize_shortcode_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
 | function | _get_wptexturize_split_regex | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |
-| function | _links_add_base | wp-includes/formatting.php | not started |  |
+| function | _links_add_base | wp-includes/formatting.php | verified | wprs-formatting::links::links_add_base; suite:_links_add_base |
 | function | _links_add_target | wp-includes/formatting.php | verified | wprs-formatting::strings::links_add_target (callback inlined); suite:links_add_target |
 | function | _make_clickable_rel_attr | wp-includes/formatting.php | verified | wprs-feeds::clickable::rel_attr; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | _make_email_clickable_cb | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable email callback; http:rest-comments, http:rest-comment, http:rest-comment-reply |
@@ -3867,7 +3867,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_email | wp-includes/formatting.php | verified | wprs-formatting::email::is_email (byte-string API; deprecated is_email argument adapter remains open); suite:is_email |
 | function | iso8601_timezone_to_offset | wp-includes/formatting.php | not started |  |
 | function | iso8601_to_datetime | wp-includes/formatting.php | not started |  |
-| function | links_add_base_url | wp-includes/formatting.php | not started |  |
+| function | links_add_base_url | wp-includes/formatting.php | verified | wprs-formatting::links::links_add_base_url; suite:links_add_base_url |
 | function | links_add_target | wp-includes/formatting.php | verified | wprs-formatting::strings::links_add_target; suite:links_add_target |
 | function | make_clickable | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes); http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | map_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::map_deep; suite:map_deep |
@@ -3889,8 +3889,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_text_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_text_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_text_field |
 | function | sanitize_textarea_field | wp-includes/formatting.php | verified | wprs-formatting::text::sanitize_textarea_field (byte/scalar API; coercion diagnostics explicit); suite:sanitize_textarea_field |
 | function | sanitize_title | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title (save context, ASCII); installer:fresh-site |
-| function | sanitize_title_for_query | wp-includes/formatting.php | not started |  |
-| function | sanitize_title_with_dashes | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_with_dashes (ASCII; utf8_uri_encode pending); installer:fresh-site |
+| function | sanitize_title_for_query | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_for_query; suite:sanitize_title_for_query |
+| function | sanitize_title_with_dashes | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_title_with_dashes; installer:fresh-site, suite:sanitize_title_for_query |
 | function | sanitize_trackback_urls | wp-includes/formatting.php | not started |  |
 | function | sanitize_url | wp-includes/formatting.php | verified | wprs-formatting::url::sanitize_url (byte/scalar API; coercion diagnostics explicit); suite:sanitize_url |
 | function | sanitize_user | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending); installer:fresh-site |
@@ -3915,7 +3915,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_init_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
 | function | wp_iso_descrambler | wp-includes/formatting.php | not started |  |
 | function | wp_make_link_relative | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_make_link_relative; suite:wp_make_link_relative |
-| function | wp_parse_str | wp-includes/formatting.php | not started |  |
+| function | wp_parse_str | wp-includes/formatting.php | verified | wprs-formatting::query_arg::wp_parse_str; suite:wp_parse_str |
 | function | wp_pre_kses_block_attributes | wp-includes/formatting.php | not started |  |
 | function | wp_pre_kses_less_than | wp-includes/formatting.php | verified | wprs-formatting::text::pre_kses_less_than (byte/scalar API; coercion diagnostics explicit); suite:wp_pre_kses_less_than |
 | function | wp_pre_kses_less_than_callback | wp-includes/formatting.php | not started |  |
@@ -12484,7 +12484,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Http::handle_redirects | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::head | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::is_ip_address | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::make_absolute_url | wp-includes/class-wp-http.php | not started |  |
+| method | WP_Http::make_absolute_url | wp-includes/class-wp-http.php | verified | wprs-formatting::links::make_absolute_url; suite:WP_Http::make_absolute_url |
 | method | WP_Http::normalize_cookies | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::parse_url | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::post | wp-includes/class-wp-http.php | not started |  |
