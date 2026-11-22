@@ -305,8 +305,10 @@ impl Rewrite {
                 ("category", category_base, "category", EP_CATEGORIES),
                 ("post_tag", tag_base, "tag", EP_TAGS),
             ] {
-                let slug = if base.is_empty() { slug_default } else { base };
-                let with_front = base.is_empty() || using_index;
+                // `get_option( 'tag_base' ) ? ... : 'tag'`: '0' is falsy.
+                let falsy = base.is_empty() || base == "0";
+                let slug = if falsy { slug_default } else { base };
+                let with_front = falsy || using_index;
                 rw.add_permastruct(name, &format!("{slug}/%{name}%"), with_front, ep_mask);
             }
             rw.add_permastruct("post_format", "type/%post_format%", true, 0);
@@ -606,6 +608,97 @@ impl Rewrite {
             post_rewrite = merged;
         }
         post_rewrite
+    }
+
+    /// The rule sets `wp rewrite list` (Rewrite_Command::list_) attributes
+    /// stored rules to, in its order: post, date, root, comments, search,
+    /// author, page (page_rewrite_rules), then the extra permastructs. A
+    /// false permastruct generates from '' as PHP's string conversion does.
+    pub fn rules_by_source(&self) -> Vec<(&'static str, Rules)> {
+        let generate = |s: &str, ep: u32, paged: bool, feed: bool, comments: bool, walk: bool| {
+            self.generate_rewrite_rules(s, ep, paged, feed, comments, walk)
+        };
+        let mut out = vec![
+            (
+                "post",
+                generate(
+                    &self.permalink_structure,
+                    EP_PERMALINK,
+                    true,
+                    true,
+                    false,
+                    true,
+                ),
+            ),
+            (
+                "date",
+                generate(
+                    &self.date_permastruct().unwrap_or_default(),
+                    EP_DATE,
+                    true,
+                    true,
+                    false,
+                    true,
+                ),
+            ),
+            (
+                "root",
+                generate(&format!("{}/", self.root), EP_ROOT, true, true, false, true),
+            ),
+            (
+                "comments",
+                generate(
+                    &format!("{}{}", self.root, self.comments_base),
+                    EP_COMMENTS,
+                    false,
+                    true,
+                    true,
+                    false,
+                ),
+            ),
+            (
+                "search",
+                generate(
+                    &self.search_permastruct().unwrap_or_default(),
+                    EP_SEARCH,
+                    true,
+                    true,
+                    false,
+                    true,
+                ),
+            ),
+            (
+                "author",
+                generate(
+                    &self.author_permastruct().unwrap_or_default(),
+                    EP_AUTHORS,
+                    true,
+                    true,
+                    false,
+                    true,
+                ),
+            ),
+        ];
+        let mut page_gen = self.clone();
+        page_gen.add_tag("%pagename%", "(.?.+?)", "pagename=");
+        out.push((
+            "page",
+            page_gen.generate_rewrite_rules(
+                &self.page_permastruct().unwrap_or_default(),
+                EP_PAGES,
+                true,
+                true,
+                false,
+                false,
+            ),
+        ));
+        for p in &self.extra {
+            out.push((
+                p.name,
+                page_gen.generate_rewrite_rules(&p.structure, p.ep_mask, true, true, false, true),
+            ));
+        }
+        out
     }
 
     /// WP_Rewrite::rewrite_rules.

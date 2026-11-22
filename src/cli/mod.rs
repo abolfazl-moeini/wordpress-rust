@@ -6,20 +6,27 @@
 //! TTY, so no colours). Each command module lists its commands in a
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
+mod cache;
 mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod cron;
 mod format;
+mod init;
+mod menu;
 mod meta;
 mod option;
 mod post;
 mod post_meta;
+mod rewrite;
 mod term;
 mod term_meta;
+mod transient;
 mod user;
 mod user_caps;
 mod user_meta;
+mod user_write;
 
 use crate::Ctx;
 use std::io::{Read, Write};
@@ -28,13 +35,18 @@ use wprs_php::{Key, Value};
 
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
+    cache::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    cron::COMMANDS,
+    menu::COMMANDS,
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
+    rewrite::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
+    transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
 ];
@@ -349,6 +361,8 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
         .features
         .get_mut::<wprs_rest::KsesFiltersRemoved>()
         .0 = true;
+    init::core_cron_events(&mut ctx)?;
+    init::core_block_css_files(&mut ctx, &root)?;
     Ok(ctx)
 }
 
@@ -430,6 +444,10 @@ fn validate(
     mut args: Vec<String>,
     mut assoc: Assoc,
 ) -> Result<(Vec<String>, Assoc), Halt> {
+    // `if ( ! $synopsis ) return array( $args, $assoc_args, $extra_args );`
+    if command.synopsis.is_empty() {
+        return Ok((args, assoc));
+    }
     let spec = parse_synopsis(command.synopsis);
     let param = |name: &str| command.params.iter().find(|p| p.name == name);
     let positional = || spec.iter().filter(|s| matches!(s.kind, Kind::Positional));

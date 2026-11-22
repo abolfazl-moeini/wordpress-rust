@@ -12,7 +12,8 @@
 //! fileinfo-detected types refuse.
 use crate::post_writes::{field, model_error, param, sanitize_saved_text, site_time, title_slug};
 use crate::{
-    Outcome, RestContext, RestError, RestErrorResponse, posts, require_unhooked, text, unsupported,
+    Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, posts,
+    require_unhooked, text, unsupported,
 };
 use std::path::{Path, PathBuf};
 use wprs_db::Field;
@@ -1681,7 +1682,11 @@ fn error(code: &'static str, message: &'static str, status: u16) -> Outcome {
 
 /// The text value of a `title`/`caption`/`description` argument: a string,
 /// or the `raw` member of an object.
-fn rich_text(args: &PhpArray, name: &str, title: bool) -> Result<Option<Vec<u8>>, RestError> {
+pub(crate) fn rich_text(
+    args: &PhpArray,
+    name: &str,
+    title: bool,
+) -> Result<Option<Vec<u8>>, RestError> {
     match param(args, name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone())),
@@ -1695,9 +1700,9 @@ fn rich_text(args: &PhpArray, name: &str, title: bool) -> Result<Option<Vec<u8>>
     }
 }
 
-fn post_arg(args: &PhpArray) -> Result<Option<i64>, RestError> {
+pub(crate) fn post_arg(args: &PhpArray) -> Result<Option<i64>, RestError> {
     match param(args, "post") {
-        None => Ok(None),
+        None | Some(Value::Null) => Ok(None),
         Some(Value::Int(id)) => Ok(Some(*id)),
         Some(Value::String(s))
             if !s.is_empty() && s.len() < 18 && s.iter().all(u8::is_ascii_digit) =>
@@ -1708,26 +1713,39 @@ fn post_arg(args: &PhpArray) -> Result<Option<i64>, RestError> {
     }
 }
 
-/// Request arguments outside the ported subset refuse.
+/// sanitize_text_field() for an attachment's `alt_text` argument.
+pub(crate) fn sanitize_alt_text<C: RestContext>(
+    ctx: &mut C,
+    raw: &[u8],
+) -> Result<Vec<u8>, RestError> {
+    match wprs_formatting::text::sanitize_text_field(ctx, text(raw)) {
+        Ok(Value::String(cleaned)) => Ok(cleaned),
+        Ok(_) => unsupported("non-string sanitize_text_field results"),
+        Err(error) => unsupported(format!("sanitize_text_field: {error:?}")),
+    }
+}
+
+/// Registered attachment create arguments outside the ported subset refuse;
+/// unregistered arguments (such as Gutenberg's `type`) are ignored as PHP does.
 pub(crate) fn check_supported_args(args: &PhpArray) -> Result<(), RestError> {
     for (key, _) in args.iter() {
         let Key::String(name) = key else {
             return unsupported("numeric REST attachment arguments");
         };
-        if !matches!(
+        if matches!(
             name.as_slice(),
-            b"rest_route"
-                | b"title"
-                | b"caption"
-                | b"description"
-                | b"alt_text"
-                | b"post"
-                | b"generate_sub_sizes"
-                | b"convert_format"
-                // Server-level arguments: the response's embeds and the
-                // `_locale=user` apiFetch adds (checked by params::validate).
-                | b"_embed"
-                | b"_locale"
+            b"author"
+                | b"comment_status"
+                | b"date"
+                | b"date_gmt"
+                | b"featured_media"
+                | b"meta"
+                | b"ping_status"
+                | b"slug"
+                | b"status"
+                | b"template"
+                | b"id"
+                | b"sticky"
         ) {
             return unsupported(format!(
                 "REST attachment argument {}",
@@ -1736,9 +1754,9 @@ pub(crate) fn check_supported_args(args: &PhpArray) -> Result<(), RestError> {
         }
     }
     if let Some(alt) = param(args, "alt_text")
-        && !matches!(alt, Value::String(s) if simple_text(s))
+        && !matches!(alt, Value::String(_) | Value::Null)
     {
-        return unsupported("alt text that sanitize_text_field changes");
+        return unsupported("non-string alt text");
     }
     post_arg(args)?;
     // convert_format=false makes image_editor_output_format return an empty
@@ -1821,6 +1839,21 @@ pub(crate) fn create<C: RestContext + 'static>(
             time = Some(date);
         }
     }
+    if let Some(Value::String(raw_url)) = param(args, "url") {
+        let url = match wprs_formatting::url::esc_url_raw(
+            ctx,
+            Value::String(raw_url.clone()),
+            Value::Null,
+        )
+        .map_err(|e| RestError::Unsupported(e.0.to_string()))?
+        {
+            Value::String(url) => url,
+            _ => Vec::new(),
+        };
+        if !url.is_empty() && url != b"0" {
+            return create_from_url(ctx, &url);
+        }
+    }
     let (handled, multipart) = match receive_upload(ctx, &raw, file, time.as_deref(), None)? {
         Ok(received) => received,
         Err(error) => return Ok(Err(error)),
@@ -1881,12 +1914,8 @@ pub(crate) fn create<C: RestContext + 'static>(
         &handled.dir.basedir,
     )?;
     if let Some(Value::String(alt)) = param(args, "alt_text") {
-        update_meta(
-            ctx,
-            id,
-            "_wp_attachment_image_alt",
-            &Value::String(alt.clone()),
-        )?;
+        let cleaned = sanitize_alt_text(ctx, alt)?;
+        update_meta(ctx, id, "_wp_attachment_image_alt", &Value::String(cleaned))?;
     }
     let meta = generate_attachment_metadata_with(
         ctx,
@@ -1910,6 +1939,138 @@ pub(crate) fn create<C: RestContext + 'static>(
         true,
     );
     Ok(Ok(response))
+}
+
+/// WP_REST_Attachments_Controller::create_item_from_url: validates the path
+/// filename and image MIME type, then returns `http_request_not_executed` when
+/// external HTTP is blocked; outbound requests refuse until HTTP is ported.
+fn create_from_url<C: RestContext>(ctx: &mut C, url: &[u8]) -> Outcome {
+    if !crate::can(ctx, b"upload_files", &[])? {
+        return error(
+            "rest_cannot_create",
+            "Sorry, you are not allowed to upload media on this site.",
+            crate::auth_required_code(ctx),
+        );
+    }
+    // PHP_URL_PATH = 5.
+    let path = match wprs_formatting::url_parse::wp_parse_url(url, 5) {
+        Value::String(p) => p,
+        _ => Vec::new(),
+    };
+    let trimmed = match path.iter().rposition(|b| *b != b'/') {
+        Some(end) => &path[..=end],
+        None => b"",
+    };
+    let filename = trimmed.rsplit(|b| *b == b'/').next().unwrap_or_default();
+    if filename.is_empty() {
+        return error(
+            "rest_invalid_url",
+            "Could not determine a filename from the provided URL.",
+            400,
+        );
+    }
+    require_unhooked(ctx, "upload_mimes")?;
+    let unfiltered = crate::can(ctx, b"unfiltered_html", &[])?;
+    let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
+    let is_image = wprs_media::mime::check_filetype(filename, &allowed)
+        .is_some_and(|(_, mime)| mime.starts_with("image/"));
+    if !is_image {
+        return error(
+            "rest_invalid_url",
+            "The provided URL does not point to a supported image file.",
+            400,
+        );
+    }
+    for hook in [
+        "wp_max_upload_size",
+        "pre_http_request",
+        "http_request_args",
+        "http_api_debug",
+        "download_url_error_max_body_size",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx.block_external_http() && crate::url_details::block_request(ctx, url)? {
+        let mut message = b"User has blocked requests through HTTP to the URL: ".to_vec();
+        message.extend_from_slice(url);
+        message.push(b'.');
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"http_request_not_executed")),
+            ("message", Value::String(message)),
+            ("data", Value::Null),
+        ]));
+        response.status = 500;
+        return Ok(Ok(response));
+    }
+    unsupported("outbound HTTP requests")
+}
+
+/// validate_callback for the `url` argument on POST /wp/v2/media.
+fn validate_create_params<C: RestContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<Option<RestResponse>, RestError> {
+    let Some(url) = param(args, "url") else {
+        return Ok(None);
+    };
+    if matches!(url, Value::Null) {
+        return Ok(None);
+    }
+    if !matches!(url, Value::String(_)) {
+        let message = b"url is not of type string.";
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_invalid_param")),
+            ("message", text(b"Invalid parameter(s): url")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", assoc(vec![("url", text(message))])),
+                    (
+                        "details",
+                        assoc(vec![(
+                            "url",
+                            assoc(vec![
+                                ("code", text(b"rest_invalid_type")),
+                                ("message", text(message)),
+                                ("data", assoc(vec![("param", text(b"url"))])),
+                            ]),
+                        )]),
+                    ),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        return Ok(Some(response));
+    }
+    if crate::url_details::wp_http_validate_url(ctx, url)?.is_none() {
+        let message = b"Invalid URL. Provide a valid, publicly reachable HTTP or HTTPS image URL.";
+        let mut response = RestResponse::new(assoc(vec![
+            ("code", text(b"rest_invalid_param")),
+            ("message", text(b"Invalid parameter(s): url")),
+            (
+                "data",
+                assoc(vec![
+                    ("status", Value::Int(400)),
+                    ("params", assoc(vec![("url", text(message))])),
+                    (
+                        "details",
+                        assoc(vec![(
+                            "url",
+                            assoc(vec![
+                                ("code", text(b"rest_invalid_url")),
+                                ("message", text(message)),
+                                ("data", assoc(vec![("status", Value::Int(400))])),
+                            ]),
+                        )]),
+                    ),
+                ]),
+            ),
+        ]));
+        response.status = 400;
+        return Ok(Some(response));
+    }
+    Ok(None)
 }
 
 /// upload_from_file / upload_from_data: the uploaded or raw-body file moved
@@ -1960,9 +2121,17 @@ pub(crate) fn receive_upload<C: RestContext>(
             (filename, raw.body.to_vec(), false)
         }
     };
-    if let Some(md5) = raw.md5.as_ref().filter(|m| !m.is_empty() && *m != b"0") {
-        let _ = md5;
-        return unsupported("Content-MD5 upload checks");
+    // WordPress trims the header and compares it with the lowercase hex digest
+    // of the file itself, even when the file arrived in a multipart form.
+    if let Some(expected) = raw.md5.as_deref()
+        && wprs_php::functions::trim_default(expected)
+            != wprs_php::functions::md5_hex(&data).as_bytes()
+    {
+        return Ok(Err(error_response(
+            "rest_upload_hash_mismatch",
+            "Content hash did not match expected.",
+            412,
+        )));
     }
     let handled = match handle_upload(ctx, &name, &data, time, target)? {
         Ok(handled) => handled,
@@ -2072,23 +2241,25 @@ const UPDATE_HOOKS: &[&str] = &[
     "wp_insert_post_data",
 ];
 
-/// The arguments an attachment update may carry.
+/// The registered arguments an attachment update refuses; unregistered
+/// arguments are ignored as PHP does.
 fn check_update_args(args: &PhpArray) -> Result<(), RestError> {
     for (key, _) in args.iter() {
         let Key::String(name) = key else {
             return unsupported("numeric REST attachment arguments");
         };
-        if !matches!(
+        if matches!(
             name.as_slice(),
-            b"rest_route"
-                | b"id"
-                | b"title"
-                | b"caption"
-                | b"description"
-                | b"alt_text"
-                | b"post"
-                | b"slug"
-                | b"_locale"
+            b"author"
+                | b"comment_status"
+                | b"date"
+                | b"date_gmt"
+                | b"featured_media"
+                | b"meta"
+                | b"ping_status"
+                | b"status"
+                | b"template"
+                | b"sticky"
         ) {
             return unsupported(format!(
                 "REST attachment update argument {}",
@@ -2097,7 +2268,7 @@ fn check_update_args(args: &PhpArray) -> Result<(), RestError> {
         }
     }
     if let Some(alt) = param(args, "alt_text")
-        && !matches!(alt, Value::String(_))
+        && !matches!(alt, Value::String(_) | Value::Null)
     {
         return unsupported("non-string alt text");
     }
@@ -2158,12 +2329,8 @@ pub(crate) fn update<C: RestContext + 'static>(
     }
     update_attachment_post(ctx, id, &before, title, excerpt, content, parent, slug)?;
     if let Some(Value::String(alt)) = param(args, "alt_text") {
-        update_meta(
-            ctx,
-            id,
-            "_wp_attachment_image_alt",
-            &Value::String(alt.clone()),
-        )?;
+        let cleaned = sanitize_alt_text(ctx, alt)?;
+        update_meta(ctx, id, "_wp_attachment_image_alt", &Value::String(cleaned))?;
     }
     posts::written_response(ctx, &posts::ATTACHMENT, id).map(Ok)
 }
@@ -2556,6 +2723,14 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             delete(ctx, c.matched, c.args)
         }),
     ]
+}
+
+/// The argument check of each endpoint.
+pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>> {
+    use crate::handlers::{CREATABLE, Validator};
+    vec![Validator::new("/wp/v2/media", CREATABLE, |ctx, v| {
+        validate_create_params(ctx, v.args)
+    })]
 }
 
 /// The permission_callback of each endpoint.

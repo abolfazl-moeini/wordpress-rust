@@ -196,9 +196,35 @@ on `HEAD /` via `core/site-logo`, breaking REST root discovery), with
   zero `banner-project-description` or `/wp/v2/themes` 501s remain across the
   5 affected specs (26/38 passed).
 
+- Full `rest_parse_date()` / `rest_get_date_with_gmt()` in `wprs-query` and
+  `wprs-rest` (ISO8601 dates with `Z`, fractional seconds, `±HH` / `±HH:MM`
+  offsets, and `t`/` ` separators, plus `date`/`date_gmt: null` reset on post
+  writes), `post-new.php` initial-edit query arguments (`post_title`,
+  `content`, `excerpt` via `esc_html` on the in-memory auto-draft), and
+  `default_post_format` / `set_post_format()` on auto-draft creation,
+  `edit-form-blocks.php` post-format block templates (`core/audio`,
+  `core/gallery`, `core/image`, `core/quote`, `core/video`), and REST post
+  `format` writes. Targeted spec check: 29/30 passed across
+  `switch-to-draft.spec.js` (8/8), `block-fields-pattern-overrides.spec.js`
+  (all passed), and `change-detection.spec.js` (only `edit.php?trashed=`
+  remains).
+- Editable post fields (`title`, `caption`, `description`, `alt_text`, `post`)
+  on `POST /wp/v2/media/<id>/edit`, ignoring unregistered attachment arguments
+  (such as Gutenberg's `type`) on `POST/PUT /wp/v2/media`, `url` parameter
+  validation and `create_item_from_url()` pre-fetch/blocked-HTTP paths on
+  `POST /wp/v2/media`, `OPTIONS` on `/wp/v2/templates/<id>` and
+  `/wp/v2/template-parts/<id>`, `edit.php` bulk-action notice arguments
+  (`updated`, `locked`, `deleted`, `trashed`, `untrashed`, `ids`, `skipped`)
+  with Undo/Edit links and `REQUEST_URI` stripping, and two-tick
+  `wp_verify_nonce()` verification in `async-upload.php`. Targeted spec check:
+  39/43 passed across `image.spec.js` and `change-detection.spec.js`
+  (`change-detection.spec.js` 100% pass; `image.spec.js` rotating modal and
+  Openverse drag-and-drop pass; only outbound HTTP sideload, a PHP test plugin,
+  and `emptytheme` fail).
+
 ### Next
 
-In order: REST dates outside local ISO8601 seconds (`switch-to-draft`, 4 tests),
-`post-new.php?post_title=` (`block-fields-pattern-overrides`, `change-detection`,
-3 tests), REST updates of `default_post_format` (3 tests), image edit post fields /
-attachment args (`image.spec.js`), and outbound HTTP / oEmbed (Area 3).
+In order: re-run full M6 with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive`
+and fix any remaining wprs-only clusters (template autosaves,
+`OPTIONS /wp/v2/block-directory/search`, autosave previews with footnotes),
+then outbound HTTP / oEmbed (Area 3).

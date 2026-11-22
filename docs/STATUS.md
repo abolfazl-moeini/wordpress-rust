@@ -6,8 +6,9 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
+Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
 Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest. Next in REST content: themes coverage).
-Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; other widget classes' update() and widget-types encode/render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
+Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu widgets also save, show rendered_form and POST widget-types/<id>/encode; text, rss, media widget forms/updates and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 
 ## Scope and priority
