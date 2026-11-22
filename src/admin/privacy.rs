@@ -1,14 +1,46 @@
-//! wp-admin/options-privacy.php (Settings > Privacy): the settings tab and
-//! its set-privacy-page action. Creating the policy page (its default
-//! content) and the policy guide tab refuse.
+//! wp-admin/options-privacy.php (Settings > Privacy) and
+//! wp-admin/privacy-policy-guide.php (Privacy Policy Guide).
 use super::options::Request;
-use super::page::{Admin, esc_url, option};
+use super::page::{self, Admin, esc_url, option};
 use super::profile::nonce_field;
-use super::{Result, require_unhooked, unsupported};
+use super::routes::Screen;
+use super::{Result, menu, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
 use wprs_php::Value;
 use wprs_query::{QueryContext as _, Row};
+
+pub(crate) const SCREENS: &[Screen] = &[Screen::get("privacy-policy-guide.php", serve_guide)];
+
+/// Standalone wp-admin/privacy-policy-guide.php screen.
+fn serve_guide(ctx: &mut Ctx, pagenow: &'static str, _query: &str) -> Result<Response> {
+    let mut admin = match super::screens::bootstrap(ctx, pagenow, "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    if !admin.can(ctx, "manage_privacy_options")? {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "Sorry, you are not allowed to manage privacy options on this site.",
+            None,
+            500,
+        );
+    }
+    admin.title = "Privacy Policy Guide".into();
+    admin.admin_body_class = " privacy-settings ".into();
+    admin.enqueue_script("privacy-tools")?;
+    let menu_html = menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(render_guide(ctx)?.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
     wprs_feeds::content::field(row, name)

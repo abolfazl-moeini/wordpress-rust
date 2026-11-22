@@ -217,7 +217,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/post-new.php | wp-admin/post-new.php | not started |  |
 | admin-entry | wp-admin/post.php | wp-admin/post.php | not started |  |
 | admin-entry | wp-admin/press-this.php | wp-admin/press-this.php | not started |  |
-| admin-entry | wp-admin/privacy-policy-guide.php | wp-admin/privacy-policy-guide.php | not started |  |
+| admin-entry | wp-admin/privacy-policy-guide.php | wp-admin/privacy-policy-guide.php | implemented | admin::privacy::serve_guide (standalone Privacy Policy Guide screen, manage_privacy_options check, core policy content and cache); admin:settings |
 | admin-entry | wp-admin/privacy.php | wp-admin/privacy.php | not started |  |
 | admin-entry | wp-admin/profile.php | wp-admin/profile.php | not started |  |
 | admin-entry | wp-admin/revision.php | wp-admin/revision.php | not started |  |

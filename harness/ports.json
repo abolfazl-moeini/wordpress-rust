@@ -8706,5 +8706,11 @@
       "editor:administrator:menu-item-create",
       "editor:administrator:menu-item-update"
     ]
+  },
+  "admin-entry:wp-admin/privacy-policy-guide.php:wp-admin/privacy-policy-guide.php": {
+    "rust": "admin::privacy::serve_guide (standalone Privacy Policy Guide screen, manage_privacy_options check, core policy content and cache)",
+    "cases": [
+      "admin:settings"
+    ]
   }
 }

@@ -47,6 +47,7 @@ const TABLES: &[&[Screen]] = &[
     super::permalink::SCREENS,
     super::plugin_install::SCREENS,
     super::plugins::SCREENS,
+    super::privacy::SCREENS,
     super::privacy_requests::SCREENS,
     super::revision::SCREENS,
     super::screens::SCREENS,
