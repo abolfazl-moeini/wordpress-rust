@@ -103,8 +103,8 @@ capabilities) and M5 (REST reads).
   oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 284
   programs). Refused: local-URL oEmbeds, IPLS, binary MCDI and other non-text ID3 frames (non-GIF/JPEG/PNG APIC, CTOC, ...),
   VBRI headers and LAME tags before 3.90, ID3v1 text in the media-modal description path and ID3v1 after Xing streams, YouTube/Vimeo.
-  Media 2026-11-21 (final): MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
-  audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers. Worklist was empty.
+  Media 2026-11-22: Area 1 (image sub-sizes on upload, `wp_update_image_subsizes`, positional crops in `image_resize_dimensions`, `image_make_intermediate_size`, and `POST admin-ajax.php?action=media-create-image-subsizes` with legacy support and 10-minute failed-upload cleanup) is complete and verified (`media:upload`, SPEC §2.3/§6.13 metadata/filename/MIME/decoded-dimension comparison); advancing to Area 2 (Image editing). MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
+  audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
@@ -146,7 +146,7 @@ capabilities) and M5 (REST reads).
   Privacy tools (export/erase personal data requests end-to-end with mail, export-file cleanup)
   and Site Health (Status/Info tabs, direct/async REST & Ajax tests, directory sizes) are ported
   (Area 3 done; `wp_site_health_scheduled_check` cron callback refuses);
-  image-editor/crop/upload/subsizes,
+  image-editor/crop/upload,
   oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
   update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
   IDs, revisioned footnotes, directory sizes, update frames, upgrades and

@@ -233,6 +233,43 @@ pub fn links_add_base_url<C: ProtocolContext>(
     Ok(result)
 }
 
+/// wp-includes/formatting.php::sanitize_trackback_urls.
+pub fn sanitize_trackback_urls<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    to_ping: &[u8],
+) -> Result<Value, ProtocolError> {
+    let trimmed = wprs_php::functions::trim_default(to_ping);
+    let mut sanitized: Vec<Vec<u8>> = Vec::new();
+    for part in trimmed.split(|&b| matches!(b, b'\r' | b'\n' | b'\t' | b' ')) {
+        if part.is_empty() {
+            continue;
+        }
+        let has_http = (part.len() > 7 && part[..7].eq_ignore_ascii_case(b"http://"))
+            || (part.len() > 8 && part[..8].eq_ignore_ascii_case(b"https://"));
+        if !has_http {
+            continue;
+        }
+        let cleaned = crate::url::sanitize_url(ctx, Value::String(part.to_vec()), Value::Null)?;
+        match cleaned {
+            Value::String(s) => sanitized.push(s),
+            Value::Null | Value::Bool(false) => sanitized.push(Vec::new()),
+            Value::Array(_) | Value::Object { .. } => {
+                return Err(ProtocolError(
+                    "non-scalar sanitize_url result in sanitize_trackback_urls",
+                ));
+            }
+            scalar => sanitized.push(wprs_php::encode_stored(&scalar).expect("scalar encoding")),
+        }
+    }
+    let joined = sanitized.join(&b'\n');
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "sanitize_trackback_urls",
+        Value::String(joined),
+        &[Value::String(to_ping.to_vec())],
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

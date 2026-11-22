@@ -26,6 +26,7 @@ pub mod smilies;
 pub mod strings;
 pub mod text;
 pub mod texturize;
+pub mod time;
 pub mod url;
 pub mod url_parse;
 pub mod utf8;
