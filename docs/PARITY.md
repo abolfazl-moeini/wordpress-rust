@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 77 |
 | ajax-callback | 96 | 66 |
 | block | 115 | 115 |
-| class | 824 | 156 |
+| class | 824 | 157 |
 | cli-command | 415 | 191 |
-| function | 4383 | 1327 |
-| hook | 3110 | 299 |
-| method | 7528 | 873 |
+| function | 4383 | 1347 |
+| hook | 3110 | 303 |
+| method | 7528 | 879 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -824,7 +824,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Locale | wp-includes/class-wp-locale.php | not started |  |
 | class | WP_MatchesMapRegex | wp-includes/class-wp-matchesmapregex.php | not started |  |
 | class | WP_Meta_Query | wp-includes/class-wp-meta-query.php | verified | wprs-query::meta_query; query:main |
-| class | WP_Metadata_Lazyloader | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
+| class | WP_Metadata_Lazyloader | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader; suite:wp_metadata_lazyloader |
 | class | WP_Navigation_Fallback | wp-includes/class-wp-navigation-fallback.php | not started |  |
 | class | WP_Network_Query | wp-includes/class-wp-network-query.php | not started |  |
 | class | WP_Network | wp-includes/class-wp-network.php | not started |  |
@@ -4722,30 +4722,30 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_underscore_playlist_templates | wp-includes/media.php | not started |  |
 | function | wp_video_shortcode | wp-includes/media.php | not started |  |
 | function | wpview_media_sandbox_styles | wp-includes/media.php | not started |  |
-| function | _get_meta_table | wp-includes/meta.php | not started |  |
-| function | _wp_register_meta_args_allowed_list | wp-includes/meta.php | not started |  |
+| function | _get_meta_table | wp-includes/meta.php | verified | wprs_model::meta_api::_get_meta_table; suite:_get_meta_table |
+| function | _wp_register_meta_args_allowed_list | wp-includes/meta.php | verified | wprs_model::meta_api::_wp_register_meta_args_allowed_list; suite:_wp_register_meta_args_allowed_list |
 | function | add_metadata | wp-includes/meta.php | verified | wprs-model::meta::add (user meta; object cache and registered defaults pending); installer:fresh-site |
-| function | delete_metadata | wp-includes/meta.php | not started |  |
-| function | delete_metadata_by_mid | wp-includes/meta.php | not started |  |
-| function | filter_default_metadata | wp-includes/meta.php | not started |  |
-| function | get_meta_sql | wp-includes/meta.php | not started |  |
-| function | get_metadata | wp-includes/meta.php | not started |  |
-| function | get_metadata_by_mid | wp-includes/meta.php | not started |  |
-| function | get_metadata_default | wp-includes/meta.php | not started |  |
-| function | get_metadata_raw | wp-includes/meta.php | not started |  |
+| function | delete_metadata | wp-includes/meta.php | verified | wprs_model::meta_api::delete_metadata; suite:delete_metadata |
+| function | delete_metadata_by_mid | wp-includes/meta.php | verified | wprs_model::meta_api::delete_metadata_by_mid; suite:delete_metadata_by_mid |
+| function | filter_default_metadata | wp-includes/meta.php | verified | wprs_model::meta_api::filter_default_metadata; suite:filter_default_metadata |
+| function | get_meta_sql | wp-includes/meta.php | verified | wprs_query::meta_query::get_meta_sql; suite:get_meta_sql |
+| function | get_metadata | wp-includes/meta.php | verified | wprs_model::meta_api::get_metadata; suite:get_metadata |
+| function | get_metadata_by_mid | wp-includes/meta.php | verified | wprs_model::meta_api::get_metadata_by_mid; suite:get_metadata_by_mid |
+| function | get_metadata_default | wp-includes/meta.php | verified | wprs_model::meta_api::get_metadata_default; suite:get_metadata_default |
+| function | get_metadata_raw | wp-includes/meta.php | verified | wprs_model::meta_api::get_metadata_raw; suite:get_metadata_raw |
 | function | get_object_subtype | wp-includes/meta.php | verified | wprs-auth::capabilities::get_object_subtype (post/comment/term/user, private); suite:caps |
-| function | get_registered_meta_keys | wp-includes/meta.php | not started |  |
-| function | get_registered_metadata | wp-includes/meta.php | not started |  |
+| function | get_registered_meta_keys | wp-includes/meta.php | verified | wprs_model::meta_api::get_registered_meta_keys; suite:get_registered_meta_keys |
+| function | get_registered_metadata | wp-includes/meta.php | verified | wprs_model::meta_api::get_registered_metadata; suite:get_registered_metadata |
 | function | is_protected_meta | wp-includes/meta.php | verified | wprs-auth::capabilities::is_protected_meta; suite:caps |
-| function | metadata_exists | wp-includes/meta.php | not started |  |
-| function | register_meta | wp-includes/meta.php | not started |  |
-| function | registered_meta_key_exists | wp-includes/meta.php | not started |  |
-| function | sanitize_meta | wp-includes/meta.php | not started |  |
-| function | unregister_meta_key | wp-includes/meta.php | not started |  |
-| function | update_meta_cache | wp-includes/meta.php | not started |  |
+| function | metadata_exists | wp-includes/meta.php | verified | wprs_model::meta_api::metadata_exists; suite:metadata_exists |
+| function | register_meta | wp-includes/meta.php | verified | wprs_model::meta_api::register_meta; suite:register_meta |
+| function | registered_meta_key_exists | wp-includes/meta.php | verified | wprs_model::meta_api::registered_meta_key_exists; suite:registered_meta_key_exists |
+| function | sanitize_meta | wp-includes/meta.php | verified | wprs_model::meta_api::sanitize_meta; suite:sanitize_meta |
+| function | unregister_meta_key | wp-includes/meta.php | verified | wprs_model::meta_api::unregister_meta_key; suite:unregister_meta_key |
+| function | update_meta_cache | wp-includes/meta.php | verified | wprs_model::meta_api::update_meta_cache; suite:update_meta_cache |
 | function | update_metadata | wp-includes/meta.php | verified | wprs-model::meta::update (user meta without prev_value); installer:fresh-site |
-| function | update_metadata_by_mid | wp-includes/meta.php | not started |  |
-| function | wp_metadata_lazyloader | wp-includes/meta.php | not started |  |
+| function | update_metadata_by_mid | wp-includes/meta.php | verified | wprs_model::meta_api::update_metadata_by_mid; suite:update_metadata_by_mid |
+| function | wp_metadata_lazyloader | wp-includes/meta.php | verified | wprs_model::meta_lazyloader::wp_metadata_lazyloader; suite:wp_metadata_lazyloader |
 | function | _update_blog_date_on_post_delete | wp-includes/ms-blogs.php | not started |  |
 | function | _update_blog_date_on_post_publish | wp-includes/ms-blogs.php | not started |  |
 | function | _update_posts_count_on_delete | wp-includes/ms-blogs.php | not started |  |
@@ -7242,7 +7242,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | switch_locale | wp-includes/class-wp-locale-switcher.php | not started |  |
 | hook | get_meta_sql | wp-includes/class-wp-meta-query.php | not started |  |
 | hook | meta_query_find_compatible_table_alias | wp-includes/class-wp-meta-query.php | not started |  |
-| hook | metadata_lazyloader_queued_objects | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
+| hook | metadata_lazyloader_queued_objects | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::queue_objects (dispatches metadata_lazyloader_queued_objects); suite:wp_metadata_lazyloader |
 | hook | wp_navigation_should_create_fallback | wp-includes/class-wp-navigation-fallback.php | not started |  |
 | hook | found_networks_query | wp-includes/class-wp-network-query.php | not started |  |
 | hook | networks_clauses | wp-includes/class-wp-network-query.php | not started |  |
@@ -8191,9 +8191,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic: "updated_{$meta_type}_meta", $meta_id, $object_id, $meta_key, $_meta_value ); if ( 'post' === $meta_type ) { /** * Fires immediately after updating a post's metadata. * * @since 2.9.0 * * @param int $meta_id ID of updated metadata entry. * @param int $object_id Post ID. * @param string $meta_key Metadata key. * @param mixed $meta_value Metadata value. This will be a PHP-serialized string representation of the value * if the value is an array, an object, or itself a PHP-serialized string. */ do_action( 'updated_postmeta' | wp-includes/meta.php | not started |  |
 | hook | dynamic: "updated_{$meta_type}_meta", $meta_id, $object_id, $meta_key, $_meta_value ); if ( 'post' === $meta_type ) { /** This action is documented in wp-includes/meta.php */ do_action( 'updated_postmeta' | wp-includes/meta.php | not started |  |
 | hook | is_protected_meta | wp-includes/meta.php | verified | wp-includes/wprs-auth/src/capabilities.rs (dispatches is_protected_meta); suite:caps |
-| hook | register_meta_args | wp-includes/meta.php | not started |  |
-| hook | update_postmeta | wp-includes/meta.php | not started |  |
-| hook | updated_postmeta | wp-includes/meta.php | not started |  |
+| hook | register_meta_args | wp-includes/meta.php | verified | wprs_model::meta_api::register_meta (dispatches register_meta_args); suite:register_meta |
+| hook | update_postmeta | wp-includes/meta.php | verified | wprs_model::meta::update, wprs_model::meta_api::update_metadata_by_mid (dispatches update_postmeta); suite:update_metadata_by_mid |
+| hook | updated_postmeta | wp-includes/meta.php | verified | wprs_model::meta::update, wprs_model::meta_api::update_metadata_by_mid (dispatches updated_postmeta); suite:update_metadata_by_mid |
 | hook | blog_details | wp-includes/ms-blogs.php | not started |  |
 | hook | dynamic: "blog_option_{$option}", $value, $id ); } /** * Adds a new option for a given blog ID. * * You do not need to serialize values. If the value needs to be serialized, then * it will be serialized before it is inserted into the database. Remember, * resources can not be serialized or added as an option. * * You can create options without values and then update the values later. * Existing options will not be updated and checks are performed to ensure that you * aren't adding a protected WordPress option. Care should be taken to not name * options the same as the ones which are protected. * * @since MU (3.0.0) * * @param int $id A blog ID. Can be null to refer to the current blog. * @param string $option Name of option to add. Expected to not be SQL-escaped. * @param mixed $value Option value, can be anything. Expected to not be SQL-escaped. * @return bool True if the option was added, false otherwise. */ function add_blog_option( $id, $option, $value ) { $id = (int) $id; if ( empty( $id | wp-includes/ms-blogs.php | not started |  |
 | hook | switch_blog | wp-includes/ms-blogs.php | not started |  |
@@ -12619,12 +12619,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Meta_Query::is_first_order_clause | wp-includes/class-wp-meta-query.php | verified | wp-includes/wprs-query/src/meta_query.rs::is_first_order; query:main |
 | method | WP_Meta_Query::parse_query_vars | wp-includes/class-wp-meta-query.php | verified | wp-includes/wprs-query/src/meta_query.rs::parse_query_vars; query:main |
 | method | WP_Meta_Query::sanitize_query | wp-includes/class-wp-meta-query.php | verified | wp-includes/wprs-query/src/meta_query.rs::sanitize_query; query:main |
-| method | WP_Metadata_Lazyloader::__construct | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
-| method | WP_Metadata_Lazyloader::lazyload_comment_meta | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
-| method | WP_Metadata_Lazyloader::lazyload_meta_callback | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
-| method | WP_Metadata_Lazyloader::lazyload_term_meta | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
-| method | WP_Metadata_Lazyloader::queue_objects | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
-| method | WP_Metadata_Lazyloader::reset_queue | wp-includes/class-wp-metadata-lazyloader.php | not started |  |
+| method | WP_Metadata_Lazyloader::__construct | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::new; suite:wp_metadata_lazyloader |
+| method | WP_Metadata_Lazyloader::lazyload_comment_meta | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::lazyload_comment_meta; suite:wp_metadata_lazyloader |
+| method | WP_Metadata_Lazyloader::lazyload_meta_callback | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::lazyload_meta_callback; suite:wp_metadata_lazyloader |
+| method | WP_Metadata_Lazyloader::lazyload_term_meta | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::lazyload_term_meta; suite:wp_metadata_lazyloader |
+| method | WP_Metadata_Lazyloader::queue_objects | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::queue_objects; suite:wp_metadata_lazyloader |
+| method | WP_Metadata_Lazyloader::reset_queue | wp-includes/class-wp-metadata-lazyloader.php | verified | wprs_model::meta_lazyloader::MetadataLazyloader::reset_queue; suite:wp_metadata_lazyloader |
 | method | WP_Navigation_Fallback::create_classic_menu_fallback | wp-includes/class-wp-navigation-fallback.php | not started |  |
 | method | WP_Navigation_Fallback::create_default_fallback | wp-includes/class-wp-navigation-fallback.php | not started |  |
 | method | WP_Navigation_Fallback::get_default_fallback_blocks | wp-includes/class-wp-navigation-fallback.php | not started |  |

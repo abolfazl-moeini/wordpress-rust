@@ -24912,5 +24912,191 @@
     "cases": [
       "suite:unregister_setting"
     ]
+  },
+  "function:wp-includes/meta.php:_get_meta_table": {
+    "rust": "wprs_model::meta_api::_get_meta_table",
+    "cases": [
+      "suite:_get_meta_table"
+    ]
+  },
+  "function:wp-includes/meta.php:_wp_register_meta_args_allowed_list": {
+    "rust": "wprs_model::meta_api::_wp_register_meta_args_allowed_list",
+    "cases": [
+      "suite:_wp_register_meta_args_allowed_list"
+    ]
+  },
+  "function:wp-includes/meta.php:sanitize_meta": {
+    "rust": "wprs_model::meta_api::sanitize_meta",
+    "cases": [
+      "suite:sanitize_meta"
+    ]
+  },
+  "function:wp-includes/meta.php:register_meta": {
+    "rust": "wprs_model::meta_api::register_meta",
+    "cases": [
+      "suite:register_meta"
+    ]
+  },
+  "function:wp-includes/meta.php:unregister_meta_key": {
+    "rust": "wprs_model::meta_api::unregister_meta_key",
+    "cases": [
+      "suite:unregister_meta_key"
+    ]
+  },
+  "function:wp-includes/meta.php:get_registered_meta_keys": {
+    "rust": "wprs_model::meta_api::get_registered_meta_keys",
+    "cases": [
+      "suite:get_registered_meta_keys"
+    ]
+  },
+  "function:wp-includes/meta.php:registered_meta_key_exists": {
+    "rust": "wprs_model::meta_api::registered_meta_key_exists",
+    "cases": [
+      "suite:registered_meta_key_exists"
+    ]
+  },
+  "function:wp-includes/meta.php:filter_default_metadata": {
+    "rust": "wprs_model::meta_api::filter_default_metadata",
+    "cases": [
+      "suite:filter_default_metadata"
+    ]
+  },
+  "function:wp-includes/meta.php:get_metadata_default": {
+    "rust": "wprs_model::meta_api::get_metadata_default",
+    "cases": [
+      "suite:get_metadata_default"
+    ]
+  },
+  "function:wp-includes/meta.php:get_metadata_raw": {
+    "rust": "wprs_model::meta_api::get_metadata_raw",
+    "cases": [
+      "suite:get_metadata_raw"
+    ]
+  },
+  "function:wp-includes/meta.php:get_metadata": {
+    "rust": "wprs_model::meta_api::get_metadata",
+    "cases": [
+      "suite:get_metadata"
+    ]
+  },
+  "function:wp-includes/meta.php:get_registered_metadata": {
+    "rust": "wprs_model::meta_api::get_registered_metadata",
+    "cases": [
+      "suite:get_registered_metadata"
+    ]
+  },
+  "function:wp-includes/meta.php:metadata_exists": {
+    "rust": "wprs_model::meta_api::metadata_exists",
+    "cases": [
+      "suite:metadata_exists"
+    ]
+  },
+  "function:wp-includes/meta.php:get_metadata_by_mid": {
+    "rust": "wprs_model::meta_api::get_metadata_by_mid",
+    "cases": [
+      "suite:get_metadata_by_mid"
+    ]
+  },
+  "function:wp-includes/meta.php:update_metadata_by_mid": {
+    "rust": "wprs_model::meta_api::update_metadata_by_mid",
+    "cases": [
+      "suite:update_metadata_by_mid"
+    ]
+  },
+  "function:wp-includes/meta.php:delete_metadata_by_mid": {
+    "rust": "wprs_model::meta_api::delete_metadata_by_mid",
+    "cases": [
+      "suite:delete_metadata_by_mid"
+    ]
+  },
+  "function:wp-includes/meta.php:delete_metadata": {
+    "rust": "wprs_model::meta_api::delete_metadata",
+    "cases": [
+      "suite:delete_metadata"
+    ]
+  },
+  "function:wp-includes/meta.php:update_meta_cache": {
+    "rust": "wprs_model::meta_api::update_meta_cache",
+    "cases": [
+      "suite:update_meta_cache"
+    ]
+  },
+  "function:wp-includes/meta.php:get_meta_sql": {
+    "rust": "wprs_query::meta_query::get_meta_sql",
+    "cases": [
+      "suite:get_meta_sql"
+    ]
+  },
+  "function:wp-includes/meta.php:wp_metadata_lazyloader": {
+    "rust": "wprs_model::meta_lazyloader::wp_metadata_lazyloader",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "hook:wp-includes/meta.php:register_meta_args": {
+    "rust": "wprs_model::meta_api::register_meta (dispatches register_meta_args)",
+    "cases": [
+      "suite:register_meta"
+    ]
+  },
+  "hook:wp-includes/meta.php:update_postmeta": {
+    "rust": "wprs_model::meta::update, wprs_model::meta_api::update_metadata_by_mid (dispatches update_postmeta)",
+    "cases": [
+      "suite:update_metadata_by_mid"
+    ]
+  },
+  "hook:wp-includes/meta.php:updated_postmeta": {
+    "rust": "wprs_model::meta::update, wprs_model::meta_api::update_metadata_by_mid (dispatches updated_postmeta)",
+    "cases": [
+      "suite:update_metadata_by_mid"
+    ]
+  },
+  "class:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "method:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader::__construct": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::new",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "method:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader::queue_objects": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::queue_objects",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "method:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader::reset_queue": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::reset_queue",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "method:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader::lazyload_meta_callback": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::lazyload_meta_callback",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "method:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader::lazyload_term_meta": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::lazyload_term_meta",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "method:wp-includes/class-wp-metadata-lazyloader.php:WP_Metadata_Lazyloader::lazyload_comment_meta": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::lazyload_comment_meta",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
+  },
+  "hook:wp-includes/class-wp-metadata-lazyloader.php:metadata_lazyloader_queued_objects": {
+    "rust": "wprs_model::meta_lazyloader::MetadataLazyloader::queue_objects (dispatches metadata_lazyloader_queued_objects)",
+    "cases": [
+      "suite:wp_metadata_lazyloader"
+    ]
   }
 }

@@ -20,6 +20,7 @@ mod html_vectors;
 mod install;
 mod login;
 mod login_post;
+mod meta_api_vectors;
 mod opml;
 mod option_api_vectors;
 mod option_vectors;

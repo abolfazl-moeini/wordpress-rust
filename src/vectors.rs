@@ -404,6 +404,27 @@ const VECTORS: &[(&str, Replay)] = &[
     ("get_all_user_settings", option_api),
     ("wp_set_all_user_settings", option_api),
     ("delete_all_user_settings", option_api),
+    // Core Metadata API (wp-includes/meta.php & class-wp-metadata-lazyloader.php).
+    ("_get_meta_table", meta_api),
+    ("_wp_register_meta_args_allowed_list", meta_api),
+    ("sanitize_meta", meta_api),
+    ("register_meta", meta_api),
+    ("unregister_meta_key", meta_api),
+    ("get_registered_meta_keys", meta_api),
+    ("registered_meta_key_exists", meta_api),
+    ("filter_default_metadata", meta_api),
+    ("get_metadata_default", meta_api),
+    ("get_metadata_raw", meta_api),
+    ("get_metadata", meta_api),
+    ("get_registered_metadata", meta_api),
+    ("metadata_exists", meta_api),
+    ("get_metadata_by_mid", meta_api),
+    ("update_metadata_by_mid", meta_api),
+    ("delete_metadata_by_mid", meta_api),
+    ("delete_metadata", meta_api),
+    ("update_meta_cache", meta_api),
+    ("get_meta_sql", meta_api),
+    ("wp_metadata_lazyloader", meta_api),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),
@@ -555,6 +576,10 @@ fn functions_php(function: &str, input: Json) -> Result<Json> {
 
 fn option_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::option_api_vectors::replay(function, &input)?)
+}
+
+fn meta_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::meta_api_vectors::replay(function, &input)?)
 }
 
 fn strings(function: &str, input: Json) -> Result<Json> {

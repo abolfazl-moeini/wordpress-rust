@@ -85,6 +85,17 @@ COUNTS = {
     'set_user_setting': 32, 'delete_user_setting': 32,
     'get_all_user_settings': 32, 'wp_set_all_user_settings': 32,
     'delete_all_user_settings': 16,
+    # wp-includes/meta.php remaining 20 functions
+    '_get_meta_table': 16, '_wp_register_meta_args_allowed_list': 32,
+    'sanitize_meta': 32, 'register_meta': 64,
+    'unregister_meta_key': 32, 'get_registered_meta_keys': 32,
+    'registered_meta_key_exists': 32, 'filter_default_metadata': 32,
+    'get_metadata_default': 32, 'get_metadata_raw': 64,
+    'get_metadata': 64, 'get_registered_metadata': 32,
+    'metadata_exists': 32, 'get_metadata_by_mid': 32,
+    'update_metadata_by_mid': 32, 'delete_metadata_by_mid': 32,
+    'delete_metadata': 64, 'update_meta_cache': 32,
+    'get_meta_sql': 32, 'wp_metadata_lazyloader': 32,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -115,12 +126,25 @@ OPTION = {
     'get_all_user_settings', 'wp_set_all_user_settings',
     'delete_all_user_settings',
 }
+META = {
+    '_get_meta_table', '_wp_register_meta_args_allowed_list',
+    'sanitize_meta', 'register_meta',
+    'unregister_meta_key', 'get_registered_meta_keys',
+    'registered_meta_key_exists', 'filter_default_metadata',
+    'get_metadata_default', 'get_metadata_raw',
+    'get_metadata', 'get_registered_metadata',
+    'metadata_exists', 'get_metadata_by_mid',
+    'update_metadata_by_mid', 'delete_metadata_by_mid',
+    'delete_metadata', 'update_meta_cache',
+    'get_meta_sql', 'wp_metadata_lazyloader',
+}
 FUNCTIONS = {
     name: ('wp-includes/plugin.php' if name in PLUGIN else
            'wp-includes/utf8.php' if name in UTF8 else
            'wp-includes/compat-utf8.php' if name in COMPAT_UTF8 else
            'wp-includes/link-template.php' if name in LINK_TEMPLATE else
-           'wp-includes/option.php' if name in OPTION else SOURCE, count)
+           'wp-includes/option.php' if name in OPTION else
+           'wp-includes/meta.php' if name in META else SOURCE, count)
     for name, count in COUNTS.items()
 }
 
@@ -1683,6 +1707,330 @@ def programs(function):
                 'option_time': rng.choice([0, 1000, 2000]),
                 'cookie': rng.choice([None, 'editor=html', 'editor=tinymce&bad-char=!@', 'mfold=o']),
                 'cookie_time': rng.choice([None, '500', '1500', '2500abc', '0']),
+            }
+        elif function == '_get_meta_table':
+            types = ['post', 'comment', 'term', 'user', 'blog', 'custom', '', 'postmeta', '0', 'site']
+            item = {'type': types[len(out) % len(types)].encode().hex()}
+        elif function == '_wp_register_meta_args_allowed_list':
+            item = {
+                'args': rng.choice([
+                    {'array': []},
+                    {'array': [[{'hex': b'type'.hex()}, {'hex': b'string'.hex()}],
+                               [{'hex': b'extra'.hex()}, 42],
+                               [{'hex': b'single'.hex()}, True]]},
+                    {'array': [[{'hex': b'label'.hex()}, {'hex': b'L'.hex()}],
+                               [{'hex': b'bogus'.hex()}, {'hex': b'x'.hex()}],
+                               [0, {'hex': b'zero'.hex()}]]},
+                ]),
+                'default_args': rng.choice([
+                    {'array': []},
+                    {'array': [[{'hex': b'type'.hex()}, {'hex': b'string'.hex()}],
+                               [{'hex': b'single'.hex()}, False],
+                               [{'hex': b'label'.hex()}, {'hex': b''.hex()}]]},
+                    {'array': [[0, True], [{'hex': b'extra'.hex()}, None]]},
+                ]),
+            }
+        elif function == 'sanitize_meta':
+            item = {
+                'meta_key': rng.choice(['k1', 'color', '_priv']).encode().hex(),
+                'meta_value': rng.choice([{'hex': b'hello'.hex()}, {'hex': b''.hex()}, 42]),
+                'object_type': rng.choice(['post', 'user', 'term', 'comment']).encode().hex(),
+                'object_subtype': rng.choice(['', 'post', 'page', '0']).encode().hex(),
+                'add_general': rng.choice([False, True]),
+                'add_subtype': rng.choice([False, True]),
+            }
+        elif function == 'register_meta':
+            ot = rng.choice(['post', 'user', 'term', 'comment'])
+            mk = rng.choice(['wprs_m1', '_wprs_priv', 'wprs_arr', 'wprs_rev'])
+            st = rng.choice(['', 'post', 'page', 'attachment'])
+            args_choices = [
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'string'.hex()}],
+                           [{'hex': b'single'.hex()}, True],
+                           [{'hex': b'object_subtype'.hex()}, {'hex': st.encode().hex()}],
+                           [{'hex': b'extra_dropped'.hex()}, 99]]},
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'integer'.hex()}],
+                           [{'hex': b'default'.hex()}, 7],
+                           [{'hex': b'single'.hex()}, True]]},
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'integer'.hex()}],
+                           [{'hex': b'default'.hex()}, {'hex': b'not-an-int'.hex()}]]},
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'array'.hex()}],
+                           [{'hex': b'show_in_rest'.hex()}, True]]},
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'array'.hex()}],
+                           [{'hex': b'show_in_rest'.hex()},
+                            {'array': [[{'hex': b'schema'.hex()},
+                                        {'array': [[{'hex': b'items'.hex()},
+                                                    {'array': [[{'hex': b'type'.hex()}, {'hex': b'string'.hex()}]]}]]}]]}]]},
+                {'array': [[{'hex': b'revisions_enabled'.hex()}, True],
+                           [{'hex': b'object_subtype'.hex()}, {'hex': st.encode().hex()}]]},
+            ]
+            idx = len(out)
+            old_cb = (idx % 8 == 7)
+            item = {
+                'object_type': ot.encode().hex(),
+                'meta_key': mk.encode().hex(),
+                'args': {'hex': b'sanitize_text_field'.hex()} if old_cb else rng.choice(args_choices),
+                'args_callable': old_cb,
+                'deprecated': {'hex': b'__return_true'.hex()} if (idx % 16 == 15) else None,
+                'deprecated_callable': (idx % 16 == 15),
+                'filter_args': rng.choice([False, True]),
+                'check_subtype': st.encode().hex(),
+            }
+        elif function == 'unregister_meta_key':
+            item = {
+                'object_type': rng.choice(['post', 'user', 'term']).encode().hex(),
+                'meta_key': rng.choice(['wprs_u1', 'wprs_u2']).encode().hex(),
+                'object_subtype': rng.choice(['', 'post', 'page']).encode().hex(),
+                'register_first': rng.choice([False, True, True]),
+            }
+        elif function == 'get_registered_meta_keys':
+            item = {
+                'register': [
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_g1'.hex(),
+                     'args': {'array': [[{'hex': b'single'.hex()}, True]]}},
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_g2'.hex(),
+                     'args': {'array': [[{'hex': b'object_subtype'.hex()}, {'hex': b'page'.hex()}],
+                                        [{'hex': b'label'.hex()}, {'hex': b'Page Key'.hex()}]]}},
+                ] if rng.choice([True, False]) else [],
+                'object_type': rng.choice(['post', 'user', 'term']).encode().hex(),
+                'object_subtype': rng.choice(['', 'post', 'page']).encode().hex(),
+            }
+        elif function == 'registered_meta_key_exists':
+            item = {
+                'register': [
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_e1'.hex(),
+                     'args': {'array': []}},
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_e2'.hex(),
+                     'args': {'array': [[{'hex': b'object_subtype'.hex()}, {'hex': b'page'.hex()}]]}},
+                ],
+                'object_type': rng.choice(['post', 'user']).encode().hex(),
+                'meta_key': rng.choice(['wprs_e1', 'wprs_e2', 'missing']).encode().hex(),
+                'object_subtype': rng.choice(['', 'post', 'page']).encode().hex(),
+            }
+        elif function == 'filter_default_metadata':
+            item = {
+                'installing': rng.choice([False, False, True]),
+                'subtypes': [{'object_type': b'post'.hex(), 'object_id': 990001, 'subtype': b'page'.hex()}],
+                'register': [
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_d_all'.hex(),
+                     'args': {'array': [[{'hex': b'default'.hex()}, {'hex': b'global-def'.hex()}]]}},
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_d_sub'.hex(),
+                     'args': {'array': [[{'hex': b'object_subtype'.hex()}, {'hex': b'page'.hex()}],
+                                        [{'hex': b'default'.hex()}, {'hex': b'page-def'.hex()}]]}},
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_d_none'.hex(),
+                     'args': {'array': [[{'hex': b'single'.hex()}, True]]}},
+                ],
+                'value': rng.choice([{'hex': b''.hex()}, {'array': []}]),
+                'object_id': rng.choice([990001, 990002]),
+                'meta_key': rng.choice(['wprs_d_all', 'wprs_d_sub', 'wprs_d_none', 'missing']).encode().hex(),
+                'single': rng.choice([False, True]),
+                'meta_type': rng.choice(['post', 'user']).encode().hex(),
+            }
+        elif function == 'get_metadata_default':
+            item = {
+                'meta_type': rng.choice(['post', 'user', 'term']).encode().hex(),
+                'object_id': rng.choice([1, 990001]),
+                'meta_key': rng.choice(['k1', 'k2']).encode().hex(),
+                'single': rng.choice([False, True]),
+                'filter_value': rng.choice([
+                    None,
+                    {'hex': b'custom'.hex()},
+                    {'array': [[0, {'hex': b'a'.hex()}], [1, {'hex': b'b'.hex()}]]},
+                    {'array': [[{'hex': b'assoc'.hex()}, 1]]},
+                    {'array': []},
+                ]),
+            }
+        elif function == 'get_metadata_raw':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'v1'.hex()}},
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'v2'.hex()}},
+                    {'object_id': 990001, 'key': b'arr'.hex(),
+                     'value': {'array': [[{'hex': b'x'.hex()}, 1], [{'hex': b'y'.hex()}, {'hex': b'z'.hex()}]]}},
+                    {'object_id': 990001, 'key': b'empty'.hex(), 'value': {'hex': b''.hex()}},
+                ],
+                'meta_type': rng.choice([{'hex': st.encode().hex()}, {'hex': b''.hex()}, {'hex': b'bogus'.hex()}]),
+                'object_id': rng.choice([990001, 990002, 0, -5, {'hex': b'abc'.hex()}, {'hex': b'990001'.hex()}]),
+                'meta_key': rng.choice(['k1', 'arr', 'empty', 'missing', '']).encode().hex(),
+                'single': rng.choice([False, True]),
+                'short_circuit': rng.choice([None, None, None, {'hex': b'sc'.hex()},
+                                             {'array': [[0, {'hex': b'first'.hex()}], [1, {'hex': b'second'.hex()}]]}]),
+            }
+        elif function == 'get_metadata':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'v1'.hex()}},
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'v2'.hex()}},
+                ],
+                'register': [
+                    {'object_type': st.encode().hex(), 'meta_key': b'wprs_defk'.hex(),
+                     'args': {'array': [[{'hex': b'default'.hex()}, {'hex': b'fallback-val'.hex()}]]}},
+                ],
+                'meta_type': {'hex': st.encode().hex()},
+                'object_id': rng.choice([990001, 990002, 0, {'hex': b'bad'.hex()}]),
+                'meta_key': rng.choice(['k1', 'wprs_defk', 'missing', '']).encode().hex(),
+                'single': rng.choice([False, True]),
+            }
+        elif function == 'get_registered_metadata':
+            item = {
+                'object_type': b'post'.hex(),
+                'object_id': 990001,
+                'subtype': rng.choice(['post', 'page']).encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'wprs_r1'.hex(), 'value': {'hex': b'val1'.hex()}},
+                    {'object_id': 990001, 'key': b'wprs_r1'.hex(), 'value': {'hex': b'val2'.hex()}},
+                    {'object_id': 990001, 'key': b'wprs_unreg'.hex(), 'value': {'hex': b'hidden'.hex()}},
+                ],
+                'register': [
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_r1'.hex(),
+                     'args': {'array': [[{'hex': b'single'.hex()}, True]]}},
+                    {'object_type': b'post'.hex(), 'meta_key': b'wprs_r2'.hex(),
+                     'args': {'array': [[{'hex': b'object_subtype'.hex()}, {'hex': b'page'.hex()}],
+                                        [{'hex': b'single'.hex()}, False],
+                                        [{'hex': b'default'.hex()}, {'hex': b'pdef'.hex()}]]}},
+                ],
+                'meta_key': rng.choice(['wprs_r1', 'wprs_r2', 'wprs_unreg', '']).encode().hex(),
+            }
+        elif function == 'metadata_exists':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'present'.hex(), 'value': {'hex': b'v'.hex()}},
+                    {'object_id': 990001, 'key': b'empty_val'.hex(), 'value': {'hex': b''.hex()}},
+                ],
+                'meta_type': rng.choice([{'hex': st.encode().hex()}, {'hex': b''.hex()}]),
+                'object_id': rng.choice([990001, 990002, 0, {'hex': b'x'.hex()}]),
+                'meta_key': rng.choice(['present', 'empty_val', 'absent']).encode().hex(),
+                'short_circuit': rng.choice([None, None, None, True, False]),
+            }
+        elif function == 'get_metadata_by_mid':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            use_seeded = rng.choice([True, True, False])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k_mid'.hex(),
+                     'value': rng.choice([{'hex': b'plain'.hex()}, {'array': [[0, {'hex': b'a'.hex()}]]}])},
+                ],
+                'meta_type': rng.choice([{'hex': st.encode().hex()}, {'hex': b''.hex()}, {'hex': b'bogus'.hex()}]),
+                'use_seeded_mid': use_seeded,
+                'meta_id': rng.choice([0, -1, 1.5, {'hex': b'abc'.hex()}, 99999999]),
+            }
+        elif function == 'update_metadata_by_mid':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            use_seeded = rng.choice([True, True, False])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k_upd'.hex(), 'value': {'hex': b'old'.hex()}},
+                ],
+                'meta_type': {'hex': st.encode().hex()},
+                'use_seeded_mid': use_seeded,
+                'meta_id': rng.choice([0, -1, 1.5, 99999999]),
+                'meta_value': rng.choice([{'hex': b'new'.hex()}, {'hex': b'old'.hex()},
+                                          {'array': [[{'hex': b'a'.hex()}, 1]]}]),
+                'meta_key': rng.choice([False, False, {'hex': b'k_renamed'.hex()}, 123]),
+                'record_postmeta_hooks': (st == 'post'),
+            }
+        elif function == 'delete_metadata_by_mid':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            use_seeded = rng.choice([True, True, False])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k_del'.hex(), 'value': {'hex': b'v'.hex()}},
+                ],
+                'meta_type': {'hex': st.encode().hex()},
+                'use_seeded_mid': use_seeded,
+                'meta_id': rng.choice([0, -1, 1.5, 99999999]),
+                'record_hooks': (st in ('post', 'comment')),
+            }
+        elif function == 'delete_metadata':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'v1'.hex()}},
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'v2'.hex()}},
+                    {'object_id': 990002, 'key': b'k1'.hex(), 'value': {'hex': b'v1'.hex()}},
+                    {'object_id': 990001, 'key': b"o'k".hex(), 'value': {'hex': b"o'v".hex()}},
+                ],
+                'meta_type': rng.choice([{'hex': st.encode().hex()}, {'hex': b''.hex()}]),
+                'object_id': rng.choice([990001, 990002, 0, {'hex': b'bad'.hex()}]),
+                'meta_key': rng.choice([{'hex': b'k1'.hex()}, {'hex': b"o\\'k".hex()},
+                                        {'hex': b'missing'.hex()}, {'hex': b''.hex()}]),
+                'meta_value': rng.choice([{'hex': b''.hex()}, {'hex': b'v1'.hex()}, {'hex': b"o\\'v".hex()},
+                                          False, None]),
+                'delete_all': rng.choice([False, False, True]),
+            }
+        elif function == 'update_meta_cache':
+            st = rng.choice(['post', 'user', 'term', 'comment'])
+            item = {
+                'seed_type': st.encode().hex(),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'a'.hex()}},
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'b'.hex()}},
+                    {'object_id': 990002, 'key': b'k2'.hex(), 'value': {'hex': b'c'.hex()}},
+                ],
+                'meta_type': rng.choice([{'hex': st.encode().hex()}, {'hex': b''.hex()}, {'hex': b'bogus'.hex()}]),
+                'object_ids': rng.choice([
+                    {'array': [[0, 990001], [1, 990002]]},
+                    {'array': [[0, 990001], [1, 990003]]},
+                    {'hex': b'990001, 990002'.hex()},
+                    {'array': []},
+                    {'hex': b''.hex()},
+                ]),
+                'short_circuit': rng.choice([None, None, None, False, True]),
+            }
+        elif function == 'get_meta_sql':
+            mq_choices = [
+                {'array': [[0, {'array': [[{'hex': b'key'.hex()}, {'hex': b'color'.hex()}],
+                                          [{'hex': b'value'.hex()}, {'hex': b'blue'.hex()}]]}]]},
+                {'array': [[0, {'array': [[{'hex': b'key'.hex()}, {'hex': b'price'.hex()}],
+                                          [{'hex': b'value'.hex()}, {'hex': b'10'.hex()}],
+                                          [{'hex': b'compare'.hex()}, {'hex': b'>='.hex()}],
+                                          [{'hex': b'type'.hex()}, {'hex': b'NUMERIC'.hex()}]]}]]},
+                {'array': [[0, {'array': [[{'hex': b'key'.hex()}, {'hex': b'featured'.hex()}],
+                                          [{'hex': b'compare'.hex()}, {'hex': b'EXISTS'.hex()}]]}]]},
+                {'array': [[0, {'array': [[{'hex': b'key'.hex()}, {'hex': b'hidden'.hex()}],
+                                          [{'hex': b'compare'.hex()}, {'hex': b'NOT EXISTS'.hex()}]]}]]},
+                {'array': [[{'hex': b'relation'.hex()}, {'hex': b'OR'.hex()}],
+                           [0, {'array': [[{'hex': b'key'.hex()}, {'hex': b'a'.hex()}],
+                                          [{'hex': b'value'.hex()}, {'hex': b'1'.hex()}]]}],
+                           [1, {'array': [[{'hex': b'key'.hex()}, {'hex': b'b'.hex()}],
+                                          [{'hex': b'value'.hex()}, {'hex': b'2'.hex()}]]}]]},
+                {'array': []},
+            ]
+            mt = rng.choice(['post', 'user', 'term', 'comment', 'bogus'])
+            pt = {'post': 'wp_posts', 'user': 'wp_users', 'term': 'wp_terms',
+                  'comment': 'wp_comments', 'bogus': 'wp_posts'}[mt]
+            pid = {'post': 'ID', 'user': 'ID', 'term': 'term_id',
+                   'comment': 'comment_ID', 'bogus': 'ID'}[mt]
+            item = {
+                'meta_query': rng.choice(mq_choices),
+                'type': mt.encode().hex(),
+                'primary_table': pt.encode().hex(),
+                'primary_id_column': pid.encode().hex(),
+            }
+        elif function == 'wp_metadata_lazyloader':
+            ops = ['queue', 'reset', 'trigger', 'deprecated_term', 'deprecated_comment']
+            op = ops[len(out) % len(ops)]
+            ot = rng.choice(['term', 'comment', 'blog', 'post']) if op in ('queue', 'reset') else (
+                'term' if op == 'deprecated_term' else (
+                    'comment' if op == 'deprecated_comment' else rng.choice(['term', 'comment'])))
+            item = {
+                'op': op.encode().hex(),
+                'object_type': ot.encode().hex(),
+                'object_ids': [990001, 990002, 990001],
+                'trigger_id': rng.choice([990001, 990002]),
+                'seed': [
+                    {'object_id': 990001, 'key': b'k1'.hex(), 'value': {'hex': b'lazy1'.hex()}},
+                    {'object_id': 990002, 'key': b'k1'.hex(), 'value': {'hex': b'lazy2'.hex()}},
+                ] if ot in ('term', 'comment') else [],
             }
         else:
             code = rng.choice(CODES)

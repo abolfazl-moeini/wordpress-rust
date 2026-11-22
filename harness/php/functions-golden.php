@@ -2343,6 +2343,564 @@ foreach ($inputs['cases'] as $case) {
                 if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
             }
         })(),
+        '_get_meta_table' => wprs_url_transport(_get_meta_table(hex2bin($in['type']))),
+        '_wp_register_meta_args_allowed_list' => wprs_url_transport(
+            _wp_register_meta_args_allowed_list(wprs_value_in($in['args']), wprs_value_in($in['default_args']))
+        ),
+        'sanitize_meta' => (static function () use ($in) {
+            $mk = hex2bin($in['meta_key']);
+            $mv = wprs_value_in($in['meta_value']);
+            $ot = hex2bin($in['object_type']);
+            $st = hex2bin($in['object_subtype']);
+            $gen_cb = static fn ($v) => (is_string($v) ? $v : '') . ':gen';
+            $sub_cb = static fn ($v) => (is_string($v) ? $v : '') . ':sub';
+            $gen_hook = "sanitize_{$ot}_meta_{$mk}";
+            $sub_hook = "sanitize_{$ot}_meta_{$mk}_for_{$st}";
+            if (!empty($in['add_general'])) { add_filter($gen_hook, $gen_cb, 10, 3); }
+            if (!empty($in['add_subtype']) && '' !== $st) { add_filter($sub_hook, $sub_cb, 10, 4); }
+            try {
+                return wprs_url_transport(sanitize_meta($mk, $mv, $ot, $st));
+            } finally {
+                if (!empty($in['add_general'])) { remove_filter($gen_hook, $gen_cb, 10); }
+                if (!empty($in['add_subtype']) && '' !== $st) { remove_filter($sub_hook, $sub_cb, 10); }
+            }
+        })(),
+        'register_meta' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $events = [];
+            $ot = hex2bin($in['object_type']);
+            $mk = hex2bin($in['meta_key']);
+            $args = wprs_value_in($in['args']);
+            $dep = wprs_value_in($in['deprecated']);
+            $filter_cb = static function ($a) use (&$events) {
+                $events[] = 'register_meta_args';
+                if (!is_array($a)) { $a = []; }
+                $a['description'] = 'filtered-desc';
+                return $a;
+            };
+            if (!empty($in['filter_args'])) { add_filter('register_meta_args', $filter_cb, 10, 4); }
+            try {
+                $ok = register_meta($ot, $mk, $args, $dep);
+                $st = hex2bin($in['check_subtype']);
+                $keys = get_registered_meta_keys($ot, $st);
+                $entry = $keys[$mk] ?? null;
+                return [
+                    'ok' => $ok,
+                    'entry' => wprs_url_transport($entry),
+                    'events' => $events,
+                ];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'unregister_meta_key' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $ot = hex2bin($in['object_type']);
+            $mk = hex2bin($in['meta_key']);
+            $st = hex2bin($in['object_subtype']);
+            try {
+                if (!empty($in['register_first'])) {
+                    register_meta($ot, $mk, [
+                        'object_subtype' => $st,
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ]);
+                }
+                $ok = unregister_meta_key($ot, $mk, $st);
+                return ['ok' => $ok, 'exists_after' => registered_meta_key_exists($ot, $mk, $st)];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_registered_meta_keys' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(get_registered_meta_keys(hex2bin($in['object_type']), hex2bin($in['object_subtype'])));
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'registered_meta_key_exists' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return registered_meta_key_exists(
+                    hex2bin($in['object_type']),
+                    hex2bin($in['meta_key']),
+                    hex2bin($in['object_subtype'])
+                );
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'filter_default_metadata' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $saved_inst = wp_installing();
+            $GLOBALS['wp_meta_keys'] = [];
+            wp_installing(!empty($in['installing']));
+            $sub_map = [];
+            foreach ($in['subtypes'] as $s_entry) {
+                $sub_map[hex2bin($s_entry['object_type']) . ':' . (int) $s_entry['object_id']] = hex2bin($s_entry['subtype']);
+            }
+            $st_cb = static fn ($sub, $oid) => $sub_map['post:' . (int) $oid] ?? '';
+            add_filter('get_object_subtype_post', $st_cb, 10, 2);
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(filter_default_metadata(
+                    wprs_value_in($in['value']),
+                    (int) $in['object_id'],
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single'],
+                    hex2bin($in['meta_type'])
+                ));
+            } finally {
+                wp_installing($saved_inst);
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata_default' => (static function () use ($in) {
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $mt = hex2bin($in['meta_type']);
+            $hook = "default_{$mt}_metadata";
+            if (null !== $in['filter_value']) {
+                $fv = wprs_value_in($in['filter_value']);
+                add_filter($hook, static fn () => $fv, 10, 5);
+            }
+            try {
+                return wprs_url_transport(get_metadata_default(
+                    $mt,
+                    (int) $in['object_id'],
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single']
+                ));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata_raw' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            if (null !== $in['short_circuit'] && is_string($mt) && '' !== $mt) {
+                $sc = wprs_value_in($in['short_circuit']);
+                add_filter("get_{$mt}_metadata", static fn () => $sc, 10, 5);
+            }
+            try {
+                return wprs_url_transport(get_metadata_raw(
+                    $mt,
+                    wprs_value_in($in['object_id']),
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single']
+                ));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata' => (static function () use ($in) {
+            global $wpdb;
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(get_metadata(
+                    wprs_value_in($in['meta_type']),
+                    wprs_value_in($in['object_id']),
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single']
+                ));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_registered_metadata' => (static function () use ($in) {
+            global $wpdb;
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $ot = hex2bin($in['object_type']);
+            $oid = (int) $in['object_id'];
+            $sub = hex2bin($in['subtype']);
+            $table = _get_meta_table($ot);
+            $col = sanitize_key($ot . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col = $oid");
+            wp_cache_delete($oid, $ot . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            add_filter("get_object_subtype_{$ot}", static fn () => $sub, 10, 2);
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(get_registered_metadata($ot, $oid, hex2bin($in['meta_key'])));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col = $oid");
+                wp_cache_delete($oid, $ot . '_meta');
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'metadata_exists' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            if (null !== $in['short_circuit'] && is_string($mt) && '' !== $mt) {
+                $sc = wprs_value_in($in['short_circuit']);
+                add_filter("get_{$mt}_metadata", static fn () => $sc, 10, 5);
+            }
+            try {
+                return metadata_exists($mt, wprs_value_in($in['object_id']), hex2bin($in['meta_key']));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata_by_mid' => (static function () use ($in) {
+            global $wpdb;
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            $mids = [];
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+                $mids[] = (int) $wpdb->insert_id;
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            $mid_arg = !empty($in['use_seeded_mid']) ? ($mids[0] ?? 999999) : wprs_value_in($in['meta_id']);
+            try {
+                $res = get_metadata_by_mid($mt, $mid_arg);
+                if (is_object($res)) {
+                    $id_col = ('user' === $mt) ? 'umeta_id' : 'meta_id';
+                    $obj_col = sanitize_key($mt . '_id');
+                    return [
+                        'found' => true,
+                        'id_matches' => ((int) $res->$id_col === ($mids[0] ?? 0)),
+                        'object_id' => wprs_url_transport($res->$obj_col),
+                        'meta_key' => wprs_url_transport($res->meta_key),
+                        'meta_value' => wprs_url_transport($res->meta_value),
+                    ];
+                }
+                return wprs_url_transport($res);
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            }
+        })(),
+        'update_metadata_by_mid' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            $mids = [];
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+                $mids[] = (int) $wpdb->insert_id;
+            }
+            $events = [];
+            if (!empty($in['record_postmeta_hooks'])) {
+                foreach (['update_postmeta', 'updated_postmeta'] as $hk) {
+                    add_action($hk, static function ($mid, $oid, $k, $v) use (&$events, $hk) {
+                        $events[] = ['hook' => $hk, 'key' => wprs_url_transport($k), 'val' => wprs_url_transport($v)];
+                    }, 10, 4);
+                }
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            $mid_arg = !empty($in['use_seeded_mid']) ? ($mids[0] ?? 999999) : wprs_value_in($in['meta_id']);
+            try {
+                $ok = update_metadata_by_mid($mt, $mid_arg, wprs_value_in($in['meta_value']), wprs_value_in($in['meta_key']));
+                $after = null;
+                if (!empty($mids)) {
+                    $row = get_metadata_by_mid($st, $mids[0]);
+                    if (is_object($row)) {
+                        $after = [
+                            'meta_key' => wprs_url_transport($row->meta_key),
+                            'meta_value' => wprs_url_transport($row->meta_value),
+                        ];
+                    }
+                }
+                return ['ok' => $ok, 'after' => $after, 'events' => $events];
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'delete_metadata_by_mid' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            $mids = [];
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+                $mids[] = (int) $wpdb->insert_id;
+            }
+            $events = [];
+            if (!empty($in['record_hooks'])) {
+                foreach (['delete_postmeta', 'deleted_postmeta', 'delete_commentmeta', 'deleted_commentmeta'] as $hk) {
+                    add_action($hk, static function () use (&$events, $hk) { $events[] = $hk; }, 10, 1);
+                }
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            $mid_arg = !empty($in['use_seeded_mid']) ? ($mids[0] ?? 999999) : wprs_value_in($in['meta_id']);
+            try {
+                $ok = delete_metadata_by_mid($mt, $mid_arg);
+                $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM $table WHERE $col IN (990001, 990002)");
+                return ['ok' => $ok, 'remaining' => $remaining, 'events' => $events];
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'delete_metadata' => (static function () use ($in) {
+            global $wpdb;
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            try {
+                $ok = delete_metadata(
+                    wprs_value_in($in['meta_type']),
+                    wprs_value_in($in['object_id']),
+                    wprs_value_in($in['meta_key']),
+                    wprs_value_in($in['meta_value']),
+                    (bool) $in['delete_all']
+                );
+                $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM $table WHERE $col IN (990001, 990002)");
+                return ['ok' => $ok, 'remaining' => $remaining];
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+            }
+        })(),
+        'update_meta_cache' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002, 990003)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            wp_cache_delete(990003, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            if (null !== $in['short_circuit'] && is_string($mt) && '' !== $mt) {
+                $sc = wprs_value_in($in['short_circuit']);
+                add_filter("update_{$mt}_metadata_cache", static fn () => $sc, 10, 2);
+            }
+            try {
+                return wprs_url_transport(update_meta_cache($mt, wprs_value_in($in['object_ids'])));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002, 990003)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                wp_cache_delete(990003, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_meta_sql' => wprs_url_transport(get_meta_sql(
+            wprs_value_in($in['meta_query']),
+            hex2bin($in['type']),
+            hex2bin($in['primary_table']),
+            hex2bin($in['primary_id_column'])
+        )),
+        'wp_metadata_lazyloader' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $op = hex2bin($in['op']);
+            $ot = hex2bin($in['object_type']);
+            $ids = array_map('intval', $in['object_ids']);
+            $loader = wp_metadata_lazyloader();
+            $loader->reset_queue('term');
+            $loader->reset_queue('comment');
+            $loader->reset_queue('blog');
+            $table = in_array($ot, ['term', 'comment'], true) ? _get_meta_table($ot) : false;
+            $col = $table ? sanitize_key($ot . '_id') : '';
+            if ($table) {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $ot . '_meta');
+                wp_cache_delete(990002, $ot . '_meta');
+                foreach ($in['seed'] as $r) {
+                    $wpdb->insert($table, [
+                        $col => (int) $r['object_id'],
+                        'meta_key' => hex2bin($r['key']),
+                        'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                    ]);
+                }
+            }
+            $events = [];
+            add_action('metadata_lazyloader_queued_objects', static function ($q_ids, $q_type) use (&$events) {
+                $events[] = ['queued' => wprs_url_transport($q_type)];
+            }, 10, 3);
+            $get_pending = static function ($l, $t) {
+                $rp = new ReflectionProperty($l, 'pending_objects');
+                $rp->setAccessible(true);
+                $p = $rp->getValue($l);
+                return array_values(array_map('intval', array_keys($p[$t] ?? [])));
+            };
+            try {
+                if ('queue' === $op) {
+                    $res = $loader->queue_objects($ot, $ids);
+                    if (is_wp_error($res)) {
+                        return ['ok' => false, 'error' => $res->get_error_code(), 'events' => $events];
+                    }
+                    return ['ok' => true, 'pending' => $get_pending($loader, $ot), 'events' => $events];
+                }
+                if ('reset' === $op) {
+                    $loader->queue_objects($ot, $ids);
+                    $res = $loader->reset_queue($ot);
+                    if (is_wp_error($res)) {
+                        return ['ok' => false, 'error' => $res->get_error_code()];
+                    }
+                    return ['ok' => true, 'pending' => $get_pending($loader, $ot)];
+                }
+                if ('trigger' === $op) {
+                    $loader->queue_objects($ot, $ids);
+                    $val = get_metadata($ot, (int) $in['trigger_id'], 'k1', true);
+                    $found = false;
+                    if (!empty($ids)) {
+                        wp_cache_get($ids[0], $ot . '_meta', false, $found);
+                    }
+                    return [
+                        'val' => wprs_url_transport($val),
+                        'pending_after' => $get_pending($loader, $ot),
+                        'cached_first' => (bool) $found,
+                    ];
+                }
+                if ('deprecated_term' === $op) {
+                    $loader->queue_objects('term', $ids);
+                    $ret = $loader->lazyload_term_meta(null);
+                    return ['ret' => wprs_url_transport($ret), 'pending_after' => $get_pending($loader, 'term')];
+                }
+                if ('deprecated_comment' === $op) {
+                    $loader->queue_objects('comment', $ids);
+                    $ret = $loader->lazyload_comment_meta(null);
+                    return ['ret' => wprs_url_transport($ret), 'pending_after' => $get_pending($loader, 'comment')];
+                }
+                throw new RuntimeException('Unknown lazyloader op');
+            } finally {
+                $loader->reset_queue('term');
+                $loader->reset_queue('comment');
+                $loader->reset_queue('blog');
+                if ($table) {
+                    $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                    wp_cache_delete(990001, $ot . '_meta');
+                    wp_cache_delete(990002, $ot . '_meta');
+                }
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -2376,11 +2934,24 @@ $option_fns = [
     'get_all_user_settings', 'wp_set_all_user_settings',
     'delete_all_user_settings',
 ];
+$meta_fns = [
+    '_get_meta_table', '_wp_register_meta_args_allowed_list',
+    'sanitize_meta', 'register_meta',
+    'unregister_meta_key', 'get_registered_meta_keys',
+    'registered_meta_key_exists', 'filter_default_metadata',
+    'get_metadata_default', 'get_metadata_raw',
+    'get_metadata', 'get_registered_metadata',
+    'metadata_exists', 'get_metadata_by_mid',
+    'update_metadata_by_mid', 'delete_metadata_by_mid',
+    'delete_metadata', 'update_meta_cache',
+    'get_meta_sql', 'wp_metadata_lazyloader',
+];
 $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
     : (in_array($function, $compat_utf8_fns, true) ? 'wp-includes/compat-utf8.php::'
     : (in_array($function, $option_fns, true) ? 'wp-includes/option.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))));
+    : (in_array($function, $meta_fns, true) ? 'wp-includes/meta.php::'
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);
