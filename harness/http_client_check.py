@@ -362,7 +362,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 got_cmp = got
             ok = exp_cmp == got_cmp
             detail = '' if ok else f'expected={json.dumps(exp_cmp)} got={json.dumps(got_cmp)}'
-            results.append({'id': cid, 'suite': SUITE, 'passed': ok, 'detail': detail})
+            results.append({'id': cid, 'kind': 'http-client', 'suite': SUITE, 'passed': ok, 'detail': detail})
         return results
     finally:
         server.shutdown()
