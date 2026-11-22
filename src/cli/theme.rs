@@ -4,6 +4,7 @@
 
 use super::format::{Formatter, arg_string, truthy};
 use super::menu::theme_error;
+use super::theme_info;
 use super::{Assoc, Cli, Command, Halt, Param};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -54,8 +55,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "theme get",
         alias: None,
         synopsis: "<theme> [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[theme_info::GET_FORMAT],
+        run: Some(theme_info::get),
     },
     Command {
         path: "theme install",
@@ -82,8 +83,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "theme list",
         alias: None,
         synopsis: "[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--status=<status>] [--skip-update-check]",
-        params: &[],
-        run: None,
+        params: &[theme_info::LIST_FORMAT, theme_info::LIST_STATUS],
+        run: Some(theme_info::list),
     },
     Command {
         path: "theme mod",
@@ -139,7 +140,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<theme>]",
         params: &[],
-        run: None,
+        run: Some(theme_info::status),
     },
     Command {
         path: "theme update",
@@ -262,12 +263,12 @@ fn mod_set(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     Ok(())
 }
 
-fn admin_error(e: String) -> Halt {
+pub(super) fn admin_error(e: String) -> Halt {
     super::error(&format!("wprs: {e}"))
 }
 
 /// The installed themes (wp_get_themes( array( 'errors' => null ) )).
-fn installed(cli: &mut Cli) -> Result<Vec<crate::admin::themes::Installed>, Halt> {
+pub(super) fn installed(cli: &mut Cli) -> Result<Vec<crate::admin::themes::Installed>, Halt> {
     crate::admin::themes::installed(&mut cli.ctx).map_err(admin_error)
 }
 
@@ -282,13 +283,13 @@ fn option_text(cli: &mut Cli, name: &str) -> Result<String, Halt> {
 }
 
 /// is_active_theme(): get_stylesheet_directory() is the theme's directory.
-fn is_active_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt> {
+pub(super) fn is_active_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt> {
     Ok(option_text(cli, "stylesheet")? == stylesheet)
 }
 
 /// is_active_parent_theme(): get_template_directory() is the theme's
 /// directory.
-fn is_active_parent_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt> {
+pub(super) fn is_active_parent_theme(cli: &mut Cli, stylesheet: &str) -> Result<bool, Halt> {
     Ok(option_text(cli, "template")? == stylesheet)
 }
 
@@ -305,7 +306,10 @@ fn get_theme(cli: &mut Cli, name: &str) -> Result<Option<crate::admin::themes::I
 /// WP_CLI\Fetchers\Theme::get_check(): wp_get_theme( $name ) when it
 /// exists, else the error with find_inexact_match()'s suggestion over
 /// wp_get_themes().
-fn fetch_check(cli: &mut Cli, name: &str) -> Result<crate::admin::themes::Installed, Halt> {
+pub(super) fn fetch_check(
+    cli: &mut Cli,
+    name: &str,
+) -> Result<crate::admin::themes::Installed, Halt> {
     if let Some(theme) = get_theme(cli, name)? {
         return Ok(theme);
     }

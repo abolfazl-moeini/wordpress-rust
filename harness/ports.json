@@ -6381,5 +6381,23 @@
     "cases": [
       "cli:plugin:manage"
     ]
+  },
+  "cli-command:WP-CLI:wp theme list": {
+    "rust": "src/cli/theme_info.rs (Theme_Command::list_ / CommandWithUpgrade::list_)",
+    "cases": [
+      "cli:theme:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme get": {
+    "rust": "src/cli/theme_info.rs (Theme_Command::get)",
+    "cases": [
+      "cli:theme:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme status": {
+    "rust": "src/cli/theme_info.rs (Theme_Command::status / CommandWithUpgrade::status)",
+    "cases": [
+      "cli:theme:list"
+    ]
   }
 }

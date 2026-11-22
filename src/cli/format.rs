@@ -45,7 +45,11 @@ pub(crate) fn json_encode(value: &Value) -> Result<Vec<u8>, Halt> {
 
 fn contains_object(value: &Value) -> bool {
     match value {
-        Value::Object { .. } => true,
+        // stdClass properties are all public: json_encode() writes them.
+        Value::Object { class, properties } => {
+            !class.eq_ignore_ascii_case("stdClass")
+                || properties.iter().any(|(_, v)| contains_object(v))
+        }
         Value::Array(array) => array.iter().any(|(_, v)| contains_object(v)),
         _ => false,
     }
@@ -440,7 +444,7 @@ pub(crate) fn print_value(value: &Value, format: &str) -> Result<(), Halt> {
 
 const INDENT: usize = 2;
 
-fn php_trim(s: &[u8]) -> &[u8] {
+pub(super) fn php_trim(s: &[u8]) -> &[u8] {
     let ws = |b: &u8| b" \t\n\r\0\x0b".contains(b);
     let start = s.iter().position(|b| !ws(b)).unwrap_or(s.len());
     let end = s.iter().rposition(|b| !ws(b)).map_or(start, |i| i + 1);

@@ -28,6 +28,7 @@ mod site;
 mod term;
 mod term_meta;
 mod theme;
+mod theme_info;
 mod transient;
 mod user;
 mod user_caps;
@@ -38,7 +39,7 @@ mod widget;
 use crate::Ctx;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use wprs_php::{Key, Value};
+use wprs_php::{Key, PhpArray, Value};
 
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
@@ -152,6 +153,8 @@ pub(crate) struct Cli {
     quiet: bool,
     /// `$_SERVER['SERVER_NAME']`, empty until a command defaults it.
     pub server_name_set: bool,
+    /// ABSPATH without its trailing slash: `--path`, resolved.
+    pub root: PathBuf,
 }
 
 impl Cli {
@@ -343,6 +346,10 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
         ctx: boot(&globals)?,
         quiet: globals.quiet,
         server_name_set: false,
+        root: {
+            let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
+            root.canonicalize().unwrap_or(root)
+        },
     };
     run(&mut cli, &args, &assoc)
 }
@@ -717,7 +724,34 @@ pub(crate) fn print_value(value: &Value, assoc: &Assoc) -> Result<(), Halt> {
         .get("format")
         .map(format::arg_string)
         .unwrap_or_default();
-    format::print_value(value, &format)
+    format::print_value(&stored_objects(value), &format)
+}
+
+/// The value as PHP holds it: stored `{"__php_class", "__php_properties"}`
+/// maps (SPEC 5.3) become objects again, as unserialize() makes them.
+pub(crate) fn stored_objects(value: &Value) -> Value {
+    if let Some((class, properties)) = crate::admin::themes::stored_object(value) {
+        return Value::Object {
+            class,
+            properties: map_values(&properties),
+        };
+    }
+    match value {
+        Value::Array(array) => Value::Array(map_values(array)),
+        Value::Object { class, properties } => Value::Object {
+            class: class.clone(),
+            properties: map_values(properties),
+        },
+        scalar => scalar.clone(),
+    }
+}
+
+fn map_values(array: &PhpArray) -> PhpArray {
+    let mut out = PhpArray::new();
+    for (key, item) in array.iter() {
+        out.insert(key.clone(), stored_objects(item));
+    }
+    out
 }
 
 fn export_string(s: &[u8], out: &mut Vec<u8>) {
@@ -740,6 +774,28 @@ fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt
         Value::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
         Value::Float(_) => return Err(unsupported("var_export() of floats")),
         Value::String(s) => export_string(s, out),
+        Value::Object { class, properties } if class.eq_ignore_ascii_case("stdClass") => {
+            // PHP 7.3+: `(object) array(` with properties at level + 2.
+            if level > 1 {
+                out.push(b'\n');
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            out.extend_from_slice(b"(object) array(\n");
+            for (key, item) in properties.iter() {
+                out.extend(std::iter::repeat_n(b' ', level + 2));
+                match key {
+                    Key::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
+                    Key::String(s) => export_string(s, out),
+                }
+                out.extend_from_slice(b" => ");
+                var_export(item, level + 2, out)?;
+                out.extend_from_slice(b",\n");
+            }
+            if level > 1 {
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            out.push(b')');
+        }
         Value::Array(array) => {
             if level > 1 {
                 out.push(b'\n');

@@ -1072,6 +1072,44 @@ CASES = [
          '--format=count'],
         ['post', 'meta', 'get', '1', 'harness_sr_meta', '--format=json'],
     ]),
+    # wp_update_themes() runs offline on both sides (WP_HTTP_BLOCK_EXTERNAL,
+    # docs/DEVIATIONS.md "Updates checks fail as if offline"): every
+    # invocation that checks stamps update_themes' last_checked, so all are
+    # clocked; the transient is deleted at the end. `theme get` without
+    # --fields prints the theme directories, which differ between the two
+    # installations.
+    ('theme:list', [{'argv': a, 'clock': True} for a in [
+        ['theme', 'list', '--skip-update-check'],
+        ['option', 'get', '_site_transient_update_themes'],
+        ['theme', 'list'], ['option', 'get', '_site_transient_update_themes', '--format=json'],
+        ['theme', 'list', '--format=csv'], ['theme', 'list', '--format=json'],
+        ['theme', 'list', '--format=yaml'], ['theme', 'list', '--format=count'],
+        ['theme', 'list', '--format=xml'], ['theme', 'list', '--status=inactive', '--format=csv'],
+        ['theme', 'list', '--status=parent'], ['theme', 'list', '--status=bogus'],
+        ['theme', 'list', '--status'], ['theme', 'list', '--version=1.5,1.6', '--format=yaml'],
+        ['theme', 'list', '--update=none', '--field=name'], ['theme', 'list', '--field=title'],
+        ['theme', 'list', '--field=bogus'], ['theme', 'list', 'extra'],
+        ['theme', 'list', '--format=json',
+         '--fields=name,title,description,author,update,update_version,update_package,update_id,auto_update'],
+        ['option', 'update', 'auto_update_themes', '["twentytwentyfour"]', '--format=json'],
+        ['theme', 'list', '--auto_update=on'], ['theme', 'list', '--fields=name,auto_update'],
+        ['option', 'delete', 'auto_update_themes'],
+        ['theme', 'status'], ['theme', 'status', 'twentytwentyfive'],
+        ['theme', 'status', 'twentytwentyfour'], ['theme', 'status', 'nope'],
+        ['theme', 'status', 'twentytwentyfiv'], ['theme', 'status', 'a', 'b'],
+        ['theme', 'get'], ['theme', 'get', 'nope'], ['theme', 'get', 'twentytwentyfiv'],
+        ['theme', 'get', 'twentytwentyfour',
+         '--fields=name,title,version,status,parent_theme,template,stylesheet,screenshot,description,author,tags,'
+         'theme_root_uri'],
+        ['theme', 'get', 'twentytwentyfive', '--fields=tags,name,status', '--format=json'],
+        ['theme', 'get', 'twentytwentythree', '--fields=description,author', '--format=yaml'],
+        ['theme', 'get', 'twentytwentyfour', '--fields=version,screenshot', '--format=csv'],
+        ['theme', 'get', 'twentytwentyfour', '--field=tags'],
+        ['theme', 'get', 'twentytwentyfour', '--field=tags', '--format=json'],
+        ['theme', 'get', 'twentytwentyfour', '--field=bogus'],
+        ['theme', 'get', 'twentytwentyfour', '--format=xml'],
+        ['option', 'delete', '_site_transient_update_themes'],
+    ]]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme

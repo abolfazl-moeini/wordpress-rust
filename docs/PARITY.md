@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 160 |
+| cli-command | 415 | 163 |
 | function | 4383 | 413 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
@@ -1625,11 +1625,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp theme delete | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme disable | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme enable | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme get | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme get | WP-CLI 2.11.0 | verified | src/cli/theme_info.rs (Theme_Command::get); cli:theme:list |
 | cli-command | wp theme install | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme is-active | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Command::is_active); cli:theme:activate |
 | cli-command | wp theme is-installed | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Command::is_installed); cli:theme:activate |
-| cli-command | wp theme list | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme list | WP-CLI 2.11.0 | verified | src/cli/theme_info.rs (Theme_Command::list_ / CommandWithUpgrade::list_); cli:theme:list |
 | cli-command | wp theme mod | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp theme mod usage and subcommand suggestions); cli:theme:mod |
 | cli-command | wp theme mod get | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::get); cli:theme:mod |
 | cli-command | wp theme mod list | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::list_); cli:theme:mod |
@@ -1637,7 +1637,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp theme mod set | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Mod_Command::set); cli:theme:mod |
 | cli-command | wp theme path | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp theme search | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp theme status | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp theme status | WP-CLI 2.11.0 | verified | src/cli/theme_info.rs (Theme_Command::status / CommandWithUpgrade::status); cli:theme:list |
 | cli-command | wp theme update | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp transient | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp transient delete | WP-CLI 2.11.0 | verified | src/cli/transient.rs (Transient_Command::delete); cli:transient:usage, cli:transient:get-set, cli:transient:delete-bulk |
