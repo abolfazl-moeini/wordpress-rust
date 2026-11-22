@@ -773,6 +773,81 @@ fn decoded_user_json(content: &[u8]) -> Option<serde_json::Value> {
     (decoded["isGlobalStylesUserThemeJSON"] == serde_json::Value::Bool(true)).then_some(decoded)
 }
 
+/// WP_REST_Global_Styles_Revisions_Controller::prepare_item_for_response.
+fn prepare_revision(
+    theme: Option<&'static wprs_theme::bundled::Bundled>,
+    revision: &Row,
+    parent_id: i64,
+    embed: bool,
+) -> Result<Value, RestError> {
+    let Some(config) = decoded_user_json(&field(revision, "post_content")) else {
+        return unsupported("global styles revisions without user theme.json data");
+    };
+    let mut data: Vec<(&'static str, Value)> = Vec::new();
+    let filled = |name: &str| config.get(name).is_some_and(|v| !php_empty(v));
+    if filled("styles") || filled("settings") {
+        let raw = user_raw_data(theme, config.clone())?;
+        require_no_theme_uris(&raw)?;
+        for name in ["settings", "styles"] {
+            let value = match raw.get(name) {
+                Some(value) if !php_empty(value) => json_value(value),
+                _ => empty_object(),
+            };
+            data.push((name, value));
+        }
+    }
+    let date = |name: &str| crate::posts::rfc3339(&field(revision, name));
+    data.push((
+        "author",
+        Value::Int(Value::String(field(revision, "post_author")).to_int()),
+    ));
+    data.push(("date", date("post_date")?));
+    data.push(("date_gmt", date("post_date_gmt")?));
+    data.push(("id", Value::Int(post_id(revision))));
+    data.push(("modified", date("post_modified")?));
+    data.push(("modified_gmt", date("post_modified_gmt")?));
+    data.push(("parent", Value::Int(parent_id)));
+    let item = assoc(data);
+    Ok(if embed {
+        crate::embed_view(
+            item,
+            &[("author", &[]), ("date", &[]), ("id", &[]), ("parent", &[])],
+        )
+    } else {
+        item
+    })
+}
+
+/// WP_REST_Revisions_Controller::get_item for global styles revisions.
+pub(crate) fn get_revision<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Outcome {
+    let parent = match revisions_parent(ctx, matched)? {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    let id = Value::String(matched.param("id").unwrap_or_default().to_vec()).to_int();
+    let revision = if id > 0 { get_post(ctx, id)? } else { None };
+    let Some(revision) = revision.filter(|r| field(r, "post_type") == b"revision") else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid revision ID.",
+            status: 404,
+        }));
+    };
+    let parent_id = post_id(&parent);
+    if Value::String(field(&revision, "post_parent")).to_int() != parent_id {
+        return unsupported("global styles revisions of another parent");
+    }
+    require_unhooked(ctx, "rest_prepare_wp_global_styles")?;
+    let (_, theme) = current_theme(ctx)?;
+    let context = context(q)?.unwrap_or_else(|| b"view".to_vec());
+    let item = prepare_revision(theme, &revision, parent_id, context == b"embed")?;
+    Ok(Ok(RestResponse::new(item)))
+}
+
 /// WP_REST_Global_Styles_Revisions_Controller::get_items.
 pub(crate) fn get_revisions<C: RestContext + 'static>(
     ctx: &mut C,
@@ -828,42 +903,7 @@ pub(crate) fn get_revisions<C: RestContext + 'static>(
     let embed = context == b"embed";
     let mut items = Vec::new();
     for revision in &revisions {
-        let Some(config) = decoded_user_json(&field(revision, "post_content")) else {
-            return unsupported("global styles revisions without user theme.json data");
-        };
-        let mut data: Vec<(&'static str, Value)> = Vec::new();
-        let filled = |name: &str| config.get(name).is_some_and(|v| !php_empty(v));
-        if filled("styles") || filled("settings") {
-            let raw = user_raw_data(theme, config.clone())?;
-            require_no_theme_uris(&raw)?;
-            for name in ["settings", "styles"] {
-                let value = match raw.get(name) {
-                    Some(value) if !php_empty(value) => json_value(value),
-                    _ => empty_object(),
-                };
-                data.push((name, value));
-            }
-        }
-        let date = |name: &str| crate::posts::rfc3339(&field(revision, name));
-        data.push((
-            "author",
-            Value::Int(Value::String(field(revision, "post_author")).to_int()),
-        ));
-        data.push(("date", date("post_date")?));
-        data.push(("date_gmt", date("post_date_gmt")?));
-        data.push(("id", Value::Int(post_id(revision))));
-        data.push(("modified", date("post_modified")?));
-        data.push(("modified_gmt", date("post_modified_gmt")?));
-        data.push(("parent", Value::Int(parent_id)));
-        let item = assoc(data);
-        items.push(if embed {
-            crate::embed_view(
-                item,
-                &[("author", &[]), ("date", &[]), ("id", &[]), ("parent", &[])],
-            )
-        } else {
-            item
-        });
+        items.push(prepare_revision(theme, revision, parent_id, embed)?);
     }
     let mut response = RestResponse::new(list(items));
     response.header("X-WP-Total", total.to_string(), true);
@@ -900,6 +940,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new(REVISIONS, READABLE, |ctx, c| {
             get_revisions(ctx, c.matched, c.query)
         }),
+        Handler::new(
+            r"/wp/v2/global-styles/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| get_revision(ctx, c.matched, c.query),
+        ),
     ]
 }
 

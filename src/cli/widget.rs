@@ -419,60 +419,6 @@ fn save_widget_options(cli: &mut Cli, name: &str, options: PhpArray) -> Result<(
     Ok(())
 }
 
-/// Utils\past_tense_verb() for the verbs used here.
-fn past_tense(verb: &str) -> String {
-    match verb {
-        "reset" => "reset".into(),
-        verb => match verb.strip_suffix('e') {
-            Some(stem) => format!("{stem}ed"),
-            None => format!("{verb}ed"),
-        },
-    }
-}
-
-fn ucfirst(s: &str) -> String {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
-        None => String::new(),
-    }
-}
-
-/// Utils\report_batch_operation_results( $noun, $verb, $total,
-/// $successes, $failures ).
-fn report_batch(
-    cli: &mut Cli,
-    noun: &str,
-    verb: &str,
-    total: usize,
-    successes: usize,
-    failures: usize,
-) -> Result<(), Halt> {
-    let plural = format!("{noun}s");
-    let past = past_tense(verb);
-    if failures > 0 {
-        return Err(if successes > 0 {
-            cli.error(&format!("Only {past} {successes} of {total} {plural}."))
-        } else {
-            cli.error(&format!("No {plural} {past}."))
-        });
-    }
-    if successes > 0 {
-        cli.success(&format!(
-            "{} {successes} of {total} {plural}.",
-            ucfirst(&past)
-        ));
-    } else {
-        let message = if total > 1 {
-            ucfirst(&plural)
-        } else {
-            ucfirst(noun)
-        };
-        cli.success(&format!("{message} already {past}."));
-    }
-    Ok(())
-}
-
 /// Sidebar_Command::list_.
 fn sidebar_list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     let sidebars = registered_sidebars(cli)?;
@@ -662,7 +608,7 @@ fn deactivate(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt
         to_inactive(cli, widget_id, &sidebar_id, index)?;
         count += 1;
     }
-    report_batch(cli, "widget", "deactivate", args.len(), count, errors)
+    super::report_batch(cli, "widget", "deactivate", args.len(), count, errors, None)
 }
 
 /// Widget_Command::delete.
@@ -691,7 +637,7 @@ fn delete(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
         save_sidebars_widgets(cli, all)?;
         count += 1;
     }
-    report_batch(cli, "widget", "delete", args.len(), count, errors)
+    super::report_batch(cli, "widget", "delete", args.len(), count, errors, None)
 }
 
 /// Widget_Command::reset.
@@ -743,5 +689,5 @@ fn reset(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         cli.log(format!("Sidebar '{sidebar_id}' reset.").as_bytes());
         count += 1;
     }
-    report_batch(cli, "sidebar", "reset", sidebars.len(), count, errors)
+    super::report_batch(cli, "sidebar", "reset", sidebars.len(), count, errors, None)
 }

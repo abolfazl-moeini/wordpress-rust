@@ -45,16 +45,14 @@ pub(crate) fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<String> {
         .map_err(|e| e.to_string())
 }
 
-/// esc_js() for text without characters it would change.
+/// formatting.php::esc_js().
 pub(crate) fn esc_js(ctx: &mut Ctx, value: &str) -> Result<String> {
-    require_unhooked(ctx, "js_escape")?;
-    if value
-        .bytes()
-        .any(|b| b"&<>\"'\\\r\n".contains(&b) || b >= 0x80)
-    {
-        return unsupported("esc_js for text it would change");
+    let escaped =
+        wprs_formatting::escaping::esc_js(ctx, value.as_bytes()).map_err(|e| e.to_string())?;
+    match escaped {
+        Value::String(bytes) => Ok(lossy(&bytes)),
+        _ => unsupported("js_escape filter returning a non-string"),
     }
-    Ok(value.into())
 }
 
 /// sanitize_html_class( $class, $fallback ).

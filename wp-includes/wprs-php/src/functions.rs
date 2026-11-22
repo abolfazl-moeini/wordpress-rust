@@ -132,6 +132,11 @@ pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
         }
     }
     let mut out = PhpArray::new();
+    // PHP's parse_str uses C string tokenization, stopping at the first raw NUL.
+    let query = match query.iter().position(|&b| b == 0) {
+        Some(at) => &query[..at],
+        None => query,
+    };
     'pair: for pair in query.split(|c| *c == b'&') {
         if pair.is_empty() {
             continue;
@@ -141,6 +146,10 @@ pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
             None => (pair, &b""[..]),
         };
         let mut name = urldecode(name);
+        // php_register_variable_ex treats the variable name as a C string.
+        if let Some(nul) = name.iter().position(|&b| b == 0) {
+            name.truncate(nul);
+        }
         while name.first() == Some(&b' ') {
             name.remove(0);
         }
@@ -160,18 +169,23 @@ pub fn parse_str_arrays(query: &[u8]) -> crate::PhpArray {
                 // name[at] is '['.
                 let Some(close) = name[at + 1..].iter().position(|c| *c == b']') else {
                     if path.is_empty() {
-                        // Not an index: the '[' becomes '_' and the rest stays.
+                        // Not an index: '[', ' ', '.' and any later '[' become '_'.
                         base.push(b'_');
-                        base.extend_from_slice(&name[at + 1..]);
+                        base.extend(name[at + 1..].iter().map(|&c| {
+                            if matches!(c, b' ' | b'.' | b'[') {
+                                b'_'
+                            } else {
+                                c
+                            }
+                        }));
                     }
                     break;
                 };
                 let index = &name[at + 1..at + 1 + close];
-                path.push(if index.is_empty() {
-                    None
-                } else {
-                    Some(index.to_vec())
-                });
+                let append = index.is_empty()
+                    || (index.len() == 1
+                        && matches!(index[0], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'));
+                path.push(if append { None } else { Some(index.to_vec()) });
                 // PHP's standard max_input_nesting_level discards the variable.
                 if path.len() > 64 {
                     out.remove(&Key::from_bytes(base));
