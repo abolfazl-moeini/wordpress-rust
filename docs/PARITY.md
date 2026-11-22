@@ -15,7 +15,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | 4383 | 418 |
 | hook | 3110 | 29 |
 | method | 7526 | 273 |
-| rest-route | 257 | 82 |
+| rest-route | 257 | 94 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -16728,14 +16728,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | DELETE /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::delete (force deletion including edited-image backups and active theme options); media:upload |
-| rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-delete, editor:administrator:menu-item-delete-draft, editor:administrator:menu-item-delete-edit, editor:administrator:menu-item-delete-force-false, editor:administrator:menu-item-delete-missing, editor:administrator:menu-item-delete-not-menu-item, editor:administrator:menu-item-delete-page-link, editor:administrator:menu-item-delete-unforced, editor:editor:menu-item-delete |
 | rest-route | DELETE /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | DELETE /wp/v2/navigation/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | DELETE /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_deletes::delete_item (PAGE); editor:administrator:page-delete |
 | rest-route | DELETE /wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::delete_item and delete_permission with PAGE (WP_REST_Revisions_Controller); editor:administrator:page-revision-delete, editor:administrator:page-revision-delete-missing |
 | rest-route | DELETE /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::delete_item; editor:administrator:plugin-delete |
-| rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_deletes::delete_item; editor:administrator:post-delete |
 | rest-route | DELETE /wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::delete_item and delete_permission with POST (WP_REST_Revisions_Controller); editor:administrator:post-revision-delete, editor:editor:post-revision-delete, editor:subscriber:post-revision-delete, editor:anonymous:post-revision-delete, editor:administrator:post-revision-delete-missing-parent, editor:administrator:post-revision-delete-missing-revision |
 | rest-route | DELETE /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::delete_item (POST_TAG); editor:administrator:tag-delete |
 | rest-route | DELETE /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
@@ -16806,8 +16806,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/icons/(?P<name>[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?) | wp-includes/rest-api/ | verified | wprs-rest::icons::get_icon (bundled core registry, en_US); http:rest-icons-item, http:rest-icons-item-override, http:rest-icons-item-missing, http:rest-icons-subscriber, editor:administrator:icon-item |
 | rest-route | GET /wp/v2/media | wp-includes/rest-api/ | implemented | wprs-rest::posts::get_items with ATTACHMENT (view/embed; search, dates, media_type and mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |
 | rest-route | GET /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::posts::get_item with ATTACHMENT (view context); http:rest-media-unattached, http:rest-media-missing-parent, http:rest-media-private-parent, http:rest-media-private, http:rest-media-missing, http:rest-media-not-attachment, http:rest-admin-media-self, http:rest-admin-media-private-parent, http:rest-subscriber-media-private-parent |
-| rest-route | GET /wp/v2/menu-items | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/menu-items | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-items-get-all, editor:administrator:menu-items-get-bad-order, editor:administrator:menu-items-get-draft, editor:administrator:menu-items-get-edit, editor:administrator:menu-items-get-exclude-menu, editor:administrator:menu-items-get-menu, editor:administrator:menu-items-get-menu-order, editor:administrator:menu-items-get-paged, editor:administrator:menu-items-get-texts, editor:administrator:menu-items-get-title-desc, editor:editor:menu-items-get |
+| rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-items-get-item, editor:administrator:menu-items-get-item-draft, editor:administrator:menu-items-get-item-missing, editor:administrator:menu-items-get-item-not-menu-item, editor:administrator:menu-items-get-item-view, editor:administrator:menu-items-get-texts-view |
 | rest-route | GET /wp/v2/menu-items/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosaves with NAV_MENU_ITEM (WP_REST_Autosaves_Controller); editor:administrator:menu-item-autosaves-view, editor:administrator:menu-item-autosaves-edit |
 | rest-route | GET /wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::get_autosave with NAV_MENU_ITEM (WP_REST_Autosaves_Controller); editor:administrator:menu-item-autosave-item-edit, editor:administrator:menu-item-autosave-item-none |
 | rest-route | GET /wp/v2/menu-locations | wp-includes/rest-api/ | implemented | wprs-rest::registries::menu_locations (bundled block theme: none registered); http:rest-menu-locations-anonymous, http:rest-admin-menu-locations, http:rest-subscriber-menu-locations |
@@ -16882,7 +16882,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | PATCH /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::update_item; editor:administrator:comment-patch |
 | rest-route | PATCH /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PATCH /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PATCH /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::update; editor:administrator:media-patch |
 | rest-route | PATCH /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items::update_item (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-patch |
 | rest-route | PATCH /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PATCH /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
@@ -16907,18 +16907,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | POST /wp/v2/blocks/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/categories | wp-includes/rest-api/ | verified | wprs-rest::terms::create_item (CATEGORY); editor:administrator:category-create |
 | rest-route | POST /wp/v2/categories/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::update_item (CATEGORY); editor:administrator:category-post-update |
-| rest-route | POST /wp/v2/comments | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/comments | wp-includes/rest-api/ | verified | wprs-rest::comment_writes::create; editor:administrator:comment-date-iso-z-ms |
 | rest-route | POST /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::update_item; editor:administrator:comment-post-update |
 | rest-route | POST /wp/v2/font-families | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/font-families/(?P<font_family_id>[\d]+)/font-faces | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/edit | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/post-process | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/menu-items | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/media | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::create; media:upload |
+| rest-route | POST /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::media_writes::update; media:upload |
+| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/edit | wp-includes/rest-api/ | implemented | wprs-rest::media_edit::edit; media:upload |
+| rest-route | POST /wp/v2/media/(?P<id>[\d]+)/post-process | wp-includes/rest-api/ | implemented | wprs-rest::media_sideload::post_process; media:upload |
+| rest-route | POST /wp/v2/menu-items | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-create, editor:administrator:menu-item-create-archive-bad-type, editor:administrator:menu-item-create-archive-no-object, editor:administrator:menu-item-create-archive-post, editor:administrator:menu-item-create-archive-post-titled, editor:administrator:menu-item-create-bad-menu, editor:administrator:menu-item-create-category, editor:administrator:menu-item-create-category-no-object, editor:administrator:menu-item-create-category-renamed, editor:administrator:menu-item-create-defaults, editor:administrator:menu-item-create-draft, editor:administrator:menu-item-create-exists, editor:administrator:menu-item-create-fields, editor:administrator:menu-item-create-no-title, editor:administrator:menu-item-create-no-url, editor:administrator:menu-item-create-page, editor:administrator:menu-item-create-page-bad-type, editor:administrator:menu-item-create-page-missing, editor:administrator:menu-item-create-page-no-object, editor:administrator:menu-item-create-page-no-title, editor:administrator:menu-item-create-page-renamed, editor:administrator:menu-item-create-page-trashed, editor:administrator:menu-item-create-tag-no-object, editor:administrator:menu-item-create-term-bad-taxonomy, editor:administrator:menu-item-create-term-missing, editor:administrator:menu-item-create-texts, editor:editor:menu-item-create |
+| rest-route | POST /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-update, editor:administrator:menu-item-update-fields, editor:administrator:menu-item-update-missing, editor:administrator:menu-item-update-move, editor:administrator:menu-item-update-no-title, editor:administrator:menu-item-update-no-url, editor:administrator:menu-item-update-not-menu-item, editor:administrator:menu-item-update-nothing, editor:administrator:menu-item-update-page, editor:administrator:menu-item-update-page-other, editor:administrator:menu-item-update-page-renamed, editor:administrator:menu-item-update-publish, editor:administrator:menu-item-update-raw-empty, editor:administrator:menu-item-update-texts, editor:administrator:menu-item-update-texts-kept, editor:administrator:menu-item-update-to-page, editor:administrator:menu-item-update-unpublish, editor:editor:menu-item-update |
 | rest-route | POST /wp/v2/menu-items/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with NAV_MENU_ITEM (WP_REST_Autosaves_Controller); editor:administrator:menu-item-autosave-create, editor:administrator:menu-item-autosave-repeat, editor:administrator:menu-item-autosave-draft, editor:administrator:menu-item-autosave-missing, editor:editor:menu-item-autosave-denied |
 | rest-route | POST /wp/v2/menus | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
@@ -16930,8 +16930,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | POST /wp/v2/pages/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with PAGE (WP_REST_Autosaves_Controller); editor:administrator:page-autosave-create |
 | rest-route | POST /wp/v2/plugins | wp-includes/rest-api/ | verified | wprs-rest::plugins::create_item; editor:administrator:plugins-create |
 | rest-route | POST /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::update_item; editor:administrator:plugin-post |
-| rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | not started |  |
-| rest-route | POST /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | verified | wprs-rest::post_save::create_item; editor:administrator:post-create |
+| rest-route | POST /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_save::update_item; editor:administrator:post-post-update |
 | rest-route | POST /wp/v2/posts/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with POST (WP_REST_Autosaves_Controller); editor:administrator:flow-autosave-draft, editor:administrator:autosave-published, editor:editor:autosave-others-published, editor:contributor:autosave-denied, editor:administrator:flow-autosave-meta, editor:administrator:flow-autosave-draft-meta, editor:administrator:autosave-missing |
 | rest-route | POST /wp/v2/settings | wp-includes/rest-api/ | not started |  |
 | rest-route | POST /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
@@ -16960,7 +16960,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | PUT /wp/v2/comments/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::comments::update_item; editor:administrator:comment-put |
 | rest-route | PUT /wp/v2/font-families/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/global-styles/(?P<id>[\/\d+]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | PUT /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
+| rest-route | PUT /wp/v2/media/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::media_writes::update; editor:administrator:media-put |
 | rest-route | PUT /wp/v2/menu-items/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::menu_items::update_item (WP_REST_Menu_Items_Controller); editor:administrator:menu-item-put, editor:administrator:batch-update-menu-items |
 | rest-route | PUT /wp/v2/menus/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | PUT /wp/v2/navigation/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |

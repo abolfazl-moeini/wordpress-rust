@@ -1379,6 +1379,20 @@ def requests(data):
     get('administrator:icon-item', 'administrator', '/?rest_route=/wp/v2/icons/core/archive')
     get('administrator:icon-collections', 'administrator', '/?rest_route=/wp/v2/icon-collections')
     get('administrator:icon-collection-item', 'administrator', '/?rest_route=/wp/v2/icon-collections/core')
+    out.append(('administrator:post-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/posts', {'title': 'Created post', 'status': 'draft'}))
+    out.append(('administrator:post-post-update', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/posts/{published}', {'title': 'Updated post'}))
+    out.append(('administrator:post-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/posts/{published}&force=true', None))
+    out.append(('administrator:page-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/pages/{page}&force=true', None))
+    out.append(('administrator:media-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/media/990341', {'title': 'Put media title'},
+                None, None, oembed_media_setup))
+    out.append(('administrator:media-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/media/990341', {'title': 'Patch media title'},
+                None, None, oembed_media_setup))
     return out
 
 

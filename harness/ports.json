@@ -8995,5 +8995,71 @@
     "cases": [
       "editor:administrator:plugin-delete"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/posts": {
+    "rust": "wprs-rest::post_save::create_item",
+    "cases": [
+      "editor:administrator:post-create"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/posts/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::post_save::update_item",
+    "cases": [
+      "editor:administrator:post-post-update"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/posts/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::post_deletes::delete_item",
+    "cases": [
+      "editor:administrator:post-delete"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/pages/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::post_deletes::delete_item (PAGE)",
+    "cases": [
+      "editor:administrator:page-delete"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/media": {
+    "rust": "wprs-rest::media_writes::create",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/media/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::media_writes::update",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:PUT /wp/v2/media/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::media_writes::update",
+    "cases": [
+      "editor:administrator:media-put"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:PATCH /wp/v2/media/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::media_writes::update",
+    "cases": [
+      "editor:administrator:media-patch"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/media/(?P<id>[\\d]+)/edit": {
+    "rust": "wprs-rest::media_edit::edit",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/media/(?P<id>[\\d]+)/post-process": {
+    "rust": "wprs-rest::media_sideload::post_process",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/comments": {
+    "rust": "wprs-rest::comment_writes::create",
+    "cases": [
+      "editor:administrator:comment-date-iso-z-ms"
+    ]
   }
 }
