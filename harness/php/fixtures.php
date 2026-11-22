@@ -309,9 +309,24 @@ foreach (['administrator', 'editor', 'author', 'subscriber'] as $front_role) {
     $front_token = $front_role === 'administrator' ? $session_token : ($front_role === 'subscriber' ? $subscriber_token : 'wprs-harness-front-' . $front_role . '-token-00000000');
     update_user_meta($front_user->ID, 'session_tokens', [hash('sha256', $front_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
     $front_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($front_user->ID, 2000000000, 'logged_in', $front_token));
+    $role_cookies[$front_role] = $front_cookie;
     foreach (['home' => $base . '/', 'post' => get_permalink($ids['published']), 'page' => get_permalink($ids['page']), 'archive' => get_term_link((int)$category['term_id'], 'category'), 'search' => get_search_link('fixture'), '404' => $base . '/?p=999999999'] as $front_kind => $front_url) {
         $add('front-' . $front_role . '-' . $front_kind, $front_url);
         $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $front_cookie];
+    }
+}
+// Feeds requested by each non-administrator role: the nocache headers are the
+// same, but read_private_posts decides whether the private post is listed.
+foreach (['editor', 'author', 'subscriber'] as $feed_role) {
+    foreach ([
+        'feed' => get_feed_link('rss2'),
+        'feed-atom' => get_feed_link('atom'),
+        'comments-feed' => get_feed_link('comments_rss2'),
+        'comments-feed-private' => get_post_comments_feed_link($ids['private']),
+        'feed-private-post' => $base . '/?p=' . $ids['private'] . '&feed=rss2',
+    ] as $feed_kind => $feed_url) {
+        $add($feed_kind . '-logged-in-' . $feed_role, $feed_url);
+        $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $role_cookies[$feed_role]];
     }
 }
 foreach (['mobile-agent' => ['User-Agent' => 'Mobile'], 'mobile-hint' => ['Sec-CH-UA-Mobile' => '?1'], 'desktop-hint' => ['Sec-CH-UA-Mobile' => '?0', 'User-Agent' => 'Mobile']] as $mobile_case => $mobile_headers) {
