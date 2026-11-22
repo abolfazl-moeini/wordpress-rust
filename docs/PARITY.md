@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 146 |
+| cli-command | 415 | 155 |
 | function | 4383 | 411 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
@@ -1488,24 +1488,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp package path | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp package uninstall | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp package update | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin activate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp plugin | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp plugin usage); cli:plugin:manage |
+| cli-command | wp plugin activate | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::activate); cli:plugin:manage |
 | cli-command | wp plugin auto-updates | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin auto-updates disable | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin auto-updates enable | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin auto-updates status | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin deactivate | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin delete | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin get | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp plugin deactivate | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::deactivate); cli:plugin:manage |
+| cli-command | wp plugin delete | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::delete); cli:plugin:manage |
+| cli-command | wp plugin get | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::get); cli:plugin:manage |
 | cli-command | wp plugin install | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin is-active | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin is-installed | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp plugin is-active | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::is_active); cli:plugin:manage |
+| cli-command | wp plugin is-installed | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::is_installed); cli:plugin:manage |
 | cli-command | wp plugin list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin path | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin search | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin status | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin toggle | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp plugin uninstall | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp plugin toggle | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::toggle); cli:plugin:manage |
+| cli-command | wp plugin uninstall | WP-CLI 2.11.0 | verified | src/cli/plugin.rs (Plugin_Command::uninstall); cli:plugin:manage |
 | cli-command | wp plugin update | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp plugin verify-checksums | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp post | WP-CLI 2.11.0 | not started |  |

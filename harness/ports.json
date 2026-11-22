@@ -6284,5 +6284,59 @@
     "cases": [
       "cli:theme:activate"
     ]
+  },
+  "cli-command:WP-CLI:wp plugin": {
+    "rust": "src/cli/mod.rs (wp plugin usage)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin activate": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::activate)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin deactivate": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::deactivate)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin delete": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::delete)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin get": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::get)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin is-active": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::is_active)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin is-installed": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::is_installed)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin toggle": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::toggle)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin uninstall": {
+    "rust": "src/cli/plugin.rs (Plugin_Command::uninstall)",
+    "cases": [
+      "cli:plugin:manage"
+    ]
   }
 }

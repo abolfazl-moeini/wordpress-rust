@@ -19,6 +19,7 @@ mod menu;
 mod menu_item;
 mod meta;
 mod option;
+mod plugin;
 mod post;
 mod post_meta;
 mod rewrite;
@@ -47,6 +48,7 @@ static TABLES: &[&[Command]] = &[
     menu::COMMANDS,
     menu_item::COMMANDS,
     option::COMMANDS,
+    plugin::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
     rewrite::COMMANDS,

@@ -11,6 +11,7 @@ a case whose databases differ re-transfers the reference before the next.
 All mutation is restricted to the named disposable fixture databases.
 """
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -987,6 +988,37 @@ CASES = [
         ['theme', 'activate', 'twentytwentythree'],
         ['theme', 'mod', 'list', '--format=json'],
     ]]),
+    # The stock PHP plugins are moved out of the reference site
+    # (PHP_PLUGINS_ASIDE): wprs reads no PHP plugin files, so the comparable
+    # site has no plugins installed. `plugin search` would reach WordPress.org.
+    ('plugin:manage', [
+        ['plugin'], ['plugin', 'is-installed'], ['plugin', 'is-installed', 'hello'],
+        ['plugin', 'is-installed', 'wprs-reference'],
+        ['plugin', 'is-active', 'hello'], ['plugin', 'is-active', 'hello', '--network'],
+        ['plugin', 'activate'], ['plugin', 'activate', 'hello'],
+        ['plugin', 'activate', 'hello', 'akismet/akismet.php'],
+        ['plugin', 'activate', 'hello', '--network'], ['plugin', 'activate', '--all'],
+        ['plugin', 'activate', 'a', '--all'], ['plugin', 'activate', '--all', '--exclude=a,b'],
+        ['plugin', 'activate', 'a', '--quiet'],
+        ['plugin', 'deactivate'], ['plugin', 'deactivate', 'hello'],
+        ['plugin', 'deactivate', '--all'], ['plugin', 'deactivate', '--all', '--exclude=hello'],
+        ['plugin', 'deactivate', 'a', '--network'],
+        ['plugin', 'deactivate', 'a', '--uninstall', '--network'],
+        ['plugin', 'toggle'], ['plugin', 'toggle', 'hello'], ['plugin', 'toggle', 'a', 'b', '--network'],
+        ['plugin', 'uninstall'], ['plugin', 'uninstall', 'hello'], ['plugin', 'uninstall', '--all'],
+        ['plugin', 'uninstall', 'a', '--all'],
+        ['plugin', 'uninstall', 'a', '--skip-delete', '--deactivate'],
+        ['plugin', 'delete'], ['plugin', 'delete', 'hello'], ['plugin', 'delete', 'a', 'b'],
+        ['plugin', 'delete', '--all'], ['plugin', 'delete', '--all', '--exclude=a'],
+        ['plugin', 'delete', 'a', '--quiet'],
+        ['plugin', 'get'], ['plugin', 'get', 'hello'], ['plugin', 'get', 'hello', '--format=xml'],
+        ['plugin', 'get', 'hello', '--field=name'],
+        ['plugin', 'get', 'a', '--format=csv', '--fields=name'],
+        ['plugin', 'path', 'hello'], ['plugin', 'path', 'wprs-reference', '--dir'],
+        ['plugin', 'status', 'hello'], ['plugin', 'status', 'nope', 'extra'],
+        ['plugin', 'activte'],
+        ['option', 'get', 'active_plugins', '--format=json'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -994,6 +1026,10 @@ CASES = [
 # Those rows are mirrored to the target after each invocation, as
 # admin_core_check does, so later rows get the same option IDs.
 MIRROR_PATTERN_CACHES = {'theme:activate'}
+
+# Cases run with the reference site's stock PHP plugins moved aside
+# (admin_core_check.no_php_plugins).
+PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -1035,16 +1071,21 @@ def cases(native, root, local, binary, config, selected, fetch):
         snapshot('transfer')
         for name, steps in wanted:
             differences = []
-            for step in steps:
-                if isinstance(step, dict) and step.get('clock'):
-                    # Both programs stamp the same second (harness/fixed_clock.py).
-                    fixed_clock.step()
-                want, got = invoke(reference, step), invoke(target, step)
-                if want != got:
-                    differences.append({'invocation': step, 'reference': want, 'wprs': got})
-                if name in MIRROR_PATTERN_CACHES:
-                    import admin_core_check
-                    admin_core_check.mirror_pattern_caches(native)
+            aside = contextlib.nullcontext()
+            if name in PHP_PLUGINS_ASIDE:
+                import admin_core_check
+                aside = admin_core_check.no_php_plugins(local)
+            with aside:
+                for step in steps:
+                    if isinstance(step, dict) and step.get('clock'):
+                        # Both programs stamp the same second (harness/fixed_clock.py).
+                        fixed_clock.step()
+                    want, got = invoke(reference, step), invoke(target, step)
+                    if want != got:
+                        differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                    if name in MIRROR_PATTERN_CACHES:
+                        import admin_core_check
+                        admin_core_check.mirror_pattern_caches(native)
             database = snapshot('compare')
             if not database['passed']:
                 differences.append({'database': database})
