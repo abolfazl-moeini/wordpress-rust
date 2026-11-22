@@ -1901,8 +1901,612 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 "calls": ctx.calls,
             })
         }
+        "wp_timezone" => {
+            let tz_opt = value_in(&program["site_tz"])?;
+            let off_opt = value_in(&program["site_offset"])?;
+            let ts = program["ts"].as_i64().unwrap_or(1_705_320_000);
+            let (name, zone) = wprs_formatting::time::wp_timezone(&tz_opt, &off_opt);
+            let utc = chrono::DateTime::from_timestamp(ts, 0).unwrap();
+            let offset = zone.and_then(|z| z.offset_at(utc)).unwrap_or(0);
+            json!({
+                "name": transport(&Value::String(name)),
+                "offset": offset,
+            })
+        }
+        "current_datetime" => {
+            let tz_opt = value_in(&program["site_tz"])?;
+            let off_opt = value_in(&program["site_offset"])?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(1_705_320_000);
+            let (name, offset, _) = wprs_formatting::time::current_datetime(&tz_opt, &off_opt, now)
+                .ok_or("current_datetime failed")?;
+            json!({
+                "tz": transport(&Value::String(name)),
+                "offset": offset,
+            })
+        }
+        "wp_get_referer" => {
+            let mut ctx = Context::default();
+            let req = if program["request"].is_null() {
+                None
+            } else {
+                Some(value_in(&program["request"])?)
+            };
+            let srv = if program["server"].is_null() {
+                None
+            } else {
+                Some(value_in(&program["server"])?)
+            };
+            let uri = hex(&program["request_uri"])?;
+            let home = hex(&program["home_url"])?;
+            let res = wprs_formatting::query_arg::wp_get_referer(
+                &mut ctx,
+                req.as_ref(),
+                srv.as_ref(),
+                &uri,
+                &home,
+            );
+            transport(&res)
+        }
+        "wp_get_original_referer" => {
+            let mut ctx = Context::default();
+            let req = if program["request"].is_null() {
+                None
+            } else {
+                Some(value_in(&program["request"])?)
+            };
+            let uri = hex(&program["request_uri"])?;
+            let home = hex(&program["home_url"])?;
+            let res = wprs_formatting::query_arg::wp_get_original_referer(
+                &mut ctx,
+                req.as_ref(),
+                &uri,
+                &home,
+            );
+            transport(&res)
+        }
+        "wp_original_referer_field" => {
+            let mut ctx = Context::default();
+            let display = program["display"].as_bool().unwrap_or(true);
+            let jump = hex(&program["jump_back_to"])?;
+            let orig = if program["orig"].is_null() {
+                None
+            } else {
+                Some(value_in(&program["orig"])?)
+            };
+            let req = if program["request"].is_null() {
+                None
+            } else {
+                Some(value_in(&program["request"])?)
+            };
+            let srv = if program["server"].is_null() {
+                None
+            } else {
+                Some(value_in(&program["server"])?)
+            };
+            let uri = hex(&program["request_uri"])?;
+            let home = hex(&program["home_url"])?;
+            let (ret, echoed) = wprs_formatting::query_arg::wp_original_referer_field(
+                &mut ctx,
+                display,
+                &jump,
+                orig.as_ref(),
+                req.as_ref(),
+                srv.as_ref(),
+                &uri,
+                &home,
+            )?;
+            json!({
+                "return": transport(&Value::String(ret)),
+                "echo": transport(&Value::String(echoed)),
+            })
+        }
+        "_wp_die_process_input" => {
+            let msg = die_message_in(&program["message"])?;
+            let title = hex(&program["title"])?;
+            let args = value_in(&program["args"])?;
+            let is_rtl = program["is_rtl"].as_bool().unwrap_or(false);
+            let debug_display = program["wp_debug_display"].as_bool().unwrap_or(true);
+            let (out_msg, out_title, out_args) =
+                f::_wp_die_process_input(&msg, &title, &args, is_rtl, debug_display, canon_charset);
+            json!([
+                transport(&out_msg),
+                transport(&Value::String(out_title)),
+                transport(&Value::Array(out_args)),
+            ])
+        }
+        "_json_wp_die_handler" => {
+            let msg = die_message_in(&program["message"])?;
+            let title = hex(&program["title"])?;
+            let args = value_in(&program["args"])?;
+            let is_rtl = program["is_rtl"].as_bool().unwrap_or(false);
+            let debug_display = program["wp_debug_display"].as_bool().unwrap_or(true);
+            let out =
+                f::_json_wp_die_handler(&msg, &title, &args, is_rtl, debug_display, canon_charset);
+            transport(&Value::String(out))
+        }
+        "_jsonp_wp_die_handler" => {
+            let msg = die_message_in(&program["message"])?;
+            let title = hex(&program["title"])?;
+            let args = value_in(&program["args"])?;
+            let cb = hex(&program["jsonp"])?;
+            let is_rtl = program["is_rtl"].as_bool().unwrap_or(false);
+            let debug_display = program["wp_debug_display"].as_bool().unwrap_or(true);
+            let out = f::_jsonp_wp_die_handler(
+                &msg,
+                &title,
+                &args,
+                &cb,
+                is_rtl,
+                debug_display,
+                canon_charset,
+            );
+            transport(&Value::String(out))
+        }
+        "_xml_wp_die_handler" => {
+            let msg = die_message_in(&program["message"])?;
+            let title = hex(&program["title"])?;
+            let args = value_in(&program["args"])?;
+            let is_rtl = program["is_rtl"].as_bool().unwrap_or(false);
+            let debug_display = program["wp_debug_display"].as_bool().unwrap_or(true);
+            let out =
+                f::_xml_wp_die_handler(&msg, &title, &args, is_rtl, debug_display, canon_charset);
+            transport(&Value::String(out))
+        }
+        "_scalar_wp_die_handler" => {
+            let msg = die_message_in(&program["message"])?;
+            let title = hex(&program["title"])?;
+            let args = value_in(&program["args"])?;
+            let is_rtl = program["is_rtl"].as_bool().unwrap_or(false);
+            let debug_display = program["wp_debug_display"].as_bool().unwrap_or(true);
+            let out = f::_scalar_wp_die_handler(
+                &msg,
+                &title,
+                &args,
+                is_rtl,
+                debug_display,
+                canon_charset,
+            );
+            transport(&Value::String(out))
+        }
+        "wp_send_json" => {
+            let resp = value_in(&program["response"])?;
+            let flags = program["flags"].as_i64().unwrap_or(0);
+            transport(&Value::String(f::wp_send_json(&resp, flags)))
+        }
+        "wp_send_json_success" => {
+            let val = if program["has_value"].as_bool().unwrap_or(false) {
+                Some(value_in(&program["value"])?)
+            } else {
+                None
+            };
+            let flags = program["flags"].as_i64().unwrap_or(0);
+            transport(&Value::String(f::wp_send_json_success(val.as_ref(), flags)))
+        }
+        "wp_send_json_error" => {
+            let val = if program["has_value"].as_bool().unwrap_or(false) {
+                Some(die_message_in(&program["value"])?)
+            } else {
+                None
+            };
+            let flags = program["flags"].as_i64().unwrap_or(0);
+            transport(&Value::String(f::wp_send_json_error(val.as_ref(), flags)))
+        }
+        "get_temp_dir" => {
+            let d = f::get_temp_dir(None, b"/tmp");
+            let s = std::str::from_utf8(&d).unwrap_or("");
+            let p = std::path::Path::new(s);
+            json!({
+                "ends_with_slash": d.ends_with(b"/"),
+                "is_dir": p.is_dir(),
+                "is_writable": f::wp_is_writable(&d),
+            })
+        }
+        "_wp_upload_dir" => {
+            let time = program["time"]
+                .as_str()
+                .map(|s| hex(&Json::String(s.to_owned())))
+                .transpose()?;
+            let upload_path = hex(&program["upload_path"])?;
+            let upload_url_path = hex(&program["upload_url_path"])?;
+            let ym = program["ym"].as_bool().unwrap_or(true);
+            let res = f::_wp_upload_dir(
+                time.as_deref(),
+                b"http://example.com",
+                &upload_path,
+                &upload_url_path,
+                ym,
+                b"/virtual/wp-content",
+                b"http://example.com/wp-content",
+                b"/virtual/abspath/",
+                b"2024-05-15 12:00:00",
+            );
+            transport(&Value::Array(res))
+        }
+        "wp_upload_dir" => {
+            let mut ctx = Context::default();
+            let time = program["time"]
+                .as_str()
+                .map(|s| hex(&Json::String(s.to_owned())))
+                .transpose()?;
+            let ym = program["ym"].as_bool().unwrap_or(true);
+            let filter_tag = program["filter_tag"].as_bool().unwrap_or(false);
+            if filter_tag {
+                ctx.hooks.add(
+                    "upload_dir",
+                    "tag",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 1,
+                        function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                            ctx.calls.push(json!("upload_dir"));
+                            let mut a = match args.first() {
+                                Some(Value::Array(arr)) => arr.clone(),
+                                _ => wprs_php::PhpArray::new(),
+                            };
+                            a.insert(
+                                wprs_php::Key::from_bytes(b"subdir".to_vec()),
+                                Value::String(b"/custom".to_vec()),
+                            );
+                            Value::Array(a)
+                        }),
+                    },
+                );
+            }
+            let res = wprs_hooks::wp_upload_dir(
+                &mut ctx,
+                time.as_deref(),
+                false,
+                b"http://example.com",
+                b"",
+                b"",
+                ym,
+                b"/virtual/wp-content",
+                b"http://example.com/wp-content",
+                b"/virtual/abspath/",
+                b"2024-05-15 12:00:00",
+            );
+            json!({"result": transport(&Value::Array(res)), "calls": ctx.calls})
+        }
+        "wp_get_upload_dir" => {
+            let mut ctx = Context::default();
+            let ym = program["ym"].as_bool().unwrap_or(false);
+            let res = wprs_hooks::wp_get_upload_dir(
+                &mut ctx,
+                b"http://example.com",
+                b"",
+                b"",
+                ym,
+                b"/virtual/wp-content",
+                b"http://example.com/wp-content",
+                b"/virtual/abspath/",
+                b"2024-05-15 12:00:00",
+            );
+            transport(&Value::Array(res))
+        }
+        "wp_unique_filename" => {
+            let tmp = make_temp_dir("uniq_fn")?;
+            if let Some(existing) = program["existing"].as_array() {
+                for name in existing {
+                    let n = hex(name)?;
+                    let p = tmp.join(String::from_utf8_lossy(&n).as_ref());
+                    let _ = std::fs::write(&p, b"x");
+                }
+            }
+            let mut ctx = Context::default();
+            if program["use_pre_filter"].as_bool().unwrap_or(false) {
+                let pre_list: Vec<Vec<u8>> = program["pre_files"]
+                    .as_array()
+                    .map(|a| a.iter().map(hex).collect::<Result<_, _>>())
+                    .transpose()?
+                    .unwrap_or_default();
+                ctx.hooks.add(
+                    "pre_wp_unique_filename_file_list",
+                    "pre",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 3,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, _| {
+                            ctx.calls.push(json!("pre_wp_unique_filename_file_list"));
+                            let mut arr = wprs_php::PhpArray::new();
+                            for (i, f) in pre_list.iter().enumerate() {
+                                arr.insert(wprs_php::Key::Int(i as i64), Value::String(f.clone()));
+                            }
+                            Value::Array(arr)
+                        }),
+                    },
+                );
+            }
+            if program["use_post_filter"].as_bool().unwrap_or(false) {
+                ctx.hooks.add(
+                    "wp_unique_filename",
+                    "post",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 6,
+                        function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                            ctx.calls.push(json!([
+                                "wp_unique_filename",
+                                transport(&args[1]),
+                                transport(&args[5]),
+                            ]));
+                            args[0].clone()
+                        }),
+                    },
+                );
+            }
+            let tmp_bytes = tmp.to_string_lossy().into_owned().into_bytes();
+            let filename = hex(&program["filename"])?;
+            let allowed = mime::allowed_mime_types(false);
+            let res = wprs_hooks::wp_unique_filename(
+                &mut ctx,
+                &tmp_bytes,
+                &filename,
+                &tmp_bytes,
+                |c, n| {
+                    wprs_formatting::strings::sanitize_file_name(
+                        c, n, "en_US", MIME_TYPES, &allowed,
+                    )
+                    .map(|v| v.to_string_bytes())
+                    .unwrap_or_else(|_| n.to_vec())
+                },
+            );
+            let _ = std::fs::remove_dir_all(&tmp);
+            json!({"result": transport(&Value::String(res)), "calls": ctx.calls})
+        }
+        "wp_upload_bits" => {
+            let tmp = make_temp_dir("upload_bits")?;
+            let tmp_str = tmp.to_string_lossy().into_owned();
+            let tmp_bytes = tmp_str.as_bytes().to_vec();
+            let mut ctx = Context::default();
+            if let Some(err_str) = program["filter_error"].as_str() {
+                let err_bytes = hex(&Json::String(err_str.to_owned()))?;
+                ctx.hooks.add(
+                    "wp_upload_bits",
+                    "err",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 1,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, _| {
+                            ctx.calls.push(json!("wp_upload_bits"));
+                            Value::String(err_bytes.clone())
+                        }),
+                    },
+                );
+            }
+            ctx.hooks.add(
+                "wp_handle_upload",
+                "obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                        ctx.calls
+                            .push(json!(["wp_handle_upload", transport(&args[1])]));
+                        args[0].clone()
+                    }),
+                },
+            );
+            let mut upload = wprs_php::PhpArray::new();
+            upload.insert(
+                wprs_php::Key::from_bytes(b"path".to_vec()),
+                Value::String(tmp_bytes.clone()),
+            );
+            upload.insert(
+                wprs_php::Key::from_bytes(b"url".to_vec()),
+                Value::String(b"http://example.com/uploads".to_vec()),
+            );
+            upload.insert(
+                wprs_php::Key::from_bytes(b"subdir".to_vec()),
+                Value::String(Vec::new()),
+            );
+            upload.insert(
+                wprs_php::Key::from_bytes(b"basedir".to_vec()),
+                Value::String(tmp_bytes.clone()),
+            );
+            upload.insert(
+                wprs_php::Key::from_bytes(b"baseurl".to_vec()),
+                Value::String(b"http://example.com/uploads".to_vec()),
+            );
+            upload.insert(
+                wprs_php::Key::from_bytes(b"error".to_vec()),
+                Value::Bool(false),
+            );
+            let name = hex(&program["name"])?;
+            let bits = hex(&program["bits"])?;
+            let unfiltered = program["unfiltered"].as_bool().unwrap_or(false);
+            let allowed = mime::allowed_mime_types(unfiltered);
+            let mut res = wprs_hooks::wp_upload_bits(
+                &mut ctx,
+                &name,
+                b"",
+                &bits,
+                None,
+                unfiltered,
+                upload,
+                |n| match mime::check_filetype(n, &allowed) {
+                    Some((ext, m)) => (Some(ext), Some(m.as_bytes().to_vec())),
+                    None => (None, None),
+                },
+                |c, n| {
+                    wprs_formatting::strings::sanitize_file_name(
+                        c, n, "en_US", MIME_TYPES, &allowed,
+                    )
+                    .map(|v| v.to_string_bytes())
+                    .unwrap_or_else(|_| n.to_vec())
+                },
+            );
+            let written_ok = if let Some(Value::String(fp)) =
+                res.get(&wprs_php::Key::from_bytes(b"file".to_vec()))
+            {
+                std::fs::read(String::from_utf8_lossy(fp).as_ref())
+                    .ok()
+                    .is_some_and(|c| c == bits)
+            } else {
+                false
+            };
+            for key_name in [b"file".as_slice(), b"path", b"basedir"] {
+                let k = wprs_php::Key::from_bytes(key_name.to_vec());
+                if let Some(Value::String(fp)) = res.get(&k).cloned() {
+                    let virt = String::from_utf8_lossy(&fp)
+                        .replace(&tmp_str, "/virtual/tmp")
+                        .into_bytes();
+                    res.insert(k, Value::String(virt));
+                }
+            }
+            let _ = std::fs::remove_dir_all(&tmp);
+            json!({
+                "result": transport(&Value::Array(res)),
+                "written_ok": written_ok,
+                "calls": ctx.calls,
+            })
+        }
+        "recurse_dirsize" => {
+            let tmp = make_temp_dir("dirsize")?;
+            let sub = tmp.join("sub");
+            let _ = std::fs::create_dir_all(&sub);
+            let _ = std::fs::write(tmp.join("a.txt"), b"12345");
+            let _ = std::fs::write(sub.join("b.txt"), b"1234567890");
+            let target = match program["target"].as_str().unwrap_or("root") {
+                "missing" => tmp.join("nope"),
+                "sub" => sub.clone(),
+                _ => tmp.clone(),
+            };
+            let exclude = match program["exclude"].as_str() {
+                Some("sub") => Value::String(sub.to_string_lossy().into_owned().into_bytes()),
+                Some("sub_arr") => {
+                    let mut a = wprs_php::PhpArray::new();
+                    a.insert(
+                        wprs_php::Key::Int(0),
+                        Value::String(sub.to_string_lossy().into_owned().into_bytes()),
+                    );
+                    Value::Array(a)
+                }
+                Some("root") => Value::String(tmp.to_string_lossy().into_owned().into_bytes()),
+                _ => Value::Null,
+            };
+            let mut ctx = Context::default();
+            if let Some(ov) = program["pre_override"].as_i64() {
+                ctx.hooks.add(
+                    "pre_recurse_dirsize",
+                    "pre",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, _| {
+                            ctx.calls.push(json!("pre_recurse_dirsize"));
+                            Value::Int(ov)
+                        }),
+                    },
+                );
+            }
+            let mut cache = wprs_php::PhpArray::new();
+            if let Some(cv) = program["cached"].as_i64() {
+                cache.insert(
+                    wprs_php::Key::from_bytes(target.to_string_lossy().into_owned().into_bytes()),
+                    Value::Int(cv),
+                );
+            }
+            let res = wprs_hooks::recurse_dirsize(
+                &mut ctx,
+                target.to_string_lossy().as_bytes(),
+                &exclude,
+                30,
+                &mut cache,
+            );
+            let _ = std::fs::remove_dir_all(&tmp);
+            json!({"result": transport(&res), "calls": ctx.calls})
+        }
+        "wp_guess_url" => {
+            let abspath = b"/virtual/abspath/";
+            let script_filename = hex(&program["script_filename"])?;
+            let request_uri = hex(&program["request_uri"])?;
+            let php_self = hex(&program["php_self"])?;
+            let http_host = hex(&program["http_host"])?;
+            let is_ssl = program["is_ssl"].as_bool().unwrap_or(false);
+            let res = f::wp_guess_url(
+                Some(b"http://example.com/"),
+                abspath,
+                &script_filename,
+                &request_uri,
+                &php_self,
+                &http_host,
+                is_ssl,
+            );
+            transport(&Value::String(res))
+        }
+        "is_main_site" => json!(f::is_main_site(
+            program["site_id"].as_i64(),
+            program["network_id"].as_i64()
+        )),
+        "get_main_site_id" => json!(f::get_main_site_id(program["network_id"].as_i64())),
+        "is_main_network" => json!(f::is_main_network(program["network_id"].as_i64())),
+        "get_main_network_id" => json!(f::get_main_network_id()),
+        "is_site_meta_supported" => json!(f::is_site_meta_supported()),
+        "wp_auth_check" => {
+            let resp = match value_in(&program["response"])? {
+                Value::Array(a) => a,
+                _ => wprs_php::PhpArray::new(),
+            };
+            let logged_in = program["logged_in"].as_bool().unwrap_or(false);
+            let grace = program["grace"].as_bool().unwrap_or(false);
+            transport(&Value::Array(f::wp_auth_check(resp, logged_in, grace)))
+        }
+        "get_num_queries" => json!(f::get_num_queries(program["n"].as_i64().unwrap_or(0))),
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
+}
+
+fn canon_charset(cs: &[u8]) -> Vec<u8> {
+    let mut ctx = Context::default();
+    wprs_formatting::escaping::canonical_charset(&mut ctx, &Value::String(cs.to_vec()))
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_else(|_| cs.to_vec())
+}
+
+fn die_message_in(value: &Json) -> Result<Value, String> {
+    if let Json::Object(map) = value
+        && let Some(items) = map.get("wp_error").and_then(Json::as_array)
+    {
+        let mut errors = wprs_php::PhpArray::new();
+        let mut error_data = wprs_php::PhpArray::new();
+        for item in items {
+            let code_val = value_in(&item["code"])?;
+            let code_key = match &code_val {
+                Value::Int(i) => wprs_php::Key::Int(*i),
+                _ => wprs_php::Key::from_bytes(code_val.to_string_bytes()),
+            };
+            let msg = value_in(&item["message"])?;
+            let mut list = match errors.get(&code_key) {
+                Some(Value::Array(a)) => a.clone(),
+                _ => wprs_php::PhpArray::new(),
+            };
+            let next_idx = list.iter().count() as i64;
+            list.insert(wprs_php::Key::Int(next_idx), msg);
+            errors.insert(code_key.clone(), Value::Array(list));
+            if let Some(d) = item.get("data")
+                && !d.is_null()
+            {
+                error_data.insert(code_key, value_in(d)?);
+            }
+        }
+        let mut props = wprs_php::PhpArray::new();
+        props.insert(
+            wprs_php::Key::from_bytes(b"errors".to_vec()),
+            Value::Array(errors),
+        );
+        props.insert(
+            wprs_php::Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(error_data),
+        );
+        return Ok(Value::Object {
+            class: "WP_Error".into(),
+            properties: props,
+        });
+    }
+    value_in(value)
 }
 
 fn make_temp_dir(tag: &str) -> Result<std::path::PathBuf, String> {

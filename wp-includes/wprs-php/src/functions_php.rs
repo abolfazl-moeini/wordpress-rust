@@ -2295,6 +2295,667 @@ fn json_value_to_php(v: &serde_json::Value, associative: bool) -> Value {
     }
 }
 
+fn trailingslashit_bytes(s: &[u8]) -> Vec<u8> {
+    let mut out = untrailingslashit_bytes(s);
+    out.push(b'/');
+    out
+}
+
+fn php_dirname_bytes(path: &[u8]) -> Vec<u8> {
+    if path.is_empty() {
+        return Vec::new();
+    }
+    let mut end = path.len();
+    while end > 1 && path[end - 1] == b'/' {
+        end -= 1;
+    }
+    if end == 1 && path[0] == b'/' {
+        return b"/".to_vec();
+    }
+    match path[..end].iter().rposition(|&b| b == b'/') {
+        None => b".".to_vec(),
+        Some(0) => b"/".to_vec(),
+        Some(mut slash) => {
+            while slash > 1 && path[slash - 1] == b'/' {
+                slash -= 1;
+            }
+            path[..slash].to_vec()
+        }
+    }
+}
+
+/// wp-includes/functions.php::get_temp_dir().
+pub fn get_temp_dir(wp_temp_dir: Option<&[u8]>, wp_content_dir: &[u8]) -> Vec<u8> {
+    if let Some(dir) = wp_temp_dir {
+        return trailingslashit_bytes(dir);
+    }
+    let sys_tmp = std::env::temp_dir();
+    if sys_tmp.is_dir() && wp_is_writable(sys_tmp.to_string_lossy().as_bytes()) {
+        return trailingslashit_bytes(sys_tmp.to_string_lossy().as_bytes());
+    }
+    let mut content_tmp = wp_content_dir.to_vec();
+    content_tmp.push(b'/');
+    if let Ok(s) = std::str::from_utf8(&content_tmp)
+        && std::path::Path::new(s).is_dir()
+        && wp_is_writable(&content_tmp)
+    {
+        return content_tmp;
+    }
+    b"/tmp/".to_vec()
+}
+
+/// wp-includes/functions.php::wp_guess_url().
+pub fn wp_guess_url(
+    wp_siteurl: Option<&[u8]>,
+    abspath: &[u8],
+    script_filename: &[u8],
+    request_uri: &[u8],
+    php_self: &[u8],
+    http_host: &[u8],
+    is_ssl: bool,
+) -> Vec<u8> {
+    let url = if let Some(siteurl) = wp_siteurl
+        && !siteurl.is_empty()
+    {
+        siteurl.to_vec()
+    } else {
+        let abspath_fix: Vec<u8> = abspath
+            .iter()
+            .map(|&b| if b == b'\\' { b'/' } else { b })
+            .collect();
+        let script_filename_dir = php_dirname_bytes(script_filename);
+        let mut sfd_slash = script_filename_dir.clone();
+        sfd_slash.push(b'/');
+
+        let path = if find(request_uri, b"wp-admin").is_some()
+            || find(request_uri, b"wp-login.php").is_some()
+        {
+            crate::pcre::preg_replace(
+                b"#/(wp-admin/?.*|wp-login\\.php.*)#i",
+                b"",
+                request_uri,
+                None,
+            )
+            .map(|(r, _)| r)
+            .unwrap_or_else(|_| request_uri.to_vec())
+        } else if sfd_slash == abspath_fix {
+            crate::pcre::preg_replace(b"#/[^/]*$#i", b"", php_self, None)
+                .map(|(r, _)| r)
+                .unwrap_or_else(|_| php_self.to_vec())
+        } else if !abspath_fix.is_empty() && find(script_filename, &abspath_fix).is_some() {
+            let directory = replace_all_bytes(&script_filename_dir, abspath, b"");
+            let mut pat = b"#/".to_vec();
+            pat.extend_from_slice(&preg_quote_bytes(&directory, Some(b'#')));
+            pat.extend_from_slice(b"/[^/]*$#i");
+            crate::pcre::preg_replace(&pat, b"", request_uri, None)
+                .map(|(r, _)| r)
+                .unwrap_or_else(|_| request_uri.to_vec())
+        } else if !script_filename_dir.is_empty()
+            && let Some(pos) = find(&abspath_fix, &script_filename_dir)
+        {
+            let subdirectory = &abspath_fix[pos + script_filename_dir.len()..];
+            let mut p = crate::pcre::preg_replace(b"#/[^/]*$#i", b"", request_uri, None)
+                .map(|(r, _)| r)
+                .unwrap_or_else(|_| request_uri.to_vec());
+            p.extend_from_slice(subdirectory);
+            p
+        } else {
+            request_uri.to_vec()
+        };
+
+        let mut u = if is_ssl {
+            b"https://".to_vec()
+        } else {
+            b"http://".to_vec()
+        };
+        u.extend_from_slice(http_host);
+        u.extend_from_slice(&path);
+        u
+    };
+    let mut end = url.len();
+    while end > 0 && url[end - 1] == b'/' {
+        end -= 1;
+    }
+    url[..end].to_vec()
+}
+
+fn replace_all_bytes(haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {
+    if needle.is_empty() {
+        return haystack.to_vec();
+    }
+    let mut out = Vec::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < haystack.len() {
+        if haystack[i..].starts_with(needle) {
+            out.extend_from_slice(replacement);
+            i += needle.len();
+        } else {
+            out.push(haystack[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::is_main_site() (single-site: always true).
+pub fn is_main_site(_site_id: Option<i64>, _network_id: Option<i64>) -> bool {
+    true
+}
+
+/// wp-includes/functions.php::get_main_site_id() (single-site: current blog ID = 1).
+pub fn get_main_site_id(_network_id: Option<i64>) -> i64 {
+    1
+}
+
+/// wp-includes/functions.php::is_main_network() (single-site: always true).
+pub fn is_main_network(_network_id: Option<i64>) -> bool {
+    true
+}
+
+/// wp-includes/functions.php::get_main_network_id() (single-site: 1).
+pub fn get_main_network_id() -> i64 {
+    1
+}
+
+/// wp-includes/functions.php::is_site_meta_supported() (single-site: false).
+pub fn is_site_meta_supported() -> bool {
+    false
+}
+
+/// wp-includes/functions.php::wp_auth_check( $response ).
+pub fn wp_auth_check(
+    mut response: PhpArray,
+    is_user_logged_in: bool,
+    login_grace_period: bool,
+) -> PhpArray {
+    response.insert(
+        Key::from_bytes(b"wp-auth-check".to_vec()),
+        Value::Bool(is_user_logged_in && !login_grace_period),
+    );
+    response
+}
+
+/// wp-includes/functions.php::get_num_queries().
+pub fn get_num_queries(num_queries: i64) -> i64 {
+    num_queries
+}
+
+/// wp-includes/functions.php::_wp_upload_dir( $time = null ).
+#[allow(clippy::too_many_arguments)]
+pub fn _wp_upload_dir(
+    time: Option<&[u8]>,
+    siteurl: &[u8],
+    upload_path: &[u8],
+    upload_url_path: &[u8],
+    uploads_use_yearmonth_folders: bool,
+    wp_content_dir: &[u8],
+    wp_content_url: &[u8],
+    abspath: &[u8],
+    current_mysql_time: &[u8],
+) -> PhpArray {
+    let upload_path = trim_default(upload_path);
+    let mut dir = if upload_path.is_empty() || upload_path == b"wp-content/uploads" {
+        let mut d = wp_content_dir.to_vec();
+        d.extend_from_slice(b"/uploads");
+        d
+    } else if !upload_path.starts_with(abspath) {
+        path_join(abspath, upload_path)
+    } else {
+        upload_path.to_vec()
+    };
+
+    let mut url = if !upload_url_path.is_empty() {
+        upload_url_path.to_vec()
+    } else if upload_path.is_empty()
+        || upload_path == b"wp-content/uploads"
+        || upload_path == dir.as_slice()
+    {
+        let mut u = wp_content_url.to_vec();
+        u.extend_from_slice(b"/uploads");
+        u
+    } else {
+        let mut u = trailingslashit_bytes(siteurl);
+        u.extend_from_slice(upload_path);
+        u
+    };
+
+    let basedir = dir.clone();
+    let baseurl = url.clone();
+
+    let subdir = if uploads_use_yearmonth_folders {
+        let t = match time {
+            Some(t) if !t.is_empty() => t,
+            _ => current_mysql_time,
+        };
+        let y = &t[..t.len().min(4)];
+        let m = if t.len() > 5 {
+            &t[5..t.len().min(7)]
+        } else {
+            b""
+        };
+        let mut s = b"/".to_vec();
+        s.extend_from_slice(y);
+        s.push(b'/');
+        s.extend_from_slice(m);
+        s
+    } else {
+        Vec::new()
+    };
+
+    dir.extend_from_slice(&subdir);
+    url.extend_from_slice(&subdir);
+
+    let mut out = PhpArray::new();
+    out.insert(Key::from_bytes(b"path".to_vec()), Value::String(dir));
+    out.insert(Key::from_bytes(b"url".to_vec()), Value::String(url));
+    out.insert(Key::from_bytes(b"subdir".to_vec()), Value::String(subdir));
+    out.insert(Key::from_bytes(b"basedir".to_vec()), Value::String(basedir));
+    out.insert(Key::from_bytes(b"baseurl".to_vec()), Value::String(baseurl));
+    out.insert(Key::from_bytes(b"error".to_vec()), Value::Bool(false));
+    out
+}
+
+fn wp_error_get_error_data(properties: &PhpArray, code: &Key) -> Value {
+    let Some(Value::Array(data_map)) = properties.get(&Key::from_bytes(b"error_data".to_vec()))
+    else {
+        return Value::Null;
+    };
+    data_map.get(code).cloned().unwrap_or(Value::Null)
+}
+
+fn php_value_empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Bool(b) => !*b,
+        Value::Int(i) => *i == 0,
+        Value::Float(f) => *f == 0.0,
+        Value::String(s) => s.is_empty() || s == b"0",
+        Value::Array(a) => a.is_empty(),
+        Value::Object { .. } => false,
+    }
+}
+
+/// wp-includes/functions.php::_wp_die_process_input( $message, $title = '', $args = array() ).
+pub fn _wp_die_process_input(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> (Value, Vec<u8>, PhpArray) {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::from_bytes(b"response".to_vec()), Value::Int(0));
+    defaults.insert(Key::from_bytes(b"code".to_vec()), Value::String(Vec::new()));
+    defaults.insert(Key::from_bytes(b"exit".to_vec()), Value::Bool(true));
+    defaults.insert(Key::from_bytes(b"back_link".to_vec()), Value::Bool(false));
+    defaults.insert(
+        Key::from_bytes(b"link_url".to_vec()),
+        Value::String(Vec::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"link_text".to_vec()),
+        Value::String(Vec::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"text_direction".to_vec()),
+        Value::String(Vec::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"charset".to_vec()),
+        Value::String(b"utf-8".to_vec()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"additional_errors".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+
+    let mut parsed_args = defaults;
+    if let Value::Array(a) = args {
+        for (k, v) in a.iter() {
+            parsed_args.insert(k.clone(), v.clone());
+        }
+    }
+    let mut out_message = message.clone();
+    let mut out_title = title.to_vec();
+
+    if let Value::Object { class, properties } = message
+        && class == "WP_Error"
+    {
+        let errors_map = properties.get(&Key::from_bytes(b"errors".to_vec()));
+        let mut flat: Vec<(Key, Value, Value)> = Vec::new();
+        if let Some(Value::Array(emap)) = errors_map {
+            for (err_code, msgs) in emap.iter() {
+                let data = wp_error_get_error_data(properties, err_code);
+                if let Value::Array(msg_list) = msgs {
+                    for (_, m) in msg_list.iter() {
+                        flat.push((err_code.clone(), m.clone(), data.clone()));
+                    }
+                } else {
+                    flat.push((err_code.clone(), msgs.clone(), data));
+                }
+            }
+        }
+        if !flat.is_empty() {
+            let (first_code, first_msg, first_data) = flat.remove(0);
+            out_message = first_msg;
+            if parsed_args
+                .get(&Key::from_bytes(b"code".to_vec()))
+                .is_none_or(php_value_empty)
+            {
+                let code_val = match &first_code {
+                    Key::Int(i) => Value::Int(*i),
+                    Key::String(b) => Value::String(b.clone()),
+                };
+                parsed_args.insert(Key::from_bytes(b"code".to_vec()), code_val);
+            }
+            if let Value::Array(d) = &first_data {
+                if parsed_args
+                    .get(&Key::from_bytes(b"response".to_vec()))
+                    .is_none_or(php_value_empty)
+                    && let Some(st) = d.get(&Key::from_bytes(b"status".to_vec()))
+                    && !php_value_empty(st)
+                {
+                    parsed_args.insert(Key::from_bytes(b"response".to_vec()), st.clone());
+                }
+                if out_title.is_empty()
+                    && let Some(t) = d.get(&Key::from_bytes(b"title".to_vec()))
+                    && !php_value_empty(t)
+                {
+                    out_title = t.to_string_bytes();
+                }
+                if wp_debug_display
+                    && let Some(err) = d.get(&Key::from_bytes(b"error".to_vec()))
+                    && !php_value_empty(err)
+                {
+                    parsed_args.insert(Key::from_bytes(b"error_data".to_vec()), err.clone());
+                }
+            }
+            let mut addl = PhpArray::new();
+            for (idx, (c, m, d)) in flat.into_iter().enumerate() {
+                let mut item = PhpArray::new();
+                let code_val = match c {
+                    Key::Int(i) => Value::Int(i),
+                    Key::String(b) => Value::String(b),
+                };
+                item.insert(Key::from_bytes(b"code".to_vec()), code_val);
+                item.insert(Key::from_bytes(b"message".to_vec()), m);
+                item.insert(Key::from_bytes(b"data".to_vec()), d);
+                addl.insert(Key::Int(idx as i64), Value::Array(item));
+            }
+            parsed_args.insert(
+                Key::from_bytes(b"additional_errors".to_vec()),
+                Value::Array(addl),
+            );
+        } else {
+            out_message = Value::String(Vec::new());
+        }
+    }
+
+    if parsed_args
+        .get(&Key::from_bytes(b"code".to_vec()))
+        .is_none_or(php_value_empty)
+    {
+        parsed_args.insert(
+            Key::from_bytes(b"code".to_vec()),
+            Value::String(b"wp_die".to_vec()),
+        );
+    }
+    if parsed_args
+        .get(&Key::from_bytes(b"response".to_vec()))
+        .is_none_or(php_value_empty)
+    {
+        parsed_args.insert(Key::from_bytes(b"response".to_vec()), Value::Int(500));
+    }
+    if out_title.is_empty() || out_title == b"0" {
+        out_title = b"WordPress &rsaquo; Error".to_vec();
+    }
+    let valid_dir = matches!(
+        parsed_args.get(&Key::from_bytes(b"text_direction".to_vec())),
+        Some(Value::String(s)) if s == b"ltr" || s == b"rtl"
+    );
+    if !valid_dir {
+        parsed_args.insert(
+            Key::from_bytes(b"text_direction".to_vec()),
+            Value::String(if is_rtl {
+                b"rtl".to_vec()
+            } else {
+                b"ltr".to_vec()
+            }),
+        );
+    }
+    if let Some(cs) = parsed_args.get(&Key::from_bytes(b"charset".to_vec()))
+        && !php_value_empty(cs)
+    {
+        let canon = canonical_charset(&cs.to_string_bytes());
+        parsed_args.insert(Key::from_bytes(b"charset".to_vec()), Value::String(canon));
+    }
+    (out_message, out_title, parsed_args)
+}
+
+fn die_json_payload(message: Value, parsed_args: &PhpArray) -> Value {
+    let mut data_inner = PhpArray::new();
+    data_inner.insert(
+        Key::from_bytes(b"status".to_vec()),
+        parsed_args
+            .get(&Key::from_bytes(b"response".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    if let Some(ed) = parsed_args.get(&Key::from_bytes(b"error_data".to_vec()))
+        && !matches!(ed, Value::Null)
+    {
+        data_inner.insert(Key::from_bytes(b"error".to_vec()), ed.clone());
+    }
+    let mut data = PhpArray::new();
+    data.insert(
+        Key::from_bytes(b"code".to_vec()),
+        parsed_args
+            .get(&Key::from_bytes(b"code".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    data.insert(Key::from_bytes(b"message".to_vec()), message);
+    data.insert(Key::from_bytes(b"data".to_vec()), Value::Array(data_inner));
+    data.insert(
+        Key::from_bytes(b"additional_errors".to_vec()),
+        parsed_args
+            .get(&Key::from_bytes(b"additional_errors".to_vec()))
+            .cloned()
+            .unwrap_or_else(|| Value::Array(PhpArray::new())),
+    );
+    Value::Array(data)
+}
+
+/// wp-includes/functions.php::_json_wp_die_handler().
+pub fn _json_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, _, parsed_args) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    let payload = die_json_payload(msg, &parsed_args);
+    wp_json_encode(&payload, 0, 512).unwrap_or_default()
+}
+
+/// wp-includes/functions.php::_jsonp_wp_die_handler().
+pub fn _jsonp_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    jsonp_callback: &[u8],
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let json = _json_wp_die_handler(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    let mut out = b"/**/".to_vec();
+    out.extend_from_slice(jsonp_callback);
+    out.push(b'(');
+    out.extend_from_slice(&json);
+    out.push(b')');
+    out
+}
+
+fn htmlspecialchars_php(s: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(s.len());
+    for &b in s {
+        match b {
+            b'&' => out.extend_from_slice(b"&amp;"),
+            b'"' => out.extend_from_slice(b"&quot;"),
+            b'\'' => out.extend_from_slice(b"&#039;"),
+            b'<' => out.extend_from_slice(b"&lt;"),
+            b'>' => out.extend_from_slice(b"&gt;"),
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::_xml_wp_die_handler().
+pub fn _xml_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, title_out, parsed_args) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    let msg_esc = htmlspecialchars_php(&msg.to_string_bytes());
+    let title_esc = htmlspecialchars_php(&title_out);
+    let code_bytes = parsed_args
+        .get(&Key::from_bytes(b"code".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let status_bytes = parsed_args
+        .get(&Key::from_bytes(b"response".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    out.extend_from_slice(b"<error>\n    <code>");
+    out.extend_from_slice(&code_bytes);
+    out.extend_from_slice(b"</code>\n    <title><![CDATA[");
+    out.extend_from_slice(&title_esc);
+    out.extend_from_slice(b"]]></title>\n    <message><![CDATA[");
+    out.extend_from_slice(&msg_esc);
+    out.extend_from_slice(b"]]></message>\n    <data>\n        <status>");
+    out.extend_from_slice(&status_bytes);
+    out.extend_from_slice(b"</status>\n    </data>\n</error>\n");
+    out
+}
+
+/// wp-includes/functions.php::_scalar_wp_die_handler().
+pub fn _scalar_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, _, _) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    match msg {
+        Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::String(_) => {
+            msg.to_string_bytes()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// wp-includes/functions.php::wp_send_json( $response, $status_code = null, $flags = 0 ).
+pub fn wp_send_json(response: &Value, flags: i64) -> Vec<u8> {
+    wp_json_encode(response, flags, 512).unwrap_or_default()
+}
+
+/// wp-includes/functions.php::wp_send_json_success( $value = null, $status_code = null, $flags = 0 ).
+pub fn wp_send_json_success(value: Option<&Value>, flags: i64) -> Vec<u8> {
+    let mut response = PhpArray::new();
+    response.insert(Key::from_bytes(b"success".to_vec()), Value::Bool(true));
+    if let Some(v) = value
+        && !matches!(v, Value::Null)
+    {
+        response.insert(Key::from_bytes(b"data".to_vec()), v.clone());
+    }
+    wp_send_json(&Value::Array(response), flags)
+}
+
+/// wp-includes/functions.php::wp_send_json_error( $value = null, $status_code = null, $flags = 0 ).
+pub fn wp_send_json_error(value: Option<&Value>, flags: i64) -> Vec<u8> {
+    let mut response = PhpArray::new();
+    response.insert(Key::from_bytes(b"success".to_vec()), Value::Bool(false));
+    if let Some(v) = value
+        && !matches!(v, Value::Null)
+    {
+        if let Value::Object { class, properties } = v
+            && class == "WP_Error"
+        {
+            let mut result = PhpArray::new();
+            let mut idx = 0i64;
+            if let Some(Value::Array(emap)) = properties.get(&Key::from_bytes(b"errors".to_vec())) {
+                for (code, msgs) in emap.iter() {
+                    let code_val = match code {
+                        Key::Int(i) => Value::Int(*i),
+                        Key::String(b) => Value::String(b.clone()),
+                    };
+                    if let Value::Array(msg_list) = msgs {
+                        for (_, msg) in msg_list.iter() {
+                            let mut entry = PhpArray::new();
+                            entry.insert(Key::from_bytes(b"code".to_vec()), code_val.clone());
+                            entry.insert(Key::from_bytes(b"message".to_vec()), msg.clone());
+                            result.insert(Key::Int(idx), Value::Array(entry));
+                            idx += 1;
+                        }
+                    }
+                }
+            }
+            response.insert(Key::from_bytes(b"data".to_vec()), Value::Array(result));
+        } else {
+            response.insert(Key::from_bytes(b"data".to_vec()), v.clone());
+        }
+    }
+    wp_send_json(&Value::Array(response), flags)
+}
+
+pub fn untrailingslashit_pub(s: &[u8]) -> Vec<u8> {
+    untrailingslashit_bytes(s)
+}
+
+pub fn trailingslashit_pub(s: &[u8]) -> Vec<u8> {
+    trailingslashit_bytes(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

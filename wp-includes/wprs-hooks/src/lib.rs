@@ -1635,3 +1635,521 @@ pub fn wp_cache_get_last_changed<C: HookContext>(
         set_val,
     ))
 }
+
+/// wp-includes/functions.php::wp_upload_dir( $time = null, $create_dir = true, $refresh_cache = false ).
+#[allow(clippy::too_many_arguments)]
+pub fn wp_upload_dir<C: HookContext>(
+    ctx: &mut C,
+    time: Option<&[u8]>,
+    create_dir: bool,
+    siteurl: &[u8],
+    upload_path: &[u8],
+    upload_url_path: &[u8],
+    uploads_use_yearmonth_folders: bool,
+    wp_content_dir: &[u8],
+    wp_content_url: &[u8],
+    abspath: &[u8],
+    current_mysql_time: &[u8],
+) -> wprs_php::PhpArray {
+    let raw = wprs_php::functions_php::_wp_upload_dir(
+        time,
+        siteurl,
+        upload_path,
+        upload_url_path,
+        uploads_use_yearmonth_folders,
+        wp_content_dir,
+        wp_content_url,
+        abspath,
+        current_mysql_time,
+    );
+    let filtered = apply_filters(ctx, "upload_dir", Value::Array(raw), &[]);
+    let mut uploads = match filtered {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    if create_dir {
+        let path = uploads
+            .get(&wprs_php::Key::from_bytes(b"path".to_vec()))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        if !wprs_php::functions_php::wp_mkdir_p(&path) {
+            let basedir = uploads
+                .get(&wprs_php::Key::from_bytes(b"basedir".to_vec()))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            let subdir = uploads
+                .get(&wprs_php::Key::from_bytes(b"subdir".to_vec()))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            let mut err_path = if basedir.starts_with(abspath) {
+                basedir[abspath.len()..].to_vec()
+            } else {
+                basedir
+                    .rsplit(|&b| b == b'/' || b == b'\\')
+                    .next()
+                    .unwrap_or(&[])
+                    .to_vec()
+            };
+            err_path.extend_from_slice(&subdir);
+            let mut msg = b"Unable to create directory ".to_vec();
+            msg.extend_from_slice(&err_path);
+            msg.extend_from_slice(b". Is its parent directory writable by the server?");
+            uploads.insert(
+                wprs_php::Key::from_bytes(b"error".to_vec()),
+                Value::String(msg),
+            );
+        }
+    }
+    uploads
+}
+
+/// wp-includes/functions.php::wp_get_upload_dir().
+#[allow(clippy::too_many_arguments)]
+pub fn wp_get_upload_dir<C: HookContext>(
+    ctx: &mut C,
+    siteurl: &[u8],
+    upload_path: &[u8],
+    upload_url_path: &[u8],
+    uploads_use_yearmonth_folders: bool,
+    wp_content_dir: &[u8],
+    wp_content_url: &[u8],
+    abspath: &[u8],
+    current_mysql_time: &[u8],
+) -> wprs_php::PhpArray {
+    wp_upload_dir(
+        ctx,
+        None,
+        false,
+        siteurl,
+        upload_path,
+        upload_url_path,
+        uploads_use_yearmonth_folders,
+        wp_content_dir,
+        wp_content_url,
+        abspath,
+        current_mysql_time,
+    )
+}
+
+fn php_str_replace_pair(haystack: &[u8], searches: &[Vec<u8>], replacement: &[u8]) -> Vec<u8> {
+    let mut current = haystack.to_vec();
+    for needle in searches {
+        if needle.is_empty() {
+            continue;
+        }
+        let mut next = Vec::with_capacity(current.len());
+        let mut i = 0;
+        while i < current.len() {
+            if current[i..].starts_with(needle) {
+                next.extend_from_slice(replacement);
+                i += needle.len();
+            } else {
+                next.push(current[i]);
+                i += 1;
+            }
+        }
+        current = next;
+    }
+    current
+}
+
+fn pathinfo_parts(filename: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    // Returns (basename, filename_without_ext, extension_without_dot).
+    let basename = match filename.iter().rposition(|&b| b == b'/') {
+        Some(pos) => &filename[pos + 1..],
+        None => filename,
+    };
+    match basename.iter().rposition(|&b| b == b'.') {
+        Some(dot) => (
+            basename.to_vec(),
+            basename[..dot].to_vec(),
+            basename[dot + 1..].to_vec(),
+        ),
+        None => (basename.to_vec(), basename.to_vec(), Vec::new()),
+    }
+}
+
+/// wp-includes/functions.php::wp_unique_filename( $dir, $filename, $unique_filename_callback = null ).
+#[allow(clippy::too_many_arguments)]
+pub fn wp_unique_filename<C: HookContext>(
+    ctx: &mut C,
+    dir: &[u8],
+    filename: &[u8],
+    upload_basedir: &[u8],
+    sanitize_fn: impl Fn(&mut C, &[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let mut filename = sanitize_fn(ctx, filename);
+    let mut number: Value = Value::String(Vec::new());
+    let alt_filenames = wprs_php::PhpArray::new();
+
+    let (mut name, fname, ext_raw) = pathinfo_parts(&filename);
+    let ext = if ext_raw.is_empty() {
+        Vec::new()
+    } else {
+        let mut e = b".".to_vec();
+        e.extend_from_slice(&ext_raw);
+        e
+    };
+    if name == ext {
+        name.clear();
+    }
+
+    if !fname.is_empty()
+        && wprs_php::pcre::preg_match(b"/-(?:\\d+x\\d+|scaled|rotated)$/", &fname)
+            .ok()
+            .flatten()
+            .is_some()
+    {
+        number = Value::Int(1);
+        let mut old = fname.clone();
+        old.extend_from_slice(&ext);
+        let mut repl = fname.clone();
+        repl.extend_from_slice(b"-1");
+        repl.extend_from_slice(&ext);
+        filename = php_str_replace_pair(&filename, &[old], &repl);
+    }
+
+    let lc_ext: Vec<u8> = ext.iter().map(|b| b.to_ascii_lowercase()).collect();
+    let dir_slash = wprs_php::functions_php::trailingslashit_pub(dir);
+
+    let mut lc_filename: Option<Vec<u8>> = if !ext.is_empty() && lc_ext != ext {
+        if filename.ends_with(&ext) {
+            let mut lc = filename[..filename.len() - ext.len()].to_vec();
+            lc.extend_from_slice(&lc_ext);
+            Some(lc)
+        } else {
+            Some(filename.clone())
+        }
+    } else {
+        None
+    };
+
+    let file_exists = |base: &[u8], name: &[u8]| -> bool {
+        let mut full = base.to_vec();
+        full.extend_from_slice(name);
+        std::str::from_utf8(&full)
+            .ok()
+            .is_some_and(|s| std::path::Path::new(s).exists())
+    };
+
+    while file_exists(&dir_slash, &filename)
+        || lc_filename
+            .as_ref()
+            .is_some_and(|lc| file_exists(&dir_slash, lc))
+    {
+        let new_number = number.to_int() + 1;
+        let num_bytes = number.to_string_bytes();
+        let new_num_str = format!("-{new_number}");
+
+        if let Some(ref mut lc) = lc_filename {
+            let mut s1 = b"-".to_vec();
+            s1.extend_from_slice(&num_bytes);
+            s1.extend_from_slice(&lc_ext);
+            let mut s2 = num_bytes.clone();
+            s2.extend_from_slice(&lc_ext);
+            let mut repl = new_num_str.as_bytes().to_vec();
+            repl.extend_from_slice(&lc_ext);
+            *lc = php_str_replace_pair(lc, &[s1, s2], &repl);
+        }
+
+        let mut num_ext = num_bytes.clone();
+        num_ext.extend_from_slice(&ext);
+        if num_ext.is_empty() {
+            filename.extend_from_slice(new_num_str.as_bytes());
+        } else {
+            let mut s1 = b"-".to_vec();
+            s1.extend_from_slice(&num_bytes);
+            s1.extend_from_slice(&ext);
+            let mut repl = new_num_str.as_bytes().to_vec();
+            repl.extend_from_slice(&ext);
+            filename = php_str_replace_pair(&filename, &[s1, num_ext], &repl);
+        }
+
+        number = Value::Int(new_number);
+    }
+
+    if let Some(lc) = lc_filename {
+        filename = lc;
+    }
+
+    let dir_is_dir = std::str::from_utf8(dir)
+        .ok()
+        .is_some_and(|s| std::path::Path::new(s).is_dir());
+    let dir_in_uploads = !upload_basedir.is_empty()
+        && dir
+            .windows(upload_basedir.len())
+            .any(|w| w == upload_basedir);
+    if !name.is_empty() && !ext.is_empty() && dir_is_dir && dir_in_uploads {
+        let filtered_files = apply_filters(
+            ctx,
+            "pre_wp_unique_filename_file_list",
+            Value::Null,
+            &[Value::String(dir.to_vec()), Value::String(filename.clone())],
+        );
+        let mut files: Vec<Vec<u8>> = match filtered_files {
+            Value::Null => {
+                let mut entries = Vec::new();
+                if let Ok(dir_str) = std::str::from_utf8(dir)
+                    && let Ok(rd) = std::fs::read_dir(dir_str)
+                {
+                    for entry in rd.flatten() {
+                        if let Some(n) = entry.file_name().to_str() {
+                            entries.push(n.as_bytes().to_vec());
+                        }
+                    }
+                }
+                entries.sort();
+                entries
+            }
+            Value::Array(arr) => arr
+                .iter()
+                .map(|(_, v)| v.to_string_bytes())
+                .filter(|b| b != b"." && b != b"..")
+                .collect(),
+            _ => Vec::new(),
+        };
+        files.retain(|b| b != b"." && b != b"..");
+        if !files.is_empty() {
+            let count = files.len();
+            let mut i = 0;
+            while i <= count
+                && wprs_php::functions_php::_wp_check_existing_file_names(&filename, &files)
+            {
+                let new_number = number.to_int() + 1;
+                let num_bytes = number.to_string_bytes();
+                let mut s1 = b"-".to_vec();
+                s1.extend_from_slice(&num_bytes);
+                s1.extend_from_slice(&lc_ext);
+                let mut s2 = num_bytes;
+                s2.extend_from_slice(&lc_ext);
+                let mut repl = format!("-{new_number}").into_bytes();
+                repl.extend_from_slice(&lc_ext);
+                filename = php_str_replace_pair(&filename, &[s1, s2], &repl);
+                number = Value::Int(new_number);
+                i += 1;
+            }
+        }
+    }
+
+    let out = apply_filters(
+        ctx,
+        "wp_unique_filename",
+        Value::String(filename),
+        &[
+            Value::String(ext),
+            Value::String(dir.to_vec()),
+            Value::Null,
+            Value::Array(alt_filenames),
+            number,
+        ],
+    );
+    out.to_string_bytes()
+}
+
+/// wp-includes/functions.php::wp_upload_bits( $name, $deprecated, $bits, $time = null ).
+#[allow(clippy::too_many_arguments)]
+pub fn wp_upload_bits<C: HookContext>(
+    ctx: &mut C,
+    name: &[u8],
+    deprecated: &[u8],
+    bits: &[u8],
+    time: Option<&[u8]>,
+    unfiltered_upload: bool,
+    upload: wprs_php::PhpArray,
+    check_filetype: impl Fn(&[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>),
+    sanitize_fn: impl Fn(&mut C, &[u8]) -> Vec<u8>,
+) -> wprs_php::PhpArray {
+    if !deprecated.is_empty() {
+        deprecated_argument(ctx, b"wp_upload_bits", b"2.0.0", b"", false);
+    }
+    if name.is_empty() {
+        let mut out = wprs_php::PhpArray::new();
+        out.insert(
+            wprs_php::Key::from_bytes(b"error".to_vec()),
+            Value::String(b"Empty filename".to_vec()),
+        );
+        return out;
+    }
+    let (ext, mime_type) = check_filetype(name);
+    if ext.is_none() && !unfiltered_upload {
+        let mut out = wprs_php::PhpArray::new();
+        out.insert(
+            wprs_php::Key::from_bytes(b"error".to_vec()),
+            Value::String(b"Sorry, you are not allowed to upload this file type.".to_vec()),
+        );
+        return out;
+    }
+    if !matches!(
+        upload.get(&wprs_php::Key::from_bytes(b"error".to_vec())),
+        Some(Value::Bool(false))
+    ) {
+        return upload;
+    }
+    let mut filter_arg = wprs_php::PhpArray::new();
+    filter_arg.insert(
+        wprs_php::Key::from_bytes(b"name".to_vec()),
+        Value::String(name.to_vec()),
+    );
+    filter_arg.insert(
+        wprs_php::Key::from_bytes(b"bits".to_vec()),
+        Value::String(bits.to_vec()),
+    );
+    filter_arg.insert(
+        wprs_php::Key::from_bytes(b"time".to_vec()),
+        match time {
+            Some(t) => Value::String(t.to_vec()),
+            None => Value::Null,
+        },
+    );
+    let filtered = apply_filters(ctx, "wp_upload_bits", Value::Array(filter_arg), &[]);
+    if !matches!(filtered, Value::Array(_)) {
+        let mut out = upload;
+        out.insert(wprs_php::Key::from_bytes(b"error".to_vec()), filtered);
+        return out;
+    }
+    let upload_path = upload
+        .get(&wprs_php::Key::from_bytes(b"path".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let upload_basedir = upload
+        .get(&wprs_php::Key::from_bytes(b"basedir".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let upload_url = upload
+        .get(&wprs_php::Key::from_bytes(b"url".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let filename = wp_unique_filename(ctx, &upload_path, name, &upload_basedir, sanitize_fn);
+    let mut new_file = upload_path.clone();
+    new_file.push(b'/');
+    new_file.extend_from_slice(&filename);
+    if !wprs_php::functions_php::wp_mkdir_p(&upload_path) {
+        let mut out = wprs_php::PhpArray::new();
+        out.insert(
+            wprs_php::Key::from_bytes(b"error".to_vec()),
+            Value::String(b"Unable to create directory".to_vec()),
+        );
+        return out;
+    }
+    let Ok(new_file_str) = std::str::from_utf8(&new_file) else {
+        let mut out = wprs_php::PhpArray::new();
+        out.insert(
+            wprs_php::Key::from_bytes(b"error".to_vec()),
+            Value::String(b"Could not write file".to_vec()),
+        );
+        return out;
+    };
+    if std::fs::write(new_file_str, bits).is_err() {
+        let mut msg = b"Could not write file ".to_vec();
+        msg.extend_from_slice(&new_file);
+        let mut out = wprs_php::PhpArray::new();
+        out.insert(
+            wprs_php::Key::from_bytes(b"error".to_vec()),
+            Value::String(msg),
+        );
+        return out;
+    }
+    let mut url = upload_url;
+    url.push(b'/');
+    url.extend_from_slice(&filename);
+    let mut res = wprs_php::PhpArray::new();
+    res.insert(
+        wprs_php::Key::from_bytes(b"file".to_vec()),
+        Value::String(new_file),
+    );
+    res.insert(
+        wprs_php::Key::from_bytes(b"url".to_vec()),
+        Value::String(url),
+    );
+    res.insert(
+        wprs_php::Key::from_bytes(b"type".to_vec()),
+        match mime_type {
+            Some(t) => Value::String(t),
+            None => Value::Bool(false),
+        },
+    );
+    res.insert(
+        wprs_php::Key::from_bytes(b"error".to_vec()),
+        Value::Bool(false),
+    );
+    match apply_filters(
+        ctx,
+        "wp_handle_upload",
+        Value::Array(res),
+        &[Value::String(b"sideload".to_vec())],
+    ) {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    }
+}
+
+/// wp-includes/functions.php::recurse_dirsize( $directory, $exclude = null, $max_execution_time = null, &$directory_cache = null ).
+pub fn recurse_dirsize<C: HookContext>(
+    ctx: &mut C,
+    directory: &[u8],
+    exclude: &Value,
+    max_execution_time: i64,
+    directory_cache: &mut wprs_php::PhpArray,
+) -> Value {
+    let dir = wprs_php::functions_php::untrailingslashit_pub(directory);
+    let dir_key = wprs_php::Key::from_bytes(dir.clone());
+    if let Some(Value::Int(cached)) = directory_cache.get(&dir_key) {
+        return Value::Int(*cached);
+    }
+    let Ok(dir_str) = std::str::from_utf8(&dir) else {
+        return Value::Bool(false);
+    };
+    let path = std::path::Path::new(dir_str);
+    if !path.exists() || !path.is_dir() {
+        return Value::Bool(false);
+    }
+    let is_excluded = match exclude {
+        Value::String(s) => s.as_slice() == dir.as_slice(),
+        Value::Array(arr) => arr
+            .iter()
+            .any(|(_, v)| matches!(v, Value::String(s) if s.as_slice() == dir.as_slice())),
+        _ => false,
+    };
+    if is_excluded {
+        return Value::Bool(false);
+    }
+    let mut size = apply_filters(
+        ctx,
+        "pre_recurse_dirsize",
+        Value::Bool(false),
+        &[
+            Value::String(dir.clone()),
+            exclude.clone(),
+            Value::Int(max_execution_time),
+            Value::Array(directory_cache.clone()),
+        ],
+    );
+    if matches!(size, Value::Bool(false)) {
+        let mut total: i64 = 0;
+        if let Ok(rd) = std::fs::read_dir(path) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if p.is_file() {
+                    if let Ok(meta) = p.metadata() {
+                        total += meta.len() as i64;
+                    }
+                } else if p.is_dir() {
+                    let sub_bytes = p.to_string_lossy().into_owned().into_bytes();
+                    if let Value::Int(sub) = recurse_dirsize(
+                        ctx,
+                        &sub_bytes,
+                        exclude,
+                        max_execution_time,
+                        directory_cache,
+                    ) && sub > 0
+                    {
+                        total += sub;
+                    }
+                }
+            }
+        }
+        size = Value::Int(total);
+    }
+    directory_cache.insert(dir_key, size.clone());
+    size
+}

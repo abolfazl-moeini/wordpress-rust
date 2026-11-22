@@ -79,6 +79,13 @@ impl SiteZone {
         }
     }
 
+    pub fn offset_at(&self, utc: DateTime<Utc>) -> Option<i32> {
+        match *self {
+            Self::Fixed(secs) => Some(secs),
+            Self::Named(tz) => Some(utc.with_timezone(&tz).offset().fix().local_minus_utc()),
+        }
+    }
+
     fn format_utc(&self, utc: DateTime<Utc>) -> Option<String> {
         match *self {
             Self::Fixed(secs) => {
@@ -941,6 +948,32 @@ pub fn current_time(
     let utc = DateTime::from_timestamp(now, 0).unwrap_or(DateTime::UNIX_EPOCH);
     let formatted = format_utc_in_zone(utc, fmt, tz).unwrap_or_default();
     Value::String(formatted.into_bytes())
+}
+
+/// wp-includes/functions.php::wp_timezone().
+/// Returns `(timezone_name, SiteZone)` matching `new DateTimeZone( wp_timezone_string() )`.
+pub fn wp_timezone(timezone_string: &Value, gmt_offset: &Value) -> (Vec<u8>, Option<SiteZone>) {
+    let tz_bytes = wp_timezone_string(timezone_string, gmt_offset);
+    let tz_str = std::str::from_utf8(&tz_bytes).unwrap_or("");
+    let zone = if let Ok(tz) = tz_str.parse::<Tz>() {
+        Some(SiteZone::Named(tz))
+    } else {
+        parse_fixed_offset(&tz_bytes).map(SiteZone::Fixed)
+    };
+    (tz_bytes, zone)
+}
+
+/// wp-includes/functions.php::current_datetime().
+/// Returns `(timezone_name, utc_offset_seconds, unix_timestamp)`.
+pub fn current_datetime(
+    timezone_string: &Value,
+    gmt_offset: &Value,
+    now_unix: i64,
+) -> Option<(Vec<u8>, i32, i64)> {
+    let (name, zone) = wp_timezone(timezone_string, gmt_offset);
+    let utc = DateTime::from_timestamp(now_unix, 0)?;
+    let offset = zone?.offset_at(utc)?;
+    Some((name, offset, now_unix))
 }
 
 #[cfg(test)]

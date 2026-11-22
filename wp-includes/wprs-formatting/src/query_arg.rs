@@ -623,6 +623,254 @@ pub fn wp_referer_field<C: crate::url::UrlContext>(
     Ok((field, echoed))
 }
 
+fn sanitize_redirect_bytes(location: &[u8]) -> Vec<u8> {
+    let strip = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 8 | 0x0b);
+    let start = location
+        .iter()
+        .position(|b| !strip(b))
+        .unwrap_or(location.len());
+    let end = location
+        .iter()
+        .rposition(|b| !strip(b))
+        .map_or(start, |e| e + 1);
+    let trimmed = &location[start..end.max(start)];
+    let mut out = Vec::with_capacity(trimmed.len());
+    for &b in trimmed {
+        match b {
+            b' ' => out.extend_from_slice(b"%20"),
+            b if b.is_ascii_alphanumeric() || b"-~+_.?#=&;,/:%!*[]()@".contains(&b) => out.push(b),
+            b if b >= 0x80 => {
+                out.push(b'%');
+                let hi = b >> 4;
+                let lo = b & 0x0f;
+                out.push(if hi < 10 { b'0' + hi } else { b'A' + (hi - 10) });
+                out.push(if lo < 10 { b'0' + lo } else { b'A' + (lo - 10) });
+            }
+            _ => {}
+        }
+    }
+    loop {
+        let before = out.len();
+        let mut next = Vec::with_capacity(out.len());
+        let mut i = 0;
+        while i < out.len() {
+            if out[i] == b'%'
+                && matches!(out.get(i + 1), Some(b'0'))
+                && matches!(out.get(i + 2), Some(b'd' | b'a' | b'D' | b'A'))
+            {
+                i += 3;
+            } else {
+                next.push(out[i]);
+                i += 1;
+            }
+        }
+        out = next;
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
+/// Core `wp_validate_redirect( $location, false )` helper for referer functions.
+pub fn wp_validate_redirect<C: HookContext>(
+    ctx: &mut C,
+    location: &[u8],
+    request_uri: &[u8],
+    home_url: &[u8],
+) -> Option<Vec<u8>> {
+    let mut url = sanitize_redirect_bytes(location);
+    if url.starts_with(b"//") {
+        let mut prefixed = b"http:".to_vec();
+        prefixed.extend_from_slice(&url);
+        url = prefixed;
+    }
+    let test = match url.iter().position(|&b| b == b'?') {
+        Some(pos) if pos > 0 => &url[..pos],
+        _ => &url[..],
+    };
+    let Value::Array(lp) = crate::url_parse::wp_parse_url(test, -1) else {
+        return None;
+    };
+    let comp = |name: &[u8]| lp.get(&Key::from_bytes(name.to_vec()));
+    if let Some(Value::String(scheme)) = comp(b"scheme")
+        && scheme != b"http"
+        && scheme != b"https"
+    {
+        return None;
+    }
+    let host = comp(b"host");
+    if host.is_none()
+        && let Some(Value::String(path)) = comp(b"path")
+        && !path.is_empty()
+        && path[0] != b'/'
+    {
+        let mut dir_path = Vec::new();
+        if !request_uri.is_empty() {
+            let mut ph = b"http://placeholder".to_vec();
+            ph.extend_from_slice(request_uri);
+            if let Value::String(mut p) = crate::url_parse::wp_parse_url(&ph, 5) {
+                p.push(b'?');
+                let dir = php_dirname(&p);
+                dir_path = wprs_php::functions_php::wp_normalize_path(&dir);
+            }
+        }
+        dir_path.push(b'/');
+        let trimmed = dir_path
+            .iter()
+            .position(|&b| b != b'/')
+            .map_or(&b""[..], |i| &dir_path[i..]);
+        let mut joined = b"/".to_vec();
+        joined.extend_from_slice(trimmed);
+        joined.extend_from_slice(&url);
+        url = joined;
+    }
+    if host.is_none()
+        && (comp(b"scheme").is_some()
+            || comp(b"user").is_some()
+            || comp(b"pass").is_some()
+            || comp(b"port").is_some())
+    {
+        return None;
+    }
+    for name in [b"user".as_slice(), b"pass", b"host"] {
+        if let Some(Value::String(s)) = comp(name)
+            && s.iter().any(|b| b":/?#@".contains(b))
+        {
+            return None;
+        }
+    }
+    let home_host = match crate::url_parse::wp_parse_url(home_url, 1) {
+        Value::String(s) => s,
+        _ => Vec::new(),
+    };
+    let mut default_hosts = PhpArray::new();
+    default_hosts.insert(Key::Int(0), Value::String(home_host.clone()));
+    let lp_host_val = host.cloned().unwrap_or_else(|| Value::String(Vec::new()));
+    let allowed = wprs_hooks::apply_filters(
+        ctx,
+        "allowed_redirect_hosts",
+        Value::Array(default_hosts),
+        &[lp_host_val],
+    );
+    if let Some(Value::String(h)) = host {
+        let in_allowed = match &allowed {
+            Value::Array(arr) => arr
+                .iter()
+                .any(|(_, v)| matches!(v, Value::String(s) if s.as_slice() == h.as_slice())),
+            Value::String(s) => s.as_slice() == h.as_slice(),
+            _ => false,
+        };
+        let home_lower: Vec<u8> = home_host.iter().map(|b| b.to_ascii_lowercase()).collect();
+        if !in_allowed && home_lower != *h {
+            return None;
+        }
+    }
+    Some(url)
+}
+
+fn php_dirname(path: &[u8]) -> Vec<u8> {
+    if path.is_empty() {
+        return Vec::new();
+    }
+    let mut end = path.len();
+    while end > 1 && path[end - 1] == b'/' {
+        end -= 1;
+    }
+    if end == 1 && path[0] == b'/' {
+        return b"/".to_vec();
+    }
+    match path[..end].iter().rposition(|&b| b == b'/') {
+        None => b".".to_vec(),
+        Some(0) => b"/".to_vec(),
+        Some(mut slash) => {
+            while slash > 1 && path[slash - 1] == b'/' {
+                slash -= 1;
+            }
+            path[..slash].to_vec()
+        }
+    }
+}
+
+/// wp-includes/functions.php::wp_get_referer().
+pub fn wp_get_referer<C: HookContext>(
+    ctx: &mut C,
+    request_referer: Option<&Value>,
+    server_referer: Option<&Value>,
+    request_uri: &[u8],
+    home_url: &[u8],
+) -> Value {
+    let raw = wp_get_raw_referer(request_referer, server_referer);
+    let Value::String(ref_bytes) = raw else {
+        return Value::Bool(false);
+    };
+    if ref_bytes.is_empty() {
+        return Value::Bool(false);
+    }
+    let unslashed_uri =
+        crate::deep::wp_unslash(Value::String(request_uri.to_vec())).to_string_bytes();
+    let mut full_uri = home_url.to_vec();
+    full_uri.extend_from_slice(&unslashed_uri);
+    if ref_bytes != unslashed_uri && ref_bytes != full_uri {
+        return match wp_validate_redirect(ctx, &ref_bytes, request_uri, home_url) {
+            Some(valid) => Value::String(valid),
+            None => Value::Bool(false),
+        };
+    }
+    Value::Bool(false)
+}
+
+/// wp-includes/functions.php::wp_get_original_referer().
+pub fn wp_get_original_referer<C: HookContext>(
+    ctx: &mut C,
+    request_original_referer: Option<&Value>,
+    request_uri: &[u8],
+    home_url: &[u8],
+) -> Value {
+    if let Some(val) = request_original_referer
+        && val.to_bool()
+    {
+        let unslashed = crate::deep::wp_unslash(val.clone()).to_string_bytes();
+        return match wp_validate_redirect(ctx, &unslashed, request_uri, home_url) {
+            Some(valid) => Value::String(valid),
+            None => Value::Bool(false),
+        };
+    }
+    Value::Bool(false)
+}
+
+/// wp-includes/functions.php::wp_original_referer_field( $display = true, $jump_back_to = 'current' ).
+/// Returns `(returned_html, echoed_html)`.
+#[allow(clippy::too_many_arguments)]
+pub fn wp_original_referer_field<C: crate::url::UrlContext + crate::escaping::EscapeContext>(
+    ctx: &mut C,
+    display: bool,
+    jump_back_to: &[u8],
+    request_original_referer: Option<&Value>,
+    request_referer: Option<&Value>,
+    server_referer: Option<&Value>,
+    request_uri: &[u8],
+    home_url: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), String>
+where
+    C::Error: std::fmt::Debug,
+{
+    let mut ref_val = wp_get_original_referer(ctx, request_original_referer, request_uri, home_url);
+    if !ref_val.to_bool() {
+        ref_val = if jump_back_to == b"previous" {
+            wp_get_referer(ctx, request_referer, server_referer, request_uri, home_url)
+        } else {
+            crate::deep::wp_unslash(Value::String(request_uri.to_vec()))
+        };
+    }
+    let ref_bytes = ref_val.to_string_bytes();
+    let escaped = crate::escaping::esc_attr(ctx, &ref_bytes).map_err(|e| format!("{e:?}"))?;
+    let mut field = b"<input type=\"hidden\" name=\"_wp_original_http_referer\" value=\"".to_vec();
+    field.extend_from_slice(&value_as_query_string(&escaped));
+    field.extend_from_slice(b"\" />");
+    let echoed = if display { field.clone() } else { Vec::new() };
+    Ok((field, echoed))
+}
+
 /// wp-includes/functions.php::wp_nonce_url( $actionurl, $action = -1, $name = '_wpnonce' ).
 pub fn wp_nonce_url<C: crate::escaping::EscapeContext>(
     ctx: &mut C,

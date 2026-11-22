@@ -63,6 +63,16 @@ COUNTS = {
     'get_file_data': 64, 'wp_trigger_error': 64, 'wp_json_file_decode': 64,
     '_get_non_cached_ids': 128, 'wp_cache_set_last_changed': 32,
     'wp_cache_get_last_changed': 32,
+    'wp_timezone': 64, 'current_datetime': 32,
+    'wp_get_referer': 64, 'wp_get_original_referer': 64, 'wp_original_referer_field': 64,
+    '_wp_die_process_input': 64, '_json_wp_die_handler': 64, '_jsonp_wp_die_handler': 64,
+    '_xml_wp_die_handler': 64, '_scalar_wp_die_handler': 64,
+    'wp_send_json': 64, 'wp_send_json_success': 64, 'wp_send_json_error': 64,
+    'get_temp_dir': 1, '_wp_upload_dir': 64, 'wp_upload_dir': 64, 'wp_get_upload_dir': 16,
+    'wp_unique_filename': 64, 'wp_upload_bits': 32, 'recurse_dirsize': 32,
+    'wp_guess_url': 64, 'is_main_site': 16, 'get_main_site_id': 8,
+    'is_main_network': 16, 'get_main_network_id': 1, 'is_site_meta_supported': 1,
+    'wp_auth_check': 32, 'get_num_queries': 16,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -1251,6 +1261,199 @@ def programs(function):
                 'group': rng.choice(['posts', 'terms', 'comments']).encode().hex(),
                 'existing': rng.choice([None, b'0.55555500 1650000000'.hex()]),
             }
+        elif function == 'wp_timezone':
+            tzs = ['', 'UTC', 'America/New_York', 'Europe/Berlin', 'Asia/Tokyo', 'Pacific/Auckland']
+            offs = [0, -5, 5.5, 8.75, -3.5, 12]
+            tz = rng.choice(tzs)
+            item = {
+                'site_tz': {'hex': tz.encode().hex()},
+                'site_offset': rng.choice(offs),
+                'ts': rng.choice([1705320000, 1721044800]),
+            }
+        elif function == 'current_datetime':
+            tzs = ['', 'UTC', 'Asia/Tokyo', 'Asia/Kolkata', 'Pacific/Honolulu', 'America/Phoenix']
+            offs = [0, -5, 5.5, 8.75, -3.5]
+            tz = rng.choice(tzs)
+            item = {
+                'site_tz': {'hex': tz.encode().hex()},
+                'site_offset': rng.choice(offs),
+            }
+        elif function == 'wp_get_referer':
+            refs = [None, {'hex': b''.hex()}, {'hex': b'/wp-admin/edit.php'.hex()},
+                    {'hex': b'http://example.com/page/'.hex()},
+                    {'hex': b'http://evil.com/phish'.hex()},
+                    {'hex': b'/same-page'.hex()},
+                    {'hex': b'http://example.com/same-page'.hex()},
+                    {'hex': b'relative/path'.hex()},
+                    {'hex': b'javascript:alert(1)'.hex()}]
+            item = {
+                'request': rng.choice(refs),
+                'server': rng.choice(refs),
+                'request_uri': rng.choice(['/same-page', '/wp-admin/index.php', '/dir/sub']).encode().hex(),
+                'home_url': b'http://example.com'.hex(),
+            }
+        elif function == 'wp_get_original_referer':
+            refs = [None, {'hex': b''.hex()}, {'hex': b'/wp-admin/users.php'.hex()},
+                    {'hex': b'http://example.com/orig'.hex()},
+                    {'hex': b'http://evil.com/x'.hex()},
+                    {'hex': b'ftp://example.com/x'.hex()}]
+            item = {
+                'request': rng.choice(refs),
+                'request_uri': rng.choice(['/wp-admin/edit.php', '/test']).encode().hex(),
+                'home_url': b'http://example.com'.hex(),
+            }
+        elif function == 'wp_original_referer_field':
+            refs = [None, {'hex': b'/orig'.hex()}, {'hex': b'http://example.com/prev'.hex()}, {'hex': b'http://evil.com/x'.hex()}]
+            item = {
+                'display': rng.choice([True, False]),
+                'jump_back_to': rng.choice(['current', 'previous']).encode().hex(),
+                'orig': rng.choice(refs),
+                'request': rng.choice(refs),
+                'server': rng.choice(refs),
+                'request_uri': rng.choice(['/curr?a=1&b="x"', '/wp-admin/post.php']).encode().hex(),
+                'home_url': b'http://example.com'.hex(),
+            }
+        elif function in ('_wp_die_process_input', '_json_wp_die_handler', '_jsonp_wp_die_handler',
+                          '_xml_wp_die_handler', '_scalar_wp_die_handler'):
+            msgs = [
+                {'hex': b'Something went wrong'.hex()},
+                {'hex': b'Error with <tags> & "quotes" \'single\''.hex()},
+                {'hex': b''.hex()},
+                {'wp_error': []},
+                {'wp_error': [
+                    {'code': {'hex': b'bad_req'.hex()}, 'message': {'hex': b'Invalid input'.hex()},
+                     'data': {'array': [[{'hex': b'status'.hex()}, 400], [{'hex': b'title'.hex()}, {'hex': b'Bad Request'.hex()}]]}},
+                ]},
+                {'wp_error': [
+                    {'code': {'hex': b'err1'.hex()}, 'message': {'hex': b'First error'.hex()}, 'data': None},
+                    {'code': {'hex': b'err2'.hex()}, 'message': {'hex': b'Second error'.hex()}, 'data': {'hex': b'extra'.hex()}},
+                ]},
+            ]
+            arg_opts = [
+                {'array': [[{'hex': b'exit'.hex()}, False]]},
+                {'array': [[{'hex': b'exit'.hex()}, False], [{'hex': b'response'.hex()}, 403], [{'hex': b'code'.hex()}, {'hex': b'forbidden'.hex()}]]},
+                {'array': [[{'hex': b'exit'.hex()}, False], [{'hex': b'charset'.hex()}, {'hex': b'utf8'.hex()}], [{'hex': b'text_direction'.hex()}, {'hex': b'rtl'.hex()}]]},
+                {'array': [[{'hex': b'exit'.hex()}, False], [{'hex': b'text_direction'.hex()}, {'hex': b'invalid'.hex()}]]},
+            ]
+            item = {
+                'message': rng.choice(msgs),
+                'title': rng.choice(['', 'Custom Title', 'Title <1> & "2"']).encode().hex(),
+                'args': rng.choice(arg_opts),
+                'is_rtl': False,
+                'wp_debug_display': True,
+            }
+            if function == '_jsonp_wp_die_handler':
+                item['jsonp'] = rng.choice(['myCallback', 'app.handleError', '_cb1']).encode().hex()
+        elif function == 'wp_send_json':
+            vals = [
+                {'array': [[{'hex': b'ok'.hex()}, True], [{'hex': b'n'.hex()}, 42]]},
+                {'array': [[0, {'hex': b'a'.hex()}], [1, {'hex': b'b'.hex()}]]},
+                {'hex': b'hello'.hex()},
+                None,
+                123,
+            ]
+            item = {'response': rng.choice(vals), 'flags': rng.choice([0, 64])}
+        elif function == 'wp_send_json_success':
+            vals = [None, {'hex': b'saved'.hex()}, 42, {'array': [[{'hex': b'id'.hex()}, 7]]}]
+            has_val = rng.choice([False, True])
+            item = {'has_value': has_val, 'value': rng.choice(vals) if has_val else None, 'flags': rng.choice([0, 64])}
+        elif function == 'wp_send_json_error':
+            vals = [
+                None,
+                {'hex': b'failed'.hex()},
+                {'array': [[{'hex': b'reason'.hex()}, {'hex': b'denied'.hex()}]]},
+                {'wp_error': [
+                    {'code': {'hex': b'c1'.hex()}, 'message': {'hex': b'm1'.hex()}, 'data': None},
+                    {'code': {'hex': b'c2'.hex()}, 'message': {'hex': b'm2'.hex()}, 'data': None},
+                ]},
+            ]
+            has_val = rng.choice([False, True])
+            item = {'has_value': has_val, 'value': rng.choice(vals) if has_val else None, 'flags': rng.choice([0, 64])}
+        elif function == 'get_temp_dir':
+            item = {}
+        elif function == '_wp_upload_dir':
+            item = {
+                'time': rng.choice([None, b'2023/07'.hex(), b'2025/11'.hex()]),
+                'upload_path': rng.choice(['', 'wp-content/uploads', 'custom/media', '/virtual/abspath/abs-uploads']).encode().hex(),
+                'upload_url_path': rng.choice(['', 'http://cdn.example.com/files']).encode().hex(),
+                'ym': rng.choice([True, False]),
+            }
+        elif function == 'wp_upload_dir':
+            item = {
+                'time': rng.choice([None, b'2024/02'.hex(), b'2022/12'.hex()]),
+                'ym': rng.choice([True, False]),
+                'filter_tag': rng.choice([False, True]),
+            }
+        elif function == 'wp_get_upload_dir':
+            item = {'ym': rng.choice([False, True])}
+        elif function == 'wp_unique_filename':
+            existing_sets = [
+                [],
+                ['photo.jpg'],
+                ['photo.jpg', 'photo-1.jpg'],
+                ['doc.txt', 'doc-1.txt', 'doc-2.txt'],
+                ['banner-100x200.png', 'banner.png'],
+                ['pic-scaled.jpg'],
+            ]
+            names = ['photo.jpg', 'photo.JPG', 'doc.txt', 'banner-100x200.png', 'pic-scaled.jpg',
+                     'img-rotated.png', 'noext', 'my file (1).txt', '.hidden']
+            use_pre = rng.choice([False, True])
+            item = {
+                'existing': [e.encode().hex() for e in rng.choice(existing_sets)],
+                'filename': rng.choice(names).encode().hex(),
+                'use_pre_filter': use_pre,
+                'pre_files': [e.encode().hex() for e in rng.choice(existing_sets)] if use_pre else [],
+                'use_post_filter': rng.choice([False, True]),
+            }
+        elif function == 'wp_upload_bits':
+            item = {
+                'name': rng.choice(['', 'hello.txt', 'bad.exe', 'note.txt']).encode().hex(),
+                'bits': rng.choice([b'hello world', b'12345']).hex(),
+                'unfiltered': False,
+                'filter_error': rng.choice([None, b'Blocked by filter'.hex()]),
+            }
+        elif function == 'recurse_dirsize':
+            item = {
+                'target': rng.choice(['root', 'sub', 'missing']),
+                'exclude': rng.choice([None, 'sub', 'sub_arr', 'root']),
+                'pre_override': rng.choice([None, 999]),
+                'cached': rng.choice([None, 42]),
+            }
+        elif function == 'wp_guess_url':
+            cases = [
+                ('/virtual/abspath/wp-admin/index.php', '/blog/wp-admin/index.php', '/blog/wp-admin/index.php'),
+                ('/virtual/abspath/wp-login.php', '/wp-login.php?action=login', '/wp-login.php'),
+                ('/virtual/abspath/index.php', '/index.php', '/site/index.php'),
+                ('/virtual/abspath/sub/file.php', '/site/sub/file.php', '/site/sub/file.php'),
+                ('/virtual/index.php', '/index.php', '/index.php'),
+                ('/other/dir/script.php', '/foo/bar', '/foo/bar'),
+            ]
+            sf, ru, ps = rng.choice(cases)
+            item = {
+                'script_filename': sf.encode().hex(),
+                'request_uri': ru.encode().hex(),
+                'php_self': ps.encode().hex(),
+                'http_host': rng.choice(['example.com', 'localhost:8080']).encode().hex(),
+                'is_ssl': rng.choice([False, True]),
+            }
+        elif function == 'is_main_site':
+            item = {'site_id': rng.choice([None, 1, 2]), 'network_id': rng.choice([None, 1, 2])}
+        elif function == 'get_main_site_id':
+            item = {'network_id': rng.choice([None, 1, 2])}
+        elif function == 'is_main_network':
+            item = {'network_id': rng.choice([None, 1, 2])}
+        elif function == 'get_main_network_id':
+            item = {}
+        elif function == 'is_site_meta_supported':
+            item = {}
+        elif function == 'wp_auth_check':
+            item = {
+                'response': {'array': [[{'hex': b'existing'.hex()}, 1]]},
+                'logged_in': rng.choice([False, True]),
+                'grace': rng.choice([False, True]),
+            }
+        elif function == 'get_num_queries':
+            item = {'n': rng.choice([0, 1, 5, 42, 100])}
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:
