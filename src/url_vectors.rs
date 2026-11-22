@@ -1254,6 +1254,13 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             "content_filtered_post_kses": has(&mut ctx, "content_filtered_save_pre", "wp_filter_post_kses"),
         }));
     }
+    if function == "antispambot" {
+        let email = bytes(&program["hex"])?;
+        let hex_encoding = program["hex_encoding"].as_i64().unwrap_or(0);
+        let seed = program["seed"].as_u64().ok_or("Missing seed")? as u32;
+        let out = wprs_formatting::strings::antispambot(&email, hex_encoding, seed);
+        return Ok(transport(&Value::String(out)));
+    }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {
             Some(style) => {

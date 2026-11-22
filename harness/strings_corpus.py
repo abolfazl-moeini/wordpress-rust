@@ -42,6 +42,7 @@ COUNTS = {
     'wp_kses': 512, 'wp_kses_post': 512, 'wp_kses_post_deep': 256,
     'wp_filter_kses': 256, 'wp_filter_post_kses': 256, 'wp_filter_nohtml_kses': 256,
     'kses_init_filters': 2, 'kses_remove_filters': 2, 'kses_init': 2,
+    'antispambot': 256,
 }
 DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
@@ -897,6 +898,30 @@ def programs(function):
             item = {'value': v}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
+        elif function == 'antispambot':
+            emails = [
+                b'noreply@example.com',
+                b'user.name+tag@sub.example.co.uk',
+                'café@bücher.de'.encode('utf-8'),
+                b'b\xfccher@library.de',
+                '😀@emoji.test'.encode('utf-8'),
+                b'invalid\xc0\xaf@domain\xe2\x8c.org',
+                b'',
+                b'@',
+                b'a@b@c',
+                '日本@example.jp'.encode('utf-8'),
+            ]
+            if len(out) < len(emails):
+                raw = emails[len(out)]
+            else:
+                chunks = [b'a', b'z', b'0', b'@', b'.', b'-', b'+', b'_', 'é'.encode(), 'ü'.encode(),
+                          '😀'.encode(), b'\xfc', b'\xc0', b'\xe2\x8c', b'user', b'example.com']
+                raw = b''.join(rng.choices(chunks, k=rng.randrange(0, 8)))
+            item = {
+                'hex': raw.hex(),
+                'hex_encoding': rng.choice([0, 0, 1, 1, -1]),
+                'seed': rng.randrange(1, 2**31),
+            }
         else:
             words = {'tag_escape': TAGS, 'sanitize_mime_type': MIME, 'sanitize_locale_name': LOCALE}[function]
             item = {'hex': pieces(rng, words, 6).hex(),

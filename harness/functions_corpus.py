@@ -13,8 +13,50 @@ COUNTS = {
     '_wp_array_get': 512, '_wp_array_set': 512, 'wp_checkdate': 512, 'wp_list_pluck': 512,
     'maybe_serialize': 512, 'maybe_unserialize': 768, 'wp_filter_object_list': 768, 'wp_list_filter': 512,
     '_wp_to_kebab_case': 768, 'number_format_i18n': 768, 'size_format': 768,
+    '__return_true': 1, '__return_false': 1, '__return_zero': 1,
+    '__return_empty_array': 1, '__return_null': 1, '__return_empty_string': 1,
+    '_cleanup_header_comment': 256, '_wp_mysql_week': 128, 'get_tag_regex': 256,
+    'wp_unique_id': 64, 'wp_unique_prefixed_id': 64, 'wp_unique_id_from_values': 256,
+    '_deprecated_function': 128, '_deprecated_constructor': 128, '_deprecated_class': 128,
+    '_deprecated_file': 128, '_deprecated_argument': 128, '_deprecated_hook': 128,
+    '_doing_it_wrong': 128,
+    'wp_has_noncharacters': 256, '_wp_has_noncharacters_fallback': 128,
+    '_wp_scan_utf8': 512, '_wp_is_valid_utf8_fallback': 256, '_wp_scrub_utf8_fallback': 256,
+    '_wp_utf8_codepoint_count': 256, '_wp_utf8_codepoint_span': 256,
+    '_wp_utf8_encode_fallback': 256, '_wp_utf8_decode_fallback': 256,
+    '_wp_filter_build_unique_id': 256, 'plugin_basename': 256,
+    'wp_register_plugin_realpath': 128, 'plugin_dir_path': 256, 'plugin_dir_url': 256,
+    'plugins_url': 256, 'register_activation_hook': 128, 'register_deactivation_hook': 128,
+    'register_uninstall_hook': 128,
+    'add_action': 128, 'remove_action': 128, 'remove_all_actions': 128,
+    'has_action': 128, 'current_action': 128, 'doing_action': 128,
+    'apply_filters_ref_array': 128, 'do_action_ref_array': 128, '_wp_call_all_hook': 128,
+    'apply_filters_deprecated': 128, 'do_action_deprecated': 128,
+    '_wp_json_convert_string': 256, '_wp_json_sanity_check': 256,
 }
-FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
+PLUGIN = {
+    '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
+    'plugin_dir_path', 'plugin_dir_url', 'register_activation_hook',
+    'register_deactivation_hook', 'register_uninstall_hook',
+    'add_action', 'remove_action', 'remove_all_actions', 'has_action',
+    'current_action', 'doing_action', 'apply_filters_ref_array',
+    'do_action_ref_array', '_wp_call_all_hook', 'apply_filters_deprecated',
+    'do_action_deprecated',
+}
+UTF8 = {'wp_has_noncharacters'}
+COMPAT_UTF8 = {
+    '_wp_scan_utf8', '_wp_is_valid_utf8_fallback', '_wp_scrub_utf8_fallback',
+    '_wp_utf8_codepoint_count', '_wp_utf8_codepoint_span', '_wp_has_noncharacters_fallback',
+    '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
+}
+LINK_TEMPLATE = {'plugins_url'}
+FUNCTIONS = {
+    name: ('wp-includes/plugin.php' if name in PLUGIN else
+           'wp-includes/utf8.php' if name in UTF8 else
+           'wp-includes/compat-utf8.php' if name in COMPAT_UTF8 else
+           'wp-includes/link-template.php' if name in LINK_TEMPLATE else SOURCE, count)
+    for name, count in COUNTS.items()
+}
 
 SERIAL = ['s', 'a', 'O', 'E', 'b', 'i', 'd', 'N', 'x', ':', ';', '}', '{', '"', '0', '1', '12', '.', 'E', '+',
           '-', ' ', '\n', '\t', 'abc', 's:1:"a";', 'a:0:{}', 'i:5;', 'b:1;', 'd:1.5E+3;', 'N;', '\x00', '\x0b',
@@ -359,6 +401,294 @@ def programs(function):
                 value = rng.choice([True, False, None, {'hex': '616263'}, {'hex': '3561626339'}, {'hex': ''},
                                     {'hex': '3078314130'}, {'hex': '312e35656b'}])
             item = {'value': value, 'decimals': decimals_value(rng)}
+        elif function in ('__return_true', '__return_false', '__return_zero',
+                          '__return_empty_array', '__return_null', '__return_empty_string'):
+            item = {}
+        elif function == '_cleanup_header_comment':
+            hdr_bits = ['Plugin Name: My Plugin', ' */', ' ?>', '*/ extra', '?> trailing',
+                        '\n', '  ', '\t', '1.0.0', '/* comment */', 'v2 ?>\nnext line */ end', 'café']
+            s = ''.join(rng.choices(hdr_bits, k=rng.randrange(0, 6)))
+            item = {'hex': s.encode().hex()}
+        elif function == '_wp_mysql_week':
+            cols = ['post_date', 'wp_posts.post_date', 'post_date_gmt', 'comment_date']
+            starts = [0, 1, 2, 3, 4, 5, 6, 7, -1, '0', '1', '3', '6', '7', '', None, False, True]
+            st = rng.choice(starts)
+            if isinstance(st, str):
+                st = {'hex': st.encode().hex()}
+            item = {'hex': rng.choice(cols).encode().hex(), 'start_of_week': st}
+        elif function == 'get_tag_regex':
+            tags = ['', '0', 'video', 'audio', 'DIV', 'my-tag', 'a:b', 'x_1', 'h1', 'script <bad>', 'p!@#']
+            t = tags[len(out)] if len(out) < len(tags) else ''.join(rng.choices(tags[2:], k=rng.randrange(0, 3)))
+            item = {'hex': t.encode().hex()}
+        elif function == 'wp_unique_id':
+            p_pool = ['', 'wp-', 'id_', 'block-', '0', 'café-']
+            item = {
+                'start': len(out) * 3,
+                'prefixes': [rng.choice(p_pool).encode().hex() for _ in range(3)],
+            }
+        elif function == 'wp_unique_prefixed_id':
+            if not out:
+                prior_map = {}
+            else:
+                prior_map = dict(out[-1]['_after'])
+            p_pool = ['', 'p-', 'block-', '0', 123, None, True, False]
+            chosen = []
+            after = dict(prior_map)
+            for _ in range(3):
+                p = rng.choice(p_pool)
+                if isinstance(p, str):
+                    chosen.append({'hex': p.encode().hex()})
+                    k = p
+                else:
+                    chosen.append(p)
+                    k = ''
+                after[k] = after.get(k, 0) + 1
+            item = {
+                'prior': [[k.encode().hex(), v] for k, v in prior_map.items()],
+                'prefixes': chosen,
+                '_after': after,
+            }
+        elif function == 'wp_unique_id_from_values':
+            if len(out) == 0:
+                arr = {'array': []}
+            else:
+                arr = php_array(rng, depth=1, most=5)
+            p_pool = ['', 'wp-', 'style_', 'custom-']
+            item = {'data': arr, 'prefix': rng.choice(p_pool).encode().hex()}
+        elif function in ('_deprecated_function', '_deprecated_class', '_doing_it_wrong'):
+            names = ['old_func', 'WP_Old_Class', 'my_helper', '']
+            vers = ['2.5.0', '6.4.0', '7.1.0', '']
+            reps = ['new_func()', 'WP_New_Class', '', 'alt_helper']
+            if function == '_doing_it_wrong':
+                item = {
+                    'name': rng.choice(names).encode().hex(),
+                    'message': rng.choice(['Do not pass empty data.', 'Invalid argument.', '']).encode().hex(),
+                    'version': rng.choice(vers).encode().hex(),
+                }
+            elif function == '_deprecated_function':
+                item = {
+                    'name': rng.choice(names).encode().hex(),
+                    'version': rng.choice(vers).encode().hex(),
+                    'replacement': rng.choice(reps).encode().hex(),
+                }
+            else:
+                item = {
+                    'class': rng.choice(names).encode().hex(),
+                    'version': rng.choice(vers).encode().hex(),
+                    'replacement': rng.choice(reps).encode().hex(),
+                }
+        elif function == '_deprecated_constructor':
+            item = {
+                'class': rng.choice(['WP_Widget', 'WP_User_Search', 'Custom_Class']).encode().hex(),
+                'version': rng.choice(['4.3.0', '4.5.0', '6.0.0']).encode().hex(),
+                'parent': rng.choice(['', 'WP_Parent', 'Base_Class']).encode().hex(),
+            }
+        elif function in ('_deprecated_file', '_deprecated_hook'):
+            names = ['wp-includes/old.php', 'old_filter_hook', 'my_action', '']
+            vers = ['2.5.0', '4.6.0', '6.9.0']
+            reps = ['', 'wp-includes/new.php', 'new_filter_hook']
+            msgs = ['', 'Use the new API.', 'Removed in 7.0.']
+            key_name = 'file' if function == '_deprecated_file' else 'hook'
+            item = {
+                key_name: rng.choice(names).encode().hex(),
+                'version': rng.choice(vers).encode().hex(),
+                'replacement': rng.choice(reps).encode().hex(),
+                'message': rng.choice(msgs).encode().hex(),
+            }
+        elif function == '_deprecated_argument':
+            item = {
+                'name': rng.choice(['get_bloginfo', 'wp_title', 'add_option']).encode().hex(),
+                'version': rng.choice(['3.0.0', '5.5.0', '6.8.0']).encode().hex(),
+                'message': rng.choice(['', 'Use show_in_rest instead.', 'Deprecated parameter.']).encode().hex(),
+            }
+        elif function in ('wp_has_noncharacters', '_wp_has_noncharacters_fallback',
+                          '_wp_is_valid_utf8_fallback', '_wp_scrub_utf8_fallback',
+                          '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
+                          '_wp_json_convert_string'):
+            utf8_chunks = [
+                b'plain ascii', b'', 'café résumé'.encode(), '日本語'.encode(), '😀🎉'.encode(),
+                b'\xef\xb7\x90', b'\xef\xb7\xaf', b'\xef\xbf\xbe', b'\xef\xbf\xbf',
+                b'\xf0\x9f\xbf\xbe', b'\xf0\xaf\xbf\xbf', b'\xf1\x8f\xbf\xbe', b'\xf4\x8f\xbf\xbf',
+                b'\xc0\xaf', b'\xc1\xbf', b'\xe0\x80\x80', b'\xed\xa0\x80', b'\xf4\x90\x80\x80',
+                b'\xe2\x8c', b'\xf0\x9f\x98', b'\xfc', b'\xff', b'\x80', b'Pi\xf1a',
+            ]
+            if len(out) < len(utf8_chunks):
+                raw = utf8_chunks[len(out)]
+            else:
+                raw = b''.join(rng.choices(utf8_chunks, k=rng.randrange(1, 5)))
+            item = {'hex': raw.hex()}
+        elif function == '_wp_scan_utf8':
+            utf8_chunks = [
+                b'hello', b'', 'café'.encode(), '日本'.encode(), '😀'.encode(),
+                b'\xef\xb7\x90', b'\xef\xbf\xbf', b'\xf0\x9f\xbf\xbe', b'\xf4\x8f\xbf\xbf',
+                b'\xc0', b'\xe2\x8c', b'\xf0\x9f\x98', b'\xed\xa0\x80', b'Pi\xf1a',
+            ]
+            raw = b''.join(rng.choices(utf8_chunks, k=rng.randrange(0, 5)))
+            at = rng.randrange(0, len(raw) + 1) if raw and rng.random() < .6 else 0
+            max_b = rng.choice([None, None, 0, 1, 2, 4, 8, 20])
+            max_cp = rng.choice([None, None, 0, 1, 2, 3, 5, 10])
+            item = {'hex': raw.hex(), 'at': at, 'max_bytes': max_b, 'max_code_points': max_cp}
+        elif function == '_wp_utf8_codepoint_count':
+            utf8_chunks = [
+                b'text', b'', b'test\x90wp\xe2\x80\xc0test', 'café 😀 日本'.encode(),
+                b'\xed\xa0\x80', b'\xf0\x9f', b'a\xc0b\xe0\xa0c',
+            ]
+            raw = b''.join(rng.choices(utf8_chunks, k=rng.randrange(0, 4)))
+            off = rng.choice([0, 0, -1, 1, 2, len(raw), len(raw) + 2])
+            max_l = rng.choice([None, None, 0, 1, 3, 5, 10, 100])
+            item = {'hex': raw.hex(), 'byte_offset': off, 'max_byte_length': max_l}
+        elif function == '_wp_utf8_codepoint_span':
+            utf8_chunks = [
+                b'text', b'', b'test\x90wp\xe2\x80\xc0test', 'café 😀 日本'.encode(),
+                b'\xed\xa0\x80', b'\xf0\x9f', b'a\xc0b\xe0\xa0c',
+            ]
+            raw = b''.join(rng.choices(utf8_chunks, k=rng.randrange(0, 4)))
+            off = rng.randrange(0, len(raw) + 1) if raw else 0
+            max_cp = rng.choice([0, 1, 2, 3, 5, 10, 50])
+            item = {'hex': raw.hex(), 'byte_offset': off, 'max_code_points': max_cp}
+        elif function == '_wp_filter_build_unique_id':
+            cbs = [
+                {'hex': b'my_function'.hex()},
+                {'hex': b'Class::static_method'.hex()},
+                {'hex': b''.hex()},
+                {'object': 1},
+                {'object_method_id': 1, 'method': {'hex': b'handle'.hex()}},
+                {'object_method_id': 1, 'method': 123},
+                {'array': [[0, {'hex': b'MyClass'.hex()}], [1, {'hex': b'my_method'.hex()}]]},
+                {'array': [[0, {'hex': b'MyClass'.hex()}], [1, 456]]},
+                {'array': [[0, {'hex': b'MyClass'.hex()}]]},
+                {'array': [[0, 123], [1, {'hex': b'my_method'.hex()}]]},
+                {'array': []},
+                None,
+                True,
+                False,
+                42,
+            ]
+            cb = cbs[len(out) % len(cbs)] if len(out) < len(cbs) else rng.choice(cbs)
+            item = {
+                'hook_name': rng.choice(['init', 'the_content', '']).encode().hex(),
+                'priority': rng.choice([0, 10, -5, 99]),
+                'callback': cb,
+            }
+        elif function in ('plugin_basename', 'plugin_dir_path', 'plugin_dir_url',
+                          'register_activation_hook', 'register_deactivation_hook'):
+            files = [
+                '/virtual/wp-content/plugins/akismet/akismet.php',
+                '/virtual/wp-content/plugins/hello.php',
+                '/virtual/wp-content/mu-plugins/load.php',
+                '/virtual/wp-content/mu-plugins/sub/mu.php',
+                '/real/target/my-plugin/plugin.php',
+                '/real/nested/deep/file.php',
+                '/other/dir/custom.php',
+                'relative/plugin.php',
+                'single.php',
+                '/virtual/wp-content/plugins//double//slash.php',
+                'C:\\virtual\\wp-content\\plugins\\win\\win.php',
+            ]
+            paths_pool = [
+                [],
+                [['/virtual/wp-content/plugins/my-plugin', '/real/target/my-plugin']],
+                [
+                    ['/virtual/wp-content/plugins/a', '/real/nested'],
+                    ['/virtual/wp-content/plugins/b', '/real/nested/deep'],
+                ],
+            ]
+            f_str = files[len(out) % len(files)] if len(out) < len(files) else rng.choice(files)
+            pp = [[a.encode().hex(), b.encode().hex()] for a, b in rng.choice(paths_pool)]
+            item = {'hex': f_str.encode().hex(), 'plugin_paths': pp}
+            if function == 'plugin_dir_url':
+                item['filter'] = rng.choice([None, None, 'https://cdn.example/plugins/custom'.encode().hex()])
+        elif function == 'plugins_url':
+            paths = ['', 'js/script.js', '/css/style.css', 'img\\icon.png', '0']
+            plugins = [
+                '',
+                '/virtual/wp-content/plugins/akismet/akismet.php',
+                '/virtual/wp-content/plugins/hello.php',
+                '/virtual/wp-content/mu-plugins/mu.php',
+                '/virtual/wp-content/mu-plugins/sub/mu.php',
+                '/real/target/my-plugin/plugin.php',
+            ]
+            paths_pool = [
+                [],
+                [['/virtual/wp-content/plugins/my-plugin', '/real/target/my-plugin']],
+            ]
+            pp = [[a.encode().hex(), b.encode().hex()] for a, b in rng.choice(paths_pool)]
+            item = {
+                'path': rng.choice(paths).encode().hex(),
+                'plugin': rng.choice(plugins).encode().hex(),
+                'plugin_paths': pp,
+                'filter': rng.choice([None, None, None, 'https://filtered.example/plugin'.encode().hex()]),
+            }
+        elif function == 'wp_register_plugin_realpath':
+            candidates = [
+                ('/virtual/wp-content/plugins/hello.php', '/virtual/wp-content/plugins/hello.php'),
+                ('/virtual/wp-content/mu-plugins/mu.php', '/virtual/wp-content/mu-plugins/mu.php'),
+                ('/virtual/existing/wp-load.php', '/virtual/existing/wp-load.php'),
+                ('/virtual/wp-content/plugins/missing/plugin.php', None),
+                ('/virtual/wp-content/plugins/sub/deep/plugin.php', None),
+                ('/other/dir/plugin.php', None),
+            ]
+            f_str, r_str = candidates[len(out) % len(candidates)] if len(out) < len(candidates) else rng.choice(candidates)
+            init_pp = [] if rng.random() < .6 else [
+                ['/virtual/wp-content/plugins/existing'.encode().hex(), '/real/existing'.encode().hex()]
+            ]
+            item = {
+                'hex': f_str.encode().hex(),
+                'realpath': None if r_str is None else r_str.encode().hex(),
+                'plugin_paths': init_pp,
+            }
+        elif function == 'register_uninstall_hook':
+            files = [
+                '/virtual/wp-content/plugins/akismet/akismet.php',
+                '/virtual/wp-content/plugins/hello.php',
+                '/real/target/my-plugin/plugin.php',
+            ]
+            cbs = [
+                {'hex': b'my_uninstall_fn'.hex()},
+                {'array': [[0, {'hex': b'My_Plugin'.hex()}], [1, {'hex': b'uninstall'.hex()}]]},
+                {'object_method_id': 1, 'method': {'hex': b'bad_uninstall'.hex()}},
+            ]
+            inits = [
+                {'array': []},
+                {'array': [[{'hex': b'akismet/akismet.php'.hex()}, {'hex': b'my_uninstall_fn'.hex()}]]},
+                {'array': [[{'hex': b'akismet/akismet.php'.hex()}, {'hex': b'other_fn'.hex()}]]},
+            ]
+            pp = [['/virtual/wp-content/plugins/my-plugin'.encode().hex(), '/real/target/my-plugin'.encode().hex()]]
+            item = {
+                'hex': rng.choice(files).encode().hex(),
+                'callback': cbs[len(out) % len(cbs)] if len(out) < len(cbs) else rng.choice(cbs),
+                'initial': rng.choice(inits),
+                'plugin_paths': pp,
+            }
+        elif function in ('add_action', 'remove_action', 'remove_all_actions', 'has_action',
+                          'current_action', 'doing_action', 'apply_filters_ref_array',
+                          'do_action_ref_array', '_wp_call_all_hook',
+                          'apply_filters_deprecated', 'do_action_deprecated'):
+            arg_choices = [
+                [],
+                [{'hex': b'v1'.hex()}],
+                [{'hex': b'v1'.hex()}, {'hex': b'v2'.hex()}, 42],
+            ]
+            item = {
+                'hook': rng.choice(['test_hook', 'other_hook']),
+                'prio_a': rng.choice([-5, 0, 10, 20]),
+                'prio_b': rng.choice([0, 10, 15, 30]),
+                'acc_a': rng.choice([0, 1, 2, 3, -1]),
+                'acc_b': rng.choice([0, 1, 2, 3]),
+                'add_a': rng.choice([True, True, False]),
+                'add_b': rng.choice([True, False]),
+                'add_nested': rng.choice([True, False]),
+                'add_all': rng.choice([False, False, True]) if function != '_wp_call_all_hook' else True,
+                'args': rng.choice(arg_choices if function != 'apply_filters_deprecated' else arg_choices[1:]),
+                'rem_prio': rng.choice([None, 0, 10, 20]),
+                'check_cb': rng.choice([None, 'a', 'b', 'missing']),
+                'check_prio': rng.choice([None, 0, 10, 20]),
+                'version': rng.choice(['4.6.0', '6.0.0']).encode().hex(),
+                'replacement': rng.choice(['', 'new_hook']).encode().hex(),
+                'message': rng.choice(['', 'Use new_hook instead.']).encode().hex(),
+            }
+        elif function == '_wp_json_sanity_check':
+            item = {'value': php_value(rng), 'depth': rng.choice([512, 10, 3, 2, 1, 0, -1])}
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:
@@ -366,4 +696,7 @@ def programs(function):
                                            '1e2', f'+{code}']).encode().hex()}
             item = {'code': code}
         out.append(item)
+    if function == 'wp_unique_prefixed_id':
+        for item in out:
+            item.pop('_after', None)
     return out

@@ -790,6 +790,201 @@ pub fn _wp_to_kebab_case(input_string: &[u8]) -> Option<Vec<u8>> {
     Some(words.join(&b'-').to_ascii_lowercase())
 }
 
+/// wp-includes/functions.php::__return_true.
+pub fn __return_true() -> bool {
+    true
+}
+
+/// wp-includes/functions.php::__return_false.
+pub fn __return_false() -> bool {
+    false
+}
+
+/// wp-includes/functions.php::__return_zero.
+pub fn __return_zero() -> i64 {
+    0
+}
+
+/// wp-includes/functions.php::__return_empty_array.
+pub fn __return_empty_array() -> PhpArray {
+    PhpArray::new()
+}
+
+/// wp-includes/functions.php::__return_null.
+pub fn __return_null() -> Value {
+    Value::Null
+}
+
+/// wp-includes/functions.php::__return_empty_string.
+pub fn __return_empty_string() -> &'static [u8] {
+    b""
+}
+
+/// wp-includes/functions.php::_cleanup_header_comment:
+/// `trim( preg_replace( '/\s*(?:\*\/|\?>).*/', '', $str ) )`.
+pub fn _cleanup_header_comment(str_bytes: &[u8]) -> Vec<u8> {
+    let replaced = crate::pcre::preg_replace(br"/\s*(?:\*\/|\?>).*/", b"", str_bytes, None)
+        .map_or_else(|_| str_bytes.to_vec(), |(out, _)| out);
+    trim_default(&replaced).to_vec()
+}
+
+/// wp-includes/functions.php::_wp_mysql_week( $column ) for a given `start_of_week` option.
+pub fn _wp_mysql_week(column: &[u8], start_of_week: &Value) -> Vec<u8> {
+    let start = start_of_week.to_int();
+    let col = String::from_utf8_lossy(column);
+    match start {
+        1 => format!("WEEK( {col}, 1 )").into_bytes(),
+        2..=6 => format!("WEEK( DATE_SUB( {col}, INTERVAL {start} DAY ), 0 )").into_bytes(),
+        _ => format!("WEEK( {col}, 0 )").into_bytes(),
+    }
+}
+
+/// wp-includes/functions.php::get_tag_regex( $tag ).
+pub fn get_tag_regex(tag: &[u8]) -> Vec<u8> {
+    if tag.is_empty() || tag == b"0" {
+        return Vec::new();
+    }
+    let escaped: Vec<u8> = tag
+        .iter()
+        .copied()
+        .filter(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b':' | b'-'))
+        .map(|b| b.to_ascii_lowercase())
+        .collect();
+    let escaped = String::from_utf8_lossy(&escaped);
+    format!("<{escaped}[^<]*(?:>[\\s\\S]*<\\/{escaped}>|\\s*\\/>)").into_bytes()
+}
+
+/// wp-includes/functions.php::wp_unique_id( $prefix = '' ) against a mutable counter.
+pub fn wp_unique_id(prefix: &[u8], counter: &mut i64) -> Vec<u8> {
+    *counter += 1;
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(counter.to_string().as_bytes());
+    out
+}
+
+/// wp-includes/functions.php::wp_unique_prefixed_id( $prefix = '' ) against a prefix counter map.
+pub fn wp_unique_prefixed_id(
+    prefix: &Value,
+    counters: &mut std::collections::HashMap<Vec<u8>, i64>,
+) -> Vec<u8> {
+    let prefix_bytes = match prefix {
+        Value::String(s) => s.clone(),
+        _ => Vec::new(),
+    };
+    let count = counters.entry(prefix_bytes.clone()).or_insert(0);
+    *count += 1;
+    let mut out = prefix_bytes;
+    out.extend_from_slice(count.to_string().as_bytes());
+    out
+}
+
+fn php_array_to_json(value: &Value) -> Option<serde_json::Value> {
+    Some(match value {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(i) => serde_json::Value::from(*i),
+        Value::Float(f) => {
+            if f.is_finite()
+                && f.fract() == 0.0
+                && *f >= (i64::MIN as f64)
+                && *f < (i64::MAX as f64)
+            {
+                serde_json::Value::from(*f as i64)
+            } else {
+                serde_json::Value::Number(serde_json::Number::from_f64(*f)?)
+            }
+        }
+        Value::String(s) => serde_json::Value::String(std::str::from_utf8(s).ok()?.to_owned()),
+        Value::Array(fields) => {
+            let mut map = serde_json::Map::new();
+            for (k, v) in fields.iter() {
+                let k = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => std::str::from_utf8(s).ok()?.to_owned(),
+                };
+                map.insert(k, php_array_to_json(v)?);
+            }
+            serde_json::Value::Object(map)
+        }
+        Value::Object { .. } => return None,
+    })
+}
+
+/// wp-includes/functions.php::_wp_json_convert_string( $input_string ).
+pub fn _wp_json_convert_string(input_string: &[u8]) -> Vec<u8> {
+    if std::str::from_utf8(input_string).is_ok() {
+        return input_string.to_vec();
+    }
+    String::from_utf8_lossy(input_string)
+        .replace('\u{FFFD}', "?")
+        .into_bytes()
+}
+
+/// wp-includes/functions.php::_wp_json_sanity_check( $value, $depth ).
+pub fn _wp_json_sanity_check(value: &Value, depth: i64) -> Result<Value, &'static str> {
+    if depth < 0 {
+        return Err("Reached depth limit");
+    }
+    Ok(match value {
+        Value::Array(arr) => {
+            let mut output = PhpArray::new();
+            for (id, el) in arr.iter() {
+                let clean_id = match id {
+                    Key::String(s) => Key::from_bytes(_wp_json_convert_string(s)),
+                    Key::Int(i) => Key::Int(*i),
+                };
+                let clean_el = match el {
+                    Value::Array(_) | Value::Object { .. } => _wp_json_sanity_check(el, depth - 1)?,
+                    Value::String(s) => Value::String(_wp_json_convert_string(s)),
+                    other => other.clone(),
+                };
+                output.insert(clean_id, clean_el);
+            }
+            Value::Array(output)
+        }
+        Value::Object { class, properties } => {
+            let mut output = PhpArray::new();
+            for (id, el) in properties.iter() {
+                let clean_id = match id {
+                    Key::String(s) => Key::from_bytes(_wp_json_convert_string(s)),
+                    Key::Int(i) => Key::Int(*i),
+                };
+                let clean_el = match el {
+                    Value::Array(_) | Value::Object { .. } => _wp_json_sanity_check(el, depth - 1)?,
+                    Value::String(s) => Value::String(_wp_json_convert_string(s)),
+                    other => other.clone(),
+                };
+                output.insert(clean_id, clean_el);
+            }
+            Value::Object {
+                class: class.clone(),
+                properties: output,
+            }
+        }
+        Value::String(s) => Value::String(_wp_json_convert_string(s)),
+        other => other.clone(),
+    })
+}
+
+/// wp-includes/functions.php::wp_unique_id_from_values( array $data, string $prefix = '' ).
+/// Returns `(result_id, is_empty_doing_it_wrong)`.
+pub fn wp_unique_id_from_values(data: &PhpArray, prefix: &[u8]) -> Option<(Vec<u8>, bool)> {
+    let is_empty = data.is_empty();
+    let raw = Value::Array(data.clone());
+    let json_val = match php_array_to_json(&raw) {
+        Some(v) => v,
+        None => {
+            let cleaned = _wp_json_sanity_check(&raw, 512).ok()?;
+            php_array_to_json(&cleaned)?
+        }
+    };
+    let serialized = crate::functions::json_encode_decoded(&json_val)?;
+    let hash = crate::functions::md5_hex(serialized.as_bytes());
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(&hash.as_bytes()[..8]);
+    Some((out, is_empty))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

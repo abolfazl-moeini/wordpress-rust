@@ -5,6 +5,234 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $function = $inputs['function'];
 // wp_is_uuid() raises _doing_it_wrong for a version other than 4; keep its notice out of the output.
 add_filter('doing_it_wrong_trigger_error', '__return_false');
+add_filter('deprecated_function_trigger_error', '__return_false');
+add_filter('deprecated_constructor_trigger_error', '__return_false');
+add_filter('deprecated_class_trigger_error', '__return_false');
+add_filter('deprecated_file_trigger_error', '__return_false');
+add_filter('deprecated_argument_trigger_error', '__return_false');
+add_filter('deprecated_hook_trigger_error', '__return_false');
+add_filter('wp_trigger_error_trigger_error', '__return_false');
+
+function wprs_virt_to_real_path(string $p): string {
+    $abs = untrailingslashit(wp_normalize_path(ABSPATH));
+    return str_replace(
+        ['/virtual/wp-content/plugins', '/virtual/wp-content/mu-plugins', '/virtual/existing'],
+        [wp_normalize_path(WP_PLUGIN_DIR), wp_normalize_path(WPMU_PLUGIN_DIR), $abs],
+        $p
+    );
+}
+
+function wprs_real_to_virt_path(string $p): string {
+    $abs = untrailingslashit(wp_normalize_path(ABSPATH));
+    return str_replace(
+        [wp_normalize_path(WP_PLUGIN_DIR), wp_normalize_path(WPMU_PLUGIN_DIR), $abs],
+        ['/virtual/wp-content/plugins', '/virtual/wp-content/mu-plugins', '/virtual/existing'],
+        $p
+    );
+}
+
+function wprs_load_plugin_paths(array $pairs): array {
+    $out = [];
+    foreach ($pairs as [$k, $v]) {
+        $out[wprs_virt_to_real_path(hex2bin($k))] = wprs_virt_to_real_path(hex2bin($v));
+    }
+    return $out;
+}
+
+function wprs_observe_action(string $hook, int $accepted_args, callable $fn): array {
+    $calls = [];
+    $obs = static function (...$args) use (&$calls) {
+        $calls[] = array_map('wprs_url_transport', $args);
+    };
+    add_action($hook, $obs, 10, $accepted_args);
+    try {
+        $res = $fn();
+    } finally {
+        remove_action($hook, $obs, 10);
+    }
+    return ['result' => $res, 'calls' => $calls];
+}
+
+function wprs_callback_in($v, ?object &$created_obj = null) {
+    if (is_array($v) && isset($v['object'])) {
+        $created_obj = new stdClass();
+        return $created_obj;
+    }
+    if (is_array($v) && isset($v['object_method_id'])) {
+        $created_obj = new stdClass();
+        $res = [$created_obj];
+        if (array_key_exists('method', $v)) {
+            $res[1] = wprs_value_in($v['method']);
+        }
+        return $res;
+    }
+    return wprs_value_in($v);
+}
+
+function wprs_replay_plugin_hook_fn(string $function, array $in): array {
+    $saved = [$GLOBALS['wp_filter'], $GLOBALS['wp_actions'], $GLOBALS['wp_filters'], $GLOBALS['wp_current_filter']];
+    $GLOBALS['wp_filter'] = [];
+    $GLOBALS['wp_actions'] = [];
+    $GLOBALS['wp_filters'] = [];
+    $GLOBALS['wp_current_filter'] = [];
+    try {
+        $hook = $in['hook'] ?? 'test_hook';
+        $prio_a = $in['prio_a'] ?? 10;
+        $prio_b = $in['prio_b'] ?? 20;
+        $acc_a = $in['acc_a'] ?? 1;
+        $acc_b = $in['acc_b'] ?? 2;
+        $args = array_map('wprs_value_in', $in['args'] ?? []);
+        $calls = [];
+        $nested_hook = in_array($function, ['current_action', 'doing_action'], true) ? 'nested_hook' : null;
+        $make_cb = static function (string $id, ?string $append, ?string $nh) use (&$calls) {
+            return static function (...$cb_args) use ($id, $append, $nh, &$calls) {
+                $calls[] = [
+                    'id' => $id,
+                    'args' => array_map('wprs_url_transport', $cb_args),
+                    'current' => current_action(),
+                    'doing_any' => doing_action(),
+                    'doing_nested' => null !== $nh ? doing_action($nh) : false,
+                ];
+                if (null !== $nh) {
+                    do_action($nh, 'nested');
+                }
+                $first = $cb_args[0] ?? null;
+                return null !== $append ? (string) $first . $append : $first;
+            };
+        };
+        $cb_a = $make_cb('a', ':a', $nested_hook);
+        $cb_b = $make_cb('b', ':b', null);
+        $cb_n = $make_cb('n', null, null);
+        $cb_all = $make_cb('all', null, null);
+
+        if ($in['add_a'] ?? true) {
+            add_action($hook, $cb_a, $prio_a, $acc_a);
+        }
+        if ($in['add_b'] ?? false) {
+            add_action($hook, $cb_b, $prio_b, $acc_b);
+        }
+        if ($in['add_nested'] ?? false) {
+            add_action('nested_hook', $cb_n, 10, 10);
+        }
+        if ($in['add_all'] ?? false) {
+            add_action('all', $cb_all, 10, 10);
+        }
+
+        $cb_lookup = match ($in['check_cb'] ?? null) {
+            'a' => $cb_a,
+            'b' => $cb_b,
+            'missing' => static fn() => null,
+            default => false,
+        };
+
+        return match ($function) {
+            'add_action' => (static function () use ($hook, $args, $cb_a, $cb_b, &$calls) {
+                do_action($hook, ...$args);
+                return [
+                    'has_a' => wprs_url_transport(has_action($hook, $cb_a)),
+                    'has_b' => wprs_url_transport(has_action($hook, $cb_b)),
+                    'calls' => $calls,
+                ];
+            })(),
+            'remove_action' => (static function () use ($hook, $args, $cb_a, $prio_a, $in, &$calls) {
+                $rem_prio = $in['rem_prio'] ?? $prio_a;
+                $removed = remove_action($hook, $cb_a, $rem_prio);
+                do_action($hook, ...$args);
+                return [
+                    'removed' => $removed,
+                    'has_a' => wprs_url_transport(has_action($hook, $cb_a)),
+                    'calls' => $calls,
+                ];
+            })(),
+            'remove_all_actions' => (static function () use ($hook, $args, $in, &$calls) {
+                $rem_prio = $in['rem_prio'] ?? false;
+                $res = remove_all_actions($hook, $rem_prio);
+                do_action($hook, ...$args);
+                return [
+                    'result' => $res,
+                    'has_any' => wprs_url_transport(has_action($hook)),
+                    'calls' => $calls,
+                ];
+            })(),
+            'has_action' => [
+                'result' => wprs_url_transport(has_action($hook, $cb_lookup, $in['check_prio'] ?? false)),
+            ],
+            'current_action', 'doing_action' => (static function () use ($hook, $args, &$calls) {
+                $bc = current_action();
+                $bd = doing_action();
+                do_action($hook, ...$args);
+                return [
+                    'before_current' => $bc,
+                    'before_doing' => $bd,
+                    'after_current' => current_action(),
+                    'after_doing' => doing_action(),
+                    'calls' => $calls,
+                ];
+            })(),
+            'apply_filters_ref_array' => (static function () use ($hook, $args, &$calls) {
+                set_error_handler(static fn() => true, E_WARNING);
+                try {
+                    $res = apply_filters_ref_array($hook, $args);
+                } finally {
+                    restore_error_handler();
+                }
+                return [
+                    'result' => wprs_url_transport($res),
+                    'did_filter' => did_filter($hook),
+                    'calls' => $calls,
+                ];
+            })(),
+            'do_action_ref_array' => (static function () use ($hook, $args, &$calls) {
+                do_action_ref_array($hook, $args);
+                return [
+                    'did_action' => did_action($hook),
+                    'calls' => $calls,
+                ];
+            })(),
+            '_wp_call_all_hook' => (static function () use ($args, &$calls) {
+                _wp_call_all_hook($args);
+                return ['calls' => $calls];
+            })(),
+            'apply_filters_deprecated' => (static function () use ($hook, $args, $in, &$calls) {
+                $dep_calls = [];
+                add_action('deprecated_hook_run', static function (...$a) use (&$dep_calls) {
+                    $dep_calls[] = array_map('wprs_url_transport', $a);
+                }, 10, 4);
+                $res = apply_filters_deprecated(
+                    $hook,
+                    $args,
+                    hex2bin($in['version']),
+                    hex2bin($in['replacement']),
+                    hex2bin($in['message'])
+                );
+                return [
+                    'result' => wprs_url_transport($res),
+                    'deprecated_calls' => $dep_calls,
+                    'calls' => $calls,
+                ];
+            })(),
+            'do_action_deprecated' => (static function () use ($hook, $args, $in, &$calls) {
+                $dep_calls = [];
+                add_action('deprecated_hook_run', static function (...$a) use (&$dep_calls) {
+                    $dep_calls[] = array_map('wprs_url_transport', $a);
+                }, 10, 4);
+                do_action_deprecated(
+                    $hook,
+                    $args,
+                    hex2bin($in['version']),
+                    hex2bin($in['replacement']),
+                    hex2bin($in['message'])
+                );
+                return [
+                    'deprecated_calls' => $dep_calls,
+                    'calls' => $calls,
+                ];
+            })(),
+        };
+    } finally {
+        [$GLOBALS['wp_filter'], $GLOBALS['wp_actions'], $GLOBALS['wp_filters'], $GLOBALS['wp_current_filter']] = $saved;
+    }
+}
 // wp_check_filetype() inputs name entries of wp_get_mime_types() by position, in the order given.
 function wprs_mime_picks(array $picks): array {
     $keys = array_keys(wp_get_mime_types());
@@ -68,10 +296,260 @@ foreach ($inputs['cases'] as $case) {
         '_wp_to_kebab_case' => wprs_url_transport(_wp_to_kebab_case($text)),
         'number_format_i18n', 'size_format' => wprs_url_transport($function(wprs_value_in($in['value']),
             wprs_value_in($in['decimals']))),
+        '__return_true', '__return_false', '__return_zero',
+        '__return_empty_array', '__return_null', '__return_empty_string' => wprs_url_transport($function()),
+        '_cleanup_header_comment', 'get_tag_regex',
+        '_wp_scrub_utf8_fallback', '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
+        '_wp_json_convert_string' =>
+            wprs_url_transport($function($text)),
+        '_wp_json_sanity_check' => (static function () use ($in) {
+            try {
+                return ['ok' => true, 'value' => wprs_url_transport(_wp_json_sanity_check(wprs_value_in($in['value']), $in['depth']))];
+            } catch (Exception $e) {
+                return ['ok' => false, 'error' => $e->getMessage()];
+            }
+        })(),
+        'wp_has_noncharacters', '_wp_is_valid_utf8_fallback' => $function($text),
+        '_wp_has_noncharacters_fallback' => wprs_observe_action('deprecated_function_run', 3, static fn() => _wp_has_noncharacters_fallback($text)),
+        '_wp_scan_utf8' => (static function () use ($text, $in) {
+            $at = $in['at'];
+            $inv = 0;
+            $has_nc = false;
+            $cnt = _wp_scan_utf8($text, $at, $inv, $in['max_bytes'], $in['max_code_points'], $has_nc);
+            return ['count' => $cnt, 'at' => $at, 'invalid_length' => $inv, 'has_noncharacters' => (bool) $has_nc];
+        })(),
+        '_wp_utf8_codepoint_count' => null === $in['max_byte_length']
+            ? _wp_utf8_codepoint_count($text, $in['byte_offset'])
+            : _wp_utf8_codepoint_count($text, $in['byte_offset'], $in['max_byte_length']),
+        '_wp_utf8_codepoint_span' => (static function () use ($text, $in) {
+            $found = 0;
+            $span = _wp_utf8_codepoint_span($text, $in['byte_offset'], $in['max_code_points'], $found);
+            return ['span' => $span, 'found' => $found];
+        })(),
+        '_wp_mysql_week' => (static function () use ($text, $in) {
+            $cb = static fn() => wprs_value_in($in['start_of_week']);
+            add_filter('pre_option_start_of_week', $cb, 10, 0);
+            try {
+                return wprs_url_transport(_wp_mysql_week($text));
+            } finally {
+                remove_filter('pre_option_start_of_week', $cb, 10);
+            }
+        })(),
+        'wp_unique_id' => array_map(static fn($p) => wprs_url_transport(wp_unique_id(hex2bin($p))), $in['prefixes']),
+        'wp_unique_prefixed_id' => array_map(
+            static fn($p) => wprs_url_transport(wp_unique_prefixed_id(wprs_value_in($p))),
+            $in['prefixes']
+        ),
+        'wp_unique_id_from_values' => wprs_observe_action(
+            'doing_it_wrong_run',
+            3,
+            static fn() => wprs_url_transport(wp_unique_id_from_values(wprs_value_in($in['data']), hex2bin($in['prefix'])))
+        ),
+        '_deprecated_function' => ['calls' => wprs_observe_action(
+            'deprecated_function_run',
+            3,
+            static fn() => _deprecated_function(hex2bin($in['name']), hex2bin($in['version']), hex2bin($in['replacement']))
+        )['calls']],
+        '_deprecated_constructor' => ['calls' => wprs_observe_action(
+            'deprecated_constructor_run',
+            3,
+            static fn() => _deprecated_constructor(hex2bin($in['class']), hex2bin($in['version']), hex2bin($in['parent']))
+        )['calls']],
+        '_deprecated_class' => ['calls' => wprs_observe_action(
+            'deprecated_class_run',
+            3,
+            static fn() => _deprecated_class(hex2bin($in['class']), hex2bin($in['version']), hex2bin($in['replacement']))
+        )['calls']],
+        '_deprecated_file' => ['calls' => wprs_observe_action(
+            'deprecated_file_included',
+            4,
+            static fn() => _deprecated_file(hex2bin($in['file']), hex2bin($in['version']), hex2bin($in['replacement']), hex2bin($in['message']))
+        )['calls']],
+        '_deprecated_argument' => ['calls' => wprs_observe_action(
+            'deprecated_argument_run',
+            3,
+            static fn() => _deprecated_argument(hex2bin($in['name']), hex2bin($in['version']), hex2bin($in['message']))
+        )['calls']],
+        '_deprecated_hook' => ['calls' => wprs_observe_action(
+            'deprecated_hook_run',
+            4,
+            static fn() => _deprecated_hook(hex2bin($in['hook']), hex2bin($in['version']), hex2bin($in['replacement']), hex2bin($in['message']))
+        )['calls']],
+        '_doing_it_wrong' => ['calls' => wprs_observe_action(
+            'doing_it_wrong_run',
+            3,
+            static fn() => _doing_it_wrong(hex2bin($in['name']), hex2bin($in['message']), hex2bin($in['version']))
+        )['calls']],
+        '_wp_filter_build_unique_id' => (static function () use ($in) {
+            $obj = null;
+            $cb = wprs_callback_in($in['callback'], $obj);
+            $res = _wp_filter_build_unique_id(hex2bin($in['hook_name']), $cb, $in['priority']);
+            if (null === $res) {
+                return null;
+            }
+            if (null !== $obj) {
+                $id = (string) spl_object_id($obj);
+                if (str_starts_with($res, 'spl_object_id:' . $id)) {
+                    $res = 'spl_object_id:1' . substr($res, strlen('spl_object_id:' . $id));
+                } elseif (str_starts_with($res, $id)) {
+                    $res = '1' . substr($res, strlen($id));
+                }
+            }
+            return wprs_url_transport($res);
+        })(),
+        'plugin_basename' => (static function () use ($text, $in) {
+            global $wp_plugin_paths;
+            $saved = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            try {
+                return wprs_url_transport(plugin_basename(wprs_virt_to_real_path($text)));
+            } finally {
+                $wp_plugin_paths = $saved;
+            }
+        })(),
+        'wp_register_plugin_realpath' => (static function () use ($text, $in) {
+            global $wp_plugin_paths;
+            $saved = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            try {
+                $ok = wp_register_plugin_realpath(wprs_virt_to_real_path($text));
+                $paths = [];
+                foreach ($wp_plugin_paths as $k => $v) {
+                    $paths[] = [wprs_url_transport(wprs_real_to_virt_path($k)), wprs_url_transport(wprs_real_to_virt_path($v))];
+                }
+                return ['ok' => $ok, 'paths' => $paths];
+            } finally {
+                $wp_plugin_paths = $saved;
+            }
+        })(),
+        'plugin_dir_path' => wprs_url_transport(plugin_dir_path($text)),
+        'plugins_url', 'plugin_dir_url' => (static function () use ($function, $text, $in) {
+            global $wp_plugin_paths;
+            $saved = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            $scheme_cb = static function ($url) {
+                return str_replace(
+                    [WP_PLUGIN_URL, WPMU_PLUGIN_URL],
+                    ['http://example.com/wp-content/plugins', 'http://example.com/wp-content/mu-plugins'],
+                    $url
+                );
+            };
+            $calls = [];
+            $filter = $in['filter'];
+            $url_cb = static function ($url, $path, $plugin) use (&$calls, $filter) {
+                $calls[] = [
+                    wprs_url_transport($url),
+                    wprs_url_transport($path),
+                    wprs_url_transport(wprs_real_to_virt_path($plugin)),
+                ];
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter('set_url_scheme', $scheme_cb, 10, 1);
+            add_filter('plugins_url', $url_cb, 10, 3);
+            try {
+                $res = 'plugins_url' === $function
+                    ? plugins_url(hex2bin($in['path']), wprs_virt_to_real_path(hex2bin($in['plugin'])))
+                    : plugin_dir_url(wprs_virt_to_real_path($text));
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_filter('set_url_scheme', $scheme_cb, 10);
+                remove_filter('plugins_url', $url_cb, 10);
+                $wp_plugin_paths = $saved;
+            }
+        })(),
+        'register_activation_hook', 'register_deactivation_hook' => (static function () use ($function, $text, $in) {
+            global $wp_plugin_paths, $wp_filter, $wp_actions, $wp_current_filter;
+            $saved = [$wp_plugin_paths, $wp_filter, $wp_actions, $wp_current_filter];
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            $wp_filter = [];
+            $wp_actions = [];
+            $wp_current_filter = [];
+            try {
+                $calls = [];
+                $cb = static function (...$a) use (&$calls) {
+                    $calls[] = [
+                        'id' => 'cb',
+                        'args' => array_map('wprs_url_transport', $a),
+                        'current' => current_action(),
+                        'doing_any' => doing_action(),
+                        'doing_nested' => false,
+                    ];
+                    return $a[0] ?? null;
+                };
+                $real_file = wprs_virt_to_real_path($text);
+                $function($real_file, $cb);
+                $base = plugin_basename($real_file);
+                $hook = ('register_activation_hook' === $function ? 'activate_' : 'deactivate_') . $base;
+                $has = wprs_url_transport(has_action($hook, $cb));
+                do_action($hook, 'arg1');
+                return ['hook' => $hook, 'has' => $has, 'calls' => $calls];
+            } finally {
+                [$wp_plugin_paths, $wp_filter, $wp_actions, $wp_current_filter] = $saved;
+            }
+        })(),
+        'register_uninstall_hook' => (static function () use ($text, $in) {
+            global $wp_plugin_paths;
+            $saved_paths = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            $stored = wprs_value_in($in['initial']);
+            $updated = false;
+            $get_cb = static fn() => $stored;
+            $upd_cb = static function ($new_val, $old_val) use (&$stored, &$updated) {
+                $stored = $new_val;
+                $updated = true;
+                return $old_val;
+            };
+            $calls = [];
+            $diw_cb = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            add_filter('pre_option_uninstall_plugins', $get_cb, 10, 0);
+            add_filter('pre_update_option_uninstall_plugins', $upd_cb, 10, 2);
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            try {
+                $obj = null;
+                $cb = wprs_callback_in($in['callback'], $obj);
+                register_uninstall_hook(wprs_virt_to_real_path($text), $cb);
+                return [
+                    'updated' => $updated,
+                    'uninstallable' => wprs_url_transport($stored),
+                    'calls' => $calls,
+                ];
+            } finally {
+                remove_filter('pre_option_uninstall_plugins', $get_cb, 10);
+                remove_filter('pre_update_option_uninstall_plugins', $upd_cb, 10);
+                remove_action('doing_it_wrong_run', $diw_cb, 10);
+                $wp_plugin_paths = $saved_paths;
+            }
+        })(),
+        'add_action', 'remove_action', 'remove_all_actions', 'has_action',
+        'current_action', 'doing_action', 'apply_filters_ref_array',
+        'do_action_ref_array', '_wp_call_all_hook',
+        'apply_filters_deprecated', 'do_action_deprecated' => wprs_replay_plugin_hook_fn($function, $in),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }
 
+$plugin_fns = [
+    '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
+    'plugin_dir_path', 'plugin_dir_url', 'register_activation_hook',
+    'register_deactivation_hook', 'register_uninstall_hook',
+    'add_action', 'remove_action', 'remove_all_actions', 'has_action',
+    'current_action', 'doing_action', 'apply_filters_ref_array',
+    'do_action_ref_array', '_wp_call_all_hook', 'apply_filters_deprecated',
+    'do_action_deprecated',
+];
+$utf8_fns = ['wp_has_noncharacters'];
+$compat_utf8_fns = [
+    '_wp_scan_utf8', '_wp_is_valid_utf8_fallback', '_wp_scrub_utf8_fallback',
+    '_wp_utf8_codepoint_count', '_wp_utf8_codepoint_span', '_wp_has_noncharacters_fallback',
+    '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
+];
+$ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
+    : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
+    : (in_array($function, $compat_utf8_fns, true) ? 'wp-includes/compat-utf8.php::'
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')));
+
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
-    'reference' => 'wp-includes/functions.php::' . $function, 'cases' => $output]);
+    'reference' => $ref_file . $function, 'cases' => $output]);

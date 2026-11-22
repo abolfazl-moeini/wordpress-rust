@@ -315,6 +315,41 @@ impl<C> Hooks<C> {
             self.stack.iter().any(|current| current == name)
         })
     }
+    /// wp-includes/plugin.php::add_action (alias of add_filter).
+    pub fn add_action(
+        &mut self,
+        name: &str,
+        callback_id: &str,
+        priority: i64,
+        callback: Callback<C>,
+    ) -> bool {
+        self.add(name, callback_id, priority, callback)
+    }
+    /// wp-includes/plugin.php::remove_action (alias of remove_filter).
+    pub fn remove_action(&mut self, name: &str, callback_id: &str, priority: i64) -> bool {
+        self.remove(name, callback_id, priority)
+    }
+    /// wp-includes/plugin.php::remove_all_actions (alias of remove_all_filters).
+    pub fn remove_all_actions(&mut self, name: &str, priority: Option<i64>) -> bool {
+        self.remove_all(name, priority)
+    }
+    /// wp-includes/plugin.php::has_action (alias of has_filter).
+    pub fn has_action(
+        &mut self,
+        name: &str,
+        callback: Option<&str>,
+        priority: Option<i64>,
+    ) -> Value {
+        self.has(name, callback, priority)
+    }
+    /// wp-includes/plugin.php::current_action (alias of current_filter).
+    pub fn current_action(&self) -> Option<&str> {
+        self.current()
+    }
+    /// wp-includes/plugin.php::doing_action (alias of doing_filter).
+    pub fn doing_action(&self, name: Option<&str>) -> bool {
+        self.doing(name)
+    }
     /// wp-includes/plugin.php::did_action.
     pub fn did_action(&self, name: &str) -> u64 {
         self.action_counts.get(name).copied().unwrap_or(0)
@@ -329,6 +364,617 @@ impl<C> Hooks<C> {
         let iteration = self.instances[id].iterations.first()?;
         iteration.priorities.get(iteration.index).copied()
     }
+}
+
+/// Port of wp-includes/plugin.php::_wp_call_all_hook.
+pub fn call_all_hook<C: HookContext>(ctx: &mut C, args: Vec<Value>) {
+    if ctx.hooks().is_aborted() {
+        return;
+    }
+    if let Some(id) = ctx.hooks().lookup("all") {
+        dispatch(ctx, id, Value::Null, args, Dispatch::All);
+    }
+}
+
+fn slice_to_php_array(args: &[Value]) -> Value {
+    let mut arr = wprs_php::PhpArray::new();
+    for (i, v) in args.iter().enumerate() {
+        arr.insert(wprs_php::Key::Int(i as i64), v.clone());
+    }
+    Value::Array(arr)
+}
+
+/// Port of wp-includes/plugin.php::apply_filters_ref_array.
+pub fn apply_filters_ref_array<C: HookContext>(ctx: &mut C, name: &str, args: &[Value]) -> Value {
+    let value = args.first().cloned().unwrap_or(Value::Null);
+    if ctx.hooks().is_aborted() {
+        return value;
+    }
+    ctx.hooks().count_filter(name);
+    let all = if ctx.hooks().lookup("all").is_some() {
+        ctx.hooks().stack.push(name.into());
+        let all_args = vec![
+            Value::String(name.as_bytes().to_vec()),
+            slice_to_php_array(args),
+        ];
+        call_all_hook(ctx, all_args);
+        ctx.hooks().exists("all")
+    } else {
+        false
+    };
+    let Some(id) = ctx.hooks().lookup(name) else {
+        if all {
+            ctx.hooks().stack.pop();
+        }
+        return value;
+    };
+    if !all {
+        ctx.hooks().stack.push(name.into());
+    }
+    let result = dispatch(ctx, id, value, args.to_vec(), Dispatch::Filter);
+    ctx.hooks().stack.pop();
+    result
+}
+
+/// Port of wp-includes/plugin.php::do_action_ref_array.
+pub fn do_action_ref_array<C: HookContext>(ctx: &mut C, name: &str, args: &[Value]) {
+    if ctx.hooks().is_aborted() {
+        return;
+    }
+    *ctx.hooks().action_counts.entry(name.into()).or_default() += 1;
+    if ctx.hooks().exists("all") {
+        ctx.hooks().stack.push(name.into());
+        let all_args = vec![
+            Value::String(name.as_bytes().to_vec()),
+            slice_to_php_array(args),
+        ];
+        call_all_hook(ctx, all_args);
+    }
+    let Some(id) = ctx.hooks().lookup(name) else {
+        if ctx.hooks().exists("all") {
+            ctx.hooks().stack.pop();
+        }
+        return;
+    };
+    if !ctx.hooks().exists("all") {
+        ctx.hooks().stack.push(name.into());
+    }
+    dispatch(
+        ctx,
+        id,
+        Value::String(Vec::new()),
+        args.to_vec(),
+        Dispatch::Action,
+    );
+    ctx.hooks().stack.pop();
+}
+
+/// Port of wp-includes/functions.php::_deprecated_function.
+pub fn deprecated_function<C: HookContext>(
+    ctx: &mut C,
+    function_name: &[u8],
+    version: &[u8],
+    replacement: &[u8],
+    wp_debug: bool,
+) {
+    do_action(
+        ctx,
+        "deprecated_function_run",
+        &[
+            Value::String(function_name.to_vec()),
+            Value::String(replacement.to_vec()),
+            Value::String(version.to_vec()),
+        ],
+    );
+    if wp_debug {
+        let _ = apply_filters(
+            ctx,
+            "deprecated_function_trigger_error",
+            Value::Bool(true),
+            &[],
+        );
+    }
+}
+
+/// Port of wp-includes/functions.php::_deprecated_constructor.
+pub fn deprecated_constructor<C: HookContext>(
+    ctx: &mut C,
+    class_name: &[u8],
+    version: &[u8],
+    parent_class: &[u8],
+    wp_debug: bool,
+) {
+    do_action(
+        ctx,
+        "deprecated_constructor_run",
+        &[
+            Value::String(class_name.to_vec()),
+            Value::String(version.to_vec()),
+            Value::String(parent_class.to_vec()),
+        ],
+    );
+    if wp_debug {
+        let _ = apply_filters(
+            ctx,
+            "deprecated_constructor_trigger_error",
+            Value::Bool(true),
+            &[],
+        );
+    }
+}
+
+/// Port of wp-includes/functions.php::_deprecated_class.
+pub fn deprecated_class<C: HookContext>(
+    ctx: &mut C,
+    class_name: &[u8],
+    version: &[u8],
+    replacement: &[u8],
+    wp_debug: bool,
+) {
+    do_action(
+        ctx,
+        "deprecated_class_run",
+        &[
+            Value::String(class_name.to_vec()),
+            Value::String(replacement.to_vec()),
+            Value::String(version.to_vec()),
+        ],
+    );
+    if wp_debug {
+        let _ = apply_filters(
+            ctx,
+            "deprecated_class_trigger_error",
+            Value::Bool(true),
+            &[],
+        );
+    }
+}
+
+/// Port of wp-includes/functions.php::_deprecated_file.
+pub fn deprecated_file<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    version: &[u8],
+    replacement: &[u8],
+    message: &[u8],
+    wp_debug: bool,
+) {
+    do_action(
+        ctx,
+        "deprecated_file_included",
+        &[
+            Value::String(file.to_vec()),
+            Value::String(replacement.to_vec()),
+            Value::String(version.to_vec()),
+            Value::String(message.to_vec()),
+        ],
+    );
+    if wp_debug {
+        let _ = apply_filters(ctx, "deprecated_file_trigger_error", Value::Bool(true), &[]);
+    }
+}
+
+/// Port of wp-includes/functions.php::_deprecated_argument.
+pub fn deprecated_argument<C: HookContext>(
+    ctx: &mut C,
+    function_name: &[u8],
+    version: &[u8],
+    message: &[u8],
+    wp_debug: bool,
+) {
+    do_action(
+        ctx,
+        "deprecated_argument_run",
+        &[
+            Value::String(function_name.to_vec()),
+            Value::String(message.to_vec()),
+            Value::String(version.to_vec()),
+        ],
+    );
+    if wp_debug {
+        let _ = apply_filters(
+            ctx,
+            "deprecated_argument_trigger_error",
+            Value::Bool(true),
+            &[],
+        );
+    }
+}
+
+/// Port of wp-includes/functions.php::_deprecated_hook.
+pub fn deprecated_hook<C: HookContext>(
+    ctx: &mut C,
+    hook: &[u8],
+    version: &[u8],
+    replacement: &[u8],
+    message: &[u8],
+    wp_debug: bool,
+) {
+    do_action(
+        ctx,
+        "deprecated_hook_run",
+        &[
+            Value::String(hook.to_vec()),
+            Value::String(replacement.to_vec()),
+            Value::String(version.to_vec()),
+            Value::String(message.to_vec()),
+        ],
+    );
+    if wp_debug {
+        let _ = apply_filters(ctx, "deprecated_hook_trigger_error", Value::Bool(true), &[]);
+    }
+}
+
+/// Port of wp-includes/functions.php::_doing_it_wrong.
+pub fn doing_it_wrong<C: HookContext>(
+    ctx: &mut C,
+    function_name: &[u8],
+    message: &[u8],
+    version: &[u8],
+    wp_debug: bool,
+) {
+    let args = [
+        Value::String(function_name.to_vec()),
+        Value::String(message.to_vec()),
+        Value::String(version.to_vec()),
+    ];
+    do_action(ctx, "doing_it_wrong_run", &args);
+    if wp_debug {
+        let _ = apply_filters(
+            ctx,
+            "doing_it_wrong_trigger_error",
+            Value::Bool(true),
+            &args,
+        );
+    }
+}
+
+/// Port of wp-includes/plugin.php::apply_filters_deprecated.
+pub fn apply_filters_deprecated<C: HookContext>(
+    ctx: &mut C,
+    name: &str,
+    args: &[Value],
+    version: &[u8],
+    replacement: &[u8],
+    message: &[u8],
+    wp_debug: bool,
+) -> Value {
+    if !ctx.hooks().has(name, None, None).to_bool() {
+        return args.first().cloned().unwrap_or(Value::Null);
+    }
+    deprecated_hook(
+        ctx,
+        name.as_bytes(),
+        version,
+        replacement,
+        message,
+        wp_debug,
+    );
+    apply_filters_ref_array(ctx, name, args)
+}
+
+/// Port of wp-includes/plugin.php::do_action_deprecated.
+pub fn do_action_deprecated<C: HookContext>(
+    ctx: &mut C,
+    name: &str,
+    args: &[Value],
+    version: &[u8],
+    replacement: &[u8],
+    message: &[u8],
+    wp_debug: bool,
+) {
+    if !ctx.hooks().has_action(name, None, None).to_bool() {
+        return;
+    }
+    deprecated_hook(
+        ctx,
+        name.as_bytes(),
+        version,
+        replacement,
+        message,
+        wp_debug,
+    );
+    do_action_ref_array(ctx, name, args);
+}
+
+/// Port of wp-includes/plugin.php::_wp_filter_build_unique_id.
+pub fn filter_build_unique_id(
+    _hook_name: &[u8],
+    callback: &Value,
+    _priority: i64,
+) -> Option<Vec<u8>> {
+    match callback {
+        Value::String(s) => Some(s.clone()),
+        Value::Object { properties, .. } => {
+            let id = match properties.get(&wprs_php::Key::from_bytes(b"__spl_object_id".to_vec())) {
+                Some(Value::Int(id)) => *id,
+                _ => 1,
+            };
+            Some(format!("spl_object_id:{id}").into_bytes())
+        }
+        Value::Array(arr) => {
+            let Some(Value::String(method)) = arr.get(&wprs_php::Key::Int(1)) else {
+                return None;
+            };
+            match arr.get(&wprs_php::Key::Int(0)) {
+                Some(Value::Object { properties, .. }) => {
+                    let id = match properties
+                        .get(&wprs_php::Key::from_bytes(b"__spl_object_id".to_vec()))
+                    {
+                        Some(Value::Int(id)) => *id,
+                        _ => 1,
+                    };
+                    let mut out = id.to_string().into_bytes();
+                    out.extend_from_slice(method);
+                    Some(out)
+                }
+                Some(Value::String(class)) => {
+                    let mut out = class.clone();
+                    out.extend_from_slice(b"::");
+                    out.extend_from_slice(method);
+                    Some(out)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// POSIX PHP `dirname( $path )`.
+pub fn php_dirname(path: &[u8]) -> Vec<u8> {
+    if path.is_empty() {
+        return Vec::new();
+    }
+    let end = path.iter().rposition(|&b| b != b'/').map_or(0, |i| i + 1);
+    if end == 0 {
+        return b"/".to_vec();
+    }
+    let trimmed = &path[..end];
+    let Some(slash) = trimmed.iter().rposition(|&b| b == b'/') else {
+        return b".".to_vec();
+    };
+    let dir_end = trimmed[..slash]
+        .iter()
+        .rposition(|&b| b != b'/')
+        .map_or(0, |i| i + 1);
+    if dir_end == 0 {
+        b"/".to_vec()
+    } else {
+        trimmed[..dir_end].to_vec()
+    }
+}
+
+fn trim_slashes(path: &[u8]) -> Vec<u8> {
+    let start = path.iter().position(|&b| b != b'/').unwrap_or(path.len());
+    let end = path
+        .iter()
+        .rposition(|&b| b != b'/')
+        .map_or(start, |i| i + 1);
+    path[start..end].to_vec()
+}
+
+/// Port of wp-includes/plugin.php::plugin_basename.
+/// `plugin_paths` holds `$wp_plugin_paths` entries `(dir, realdir)`.
+pub fn plugin_basename(
+    file: &[u8],
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_paths: &[(Vec<u8>, Vec<u8>)],
+) -> Vec<u8> {
+    let mut file = wprs_php::functions_php::wp_normalize_path(file);
+    let mut sorted = plugin_paths.to_vec();
+    // arsort( $wp_plugin_paths ) sorts descending by value ($realdir).
+    sorted.sort_by(|a, b| b.1.cmp(&a.1));
+    for (dir, realdir) in &sorted {
+        if file.starts_with(realdir) {
+            let mut next = dir.clone();
+            next.extend_from_slice(&file[realdir.len()..]);
+            file = next;
+        }
+    }
+    let plugin_dir = wprs_php::functions_php::wp_normalize_path(plugin_dir);
+    let mu_plugin_dir = wprs_php::functions_php::wp_normalize_path(mu_plugin_dir);
+    let mut p_prefix = plugin_dir;
+    p_prefix.push(b'/');
+    let mut mu_prefix = mu_plugin_dir;
+    mu_prefix.push(b'/');
+    // preg_replace( '#^' . preg_quote( $plugin_dir, '#' ) . '/|^' . preg_quote( $mu_plugin_dir, '#' ) . '/#', '', $file )
+    if file.starts_with(&p_prefix) {
+        file = file[p_prefix.len()..].to_vec();
+    } else if file.starts_with(&mu_prefix) {
+        file = file[mu_prefix.len()..].to_vec();
+    }
+    if file.starts_with(&mu_prefix) {
+        file = file[mu_prefix.len()..].to_vec();
+    }
+    trim_slashes(&file)
+}
+
+/// Port of wp-includes/plugin.php::wp_register_plugin_realpath.
+/// `resolved_realpath` is `realpath($file)` (`None` when `realpath` returns `false`).
+pub fn register_plugin_realpath(
+    file: &[u8],
+    resolved_realpath: Option<&[u8]>,
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_paths: &mut Vec<(Vec<u8>, Vec<u8>)>,
+) -> bool {
+    let wp_plugin_path = wprs_php::functions_php::wp_normalize_path(plugin_dir);
+    let wpmu_plugin_path = wprs_php::functions_php::wp_normalize_path(mu_plugin_dir);
+    let plugin_path = wprs_php::functions_php::wp_normalize_path(&php_dirname(file));
+    let real_dir = php_dirname(resolved_realpath.unwrap_or(b""));
+    let plugin_realpath = wprs_php::functions_php::wp_normalize_path(&real_dir);
+
+    if plugin_path == wp_plugin_path || plugin_path == wpmu_plugin_path {
+        return false;
+    }
+    if plugin_path != plugin_realpath {
+        if let Some(entry) = plugin_paths.iter_mut().find(|(k, _)| *k == plugin_path) {
+            entry.1 = plugin_realpath;
+        } else {
+            plugin_paths.push((plugin_path, plugin_realpath));
+        }
+    }
+    true
+}
+
+/// Port of wp-includes/plugin.php::plugin_dir_path: `trailingslashit( dirname( $file ) )`.
+pub fn plugin_dir_path(file: &[u8]) -> Vec<u8> {
+    let mut dir = php_dirname(file);
+    while matches!(dir.last(), Some(b'/' | b'\\')) {
+        dir.pop();
+    }
+    dir.push(b'/');
+    dir
+}
+
+/// Port of wp-includes/link-template.php::plugins_url.
+#[allow(clippy::too_many_arguments)]
+pub fn plugins_url<C: HookContext>(
+    ctx: &mut C,
+    path: &[u8],
+    plugin: &[u8],
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_url: &[u8],
+    mu_plugin_url: &[u8],
+    plugin_paths: &[(Vec<u8>, Vec<u8>)],
+) -> Vec<u8> {
+    let path = wprs_php::functions_php::wp_normalize_path(path);
+    let plugin = wprs_php::functions_php::wp_normalize_path(plugin);
+    let mu_dir_norm = wprs_php::functions_php::wp_normalize_path(mu_plugin_dir);
+
+    let mut url = if !plugin.is_empty() && plugin != b"0" && plugin.starts_with(&mu_dir_norm) {
+        mu_plugin_url.to_vec()
+    } else {
+        plugin_url.to_vec()
+    };
+
+    if !plugin.is_empty() && plugin != b"0" {
+        let base = plugin_basename(&plugin, plugin_dir, mu_plugin_dir, plugin_paths);
+        let folder = php_dirname(&base);
+        if folder != b"." {
+            let trimmed_start = folder
+                .iter()
+                .position(|&b| b != b'/')
+                .unwrap_or(folder.len());
+            url.push(b'/');
+            url.extend_from_slice(&folder[trimmed_start..]);
+        }
+    }
+
+    if !path.is_empty() && path != b"0" {
+        let trimmed_start = path.iter().position(|&b| b != b'/').unwrap_or(path.len());
+        url.push(b'/');
+        url.extend_from_slice(&path[trimmed_start..]);
+    }
+
+    match apply_filters(
+        ctx,
+        "plugins_url",
+        Value::String(url),
+        &[Value::String(path), Value::String(plugin)],
+    ) {
+        Value::String(s) => s,
+        other => wprs_php::encode_stored(&other).unwrap_or_default(),
+    }
+}
+
+/// Port of wp-includes/plugin.php::plugin_dir_url: `trailingslashit( plugins_url( '', $file ) )`.
+pub fn plugin_dir_url<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_url: &[u8],
+    mu_plugin_url: &[u8],
+    plugin_paths: &[(Vec<u8>, Vec<u8>)],
+) -> Vec<u8> {
+    let mut url = plugins_url(
+        ctx,
+        b"",
+        file,
+        plugin_dir,
+        mu_plugin_dir,
+        plugin_url,
+        mu_plugin_url,
+        plugin_paths,
+    );
+    while matches!(url.last(), Some(b'/' | b'\\')) {
+        url.pop();
+    }
+    url.push(b'/');
+    url
+}
+
+/// Port of wp-includes/plugin.php::register_activation_hook.
+pub fn register_activation_hook<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    callback_id: &str,
+    callback: Callback<C>,
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_paths: &[(Vec<u8>, Vec<u8>)],
+) -> String {
+    let base = plugin_basename(file, plugin_dir, mu_plugin_dir, plugin_paths);
+    let hook = format!("activate_{}", String::from_utf8_lossy(&base));
+    ctx.hooks().add_action(&hook, callback_id, 10, callback);
+    hook
+}
+
+/// Port of wp-includes/plugin.php::register_deactivation_hook.
+pub fn register_deactivation_hook<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    callback_id: &str,
+    callback: Callback<C>,
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_paths: &[(Vec<u8>, Vec<u8>)],
+) -> String {
+    let base = plugin_basename(file, plugin_dir, mu_plugin_dir, plugin_paths);
+    let hook = format!("deactivate_{}", String::from_utf8_lossy(&base));
+    ctx.hooks().add_action(&hook, callback_id, 10, callback);
+    hook
+}
+
+/// Port of wp-includes/plugin.php::register_uninstall_hook.
+/// Returns `true` when `uninstall_plugins` was updated (`update_option` called).
+#[allow(clippy::too_many_arguments)]
+pub fn register_uninstall_hook<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    callback: &Value,
+    uninstallable_plugins: &mut wprs_php::PhpArray,
+    plugin_dir: &[u8],
+    mu_plugin_dir: &[u8],
+    plugin_paths: &[(Vec<u8>, Vec<u8>)],
+    wp_debug: bool,
+) -> bool {
+    if let Value::Array(arr) = callback
+        && matches!(arr.get(&wprs_php::Key::Int(0)), Some(Value::Object { .. }))
+    {
+        doing_it_wrong(
+            ctx,
+            b"register_uninstall_hook",
+            b"Only a static class method or function can be used in an uninstall hook.",
+            b"3.1.0",
+            wp_debug,
+        );
+        return false;
+    }
+    let base = plugin_basename(file, plugin_dir, mu_plugin_dir, plugin_paths);
+    let key = wprs_php::Key::from_bytes(base);
+    let needs_update = match uninstallable_plugins.get(&key) {
+        None | Some(Value::Null) => true,
+        Some(existing) => existing != callback,
+    };
+    if needs_update {
+        uninstallable_plugins.insert(key, callback.clone());
+    }
+    needs_update
 }
 
 /// Port of wp-includes/plugin.php::apply_filters (value API).
@@ -446,6 +1092,7 @@ fn dispatch<C: HookContext>(
         return value;
     }
     let level = hook.iterations.len();
+    let num_args = args.len();
     hook.iterations.push(Iteration {
         priorities: hook.callbacks.keys().copied().collect(),
         index: 0,
@@ -473,14 +1120,21 @@ fn dispatch<C: HookContext>(
             if ctx.hooks().is_aborted() {
                 break;
             }
-            if kind != Dispatch::All && !ctx.hooks().instances[id].doing_action && !args.is_empty()
-            {
-                args[0] = value.clone();
+            if kind != Dispatch::All && !ctx.hooks().instances[id].doing_action {
+                if args.is_empty() {
+                    args.push(value.clone());
+                } else {
+                    args[0] = value.clone();
+                }
             }
-            let count = if kind == Dispatch::All || callback.accepted_args >= args.len() as i64 {
+            let count = if kind == Dispatch::All {
                 args.len()
-            } else if callback.accepted_args >= 0 {
-                callback.accepted_args as usize
+            } else if callback.accepted_args == 0 {
+                0
+            } else if callback.accepted_args >= num_args as i64 {
+                args.len()
+            } else if callback.accepted_args > 0 {
+                (callback.accepted_args as usize).min(args.len())
             } else {
                 // PHP array_slice(..., 0, negative_length) omits trailing arguments.
                 args.len()
