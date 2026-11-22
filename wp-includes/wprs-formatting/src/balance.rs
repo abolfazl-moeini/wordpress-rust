@@ -1,5 +1,40 @@
-//! formatting.php::force_balance_tags.
+//! formatting.php::balanceTags and force_balance_tags.
+use wprs_php::Value;
 use wprs_php::pcre::{self, PcreError};
+
+#[derive(Debug)]
+pub enum BalanceError<E> {
+    Option(E),
+    Pcre(PcreError),
+}
+impl<E: std::fmt::Display> std::fmt::Display for BalanceError<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Option(error) => write!(f, "use_balanceTags option lookup failed: {error}"),
+            Self::Pcre(error) => write!(f, "force_balance_tags failed: {error}"),
+        }
+    }
+}
+impl<E: std::error::Error + 'static> std::error::Error for BalanceError<E> {}
+
+/// wp-includes/formatting.php::balanceTags.
+/// Only queries `use_balanceTags` when `force` is false, matching PHP `||`.
+pub fn balance_tags<E>(
+    text: &[u8],
+    force: bool,
+    use_balance_tags: impl FnOnce() -> Result<Value, E>,
+) -> Result<Vec<u8>, BalanceError<E>> {
+    let enabled = if force {
+        true
+    } else {
+        use_balance_tags().map_err(BalanceError::Option)?.to_int() == 1
+    };
+    if enabled {
+        force_balance_tags(text).map_err(BalanceError::Pcre)
+    } else {
+        Ok(text.to_vec())
+    }
+}
 
 const SINGLE_TAGS: &[&[u8]] = &[
     b"area",

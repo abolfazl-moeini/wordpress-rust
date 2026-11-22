@@ -752,6 +752,30 @@ def requests(data):
                            ('-not-menu-item', 1, {'title': 'Nope'})]:
         out.append((f'administrator:menu-item-update{name}', 'administrator', 'POST', f'{items}{id}', body,
                     None, None, delete_setup))
+    for method in ('PUT', 'PATCH'):
+        out.append((f'administrator:menu-item-{method.lower()}', 'administrator', method, items + '990311',
+                    {'title': 'Via ' + method}, None, None, delete_setup))
+    # Autosaves routes of the menu-items controller: the post type has no
+    # revisions support, so WP_REST_Autosaves_Controller answers from the
+    # parent's (empty) revision children; creating one saves an autosave.
+    for name, method, path, body in [('list', 'GET', '990311/autosaves', None),
+                                     ('list-edit', 'GET', '990311/autosaves&context=edit', None),
+                                     ('item', 'GET', '990311/autosaves/990311', None),
+                                     ('create', 'POST', '990311/autosaves', {'title': 'Autosaved'}),
+                                     ('list-missing', 'GET', '999999/autosaves', None),
+                                     ('list-not-menu-item', 'GET', '1/autosaves', None)]:
+        out.append((f'administrator:menu-item-autosave-{name}', 'administrator', method, items + path, body,
+                    None, None, delete_setup))
+    saved = ("wp_set_current_user(1); $r = new WP_REST_Request('POST', '/wp/v2/menu-items/990311/autosaves'); "
+             "$r->set_body_params(['title' => 'Autosaved']); rest_do_request($r);")
+    for name, path in [('list-saved', '990311/autosaves'), ('list-saved-edit', '990311/autosaves&context=edit'),
+                       ('item-saved', '990311/autosaves/990311&context=edit')]:
+        out.append((f'administrator:menu-item-autosave-{name}', 'administrator', 'GET', items + path, None,
+                    None, None, delete_setup + [['eval', saved]]))
+    out.append(('administrator:menu-item-autosave-create-again', 'administrator', 'POST', items + '990311/autosaves',
+                {'title': 'Again'}, None, None, delete_setup + [['eval', saved]]))
+    out.append(('editor:menu-item-autosave-list', 'editor', 'GET', items + '990311/autosaves', None,
+                None, None, delete_setup))
     out.append(('editor:menu-item-update', 'editor', 'POST', items + '990312', {'title': 'Renamed'},
                 None, None, delete_setup))
     out.append(('administrator:batch-update-menu-items', 'administrator', 'POST', batch,
@@ -782,6 +806,35 @@ def requests(data):
                     None, None, texts_setup))
     out.append(('administrator:posts-get-json-body-precedence', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/posts&per_page=1&_fields=id', {'per_page': 2}))
+    # Widget-area reads: WP_REST_Sidebars_Controller, WP_REST_Widgets_Controller
+    # and WP_REST_Widget_Types_Controller get_items/get_item, with the
+    # permission checks by role.
+    rest = '/?rest_route=/wp/v2/'
+    for role in ['administrator', 'editor', 'subscriber', 'anonymous']:
+        get(f'{role}:sidebars-list', role, rest + 'sidebars')
+        get(f'{role}:sidebar-get', role, rest + 'sidebars/wp_inactive_widgets')
+        get(f'{role}:widgets-list', role, rest + 'widgets')
+        get(f'{role}:widget-get', role, rest + 'widgets/block-2')
+        get(f'{role}:widget-types-list', role, rest + 'widget-types')
+        get(f'{role}:widget-type-get', role, rest + 'widget-types/search')
+    get('administrator:sidebars-list-edit', 'administrator', rest + 'sidebars&context=edit')
+    get('administrator:sidebars-list-embed', 'administrator', rest + 'sidebars&context=embed')
+    get('administrator:sidebars-list-fields', 'administrator', rest + 'sidebars&_fields=id,name,widgets')
+    get('administrator:sidebar-get-edit', 'administrator', rest + 'sidebars/wp_inactive_widgets&context=edit')
+    get('administrator:sidebar-get-missing', 'administrator', rest + 'sidebars/nonexistent')
+    get('administrator:sidebar-get-sidebar-1', 'administrator', rest + 'sidebars/sidebar-1')
+    get('administrator:widgets-list-edit', 'administrator', rest + 'widgets&context=edit')
+    get('administrator:widgets-list-sidebar', 'administrator', rest + 'widgets&sidebar=wp_inactive_widgets')
+    get('administrator:widgets-list-sidebar-missing', 'administrator', rest + 'widgets&sidebar=nonexistent')
+    get('administrator:widgets-list-fields', 'administrator', rest + 'widgets&_fields=id,id_base,sidebar')
+    get('administrator:widget-get-edit', 'administrator', rest + 'widgets/block-2&context=edit')
+    get('administrator:widget-get-missing', 'administrator', rest + 'widgets/block-99')
+    get('administrator:widget-types-list-edit', 'administrator', rest + 'widget-types&context=edit')
+    get('administrator:widget-types-list-embed', 'administrator', rest + 'widget-types&context=embed')
+    get('administrator:widget-types-list-fields', 'administrator', rest + 'widget-types&_fields=id,name')
+    get('administrator:widget-type-get-text', 'administrator', rest + 'widget-types/text')
+    get('administrator:widget-type-get-block', 'administrator', rest + 'widget-types/block&context=edit')
+    get('administrator:widget-type-get-missing', 'administrator', rest + 'widget-types/nonexistent')
     # deleteAllWidgets: WP_REST_Widgets_Controller::delete_item (force runs
     # the widget's update callback; otherwise the widget moves to
     # wp_inactive_widgets), alone and through a batch.
@@ -915,6 +968,8 @@ def requests(data):
                 None, None, None, tc))
     out.append(('administrator:widget-cloud-update', 'administrator', 'PUT', widget + 'tag_cloud-2',
                 {'instance': {'raw': {'title': ' <i>T</i> ', 'taxonomy': 'post_tag'}}}, None, None, tc))
+    out.append(('administrator:widget-cloud-patch', 'administrator', 'PATCH', widget + 'tag_cloud-2',
+                {'instance': {'raw': {'title': 'Patched', 'taxonomy': 'post_tag'}}}, None, None, tc))
     out.append(('administrator:widget-cloud-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
                 {'id_base': 'tag_cloud', 'sidebar': 'wp_inactive_widgets',
                  'instance': {'raw': {'title': 'New', 'count': True, 'taxonomy': 'nope'}}}, None, None, tc))
@@ -1038,6 +1093,25 @@ def requests(data):
                 {'form_data': 'widget-search[2][title]=Hello'}))
     out.append(('anonymous:widget-type-encode-search', 'anonymous', 'POST', encode + 'search/encode',
                 {'form_data': 'widget-search[2][title]=Hello'}))
+    # Legacy widget preview page (WP_REST_Widget_Types_Controller::render).
+    for name, id, body in [
+            ('search', 'search', {}),
+            ('search-instance', 'search', {'instance': {'encoded': 'YToxOntzOjU6InRpdGxlIjtzOjU6IkhlbGxvIjt9',
+                                                        'hash': 'bad'}}),
+            ('unknown', 'nonexistent', {}),
+            ('bad-instance', 'search', {'instance': 'x'}),
+            ('calendar', 'calendar', {}),
+            ('archives', 'archives', {}),
+            ('meta', 'meta', {}),
+            ('pages', 'pages', {}),
+            ('recent-posts', 'recent-posts', {}),
+            ('tag-cloud', 'tag_cloud', {}),
+            ('custom-html', 'custom_html', {}),
+            ('block', 'block', {})]:
+        out.append((f'administrator:widget-type-render-{name}', 'administrator', 'POST',
+                    f'{encode}{id}/render', body))
+    out.append(('editor:widget-type-render-search', 'editor', 'POST', encode + 'search/render', {}))
+    out.append(('anonymous:widget-type-render-search', 'anonymous', 'POST', encode + 'search/render', {}))
     # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
     # moved into a sidebar leave the others; omitted ones go inactive.
     sidebar = '/?rest_route=/wp/v2/sidebars/'

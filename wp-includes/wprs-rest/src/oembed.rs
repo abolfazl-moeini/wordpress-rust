@@ -112,6 +112,37 @@ fn url_to_postid<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<i64, RestErr
     )?)
 }
 
+/// Summary fields extracted from `get_oembed_response_data_for_url()` for local
+/// `WP_Embed` / `core/embed` rendering.
+pub struct ResponseData {
+    pub title: Vec<u8>,
+    pub html: Vec<u8>,
+}
+
+/// `get_oembed_response_data_for_url( $url, array( 'width' => $width ) )`:
+/// returns `None` where it returns false (no local publicly viewable post).
+pub fn response_data_for_url<C: RestContext + 'static>(
+    ctx: &mut C,
+    url: &[u8],
+    width: i64,
+) -> Result<Option<ResponseData>, RestError> {
+    let Some(response) = oembed_response_data(ctx, url, width)? else {
+        return Ok(None);
+    };
+    let Value::Array(fields) = response.data else {
+        return Ok(None);
+    };
+    let title = match get(&fields, "title") {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    let html = match get(&fields, "html") {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    Ok(Some(ResponseData { title, html }))
+}
+
 /// wp_attachment_is( 'video', $post ).
 fn is_video_attachment<C: RestContext>(
     ctx: &mut C,
@@ -160,7 +191,6 @@ fn oembed_response_data<C: RestContext + 'static>(
         "oembed_request_post_id",
         "oembed_min_max_width",
         "oembed_response_data",
-        "oembed_default_width",
         "is_post_embeddable",
         "embed_html",
         "post_embed_url",
@@ -185,7 +215,7 @@ fn oembed_response_data<C: RestContext + 'static>(
     if wprs_query::wp_query::get_post_status(ctx, &post)? != b"publish" {
         return Ok(None);
     }
-    let width = width.clamp(200, 600);
+    let width = width.abs().clamp(200, 600);
     let height = ((width as f64 / 16.0 * 9.0).ceil() as i64).max(200);
     let prefix = ctx.table_prefix();
     let blogname = crate::string_of(wprs_options::get(ctx, "blogname", None)?, "blogname")?;

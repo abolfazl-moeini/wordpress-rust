@@ -4,6 +4,7 @@
 mod about;
 mod ajax;
 mod anonymous;
+mod authorize_application;
 mod block_editor_settings;
 mod comment;
 mod comment_ajax;
@@ -55,7 +56,7 @@ mod text_diff;
 mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;
-mod themes;
+pub(crate) mod themes;
 pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;

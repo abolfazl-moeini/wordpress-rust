@@ -12,9 +12,22 @@ COUNTS = {
     '_split_str_by_whitespace': 512, 'normalize_whitespace': 384, 'wp_make_link_relative': 512,
     'sanitize_sql_orderby': 768, 'wp_html_excerpt': 768, 'sanitize_key': 256, 'links_add_target': 768,
     'htmlentities2': 512, 'esc_textarea': 384, 'get_url_in_content': 512,
+    'esc_xml': 512, 'wp_rel_callback': 768, 'wp_rel_nofollow_callback': 256, 'wp_rel_nofollow': 512, 'wp_rel_ugc': 512,
+    'esc_js': 768, 'wp_specialchars_decode': 768,
+    'wp_slash': 512, 'wp_unslash': 512, 'stripslashes_deep': 384, 'stripslashes_from_strings_only': 384,
+    'urlencode_deep': 384, 'rawurlencode_deep': 384, 'urldecode_deep': 384, 'map_deep': 512,
+    'WP_Http::make_absolute_url': 768, 'links_add_base_url': 768, '_links_add_base': 512,
+    'wp_parse_str': 768, 'sanitize_title_for_query': 512,
+    'balanceTags': 512, 'human_time_diff': 512, 'wp_targeted_link_rel_callback': 512,
+    'wp_targeted_link_rel': 512, 'sanitize_trackback_urls': 512,
+    'iso8601_timezone_to_offset': 256, 'iso8601_to_datetime': 512,
 }
+DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
+        'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
-FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
+FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else
+                    'wp-includes/class-wp-http.php' if name == 'WP_Http::make_absolute_url' else SOURCE, count)
+             for name, count in COUNTS.items()}
 
 PATH = ['/', '\\', '//', '\\/', 'a', 'dir', 'file.jpg', '.', '..', ' ', '+', '%2F', '%5C', '%20', 'é', '日本',
         '\n', '\0', 'x.php', '.jpg', '?q=1', '#f', 'C:', '~']
@@ -73,11 +86,37 @@ ANCHORS = ['<a href="http://x.test/">', '<A HREF=\'/p?q=1&amp;r=2\'>', '<a href=
            '<!-- <a href="http://c.test"> -->', '<script><a href="http://s.test"></script>', '<textarea><a href="t"></textarea>',
            '<a href="é">', '<a href="http://x.test/%zz[]">', 'text', ' ', '0', '<b>', '<a href="1" href="2">', '<a',
            '<a href="http://x.test', '<img src="i">', '<a href="#frag">', '<a href="?q">']
+XML = ['<![CDATA[', ']]>', '<![CDATA[x]]>', '<![CDATA[<b>&amp;</b>]]>', '<![cdata[', ']]', '<', '>', '&', '&amp;',
+       '&nbsp;', '&#39;', '&#x27;', '&apos;', '&bogus;', '"', "'", 'text', ' ', '\n', 'é', '\u00a0', b'\xc3', b'\xff', '\0',
+       '<![CDATA[\n]]>', '<![CDATA[]]>']
+REL_ATTRS = ['href="http://internal.test/x"', 'href="https://INTERNAL.test"', 'href="http://ext.test/"', 'rel="external"',
+             'rel="nofollow"', 'rel=" a  b "', 'rel="ugc nofollow"', 'rel=""', "title=\"x'y\"", 'checked', 'data-x=1',
+             'HREF="http://sub.internal.test"', 'href="javascript:alert(1)"', 'href="//internal.test/"',
+             'href="mailto:a@internal.test"', 'href="ftp://internal.test"', "href='http://internal.test'", '9="n"',
+             'rel="0"', 'href="http://internal.test:8080/"', 'href="http://user@internal.test/"', 'href="&amp;x"',
+             'title="é"', 'rel', 'x=<y>', 'REL="Sponsored"', 'href="http://other.test"', 'rel="nofollow nofollow"',
+             'href="http://internal.test" href="http://ext.test"', 'class="a&b"', 'href=http://ext.test/a?b=1&c=2']
+REL_VALUES = ['nofollow', 'nofollow ugc', 'ugc', '', 'sponsored  nofollow', '0', 'a"b', ' nofollow ', 'nofollownofollow']
+REL_TEXT = ['<a ', '<A ', '>', ' ', '\\', "\\'", '\\"', '"', 'text', '\n', '<a>', '</a>', '<abbr ', '<a\t', 'é']
 TAG_LISTS = [None, None, ['a'], ['A'], ['a', 'img'], ['img', 'a'], ['abbr', 'a'], ['a', 'abbr'], ['span'], [], ['b', 'B']]
 
 NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
 VALUES = ['"v"', "'v'", 'v', '""', "''", '"a b"', "'a\"b'", '"a\'b"', 'v"', "v'", '"', '[x]', '"\n"', 'a=b', '=',
           '"<b>"', 'é']
+
+JS = ['a', ' ', '"', "'", '\\', '\\0', '\\n', '\r', '\n', '\r\n', '&', '&amp;', '&#39;', '&#039;', '&#x27;',
+      '&#X0027;', '&#39', '&#x27', '&#3', '&#x2', '&#0039;;', '&#x039;', '<', '>', 'é', b'\xff', b'\xc3', '&quot;',
+      '&#34;', '\0', '</script>', '&lt;', '&#8217;', '&nbsp;', '&bogus;', 'x']
+DECODE = ['a', ' ', '&', ';', '#', '&amp;', '&AMP;', '&lt;', '&gt;', '&quot;', '&#039;', '&#39;', '&#0039;', '&#x27;',
+          '&#X27;', '&#x0027;', '&#034;', '&#34;', '&#x22;', '&#X0022;', '&#060;', '&#60;', '&#00060;', '&#062;',
+          '&#62;', '&#038;', '&#38;', '&#x26;', '&#X026;', '&#0;', '&#039', '&#x;', '&nbsp;', '&amp;lt;', '<', '"',
+          "'", 'é', b'\xff']
+QUOTE_STYLES = [None, None, 0, 2, 3, 'single', 'double', '', '0', 1, 'x', 8, True, False, 'SINGLE', '2']
+
+
+def mixed(rng, items, most):
+    return b''.join(x if isinstance(x, bytes) else x.encode()
+                    for x in (rng.choice(items) for _ in range(rng.randrange(0, most))))
 
 
 def hair(rng):
@@ -92,6 +131,68 @@ def hair(rng):
             out += rng.choice(['=', ' =', '= ', ' = ', '=\t']) + rng.choice(values)
         out += rng.choice([' ', ' ', '', '\n', '  ', '\t'] if rng.random() < .2 else [' ', '\n', '  ', '\t'])
     return out.encode()
+
+
+SLASHED = ['a', 'é', ' ', '\\', '\\\\', "\\'", '\\"', '\\0', '\\x', "'", '"', '\0', '%', '%20', '%2', '%zz', '+',
+           '%E9', '%C3%A9', '%00', '~', '-', '_', '.', '/', '?', '&', '=', '#', '日']
+FLOATS = [0.0, -0.0, 1.5, -2.25, 0.1, 1e20, 1e-5, 123456789012345.0, 3.0, 1 / 3]
+DEEP_KEYS = [0, 1, 2, 5, -1, 'a', 'key', "k'", 'k\\', '', ' ', 'é', '%41', '01', 'x y']
+
+ABS_BASES = [
+    'http://example.com/dir/page.html', 'https://example.com:8080/a/b/c?old=1#old', 'http://example.com',
+    'http://example.com/', 'http://example.com/0', 'https://user:pass@h.test/x/y/', 'http://example.com/a/b/c/',
+    '0', '', 'http:///', 'example.com/foo', '/just/a/path', 'foo', 'ftp://files.test:21/pub/dir/',
+]
+ABS_REL_WHOLE = [
+    'a/b', '/a/b', '//cdn.example.com/x.js', '//cdn.example.com:8443/x.js?a=1#h', '?q=1', '#frag', '', '0', '?0', '#0',
+    'http:///', '../x', '../../x', '../../../x', '.../x', 'a/../../b', './../x', '../x/../y', 'http://other.com/x',
+    'https://other.com:443/p?q=1#f', 'mailto:a@b', '///a/b', '?a=1&b=2#sec', '/a/../b', 'a/./b', '/../../z',
+    '0/a', 'a/0', '//host', '//host:99999/x',
+]
+ABS_REL = ['/', '../', './', '.../', 'a', 'b', '0', '?q=1', '?0', '#f', '#0', '//cdn.test', ':8080', 'http://', 'x.html', '']
+LINK_URLS = [
+    'a/b', '/a/b', '../up.png', '../../x', 'http://ext.test/p', 'https://ext.test/q?a=1', 'HTTP://EXT.TEST/x',
+    'mailto:a@b.test', 'ftp://f.test/x', 'javascript:alert(1)', 'custom_proto:foo', 'a_b:bar', '012345678901234567890:long',
+    '//cdn.test/img.jpg', '?page=2', '#top', '0', 'a\nb', 'http:///', 'irc://c.test', 'tel:+1234',
+]
+PARSE_STR_PAIRS = [
+    b'a=1', b'b=2', b'a=3', b'a[]=1', b'a[]=2', b'a[b]=1', b'a[b][c]=2', b'a[0]=x', b'a[-5]=x', b'a[01]=y',
+    b'a[ ]=1', b'a[\t]=1', b'a[  ]=1', b'a[b.c]=1', b'a[b c]=1', b'a[b.c=1', b'a[b c=1', b'a[b[c=1', b'a[b[c]=1',
+    b'a[b]c=1', b'a[b][c.d=1', b'[a]=1', b'[a=1', b' a =1', b'  a=1', b'a.b=1', b'a+b=1', b'foo', b'=1', b'',
+    b'a=1%002', b'a%00b=1', b'a[b%00c]=1', b'a\x00b=1', b'a[9223372036854775807]=x', b'k=%C3%A9+%2F',
+    b'0=z', b'-1=neg', b'a[b][]=1', b'a[b]d[e]=1', b'deep' + b'[x]' * 65 + b'=1',
+]
+PARSE_STR_TOKENS = [b'a', b'b', b'0', b'=', b'&', b'[', b']', b'.', b' ', b'+', b'%20', b'%5B', b'%5D', b'%00',
+                    b'\x00', b'\t', b'1', b'-1', 'é'.encode()]
+SLUG_PARTS = [
+    'Hello', 'World', ' ', '  ', '\t', '\n', '-', '--', '_', '.', '/', '%20', '%2F', '%zz', '%', '---41---', '%%41',
+    '<b>', '</b>', '<i>x</i>', '&amp;', '&nbsp;', '&#8212;', '&mdash;', '&x;', 'Café', 'ÉCLAIR', 'Über', '日本語', '😀',
+    'İ', 'Σ', 'ΑΣ', 'ẞ', 'ǅ', '\u2014', '\u2019', '\u00a0', '\u00d7', '%c2%a0', '%c3%97', 'a' * 30, '日' * 25,
+    b'\xff', b'\xc3', b'\xed\xa0\x80', '0', '9', '@', '!',
+]
+
+
+def deep_value(rng, depth=0):
+    """A PHP value in golden transport form: scalars, {'bytes'} strings and nested {'array'} lists."""
+    kind = rng.random()
+    if kind < .45 or depth >= 3:
+        return {'bytes': pieces(rng, SLASHED, 6).hex()}
+    if kind < .55:
+        return rng.choice([0, 1, -7, 42, 1 << 40])
+    if kind < .6:
+        return rng.choice(FLOATS)
+    if kind < .67:
+        return rng.choice([True, False])
+    if kind < .72:
+        return None
+    entries, used = [], set()
+    for _ in range(rng.randrange(0, 5)):
+        key = rng.choice(DEEP_KEYS)
+        if key in used:
+            continue
+        used.add(key)
+        entries.append([key if isinstance(key, int) else {'bytes': key.encode().hex()}, deep_value(rng, depth + 1)])
+    return {'array': entries}
 
 
 def pieces(rng, items, most):
@@ -207,6 +308,143 @@ def programs(function):
                     'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
         elif function == 'get_url_in_content':
             item = {'hex': pieces(rng, ANCHORS, 5).hex()}
+        elif function == 'esc_xml':
+            item = {'hex': b''.join(x if isinstance(x, bytes) else x.encode()
+                                    for x in (rng.choice(XML) for _ in range(rng.randrange(0, 9)))).hex(),
+                    'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function in ('wp_rel_callback', 'wp_rel_nofollow_callback'):
+            inner = (rng.choice([' ', '  ', '\t']).join(rng.choice(REL_ATTRS) for _ in range(rng.randrange(1, 5)))
+                     + rng.choice(['', '', ' ', '/']))
+            item = {'hex': inner.encode().hex()}
+            if function == 'wp_rel_callback':
+                item['rel'] = rng.choice(REL_VALUES).encode().hex()
+        elif function in ('wp_rel_nofollow', 'wp_rel_ugc'):
+            text = ''
+            for _ in range(rng.randrange(0, 6)):
+                if rng.random() < .5:
+                    text += rng.choice(REL_TEXT)
+                else:
+                    text += (rng.choice(['<a ', '<A ']) + ' '.join(rng.choice(REL_ATTRS)
+                             for _ in range(rng.randrange(1, 4))) + rng.choice(['>', '>', ' >', '']))
+            item = {'hex': text.encode().hex()}
+        elif function == 'esc_js':
+            item = {'hex': mixed(rng, JS, 9).hex(), 'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function == 'wp_specialchars_decode':
+            item = {'hex': mixed(rng, DECODE, 9).hex()}
+            if (style := rng.choice(QUOTE_STYLES)) is not None:
+                item['quote_style'] = style
+        elif function in DEEP:
+            item = {'value': deep_value(rng)}
+            if function == 'map_deep':
+                item['callback'] = rng.choice(['absint', 'rawurlencode', 'stripslashes_from_strings_only', 'wp_slash',
+                                               'urldecode'])
+        elif function == 'WP_Http::make_absolute_url':
+            item = {'rel': mixed(rng, ABS_REL, 4).hex() if rng.random() < .45 else rng.choice(ABS_REL_WHOLE).encode().hex(),
+                    'base': rng.choice(ABS_BASES).encode().hex()}
+        elif function == '_links_add_base':
+            item = {'attr': rng.choice(['href', 'HREF', 'src', 'SRC', 'action', 'data-src', '']).encode().hex(),
+                    'quote': rng.choice(['"', "'"]).encode().hex(),
+                    'url': (rng.choice(LINK_URLS) if rng.random() < .6 else mixed(rng, ABS_REL, 3).decode('latin1')).encode('latin1').hex(),
+                    'base': rng.choice(ABS_BASES).encode().hex()}
+        elif function == 'links_add_base_url':
+            parts = []
+            for _ in range(rng.randrange(0, 6)):
+                if rng.random() < .35:
+                    parts.append(rng.choice(['<a ', '<IMG ', '<form ', '>', '</a>', ' text ', '\n', '="bare"', 'href=""', "href='a\""]))
+                else:
+                    q = rng.choice(['"', "'"])
+                    parts.append(f"{rng.choice(['href', 'HREF', 'src', 'SRC', 'action', 'cite', 'data-src'])}={q}{rng.choice(LINK_URLS)}{q}")
+            item = {'hex': ''.join(parts).encode().hex(), 'base': rng.choice(ABS_BASES).encode().hex(),
+                    'attrs': rng.choice([None, None, ['href'], ['src', 'href'], ['src', 'action', 'cite'], ['data-src'], []])}
+        elif function == 'wp_parse_str':
+            if rng.random() < .6:
+                raw = b'&'.join(rng.choice(PARSE_STR_PAIRS) for _ in range(rng.randrange(0, 6)))
+            else:
+                raw = mixed(rng, PARSE_STR_TOKENS, 8)
+            flt = rng.choice([None, None, None, {'array': []}, {'array': [[{'bytes': b'k'.hex()}, {'bytes': b'v'.hex()}]]}])
+            item = {'hex': raw.hex(), 'filter': flt}
+        elif function == 'sanitize_title_for_query':
+            item = {'hex': mixed(rng, SLUG_PARTS, 10).hex(),
+                    'filter': rng.choice([None, None, None, False, '', 'filtered-slug'.encode().hex()])}
+        elif function == 'balanceTags':
+            bt_tokens = ['<p>', '</p>', '<b>', '</b>', '<div>', '</div>', '<div/>', '<div />', '<span>', '</span>',
+                         '<br>', '<br/>', '<br />', '<img src="a">', '<img src="a" />', '<hr>', '<input type="text">',
+                         '<P>', '<DIV>', '<my-el>', '</my-el>', '<my-el/>', '<a href="x">', '</a>', '<li>', '</li>',
+                         '<blockquote>', '</blockquote>', '< !-- c -->', '<!-- c -->', '<3', '<0>', 'text', ' ', '\n',
+                         '<x:y>', '</x:y>', '<div class="a" >']
+            item = {'hex': ''.join(rng.choice(bt_tokens) for _ in range(rng.randrange(0, 8))).encode().hex(),
+                    'force': rng.choice([True, False, False]),
+                    'option': rng.choice([0, 1, '1', '0', '2', ''])}
+        elif function == 'human_time_diff':
+            deltas = [0, 1, 2, 29, 30, 59, 60, 89, 90, 91, 119, 120, 3569, 3570, 3599, 3600, 5399, 5400,
+                      86399, 86400, 129599, 129600, 604799, 604800, 907200, 2591999, 2592000, 3888000,
+                      31535999, 31536000, 47304000, 63072000, 100000000]
+            base = 1700000000
+            delta = rng.choice(deltas) + rng.choice([0, 0, 0, rng.randrange(-5, 6)])
+            sign = rng.choice([1, 1, -1])
+            item = {'from': base, 'to': base + sign * max(0, delta),
+                    'filter': rng.choice([None, None, None, '', 'custom diff'.encode().hex()])}
+        elif function == 'wp_targeted_link_rel_callback':
+            tlr_attrs = ['href="https://example.com"', "href='https://e.test/a?b=1&amp;c=2'",
+                         'href=\\"https://example.com\\"', "href=\\'https://e.test\\'",
+                         'target="_blank"', "target='_self'", 'target=\\"_blank\\"', "target=\\'_top\\'",
+                         'TARGET="_blank"', 'data-target="1"', 'rel="nofollow"', 'rel="noopener"',
+                         'rel="nofollow  ugc\tnoopener"', 'rel=""', 'rel=\\"external\\"',
+                         'title="a & b"', 'class="btn"', 'checked', 'href="javascript:alert(1)"', 'target=blank']
+            inner = rng.choice([' ', '  ', '\t']).join(rng.choice(tlr_attrs) for _ in range(rng.randrange(1, 5)))
+            item = {'hex': inner.encode().hex(),
+                    'filter': rng.choice([None, None, None, False, '', '0'.encode().hex(),
+                                          'noopener noreferrer'.encode().hex(), 'ugc'.encode().hex()])}
+        elif function == 'wp_targeted_link_rel':
+            tlr_chunks = ['<a href="https://e.test" target="_blank">x</a>',
+                          '<A href="https://e.test" TARGET="_self" rel="nofollow">y</A>',
+                          '<a href=\\"https://e.test\\" target=\\"_blank\\">esc</a>',
+                          '<a href="https://e.test">no-target</a>',
+                          '<a\ntarget="_blank" href="https://e.test">nl</a>',
+                          '<a data-target="1" href="x">dt</a>',
+                          '<script><a href="https://s.test" target="_blank">in-script</a></script>',
+                          '<STYLE><a href="https://c.test" target="_blank">in-style</a></STYLE>',
+                          'plain text ', '\n', '<b>bold</b>']
+            if rng.random() < 0.08:
+                raw = 'a:1:{s:1:"a";s:34:"<a href=\'x\' target=\'_blank\'>hi</a>";}'
+            else:
+                raw = ''.join(rng.choice(tlr_chunks) for _ in range(rng.randrange(0, 6)))
+            item = {'hex': raw.encode().hex(),
+                    'filter': rng.choice([None, None, None, False, '', 'noreferrer'.encode().hex()])}
+        elif function == 'sanitize_trackback_urls':
+            tb_parts = ['http://example.com/tb', 'https://example.com/a?b=1&c=2', 'HTTP://UPPER.TEST/p',
+                        'Https://Mixed.Test/x', 'http://', 'https://', 'ftp://bad.test/a', 'javascript:alert(1)',
+                        'example.com/no-scheme', 'http://e.test/a"b<c>', 'https://e.test/é', 'http:/broken', '0', '']
+            seps = [' ', '  ', '\n', '\r\n', '\r', '\t', '\x0b', '\0']
+            raw = (rng.choice(['', ' ', '\t', '\0', '\x0b'])
+                   + ''.join(rng.choice(tb_parts) + rng.choice(seps) for _ in range(rng.randrange(0, 6)))
+                   + rng.choice(['', ' ', '\n', '\0']))
+            item = {'hex': raw.encode().hex(),
+                    'filter': rng.choice([None, None, None, '', 'https://filtered.test'.encode().hex()])}
+        elif function == 'iso8601_timezone_to_offset':
+            tzs = ['Z', 'z', '+0000', '-0000', '+0100', '-0500', '+0530', '-0330', '+1245', '+0915', '-1130',
+                   '+0060', '+01300', '+0001', '-0001', '+1400', '-1200', '', '+', '-', 'abc', '+ab00',
+                   '+01:30', '+ 530', ' 0100', '+9999', '-0060', '+02120', '+01', '-05', 'UTC']
+            if len(out) < len(tzs):
+                tz = tzs[len(out)]
+            else:
+                tz = rng.choice(['+', '-', 'Z', '']) + ''.join(rng.choice('0123456789:ab ') for _ in range(rng.randrange(0, 7)))
+            item = {'hex': tz.encode().hex()}
+        elif function == 'iso8601_to_datetime':
+            dates = ['20240115T12:30:45Z', '20240115T12:30:45+0200', '20240115T12:30:45-0530',
+                     '20240715T12:30:45', '2024-01-15T12:30:45Z', '2024-01-15T12:30:45+02:00',
+                     '2024-01-15T12:30:45-04:00', '2024-01-15 12:30:45', '2024-01-15T12:30:45.123456Z',
+                     '2024-07-15T12:00:00', '2024-01-15T00:00:00+00:00', '2024-01-15T23:59:59-08:00',
+                     '2024-02-29T12:00:00Z', '2024-03-10T02:30:00', '2024-11-03T01:30:00',
+                     '2024-01-15T12:30Z', '2024-01-15', '20240115T123045Z', '2024-01-15T12:30:45+0530',
+                     '2024-02-30T00:00:00Z', 'not-a-date', '2024-13-01T00:00:00', '2024-01-15T25:00:00Z',
+                     '2024-01-15T12:30:45+99:00', '  2024-01-15T12:30:45Z  ']
+            site_tzs = [('UTC', 0), ('America/New_York', 0), ('Asia/Kolkata', 0), ('Europe/London', 0),
+                        ('', 5.5), ('', -4), ('', 0), ('', 9.75)]
+            tz_str, gmt_off = rng.choice(site_tzs)
+            item = {'date': rng.choice(dates).encode().hex(),
+                    'timezone': rng.choice(['user', 'gmt', 'USER', 'GMT', 'invalid', '']).encode().hex(),
+                    'tz_string': tz_str, 'gmt_offset': gmt_off}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

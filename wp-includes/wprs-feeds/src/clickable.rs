@@ -3,11 +3,10 @@
 use crate::{FeedContext, FeedError, content, unsupported};
 use wprs_formatting::url_parse::wp_parse_url;
 use wprs_hooks::apply_filters;
+use wprs_php::Value;
 use wprs_php::pcre::{self, SplitFlags};
-use wprs_php::{PhpArray, Value};
 
 const PHP_URL_SCHEME: i64 = 0;
-const PHP_URL_HOST: i64 = 1;
 
 /// The `~...~xS` URL pattern from make_clickable, PHP string escapes resolved.
 const URL_CLICKABLE: &[u8] = br"~
@@ -33,36 +32,6 @@ fn string(value: Value) -> Vec<u8> {
         _ => Vec::new(),
     }
 }
-fn lower_list(values: &PhpArray) -> Vec<Vec<u8>> {
-    values
-        .iter()
-        .filter_map(|(_, v)| match v {
-            Value::String(s) => Some(s.to_ascii_lowercase()),
-            _ => None,
-        })
-        .collect()
-}
-
-/// wp_internal_hosts (the static cache is request-local here).
-fn internal_hosts<C: FeedContext>(ctx: &mut C) -> Result<Vec<Vec<u8>>, FeedError> {
-    let home = content::home_url(ctx, b"")?;
-    let host = wp_parse_url(&home, PHP_URL_HOST);
-    let mut hosts = PhpArray::new();
-    hosts.insert(wprs_php::Key::Int(0), host);
-    match apply_filters(ctx, "wp_internal_hosts", Value::Array(hosts), &[]) {
-        Value::Array(list) => {
-            let mut out: Vec<Vec<u8>> = Vec::new();
-            for host in lower_list(&list) {
-                if !out.contains(&host) {
-                    out.push(host);
-                }
-            }
-            Ok(out)
-        }
-        _ => unsupported("non-array wp_internal_hosts"),
-    }
-}
-
 fn allowed_protocols<C: FeedContext>(ctx: &mut C) -> Result<Vec<Vec<u8>>, FeedError> {
     let list = wprs_formatting::protocols::allowed_protocols(ctx)
         .map_err(|e| FeedError::Unsupported(e.to_string()))?;
@@ -75,16 +44,17 @@ fn allowed_protocols<C: FeedContext>(ctx: &mut C) -> Result<Vec<Vec<u8>>, FeedEr
         .collect())
 }
 
-/// wp_is_internal_link.
+/// wp_is_internal_link (wprs-formatting::rel), home_url() from this crate.
 pub fn is_internal_link<C: FeedContext>(ctx: &mut C, link: &[u8]) -> Result<bool, FeedError> {
-    let link = link.to_ascii_lowercase();
-    let protocols = allowed_protocols(ctx)?;
-    match wp_parse_url(&link, PHP_URL_SCHEME) {
-        Value::String(scheme) if protocols.contains(&scheme) => {
-            let hosts = internal_hosts(ctx)?;
-            Ok(matches!(wp_parse_url(&link, PHP_URL_HOST), Value::String(h) if hosts.contains(&h)))
-        }
-        _ => Ok(false),
+    let mut home = |ctx: &mut C| content::home_url(ctx, b"");
+    wprs_formatting::rel::is_internal_link(ctx, link, &mut home).map_err(rel_error)
+}
+
+/// A wprs-formatting::rel failure as a feed error.
+pub fn rel_error(error: wprs_formatting::rel::RelError<FeedError>) -> FeedError {
+    match error {
+        wprs_formatting::rel::RelError::Home(error) => error,
+        wprs_formatting::rel::RelError::Unsupported(part) => FeedError::Unsupported(part),
     }
 }
 

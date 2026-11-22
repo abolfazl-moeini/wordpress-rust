@@ -21,7 +21,7 @@ fn query(tag: &[u8], class: &[u8]) -> Query {
 }
 
 /// `round( $value * 100 )` concatenated as a PHP float.
-fn percent(value: Option<&Value>) -> Result<String, ThemeError> {
+pub(crate) fn percent(value: Option<&Value>) -> Result<String, ThemeError> {
     let number = match value.map(|v| v.numeric_value()) {
         None => 0.0,
         Some(Some(Value::Int(i))) => i as f64,
@@ -40,7 +40,10 @@ fn percent(value: Option<&Value>) -> Result<String, ThemeError> {
 }
 
 /// get_post_thumbnail_id() of the global post.
-fn thumbnail_id<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<i64, ThemeError> {
+pub(crate) fn thumbnail_id<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+) -> Result<i64, ThemeError> {
     let id = post_id(post);
     let thumbnail = wprs_query::cache::get_meta_single(
         ctx,
