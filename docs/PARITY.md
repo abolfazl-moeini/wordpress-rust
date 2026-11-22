@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 0 |
+| class | 824 | 1 |
 | cli-command | 415 | 134 |
 | function | 4383 | 410 |
 | hook | 3110 | 0 |
-| method | 7528 | 268 |
+| method | 7528 | 278 |
 | rest-route | 257 | 58 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1129,7 +1129,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_REST_Navigation_Fallback_Controller | wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php | not started |  |
 | class | WP_REST_Pattern_Directory_Controller | wp-includes/rest-api/endpoints/class-wp-rest-pattern-directory-controller.php | not started |  |
 | class | WP_REST_Plugins_Controller | wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php | not started |  |
-| class | WP_REST_Post_Statuses_Controller | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
+| class | WP_REST_Post_Statuses_Controller | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery (post statuses routes, permissions and preparation); http:rest-statuses, http:rest-statuses-admin-edit, http:rest-status-admin-draft, http:rest-status-admin-trash |
 | class | WP_REST_Post_Types_Controller | wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php | not started |  |
 | class | WP_REST_Posts_Controller | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | class | WP_REST_Revisions_Controller | wp-includes/rest-api/endpoints/class-wp-rest-revisions-controller.php | not started |  |
@@ -15394,16 +15394,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Plugins_Controller::update_item | wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php | not started |  |
 | method | WP_REST_Plugins_Controller::update_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php | not started |  |
 | method | WP_REST_Plugins_Controller::validate_plugin_param | wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::check_read_permission | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
-| method | WP_REST_Post_Statuses_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | not started |  |
+| method | WP_REST_Post_Statuses_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::handlers (/wp/v2/statuses namespace and rest_base); http:rest-statuses, http:rest-status |
+| method | WP_REST_Post_Statuses_Controller::check_read_permission | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::can_read_status; http:rest-statuses, http:rest-statuses-admin, http:rest-status-draft, http:rest-status-admin-draft, http:rest-status-admin-trash, http:rest-status-admin-internal, http:rest-status-subscriber-draft |
+| method | WP_REST_Post_Statuses_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::params::route_args (/wp/v2/statuses context parameter); http:rest-statuses, http:rest-statuses-admin-edit, http:rest-statuses-admin-embed |
+| method | WP_REST_Post_Statuses_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::get_status; http:rest-status, http:rest-status-admin-draft, http:rest-status-admin-trash, http:rest-status-admin-override, http:rest-status-subscriber-publish |
+| method | WP_REST_Post_Statuses_Controller::get_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::status_permission; http:rest-status, http:rest-status-draft, http:rest-status-missing, http:rest-status-admin-draft, http:rest-status-admin-internal, http:rest-status-subscriber-draft |
+| method | WP_REST_Post_Statuses_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::prepare_status and STATUS_EMBED; http:rest-statuses-admin-edit, http:rest-statuses-admin-embed, http:rest-status-admin-trash |
+| method | WP_REST_Post_Statuses_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::get_statuses; http:rest-statuses, http:rest-statuses-admin, http:rest-statuses-admin-edit, http:rest-statuses-admin-embed, http:rest-statuses-subscriber |
+| method | WP_REST_Post_Statuses_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::statuses_permission; http:rest-statuses, http:rest-statuses-admin-edit, http:rest-statuses-subscriber-edit, http:rest-statuses-anon-edit |
+| method | WP_REST_Post_Statuses_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::prepare_status; http:rest-status, http:rest-statuses-admin-edit, http:rest-statuses-admin-embed, http:rest-status-admin-trash, http:rest-status-admin-override |
+| method | WP_REST_Post_Statuses_Controller::register_routes | wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php | verified | wprs-rest::discovery::handlers and wprs-rest::routes::ROUTES; http:rest-statuses, http:rest-status, http:rest-status-admin-override |
 | method | WP_REST_Post_Types_Controller::__construct | wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php | not started |  |
 | method | WP_REST_Post_Types_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php | not started |  |
 | method | WP_REST_Post_Types_Controller::get_item | wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php | not started |  |
@@ -16841,8 +16841,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/settings | wp-includes/rest-api/ | verified | wprs-rest::settings::get_item (core registered settings); http:rest-admin-settings, http:rest-admin-settings-fields, http:rest-subscriber-settings, http:rest-settings-anonymous |
 | rest-route | GET /wp/v2/sidebars | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/sidebars/(?P<id>[\w-]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/statuses | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_statuses (logged-out); http:rest-statuses |
-| rest-route | GET /wp/v2/statuses/(?P<status>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_status (logged-out); http:rest-status, http:rest-status-draft, http:rest-status-missing |
+| rest-route | GET /wp/v2/statuses | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_statuses; http:rest-statuses, http:rest-statuses-admin, http:rest-statuses-admin-edit, http:rest-statuses-admin-embed, http:rest-statuses-subscriber, http:rest-statuses-subscriber-edit, http:rest-statuses-anon-edit |
+| rest-route | GET /wp/v2/statuses/(?P<status>[\w-]+) | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_status; http:rest-status, http:rest-status-draft, http:rest-status-missing, http:rest-status-admin-draft, http:rest-status-admin-trash, http:rest-status-admin-override, http:rest-status-admin-internal, http:rest-status-subscriber-publish, http:rest-status-subscriber-draft |
 | rest-route | GET /wp/v2/tags | wp-includes/rest-api/ | verified | wprs-rest::terms::get_items POST_TAG (default parameters); http:rest-tags |
 | rest-route | GET /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::get_item POST_TAG; http:rest-tag, http:rest-tag-missing |
 | rest-route | GET /wp/v2/taxonomies | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_taxonomies (no type filter); http:rest-taxonomies |
