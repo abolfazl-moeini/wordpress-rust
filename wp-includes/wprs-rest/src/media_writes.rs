@@ -1960,9 +1960,17 @@ pub(crate) fn receive_upload<C: RestContext>(
             (filename, raw.body.to_vec(), false)
         }
     };
-    if let Some(md5) = raw.md5.as_ref().filter(|m| !m.is_empty() && *m != b"0") {
-        let _ = md5;
-        return unsupported("Content-MD5 upload checks");
+    // WordPress trims the header and compares it with the lowercase hex digest
+    // of the file itself, even when the file arrived in a multipart form.
+    if let Some(expected) = raw.md5.as_deref()
+        && wprs_php::functions::trim_default(expected)
+            != wprs_php::functions::md5_hex(&data).as_bytes()
+    {
+        return Ok(Err(error_response(
+            "rest_upload_hash_mismatch",
+            "Content hash did not match expected.",
+            412,
+        )));
     }
     let handled = match handle_upload(ctx, &name, &data, time, target)? {
         Ok(handled) => handled,

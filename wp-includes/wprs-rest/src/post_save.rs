@@ -123,9 +123,29 @@ fn sticky_arg(args: &PhpArray) -> Result<Option<bool>, RestError> {
 
 /// Request arguments outside the ported subset refuse before any check runs.
 fn check_supported_args(ty: &posts::PostType, args: &PhpArray) -> Result<(), RestError> {
-    for name in ["format", "featured_media"] {
-        if param(args, name).is_some() {
-            return unsupported(format!("REST post write argument {name}"));
+    if param(args, "featured_media").is_some() {
+        return unsupported("REST post write argument featured_media");
+    }
+    if let Some(format) = param(args, "format") {
+        let valid = ty.formats
+            && matches!(
+                format,
+                Value::String(s) if matches!(
+                    s.as_slice(),
+                    b"standard"
+                        | b"aside"
+                        | b"chat"
+                        | b"gallery"
+                        | b"link"
+                        | b"image"
+                        | b"quote"
+                        | b"status"
+                        | b"video"
+                        | b"audio"
+                )
+            );
+        if !valid {
+            return unsupported("REST post write argument format");
         }
     }
     match param(args, "meta") {
@@ -167,8 +187,12 @@ fn check_supported_args(ty: &posts::PostType, args: &PhpArray) -> Result<(), Res
         }
     }
     for name in ["date", "date_gmt"] {
-        if matches!(param(args, name), Some(Value::Null)) {
-            return unsupported("REST null dates");
+        match param(args, name) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(s))
+                if wprs_query::date_query::rest_parse_date(s)
+                    .is_some_and(|parsed| parsed.is_some()) => {}
+            Some(_) => return unsupported(format!("invalid REST {name}")),
         }
     }
     if let Some(password) = param(args, "password")
@@ -363,23 +387,33 @@ fn text_arg(args: &PhpArray, name: &str) -> Result<Option<Vec<u8>>, RestError> {
     }
 }
 
-/// rest_get_date_with_gmt for dates without a timezone designator.
+/// A (site time, GMT) MySQL datetime pair.
+pub(crate) type LocalAndGmt = (Vec<u8>, Vec<u8>);
+
+/// rest_get_date_with_gmt( $date, $is_utc ): returns `None` when
+/// `rest_parse_date()` rejects the string.
 pub(crate) fn rest_date<C: RestContext>(
     ctx: &mut C,
     value: &[u8],
     is_utc: bool,
-) -> Result<(Vec<u8>, Vec<u8>), RestError> {
-    let text = std::str::from_utf8(value)
-        .map_err(|_| RestError::Unsupported("non-UTF8 REST date".into()))?;
-    let date = NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S")
-        .map_err(|_| RestError::Unsupported("REST dates outside local ISO8601 seconds".into()))?;
-    let formatted = date.format("%Y-%m-%d %H:%M:%S").to_string().into_bytes();
-    if is_utc {
-        let local = site_time(ctx, date.and_utc().timestamp())?;
-        return Ok((local, formatted));
+) -> Result<Option<LocalAndGmt>, RestError> {
+    let Some(parsed) = wprs_query::date_query::rest_parse_date(value) else {
+        return Err(RestError::Unsupported(
+            "REST dates with trailing newline".into(),
+        ));
+    };
+    let Some((ts, has_timezone)) = parsed else {
+        return Ok(None);
+    };
+    if !is_utc && !has_timezone {
+        let local = wprs_php::date::gmdate_mysql(ts).into_bytes();
+        let gmt = gmt_from_date(ctx, &local)?;
+        Ok(Some((local, gmt)))
+    } else {
+        let gmt = wprs_php::date::gmdate_mysql(ts).into_bytes();
+        let local = site_time(ctx, ts)?;
+        Ok(Some((local, gmt)))
     }
-    let gmt = gmt_from_date(ctx, &formatted)?;
-    Ok((formatted, gmt))
 }
 
 /// get_gmt_from_date( $local ).
@@ -834,19 +868,33 @@ pub(crate) fn prepare<C: RestContext>(
         prepared.push(("post_status", status));
     }
     if filled(args, "date") {
-        let (local, gmt) = rest_date(ctx, &text_arg(args, "date")?.unwrap_or_default(), false)?;
+        let Some((local, gmt)) =
+            rest_date(ctx, &text_arg(args, "date")?.unwrap_or_default(), false)?
+        else {
+            return unsupported("invalid REST date");
+        };
         if existing.map(|post| field(post, "post_date")) != Some(local.clone()) {
             prepared.push(("post_date", local));
             prepared.push(("post_date_gmt", gmt));
             edit_date = true;
         }
     } else if filled(args, "date_gmt") {
-        let (local, gmt) = rest_date(ctx, &text_arg(args, "date_gmt")?.unwrap_or_default(), true)?;
+        let Some((local, gmt)) =
+            rest_date(ctx, &text_arg(args, "date_gmt")?.unwrap_or_default(), true)?
+        else {
+            return unsupported("invalid REST date_gmt");
+        };
         if existing.map(|post| field(post, "post_date_gmt")) != Some(gmt.clone()) {
             prepared.push(("post_date", local));
             prepared.push(("post_date_gmt", gmt));
             edit_date = true;
         }
+    }
+    if matches!(param(args, "date_gmt"), Some(Value::Null))
+        || matches!(param(args, "date"), Some(Value::Null))
+    {
+        set_prepared(&mut prepared, "post_date_gmt", Vec::new());
+        set_prepared(&mut prepared, "post_date", Vec::new());
     }
     if let Some(slug) = text_arg(args, "slug")? {
         prepared.push(("post_name", slug));
@@ -1474,6 +1522,13 @@ fn after_insert<C: RestContext + 'static>(
             None => {}
         }
     }
+    if ty.formats
+        && let Some(Value::String(format)) = param(args, "format")
+        && !format.is_empty()
+        && format != b"0"
+    {
+        set_post_format(ctx, id, format)?;
+    }
     if param(args, "template").is_some() {
         // handle_template( '' ): an empty template is never a page template.
         update_post_meta(ctx, id, "_wp_page_template", b"")?;
@@ -1804,6 +1859,93 @@ pub fn wp_set_object_terms<C: RestContext>(
     taxonomy: &str,
 ) -> Result<(), RestError> {
     set_object_terms(ctx, id, terms, taxonomy)
+}
+
+/// set_post_format( $post, $format ): validates the slug, creates the
+/// `post-format-<slug>` term in `post_format` when absent, and assigns it
+/// (or clears `post_format` terms for `standard` / empty / unknown slugs).
+pub fn set_post_format<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    format: &[u8],
+) -> Result<(), RestError> {
+    let key = if format.is_empty() || format == b"0" {
+        Vec::new()
+    } else {
+        crate::comment_writes::sanitize_key(format)
+    };
+    let valid = matches!(
+        key.as_slice(),
+        b"aside"
+            | b"chat"
+            | b"gallery"
+            | b"link"
+            | b"image"
+            | b"quote"
+            | b"status"
+            | b"video"
+            | b"audio"
+    );
+    if !valid {
+        return set_object_terms(ctx, post_id, &[], "post_format");
+    }
+    let term_slug = format!("post-format-{}", String::from_utf8_lossy(&key));
+    let prefix = ctx.table_prefix();
+    let existing = ctx
+        .query_column(&format!(
+            "SELECT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'post_format' AND t.slug = '{term_slug}' LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .map(|id| Value::String(id).to_int());
+    let term_id = match existing {
+        Some(id) if id > 0 => id,
+        _ => {
+            if !ctx
+                .query_column(&format!(
+                    "SELECT term_id FROM {prefix}terms WHERE slug = '{term_slug}' LIMIT 1"
+                ))?
+                .is_empty()
+            {
+                return unsupported("post_format slug collision in wp_terms");
+            }
+            for hook in [
+                "pre_insert_term",
+                "create_term",
+                "created_term",
+                "create_post_format",
+                "created_post_format",
+                "clean_term_cache",
+                "edit_term_taxonomy",
+                "edited_term_taxonomy",
+            ] {
+                require_unhooked(ctx, hook)?;
+            }
+            let term_id = ctx
+                .insert_row(
+                    "terms",
+                    &[
+                        ("name", Field::text(&term_slug)),
+                        ("slug", Field::text(&term_slug)),
+                        ("term_group", Field::Int(0)),
+                    ],
+                )
+                .map_err(model_error)? as i64;
+            ctx.insert_row(
+                "term_taxonomy",
+                &[
+                    ("term_id", Field::Int(term_id)),
+                    ("taxonomy", Field::text("post_format")),
+                    ("description", Field::text("")),
+                    ("parent", Field::Int(0)),
+                    ("count", Field::Int(0)),
+                ],
+            )
+            .map_err(model_error)?;
+            term_id
+        }
+    };
+    set_object_terms(ctx, post_id, &[term_id], "post_format")
 }
 
 /// wp_update_post( $postarr ) from wp-admin's edit_post() for a post or

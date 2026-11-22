@@ -819,6 +819,71 @@ def requests(data):
     out.append(('administrator:widget-update-empty', 'administrator', 'PUT', widget + 'block-6', {}))
     out.append(('editor:widget-update-raw', 'editor', 'PUT', widget + 'block-6',
                 {'instance': {'raw': {'content': content}}}))
+    # Core widget classes with plain fields (WP_Widget::form() and update()
+    # through the widgets controller), seeded in wp_inactive_widgets.
+    legacy_widgets = (
+        "update_option('widget_search', array(2 => array('title' => 'Find <b>it</b>'), '_multiwidget' => 1)); "
+        "update_option('widget_meta', array(2 => array('title' => 'Meta'), '_multiwidget' => 1)); "
+        "update_option('widget_calendar', array(2 => array('title' => ''), '_multiwidget' => 1)); "
+        "update_option('widget_archives', array(2 => array('title' => 'Arch', 'count' => 1, 'dropdown' => 0), "
+        "'_multiwidget' => 1)); "
+        "update_option('widget_categories', array(2 => array('title' => 'Cats', 'count' => 0, 'hierarchical' => 1, "
+        "'dropdown' => 1), '_multiwidget' => 1)); "
+        "update_option('widget_recent-posts', array(2 => array('title' => 'Recent \"q\"', 'number' => 3, "
+        "'show_date' => true), '_multiwidget' => 1)); "
+        "update_option('widget_recent-comments', array(2 => array('title' => 'Rc', 'number' => 4), "
+        "'_multiwidget' => 1)); "
+        "update_option('widget_pages', array(2 => array('title' => 'Pgs', 'sortby' => 'ID', 'exclude' => '1,2'), "
+        "'_multiwidget' => 1)); "
+        "$s = wp_get_sidebars_widgets(); "
+        "$s['wp_inactive_widgets'] = array_merge((array) ($s['wp_inactive_widgets'] ?? array()), "
+        "array('search-2', 'meta-2', 'calendar-2', 'archives-2', 'categories-2', 'recent-posts-2', "
+        "'recent-comments-2', 'pages-2')); "
+        "wp_set_sidebars_widgets($s);")
+    lw = [['eval', legacy_widgets]]
+    for base in ['search', 'meta', 'calendar', 'archives', 'categories', 'recent-posts', 'recent-comments', 'pages']:
+        out.append((f'administrator:widget-legacy-get-{base}', 'administrator', 'GET', f'{widget}{base}-2&context=edit',
+                    None, None, None, lw))
+    out.append(('administrator:widget-legacy-get-view', 'administrator', 'GET', widget + 'pages-2', None, None, None, lw))
+    for name, id, body in [
+            ('search', 'search-2', {'instance': {'raw': {'title': '  New <i>t</i> '}}}),
+            ('meta', 'meta-2', {'instance': {'raw': {'title': "O'Reilly"}}}),
+            ('archives', 'archives-2', {'instance': {'raw': {'title': 'A', 'count': 0, 'dropdown': 1}}}),
+            ('categories', 'categories-2', {'instance': {'raw': {'title': 'C', 'count': '1'}}}),
+            ('recent-posts', 'recent-posts-2', {'instance': {'raw': {'title': 'R', 'number': '7'}}}),
+            ('recent-comments', 'recent-comments-2', {'instance': {'raw': {'title': 'R', 'number': -9}}}),
+            ('pages-bad-sortby', 'pages-2', {'instance': {'raw': {'title': 'P', 'sortby': 'bad', 'exclude': ' 3, 4 '}}}),
+            ('pages-sortby', 'pages-2', {'instance': {'raw': {'title': 'P', 'sortby': 'post_title', 'exclude': ''}}}),
+            ('form-data', 'categories-2', {'form_data': 'widget-categories[2][title]=Posted&widget-categories[2][count]=on'}),
+            ('form-data-other-number', 'archives-2', {'form_data': 'widget-archives[7][title]=Seven'}),
+            ('sidebar', 'search-2', {'sidebar': 'wp_inactive_widgets', 'instance': {'raw': {'title': 'Moved'}}})]:
+        out.append((f'administrator:widget-legacy-update-{name}', 'administrator', 'PUT', widget + id, body,
+                    None, None, lw))
+    out.append(('editor:widget-legacy-update-search', 'editor', 'PUT', widget + 'search-2',
+                {'instance': {'raw': {'title': 'Nope'}}}, None, None, lw))
+    for base, raw in [('search', {'title': 'Created'}), ('recent-posts', {'title': 'RP', 'number': 2, 'show_date': False}),
+                      ('pages', {'title': 'Pg'})]:
+        out.append((f'administrator:widget-legacy-create-{base}', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                    {'id_base': base, 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': raw}}, None, None, lw))
+    # WP_REST_Widget_Types_Controller::encode_form_data().
+    encode = '/?rest_route=/wp/v2/widget-types/'
+    for name, id, body in [
+            ('search-empty', 'search', {}),
+            ('search-form-data', 'search', {'form_data': 'widget-search[2][title]=Hello <b>x</b>'}),
+            ('archives-form-data', 'archives', {'form_data': 'widget-archives[3][title]=A&widget-archives[3][count]=1'}),
+            ('categories-form-data', 'categories', {'form_data': 'widget-categories[1][title]=C&widget-categories[1][hierarchical]=on'}),
+            ('recent-posts-form-data', 'recent-posts', {'form_data': 'widget-recent-posts[1][title]=RP&widget-recent-posts[1][number]=2'}),
+            ('pages-form-data', 'pages', {'form_data': 'widget-pages[1][title]=P&widget-pages[1][sortby]=ID'}),
+            ('meta-number', 'meta', {'number': 5, 'form_data': 'widget-meta[5][title]=M'}),
+            ('block-form-data', 'block', {'form_data': 'widget-block[1][content]=<p>Block</p>'}),
+            ('bad-hash', 'search', {'instance': {'encoded': 'YTowOnt9', 'hash': 'bad'}}),
+            ('unknown', 'nonexistent', {}),
+            ('bad-types', 'search', {'instance': 'x', 'form_data': 5})]:
+        out.append((f'administrator:widget-type-encode-{name}', 'administrator', 'POST', f'{encode}{id}/encode', body))
+    out.append(('editor:widget-type-encode-search', 'editor', 'POST', encode + 'search/encode',
+                {'form_data': 'widget-search[2][title]=Hello'}))
+    out.append(('anonymous:widget-type-encode-search', 'anonymous', 'POST', encode + 'search/encode',
+                {'form_data': 'widget-search[2][title]=Hello'}))
     # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
     # moved into a sidebar leave the others; omitted ones go inactive.
     sidebar = '/?rest_route=/wp/v2/sidebars/'
@@ -882,6 +947,46 @@ def requests(data):
                 'firefox', 'localhost'))
     out.append(('subscriber:localhost-screen-post-new-chrome', 'subscriber', 'GET', '/wp-admin/post-new.php', None,
                 'chrome', 'localhost'))
+    # REST ISO8601 dates with timezone/fractional seconds and null date reset
+    # (rest_parse_date / rest_get_date_with_gmt).
+    out.append(('administrator:post-date-iso-z-ms', 'administrator', 'POST', '/?rest_route=/wp/v2/posts',
+                {'title': 'Scheduled Z ms', 'status': 'future', 'date_gmt': '2030-06-15T12:34:56.789Z'}))
+    out.append(('administrator:post-date-offset-tz', 'administrator', 'POST', '/?rest_route=/wp/v2/posts',
+                {'title': 'Offset post', 'status': 'publish', 'date': '2026-05-01T14:30:00+02:00'},
+                None, None, [['option', 'update', 'timezone_string', 'America/New_York']]))
+    out.append(('administrator:flow-switch-scheduled-to-draft', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'title': 'Scheduled post', 'status': 'future', 'date_gmt': '2030-06-15T12:34:56.789Z'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'status': 'draft', 'date': None}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+    ]))
+    out.append(('administrator:comment-date-iso-z-ms', 'administrator', 'POST', '/?rest_route=/wp/v2/comments',
+                {'post': published, 'content': 'Dated comment', 'date_gmt': '2026-05-01T12:34:56.789Z'}))
+    # post-new.php initial edits (post_title, content, excerpt) and
+    # default_post_format / REST post format writes.
+    get('administrator:screen-post-new-initial-edits', 'administrator',
+        '/wp-admin/post-new.php?post_title=Hello+%26+%3Cb%3EWorld%3C%2Fb%3E&content=My+%22content%22&excerpt=My+excerpt')
+    get('administrator:screen-page-new-initial-edits', 'administrator',
+        '/wp-admin/post-new.php?post_type=page&post_title=My+Page&content=Page+body&excerpt=Ignored+excerpt')
+    get('administrator:screen-post-new-zero-title', 'administrator',
+        '/wp-admin/post-new.php?post_title=0&content=0&excerpt=0')
+    out.append(('administrator:screen-post-new-default-format-image', 'administrator', 'GET',
+                '/wp-admin/post-new.php', None, None, None,
+                [['option', 'update', 'default_post_format', 'image']]))
+    out.append(('administrator:screen-post-new-default-format-aside', 'administrator', 'GET',
+                '/wp-admin/post-new.php', None, None, None,
+                [['option', 'update', 'default_post_format', 'aside']]))
+    out.append(('administrator:screen-page-new-default-format-image', 'administrator', 'GET',
+                '/wp-admin/post-new.php?post_type=page', None, None, None,
+                [['option', 'update', 'default_post_format', 'image']]))
+    out.append(('administrator:flow-post-format-write', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'title': 'Image format post', 'status': 'publish', 'format': 'image'}),
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'format': 'standard'}),
+        ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
+    ]))
     return out
 
 

@@ -5,6 +5,28 @@
 use crate::bundled::Bundled;
 use serde_json::{Value, json};
 
+/// search_theme_directories() remembers the discovered theme roots.
+pub fn cache_theme_roots<'a, C: crate::ThemeContext>(
+    ctx: &mut C,
+    stylesheets: impl IntoIterator<Item = &'a str>,
+) -> Result<(), wprs_options::OptionError> {
+    use wprs_options::site_transients;
+    use wprs_php::{Key, PhpArray, Value};
+
+    let mut roots = PhpArray::new();
+    for stylesheet in stylesheets {
+        roots.insert(
+            Key::from_bytes(stylesheet.as_bytes().to_vec()),
+            Value::String(b"/themes".to_vec()),
+        );
+    }
+    let roots = Value::Array(roots);
+    if site_transients::get(ctx, "theme_roots")? != roots {
+        site_transients::set(ctx, "theme_roots", roots, &Value::Int(1800))?;
+    }
+    Ok(())
+}
+
 /// WP_Theme::$file_headers, in declaration order.
 const FILE_HEADERS: &[(&str, &str)] = &[
     ("Name", "Theme Name"),

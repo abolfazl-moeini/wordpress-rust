@@ -208,12 +208,116 @@ pub(crate) fn get_item<C: RestContext>(
     Ok(Ok(prepare(ctx, widget, requested.as_deref())?))
 }
 
+const ENCODE: &str = r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode"#;
+
+fn arg<'a>(args: &'a wprs_php::PhpArray, name: &str) -> Option<&'a Value> {
+    match args.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(value),
+    }
+}
+
+/// encode_form_data(): the form, preview and signed instance of a widget
+/// type for posted form data.
+fn encode_form_data<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &wprs_php::PhpArray,
+) -> Outcome {
+    let id = String::from_utf8_lossy(matched.param("id").unwrap_or_default()).into_owned();
+    // "Cannot preview a widget that does not extend WP_Widget." is only
+    // reachable for the Links widget type, which refuses in get_widgets().
+    let number = match arg(args, "number") {
+        Some(Value::Int(n)) => *n,
+        Some(Value::String(s)) => {
+            let digits = s.strip_prefix(b"-").unwrap_or(s);
+            if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
+                Value::String(s.clone()).to_int()
+            } else if s
+                .first()
+                .is_some_and(|c| c.is_ascii_digit() || b" +-.\t\n".contains(c))
+            {
+                return unsupported("a non-integer numeric widget number");
+            } else {
+                -1
+            }
+        }
+        _ => -1,
+    };
+    let mut instance = wprs_php::PhpArray::new();
+    if let Some(Value::Array(signed)) = arg(args, "instance")
+        && let (Some(Value::String(encoded)), Some(Value::String(hash))) =
+            (arg(signed, "encoded"), arg(signed, "hash"))
+    {
+        match crate::widget_writes::decode_signed(ctx, encoded, hash)? {
+            Some(decoded) => instance = decoded,
+            None => {
+                return Ok(Err(RestErrorResponse {
+                    code: "rest_invalid_widget",
+                    message: "The provided instance is malformed.",
+                    status: 400,
+                }));
+            }
+        }
+    }
+    if !crate::widget_update::ported(id.as_bytes()) {
+        return unsupported(format!("encoding form data for the {id} widget"));
+    }
+    if let Some(Value::String(form_data)) = arg(args, "form_data") {
+        let form = wprs_php::functions::parse_str_arrays(form_data);
+        require_unhooked(ctx, "wp_parse_str")?;
+        let posted_key = wprs_php::Key::from_bytes(format!("widget-{id}").into_bytes());
+        if let Some(Value::Array(posted)) = form.get(&posted_key) {
+            let Some((_, Value::Array(new_instance))) = posted.iter().next() else {
+                return unsupported("widget form data without an instance array");
+            };
+            require_unhooked(ctx, "widget_update_callback")?;
+            instance = crate::widget_update::update(ctx, id.as_bytes(), new_instance, instance)?;
+        }
+    }
+    let serialized = wprs_php::storage::php_serialize(&Value::Array(instance.clone()))
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    let hash = wprs_auth::cookie::wp_hash(ctx, &serialized, "auth")
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    let form = wprs_theme::classic::widgets::widget_form_for_instance(ctx, &id, number, &instance)?;
+    let saved = ctx.theme_state().main.clone();
+    if saved.is_none() {
+        ctx.theme_state().main = Some(wprs_query::wp_query::WpQuery::default());
+    }
+    let preview = wprs_theme::classic::widgets::widget_preview(ctx, &id, &instance);
+    ctx.theme_state().main = saved;
+    let preview = preview?;
+    let raw = if instance.is_empty() {
+        Value::Object {
+            class: "stdClass".into(),
+            properties: wprs_php::PhpArray::new(),
+        }
+    } else {
+        Value::Array(instance)
+    };
+    Ok(Ok(RestResponse::new(assoc(vec![
+        ("form", text(wprs_formatting::protocols::trim(&form))),
+        ("preview", text(wprs_formatting::protocols::trim(&preview))),
+        (
+            "instance",
+            assoc(vec![
+                ("encoded", text(&crate::widgets::base64(&serialized))),
+                ("hash", text(hash.as_bytes())),
+                ("raw", raw),
+            ]),
+        ),
+    ]))))
+}
+
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
-    use crate::handlers::{Handler, READABLE};
+    use crate::handlers::{CREATABLE, Handler, READABLE};
     vec![
         Handler::new("/wp/v2/widget-types", READABLE, |ctx, c| {
             get_items(ctx, c.query)
+        }),
+        Handler::new(ENCODE, CREATABLE, |ctx, c| {
+            encode_form_data(ctx, c.matched, c.args)
         }),
         Handler::new(
             r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#,
@@ -225,8 +329,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
 
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
-    use crate::handlers::{Permission, READABLE};
+    use crate::handlers::{CREATABLE, Permission, READABLE};
     vec![
+        Permission::new(ENCODE, CREATABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
         Permission::new("/wp/v2/widget-types", READABLE, |ctx, _| {
             read_permission(ctx)
         }),
