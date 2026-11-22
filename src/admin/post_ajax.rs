@@ -21,7 +21,7 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const ACTIONS: [&str; 18] = [
+const ACTIONS: [&str; 19] = [
     "delete-meta",
     "add-meta",
     "wp-link-ajax",
@@ -40,6 +40,7 @@ const ACTIONS: [&str; 18] = [
     "send-link-to-editor",
     "parse-embed",
     "parse-media-shortcode",
+    "wp-fullscreen-save-post",
 ];
 
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
@@ -91,6 +92,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "send-link-to-editor" => send_link_to_editor(ctx, &request)?,
         "parse-embed" => parse_embed(ctx, &request)?,
         "parse-media-shortcode" => parse_media_shortcode(ctx, &request)?,
+        "wp-fullscreen-save-post" => wp_fullscreen_save_post(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
@@ -2111,5 +2113,108 @@ fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         );
         data.insert("sandbox".into(), Json::Bool(true));
     }
+    send_json_data(ctx, true, Json::Object(data))
+}
+
+/// `wp_ajax_wp_fullscreen_save_post()` in wp-admin/includes/ajax-actions.php.
+fn wp_fullscreen_save_post(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let post_id = posted_text(request, "post_ID")?
+        .map(|b| int(&b))
+        .unwrap_or(0);
+    let post = if post_id > 0 {
+        post_row(ctx, post_id)?
+    } else {
+        None
+    };
+
+    if !ajax_nonce_ok(ctx, request, &format!("update-post_{post_id}"), "_wpnonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+
+    let Some(ref row) = post else {
+        return ajax_die(ctx, 200, "Sorry, you are not allowed to edit this post.");
+    };
+    let post_type = field(row, "post_type");
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        let msg = if post_type == b"page" {
+            "Sorry, you are not allowed to edit this page."
+        } else {
+            "Sorry, you are not allowed to edit this post."
+        };
+        return ajax_die(ctx, 200, msg);
+    }
+
+    let mut fields: Vec<(&str, Vec<u8>)> = Vec::new();
+    if let Some(title) = posted_text(request, "post_title")? {
+        fields.push(("post_title", unslash(&title)));
+    }
+    if let Some(content) = posted_text(request, "content")? {
+        fields.push(("post_content", unslash(&content)));
+    } else if let Some(content) = posted_text(request, "post_content")? {
+        fields.push(("post_content", unslash(&content)));
+    }
+    if let Some(excerpt) = posted_text(request, "excerpt")? {
+        fields.push(("post_excerpt", unslash(&excerpt)));
+    }
+    if let Some(name) = posted_text(request, "post_name")? {
+        fields.push(("post_name", unslash(&name)));
+    }
+    if let Some(status) = posted_text(request, "post_status")? {
+        let status = super::ajax::sanitize_key(ctx, &Value::String(unslash(&status)))?;
+        if !status.is_empty() && status != "inherit" {
+            fields.push(("post_status", status.into_bytes()));
+        }
+    }
+    let comment_status = match posted_text(request, "comment_status")? {
+        Some(v) if v == b"open" => b"open".to_vec(),
+        _ => b"closed".to_vec(),
+    };
+    fields.push(("comment_status", comment_status));
+    let ping_status = match posted_text(request, "ping_status")? {
+        Some(v) if v == b"open" => b"open".to_vec(),
+        _ => b"closed".to_vec(),
+    };
+    fields.push(("ping_status", ping_status));
+
+    let last_id = i64::try_from(ctx.current_user).unwrap_or(0);
+    if let Ok(uid) = u64::try_from(post_id) {
+        let _ = meta::update(ctx, MetaType::Post, uid, b"_edit_last", Value::Int(last_id));
+        clean_meta_cache(ctx, MetaGroup::Post, post_id);
+    }
+
+    let _ = wprs_rest::wp_update_post_fields(ctx, post_id, fields).map_err(|e| e.to_string())?;
+    let _ = set_post_lock(ctx, post_id, ctx.current_user)?;
+
+    let modified = lossy(&field(row, "post_modified"));
+    let (last_date, last_time) =
+        if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(&modified, "%Y-%m-%d %H:%M:%S") {
+            (
+                dt.format("%B %-d, %Y").to_string(),
+                dt.format("%-I:%M %P").to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
+
+    let last_edited = if last_id > 0 {
+        let p = ctx.table_prefix();
+        let display_name = ctx
+            .query_column(&format!(
+                "SELECT display_name FROM {p}users WHERE ID = {last_id} LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .unwrap_or_default();
+        format!(
+            "Last edited by {} on {last_date} at {last_time}",
+            esc_html(ctx, &display_name)?
+        )
+    } else {
+        format!("Last edited on {last_date} at {last_time}")
+    };
+
+    let mut data = Map::new();
+    data.insert("last_edited".into(), Json::String(last_edited));
     send_json_data(ctx, true, Json::Object(data))
 }

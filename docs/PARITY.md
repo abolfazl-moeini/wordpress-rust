@@ -342,7 +342,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_upload_attachment | runtime | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | ajax-callback | wp_ajax_widgets_order | runtime | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | ajax-callback | wp_ajax_wp_compression_test | runtime | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
-| ajax-callback | wp_ajax_wp_fullscreen_save_post | runtime | not started |  |
+| ajax-callback | wp_ajax_wp_fullscreen_save_post | runtime | verified | src/admin/post_ajax.rs; admin:core-writes |
 | ajax-callback | wp_ajax_wp_link_ajax | runtime | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
 | ajax-callback | wp_ajax_wp_privacy_erase_personal_data | runtime | implemented | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
 | ajax-callback | wp_ajax_wp_privacy_export_personal_data | runtime | implemented | src/admin/privacy_export.rs (ajax_export); admin:privacy-requests |
@@ -1796,7 +1796,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_upload_attachment | wp-admin/includes/ajax-actions.php | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | function | wp_ajax_widgets_order | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | function | wp_ajax_wp_compression_test | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
-| function | wp_ajax_wp_fullscreen_save_post | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_wp_fullscreen_save_post | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs; admin:core-writes |
 | function | wp_ajax_wp_link_ajax | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
 | function | wp_ajax_wp_privacy_erase_personal_data | wp-admin/includes/ajax-actions.php | implemented | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
 | function | wp_ajax_wp_privacy_export_personal_data | wp-admin/includes/ajax-actions.php | implemented | src/admin/privacy_export.rs (ajax_export); admin:privacy-requests |
