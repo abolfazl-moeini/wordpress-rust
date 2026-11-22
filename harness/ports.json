@@ -6002,5 +6002,130 @@
       "cli:cron:usage",
       "cli:cron:schedule-list"
     ]
+  },
+  "admin-entry:wp-admin/customize.php:wp-admin/customize.php": {
+    "rust": "src/admin/customize.rs (serve; block-theme Customizer shell, permissions, changeset check, theme preview, nav menus, custom CSS)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager": {
+    "rust": "src/admin/customize.rs (CustomizeManager: register_controls, prepare_controls, render_pane_settings, get_nonces, set_changeset_lock)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/class-wp-customize-panel.php:WP_Customize_Panel": {
+    "rust": "src/admin/customize.rs (Panel)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/class-wp-customize-section.php:WP_Customize_Section": {
+    "rust": "src/admin/customize.rs (Section)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "class:wp-includes/class-wp-customize-setting.php:WP_Customize_Setting": {
+    "rust": "src/admin/customize.rs (Setting)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/class-wp-customize-control.php:WP_Customize_Control": {
+    "rust": "src/admin/customize.rs (Control)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "class:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus": {
+    "rust": "src/admin/customize.rs (register_nav_menus, localize_nav_menus, render_available_menu_items)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-themes-panel.php:WP_Customize_Themes_Panel": {
+    "rust": "src/admin/customize.rs (register_controls themes panel)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-themes-section.php:WP_Customize_Themes_Section": {
+    "rust": "src/admin/customize.rs (register_controls installed_themes/wporg_themes sections)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-nav-menus-panel.php:WP_Customize_Nav_Menus_Panel": {
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menus panel)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-nav-menu-section.php:WP_Customize_Nav_Menu_Section": {
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] sections)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-new-menu-section.php:WP_Customize_New_Menu_Section": {
+    "rust": "src/admin/customize.rs (register_nav_menus add_menu section)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting": {
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] settings)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-filter-setting.php:WP_Customize_Filter_Setting": {
+    "rust": "src/admin/customize.rs (register_controls active_theme setting)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-custom-css-setting.php:WP_Customize_Custom_CSS_Setting": {
+    "rust": "src/admin/customize.rs (register_controls custom_css[<stylesheet>], custom_css_content)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-code-editor-control.php:WP_Customize_Code_Editor_Control": {
+    "rust": "src/admin/customize.rs (register_controls custom_css control, enqueue_css_code_editor)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "class:wp-includes/customize/class-wp-customize-site-icon-control.php:WP_Customize_Site_Icon_Control": {
+    "rust": "src/admin/customize.rs (register_controls site_icon control)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/theme.php:wp_get_custom_css_post": {
+    "rust": "src/admin/customize.rs (custom_css_content)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/functions.php:wp_is_uuid": {
+    "rust": "src/admin/customize.rs (wp_is_uuid)",
+    "cases": [
+      "admin:core"
+    ]
   }
 }

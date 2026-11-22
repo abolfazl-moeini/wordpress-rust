@@ -102,6 +102,14 @@ SCREENS = [
     ('plugin-editor', 'administrator', '/wp-admin/plugin-editor.php'),
     ('plugin-editor-editor', 'editor', '/wp-admin/plugin-editor.php'),
     ('include-link-parse-opml', 'administrator', '/wp-admin/link-parse-opml.php'),
+    ('customize', 'administrator', '/wp-admin/customize.php?changeset_uuid=11111111-1111-4111-8111-111111111111'),
+    ('customize-editor', 'editor', '/wp-admin/customize.php'),
+    ('customize-author', 'author', '/wp-admin/customize.php'),
+    ('customize-invalid-uuid', 'administrator', '/wp-admin/customize.php?changeset_uuid=not-a-uuid'),
+    ('customize-theme-missing', 'administrator',
+     '/wp-admin/customize.php?changeset_uuid=44444444-4444-4444-8444-444444444444&theme=no-such-theme'),
+    ('customize-params', 'administrator',
+     '/wp-admin/customize.php?changeset_uuid=22222222-2222-4222-8222-222222222222&url=http%3A%2F%2F127.0.0.1%3A8081%2F%3Fp%3D1&return=http%3A%2F%2F127.0.0.1%3A8081%2Fwp-admin%2Fthemes.php&autofocus%5Bsection%5D=title_tagline'),
 ]
 
 # Compared after option_setup stored each user's dashboard layout.
@@ -1584,6 +1592,23 @@ PROGRAMS = [
     ('link-move', 'administrator', 'POST', LINK,
      [('move', 'Move'), ('_wpnonce', '{nonce:bulkbookmarks}'), ('linkcheck[]', '90210'), ('cat_id', '1')],
      link_fixture),
+    # Customizer: previewing another block theme, existing custom_css post, and published changeset rejection.
+    ('customize-theme-preview', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=33333333-3333-4333-8333-333333333333&theme=twentytwentyfour',
+     None,
+     lambda native, users=None: native.wp(
+         'eval', "wp_get_theme('twentytwentyfour')->get_block_patterns();")),
+    ('customize-custom-css', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=55555555-5555-4555-8555-555555555555',
+     None,
+     lambda native, users=None: native.wp(
+         'eval', "wp_update_custom_css_post('body { color: #123456; }', array('stylesheet' => 'twentytwentyfive'));")),
+    ('customize-changeset-published', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=66666666-6666-4666-8666-666666666666',
+     None,
+     lambda native, users=None: native.wp(
+         'post', 'create', '--post_type=customize_changeset', '--post_status=publish',
+         '--post_name=66666666-6666-4666-8666-666666666666', '--post_content={}')),
 ]
 
 
