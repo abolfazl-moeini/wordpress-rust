@@ -7665,5 +7665,161 @@
       "editor:editor:widget-type-get",
       "editor:subscriber:widget-type-get"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/blocks/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-blocks"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/navigation/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-navigation"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/pages/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller::delete_item)",
+    "cases": [
+      "site-editor:administrator:method-pages"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/posts/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller::delete_item)",
+    "cases": [
+      "site-editor:administrator:method-posts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/template-parts/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-template-parts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/templates/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-templates"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/blocks/(?P<id>[\\d]+)/autosaves": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-blocks"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/blocks/(?P<parent>[\\d]+)/autosaves/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-blocks"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/blocks/(?P<parent>[\\d]+)/revisions": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-blocks"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/blocks/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-blocks"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/global-styles/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::global_styles::get_revision (WP_REST_Revisions_Controller::get_item)",
+    "cases": [
+      "site-editor:administrator:method-global-styles"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/navigation/(?P<id>[\\d]+)/autosaves": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-navigation"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/navigation/(?P<parent>[\\d]+)/autosaves/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-navigation"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/navigation/(?P<parent>[\\d]+)/revisions": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-navigation"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/navigation/(?P<parent>[\\d]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-navigation"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/template-parts/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/autosaves": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-template-parts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/template-parts/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/autosaves/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-template-parts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/template-parts/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/revisions": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-template-parts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/template-parts/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-template-parts"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/templates/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/autosaves": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-templates"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/templates/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/autosaves/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-templates"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/templates/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/revisions": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-templates"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/templates/(?P<parent>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/revisions/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-templates"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/blocks/(?P<id>[\\d]+)/autosaves": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-blocks"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/navigation/(?P<id>[\\d]+)/autosaves": {
+    "rust": "wprs-rest::revisions (WP_REST_Revisions_Controller, WP_REST_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-navigation"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:POST /wp/v2/template-parts/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)/autosaves": {
+    "rust": "wprs-rest::templates (WP_REST_Template_Revisions_Controller, WP_REST_Template_Autosaves_Controller)",
+    "cases": [
+      "site-editor:administrator:method-template-parts"
+    ]
   }
 }
