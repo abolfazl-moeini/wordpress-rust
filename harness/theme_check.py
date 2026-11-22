@@ -865,8 +865,10 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties'}:
         return []
+    if selected == 'theme:remove-insecure-properties':
+        return [_remove_insecure_properties_case(native, root, local, binary)]
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
         result = subprocess.run([str(binary), 'vectors', 'theme-json-constants'], input='null\n',
@@ -1003,7 +1005,170 @@ def json_cases(native, root, local, binary, selected):
             {'id': 'theme:css-body', 'kind': 'theme', 'passed': len(actual_bodies) == len(documents) and not body_differences,
              'programs': len(documents), 'differences': body_differences},
             {'id': 'theme:json-constants', 'kind': 'theme',
-             'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())}]
+             'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())},
+            _remove_insecure_properties_case(native, root, local, binary)]
+
+
+def _remove_insecure_properties_case(native, root, local, binary):
+    cases = [
+        # Empty user document.
+        {'doc': {'version': 3}, 'origin': 'custom', 'edit_css': False},
+        # Safe and unsafe root styles, indirect properties, and custom CSS stripped without edit_css.
+        {'doc': {'version': 3, 'styles': {
+            'color': {'text': '#112233', 'background': 'expression(alert(1))'},
+            'spacing': {'blockGap': '1.5rem'},
+            'background': {
+                'backgroundImage': {'url': 'https://example.com/bg.png'},
+                'gradient': 'linear-gradient(red, blue)',
+            },
+            'css': 'body { color: red; }',
+        }}, 'origin': 'custom', 'edit_css': False},
+        # Same with edit_css = true preserves css (and raw input on nodes with css).
+        {'doc': {'version': 3, 'styles': {
+            'color': {'text': '#112233'},
+            'css': 'body { color: red; }',
+        }}, 'origin': 'custom', 'edit_css': True},
+        # Unsafe indirect properties (backgroundImage.url with javascript:, unsafe blockGap).
+        {'doc': {'version': 3, 'styles': {
+            'spacing': {'blockGap': {'top': '1rem', 'left': 'expression(1)'}},
+            'background': {
+                'backgroundImage': {'url': 'javascript:alert(1)'},
+                'gradient': 'url(javascript:alert(1))',
+            },
+        }}, 'origin': 'custom', 'edit_css': False},
+        # Element styles and pseudo selectors (safe + unsafe).
+        {'doc': {'version': 3, 'styles': {
+            'elements': {
+                'link': {
+                    'color': {'text': '#0055aa'},
+                    ':hover': {'color': {'text': '#003377', 'background': 'expression(1)'}},
+                    ':focus': {'color': {'text': 'expression(2)'}},
+                },
+                'button': {
+                    'border': {'radius': '4px'},
+                    ':hover': {'color': {'background': '#222'}},
+                },
+            },
+        }}, 'origin': 'custom', 'edit_css': False},
+        # Block styles, inner elements, block pseudo-selectors, variations (with nested blocks & elements).
+        {'doc': {'version': 3, 'styles': {
+            'blocks': {
+                'core/group': {
+                    'color': {'text': '#111', 'background': 'url(javascript:x)'},
+                    'css': '& p { color: red; }',
+                    'elements': {
+                        'link': {'color': {'text': 'green'}, ':hover': {'color': {'text': 'blue'}}},
+                    },
+                    'variations': {
+                        'section-1': {
+                            'color': {'background': '#eee', 'text': 'expression(1)'},
+                            'elements': {
+                                'link': {'color': {'text': '#333'}, ':hover': {'color': {'text': '#666'}}},
+                            },
+                            'blocks': {
+                                'core/paragraph': {
+                                    'color': {'text': '#444'},
+                                    'elements': {'link': {'color': {'text': '#555'}}},
+                                },
+                            },
+                        },
+                    },
+                },
+                'core/button': {
+                    'color': {'text': '#fff'},
+                    ':hover': {'color': {'background': '#000'}},
+                    'variations': {
+                        'outline': {'border': {'width': '2px', 'color': 'expression(1)'}},
+                    },
+                },
+            },
+        }}, 'origin': 'custom', 'edit_css': False},
+        # Responsive @mobile/@tablet styles with custom settings.viewport.
+        {'doc': {'version': 3,
+                 'settings': {'viewport': {'mobile': '480px', 'tablet': '900px'}},
+                 'styles': {
+                     'color': {'text': '#111'},
+                     '@mobile': {
+                         'color': {'text': '#222', 'background': 'expression(1)'},
+                         'elements': {'link': {'color': {'text': '#333'}}},
+                     },
+                     'blocks': {
+                         'core/group': {
+                             'color': {'text': '#444'},
+                             '@tablet': {
+                                 'color': {'text': '#555'},
+                                 'css': '& { color: red; }',
+                                 'elements': {'link': {'color': {'text': '#666'}}},
+                             },
+                         },
+                     },
+                 }}, 'origin': 'custom', 'edit_css': False},
+        # Settings: presets (valid, unsafe name, unsafe slug, unsafe CSS value, duotone, fontSizes),
+        # indirect properties (contentSize/wideSize), typed booleans, and block settings.
+        {'doc': {'version': 3, 'settings': {
+            'color': {
+                'custom': True,
+                'palette': {
+                    'custom': [
+                        {'slug': 'brand', 'name': 'Brand', 'color': '#123456'},
+                        {'slug': 'bad<slug', 'name': 'Bad Slug', 'color': '#123456'},
+                        {'slug': 'bad-name', 'name': '<b>Evil</b>', 'color': '#123456'},
+                        {'slug': 'bad-css', 'name': 'Bad CSS', 'color': 'expression(alert(1))'},
+                    ],
+                },
+                'gradients': {
+                    'custom': [
+                        {'slug': 'nice', 'name': 'Nice', 'gradient': 'linear-gradient(red,blue)'},
+                        {'slug': 'evil', 'name': 'Evil', 'gradient': 'expression(1)'},
+                    ],
+                },
+                'duotone': {
+                    'custom': [
+                        {'slug': 'duo', 'name': 'Duo', 'colors': ['#000', '#fff']},
+                    ],
+                },
+            },
+            'typography': {
+                'lineHeight': True,
+                'fontSizes': {
+                    'custom': [
+                        {'slug': 'big', 'name': 'Big', 'size': '2rem'},
+                        {'slug': 'bad-size', 'name': 'Bad', 'size': 'expression(1)'},
+                    ],
+                },
+            },
+            'layout': {
+                'contentSize': '645px',
+                'wideSize': 'expression(alert(1))',
+            },
+            'lightbox': {
+                'enabled': True,
+                'allowEditing': False,
+            },
+            'blocks': {
+                'core/paragraph': {
+                    'color': {
+                        'custom': False,
+                        'palette': {
+                            'custom': [{'slug': 'p-col', 'name': 'Para', 'color': '#abcdef'}],
+                        },
+                    },
+                },
+            },
+        }}, 'origin': 'custom', 'edit_css': False},
+    ]
+    inputs = local / 'theme-json-insecure-inputs.json'
+    inputs.write_text(json.dumps(cases))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-insecure.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'theme-remove-insecure-properties'],
+                            input=''.join(json.dumps(c) + '\n' for c in cases),
+                            text=True, capture_output=True, timeout=60, check=True)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'case': c, 'reference': want, 'wprs': got}
+                   for c, want, got in zip(cases, expected, actual) if want != got]
+    return {'id': 'theme:remove-insecure-properties', 'kind': 'theme',
+            'passed': len(actual) == len(cases) and not differences,
+            'programs': len(cases), 'differences': differences}
 
 
 def canvas_cases(native, root, local, binary, config, selected):

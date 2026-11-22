@@ -219,7 +219,7 @@ fn get<'a>(tree: &'a Value, path: &[&str]) -> &'a Value {
     path.iter().fold(tree, |value, key| &value[*key])
 }
 
-fn partials(theme: &Bundled) -> Vec<Value> {
+pub fn partials(theme: &Bundled) -> Vec<Value> {
     theme
         .partials
         .iter()
@@ -409,7 +409,7 @@ fn css_variables(tree: &mut Value) {
     }
 }
 
-fn setting_nodes(tree: &Value) -> Vec<Vec<String>> {
+pub(crate) fn setting_nodes(tree: &Value) -> Vec<Vec<String>> {
     if tree.get("settings").is_none() {
         return Vec::new();
     }
@@ -486,7 +486,7 @@ fn migrate_v1_to_v2(tree: &mut Value) {
 }
 
 /// WP_Theme_JSON_Schema::migrate.
-fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
+pub(crate) fn migrate(mut tree: Value, origin: &str) -> Result<Value, ThemeError> {
     // isset( $theme_json['version'] ): data without a version is replaced.
     if tree["version"].is_null() {
         return Ok(json!({"version": 3}));

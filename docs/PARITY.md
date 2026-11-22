@@ -11,10 +11,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 46 |
 | block | 115 | 115 |
 | class | 824 | 8 |
-| cli-command | 415 | 0 |
-| function | 4383 | 824 |
+| cli-command | 419 | 0 |
+| function | 4383 | 825 |
 | hook | 3110 | 41 |
-| method | 7528 | 486 |
+| method | 7526 | 492 |
 | rest-route | 257 | 226 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1294,6 +1294,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp cache flush-group | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::flush_group); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache get | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::get); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache incr | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::incr); cli:cache:usage, cli:cache:commands |
+| cli-command | wp cache patch | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp cache pluck | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp cache replace | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::replace); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache set | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::set); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache supports | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::supports); cli:cache:usage, cli:cache:commands |
@@ -1643,6 +1645,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp transient delete | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::delete); cli:transient:usage, cli:transient:get-set, cli:transient:delete-bulk |
 | cli-command | wp transient get | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::get); cli:transient:usage, cli:transient:get-set |
 | cli-command | wp transient list | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::list_); cli:transient:get-set, cli:transient:delete-bulk |
+| cli-command | wp transient patch | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp transient pluck | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp transient set | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::set); cli:transient:get-set, cli:transient:delete-bulk |
 | cli-command | wp transient type | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::type); cli:transient:usage |
 | cli-command | wp user | WP-CLI 2.11.0 | not started |  |
@@ -4358,7 +4362,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | kses_remove_filters | wp-includes/kses.php | not started |  |
 | function | safecss_filter_attr | wp-includes/kses.php | not started |  |
 | function | valid_unicode | wp-includes/kses.php | verified | wprs-formatting::entities::valid_unicode; suite:valid_unicode |
-| function | wp_filter_global_styles_post | wp-includes/kses.php | not started |  |
+| function | wp_filter_global_styles_post | wp-includes/kses.php | verified | wprs-rest::post_writes::filter_global_styles_post; site-editor:author:filter-global-styles-post |
 | function | wp_filter_kses | wp-includes/kses.php | not started |  |
 | function | wp_filter_nohtml_kses | wp-includes/kses.php | not started |  |
 | function | wp_filter_post_kses | wp-includes/kses.php | not started |  |
@@ -13146,7 +13150,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::flatten_tree | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::custom_properties; theme:css-variables, site-editor:anonymous:preset-names-styles:front-page |
 | method | WP_Theme_JSON::get_block_classes | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::styles; theme:css-styles |
 | method | WP_Theme_JSON::get_block_element_selectors | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::block_meta; theme:css-styles |
-| method | WP_Theme_JSON::get_block_name_from_metadata_path | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::get_block_name_from_metadata_path | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::get_block_name_from_metadata_path; theme:remove-insecure-properties |
 | method | WP_Theme_JSON::get_block_nodes | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::style_nodes_with; theme:css-styles, site-editor:anonymous:unsafe-css-styles:front-page, site-editor:administrator:save-pseudo-styles |
 | method | WP_Theme_JSON::get_block_selectors | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::block_meta; theme:css-styles |
 | method | WP_Theme_JSON::get_block_style_variation_feature_selector | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::variation_feature_selector; theme:dynamic-blocks |
@@ -13179,7 +13183,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::get_stylesheet | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::{variables,presets,styles,root_layout,global_base} (full _wp_to_kebab_case and legacy feature selectors); theme:css-variables, theme:css-presets, theme:css-root-layout, theme:css-styles, theme:css-front, site-editor:administrator:preset-names-styles:styles, site-editor:anonymous:preset-names-styles:front-page |
 | method | WP_Theme_JSON::get_svg_filters | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_template_parts | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::get_valid_block_style_variations | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::get_valid_block_style_variations | wp-includes/class-wp-theme-json.php | verified | wprs-theme::theme_json::variation_names; theme:json-data, theme:remove-insecure-properties |
 | method | WP_Theme_JSON::get_viewport_breakpoint_value_in_pixels | wp-includes/class-wp-theme-json.php | verified | wprs-theme::theme_json::viewport_breakpoint_px; theme:css-styles |
 | method | WP_Theme_JSON::get_viewport_media_queries | wp-includes/class-wp-theme-json.php | verified | wprs-theme::theme_json::viewport_media_queries; theme:css-styles |
 | method | WP_Theme_JSON::is_safe_css_declaration | wp-includes/class-wp-theme-json.php | verified | wprs-theme::{block_settings,stylesheet}::is_safe_css_declaration (safecss_filter_attr then esc_html); theme:block-settings, site-editor:anonymous:unsafe-css-styles:front-page |
@@ -13192,11 +13196,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::process_blocks_custom_css | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::blocks_custom_css; theme:css-styles |
 | method | WP_Theme_JSON::process_pseudo_selectors | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::pseudo_feature_selectors; theme:css-styles |
 | method | WP_Theme_JSON::remove_indirect_properties | wp-includes/class-wp-theme-json.php | verified | wprs-theme::block_settings::remove_insecure_settings (INDIRECT_PROPERTIES_METADATA paths); theme:block-settings |
-| method | WP_Theme_JSON::remove_insecure_element_styles | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::remove_insecure_inner_block_styles | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::remove_insecure_properties | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::remove_insecure_settings | wp-includes/class-wp-theme-json.php | verified | wprs-theme::block_settings::remove_insecure_settings (refuses font size presets, whose value_func reads global settings); theme:block-settings |
-| method | WP_Theme_JSON::remove_insecure_styles | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::remove_insecure_element_styles | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::remove_insecure_element_styles; theme:remove-insecure-properties |
+| method | WP_Theme_JSON::remove_insecure_inner_block_styles | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::remove_insecure_inner_block_styles; theme:remove-insecure-properties |
+| method | WP_Theme_JSON::remove_insecure_properties | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::remove_insecure_properties; theme:remove-insecure-properties, site-editor:author:filter-global-styles-post |
+| method | WP_Theme_JSON::remove_insecure_settings | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::remove_insecure_settings, wprs-theme::block_settings::remove_insecure_settings; theme:block-settings, theme:remove-insecure-properties |
+| method | WP_Theme_JSON::remove_insecure_styles | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::remove_insecure_styles; theme:remove-insecure-properties, site-editor:author:filter-global-styles-post |
 | method | WP_Theme_JSON::remove_keys_not_in_schema | wp-includes/class-wp-theme-json.php | verified | wprs-theme::theme_json::prune; theme:json-data |
 | method | WP_Theme_JSON::replace_slug_in_string | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::resolve_custom_css_format | wp-includes/class-wp-theme-json.php | not started |  |
@@ -14363,8 +14367,6 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Providers\Http\HttpTransporterFactory::createTransporter | wp-includes/php-ai-client/src/Providers/Http/HttpTransporterFactory.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithHttpTransporterTrait::getHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithHttpTransporterTrait::setHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
-| method | WordPress\AiClient\Providers\ProviderRegistry::getHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
-| method | WordPress\AiClient\Providers\ProviderRegistry::setHttpTransporterOriginal | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait::getRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait::setRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor::extractFromResponseData | wp-includes/php-ai-client/src/Providers/Http/Util/ErrorMessageExtractor.php | not started |  |

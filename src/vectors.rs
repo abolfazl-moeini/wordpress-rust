@@ -39,6 +39,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("theme-json-constants", |_, _| {
         Ok(wprs_theme::theme_json::constants().clone())
     }),
+    (
+        "theme-remove-insecure-properties",
+        theme_remove_insecure_properties,
+    ),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -439,6 +443,23 @@ fn wxr_parse_vector(_: &str, input: Json) -> Result<Json> {
             "code": err.code(),
         })),
     }
+}
+
+fn theme_remove_insecure_properties(_: &str, input: Json) -> Result<Json> {
+    let doc = input["doc"].clone();
+    let origin = input["origin"].as_str().unwrap_or("custom");
+    let edit_css = input["edit_css"].as_bool().unwrap_or(false);
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let partials = wprs_theme::theme_json::partials(theme);
+    let global_settings = &wprs_theme::theme_json::theme_merged(theme)["settings"];
+    let sanitized = wprs_theme::stylesheet::remove_insecure_properties(
+        doc,
+        origin,
+        &partials,
+        global_settings,
+        edit_css,
+    )?;
+    Ok(crate::php_json(&wprs_php::Value::from_json(sanitized)))
 }
 
 #[cfg(test)]

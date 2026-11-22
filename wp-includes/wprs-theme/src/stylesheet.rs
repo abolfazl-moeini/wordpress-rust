@@ -1001,6 +1001,8 @@ pub(crate) fn blocks_custom_css(css: &str, selector: &str) -> Result<String, The
 struct CssFilterContext {
     hooks: wprs_hooks::Hooks<Self>,
     protocols: wprs_formatting::protocols::ProtocolState,
+    utf8: Option<bool>,
+    tables: wprs_formatting::entities::EntityTables,
 }
 impl wprs_hooks::HookContext for CssFilterContext {
     fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
@@ -1012,14 +1014,584 @@ impl wprs_formatting::protocols::ProtocolContext for CssFilterContext {
         &mut self.protocols
     }
 }
+impl wprs_formatting::utf8::Utf8Context for CssFilterContext {
+    type Error = std::convert::Infallible;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<wprs_php::Value, Self::Error> {
+        Ok(wprs_php::Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for CssFilterContext {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
 
 pub(crate) fn is_safe_css_declaration(property: &str, value: &str) -> Result<bool, ThemeError> {
     let mut ctx = CssFilterContext::default();
     let style = format!("{property}: {value}");
     let filtered = wprs_formatting::css::safecss_filter_attr(&mut ctx, style.as_bytes())
         .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
-    let trimmed = wprs_formatting::protocols::trim(&filtered);
+    let wprs_php::Value::String(escaped) = wprs_formatting::escaping::esc_html(&mut ctx, &filtered)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?
+    else {
+        return Ok(false);
+    };
+    let trimmed = wprs_formatting::protocols::trim(&escaped);
     Ok(!trimmed.is_empty() && trimmed != b"0")
+}
+
+/// `esc_attr( esc_html( $value ) ) === $value` for default UTF-8 hooks.
+fn esc_attr_html_unchanged(value: &str) -> Result<bool, ThemeError> {
+    let mut ctx = CssFilterContext::default();
+    let wprs_php::Value::String(html) =
+        wprs_formatting::escaping::esc_html(&mut ctx, value.as_bytes())
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?
+    else {
+        return Ok(false);
+    };
+    let wprs_php::Value::String(attr) = wprs_formatting::escaping::esc_attr(&mut ctx, &html)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?
+    else {
+        return Ok(false);
+    };
+    Ok(attr == value.as_bytes())
+}
+
+fn path_get_opt<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
+    let mut current = value;
+    for segment in path {
+        current = current.as_object()?.get(segment)?;
+    }
+    Some(current)
+}
+
+fn path_set(root: &mut Value, path: &[String], value: Value) {
+    if path.is_empty() {
+        *root = value;
+        return;
+    }
+    if !root.is_object() {
+        *root = Value::Object(serde_json::Map::new());
+    }
+    let mut current = root;
+    for segment in &path[..path.len() - 1] {
+        let map = current.as_object_mut().unwrap();
+        let entry = map
+            .entry(segment.clone())
+            .or_insert_with(|| Value::Object(serde_json::Map::new()));
+        if !entry.is_object() {
+            *entry = Value::Object(serde_json::Map::new());
+        }
+        current = entry;
+    }
+    if let Some(map) = current.as_object_mut() {
+        map.insert(path[path.len() - 1].clone(), value);
+    }
+}
+
+fn set_obj_key(target: &mut Value, key: &str, value: Value) {
+    if !target.is_object() {
+        *target = Value::Object(serde_json::Map::new());
+    }
+    target
+        .as_object_mut()
+        .unwrap()
+        .insert(key.to_owned(), value);
+}
+
+/// WP_Theme_JSON::get_block_name_from_metadata_path.
+fn get_block_name_from_metadata_path(path: &[String]) -> Option<&str> {
+    path.get(2).map(String::as_str)
+}
+
+/// WP_Theme_JSON::remove_indirect_properties.
+fn remove_indirect_properties(input: &Value, output: &mut Value) -> Result<(), ThemeError> {
+    let c = theme_json::constants();
+    for (property, paths) in c["INDIRECT_PROPERTIES_METADATA"].as_object().unwrap() {
+        for path in paths.as_array().unwrap() {
+            let path: Vec<String> = path
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s.as_str().unwrap().to_owned())
+                .collect();
+            if let Some(Value::String(value)) = path_get_opt(input, &path)
+                && is_safe_css_declaration(property, value)?
+            {
+                path_set(output, &path, Value::String(value.clone()));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// WP_Theme_JSON::remove_insecure_styles.
+fn remove_insecure_styles(input: &Value, global_settings: &Value) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let mut output = Value::Object(serde_json::Map::new());
+    let mut data = Value::Object(serde_json::Map::new());
+    if !global_settings.is_null() {
+        data[GLOBAL_SETTINGS_KEY] = global_settings.clone();
+    }
+    let declarations = compute_style_properties(input, &data)?;
+    for (name, value) in declarations {
+        if is_safe_css_declaration(&name, &value)? {
+            let Some(path) = c["PROPERTIES_METADATA"][&name].as_array() else {
+                continue;
+            };
+            let path: Vec<String> = path
+                .iter()
+                .map(|s| s.as_str().unwrap().to_owned())
+                .collect();
+            if let Some(val) = path_get_opt(input, &path)
+                && !val.is_array()
+                && !val.is_object()
+            {
+                path_set(&mut output, &path, val.clone());
+            }
+        }
+    }
+    remove_indirect_properties(input, &mut output)?;
+    Ok(output)
+}
+
+/// WP_Theme_JSON::remove_insecure_element_styles.
+fn remove_insecure_element_styles(
+    elements: &Value,
+    responsive_media_queries: Option<&[(&'static str, String)]>,
+    global_settings: &Value,
+) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let mut sanitized = Value::Object(serde_json::Map::new());
+    for element_name in c["ELEMENTS"].as_object().unwrap().keys() {
+        let Some(element_input) = elements.get(element_name).filter(|v| !php_empty(v)) else {
+            continue;
+        };
+        let mut element_output = remove_insecure_styles(element_input, global_settings)?;
+        if let Some(pseudos) = c["VALID_ELEMENT_PSEUDO_SELECTORS"][element_name].as_array() {
+            for pseudo in pseudos.iter().filter_map(Value::as_str) {
+                if let Some(p_in) = element_input.get(pseudo).filter(|v| !v.is_null()) {
+                    set_obj_key(
+                        &mut element_output,
+                        pseudo,
+                        remove_insecure_styles(p_in, global_settings)?,
+                    );
+                }
+            }
+        }
+        if let Some(queries) = responsive_media_queries {
+            for (breakpoint, _) in queries {
+                if let Some(bp_in) = element_input.get(*breakpoint).filter(|v| !v.is_null()) {
+                    let mut bp_out = remove_insecure_styles(bp_in, global_settings)?;
+                    if let Some(pseudos) =
+                        c["VALID_ELEMENT_PSEUDO_SELECTORS"][element_name].as_array()
+                    {
+                        for pseudo in pseudos.iter().filter_map(Value::as_str) {
+                            if let Some(p_in) = bp_in.get(pseudo).filter(|v| !v.is_null()) {
+                                set_obj_key(
+                                    &mut bp_out,
+                                    pseudo,
+                                    remove_insecure_styles(p_in, global_settings)?,
+                                );
+                            }
+                        }
+                    }
+                    set_obj_key(&mut element_output, breakpoint, bp_out);
+                }
+            }
+        }
+        set_obj_key(&mut sanitized, element_name, element_output);
+    }
+    Ok(sanitized)
+}
+
+/// WP_Theme_JSON::remove_insecure_inner_block_styles.
+fn remove_insecure_inner_block_styles(
+    blocks: &Value,
+    responsive_media_queries: Option<&[(&'static str, String)]>,
+    global_settings: &Value,
+) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let mut sanitized = Value::Object(serde_json::Map::new());
+    let Some(blocks_map) = blocks.as_object() else {
+        return Ok(sanitized);
+    };
+    for (block_type, block_input) in blocks_map {
+        let mut block_output = remove_insecure_styles(block_input, global_settings)?;
+        if let Some(els) = block_input.get("elements").filter(|v| !v.is_null()) {
+            set_obj_key(
+                &mut block_output,
+                "elements",
+                remove_insecure_element_styles(els, responsive_media_queries, global_settings)?,
+            );
+        }
+        if let Some(queries) = responsive_media_queries {
+            for (breakpoint, _) in queries {
+                if let Some(bp_in) = block_input.get(*breakpoint).filter(|v| !v.is_null()) {
+                    let mut bp_out = remove_insecure_styles(bp_in, global_settings)?;
+                    if let Some(pseudos) = c["VALID_BLOCK_PSEUDO_SELECTORS"][block_type].as_array()
+                    {
+                        for pseudo in pseudos.iter().filter_map(Value::as_str) {
+                            if let Some(p_in) = bp_in.get(pseudo).filter(|v| !v.is_null()) {
+                                set_obj_key(
+                                    &mut bp_out,
+                                    pseudo,
+                                    remove_insecure_styles(p_in, global_settings)?,
+                                );
+                            }
+                        }
+                    }
+                    set_obj_key(&mut block_output, breakpoint, bp_out);
+                }
+            }
+        }
+        set_obj_key(&mut sanitized, block_type, block_output);
+    }
+    Ok(sanitized)
+}
+
+/// WP_Theme_JSON::preserve_valid_typed_settings.
+fn preserve_valid_typed_settings(
+    input: &Value,
+    output: &mut Value,
+    schema: &Value,
+    path: &mut Vec<String>,
+) {
+    let Some(map) = schema.as_object() else {
+        return;
+    };
+    for (key, schema_value) in map {
+        path.push(key.clone());
+        if schema_value.is_boolean() {
+            if let Some(val @ Value::Bool(_)) = path_get_opt(input, path) {
+                path_set(output, path, val.clone());
+            }
+        } else if schema_value.is_object() {
+            preserve_valid_typed_settings(input, output, schema_value, path);
+        }
+        path.pop();
+    }
+}
+
+/// WP_Theme_JSON::remove_insecure_settings.
+fn remove_insecure_settings(
+    input: &Value,
+    is_root: bool,
+    global_settings: &Value,
+) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let mut output = Value::Object(serde_json::Map::new());
+    for preset_meta in c["PRESETS_METADATA"].as_array().unwrap() {
+        let base_path: Vec<String> = preset_meta["path"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s.as_str().unwrap().to_owned())
+            .collect();
+        for origin in c["VALID_ORIGINS"].as_array().unwrap() {
+            let mut path_with_origin = base_path.clone();
+            path_with_origin.push(origin.as_str().unwrap().to_owned());
+            let Some(presets) = path_get_opt(input, &path_with_origin) else {
+                continue;
+            };
+            let items: Vec<&Value> = match presets {
+                Value::Array(arr) => arr.iter().collect(),
+                Value::Object(map) => map.values().collect(),
+                _ => continue,
+            };
+            let mut escaped_preset = Vec::new();
+            for preset in items {
+                let Some(name) = preset.get("name").and_then(Value::as_str) else {
+                    continue;
+                };
+                let Some(slug) = preset.get("slug").and_then(Value::as_str) else {
+                    continue;
+                };
+                if !esc_attr_html_unchanged(name)?
+                    || crate::page::sanitize_html_class_plain(slug.as_bytes()) != slug.as_bytes()
+                {
+                    continue;
+                }
+                let value = if let Some(vk) = preset_meta.get("value_key").and_then(Value::as_str)
+                    && let Some(raw) = preset.get(vk).filter(|v| !v.is_null())
+                {
+                    scalar(raw).or_else(|| match raw {
+                        Value::Bool(true) => Some("1".into()),
+                        Value::Bool(false) => Some(String::new()),
+                        _ => None,
+                    })
+                } else if preset_meta.get("value_func").and_then(Value::as_str)
+                    == Some("wp_get_typography_font_size_value")
+                {
+                    typography::font_size(preset, &Value::Null, global_settings)
+                } else {
+                    None
+                };
+                let val_str = value.as_deref().unwrap_or("");
+                let mut valid = true;
+                for property in preset_meta["properties"].as_array().unwrap() {
+                    if !is_safe_css_declaration(property.as_str().unwrap(), val_str)? {
+                        valid = false;
+                        break;
+                    }
+                }
+                if valid {
+                    escaped_preset.push(preset.clone());
+                }
+            }
+            if !escaped_preset.is_empty() {
+                path_set(&mut output, &path_with_origin, Value::Array(escaped_preset));
+            }
+        }
+    }
+    remove_indirect_properties(input, &mut output)?;
+    preserve_valid_typed_settings(input, &mut output, &c["VALID_SETTINGS"], &mut Vec::new());
+    if is_root
+        && input
+            .as_object()
+            .is_some_and(|m| m.contains_key("viewport"))
+    {
+        set_obj_key(
+            &mut output,
+            "viewport",
+            theme_json::sanitize_viewport_settings(&input["viewport"]),
+        );
+    }
+    Ok(output)
+}
+
+/// WP_Theme_JSON::remove_insecure_properties( $theme_json, $origin = 'theme' ).
+pub fn remove_insecure_properties(
+    theme_json_input: Value,
+    origin: &str,
+    partials: &[Value],
+    global_settings: &Value,
+    can_edit_css: bool,
+) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let origin = if c["VALID_ORIGINS"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|o| o == origin)
+    {
+        origin
+    } else {
+        "theme"
+    };
+    let mut theme_json = theme_json::migrate(theme_json_input, origin)?;
+    theme_json::sanitize(&mut theme_json, c, partials);
+
+    let responsive_media_queries =
+        theme_json::viewport_media_queries(&theme_json["settings"]["viewport"], false);
+
+    let mut style_nodes = Vec::new();
+    if theme_json.get("styles").is_some_and(|v| !v.is_null()) {
+        style_nodes.push(StyleNode {
+            path: vec!["styles".into()],
+            selector: c["ROOT_BLOCK_SELECTOR"].as_str().unwrap().to_owned(),
+            name: None,
+            selectors: Value::Null,
+            media_query: None,
+            variations: Vec::new(),
+            css: c["ROOT_BLOCK_SELECTOR"].as_str().unwrap().to_owned(),
+            duotone: None,
+        });
+        style_nodes.extend(style_nodes_with(&theme_json, true)?);
+    }
+
+    let mut sanitized = Value::Object(serde_json::Map::new());
+    for metadata in &style_nodes {
+        let input = path_get(&theme_json, &metadata.path);
+        if php_empty(input) {
+            continue;
+        }
+        let block_name = if metadata.path.iter().any(|p| p == "blocks") {
+            get_block_name_from_metadata_path(&metadata.path)
+        } else {
+            None
+        };
+
+        let mut output = if input.get("css").is_some_and(|v| !v.is_null()) && can_edit_css {
+            input.clone()
+        } else {
+            remove_insecure_styles(input, global_settings)?
+        };
+
+        if let Some(current_element) = metadata.path.last().map(String::as_str)
+            && let Some(pseudos) = c["VALID_ELEMENT_PSEUDO_SELECTORS"][current_element].as_array()
+        {
+            for pseudo in pseudos.iter().filter_map(Value::as_str) {
+                if let Some(p_in) = input.get(pseudo).filter(|v| !v.is_null()) {
+                    set_obj_key(
+                        &mut output,
+                        pseudo,
+                        remove_insecure_styles(p_in, global_settings)?,
+                    );
+                }
+            }
+        }
+
+        for (breakpoint, _) in &responsive_media_queries {
+            if let Some(bp_in) = input.get(*breakpoint).filter(|v| !v.is_null()) {
+                let mut bp_out = remove_insecure_styles(bp_in, global_settings)?;
+                if let Some(els) = bp_in.get("elements").filter(|v| !v.is_null()) {
+                    set_obj_key(
+                        &mut bp_out,
+                        "elements",
+                        remove_insecure_element_styles(
+                            els,
+                            Some(&responsive_media_queries),
+                            global_settings,
+                        )?,
+                    );
+                }
+                if let Some(blks) = bp_in.get("blocks").filter(|v| !v.is_null()) {
+                    set_obj_key(
+                        &mut bp_out,
+                        "blocks",
+                        remove_insecure_inner_block_styles(
+                            blks,
+                            Some(&responsive_media_queries),
+                            global_settings,
+                        )?,
+                    );
+                }
+                if let Some(bn) = block_name
+                    && let Some(pseudos) = c["VALID_BLOCK_PSEUDO_SELECTORS"][bn].as_array()
+                {
+                    for pseudo in pseudos.iter().filter_map(Value::as_str) {
+                        if let Some(p_in) = bp_in.get(pseudo).filter(|v| !v.is_null()) {
+                            set_obj_key(
+                                &mut bp_out,
+                                pseudo,
+                                remove_insecure_styles(p_in, global_settings)?,
+                            );
+                        }
+                    }
+                }
+                if let Some(css) = bp_in.get("css").filter(|v| !v.is_null())
+                    && can_edit_css
+                {
+                    set_obj_key(&mut bp_out, "css", css.clone());
+                }
+                set_obj_key(&mut output, breakpoint, bp_out);
+            }
+        }
+
+        if !php_empty(&output) {
+            path_set(&mut sanitized, &metadata.path, output);
+        }
+
+        for variation in &metadata.variations {
+            let var_in = path_get(&theme_json, &variation.path);
+            if php_empty(var_in) {
+                continue;
+            }
+            let mut var_out = remove_insecure_styles(var_in, global_settings)?;
+            if let Some(blks) = var_in.get("blocks").filter(|v| !v.is_null()) {
+                set_obj_key(
+                    &mut var_out,
+                    "blocks",
+                    remove_insecure_inner_block_styles(
+                        blks,
+                        Some(&responsive_media_queries),
+                        global_settings,
+                    )?,
+                );
+            }
+            if let Some(els) = var_in.get("elements").filter(|v| !v.is_null()) {
+                set_obj_key(
+                    &mut var_out,
+                    "elements",
+                    remove_insecure_element_styles(
+                        els,
+                        Some(&responsive_media_queries),
+                        global_settings,
+                    )?,
+                );
+            }
+            for (breakpoint, _) in &responsive_media_queries {
+                if let Some(bp_in) = var_in.get(*breakpoint).filter(|v| !v.is_null()) {
+                    let mut bp_out = remove_insecure_styles(bp_in, global_settings)?;
+                    if let Some(els) = bp_in.get("elements").filter(|v| !v.is_null()) {
+                        set_obj_key(
+                            &mut bp_out,
+                            "elements",
+                            remove_insecure_element_styles(
+                                els,
+                                Some(&responsive_media_queries),
+                                global_settings,
+                            )?,
+                        );
+                    }
+                    if let Some(blks) = bp_in.get("blocks").filter(|v| !v.is_null()) {
+                        set_obj_key(
+                            &mut bp_out,
+                            "blocks",
+                            remove_insecure_inner_block_styles(
+                                blks,
+                                Some(&responsive_media_queries),
+                                global_settings,
+                            )?,
+                        );
+                    }
+                    if let Some(bn) = block_name
+                        && let Some(pseudos) = c["VALID_BLOCK_PSEUDO_SELECTORS"][bn].as_array()
+                    {
+                        for pseudo in pseudos.iter().filter_map(Value::as_str) {
+                            if let Some(p_in) = bp_in.get(pseudo).filter(|v| !v.is_null()) {
+                                set_obj_key(
+                                    &mut bp_out,
+                                    pseudo,
+                                    remove_insecure_styles(p_in, global_settings)?,
+                                );
+                            }
+                        }
+                    }
+                    if let Some(css) = bp_in.get("css").filter(|v| !v.is_null())
+                        && can_edit_css
+                    {
+                        set_obj_key(&mut bp_out, "css", css.clone());
+                    }
+                    set_obj_key(&mut var_out, breakpoint, bp_out);
+                }
+            }
+            if !php_empty(&var_out) {
+                path_set(&mut sanitized, &variation.path, var_out);
+            }
+        }
+    }
+
+    for path in theme_json::setting_nodes(&theme_json) {
+        let input = path_get(&theme_json, &path);
+        if php_empty(input) {
+            continue;
+        }
+        let is_root = path.len() == 1 && path[0] == "settings";
+        let output = remove_insecure_settings(input, is_root, global_settings)?;
+        if !php_empty(&output) {
+            path_set(&mut sanitized, &path, output);
+        }
+    }
+
+    if let Some(map) = theme_json.as_object_mut() {
+        if php_empty(&sanitized["styles"]) {
+            map.shift_remove("styles");
+        } else {
+            map.insert("styles".into(), sanitized["styles"].clone());
+        }
+        if php_empty(&sanitized["settings"]) {
+            map.shift_remove("settings");
+        } else {
+            map.insert("settings".into(), sanitized["settings"].clone());
+        }
+    }
+
+    Ok(theme_json)
 }
 
 /// WP_Theme_JSON::get_layout_styles for a non-root block node.
@@ -2290,5 +2862,74 @@ mod kebab_tests {
                 .contains(":root :where(.wp-block-group-is-layout-flow) > *{margin-block-end: 0;}")
         );
         assert!(!blocks[0].1.contains("gap: expression"));
+    }
+
+    #[test]
+    fn remove_insecure_properties_strips_unsafe_styles_and_settings() {
+        let doc = serde_json::json!({
+            "version": 3,
+            "styles": {
+                "color": { "text": "#112233", "background": "expression(alert(1))" },
+                "css": "body { color: red; }",
+                "background": {
+                    "backgroundImage": { "url": "javascript:alert(1)" },
+                    "gradient": "linear-gradient(red, blue)"
+                },
+                "elements": {
+                    "link": {
+                        "color": { "text": "#0055aa" },
+                        ":hover": { "color": { "text": "expression(1)" } }
+                    }
+                }
+            },
+            "settings": {
+                "color": {
+                    "custom": true,
+                    "palette": {
+                        "custom": [
+                            { "slug": "brand", "name": "Brand", "color": "#123456" },
+                            { "slug": "bad<slug", "name": "Bad", "color": "#123456" },
+                            { "slug": "bad-name", "name": "<b>Evil</b>", "color": "#123456" },
+                            { "slug": "bad-css", "name": "Bad CSS", "color": "expression(1)" }
+                        ]
+                    }
+                },
+                "layout": { "contentSize": "645px", "wideSize": "expression(1)" },
+                "lightbox": { "enabled": true, "allowEditing": false }
+            }
+        });
+        let out = super::remove_insecure_properties(
+            doc.clone(),
+            "custom",
+            &[],
+            &serde_json::Value::Null,
+            false,
+        )
+        .unwrap();
+        assert_eq!(out["styles"]["color"]["text"], "#112233");
+        assert!(out["styles"]["color"].get("background").is_none());
+        assert!(out["styles"].get("css").is_none());
+        assert!(out["styles"]["background"].get("backgroundImage").is_none());
+        assert_eq!(
+            out["styles"]["background"]["gradient"],
+            "linear-gradient(red, blue)"
+        );
+        assert!(out["settings"]["color"].get("custom").is_none());
+        assert_eq!(out["settings"]["lightbox"]["enabled"], true);
+        assert_eq!(out["settings"]["lightbox"]["allowEditing"], false);
+        assert_eq!(
+            out["settings"]["color"]["palette"]["custom"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(out["settings"]["layout"]["contentSize"], "645px");
+        assert!(out["settings"]["layout"].get("wideSize").is_none());
+
+        let with_css =
+            super::remove_insecure_properties(doc, "custom", &[], &serde_json::Value::Null, true)
+                .unwrap();
+        assert_eq!(with_css["styles"]["css"], "body { color: red; }");
     }
 }

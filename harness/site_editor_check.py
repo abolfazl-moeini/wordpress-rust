@@ -1660,6 +1660,32 @@ def site_editor_requests():
     for name, steps in SAVES + METHOD_SAVES:
         out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))
+    out.append(('author:filter-global-styles-post', 'author', 'STEPS', '', [
+        ('POST', '/?rest_route=/wp/v2/posts', {
+            'title': 'GS Filter',
+            'status': 'publish',
+            'content': json.dumps({
+                'version': 3,
+                'isGlobalStylesUserThemeJSON': True,
+                'styles': {
+                    'color': {'text': '#112233', 'background': 'expression(alert(1))'},
+                    'css': 'body { color: red; }',
+                    'elements': {'link': {'color': {'text': '#0055aa'}, ':hover': {'color': {'text': 'expression(1)'}}}},
+                },
+                'settings': {
+                    'color': {
+                        'custom': True,
+                        'palette': {'custom': [
+                            {'slug': 'brand', 'name': 'Brand', 'color': '#123456'},
+                            {'slug': 'bad<slug', 'name': 'Bad', 'color': '#123456'},
+                            {'slug': 'evil-css', 'name': 'Evil', 'color': 'expression(1)'},
+                        ]},
+                    },
+                    'layout': {'contentSize': '645px', 'wideSize': 'expression(1)'},
+                },
+            }),
+        }),
+    ], 'site-editor'))
     for role in ['administrator', 'editor', 'author']:
         out.append((f'{role}:preferences', role, 'STEPS', '', PREFERENCE_SAVES, 'site-editor'))
         out.append((f'{role}:patterns', role, 'STEPS', '', PATTERN_SAVES, 'site-editor'))
