@@ -1680,3 +1680,114 @@ pub fn image_get_intermediate_size_file<C: ThemeContext>(
         }
     }
 }
+
+/// wp-includes/media.php::wp_get_audio_extensions().
+pub fn wp_get_audio_extensions<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<&'static str>, ThemeError> {
+    require_unhooked(ctx, &["wp_audio_extensions"])?;
+    Ok(wprs_media::mime::audio_extensions().to_vec())
+}
+
+/// wp-includes/media.php::wp_get_video_extensions().
+pub fn wp_get_video_extensions<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<&'static str>, ThemeError> {
+    require_unhooked(ctx, &["wp_video_extensions"])?;
+    Ok(wprs_media::mime::video_extensions().to_vec())
+}
+
+/// wp-includes/media.php::wp_max_upload_size().
+pub fn wp_max_upload_size<C: ThemeContext>(ctx: &mut C) -> Result<i64, ThemeError> {
+    require_unhooked(ctx, &["upload_size_limit"])?;
+    Ok(wprs_media::mime::DEFAULT_MAX_UPLOAD_SIZE)
+}
+
+/// wp-includes/media.php::wp_get_attachment_id3_keys( $attachment, $context ).
+pub fn wp_get_attachment_id3_keys<C: ThemeContext>(
+    ctx: &mut C,
+    context: &str,
+) -> Result<Vec<(&'static str, &'static str)>, ThemeError> {
+    require_unhooked(ctx, &["wp_get_attachment_id3_keys"])?;
+    Ok(wprs_media::id3::attachment_id3_keys(context))
+}
+
+/// wp-includes/media.php::get_attached_media( $type, $post = 0 ).
+pub fn get_attached_media<C: ThemeContext>(
+    ctx: &mut C,
+    media_type: &str,
+    post_id: i64,
+) -> Result<Vec<Row>, ThemeError> {
+    require_unhooked(ctx, &["get_attached_media_args", "get_attached_media"])?;
+    if post_id <= 0 {
+        return Ok(Vec::new());
+    }
+    let Some(post) = crate::comments::get_post(ctx, post_id)? else {
+        return Ok(Vec::new());
+    };
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    let mut vars = PhpArray::new();
+    vars.insert(key("post_parent"), Value::Int(parent_id));
+    vars.insert(key("post_type"), text(b"attachment"));
+    vars.insert(key("post_status"), text(b"any"));
+    vars.insert(key("post_mime_type"), text(media_type.as_bytes()));
+    vars.insert(key("posts_per_page"), Value::Int(-1));
+    vars.insert(key("orderby"), text(b"menu_order"));
+    vars.insert(key("order"), text(b"ASC"));
+    vars.insert(key("suppress_filters"), Value::Bool(true));
+    vars.insert(key("ignore_sticky_posts"), Value::Bool(true));
+    vars.insert(key("no_found_rows"), Value::Bool(true));
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query
+        .query(ctx, vars)
+        .map_err(|e| ThemeError::Unsupported(format!("get_attached_media query: {e}")))?;
+    Ok(query.posts)
+}
+
+/// wp-includes/media.php::get_attachment_taxonomies( $attachment, $output = 'names' ).
+///
+/// `extra_taxonomies` holds any runtime-registered `(taxonomy_name, object_types)`
+/// pairs in addition to core's static `wprs_model::registry::TAXONOMIES`.
+pub fn get_attachment_taxonomies<C: ThemeContext>(
+    ctx: &mut C,
+    attachment_id: i64,
+    mime_override: Option<&str>,
+    extra_taxonomies: &[(&str, &[&str])],
+) -> Result<Vec<String>, ThemeError> {
+    let (id, mime) = if let Some(m) = mime_override {
+        (attachment_id, m.to_string())
+    } else {
+        if attachment_id <= 0 {
+            return Ok(Vec::new());
+        }
+        let Some(post) = crate::comments::get_post(ctx, attachment_id)? else {
+            return Ok(Vec::new());
+        };
+        let mime = String::from_utf8_lossy(&content::field(&post, "post_mime_type")).into_owned();
+        (wprs_query::wp_query::post_id(&post), mime)
+    };
+    let file = if id > 0 {
+        post_meta(ctx, id, "_wp_attached_file")?
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let objects = wprs_media::mime::attachment_taxonomy_object_types(&file, &mime);
+    let mut out = Vec::new();
+    for obj in &objects {
+        for tax in wprs_model::registry::object_taxonomies(obj) {
+            if !out.iter().any(|existing: &String| existing == tax) {
+                out.push(tax.to_string());
+            }
+        }
+        for (name, obj_types) in extra_taxonomies {
+            if obj_types.contains(&obj.as_str())
+                && !out.iter().any(|existing: &String| existing == *name)
+            {
+                out.push((*name).to_string());
+            }
+        }
+    }
+    Ok(out)
+}

@@ -1142,6 +1142,10 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
             Ok(serde_json::Value::Array(op_out))
         }
         Some("image_to_edit_probe") => content_tags_image_to_edit_probe(ctx, call),
+        Some("media_helpers_probe") => content_tags_media_helpers_probe(ctx, call),
+        Some("maybe_generate_metadata_probe") => {
+            content_tags_maybe_generate_metadata_probe(ctx, call)
+        }
         _ => return json!({"error": "unknown call"}),
     };
     match result {
@@ -1217,6 +1221,338 @@ fn content_tags_image_to_edit_probe(
     }
     let _ = std::fs::remove_dir_all(&dir);
     Ok(serde_json::Value::Array(op_out))
+}
+
+fn content_tags_media_helpers_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    if call.get("attachments").is_some() {
+        content_tags_seed(ctx, call)?;
+    }
+    let extra_owned: Vec<(String, Vec<String>)> = call["taxonomies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|t| {
+            let name = t["name"].as_str().unwrap_or("").to_string();
+            let objs = t["objects"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect();
+            (name, objs)
+        })
+        .collect();
+    let extra_slices: Vec<(&str, Vec<&str>)> = extra_owned
+        .iter()
+        .map(|(n, objs)| (n.as_str(), objs.iter().map(String::as_str).collect()))
+        .collect();
+    let extra_taxonomies: Vec<(&str, &[&str])> = extra_slices
+        .iter()
+        .map(|(n, objs)| (*n, objs.as_slice()))
+        .collect();
+
+    let prefix = ctx.database.prefix().to_string();
+    let parent_id = call["parent_id"].as_i64().unwrap_or(0);
+    let mut db_ids: Vec<i64> = Vec::new();
+    if parent_id > 0 {
+        db_ids.push(parent_id);
+        for ch in call["children"].as_array().into_iter().flatten() {
+            if let Some(cid) = ch["id"].as_i64() {
+                db_ids.push(cid);
+            }
+        }
+        let id_list = db_ids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+            )
+            .map_err(|e| e.to_string())?;
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({parent_id}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 'Parent post', '', 'publish', 'open', 'open', '', 'parent-post-{parent_id}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 0, 'http://127.0.0.1/?p={parent_id}', 0, 'post', '', 0)"
+                ),
+            )
+            .map_err(|e| e.to_string())?;
+        for ch in call["children"].as_array().into_iter().flatten() {
+            let cid = ch["id"].as_i64().unwrap_or(0);
+            let ptype = ch["post_type"].as_str().unwrap_or("attachment");
+            let status = if ptype == "attachment" {
+                "inherit"
+            } else {
+                "publish"
+            };
+            let mime = ch["mime"].as_str().unwrap_or("");
+            let menu_order = ch["menu_order"].as_i64().unwrap_or(0);
+            ctx.database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!(
+                        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({cid}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 'Child {cid}', '', '{status}', 'open', 'closed', '', 'child-{cid}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', {parent_id}, 'http://127.0.0.1/?p={cid}', {menu_order}, '{ptype}', '{mime}', 0)"
+                    ),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
+    let mut op_out = Vec::new();
+    for op in call["ops"].as_array().into_iter().flatten() {
+        let v = match op["op"].as_str() {
+            Some("wp_get_audio_extensions") => {
+                let exts = wprs_theme::attachment::wp_get_audio_extensions(ctx)
+                    .map_err(|e| e.to_string())?;
+                json!(exts)
+            }
+            Some("wp_get_video_extensions") => {
+                let exts = wprs_theme::attachment::wp_get_video_extensions(ctx)
+                    .map_err(|e| e.to_string())?;
+                json!(exts)
+            }
+            Some("wp_max_upload_size") => {
+                let sz =
+                    wprs_theme::attachment::wp_max_upload_size(ctx).map_err(|e| e.to_string())?;
+                json!(sz)
+            }
+            Some("wp_get_attachment_id3_keys") => {
+                let context = op["context"].as_str().unwrap_or("display");
+                let keys = wprs_theme::attachment::wp_get_attachment_id3_keys(ctx, context)
+                    .map_err(|e| e.to_string())?;
+                let mut map = serde_json::Map::new();
+                for (k, label) in keys {
+                    map.insert(k.to_string(), json!(label));
+                }
+                serde_json::Value::Object(map)
+            }
+            Some("get_attachment_taxonomies") => {
+                let taxes = if let Some(arr) = op.get("array").and_then(|v| v.as_object()) {
+                    let id = arr.get("ID").and_then(|v| v.as_i64()).unwrap_or(0);
+                    let mime = arr
+                        .get("post_mime_type")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    wprs_theme::attachment::get_attachment_taxonomies(
+                        ctx,
+                        id,
+                        Some(mime),
+                        &extra_taxonomies,
+                    )
+                    .map_err(|e| e.to_string())?
+                } else {
+                    let id = op["id"].as_i64().unwrap_or(0);
+                    wprs_theme::attachment::get_attachment_taxonomies(
+                        ctx,
+                        id,
+                        None,
+                        &extra_taxonomies,
+                    )
+                    .map_err(|e| e.to_string())?
+                };
+                json!(taxes)
+            }
+            Some("get_attached_media") => {
+                let media_type = op["type"].as_str().unwrap_or("");
+                let post_id = op["post"].as_i64().unwrap_or(0);
+                let rows = wprs_theme::attachment::get_attached_media(ctx, media_type, post_id)
+                    .map_err(|e| e.to_string())?;
+                let mapped: Vec<serde_json::Value> = rows
+                    .iter()
+                    .map(|row| {
+                        let id = wprs_query::wp_query::post_id(row);
+                        let mime = String::from_utf8_lossy(
+                            wprs_query::wp_query::post_field(row, "post_mime_type").unwrap_or(b""),
+                        )
+                        .into_owned();
+                        let menu_order: i64 = wprs_query::wp_query::post_field(row, "menu_order")
+                            .and_then(|b| std::str::from_utf8(b).ok())
+                            .and_then(|s| s.parse().ok())
+                            .unwrap_or(0);
+                        json!({
+                            "key": id,
+                            "id": id,
+                            "mime": mime,
+                            "menu_order": menu_order,
+                        })
+                    })
+                    .collect();
+                serde_json::Value::Array(mapped)
+            }
+            _ => json!(null),
+        };
+        op_out.push(v);
+    }
+
+    if !db_ids.is_empty() {
+        let id_list = db_ids
+            .iter()
+            .map(i64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+        );
+    }
+    Ok(serde_json::Value::Array(op_out))
+}
+
+fn content_tags_maybe_generate_metadata_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let dir = std::env::temp_dir().join(format!(
+        "wprs-rs-maybe-gen-{}-{}",
+        std::process::id(),
+        call["tag"].as_str().unwrap_or("0")
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("uploads")).map_err(|e| e.to_string())?;
+    let dir_str = dir.to_string_lossy().into_owned();
+    let hex = call["png_hex"].as_str().unwrap_or("");
+    let png_bytes: Vec<u8> = (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0))
+        .collect();
+    let valid_file = dir.join("photo.png");
+    std::fs::write(&valid_file, &png_bytes).map_err(|e| e.to_string())?;
+    let valid_str = valid_file.to_string_lossy().into_owned();
+    let missing_str = dir.join("missing.png").to_string_lossy().into_owned();
+
+    let prefix = ctx.database.prefix().to_string();
+    let ids: [i64; 5] = [9251, 9252, 9253, 9254, 9255];
+    let id_list = "9251,9252,9253,9254,9255";
+    let cleanup = |ctx: &mut Ctx| {
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+        );
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}postmeta WHERE post_id IN ({id_list})"),
+        );
+        for id in ids {
+            let _ = wprs_options::transients::delete(ctx, &format!("wp_generating_att_{id}"));
+        }
+    };
+    cleanup(ctx);
+
+    let esc = |s: &str| String::from_utf8_lossy(&wprs_db::esc_sql(s.as_bytes())).into_owned();
+    for id in ids {
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({id}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 'Maybe gen {id}', '', 'inherit', 'open', 'closed', '', 'maybe-gen-{id}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 0, 'http://127.0.0.1/?attachment_id={id}', 0, 'attachment', 'image/png', 0)"
+                ),
+            )
+            .map_err(|e| e.to_string())?;
+    }
+    let insert_meta = |ctx: &mut Ctx,
+                       id: i64,
+                       k: &str,
+                       v: &str|
+     -> std::result::Result<(), String> {
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '{}', '{}')",
+                    esc(k),
+                    esc(v)
+                ),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    };
+    insert_meta(ctx, 9251, "_wp_attached_file", &valid_str)?;
+    insert_meta(ctx, 9252, "_wp_attached_file", &valid_str)?;
+    let existing_val =
+        wprs_php::Value::from_json(json!({"width": 11, "height": 22, "file": "existing.png"}));
+    let existing_enc = String::from_utf8_lossy(
+        &wprs_php::encode_stored(&existing_val).map_err(|e| e.to_string())?,
+    )
+    .into_owned();
+    insert_meta(ctx, 9252, "_wp_attachment_metadata", &existing_enc)?;
+    insert_meta(ctx, 9253, "_wp_attached_file", &valid_str)?;
+    insert_meta(ctx, 9253, "_wp_attachment_metadata", "")?;
+    insert_meta(ctx, 9254, "_wp_attached_file", &missing_str)?;
+    insert_meta(ctx, 9255, "_wp_attached_file", &valid_str)?;
+    wprs_options::transients::set(
+        ctx,
+        "wp_generating_att_9255",
+        wprs_php::Value::String(valid_str.as_bytes().to_vec()),
+        &wprs_php::Value::Int(0),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let _ = wprs_rest::media_writes::wp_maybe_generate_attachment_metadata(ctx, 0)
+        .map_err(|e| e.to_string())?;
+    let mut probe_out = Vec::new();
+    for id in ids {
+        let _ = wprs_rest::media_writes::wp_maybe_generate_attachment_metadata(ctx, id)
+            .map_err(|e| e.to_string())?;
+        ctx.cache.flush();
+        let meta_row = ctx
+            .database
+            .query_column(
+                &mut ctx.connection,
+                &format!(
+                    "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_attachment_metadata' ORDER BY meta_id ASC LIMIT 1"
+                ),
+            )
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next();
+        let meta_json = match meta_row {
+            None => json!(false),
+            Some(bytes) => match wprs_php::storage::decode_stored(&bytes) {
+                wprs_php::Value::Array(arr) => {
+                    let w = arr
+                        .get(&wprs_php::Key::from_bytes(b"width".to_vec()))
+                        .and_then(|v| match v {
+                            wprs_php::Value::Int(n) => Some(*n),
+                            _ => None,
+                        });
+                    let h = arr
+                        .get(&wprs_php::Key::from_bytes(b"height".to_vec()))
+                        .and_then(|v| match v {
+                            wprs_php::Value::Int(n) => Some(*n),
+                            _ => None,
+                        });
+                    let f = arr
+                        .get(&wprs_php::Key::from_bytes(b"file".to_vec()))
+                        .and_then(|v| match v {
+                            wprs_php::Value::String(s) => {
+                                Some(String::from_utf8_lossy(s).replace(&dir_str, "<TMP>"))
+                            }
+                            _ => None,
+                        });
+                    json!({"width": w, "height": h, "file": f})
+                }
+                _ => json!(false),
+            },
+        };
+        let lock_set = wprs_options::transients::get(ctx, &format!("wp_generating_att_{id}"))
+            .map_err(|e| e.to_string())?
+            .to_bool();
+        probe_out.push(json!({
+            "id": id,
+            "meta": meta_json,
+            "lock_set": lock_set,
+        }));
+    }
+
+    cleanup(ctx);
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(serde_json::Value::Array(probe_out))
 }
 
 /// `date-query-check`: each case builds `new WP_Date_Query( $date_query,

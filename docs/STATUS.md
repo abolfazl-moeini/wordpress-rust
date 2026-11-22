@@ -89,10 +89,13 @@ capabilities) and M5 (REST reads).
   `WP_Image_Editor` / `WP_Image_Editor_GD` / `WP_Image_Editor_Imagick`
   quality/format/suffix/size/make_image/save/stream/transform methods,
   `wp_get_image_encode_quality`, `wp_get_image_editor_output_format`,
-  `_copy_image_file`, `_load_image_to_edit_path`, `load_image_to_edit`;
-  `media:content-tags`, 749 programs) and `image_make_intermediate_size` are
-  complete and verified. Local-URL oEmbeds, other ID3 frames, VBR media and
-  YouTube/Vimeo refuse.
+  `_copy_image_file`, `_load_image_to_edit_path`, `load_image_to_edit`,
+  `wp_maybe_generate_attachment_metadata`, `wp_max_upload_size`,
+  `wp_get_audio_extensions`, `wp_get_video_extensions`,
+  `wp_get_attachment_id3_keys`, `get_attached_media`,
+  `get_attachment_taxonomies`; `media:content-tags`, 751 programs) and
+  `image_make_intermediate_size` are complete and verified. Local-URL oEmbeds,
+  other ID3 frames, VBR media and YouTube/Vimeo refuse.
   builders and canonical redirects, pretty comment links and speculative-loading
   scripts. Front-end HTTP parity, 2026-11-21 (main + this branch): unit family,
   full corpus (`WPRS_CORPUS_LIMIT=0`, 12 variants x 1875 requests incl. classic

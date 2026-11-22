@@ -23,6 +23,21 @@ pub enum AudioValue {
     Array(Vec<(&'static str, AudioValue)>),
 }
 
+/// wp-includes/media.php::wp_get_attachment_id3_keys( $attachment, $context )
+/// without the `wp_get_attachment_id3_keys` filter.
+pub fn attachment_id3_keys(context: &str) -> Vec<(&'static str, &'static str)> {
+    let mut fields = vec![("artist", "Artist"), ("album", "Album")];
+    if context == "display" {
+        fields.push(("genre", "Genre"));
+        fields.push(("year", "Year"));
+        fields.push(("length_formatted", "Length"));
+    } else if context == "js" {
+        fields.push(("bitrate", "Bitrate"));
+        fields.push(("bitrate_mode", "Bitrate Mode"));
+    }
+    fields
+}
+
 fn unsupported<T>(what: &str) -> Result<T, MediaError> {
     Err(MediaError::Unsupported(format!(
         "getID3 analysis of {what}"
