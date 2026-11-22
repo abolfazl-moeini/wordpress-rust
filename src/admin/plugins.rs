@@ -142,25 +142,7 @@ fn invalid_plugin(plugin: &[u8]) -> Result<&'static str> {
 
 /// validate_file( $file ) without an allowed-file list: 0 when valid.
 fn validate_file(file: &[u8]) -> i32 {
-    if file.is_empty() {
-        return 0;
-    }
-    // wp_normalize_path().
-    let file: Vec<u8> = file
-        .iter()
-        .map(|&b| if b == b'\\' { b'/' } else { b })
-        .collect();
-    let dots = file.windows(3).filter(|w| *w == b"../").count();
-    if file == b"../" || dots > 1 {
-        return 1;
-    }
-    if dots == 1 && !file.ends_with(b"../") {
-        return 1;
-    }
-    if file.get(1) == Some(&b':') {
-        return 2;
-    }
-    0
+    wprs_php::functions_php::validate_file(file, &[])
 }
 
 /// plugins.php `delete-selected` with `verify-delete`: update.php is required,

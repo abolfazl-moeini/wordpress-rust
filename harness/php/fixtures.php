@@ -352,6 +352,17 @@ foreach ([
     'rest-plugins-subscriber' => ['/wp/v2/plugins', $subscriber_cookie, $subscriber->ID],
     'rest-plugins-subscriber-item' => ['/wp/v2/plugins/wprs-missing/main', $subscriber_cookie, $subscriber->ID],
     'rest-plugins-subscriber-context-invalid' => ['/wp/v2/plugins&context=unknown', $subscriber_cookie, $subscriber->ID],
+    'rest-statuses-admin' => ['/wp/v2/statuses', $logged_in_cookie, 1],
+    'rest-statuses-admin-edit' => ['/wp/v2/statuses&context=edit', $logged_in_cookie, 1],
+    'rest-statuses-admin-embed' => ['/wp/v2/statuses&context=embed', $logged_in_cookie, 1],
+    'rest-statuses-subscriber' => ['/wp/v2/statuses', $subscriber_cookie, $subscriber->ID],
+    'rest-statuses-subscriber-edit' => ['/wp/v2/statuses&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-status-admin-draft' => ['/wp/v2/statuses/draft&context=edit', $logged_in_cookie, 1],
+    'rest-status-admin-trash' => ['/wp/v2/statuses/trash&context=edit&_fields=name,slug,show_in_list,_links', $logged_in_cookie, 1],
+    'rest-status-admin-override' => ['/wp/v2/statuses/publish&status=pending&context=embed', $logged_in_cookie, 1],
+    'rest-status-admin-internal' => ['/wp/v2/statuses/auto-draft', $logged_in_cookie, 1],
+    'rest-status-subscriber-publish' => ['/wp/v2/statuses/publish&context=edit', $subscriber_cookie, $subscriber->ID],
+    'rest-status-subscriber-draft' => ['/wp/v2/statuses/draft', $subscriber_cookie, $subscriber->ID],
 ] as $case => [$route, $cookie, $user]) {
     $add($case, $base . '/?rest_route=' . $route);
     $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $cookie];
@@ -369,6 +380,7 @@ $corpus[array_key_last($corpus)] += [
 $add('rest-anon-posts-edit', $base . '/?rest_route=/wp/v2/posts&context=edit');
 $add('rest-anon-posts-private', $base . '/?rest_route=/wp/v2/posts&status=private');
 $add('rest-plugins-anonymous', $base . '/?rest_route=/wp/v2/plugins');
+$add('rest-statuses-anon-edit', $base . '/?rest_route=/wp/v2/statuses&context=edit');
 foreach ([
     'rest-plugins-context-update-invalid' => ['PUT', '/wprs-missing', ['context' => 'unknown'], $logged_in_cookie, 1],
     'rest-plugins-context-delete-array' => ['DELETE', '/wprs-missing', ['context' => ['view']], $subscriber_cookie, $subscriber->ID],

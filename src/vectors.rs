@@ -65,6 +65,77 @@ const VECTORS: &[(&str, Replay)] = &[
     ("convert_chars", texturize),
     ("wp_trim_words", texturize),
     ("convert_smilies", texturize),
+    // formatting.php string helpers.
+    ("trailingslashit", strings),
+    ("untrailingslashit", strings),
+    ("backslashit", strings),
+    ("zeroise", strings),
+    ("sanitize_hex_color", strings),
+    ("sanitize_hex_color_no_hash", strings),
+    ("maybe_hash_hex_color", strings),
+    ("tag_escape", strings),
+    ("sanitize_mime_type", strings),
+    ("sanitize_locale_name", strings),
+    ("seems_utf8", strings),
+    ("wp_basename", strings),
+    ("url_shorten", strings),
+    ("convert_invalid_entities", strings),
+    ("remove_accents", strings),
+    ("utf8_uri_encode", strings),
+    ("_split_str_by_whitespace", strings),
+    ("normalize_whitespace", strings),
+    ("wp_make_link_relative", strings),
+    ("sanitize_sql_orderby", strings),
+    ("wp_html_excerpt", strings),
+    ("sanitize_key", strings),
+    ("links_add_target", url),
+    ("htmlentities2", url),
+    ("esc_textarea", url),
+    ("get_url_in_content", url),
+    // Context-free functions.php helpers.
+    ("is_serialized", functions_php),
+    ("is_serialized_string", functions_php),
+    ("bool_from_yn", functions_php),
+    ("wp_is_stream", functions_php),
+    ("wp_normalize_path", functions_php),
+    ("path_is_absolute", functions_php),
+    ("path_join", functions_php),
+    ("validate_file", functions_php),
+    ("wp_is_uuid", functions_php),
+    ("get_status_header_desc", functions_php),
+    ("wp_get_mime_types", functions_php),
+    ("wp_get_ext_types", functions_php),
+    ("wp_check_filetype", functions_php),
+    ("wp_ext2type", functions_php),
+    ("wp_get_default_extension_for_mime_type", functions_php),
+    ("wp_is_heic_image_mime_type", functions_php),
+    ("wp_fuzzy_number_match", functions_php),
+    ("human_readable_duration", functions_php),
+    ("wp_parse_list", functions_php),
+    ("_wp_to_kebab_case", functions_php),
+    ("number_format_i18n", functions_php),
+    ("size_format", functions_php),
+    ("wp_parse_id_list", functions_php),
+    ("wp_is_numeric_array", functions_php),
+    ("wp_array_slice_assoc", functions_php),
+    ("_wp_array_get", functions_php),
+    ("_wp_array_set", functions_php),
+    ("wp_checkdate", functions_php),
+    ("wp_list_pluck", functions_php),
+    ("maybe_serialize", functions_php),
+    ("maybe_unserialize", functions_php),
+    ("wp_filter_object_list", functions_php),
+    ("wp_list_filter", functions_php),
+    // shortcodes.php pure helpers.
+    ("get_shortcode_regex", shortcodes),
+    ("get_shortcode_atts_regex", shortcodes),
+    ("shortcode_parse_atts", shortcodes),
+    ("unescape_invalid_shortcodes", shortcodes),
+    ("get_shortcode_tags_in_content", shortcodes),
+    ("has_shortcode", shortcodes),
+    ("strip_shortcodes", shortcodes),
+    ("do_shortcodes_in_html_tags", shortcodes),
+    ("do_shortcode", shortcodes),
     // Hooks, cache, options and transients.
     ("hooks", |_, input| Ok(crate::hook_vectors::replay(input)?)),
     ("cache", |_, input| Ok(crate::cache_vectors::replay(input)?)),
@@ -93,6 +164,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_kses_bad_protocol_once", url),
     ("wp_kses_bad_protocol_once2", url),
     ("wp_kses_hair", url),
+    ("wp_kses_hair_parse", url),
+    ("wp_kses_attr_parse", url),
+    ("wp_kses_one_attr", url),
+    ("wp_kses_uri_attributes", url),
     ("wp_kses_data", url),
     // Escaping.
     ("wp_strip_all_tags", escaping),
@@ -191,6 +266,18 @@ fn theme_pattern(_: &str, input: Json) -> Result<Json> {
 
 fn texturize(function: &str, input: Json) -> Result<Json> {
     Ok(crate::texturize_vectors::replay(function, input)?)
+}
+
+fn shortcodes(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::shortcodes_vectors::replay(function, input)?)
+}
+
+fn functions_php(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::functions_php_vectors::replay(function, input)?)
+}
+
+fn strings(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::strings_vectors::replay(function, input)?)
 }
 
 fn url(function: &str, input: Json) -> Result<Json> {

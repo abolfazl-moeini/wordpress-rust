@@ -71,6 +71,27 @@ pub(crate) fn permission<C: RestContext>(
     Ok(Ok(()))
 }
 
+/// WP_REST_Autosaves_Controller::create_item_permissions_check.
+pub(crate) fn create_autosave_permission<C: RestContext>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    args: &PhpArray,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let id = match args.get_bytes(b"id") {
+        Some(value) => value.to_int(),
+        None => int(matched.param("id").unwrap_or_default()),
+    };
+    if id == 0 {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_post_invalid_id",
+            message: "Invalid item ID.",
+            status: 404,
+        }));
+    }
+    crate::post_save::update_permission(ctx, ty, matched, args)
+}
+
 /// WP_REST_Revisions_Controller::delete_item_permissions_check. The server
 /// also evaluates this callback when constructing a GET response's Allow.
 pub(crate) fn delete_permission<C: RestContext>(
@@ -295,7 +316,13 @@ fn prepare_revision<C: RestContext + 'static>(
         let name = field(revision, "post_name");
         let marker = format!("{parent}-autosave");
         let is_autosave = name.windows(marker.len()).any(|w| w == marker.as_bytes());
-        if is_autosave {
+        if !ty.viewable {
+            require_unhooked(ctx, "preview_post_link")?;
+            if is_autosave && get_post(ctx, parent)?.is_none() {
+                return unsupported("preview link of a missing parent");
+            }
+            fields.push(("preview_link", text(b"")));
+        } else if is_autosave {
             fields.push(("preview_link", preview_link(ctx, parent)?));
         } else {
             // The draft updated in place: get_preview_post_link( $post ).
@@ -540,6 +567,72 @@ pub(crate) fn get_item<C: RestContext + 'static>(
     Ok(Ok(prepare(ctx, ty, &revision, q, false)?))
 }
 
+/// wp_delete_post_revision( $revision_id ) / wp_delete_post( $revision_id, true ).
+pub fn wp_delete_post_revision<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
+    if id <= 0 {
+        return Ok(false);
+    }
+    let Some(revision) = get_post(ctx, id)? else {
+        return Ok(false);
+    };
+    if field(&revision, "post_type") != b"revision" {
+        return Ok(false);
+    }
+    for hook in [
+        "pre_delete_post",
+        "before_delete_post",
+        "delete_post_revision",
+        "delete_post",
+        "deleted_post_revision",
+        "deleted_post",
+        "after_delete_post",
+        "wp_delete_post_revision",
+        "delete_postmeta",
+        "deleted_postmeta",
+        "delete_post_meta",
+        "deleted_post_meta",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    crate::post_deletes::delete_rows(ctx, id)?;
+    Ok(true)
+}
+
+/// WP_REST_Revisions_Controller::delete_item.
+pub(crate) fn delete_item<C: RestContext + 'static>(
+    ctx: &mut C,
+    ty: &PostType,
+    matched: &Matched,
+    args: &PhpArray,
+    q: &crate::params::Query,
+) -> Outcome {
+    let revision = match get_revision(ctx, matched)? {
+        Ok(revision) => revision,
+        Err(error) => return Ok(Err(error)),
+    };
+    if !crate::post_deletes::force(args)? {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_trash_not_supported",
+            message: "Revisions do not support trashing. Set 'force=true' to delete.",
+            status: 501,
+        }));
+    }
+    let previous = prepare(ctx, ty, &revision, q, false)?.data;
+    let deleted = wp_delete_post_revision(ctx, post_id(&revision))?;
+    require_unhooked(ctx, "rest_delete_revision")?;
+    if !deleted {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_delete",
+            message: "The post cannot be deleted.",
+            status: 500,
+        }));
+    }
+    Ok(Ok(RestResponse::new(assoc(vec![
+        ("deleted", Value::Bool(true)),
+        ("previous", previous),
+    ]))))
+}
+
 /// WP_REST_Revisions_Controller::get_revision.
 fn get_revision<C: RestContext>(
     ctx: &mut C,
@@ -661,26 +754,8 @@ pub(crate) fn create_autosave<C: RestContext + 'static>(
         Err(error) => return Ok(Err(error)),
     };
     let id = post_id(&parent);
-    let menu_item = ty.name == "nav_menu_item";
-    let (prepared, edit_date) = if menu_item {
-        // The menu items controller's prepare_item_for_database returns
-        // menu-item-* keys, none of which is a post field: the autosave
-        // revision is created empty. Its argument validation (menus,
-        // parents, item types and urls) is not ported.
-        for key in [
-            "menus",
-            "parent",
-            "type",
-            "object",
-            "object_id",
-            "url",
-            "status",
-            "meta",
-        ] {
-            if crate::post_writes::param(args, key).is_some() {
-                return unsupported(format!("menu item autosaves with the {key} argument"));
-            }
-        }
+    let (prepared, edit_date) = if ty.name == "nav_menu_item" {
+        crate::menu_items::prepare_autosave(ctx, &parent, id, args)?;
         (Vec::new(), false)
     } else {
         match crate::post_save::prepare(ctx, ty, Some(&parent), args)? {
@@ -692,9 +767,6 @@ pub(crate) fn create_autosave<C: RestContext + 'static>(
     let status = field(&parent, "post_status");
     let is_draft = status == b"draft" || status == b"auto-draft";
     let own_draft = is_draft && int(&field(&parent, "post_author")) == user;
-    if menu_item && own_draft && !post_lock_is_active(ctx, id)? {
-        return unsupported("autosaving the author's own draft menu item");
-    }
     if !own_draft || post_lock_is_active(ctx, id)? {
         let autosave_id = create_post_autosave(ctx, &parent, &prepared, args, user)?;
         let autosave = get_post(ctx, autosave_id)?.ok_or(RestError::Database)?;
@@ -972,29 +1044,6 @@ pub(crate) fn trash_not_supported() -> RestErrorResponse {
     }
 }
 
-/// WP_REST_Revisions_Controller::delete_item.
-pub(crate) fn delete_item<C: RestContext + 'static>(
-    ctx: &mut C,
-    ty: &PostType,
-    matched: &Matched,
-    args: &PhpArray,
-    q: &crate::params::Query,
-) -> Outcome {
-    let revision = match get_revision(ctx, matched)? {
-        Ok(revision) => revision,
-        Err(error) => return Ok(Err(error)),
-    };
-    if !crate::post_deletes::force(args)? {
-        return Ok(Err(trash_not_supported()));
-    }
-    let previous = prepare(ctx, ty, &revision, q, false)?.data;
-    delete_revision_rows(ctx, post_id(&revision))?;
-    Ok(Ok(RestResponse::new(assoc(vec![
-        ("deleted", Value::Bool(true)),
-        ("previous", previous),
-    ]))))
-}
-
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, Handler, READABLE};
@@ -1009,6 +1058,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
             READABLE,
             |ctx, c| get_item(ctx, &posts::POST, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_item(ctx, &posts::POST, c.matched, c.args, c.query),
         ),
         Handler::new(
             r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
@@ -1034,6 +1088,11 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
             READABLE,
             |ctx, c| get_item(ctx, &posts::PAGE, c.matched, c.query),
+        ),
+        Handler::new(
+            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
+            DELETABLE,
+            |ctx, c| delete_item(ctx, &posts::PAGE, c.matched, c.args, c.query),
         ),
         Handler::new(
             r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
@@ -1101,16 +1160,6 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             |ctx, c| get_autosave(ctx, &posts::WP_NAVIGATION, c.matched, c.query),
         ),
         Handler::new(
-            r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
-            DELETABLE,
-            |ctx, c| delete_item(ctx, &posts::POST, c.matched, c.args, c.query),
-        ),
-        Handler::new(
-            r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
-            DELETABLE,
-            |ctx, c| delete_item(ctx, &posts::PAGE, c.matched, c.args, c.query),
-        ),
-        Handler::new(
             r"/wp/v2/blocks/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)",
             DELETABLE,
             |ctx, c| delete_item(ctx, &posts::WP_BLOCK, c.matched, c.args, c.query),
@@ -1151,7 +1200,7 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         Permission::new(
             r"/wp/v2/posts/(?P<id>[\d]+)/autosaves",
             CREATABLE,
-            |ctx, c| crate::post_save::update_permission(ctx, &posts::POST, c.matched, c.args),
+            |ctx, c| create_autosave_permission(ctx, &posts::POST, c.matched, c.args),
         ),
         Permission::new(
             r"/wp/v2/posts/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
@@ -1181,7 +1230,7 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         Permission::new(
             r"/wp/v2/pages/(?P<id>[\d]+)/autosaves",
             CREATABLE,
-            |ctx, c| crate::post_save::update_permission(ctx, &posts::PAGE, c.matched, c.args),
+            |ctx, c| create_autosave_permission(ctx, &posts::PAGE, c.matched, c.args),
         ),
         Permission::new(
             r"/wp/v2/pages/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",

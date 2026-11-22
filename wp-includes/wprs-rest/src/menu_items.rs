@@ -15,8 +15,6 @@ use wprs_query::Row;
 
 pub(crate) const COLLECTION: &str = "/wp/v2/menu-items";
 pub(crate) const ITEM: &str = r"/wp/v2/menu-items/(?P<id>[\d]+)";
-const AUTOSAVES: &str = r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves";
-const AUTOSAVE: &str = r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)";
 
 /// The request fields create_item reads; anything else that changes the
 /// result (meta, author, sticky) is not ported.
@@ -1306,6 +1304,22 @@ pub(crate) fn delete_item<C: RestContext + 'static>(
     ]))))
 }
 
+/// WP_REST_Menu_Items_Controller::prepare_item_for_database when called by
+/// WP_REST_Autosaves_Controller::create_item: returns an object with
+/// menu-item-* properties (no post_* fields).
+pub(crate) fn prepare_autosave<C: RestContext>(
+    ctx: &mut C,
+    post: &Row,
+    id: i64,
+    args: &PhpArray,
+) -> Result<(), RestError> {
+    let base = stored_item(ctx, post, id)?;
+    match prepare_item(ctx, args, base)? {
+        Ok(_) => Ok(()),
+        Err(_) => unsupported("menu item autosaves failing prepare_item_for_database"),
+    }
+}
+
 /// The handlers of each endpoint (register_routes).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{CREATABLE, DELETABLE, EDITABLE, Handler, READABLE};
@@ -1318,24 +1332,34 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             posts::get_item(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
         }),
         Handler::new(ITEM, EDITABLE, |ctx, c| update_item(ctx, c.matched, c.args)),
-        Handler::new(AUTOSAVES, READABLE, |ctx, c| {
-            crate::revisions::get_autosaves(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
-        }),
-        Handler::new(AUTOSAVES, CREATABLE, |ctx, c| {
-            crate::revisions::create_autosave(
-                ctx,
-                &posts::NAV_MENU_ITEM,
-                c.matched,
-                c.args,
-                c.query,
-            )
-        }),
-        Handler::new(AUTOSAVE, READABLE, |ctx, c| {
-            crate::revisions::get_autosave(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
-        }),
         Handler::new(ITEM, DELETABLE, |ctx, c| {
             delete_item(ctx, c.matched, c.args)
         }),
+        Handler::new(
+            r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
+            READABLE,
+            |ctx, c| {
+                crate::revisions::get_autosaves(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query)
+            },
+        ),
+        Handler::new(
+            r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
+            CREATABLE,
+            |ctx, c| {
+                crate::revisions::create_autosave(
+                    ctx,
+                    &posts::NAV_MENU_ITEM,
+                    c.matched,
+                    c.args,
+                    c.query,
+                )
+            },
+        ),
+        Handler::new(
+            r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",
+            READABLE,
+            |ctx, c| crate::revisions::get_autosave(ctx, &posts::NAV_MENU_ITEM, c.matched, c.query),
+        ),
     ]
 }
 
@@ -1366,7 +1390,14 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         Permission::new(
             r"/wp/v2/menu-items/(?P<id>[\d]+)/autosaves",
             CREATABLE,
-            |ctx, c| post_save::update_permission(ctx, &posts::NAV_MENU_ITEM, c.matched, c.args),
+            |ctx, c| {
+                crate::revisions::create_autosave_permission(
+                    ctx,
+                    &posts::NAV_MENU_ITEM,
+                    c.matched,
+                    c.args,
+                )
+            },
         ),
         Permission::new(
             r"/wp/v2/menu-items/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)",

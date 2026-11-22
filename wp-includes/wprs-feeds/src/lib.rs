@@ -121,6 +121,15 @@ pub trait FeedContext:
     fn is_admin(&self) -> bool {
         false
     }
+    /// wp_kses_one_attr( $attr, $element ) for do_shortcodes_in_html_tags();
+    /// None refuses.
+    fn kses_one_attr(
+        &mut self,
+        _attr: &[u8],
+        _element: &[u8],
+    ) -> Option<Result<Vec<u8>, FeedError>> {
+        None
+    }
     /// gallery_shortcode( $attr ), rendered by the theme layer (its image
     /// and link helpers live there); None refuses.
     fn gallery_shortcode(
