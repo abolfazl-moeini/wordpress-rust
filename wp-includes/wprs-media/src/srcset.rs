@@ -1,7 +1,9 @@
 //! media.php's responsive-image arithmetic, without filters (callers refuse
-//! when the corresponding filters are hooked): wp_image_src_get_dimensions,
-//! wp_image_matches_ratio, _wp_get_attachment_relative_path,
-//! wp_calculate_image_srcset and wp_calculate_image_sizes.
+//! when the corresponding filters are hooked): image_hwstring,
+//! _wp_get_image_size_from_meta, wp_image_file_matches_image_meta,
+//! wp_image_src_get_dimensions, wp_image_matches_ratio,
+//! _wp_get_attachment_relative_path, wp_calculate_image_srcset and
+//! wp_calculate_image_sizes.
 use crate::editor::constrain_dimensions;
 use crate::filename::basename;
 
@@ -20,12 +22,71 @@ pub struct ImageMeta {
     pub width: i64,
     pub height: i64,
     pub file: Option<Vec<u8>>,
+    pub original_image: Option<Vec<u8>>,
     /// ( size name, data ); entries that are not arrays are left out.
     pub sizes: Vec<(Vec<u8>, SizeMeta)>,
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// image_hwstring( $width, $height ).
+pub fn image_hwstring(width: i64, height: i64) -> Vec<u8> {
+    let mut out = Vec::new();
+    if width != 0 {
+        out.extend(format!("width=\"{width}\" ").as_bytes());
+    }
+    if height != 0 {
+        out.extend(format!("height=\"{height}\" ").as_bytes());
+    }
+    out
+}
+
+/// _wp_get_image_size_from_meta( $size_name, $image_meta ).
+pub fn get_image_size_from_meta(size_name: &[u8], meta: &ImageMeta) -> Option<(i64, i64)> {
+    if size_name == b"full" {
+        return Some((meta.width.abs(), meta.height.abs()));
+    }
+    meta.sizes
+        .iter()
+        .find(|(name, _)| name == size_name)
+        .map(|(_, s)| (s.width.abs(), s.height.abs()))
+}
+
+/// wp_image_file_matches_image_meta( $image_location, $image_meta ).
+pub fn file_matches_image_meta(image_location: &[u8], meta: &ImageMeta) -> bool {
+    let Some(file) = meta.file.as_ref().filter(|f| f.len() > 4) else {
+        return false;
+    };
+    let loc = image_location
+        .split(|&b| b == b'?')
+        .next()
+        .unwrap_or(image_location);
+    if loc.ends_with(file) {
+        return true;
+    }
+    let mut dirname = relative_path(file);
+    if !dirname.is_empty() && !dirname.ends_with(b"/") {
+        dirname.push(b'/');
+    }
+    if let Some(orig) = meta
+        .original_image
+        .as_ref()
+        .filter(|o| !o.is_empty() && *o != b"0")
+    {
+        let rel = [dirname.as_slice(), orig].concat();
+        if loc.ends_with(&rel) {
+            return true;
+        }
+    }
+    for (_, size) in &meta.sizes {
+        let rel = [dirname.as_slice(), &size.file].concat();
+        if loc.ends_with(&rel) {
+            return true;
+        }
+    }
+    false
 }
 
 /// wp_image_src_get_dimensions.
@@ -193,6 +254,7 @@ mod tests {
             width: 1600,
             height: 1200,
             file: Some(b"2020/01/sized.jpg".to_vec()),
+            original_image: Some(b"sized-orig.jpg".to_vec()),
             sizes: vec![
                 (b"medium".to_vec(), size(300, 225, "sized-300x225.jpg")),
                 (b"thumbnail".to_vec(), size(150, 150, "sized-150x150.jpg")),
@@ -212,5 +274,18 @@ mod tests {
             "http://x/wp-content/uploads/2020/01/sized-1024x768.jpg 1024w, http://x/wp-content/uploads/2020/01/sized-300x225.jpg 300w, http://x/wp-content/uploads/2020/01/sized.jpg 1600w"
         );
         assert_eq!(relative_path(b"sized.jpg"), b"");
+        assert_eq!(get_image_size_from_meta(b"full", &m), Some((1600, 1200)));
+        assert_eq!(get_image_size_from_meta(b"medium", &m), Some((300, 225)));
+        assert_eq!(get_image_size_from_meta(b"missing", &m), None);
+        assert!(file_matches_image_meta(src, &m));
+        assert!(file_matches_image_meta(
+            b"http://x/wp-content/uploads/2020/01/sized-orig.jpg?v=1",
+            &m
+        ));
+        assert!(!file_matches_image_meta(
+            b"http://x/wp-content/uploads/2020/01/other.jpg",
+            &m
+        ));
+        assert_eq!(image_hwstring(800, 600), b"width=\"800\" height=\"600\" ");
     }
 }

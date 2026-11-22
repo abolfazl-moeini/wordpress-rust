@@ -325,6 +325,19 @@ impl Value {
             Self::Object { .. } => 1.0,
         }
     }
+    /// PHP `(string)` conversion for scalar values.
+    pub fn to_string_bytes(&self) -> Vec<u8> {
+        match self {
+            Self::Null => Vec::new(),
+            Self::Bool(true) => b"1".to_vec(),
+            Self::Bool(false) => Vec::new(),
+            Self::Int(i) => i.to_string().into_bytes(),
+            Self::Float(f) => crate::storage::php_float_string(*f).into_bytes(),
+            Self::String(s) => s.clone(),
+            Self::Array(_) => b"Array".to_vec(),
+            Self::Object { .. } => Vec::new(),
+        }
+    }
 }
 
 impl Value {

@@ -444,11 +444,6 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
                     }
                 }
                 "new_admin_email" => {
-                    // update_option_new_admin_email() (below) mails a
-                    // confirmation; its filters' callbacks are not ported.
-                    for hook in ["new_admin_email_content", "new_admin_email_subject"] {
-                        require_unhooked(ctx, hook)?;
-                    }
                     // switch_to_user_locale(): only en_US is ported; refused
                     // here, before the first write.
                     if value != option(ctx, "admin_email")? {
@@ -652,8 +647,13 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
         Key::from_bytes(b"newemail".to_vec()),
         Value::String(email.clone()),
     );
-    wprs_options::update(ctx, "adminhash", Value::Array(stored), &Value::Bool(false))
-        .map_err(|e| e.to_string())?;
+    wprs_options::update(
+        ctx,
+        "adminhash",
+        Value::Array(stored.clone()),
+        &Value::Bool(false),
+    )
+    .map_err(|e| e.to_string())?;
     // switch_to_user_locale( get_current_user_id() ): en_US, checked in
     // handle() before the first write.
     let (login, _) = current_login_and_locale(ctx)?;
@@ -667,8 +667,14 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
     };
     let site_name =
         wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
-    let content = b"Howdy,\n\nA site administrator (###USERNAME###) recently requested to have the\nadministration email address changed on this site:\n###SITEURL###\n\nTo confirm this change, please click on the following link:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
+    let email_text = b"Howdy,\n\nA site administrator (###USERNAME###) recently requested to have the\nadministration email address changed on this site:\n###SITEURL###\n\nTo confirm this change, please click on the following link:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
         .to_vec();
+    let content = wprs_mail::notify::value_to_bytes(wprs_hooks::apply_filters(
+        ctx,
+        "new_admin_email_content",
+        Value::String(email_text),
+        &[Value::Array(stored)],
+    ));
     let content = str_replace(content, b"###USERNAME###", &login);
     let content = str_replace(content, b"###ADMIN_URL###", admin_url.as_bytes());
     let content = str_replace(content, b"###EMAIL###", email);
@@ -683,6 +689,12 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
         site_name
     };
     let subject = [b"[".as_slice(), &site_title, b"] New Admin Email Address"].concat();
+    let subject = wprs_mail::notify::value_to_bytes(wprs_hooks::apply_filters(
+        ctx,
+        "new_admin_email_subject",
+        Value::String(subject),
+        &[],
+    ));
     wprs_mail::wp_mail(
         ctx,
         Value::String(email.clone()),
@@ -730,12 +742,6 @@ fn confirm_admin_email(ctx: &mut Ctx, admin: &Admin, hash: &[u8]) -> Result<Resp
             .cloned()
             .unwrap_or(Value::Null);
         if stored == hash && newemail.to_bool() {
-            for hook in [
-                "send_site_admin_email_change_email",
-                "site_admin_email_change_email",
-            ] {
-                require_unhooked(ctx, hook)?;
-            }
             let old = option(ctx, "admin_email")?;
             let changed = wprs_options::update(ctx, "admin_email", newemail, &Value::Null)
                 .map_err(|e| e.to_string())?;
@@ -760,8 +766,15 @@ fn wp_site_admin_email_change_notification(ctx: &mut Ctx, old: &Value, new: &Val
     let (Value::String(old), Value::String(new)) = (old, new) else {
         return unsupported("non-string admin_email values");
     };
-    // empty( $old_email ) || 'you@example.com' === $old_email.
-    if empty(Some(old)) || old == b"you@example.com" {
+    let send = !empty(Some(old)) && old != b"you@example.com";
+    let send = wprs_hooks::apply_filters(
+        ctx,
+        "send_site_admin_email_change_email",
+        Value::Bool(send),
+        &[Value::String(old.clone()), Value::String(new.clone())],
+    )
+    .to_bool();
+    if !send {
         return Ok(());
     }
     let Value::String(blogname) = option(ctx, "blogname")? else {
@@ -770,20 +783,40 @@ fn wp_site_admin_email_change_notification(ctx: &mut Ctx, old: &Value, new: &Val
     let site_name =
         wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
     let home = crate::login::home_url(ctx, "")?;
-    let message = b"Hi,\n\nThis notice confirms that the admin email address was changed on ###SITENAME###.\n\nThe new admin email address is ###NEW_EMAIL###.\n\nThis email has been sent to ###OLD_EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
+    let email_change_text = b"Hi,\n\nThis notice confirms that the admin email address was changed on ###SITENAME###.\n\nThe new admin email address is ###NEW_EMAIL###.\n\nThis email has been sent to ###OLD_EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
         .to_vec();
+    let defaults = wprs_mail::notify::email_array(
+        old.clone(),
+        b"[%s] Admin Email Changed".to_vec(),
+        email_change_text.clone(),
+        Vec::new(),
+    );
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "site_admin_email_change_email",
+        Value::Array(defaults),
+        &[Value::String(old.clone()), Value::String(new.clone())],
+    );
+    let to = wprs_mail::notify::email_field_value(&filtered, "to", Value::String(old.clone()));
+    let subject_tpl = wprs_mail::notify::email_field_bytes(
+        &filtered,
+        "subject",
+        b"[%s] Admin Email Changed".to_vec(),
+    );
+    let message = wprs_mail::notify::email_field_bytes(&filtered, "message", email_change_text);
+    let headers =
+        wprs_mail::notify::email_field_value(&filtered, "headers", Value::String(Vec::new()));
     let message = str_replace(message, b"###OLD_EMAIL###", old);
     let message = str_replace(message, b"###NEW_EMAIL###", new);
     let message = str_replace(message, b"###SITENAME###", &site_name);
     let message = str_replace(message, b"###SITEURL###", &home);
-    // sprintf( '[%s] Admin Email Changed', $site_name ).
-    let subject = [b"[".as_slice(), &site_name, b"] Admin Email Changed"].concat();
+    let subject = wprs_mail::notify::sprintf_one(&subject_tpl, &site_name);
     wprs_mail::wp_mail(
         ctx,
-        Value::String(old.clone()),
+        to,
         Value::String(subject),
         Value::String(message),
-        Value::String(Vec::new()),
+        headers,
         Value::Array(PhpArray::new()),
     )
     .map_err(|e| e.to_string())?;

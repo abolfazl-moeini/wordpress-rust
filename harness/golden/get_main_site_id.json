@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"get_main_site_id","reference":"wp-includes/functions.php::get_main_site_id",
+"cases":[
+{"id":"golden:get_main_site_id:0000","input":{"network_id":null},"expected":1},
+{"id":"golden:get_main_site_id:0001","input":{"network_id":2},"expected":1},
+{"id":"golden:get_main_site_id:0002","input":{"network_id":1},"expected":1},
+{"id":"golden:get_main_site_id:0003","input":{"network_id":1},"expected":1},
+{"id":"golden:get_main_site_id:0004","input":{"network_id":2},"expected":1},
+{"id":"golden:get_main_site_id:0005","input":{"network_id":1},"expected":1},
+{"id":"golden:get_main_site_id:0006","input":{"network_id":1},"expected":1},
+{"id":"golden:get_main_site_id:0007","input":{"network_id":2},"expected":1}
+]}

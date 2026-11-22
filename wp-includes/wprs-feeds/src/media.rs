@@ -1,8 +1,6 @@
-//! wp-includes/media.php: wp_filter_content_tags and the image/iframe
-//! loading-optimization helpers it calls. Attachment images whose
-//! `_wp_attachment_metadata` exists (width/height/srcset from metadata) are
-//! not ported and refuse explicitly; images without metadata follow the
-//! source, which adds neither dimensions nor srcset.
+//! wp-includes/media.php: wp_filter_content_tags, the image/iframe
+//! loading-optimization helpers, and attachment dimension/srcset/sizes injection
+//! from `_wp_attachment_metadata`.
 use crate::content::{esc_attr, replace};
 use crate::{FeedContext, FeedError, unsupported};
 use wprs_hooks::apply_filters;
@@ -95,10 +93,11 @@ fn min_priority_img_pixels<C: FeedContext>(ctx: &mut C) -> Result<i64, FeedError
     int_value(&value, "wp_min_priority_img_pixels")
 }
 
-/// `$attr['width'] * $attr['height']` for the integer dimensions used here.
+/// `$attr['width'] * $attr['height']` for the integer or numeric-string dimensions used here.
 fn pixels(attr: &PhpArray) -> Result<i64, FeedError> {
     let dim = |name| match get(attr, name) {
         Some(Value::Int(n)) => Ok(*n),
+        Some(v @ Value::String(_)) if v.numeric_value().is_some() => Ok(v.to_int()),
         _ => unsupported("non-integer image dimensions"),
     };
     Ok(dim("width")?.saturating_mul(dim("height")?))
@@ -533,11 +532,17 @@ fn int_of(value: Option<&Value>) -> i64 {
 }
 
 /// The srcset view of an attachment metadata array.
-fn image_meta(meta: &PhpArray) -> Result<wprs_media::srcset::ImageMeta, FeedError> {
+pub fn image_meta(meta: &PhpArray) -> Result<wprs_media::srcset::ImageMeta, FeedError> {
     let file = match get(meta, "file") {
-        None | Some(Value::Null) => None,
+        None | Some(Value::Null | Value::Bool(false)) => None,
         Some(Value::String(file)) => Some(file.clone()),
         Some(_) => return unsupported("non-string attachment metadata file"),
+    };
+    let original_image = match get(meta, "original_image") {
+        None | Some(Value::Null | Value::Bool(false)) => None,
+        Some(Value::String(orig)) if !orig.is_empty() && orig != b"0" => Some(orig.clone()),
+        Some(Value::String(_)) => None,
+        Some(_) => return unsupported("non-string attachment metadata original_image"),
     };
     let mut sizes = Vec::new();
     if let Some(Value::Array(entries)) = get(meta, "sizes") {
@@ -572,8 +577,68 @@ fn image_meta(meta: &PhpArray) -> Result<wprs_media::srcset::ImageMeta, FeedErro
         width: int_of(get(meta, "width")),
         height: int_of(get(meta, "height")),
         file,
+        original_image,
         sizes,
     })
+}
+
+/// media.php::wp_image_file_matches_image_meta.
+pub fn wp_image_file_matches_image_meta<C: FeedContext>(
+    ctx: &mut C,
+    image_location: &[u8],
+    raw_meta: &PhpArray,
+    attachment_id: i64,
+) -> Result<bool, FeedError> {
+    let meta = image_meta(raw_meta)?;
+    let matched = wprs_media::srcset::file_matches_image_meta(image_location, &meta);
+    Ok(apply_filters(
+        ctx,
+        "wp_image_file_matches_image_meta",
+        Value::Bool(matched),
+        &[
+            text(image_location),
+            Value::Array(raw_meta.clone()),
+            Value::Int(attachment_id),
+        ],
+    )
+    .to_bool())
+}
+
+/// media.php::wp_image_src_get_dimensions.
+pub fn wp_image_src_get_dimensions<C: FeedContext>(
+    ctx: &mut C,
+    image_src: &[u8],
+    raw_meta: &PhpArray,
+    attachment_id: i64,
+) -> Result<Option<(i64, i64)>, FeedError> {
+    let meta = image_meta(raw_meta)?;
+    let dims = match wprs_media::srcset::src_get_dimensions(image_src, &meta) {
+        Some((w, h)) => {
+            let mut arr = PhpArray::new();
+            arr.insert(Key::Int(0), Value::Int(w));
+            arr.insert(Key::Int(1), Value::Int(h));
+            Value::Array(arr)
+        }
+        None => Value::Bool(false),
+    };
+    let filtered = apply_filters(
+        ctx,
+        "wp_image_src_get_dimensions",
+        dims,
+        &[
+            text(image_src),
+            Value::Array(raw_meta.clone()),
+            Value::Int(attachment_id),
+        ],
+    );
+    match filtered {
+        Value::Array(arr) => Ok(Some((
+            arr.get(&Key::Int(0)).map_or(0, Value::to_int),
+            arr.get(&Key::Int(1)).map_or(0, Value::to_int),
+        ))),
+        v if !v.to_bool() => Ok(None),
+        _ => unsupported("non-array wp_image_src_get_dimensions result"),
+    }
 }
 
 /// wp_get_upload_dir()['baseurl'] with the default upload settings.
@@ -619,7 +684,7 @@ fn require_srcset_unhooked<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError>
 }
 
 /// media.php::wp_img_tag_add_width_and_height_attr.
-fn add_width_and_height_attr<C: FeedContext>(
+pub fn wp_img_tag_add_width_and_height_attr<C: FeedContext>(
     ctx: &mut C,
     image: &[u8],
     context: &Value,
@@ -656,42 +721,23 @@ fn add_width_and_height_attr<C: FeedContext>(
             width = style_width;
         }
     }
-    let mut hw = String::new();
-    if width != 0 {
-        hw.push_str(&format!("width=\"{width}\" "));
-    }
-    if height != 0 {
-        hw.push_str(&format!("height=\"{height}\" "));
-    }
-    let hw = hw.trim();
-    Ok(replace(image, b"<img", format!("<img {hw}").as_bytes()))
+    let hw = wprs_media::srcset::image_hwstring(width, height);
+    let hw = trim_html_space(&hw);
+    Ok(replace(image, b"<img", &[b"<img ", hw].concat()))
 }
 
-/// media.php::wp_img_tag_add_srcset_and_sizes_attr and
-/// wp_image_add_srcset_and_sizes.
-fn add_srcset_and_sizes_attr<C: FeedContext>(
+/// media.php::wp_image_add_srcset_and_sizes.
+pub fn wp_image_add_srcset_and_sizes<C: FeedContext>(
     ctx: &mut C,
     image: &[u8],
-    context: &Value,
+    raw: &PhpArray,
     attachment_id: i64,
 ) -> Result<Vec<u8>, FeedError> {
-    let add = apply_filters(
-        ctx,
-        "wp_img_tag_add_srcset_and_sizes_attr",
-        Value::Bool(true),
-        &[text(image), context.clone(), Value::Int(attachment_id)],
-    );
-    if add != Value::Bool(true) {
-        return Ok(image.to_vec());
-    }
     require_srcset_unhooked(ctx)?;
-    let Some(raw) = attachment_metadata(ctx, attachment_id)? else {
-        return Ok(image.to_vec());
-    };
-    if !get(&raw, "sizes").is_some_and(Value::to_bool) {
+    if !get(raw, "sizes").is_some_and(Value::to_bool) {
         return Ok(image.to_vec());
     }
-    let meta = image_meta(&raw)?;
+    let meta = image_meta(raw)?;
     let src = src_attribute(image)?;
     if src.is_empty() || src == b"0" {
         return Ok(image.to_vec());
@@ -715,6 +761,7 @@ fn add_srcset_and_sizes_attr<C: FeedContext>(
             None => return Ok(image.to_vec()),
         }
     };
+    let _ = attachment_id;
     let baseurl = upload_baseurl(ctx)?;
     let Some(srcset) = wprs_media::srcset::calculate_srcset(size, &src, &meta, &baseurl) else {
         return Ok(image.to_vec());
@@ -753,6 +800,28 @@ fn add_srcset_and_sizes_attr<C: FeedContext>(
         return unsupported("image tags with several <img matches");
     }
     Ok(out)
+}
+
+/// media.php::wp_img_tag_add_srcset_and_sizes_attr.
+pub fn wp_img_tag_add_srcset_and_sizes_attr<C: FeedContext>(
+    ctx: &mut C,
+    image: &[u8],
+    context: &Value,
+    attachment_id: i64,
+) -> Result<Vec<u8>, FeedError> {
+    let add = apply_filters(
+        ctx,
+        "wp_img_tag_add_srcset_and_sizes_attr",
+        Value::Bool(true),
+        &[text(image), context.clone(), Value::Int(attachment_id)],
+    );
+    if add != Value::Bool(true) {
+        return Ok(image.to_vec());
+    }
+    let Some(raw) = attachment_metadata(ctx, attachment_id)? else {
+        return Ok(image.to_vec());
+    };
+    wp_image_add_srcset_and_sizes(ctx, image, &raw, attachment_id)
 }
 
 /// media.php::wp_filter_content_tags. `context` None uses current_filter().
@@ -795,6 +864,16 @@ pub fn wp_filter_content_tags<C: FeedContext>(
             iframes.push(tag);
         }
     }
+    // _prime_post_caches( $attachment_ids, false, true ) when count > 1.
+    let mut attachment_ids: Vec<i64> = Vec::new();
+    for &(_, id) in &images {
+        if id > 0 && !attachment_ids.contains(&id) {
+            attachment_ids.push(id);
+        }
+    }
+    if attachment_ids.len() > 1 {
+        wprs_query::cache::prime_post_caches(ctx, &attachment_ids, true)?;
+    }
     let mut content = content.to_vec();
     for groups in &matches {
         let tag = span(groups, 0);
@@ -804,10 +883,12 @@ pub fn wp_filter_content_tags<C: FeedContext>(
             let has =
                 |image: &[u8], needle: &[u8]| image.windows(needle.len()).any(|w| w == needle);
             if attachment_id > 0 && !has(&filtered, b" width=") && !has(&filtered, b" height=") {
-                filtered = add_width_and_height_attr(ctx, &filtered, &context, attachment_id)?;
+                filtered =
+                    wp_img_tag_add_width_and_height_attr(ctx, &filtered, &context, attachment_id)?;
             }
             if attachment_id > 0 && !has(&filtered, b" srcset=") {
-                filtered = add_srcset_and_sizes_attr(ctx, &filtered, &context, attachment_id)?;
+                filtered =
+                    wp_img_tag_add_srcset_and_sizes_attr(ctx, &filtered, &context, attachment_id)?;
             }
             filtered = wp_img_tag_add_loading_optimization_attrs(ctx, &filtered, &context)?;
             filtered = wp_img_tag_add_auto_sizes(ctx, &filtered)?;

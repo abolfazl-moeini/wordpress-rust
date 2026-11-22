@@ -86,6 +86,8 @@ PROGRAMS = [
     ('trashed-post', 'administrator', 'trashcomment', 'delete', {}, None),
     ('unknown-action', 'administrator', 'frobcomment', 'delete', {}, None),
     ('approve-notify', 'administrator', 'approvecomment', 'approve', {}, None),
+    ('approve-notify-pingback', 'administrator', 'approvecomment', 'approve', {}, None),
+    ('approve-notify-trackback', 'administrator', 'approvecomment', 'approve', {}, None),
     ('approve-own-post-notify', 'administrator', 'approvecomment', 'approve', {}, None),
     ('unapprove-notify', 'administrator', 'unapprovecomment', 'approve', {}, None),
     # The Moderate Comment confirmation screen and its redirects, and
@@ -103,7 +105,7 @@ PROGRAMS = [
 ]
 # Captured mail each program sends on both sides (wp_set_comment_status's
 # post author notification); every other program sends none.
-MAIL = {'approve-notify': 1, 'bulk-approve-notify': 2}
+MAIL = {'approve-notify': 1, 'approve-notify-pingback': 1, 'approve-notify-trackback': 1, 'bulk-approve-notify': 2}
 
 # Bulk programs on edit-comments.php: (program, role, nonce kind or None, query
 # items with {t0}/{t1}/{t2} for the program's comments, Referer header).

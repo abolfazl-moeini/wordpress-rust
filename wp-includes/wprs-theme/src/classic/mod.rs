@@ -478,6 +478,26 @@ pub fn add_editor_style<C: ThemeContext>(ctx: &mut C, stylesheet: &str) -> Resul
     Ok(())
 }
 
+#[derive(Debug, Default)]
+struct RemovedCoreImageSizes {
+    removed: Vec<String>,
+}
+
+fn is_core_additional_image_size(name: &str) -> bool {
+    matches!(name, "1536x1536" | "2048x2048")
+}
+
+/// Whether a core additional image size (`1536x1536`, `2048x2048`) was removed
+/// with `remove_image_size()`.
+pub fn is_core_image_size_removed<C: ThemeContext>(ctx: &mut C, name: &str) -> bool {
+    ctx.theme_state()
+        .features
+        .get_mut::<RemovedCoreImageSizes>()
+        .removed
+        .iter()
+        .any(|s| s == name)
+}
+
 /// add_image_size( $name, $width, $height, $crop ).
 pub fn add_image_size<C: ThemeContext>(
     ctx: &mut C,
@@ -492,6 +512,56 @@ pub fn add_image_size<C: ThemeContext>(
         Some(entry) => *entry = size,
         None => sizes.push(size),
     }
+    ctx.theme_state()
+        .features
+        .get_mut::<RemovedCoreImageSizes>()
+        .removed
+        .retain(|s| s != name);
+}
+
+/// has_image_size( $name ).
+pub fn has_image_size<C: ThemeContext>(ctx: &mut C, name: &str) -> bool {
+    if ctx
+        .theme_state()
+        .classic
+        .image_sizes
+        .iter()
+        .any(|(known, ..)| known == name)
+    {
+        return true;
+    }
+    is_core_additional_image_size(name) && !is_core_image_size_removed(ctx, name)
+}
+
+/// remove_image_size( $name ).
+pub fn remove_image_size<C: ThemeContext>(ctx: &mut C, name: &str) -> bool {
+    let sizes = &mut ctx.theme_state().classic.image_sizes;
+    if let Some(pos) = sizes.iter().position(|(known, ..)| known == name) {
+        sizes.remove(pos);
+        if is_core_additional_image_size(name) {
+            let removed = &mut ctx
+                .theme_state()
+                .features
+                .get_mut::<RemovedCoreImageSizes>()
+                .removed;
+            if !removed.iter().any(|s| s == name) {
+                removed.push(name.to_owned());
+            }
+        }
+        return true;
+    }
+    if is_core_additional_image_size(name) {
+        let removed = &mut ctx
+            .theme_state()
+            .features
+            .get_mut::<RemovedCoreImageSizes>()
+            .removed;
+        if !removed.iter().any(|s| s == name) {
+            removed.push(name.to_owned());
+            return true;
+        }
+    }
+    false
 }
 
 /// set_post_thumbnail_size( $width, $height, $crop ).

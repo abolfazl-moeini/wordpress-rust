@@ -74,8 +74,24 @@ capabilities) and M5 (REST reads).
   Draft/future previews and commenter cookies are ported; only hooked callbacks refuse.
 - Media covers uploads (EXIF/IPTC, rotation, non-ASCII names, CBR MP3 ID3v2
   text tags, H.264 MP4), REST edit/post-process/sideload, admin media screens,
-  media shortcodes and offline embeds (`media:upload`, 230 programs).
-  Local-URL oEmbeds, other ID3 frames, VBR media and YouTube/Vimeo refuse.
+  media shortcodes and offline embeds (`media:upload`, 235 programs).
+  Area 1 (image sub-sizes on upload), Area 2 (image editing: WP_Image_Editor,
+  wp_crop_image, image-edit.php, image-editor/crop-image/imgedit-preview Ajax,
+  REST media edit/post-process; `media:image-edit`, 11 programs), Area 3
+  (responsive image markup: wp_get_attachment_image/_src/_url/_srcset/_sizes,
+  wp_calculate_image_srcset/sizes, wp_image_add_srcset_and_sizes,
+  wp_filter_content_tags and loading/decoding/fetchpriority helpers;
+  image helpers `add/has/remove_image_size`, `set_post_thumbnail_size`,
+  `get_image_tag`, `attachment_url_to_postid`, `wp_expand_dimensions`,
+  `wp_getimagesize`, `wp_get_webp_info`, `wp_get_avif_info` (`Avifinfo`),
+  `file_is_valid_image`, `file_is_displayable_image`, `wp_exif_frac2dec`,
+  `wp_exif_date2ts`, `wp_get_image_alttext` XMP, `wp_read_image_metadata`,
+  `WP_Image_Editor` quality/format/suffix/size helpers,
+  `wp_get_image_encode_quality`, `wp_get_image_editor_output_format`,
+  `_copy_image_file`, `_load_image_to_edit_path`, `load_image_to_edit`;
+  `media:content-tags`, 748 programs) and `image_make_intermediate_size` are
+  complete and verified. Local-URL oEmbeds, other ID3 frames, VBR media and
+  YouTube/Vimeo refuse.
   builders and canonical redirects, pretty comment links and speculative-loading
   scripts. Front-end HTTP parity, 2026-11-21 (main + this branch): unit family,
   full corpus (`WPRS_CORPUS_LIMIT=0`, 12 variants x 1875 requests incl. classic
@@ -203,6 +219,13 @@ capabilities) and M5 (REST reads).
   (`[themes] installed`); navigation.spec.js 23/25. TT1 front-end
   `wp_styles_for_blocks` transient now matches PHP (port/scale); left:
   classic-theme REST routes (block-types/patterns).
+- Block editor e2e (Area 2, 2026-11-22, final): full M6 run on `992a9725`
+  with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive` reached 890/1841
+  passing (305 failed, 646 skipped/not run); remaining server-side wprs-only
+  failures are Area 3 outbound HTTP requests (5), test themes/plugins, and
+  Gutenberg-plugin-only specs. Area 2 complete; Area 3 (HTTP client and oEmbed,
+  SPEC §6.16) complete (`wp_remote_*`, `wp_safe_remote_*`, `wp_remote_fopen`,
+  `WP_HTTP_Proxy`, `WP_oEmbed`, `WP_oEmbed_Controller`, `WP_Embed`, discovery).
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
