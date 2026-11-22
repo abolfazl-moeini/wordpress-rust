@@ -5054,6 +5054,24 @@
       "http:rest-subscriber-media-private-parent"
     ]
   },
+  "rest-route:wp-includes/rest-api/:DELETE /wp/v2/media/(?P<id>[\\d]+)": {
+    "rust": "wprs-rest::media_writes::delete (force deletion including edited-image backup cleanup)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/post.php:wp_delete_attachment": {
+    "rust": "wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms, menu entries or theme references)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "function:wp-includes/post.php:wp_delete_attachment_files": {
+    "rust": "wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups)",
+    "cases": [
+      "media:upload"
+    ]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_item_for_response": {
     "rust": "wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse)",
     "cases": [
