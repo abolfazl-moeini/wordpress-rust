@@ -95,6 +95,10 @@ foreach ($inputs['cases'] as $case) {
         'wp_filter_post_kses' => wprs_url_transport(wp_filter_post_kses($text)),
         'wp_filter_nohtml_kses' => wprs_url_transport(wp_filter_nohtml_kses($text)),
         'kses_init_filters', 'kses_remove_filters', 'kses_init' => wprs_strings_kses_init($function, $in['unfiltered_html']),
+        'antispambot' => (static function () use ($text, $in) {
+            mt_srand($in['seed']);
+            return wprs_url_transport(antispambot($text, $in['hex_encoding']));
+        })(),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

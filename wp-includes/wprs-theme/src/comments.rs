@@ -2918,6 +2918,13 @@ const SCRIPTS: &[Script] = &[
         deps: &[],
         footer: true,
     },
+    Script {
+        handle: "wp-embed",
+        src: Some("/wp-includes/js/wp-embed.min.js"),
+        ver: None,
+        deps: &[],
+        footer: false,
+    },
 ];
 
 fn script(handle: &str) -> Result<&'static Script, ThemeError> {

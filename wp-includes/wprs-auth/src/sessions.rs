@@ -89,16 +89,13 @@ pub fn create<C: AuthContext + SessionWriter>(
     Ok(token)
 }
 
-/// WP_Session_Tokens::destroy( $token ) via
-/// WP_User_Meta_Session_Tokens::update_session( $verifier, null ): the stored
-/// sessions are normalized (integer expirations become arrays), expired ones
-/// pruned and the verifier removed. Deleting the last session (which calls
-/// delete_user_meta) is not ported.
-pub fn destroy<C: AuthContext + SessionWriter>(
+/// WP_User_Meta_Session_Tokens::get_sessions: the stored sessions with
+/// integer expirations made arrays (prepare_session) and expired ones removed
+/// (is_still_valid), keyed by verifier.
+pub fn get_sessions<C: AuthContext + SessionStore>(
     ctx: &mut C,
     user_id: u64,
-    token: &[u8],
-) -> Result<(), AuthError> {
+) -> Result<PhpArray, AuthError> {
     if ctx
         .hooks()
         .has("session_token_manager", None, None)
@@ -106,13 +103,12 @@ pub fn destroy<C: AuthContext + SessionWriter>(
     {
         return Err(AuthError::Unsupported("custom session token manager"));
     }
-    let verifier = cookie::sha256_hex(token);
     let existing = match ctx.session_tokens(user_id)? {
         Value::Array(s) => s,
-        _ => PhpArray::new(),
+        _ => return Ok(PhpArray::new()),
     };
     let mut sessions = PhpArray::new();
-    for (key_, old) in existing.iter() {
+    for (verifier, old) in existing.iter() {
         let old = match old {
             Value::Int(expiration) => {
                 let mut fields = PhpArray::new();
@@ -125,17 +121,62 @@ pub fn destroy<C: AuthContext + SessionWriter>(
         let Value::Array(fields) = &old else {
             unreachable!()
         };
-        let valid = fields
+        if fields
             .get(&key(b"expiration"))
-            .is_some_and(|v| v.to_int() >= ctx.now());
-        if valid && *key_ != key(verifier.as_bytes()) {
-            sessions.insert(key_.clone(), old);
+            .is_some_and(|v| v.to_int() >= ctx.now())
+        {
+            sessions.insert(verifier.clone(), old);
         }
     }
-    if sessions.is_empty() {
-        return Err(AuthError::Unsupported(
-            "deleting the last session (delete_user_meta)",
-        ));
+    Ok(sessions)
+}
+
+/// WP_User_Meta_Session_Tokens::update_session( $verifier, $session ) and
+/// update_sessions: an empty result deletes the meta (save_sessions is
+/// given an empty array).
+pub fn update_session<C: AuthContext + SessionWriter>(
+    ctx: &mut C,
+    user_id: u64,
+    verifier: &[u8],
+    session: Option<Value>,
+) -> Result<(), AuthError> {
+    let mut sessions = get_sessions(ctx, user_id)?;
+    match session {
+        Some(session) => {
+            sessions.insert(key(verifier), session);
+        }
+        None => {
+            sessions.remove(&key(verifier));
+        }
     }
     ctx.save_sessions(user_id, Value::Array(sessions))
+}
+
+/// WP_Session_Tokens::destroy_all via destroy_all_sessions:
+/// update_sessions( array() ), which deletes the meta.
+pub fn destroy_all<C: AuthContext + SessionWriter>(
+    ctx: &mut C,
+    user_id: u64,
+) -> Result<(), AuthError> {
+    if ctx
+        .hooks()
+        .has("session_token_manager", None, None)
+        .to_bool()
+    {
+        return Err(AuthError::Unsupported("custom session token manager"));
+    }
+    ctx.save_sessions(user_id, Value::Array(PhpArray::new()))
+}
+
+/// WP_Session_Tokens::destroy( $token ) via
+/// WP_User_Meta_Session_Tokens::update_session( $verifier, null ): the stored
+/// sessions are normalized (integer expirations become arrays), expired ones
+/// pruned and the verifier removed; removing the last one deletes the meta.
+pub fn destroy<C: AuthContext + SessionWriter>(
+    ctx: &mut C,
+    user_id: u64,
+    token: &[u8],
+) -> Result<(), AuthError> {
+    let verifier = cookie::sha256_hex(token);
+    update_session(ctx, user_id, verifier.as_bytes(), None)
 }
