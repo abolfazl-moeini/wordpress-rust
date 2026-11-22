@@ -45,6 +45,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     ("theme-global-helpers", theme_global_helpers),
     ("theme-style-engine", theme_style_engine),
+    ("theme-json-resolver", theme_json_resolver),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -1269,6 +1270,124 @@ fn theme_style_engine(_: &str, input: Json) -> Result<Json> {
         other => return Err(format!("unknown theme-style-engine op: {other}").into()),
     };
     Ok(out)
+}
+
+fn theme_json_resolver(_: &str, input: Json) -> Result<Json> {
+    use wprs_theme::theme_json as tj;
+    let op = input["op"].as_str().unwrap_or("");
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let partials = tj::partials(theme);
+    let out: Json = match op {
+        "theme_json_data_lifecycle" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let mut data = tj::WpThemeJsonData::new(input["initial"].clone(), origin, &partials)?;
+            if let Some(updates) = input["updates"].as_array() {
+                for upd in updates {
+                    data.update_with(upd.clone(), &partials)?;
+                }
+            }
+            json!({
+                "get_data": data.get_data(),
+                "get_theme_json": tj::get_raw_data(data.get_theme_json()),
+            })
+        }
+        "schema_migrate" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            tj::migrate_schema(input["doc"].clone(), origin)?
+        }
+        "resolver_get_core_data" => tj::get_core_data(theme),
+        "resolver_get_block_data" => tj::get_block_data(theme),
+        "resolver_get_theme_data" => {
+            let with_supports = input["with_supports"].as_bool().unwrap_or(true);
+            tj::get_theme_data(theme, with_supports)?
+        }
+        "resolver_get_user_data" => tj::user_raw_data(theme, json!({"version": 3}))?,
+        "resolver_get_merged_data" => {
+            let origin = input["origin"].as_str().unwrap_or("custom");
+            tj::get_merged_data_for_origin(theme, origin, Json::Null)?
+        }
+        "resolver_get_resolved_theme_uris" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = tj::normalize_for_origin(input["doc"].clone(), origin, &partials)?;
+            let base = input["theme_uri_base"].as_str().unwrap_or("");
+            tj::get_resolved_theme_uris(&norm, base)
+        }
+        "resolver_resolve_theme_file_uris" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = tj::normalize_for_origin(input["doc"].clone(), origin, &partials)?;
+            let base = input["theme_uri_base"].as_str().unwrap_or("");
+            tj::resolve_theme_file_uris(&norm, base, &partials)?
+        }
+        "resolver_remove_json_comments" => tj::remove_json_comments(input["input"].clone()),
+        "resolver_style_variation_has_scope" => {
+            let scope = input["scope"].as_str().unwrap_or("");
+            Json::Bool(tj::style_variation_has_scope(&input["variation"], scope))
+        }
+        "resolver_inject_variation_files" => {
+            let variations = input["variations"].as_array().cloned().unwrap_or_default();
+            tj::inject_variations_from_block_style_variation_files(
+                input["data"].clone(),
+                &variations,
+            )?
+        }
+        "resolver_inject_styles_registry" => {
+            let mut reg_map = serde_json::Map::new();
+            if let Some(items) = input["register"].as_array() {
+                for item in items {
+                    let block = item["block"].as_str().unwrap_or("");
+                    let name = item["props"]["name"].as_str().unwrap_or("");
+                    let entry = reg_map
+                        .entry(block.to_string())
+                        .or_insert_with(|| Json::Object(serde_json::Map::new()));
+                    if let Some(m) = entry.as_object_mut() {
+                        m.insert(name.to_string(), item["props"].clone());
+                    }
+                }
+            }
+            tj::inject_variations_from_block_styles_registry(
+                input["data"].clone(),
+                &Json::Object(reg_map),
+            )
+        }
+        "resolver_get_fields_to_translate" => tj::get_fields_to_translate(),
+        "resolver_get_style_variations" => {
+            let scope = input["scope"].as_str().unwrap_or("theme");
+            Json::Array(tj::style_variations(theme, scope)?)
+        }
+        "register_partials" => {
+            let variations = input["variations"].as_array().cloned().unwrap_or_default();
+            let already: Vec<(String, String)> = input["already_registered"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|p| {
+                            Some((p[0].as_str()?.to_string(), p[1].as_str()?.to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let added = tj::register_block_style_variations_from_theme_json_partials(
+                &variations,
+                &already,
+            )?;
+            // Return in the same block order as PHP test harness iterates `$case['blocks']`.
+            let blocks: Vec<&str> = input["blocks"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            let mut out_items = Vec::new();
+            for blk in blocks {
+                for (b, n, l) in &added {
+                    if b == blk {
+                        out_items.push(json!({"block": b, "name": n, "label": l}));
+                    }
+                }
+            }
+            Json::Array(out_items)
+        }
+        other => return Err(format!("unknown theme-json-resolver op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
 }
 
 fn http_client(function: &str, input: Json) -> Result<Json> {
