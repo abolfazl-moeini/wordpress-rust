@@ -134,11 +134,18 @@ capabilities) and M5 (REST reads).
   (`admin:users` 54 screens, `admin:user-writes` 43 programs). Deletion covers
   draft, pending, auto-draft and trashed posts and pages. Other owned
   content, mail and user-new.php/user-edit.php forms refuse.
-- Settings covers General (form and named-timezone saves), Discussion and
-  Media screens, privacy page selection and creation, the privacy policy
-  guide, and General, Discussion, Media and Writing saves (`admin:settings`
-  18 screens, `admin:settings-writes` 18 programs). The Writing form,
-  Permalinks screen, All Settings and plugin policy texts refuse.
+- Settings (Area 2 complete, 2026-11-22) covers all core settings screens and
+  saves: General (form, timezones incl. repeated UTC offsets, admin email
+  confirm/dismiss), Writing (incl. legacy `initial_db_version < 32453`
+  formatting options and `ping_sites`), Reading (incl. no-pages reset, page
+  warnings, non-UTF-8 `blog_charset`), Discussion, Media (incl. custom
+  `upload_path`/`upload_url_path`), Permalinks (incl. `category_base`-only),
+  Privacy (page selection/creation, policy guide), All Settings (`options.php`
+  GET/POST incl. masked `connectors_*_api_key` and `page_options`), and
+  query-argument variants (`admin:settings` 34 screens, `admin:settings-writes`
+  36 programs). Advancing to Area 3 (Mail, SPEC 6.16). Site language installs
+  (`WPLANG`), changing `siteurl`/`home`, non-writable `.htaccess` and plugin
+  policy texts refuse.
 - Site editor font library covers family and face writes, font uploads and
   empty font collections. Menu conversion waits on classic nav menu items.
 - Core admin covers Dashboard, theme activation, plugins, WXR export,
@@ -169,6 +176,9 @@ capabilities) and M5 (REST reads).
   and role=a,b; plugins.php validates plugin paths (plugin_basename/validate_file).
   Still refusing: orderby=meta_value, array users.php/plugins.php arguments,
   plugin files needing real plugin PHP, themes-not-installed (PHP fatal).
+- Classic wp-admin 2026-11-22: Area 1 (single-site wp-admin entry screens, including
+  font-library.php, options-connectors.php, media-upload.php, my-sites.php, network.php,
+  and tools.php legacy 301 redirects; `admin:core` 111 programs) is complete; advancing to Area 2 (Settings).
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
   page errors, create-privacy-page, the policy guide with its suggested

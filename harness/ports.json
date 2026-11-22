@@ -17698,14 +17698,14 @@
     ]
   },
   "admin-entry:wp-admin/options-discussion.php:wp-admin/options-discussion.php": {
-    "rust": "src/admin/settings.rs / src/admin/screens.rs",
+    "rust": "src/admin/settings.rs (discussion_prepare, discussion_render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
     ]
   },
   "admin-entry:wp-admin/options-general.php:wp-admin/options-general.php": {
-    "rust": "src/admin/general.rs / src/admin/screens.rs",
+    "rust": "src/admin/general.rs (prepare, render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:anonymous-entry",
       "admin:settings",
@@ -17713,36 +17713,38 @@
     ]
   },
   "admin-entry:wp-admin/options-media.php:wp-admin/options-media.php": {
-    "rust": "src/admin/settings.rs / src/admin/screens.rs",
+    "rust": "src/admin/settings.rs (media_prepare, media_render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
     ]
   },
   "admin-entry:wp-admin/options-permalink.php:wp-admin/options-permalink.php": {
-    "rust": "src/admin/permalink.rs::serve",
+    "rust": "src/admin/permalink.rs (serve, render)",
     "cases": [
       "admin:permalink:administrator:plain-screen",
       "admin:permalink:administrator:day-name",
-      "admin:permalink:administrator:custom"
+      "admin:permalink:administrator:custom",
+      "admin:settings",
+      "admin:settings-writes"
     ]
   },
   "admin-entry:wp-admin/options-reading.php:wp-admin/options-reading.php": {
-    "rust": "src/admin/settings.rs / src/admin/screens.rs",
+    "rust": "src/admin/settings.rs (reading_prepare, reading_render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
     ]
   },
   "admin-entry:wp-admin/options-writing.php:wp-admin/options-writing.php": {
-    "rust": "src/admin/settings.rs / src/admin/screens.rs",
+    "rust": "src/admin/settings.rs (writing_prepare, writing_render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
     ]
   },
   "admin-entry:wp-admin/options.php:wp-admin/options.php": {
-    "rust": "src/admin/options.rs / src/admin/screens.rs::options_php",
+    "rust": "src/admin/options.rs (handle, all_settings)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
@@ -17843,9 +17845,10 @@
     ]
   },
   "admin-entry:wp-admin/tools.php:wp-admin/tools.php": {
-    "rust": "src/admin/screens.rs",
+    "rust": "src/admin/screens.rs (tools) and src/admin/misc.rs (tools_redirect; pre-admin 301 redirects for wp-privacy-policy-guide, export_personal_data and remove_personal_data)",
     "cases": [
-      "admin:screen:administrator:/wp-admin/tools.php"
+      "admin:screen:administrator:/wp-admin/tools.php",
+      "admin:core"
     ]
   },
   "admin-entry:wp-admin/update-core.php:wp-admin/update-core.php": {
@@ -22290,6 +22293,205 @@
     "rust": "wp-includes/wprs-rest/src/search.rs::term_items",
     "cases": [
       "http:rest-search-context-invalid"
+    ]
+  },
+  "admin-entry:wp-admin/font-library.php:wp-admin/font-library.php": {
+    "rust": "src/admin/boot_pages.rs (font_library; Appearance > Fonts boot page and edit_theme_options check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/options-connectors.php:wp-admin/options-connectors.php": {
+    "rust": "src/admin/boot_pages.rs (options_connectors; Settings > Connectors boot page, manage_options check and default connector script module data)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_enqueue_scripts": {
+    "rust": "src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_preload_data": {
+    "rust": "src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_render_page": {
+    "rust": "src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_enqueue_scripts": {
+    "rust": "src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_preload_data": {
+    "rust": "src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_render_page": {
+    "rust": "src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/connectors.php:_wp_connectors_get_connector_script_module_data": {
+    "rust": "src/admin/boot_pages.rs (connectors_script_module_data for default built-in connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::register": {
+    "rust": "wprs-scripts::modules::ScriptModules::register",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::deregister": {
+    "rust": "wprs-scripts::modules::ScriptModules::deregister",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_recursive_dependents": {
+    "rust": "wprs-scripts::modules::recursive_dependents",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_highest_fetchpriority": {
+    "rust": "wprs-scripts::modules::highest_fetchpriority",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_preloads": {
+    "rust": "wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_data": {
+    "rust": "wprs-scripts::modules::print_data",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_a11y_script_module_html": {
+    "rust": "wprs-scripts::modules::print_a11y_html",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/media-upload.php:wp-admin/media-upload.php": {
+    "rust": "src/admin/media_upload.rs (handle; legacy media upload popup, upload_files/edit_post/action=edit checks, chromeless and type=file|image|audio|video)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/my-sites.php:wp-admin/my-sites.php": {
+    "rust": "src/admin/misc.rs (my_sites; single-site multisite-disabled wp_die)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/network.php:wp-admin/network.php": {
+    "rust": "src/admin/misc.rs (network; setup_network capability check and single-site WP_ALLOW_MULTISITE wp_die)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:wp_iframe": {
+    "rust": "src/admin/page.rs (wp_iframe; legacy media popup HTML wrapper without admin bar or wp-auth-check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_tabs": {
+    "rust": "src/admin/media_upload.rs (media_upload_tabs)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:update_gallery_tab": {
+    "rust": "src/admin/media_upload.rs (media_upload_tabs gallery count)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:the_media_upload_tabs": {
+    "rust": "src/admin/media_upload.rs (the_media_upload_tabs)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_header": {
+    "rust": "src/admin/media_upload.rs (render_type_form header and chromeless check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:wp_media_upload_handler": {
+    "rust": "src/admin/media_upload.rs (handle default type/tab dispatch)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_type_form": {
+    "rust": "src/admin/media_upload.rs (render_type_form)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_form": {
+    "rust": "src/admin/media.rs (upload_form_html shared by media-new.php and media-upload.php)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/options-head.php:wp-admin/options-head.php": {
+    "rust": "src/admin/page.rs (options_head), src/admin/pre_admin.rs (guarded)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_discussion_add_js": {
+    "rust": "src/admin/settings.rs (discussion_prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_general_add_js": {
+    "rust": "src/admin/general.rs (prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_reading_add_js": {
+    "rust": "src/admin/settings.rs (reading_prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_reading_blog_charset": {
+    "rust": "src/admin/settings.rs (reading_render)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  },
+  "function:wp-includes/connectors.php:_wp_connectors_mask_api_key": {
+    "rust": "src/admin/options.rs (mask_api_key)",
+    "cases": [
+      "admin:settings"
     ]
   }
 }
