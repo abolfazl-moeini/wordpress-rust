@@ -216,7 +216,9 @@ FONT_READS = [
 ]
 OPTIONS = [
     ('templates', '/wp/v2/templates'),
+    ('template-item', '/wp/v2/templates/twentytwentyfive//home'),
     ('template-parts', '/wp/v2/template-parts'),
+    ('template-part-item', '/wp/v2/template-parts/twentytwentyfive//header'),
     ('navigation', '/wp/v2/navigation'),
     ('navigation-4', '/wp/v2/navigation/4'),
     ('global-styles', '/wp/v2/global-styles/{gs}'),

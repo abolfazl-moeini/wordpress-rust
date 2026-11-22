@@ -3,9 +3,8 @@
 //! image and saves the result as a new `-edited` attachment.
 //!
 //! Ported for originals without EXIF or IPTC data (Imagick keeps those
-//! profiles in the saved file and rewrites its orientation), for right-angle
-//! rotations, and without the editable post fields (title, caption,
-//! description, alt_text, post); anything else refuses.
+//! profiles in the saved file and rewrites its orientation) and for
+//! right-angle rotations; anything else refuses.
 use crate::media_writes::{
     self, AttachmentFields, generate_attachment_metadata, insert_attachment_post,
     relative_upload_path, update_attachment_metadata, update_meta,
@@ -212,17 +211,28 @@ pub(crate) fn edit<C: RestContext + 'static>(
     args: &PhpArray,
 ) -> Outcome {
     for name in [
-        "title",
-        "caption",
-        "description",
-        "alt_text",
-        "post",
+        "status",
+        "date",
+        "date_gmt",
+        "slug",
+        "author",
+        "comment_status",
+        "ping_status",
         "meta",
     ] {
         if get(args, name).is_some() {
-            return unsupported("image edit post fields");
+            return unsupported(format!("image edit post field {name}"));
         }
     }
+    let req_title = media_writes::rich_text(args, "title", true)?;
+    let req_caption = media_writes::rich_text(args, "caption", false)?;
+    let req_description = media_writes::rich_text(args, "description", false)?;
+    let req_post = media_writes::post_arg(args)?;
+    let req_alt = match get(args, "alt_text") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(alt)) => Some(media_writes::sanitize_alt_text(ctx, alt)?),
+        Some(_) => return unsupported("non-string image edit alt_text"),
+    };
     // src: required, a URI.
     let src = match get(args, "src") {
         Some(Value::String(src)) => src.clone(),
@@ -248,6 +258,7 @@ pub(crate) fn edit<C: RestContext + 'static>(
         "wp_image_file_matches_image_meta",
         "wp_image_maybe_exif_rotate",
         "wp_edited_image_metadata",
+        "rest_pre_insert_attachment",
         "image_editor_save_pre",
         "image_save_pre",
         "wp_image_editors",
@@ -416,14 +427,17 @@ pub(crate) fn edit<C: RestContext + 'static>(
     let guid = [dir.url.as_slice(), b"/", filename.as_bytes()].concat();
     let field = |name: &str| wprs_feeds::content::field(&original_post, name);
     let fields = AttachmentFields {
-        title: Some(field("post_title")),
-        excerpt: Some(field("post_excerpt")),
-        content: Some(field("post_content")),
-        parent: Some(0),
+        title: Some(req_title.unwrap_or_else(|| field("post_title"))),
+        excerpt: Some(req_caption.unwrap_or_else(|| field("post_excerpt"))),
+        content: Some(req_description.unwrap_or_else(|| field("post_content"))),
+        parent: Some(req_post.unwrap_or(0)),
     };
     let new_id = insert_attachment_post(ctx, &fields, saved.mime, &guid, &path, &dir.basedir)?;
-    // The original's alt text.
-    let alt = crate::media_sideload::meta_value(ctx, id, "_wp_attachment_image_alt")?;
+    // Use the request's alt text when set (even if empty); otherwise copy the original's.
+    let alt = match req_alt {
+        Some(alt) => alt,
+        None => crate::media_sideload::meta_value(ctx, id, "_wp_attachment_image_alt")?,
+    };
     if !alt.is_empty() && alt != b"0" {
         update_meta(ctx, new_id, "_wp_attachment_image_alt", &Value::String(alt))?;
     }

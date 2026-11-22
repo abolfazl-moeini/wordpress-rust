@@ -25,7 +25,7 @@ pub(crate) struct Args {
 }
 
 /// The `$_GET` arguments whose edit.php behaviour is ported.
-const ARGS: [&str; 15] = [
+const ARGS: [&str; 22] = [
     "post_type",
     "post_status",
     "paged",
@@ -41,6 +41,13 @@ const ARGS: [&str; 15] = [
     "tag",
     "taxonomy",
     "term",
+    "updated",
+    "locked",
+    "deleted",
+    "trashed",
+    "untrashed",
+    "ids",
+    "skipped",
 ];
 
 impl Args {
@@ -2200,6 +2207,112 @@ pub(crate) fn single_row_ajax(
     row(ctx, ctx.current_user, &table, post, level, pending, now)
 }
 
+/// edit.php bulk action updated notice (`updated`, `locked`, `deleted`,
+/// `trashed`, `untrashed` query arguments, plus `ids` Undo/Edit links).
+fn bulk_notice(ctx: &mut Ctx, table: &ListTable, site: &str) -> Result<Option<String>> {
+    let args = &table.args;
+    let count_arg = |name: &str| args.get(name).map_or(0, |v| int(&v).abs());
+    let counts = [
+        ("updated", count_arg("updated")),
+        ("locked", count_arg("locked")),
+        ("deleted", count_arg("deleted")),
+        ("trashed", count_arg("trashed")),
+        ("untrashed", count_arg("untrashed")),
+    ];
+    let (singular, plural) = match table.post_type.as_str() {
+        "page" => ("page", "pages"),
+        "wp_block" => ("pattern", "patterns"),
+        _ => ("post", "posts"),
+    };
+    let mut messages = Vec::new();
+    for (kind, count) in counts {
+        if count == 0 {
+            continue;
+        }
+        let n = number(count);
+        let text = match (kind, count == 1) {
+            ("updated", true) => format!("{n} {singular} updated."),
+            ("updated", false) => format!("{n} {plural} updated."),
+            ("locked", true) => format!("1 {singular} not updated, somebody is editing it."),
+            ("locked", false) => format!("{n} {plural} not updated, somebody is editing them."),
+            ("deleted", true) => format!("{n} {singular} permanently deleted."),
+            ("deleted", false) => format!("{n} {plural} permanently deleted."),
+            ("trashed", true) => format!("{n} {singular} moved to the Trash."),
+            ("trashed", false) => format!("{n} {plural} moved to the Trash."),
+            ("untrashed", true) => format!("{n} {singular} restored from the Trash."),
+            ("untrashed", false) => format!("{n} {plural} restored from the Trash."),
+            _ => continue,
+        };
+        messages.push(text);
+        if kind == "trashed"
+            && let Some(raw_ids) = args.get("ids")
+        {
+            let ids: String = raw_ids
+                .iter()
+                .copied()
+                .filter(|b| b.is_ascii_digit() || *b == b',')
+                .map(char::from)
+                .collect();
+            let wpnonce = nonce(ctx, "bulk-posts")?;
+            let undo = wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[(b"_wpnonce".to_vec(), Value::String(wpnonce.into_bytes()))],
+                format!(
+                    "edit.php?post_type={}&doaction=undo&action=untrash&ids={ids}",
+                    table.post_type
+                )
+                .as_bytes(),
+            )
+            .map_err(|e| e.to_string())?;
+            messages.push(format!("<a href=\"{}\">Undo</a>", esc_url(ctx, &undo)?));
+        }
+        if kind == "untrashed"
+            && let Some(raw_ids) = args.get("ids")
+        {
+            let parts: Vec<&[u8]> = raw_ids.split(|b| *b == b',').collect();
+            if parts.len() == 1 {
+                let id = int(parts[0]);
+                if can(ctx, "edit_post", &[Value::Int(id)])? {
+                    let p = ctx.table_prefix();
+                    let post_type = ctx
+                        .query_rows(&format!("SELECT post_type FROM {p}posts WHERE ID = {id}"))
+                        .map_err(|e| e.to_string())?
+                        .into_iter()
+                        .next()
+                        .map(|r| field(&r, "post_type"))
+                        .unwrap_or_default();
+                    let label = match post_type.as_slice() {
+                        b"post" => "Edit Post",
+                        b"page" => "Edit Page",
+                        b"wp_block" => "Edit Pattern",
+                        _ => {
+                            return unsupported(
+                                "edit link for other post type in edit.php untrashed notice",
+                            );
+                        }
+                    };
+                    require_unhooked(ctx, "get_edit_post_link")?;
+                    let edit_url = format!("{site}/wp-admin/post.php?post={id}&action=edit");
+                    messages.push(format!(
+                        "<a href=\"{}\">{label}</a>",
+                        esc_url(ctx, edit_url.as_bytes())?
+                    ));
+                }
+            }
+        }
+    }
+    if messages.is_empty() {
+        return Ok(None);
+    }
+    for hook in ["wp_admin_notice_args", "wp_admin_notice_markup"] {
+        require_unhooked(ctx, hook)?;
+    }
+    Ok(Some(format!(
+        "<div id=\"message\" class=\"notice is-dismissible updated\"><p>{}</p></div>",
+        messages.join(" ")
+    )))
+}
+
 /// edit.php between admin-header.php and admin-footer.php.
 pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<String> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
@@ -2224,7 +2337,29 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
             esc_attr(ctx, &table.search)?
         ));
     }
-    out.push_str("\n<hr class=\"wp-header-end\">\n\n\n");
+    out.push_str("\n<hr class=\"wp-header-end\">\n\n");
+    if let Some(notice) = bulk_notice(ctx, table, &site)? {
+        out.push_str(&notice);
+    }
+    // $_SERVER['REQUEST_URI'] = remove_query_arg( array( 'locked', 'skipped',
+    // 'updated', 'deleted', 'trashed', 'untrashed' ), $_SERVER['REQUEST_URI'] );
+    if ctx.request_uri.contains(&b'?') {
+        let removals: Vec<(Vec<u8>, Value)> = [
+            "locked",
+            "skipped",
+            "updated",
+            "deleted",
+            "trashed",
+            "untrashed",
+        ]
+        .iter()
+        .map(|n| (n.as_bytes().to_vec(), Value::Bool(false)))
+        .collect();
+        let uri = ctx.request_uri.clone();
+        ctx.request_uri = wprs_formatting::query_arg::add_query_arg(ctx, &removals, &uri)
+            .map_err(|e| e.to_string())?;
+    }
+    out.push('\n');
     out.push_str(&views(ctx, admin, table)?);
     out.push_str("\n<form id=\"posts-filter\" method=\"get\">\n\n");
     // search_box(): shown with items or a search.

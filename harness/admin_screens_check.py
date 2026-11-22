@@ -46,6 +46,10 @@ PATHS = ['/wp-admin/tools.php', '/wp-admin/', '/wp-admin/index.php', '/wp-admin/
          '/wp-admin/edit.php?post_type=page&post_status=draft', '/wp-admin/edit.php?post_type=page&post_status=trash',
          '/wp-admin/edit.php?post_type=page&orderby=title&order=desc', '/wp-admin/edit.php?post_type=page&s=Harness',
          '/wp-admin/edit.php?post_type=page&paged=2',
+         '/wp-admin/edit.php?trashed=1&post_type=post&ids=1',
+         '/wp-admin/edit.php?trashed=2&ids=1,2',
+         '/wp-admin/edit.php?untrashed=1&ids=1',
+         '/wp-admin/edit.php?updated=1&locked=1&deleted=2&skipped=1&post_type=page',
          '/wp-admin/options-reading.php', '/wp-admin/options-permalink.php', '/wp-admin/media-new.php',
          # The Media Library grid: the default mode, the mode switch (stored
          # as a user option) and the search box value.

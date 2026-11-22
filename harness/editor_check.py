@@ -865,6 +865,66 @@ def requests(data):
                       ('pages', {'title': 'Pg'})]:
         out.append((f'administrator:widget-legacy-create-{base}', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
                     {'id_base': base, 'sidebar': 'wp_inactive_widgets', 'instance': {'raw': raw}}, None, None, lw))
+    # WP_Widget_Custom_HTML form() and update().
+    lw2 = [['eval',
+            "update_option('widget_custom_html', array(2 => array('title' => 'Html \"t\"', "
+            "'content' => '<p class=\"a\">x & <b>y</b></textarea></p>'), '_multiwidget' => 1)); "
+            "$s = wp_get_sidebars_widgets(); "
+            "$s['wp_inactive_widgets'] = array_merge((array) ($s['wp_inactive_widgets'] ?? array()), "
+            "array('custom_html-2')); wp_set_sidebars_widgets($s);"]]
+    out.append(('administrator:widget-html-get', 'administrator', 'GET', widget + 'custom_html-2&context=edit',
+                None, None, None, lw2))
+    out.append(('administrator:widget-html-update', 'administrator', 'PUT', widget + 'custom_html-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'content': '<script>alert(1)</script>'}}},
+                None, None, lw2))
+    out.append(('administrator:widget-html-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'custom_html', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'content': '<div>n</div>'}}}, None, None, lw2))
+    out.append(('administrator:widget-html-form-data', 'administrator', 'PUT', widget + 'custom_html-2',
+                {'form_data': 'widget-custom_html[2][title]=Posted&widget-custom_html[2][content]=<em>p</em>'},
+                None, None, lw2))
+    out.append(('administrator:widget-type-encode-custom-html', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/custom_html/encode',
+                {'form_data': 'widget-custom_html[2][title]=Hi&widget-custom_html[2][content]=<p>"q"</p>'}))
+    # WP_Widget_Tag_Cloud and WP_Nav_Menu_Widget form() and update().
+    def seed_widget(base, instance, extra=''):
+        return [['eval',
+                 extra + f"update_option('widget_{base}', array(2 => {instance}, '_multiwidget' => 1)); "
+                 "$s = wp_get_sidebars_widgets(); "
+                 "$s['wp_inactive_widgets'] = array_merge((array) ($s['wp_inactive_widgets'] ?? array()), "
+                 f"array('{base}-2')); wp_set_sidebars_widgets($s);"]]
+    tc = seed_widget('tag_cloud', "array('title' => 'Cl\"oud', 'count' => 1, 'taxonomy' => 'category')")
+    nm = seed_widget('nav_menu', "array('title' => 'Nav <b>', 'nav_menu' => $m)",
+                     "$m = wp_update_nav_menu_object(0, array('menu-name' => 'Main & \"x\"')); "
+                     "wp_update_nav_menu_object(0, array('menu-name' => 'Another')); ")
+    out.append(('administrator:widget-cloud-get', 'administrator', 'GET', widget + 'tag_cloud-2&context=edit',
+                None, None, None, tc))
+    out.append(('administrator:widget-cloud-update', 'administrator', 'PUT', widget + 'tag_cloud-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'taxonomy': 'post_tag'}}}, None, None, tc))
+    out.append(('administrator:widget-cloud-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'tag_cloud', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'count': True, 'taxonomy': 'nope'}}}, None, None, tc))
+    out.append(('administrator:widget-cloud-form-data', 'administrator', 'PUT', widget + 'tag_cloud-2',
+                {'form_data': 'widget-tag_cloud[2][title]=Posted&widget-tag_cloud[2][count]=on&widget-tag_cloud[2][taxonomy]=link_category'},
+                None, None, tc))
+    out.append(('administrator:widget-nav-get', 'administrator', 'GET', widget + 'nav_menu-2&context=edit',
+                None, None, None, nm))
+    out.append(('administrator:widget-nav-update', 'administrator', 'PUT', widget + 'nav_menu-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'nav_menu': '2'}}}, None, None, nm))
+    out.append(('administrator:widget-nav-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'nav_menu', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': '', 'nav_menu': 0}}}, None, None, nm))
+    out.append(('administrator:widget-nav-form-data', 'administrator', 'PUT', widget + 'nav_menu-2',
+                {'form_data': 'widget-nav_menu[2][title]=Posted&widget-nav_menu[2][nav_menu]=3'},
+                None, None, nm))
+    out.append(('administrator:widget-nav-get-nomenu', 'administrator', 'GET', widget + 'nav_menu-2&context=edit',
+                None, None, None, seed_widget('nav_menu', "array('title' => 'T')")))
+    out.append(('administrator:widget-type-encode-tag-cloud', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/tag_cloud/encode',
+                {'form_data': 'widget-tag_cloud[2][title]=Hi&widget-tag_cloud[2][taxonomy]=post_tag'}))
+    out.append(('administrator:widget-type-encode-nav-menu', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/nav_menu/encode',
+                {'form_data': 'widget-nav_menu[2][title]=Hi&widget-nav_menu[2][nav_menu]=7'}))
     # WP_REST_Widget_Types_Controller::encode_form_data().
     encode = '/?rest_route=/wp/v2/widget-types/'
     for name, id, body in [
