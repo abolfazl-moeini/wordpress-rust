@@ -2625,6 +2625,7 @@ pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     };
     match action.as_str() {
         "add-tag" if posted("add-tag") => ajax_add_tag(ctx, &request),
+        "add-link-category" if posted("add-link-category") => ajax_add_link_category(ctx, &request),
         "delete-tag" if posted("delete-tag") => ajax_delete_tag(ctx, &request),
         "inline-save-tax" if posted("inline-save-tax") => ajax_inline_save_tax(ctx, &request),
         // wp_ajax_rest_nonce(): exit( wp_create_nonce( 'wp_rest' ) ).
@@ -2650,6 +2651,60 @@ pub(crate) fn ajax_prelude(ctx: &mut Ctx, action: &str) -> Result<()> {
     }
     super::screens::admin_init_events(ctx)?;
     require_unhooked(ctx, &format!("wp_ajax_{action}"))
+}
+
+/// wp_ajax_add_link_category().
+fn ajax_add_link_category(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "add-link-category", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    require_term_hooks_unhooked(ctx, &LINK_CATEGORY)?;
+    if !can(ctx, LINK_CATEGORY.manage_terms, &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let newcat = form_text(request, "newcat")?.unwrap_or_default();
+    let mut items = Vec::new();
+    for raw in newcat.split(|&b| b == b',') {
+        let name = trim_php_bytes(raw);
+        let slug = wprs_formatting::slug::sanitize_title::<_, String>(ctx, name, b"")
+            .map_err(|e| format!("sanitize_title: {e}"))?;
+        if slug.is_empty() {
+            continue;
+        }
+        let Ok(category_id) = wprs_rest::wp_insert_term(ctx, "link_category", name, b"", b"", 0)
+            .map_err(term_failure)?
+        else {
+            continue;
+        };
+        let category_name = esc_html(ctx, name)?;
+        let html = format!(
+            "<li id='link-category-{category_id}'><label for='in-link-category-{category_id}' class='selectit'><input value='{category_id}' type='checkbox' checked='checked' name='link_category[]' id='in-link-category-{category_id}'/> {category_name}</label></li>"
+        );
+        items.push(format!(
+            "<response action='add-link-category_{category_id}'><link-category id='{category_id}' position='-1'><response_data>{}</response_data></link-category></response>",
+            cdata(html.as_bytes())?
+        ));
+    }
+    ajax_xml(ctx, &items)
+}
+
+fn trim_php_bytes(mut bytes: &[u8]) -> &[u8] {
+    let is_ws = |b: u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    while let Some(&first) = bytes.first() {
+        if is_ws(first) {
+            bytes = &bytes[1..];
+        } else {
+            break;
+        }
+    }
+    while let Some(&last) = bytes.last() {
+        if is_ws(last) {
+            bytes = &bytes[..bytes.len() - 1];
+        } else {
+            break;
+        }
+    }
+    bytes
 }
 
 /// wp_ajax_add_tag().
