@@ -39,6 +39,7 @@ impl Screen {
 const TABLES: &[&[Screen]] = &[
     super::about::SCREENS,
     super::comment::SCREENS,
+    super::customize::SCREENS,
     super::export::SCREENS,
     super::importers::SCREENS,
     super::links::SCREENS,
