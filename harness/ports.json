@@ -8013,5 +8013,11 @@
     "cases": [
       "cli:post-type:get"
     ]
+  },
+  "cli-command:WP-CLI:wp media image-size": {
+    "rust": "src/cli/media.rs (Media_Command::image_size, get_registered_image_sizes, get_ratio)",
+    "cases": [
+      "cli:media:image-size"
+    ]
   }
 }

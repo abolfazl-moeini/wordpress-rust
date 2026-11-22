@@ -15,6 +15,7 @@ mod core;
 mod cron;
 mod format;
 mod init;
+mod media;
 mod menu;
 mod menu_item;
 mod meta;
@@ -53,6 +54,7 @@ static TABLES: &[&[Command]] = &[
     core::COMMANDS,
     cron::COMMANDS,
     menu::COMMANDS,
+    media::COMMANDS,
     menu_item::COMMANDS,
     object_terms::COMMANDS,
     option::COMMANDS,

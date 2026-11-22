@@ -1236,6 +1236,16 @@ CASES = [
         ['post-type', 'get', 'post', '--field=supports', '--format=json'],
         ['post-type', 'get', 'post', '--fields=name,count'], ['post-type', 'get', 'page', '--field=cap'],
         ['post-type', 'get', 'post', '--fields=name,count', '--format=csv'],
+    ]),    ('media:image-size', [
+        ['media', 'image-size'], ['media', 'image-size', '--format=csv'],
+        ['media', 'image-size', '--format=json'], ['media', 'image-size', '--format=yaml'],
+        ['media', 'image-size', '--format=count'], ['media', 'image-size', '--fields=name,ratio'],
+        ['media', 'image-size', '--field=name'], ['media', 'image-size', '--format=xml'],
+        ['option', 'update', 'medium_crop', '1'], ['option', 'update', 'medium_size_h', '200'],
+        ['option', 'update', 'thumbnail_size_w', '0'], ['option', 'update', 'thumbnail_size_h', '0'],
+        ['option', 'update', 'medium_large_size_w', '0'], ['option', 'update', 'large_crop', 'yes'],
+        ['option', 'update', 'large_size_h', '0'],
+        ['media', 'image-size'], ['media', 'image-size', '--format=json'],
     ]),
 ]
 
