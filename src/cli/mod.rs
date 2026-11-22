@@ -23,6 +23,7 @@ mod plugin;
 mod post;
 mod post_meta;
 mod rewrite;
+mod search_replace;
 mod site;
 mod term;
 mod term_meta;
@@ -53,6 +54,7 @@ static TABLES: &[&[Command]] = &[
     post::COMMANDS,
     post_meta::COMMANDS,
     rewrite::COMMANDS,
+    search_replace::COMMANDS,
     site::COMMANDS,
     term::COMMANDS,
     term_meta::COMMANDS,
@@ -276,55 +278,61 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     // Descend through composite commands: `parent` is the path so far.
     let mut parent = top.clone();
     let mut depth = 1;
-    let command = loop {
-        let name = |c: &Command| -> Option<&'static str> {
-            let rest = c.path.strip_prefix(parent.as_str())?.strip_prefix(' ')?;
-            (!rest.contains(' ')).then_some(rest)
-        };
-        let children: Vec<&'static Command> = all().filter(|c| name(c).is_some()).collect();
-        let Some(sub) = positional.get(depth) else {
-            // CompositeCommand::show_usage (subcommands in name order).
-            let mut sorted = children.clone();
-            sorted.sort_by_key(|c| c.path);
-            let mut out = Vec::new();
-            for (i, command) in sorted.iter().enumerate() {
-                let prefix = if i == 0 { "usage: " } else { "   or: " };
-                out.push(format!("{prefix}wp {} {}", command.path, command.synopsis));
-            }
-            out.push(String::new());
-            out.push(format!(
-                "See 'wp help {parent} <command>' for more information on a specific command."
-            ));
-            let mut stdout = std::io::stdout().lock();
-            for line in out {
-                let _ = writeln!(stdout, "{line}");
-            }
-            return Ok(());
-        };
-        let Some(command) = children
-            .iter()
-            .copied()
-            .find(|c| name(c) == Some(sub.as_str()) || c.alias == Some(sub.as_str()))
-        else {
-            let mut names: Vec<&str> = children.iter().filter_map(|c| name(c)).collect();
-            names.sort_unstable();
-            let suggestion = suggestion(sub, &names);
-            return Err(error(&format!(
-                "'{sub}' is not a registered subcommand of '{parent}'. See 'wp help {parent}' for available subcommands.{}",
-                if suggestion.is_empty() {
-                    String::new()
-                } else {
-                    format!("\nDid you mean '{suggestion}'?")
+    // A top-level leaf such as `search-replace`.
+    let leaf = all().find(|c| c.path == top.as_str());
+    let command = if let Some(leaf) = leaf {
+        leaf
+    } else {
+        loop {
+            let name = |c: &Command| -> Option<&'static str> {
+                let rest = c.path.strip_prefix(parent.as_str())?.strip_prefix(' ')?;
+                (!rest.contains(' ')).then_some(rest)
+            };
+            let children: Vec<&'static Command> = all().filter(|c| name(c).is_some()).collect();
+            let Some(sub) = positional.get(depth) else {
+                // CompositeCommand::show_usage (subcommands in name order).
+                let mut sorted = children.clone();
+                sorted.sort_by_key(|c| c.path);
+                let mut out = Vec::new();
+                for (i, command) in sorted.iter().enumerate() {
+                    let prefix = if i == 0 { "usage: " } else { "   or: " };
+                    out.push(format!("{prefix}wp {} {}", command.path, command.synopsis));
                 }
-            )));
-        };
-        depth += 1;
-        let path = command.path;
-        if command.run.is_none() && all().any(|c| c.path.starts_with(&format!("{path} "))) {
-            parent = path.to_string();
-            continue;
+                out.push(String::new());
+                out.push(format!(
+                    "See 'wp help {parent} <command>' for more information on a specific command."
+                ));
+                let mut stdout = std::io::stdout().lock();
+                for line in out {
+                    let _ = writeln!(stdout, "{line}");
+                }
+                return Ok(());
+            };
+            let Some(command) = children
+                .iter()
+                .copied()
+                .find(|c| name(c) == Some(sub.as_str()) || c.alias == Some(sub.as_str()))
+            else {
+                let mut names: Vec<&str> = children.iter().filter_map(|c| name(c)).collect();
+                names.sort_unstable();
+                let suggestion = suggestion(sub, &names);
+                return Err(error(&format!(
+                    "'{sub}' is not a registered subcommand of '{parent}'. See 'wp help {parent}' for available subcommands.{}",
+                    if suggestion.is_empty() {
+                        String::new()
+                    } else {
+                        format!("\nDid you mean '{suggestion}'?")
+                    }
+                )));
+            };
+            depth += 1;
+            let path = command.path;
+            if command.run.is_none() && all().any(|c| c.path.starts_with(&format!("{path} "))) {
+                parent = path.to_string();
+                continue;
+            }
+            break command;
         }
-        break command;
     };
     let Some(run) = command.run else {
         return Err(unsupported(format_args!("'wp {}' yet", command.path)));

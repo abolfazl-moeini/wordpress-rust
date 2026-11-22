@@ -322,7 +322,7 @@ fn is_piped() -> bool {
 
 /// Formatter::show_table: cli\Table with the Tabular renderer when stdout
 /// is piped, the Ascii renderer otherwise.
-fn show_table(cli: &mut Cli, items: &[PhpArray], fields: &[String]) -> Result<(), Halt> {
+pub(super) fn show_table(cli: &mut Cli, items: &[PhpArray], fields: &[String]) -> Result<(), Halt> {
     let mut rows: Vec<Vec<Vec<u8>>> = Vec::new();
     for item in items {
         let mut row = Vec::new();

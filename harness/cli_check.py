@@ -1037,6 +1037,41 @@ CASES = [
         {'argv': ['site', 'empty'], 'stdin': 'y\n', 'clock': True},
         ['post', 'list', '--post_type=any', '--format=count'],
     ]),
+    # Rewrites the fixture: RESTORE_AFTER puts it back before the next case.
+    ('search-replace', [
+        ['search-replace'], ['search-replace', 'a'], ['search-replace', 'same', 'same'],
+        ['search-replace', 'a', 'b', '--format=xml'], ['search-replace', 'a', 'b', 'wprs_no_table'],
+        ['search-replace', 'a', 'b', '--regex-limit=0'],
+        ['search-replace', 'Hello', 'Howdy', '--dry-run'],
+        ['search-replace', 'Hello', 'Howdy', '--dry-run', '--precise', '--format=count'],
+        ['option', 'add', 'harness_sr', '{"k":"needle in a hay","n":[1,"needle"],"needle":"x"}',
+         '--format=json'],
+        ['option', 'add', 'harness_sr_plain', 'one needle, two needle'],
+        ['search-replace', 'needle', 'longer-pin', 'wp_opt*', '--report-changed-only'],
+        ['option', 'get', 'harness_sr', '--format=json'], ['option', 'get', 'harness_sr_plain'],
+        ['search-replace', 'longer-pin', 'pin', 'wp_options', '--precise', '--no-report'],
+        ['option', 'get', 'harness_sr', '--format=json'], ['option', 'get', 'harness_sr_plain'],
+        ['search-replace', 'pin', 'needle', 'wp_options', '--skip-columns=option_value'],
+        ['search-replace', 'pin', 'needle', 'wp_options', '--include-columns=option_value',
+         '--format=count'],
+        ['search-replace', 'Hello', 'Howdy', '--skip-tables=wp_user*,wp_term*'],
+        ['post', 'list', '--post_type=any', '--fields=ID,post_title', '--format=csv'],
+        ['search-replace', 'Howdy', 'Hi', 'wp_posts', 'wp_comments', '--verbose', '--format=count'],
+        ['search-replace', 'Hi', 'Hello', '--quiet'],
+        ['option', 'add', 'harness_sr_url', '{"u":"http://a.test/x/y","l":["http://a.test/x"]}',
+         '--format=json'],
+        ['option', 'add', 'harness_sr_raw', '[http://a.test/x] not json'],
+        ['post', 'meta', 'add', '1', 'harness_sr_meta', '{"deep":{"url":"http://a.test/x/z"}}',
+         '--format=json'],
+        ['search-replace', 'http://a.test/x', 'https://b.test', '--dry-run', '--report-changed-only'],
+        ['search-replace', 'http://a.test/x', 'https://b.test', 'wp_options', 'wp_postmeta',
+         '--report-changed-only'],
+        ['option', 'get', 'harness_sr_url', '--format=json'], ['option', 'get', 'harness_sr_raw'],
+        ['post', 'meta', 'get', '1', 'harness_sr_meta', '--format=json'],
+        ['search-replace', 'https://b.test', 'http://a.test/x', 'wp_postmeta', '--no-recurse-objects',
+         '--format=count'],
+        ['post', 'meta', 'get', '1', 'harness_sr_meta', '--format=json'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1051,7 +1086,7 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty'}
+RESTORE_AFTER = {'site:empty', 'search-replace'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):

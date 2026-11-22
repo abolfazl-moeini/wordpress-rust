@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 159 |
+| cli-command | 415 | 160 |
 | function | 4383 | 413 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
@@ -1554,7 +1554,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp scaffold taxonomy | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp scaffold theme-tests | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp scaffold underscores | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp search-replace | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp search-replace | WP-CLI 2.11.0 | verified | src/cli/search_replace.rs (Search_Replace_Command, SearchReplacer; wprs JSON storage columns value-aware); cli:search-replace |
 | cli-command | wp server | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp shell | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp sidebar | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp sidebar usage); cli:widget |

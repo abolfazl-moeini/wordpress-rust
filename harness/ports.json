@@ -6310,6 +6310,12 @@
       "cli:site:empty"
     ]
   },
+  "cli-command:WP-CLI:wp search-replace": {
+    "rust": "src/cli/search_replace.rs (Search_Replace_Command, SearchReplacer; wprs JSON storage columns value-aware)",
+    "cases": [
+      "cli:search-replace"
+    ]
+  },
   "cli-command:WP-CLI:wp site meta": {
     "rust": "src/cli/mod.rs (wp site meta usage)",
     "cases": [
