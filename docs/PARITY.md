@@ -26,7 +26,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | implemented | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
 | admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET logged-in | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::serve; admin:core-writes, media:upload |
-| admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs; admin:core-writes |
 | admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET wp-compression-test | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
 | admin-ajax | POST activate-plugin | wp-admin/admin-ajax.php | not started |  |
@@ -79,7 +79,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST menu-locations-save | wp-admin/admin-ajax.php | implemented | src/admin/widgets_menus_ajax.rs::menu_locations_save; admin:core-writes |
 | admin-ajax | POST menu-quick-search | wp-admin/admin-ajax.php | implemented | src/admin/widgets_menus_ajax.rs::menu_quick_search; admin:core-writes |
 | admin-ajax | POST meta-box-order | wp-admin/admin-ajax.php | implemented | src/admin/screen_ajax.rs::meta_box_order; admin:core-writes |
-| admin-ajax | POST oembed-cache | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST oembed-cache | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs; admin:core-writes |
 | admin-ajax | POST parse-embed | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST parse-media-shortcode | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST query-attachments | wp-admin/admin-ajax.php | implemented | src/admin/media_ajax.rs::serve; media:upload |
@@ -100,7 +100,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST set-attachment-thumbnail | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST set-post-thumbnail | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST time_format | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
-| admin-ajax | POST toggle-auto-updates | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST toggle-auto-updates | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::toggle_auto_updates_ajax; admin:core-writes, ajax-toggle-auto-updates-theme-enable, ajax-toggle-auto-updates-theme-disable, ajax-toggle-auto-updates-missing-item, ajax-toggle-auto-updates-bad-state, ajax-toggle-auto-updates-bad-nonce |
 | admin-ajax | POST trash-post | wp-admin/admin-ajax.php | implemented | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | admin-ajax | POST untrash-post | wp-admin/admin-ajax.php | implemented | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | admin-ajax | POST update-plugin | wp-admin/admin-ajax.php | not started |  |
@@ -308,7 +308,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_meta_box_order | runtime | implemented | src/admin/screen_ajax.rs::meta_box_order; admin:core-writes |
 | ajax-callback | wp_ajax_nopriv_generate_password | runtime | not started |  |
 | ajax-callback | wp_ajax_nopriv_heartbeat | runtime | not started |  |
-| ajax-callback | wp_ajax_oembed_cache | runtime | not started |  |
+| ajax-callback | wp_ajax_oembed_cache | runtime | implemented | src/admin/utility_ajax.rs; admin:core-writes |
 | ajax-callback | wp_ajax_parse_embed | runtime | not started |  |
 | ajax-callback | wp_ajax_parse_media_shortcode | runtime | not started |  |
 | ajax-callback | wp_ajax_press_this_add_category | runtime | not started |  |
@@ -332,7 +332,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_set_attachment_thumbnail | runtime | not started |  |
 | ajax-callback | wp_ajax_set_post_thumbnail | runtime | not started |  |
 | ajax-callback | wp_ajax_time_format | runtime | implemented | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
-| ajax-callback | wp_ajax_toggle_auto_updates | runtime | not started |  |
+| ajax-callback | wp_ajax_toggle_auto_updates | runtime | implemented | src/admin/utility_ajax.rs::toggle_auto_updates_ajax; admin:core-writes, ajax-toggle-auto-updates-theme-enable, ajax-toggle-auto-updates-theme-disable, ajax-toggle-auto-updates-missing-item, ajax-toggle-auto-updates-bad-state, ajax-toggle-auto-updates-bad-nonce |
 | ajax-callback | wp_ajax_trash_post | runtime | implemented | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | ajax-callback | wp_ajax_untrash_post | runtime | implemented | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | ajax-callback | wp_ajax_update_plugin | runtime | not started |  |
@@ -1764,7 +1764,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_meta_box_order | wp-admin/includes/ajax-actions.php | implemented | src/admin/screen_ajax.rs::meta_box_order; admin:core-writes |
 | function | wp_ajax_nopriv_generate_password | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_nopriv_heartbeat | wp-admin/includes/ajax-actions.php | implemented | src/admin/ajax.rs::serve; site-editor:check |
-| function | wp_ajax_oembed_cache | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_oembed_cache | wp-admin/includes/ajax-actions.php | implemented | src/admin/utility_ajax.rs; admin:core-writes |
 | function | wp_ajax_parse_embed | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_parse_media_shortcode | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_query_attachments | wp-admin/includes/ajax-actions.php | implemented | src/admin/media_ajax.rs::serve; media:upload |
@@ -1786,7 +1786,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_set_attachment_thumbnail | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_set_post_thumbnail | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_time_format | wp-admin/includes/ajax-actions.php | implemented | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
-| function | wp_ajax_toggle_auto_updates | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_toggle_auto_updates | wp-admin/includes/ajax-actions.php | implemented | src/admin/utility_ajax.rs::toggle_auto_updates_ajax; admin:core-writes, ajax-toggle-auto-updates-theme-enable, ajax-toggle-auto-updates-theme-disable, ajax-toggle-auto-updates-missing-item, ajax-toggle-auto-updates-bad-state, ajax-toggle-auto-updates-bad-nonce |
 | function | wp_ajax_trash_post | wp-admin/includes/ajax-actions.php | implemented | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | function | wp_ajax_untrash_post | wp-admin/includes/ajax-actions.php | implemented | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | function | wp_ajax_update_plugin | wp-admin/includes/ajax-actions.php | not started |  |
@@ -12366,7 +12366,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Embed::__construct | wp-includes/class-wp-embed.php | not started |  |
 | method | WP_Embed::autoembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; synced_blocks_check:embed |
 | method | WP_Embed::autoembed_callback | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; synced_blocks_check:embed |
-| method | WP_Embed::cache_oembed | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::cache_oembed | wp-includes/class-wp-embed.php | implemented | src/admin/utility_ajax.rs; admin:core-writes |
 | method | WP_Embed::delete_oembed_caches | wp-includes/class-wp-embed.php | not started |  |
 | method | WP_Embed::find_oembed_post_id | wp-includes/class-wp-embed.php | not started |  |
 | method | WP_Embed::get_embed_handler_html | wp-includes/class-wp-embed.php | not started |  |
