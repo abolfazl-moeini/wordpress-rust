@@ -10,7 +10,6 @@ use wprs_query::QueryContext as _;
 /// The screens admin.php's bootstrap serves from this module.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen::get_post("options.php", options_php),
-    Screen::get("comment.php", comment_php),
     Screen::get_post("post.php", |ctx, pagenow, query| {
         if ctx.method == "POST" {
             post_php_post(ctx, query)
@@ -49,15 +48,6 @@ fn options_php(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Resp
         Err(denied) => return Ok(denied),
     };
     super::options::handle(ctx, &mut admin, &mut request)
-}
-
-fn comment_php(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
-    let request = super::options::Request::parse(ctx, query)?;
-    let mut admin = match bootstrap(ctx, pagenow, "")? {
-        Ok(admin) => admin,
-        Err(denied) => return Ok(denied),
-    };
-    super::comment::handle(ctx, &mut admin, &request)
 }
 
 fn async_upload(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {

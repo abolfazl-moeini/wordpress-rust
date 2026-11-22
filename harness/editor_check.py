@@ -1170,6 +1170,26 @@ def requests(data):
          {'id': '{id}', 'format': 'standard'}),
         ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
     ]))
+    # REST widgets on a block theme (wp_render_widget + _wp_block_theme_register_classic_sidebars).
+    out.append(('administrator:widgets-get-block-theme', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets&context=edit', None))
+    out.append(('administrator:widget-get-block-theme', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets/block-2', None))
+    classic_sidebars = (
+        "set_theme_mod('wp_classic_sidebars', array("
+        "'sidebar-1' => array("
+        "'name' => 'Footer', 'id' => 'sidebar-1', 'description' => '', 'class' => '', "
+        "'before_widget' => '<section id=\"%1$s\" class=\"widget %2$s\">', 'after_widget' => '</section>', "
+        "'before_title' => '<h2 class=\"widget-title\">', 'after_title' => '</h2>', "
+        "'before_sidebar' => '', 'after_sidebar' => '', 'show_in_rest' => false"
+        ")));"
+    )
+    out.append(('administrator:widgets-get-block-theme-classic-sidebars', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets&context=edit', None, None, None,
+                [['eval', classic_sidebars]]))
+    out.append(('administrator:widget-get-block-theme-classic-sidebars', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/widgets/block-2', None, None, None,
+                [['eval', classic_sidebars]]))
     return out
 
 

@@ -371,15 +371,23 @@ fn media_handle_upload(
     // built from its title, album, artist, year, track and genre.
     let mut title = title;
     let content = if handled.mime.starts_with("audio/") {
-        if handled.mime != "audio/mpeg" {
-            return super::unsupported("audio uploads other than MP3");
-        }
         let data =
             std::fs::read(&handled.file).map_err(|e| format!("reading the uploaded file: {e}"))?;
-        if let Err(e) = wprs_media::id3::read_audio_metadata(&data) {
-            return super::unsupported(&e.to_string());
-        }
-        let tags = wprs_media::id3::audio_tags(&data).map_err(|e| e.to_string())?;
+        let tags = match handled.mime {
+            "audio/mpeg" => {
+                if let Err(e) = wprs_media::id3::read_audio_metadata(&data) {
+                    return super::unsupported(&e.to_string());
+                }
+                wprs_media::id3::audio_tags(&data).map_err(|e| e.to_string())?
+            }
+            "audio/wav" => {
+                if let Err(e) = wprs_media::id3::read_wav_metadata(&data) {
+                    return super::unsupported(&e.to_string());
+                }
+                Vec::new()
+            }
+            _ => return super::unsupported("audio uploads other than MP3 and WAV"),
+        };
         let tag = |name: &str| {
             tags.iter()
                 .find(|(n, v)| *n == name && !v.is_empty() && v != "0")
