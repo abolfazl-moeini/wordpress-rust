@@ -3946,6 +3946,13 @@
       "admin:privacy-requests"
     ]
   },
+  "function:wp-includes/functions.php:wp_privacy_personal_data_cleanup_requests": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "notes": "Personal data request cleanup"
+  },
   "function:wp-includes/functions.php:wp_suspend_cache_addition": {
     "cases": [
       "suite:cache"
@@ -5457,6 +5464,13 @@
     ],
     "rust": "wprs-model::user::create_user"
   },
+  "function:wp-includes/user.php:wp_create_user_request": {
+    "rust": "src/admin/privacy_requests.rs (handle_actions)",
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "notes": "Creates a user_request post for export/remove personal data"
+  },
   "function:wp-includes/user.php:wp_get_session_token": {
     "cases": [
       "http:rest-cookie-no-nonce",
@@ -5464,6 +5478,13 @@
       "http:rest-cookie-bad-hash"
     ],
     "rust": "wprs-auth::cookie::session_token"
+  },
+  "function:wp-includes/user.php:wp_get_user_request": {
+    "rust": "src/admin/privacy_requests.rs",
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "notes": "Loads a user_request post by ID"
   },
   "function:wp-includes/user.php:wp_insert_user": {
     "cases": [
@@ -5483,6 +5504,13 @@
       "admin:privacy-requests"
     ]
   },
+  "function:wp-includes/user.php:wp_send_user_request": {
+    "rust": "src/admin/privacy_requests.rs (wp_send_user_request)",
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "notes": "Sends confirmation email for a user_request"
+  },
   "function:wp-includes/user.php:wp_update_user_counts": {
     "cases": [
       "installer:fresh-site"
@@ -5494,6 +5522,13 @@
       "admin:privacy-requests"
     ],
     "rust": "src/admin/privacy_export.rs (user_exporter)"
+  },
+  "function:wp-includes/user.php:wp_user_request_action_description": {
+    "rust": "src/admin/privacy_requests.rs (wp_send_user_request)",
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "notes": "Returns human-readable action description for export/remove personal data"
   },
   "function:wp-includes/user.php:wp_validate_logged_in_cookie": {
     "cases": [
@@ -6299,17 +6334,52 @@
       "admin:privacy-requests"
     ]
   },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::__construct": {
+    "rust": "src/admin/site_health.rs::serve",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Initializes Site Health screen and test registry"
+  },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::admin_body_class": {
     "cases": [
       "admin:core"
     ],
     "rust": "src/admin/site_health.rs::serve"
   },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::available_object_cache_services": {
+    "rust": "src/admin/site_health.rs::persistent_object_cache",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Lists available object cache services"
+  },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::can_perform_loopback": {
     "cases": [
       "admin:core-writes"
     ],
     "rust": "src/admin/site_health.rs::async_test"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::check_for_page_caching": {
+    "rust": "src/admin/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Checks page caching headers and response times"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::check_wp_version_check_exists": {
+    "rust": "src/admin/site_health.rs::wordpress_version",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks for wp_version_check scheduled event"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::detect_plugin_theme_auto_update_issues": {
+    "rust": "src/admin/site_health.rs::plugin_theme_auto_updates",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Detects plugin and theme auto-update issues"
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::enqueue_scripts": {
     "cases": [
@@ -6322,6 +6392,41 @@
       "admin:core"
     ],
     "rust": "src/admin/site_health.rs::autoloaded"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_cron_tasks": {
+    "rust": "src/admin/site_health.rs::scheduled_events",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Reads scheduled cron events for Site Health"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_good_response_time_threshold": {
+    "rust": "src/admin/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Returns page cache response time threshold"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_instance": {
+    "rust": "src/admin/site_health.rs::serve",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Returns Site Health handler instance"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_page_cache_detail": {
+    "rust": "src/admin/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Extracts page cache detection details"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_page_cache_headers": {
+    "rust": "src/admin/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Returns page cache header patterns"
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_authorization_header": {
     "cases": [
@@ -6497,17 +6602,80 @@
     ],
     "rust": "src/admin/site_health.rs::localize"
   },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::has_late_cron": {
+    "rust": "src/admin/site_health.rs::scheduled_events",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks for late cron events"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::has_missed_cron": {
+    "rust": "src/admin/site_health.rs::scheduled_events",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks for missed cron events"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::is_development_environment": {
+    "rust": "src/admin/site_health.rs::require_production",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks whether the site is in a development environment"
+  },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::maybe_create_scheduled_event": {
     "cases": [
       "admin:core"
     ],
     "rust": "src/admin/site_health.rs::maybe_create_scheduled_event"
   },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::perform_test": {
+    "rust": "src/admin/site_health.rs::localize",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Executes a direct Site Health test and formats its result"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::prepare_sql_data": {
+    "rust": "src/admin/site_health.rs::sql_server",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Queries MySQL version and capabilities for Site Health"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::should_suggest_persistent_object_cache": {
+    "rust": "src/admin/site_health.rs::persistent_object_cache",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Determines whether persistent object cache should be suggested"
+  },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::show_site_health_tab": {
     "cases": [
       "admin:core"
     ],
     "rust": "src/admin/site_health.rs::serve"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::test_php_extension_availability": {
+    "rust": "src/admin/site_health.rs::localize",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks required and optional PHP extensions"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_cron_scheduled_check": {
+    "rust": "src/admin/site_health.rs::maybe_create_scheduled_event",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Runs scheduled Site Health check"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_schedule_test_init": {
+    "rust": "src/admin/site_health.rs::maybe_create_scheduled_event",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Initializes scheduled Site Health tests"
   },
   "method:wp-includes/class-wp-ajax-response.php:WP_Ajax_Response::__construct": {
     "cases": [
