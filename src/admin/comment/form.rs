@@ -129,7 +129,12 @@ fn render_form(
     let self_ref = esc_url(ctx, &self_ref)?;
     let referer = wp_get_referer(ctx, request)?.unwrap_or_default();
     let delete_ref = wprs_formatting::query_arg::urlencode(&referer);
-    let delete_ref = lossy(&delete_ref);
+    // add_query_arg() (inside wp_nonce_url()) drops the `=` of an empty value.
+    let delete_ref = if delete_ref.is_empty() {
+        String::new()
+    } else {
+        format!("={}", lossy(&delete_ref))
+    };
     let original_ref = match request.request("_wp_original_http_referer") {
         Some(raw) => validated(ctx, raw)?.unwrap_or_else(|| referer.clone()),
         None => referer.clone(),
@@ -438,8 +443,9 @@ fn parent_option(
     .map_err(|e| e.to_string())?;
     let excerpt = lossy(&excerpt);
     let clipped: String = excerpt.chars().take(50).collect();
-    let (clipped, _) = wprs_php::pcre::preg_replace(br"/&[^;\s]{0,6}$/", b"", clipped.as_bytes(), None)
-        .map_err(|e| e.to_string())?;
+    let (clipped, _) =
+        wprs_php::pcre::preg_replace(br"/&[^;\s]{0,6}$/", b"", clipped.as_bytes(), None)
+            .map_err(|e| e.to_string())?;
     let clipped = lossy(&clipped);
     let excerpt = if excerpt == clipped {
         clipped
