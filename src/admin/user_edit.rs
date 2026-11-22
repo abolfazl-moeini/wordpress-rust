@@ -165,8 +165,6 @@ fn edit_user(
         "user_profile_update_errors",
         "user_contactmethods",
         "wp_set_password",
-        "send_password_change_email",
-        "send_email_change_email",
         "pre_user_login",
         "pre_user_nicename",
         "pre_user_email",
@@ -355,7 +353,6 @@ fn edit_user(
         return Ok(Err(Failure::Errors(errors)));
     }
     if edit.user_pass.is_some() {
-        require_unhooked(ctx, "password_change_email")?;
         let uid = u64::try_from(user_id).map_err(|_| "negative user ID")?;
         let locale = meta_text(ctx, uid, "locale")?;
         if !locale.is_empty() && locale != b"en_US" {
@@ -380,7 +377,6 @@ fn edit_user(
     // wp_update_user(): an email that differs from the slashed stored one
     // sends the email change notice to the old address.
     let new_email = if email != addslashes(&old_email) {
-        require_unhooked(ctx, "email_change_email")?;
         // switch_to_user_locale( $user_id ): only the site locale is ported.
         let locale = meta_text(
             ctx,
@@ -610,7 +606,6 @@ fn send_confirmation_on_profile_email(ctx: &mut Ctx, old: &Row, email: &[u8]) ->
         return Ok(());
     }
     for hook in [
-        "new_user_email_content",
         "update_user_metadata",
         "add_user_metadata",
         "sanitize_user_meta__new_email",
@@ -643,7 +638,7 @@ fn send_confirmation_on_profile_email(ctx: &mut Ctx, old: &Row, email: &[u8]) ->
         MetaType::User,
         user_id,
         b"_new_email",
-        Value::Array(pending),
+        Value::Array(pending.clone()),
     )
     .map_err(|e| e.to_string())?;
     let sitename =
@@ -651,7 +646,13 @@ fn send_confirmation_on_profile_email(ctx: &mut Ctx, old: &Row, email: &[u8]) ->
     let admin_url = login::admin_url(ctx, &format!("profile.php?newuseremail={hash}"), "admin")?;
     let admin_url = page::esc_url(ctx, &admin_url)?;
     let home = login::home_url(ctx, "")?;
-    let mut content = b"Howdy ###USERNAME###,\n\nYou recently requested to have the email address on your account changed.\n\nIf this is correct, please click on the following link to change it:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    let email_text = b"Howdy ###USERNAME###,\n\nYou recently requested to have the email address on your account changed.\n\nIf this is correct, please click on the following link to change it:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    let mut content = wprs_mail::notify::value_to_bytes(wprs_hooks::apply_filters(
+        ctx,
+        "new_user_email_content",
+        Value::String(email_text),
+        &[Value::Array(pending)],
+    ));
     for (needle, with) in [
         (b"###USERNAME###".as_slice(), field(old, "user_login")),
         (b"###ADMIN_URL###", admin_url.into_bytes()),
@@ -718,8 +719,6 @@ fn confirm_new_email(
         "profile_update",
         "wp_update_user",
         "clean_user_cache",
-        "send_email_change_email",
-        "email_change_email",
         "update_user_metadata",
     ] {
         require_unhooked(ctx, hook)?;
@@ -917,17 +916,62 @@ fn create_user(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Re
     login::redirect(ctx, headers, location, 302)
 }
 
+fn row_to_slashed_user_array(old: &Row) -> wprs_php::PhpArray {
+    let mut arr = wprs_php::PhpArray::new();
+    for (col, val) in old {
+        if let Some(bytes) = val {
+            arr.insert(
+                Key::from_bytes(col.as_bytes().to_vec()),
+                Value::String(addslashes(bytes)),
+            );
+        }
+    }
+    arr
+}
+
 /// wp_update_user()'s password change notice: "[site] Password Changed" to
 /// the user's (old) address.
 pub(crate) fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()> {
-    use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    use wprs_mail::notify::{
+        Quotes, email_array, email_field_bytes, email_field_value, sprintf_one,
+        wp_specialchars_decode,
+    };
+    let user_arr = row_to_slashed_user_array(old);
+    let user_val = Value::Array(user_arr.clone());
+    let userdata_val = Value::Array(user_arr);
+    let send = wprs_hooks::apply_filters(
+        ctx,
+        "send_password_change_email",
+        Value::Bool(true),
+        &[user_val.clone(), userdata_val.clone()],
+    )
+    .to_bool();
+    if !send {
+        return Ok(());
+    }
     let blog_name =
         wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);
     let login = addslashes(&field(old, "user_login"));
     let email = addslashes(&field(old, "user_email"));
     let admin_email = super::page::option_bytes(ctx, "admin_email")?;
     let home = crate::login::home_url(ctx, "")?;
-    let mut message = b"Hi ###USERNAME###,\n\nThis notice confirms that your password was changed on ###SITENAME###.\n\nIf you did not change your password, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    let pass_change_text = b"Hi ###USERNAME###,\n\nThis notice confirms that your password was changed on ###SITENAME###.\n\nIf you did not change your password, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    let defaults = email_array(
+        email.clone(),
+        b"[%s] Password Changed".to_vec(),
+        pass_change_text.clone(),
+        Vec::new(),
+    );
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "password_change_email",
+        Value::Array(defaults),
+        &[user_val, userdata_val],
+    );
+    let to = email_field_value(&filtered, "to", Value::String(email.clone()));
+    let subject_tpl = email_field_bytes(&filtered, "subject", b"[%s] Password Changed".to_vec());
+    let mut message = email_field_bytes(&filtered, "message", pass_change_text);
+    let headers = email_field_value(&filtered, "headers", Value::String(Vec::new()));
     for (needle, with) in [
         (b"###USERNAME###".as_slice(), login.as_slice()),
         (b"###ADMIN_EMAIL###", &admin_email),
@@ -937,13 +981,13 @@ pub(crate) fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()>
     ] {
         message = str_replace(&message, needle, with);
     }
-    let subject = [b"[".as_slice(), &blog_name, b"] Password Changed"].concat();
+    let subject = sprintf_one(&subject_tpl, &blog_name);
     wprs_mail::wp_mail(
         ctx,
-        Value::String(email),
+        to,
         Value::String(subject),
         Value::String(message),
-        Value::String(Vec::new()),
+        headers,
         Value::Array(wprs_php::PhpArray::new()),
     )
     .map_err(|e| e.to_string())?;
@@ -953,7 +997,28 @@ pub(crate) fn send_password_change_email(ctx: &mut Ctx, old: &Row) -> Result<()>
 /// wp_update_user()'s email change notice: "[site] Email Changed" to the
 /// old address.
 pub(crate) fn send_email_change_email(ctx: &mut Ctx, old: &Row, new_email: &[u8]) -> Result<()> {
-    use wprs_mail::notify::{Quotes, wp_specialchars_decode};
+    use wprs_mail::notify::{
+        Quotes, email_array, email_field_bytes, email_field_value, sprintf_one,
+        wp_specialchars_decode,
+    };
+    let user_arr = row_to_slashed_user_array(old);
+    let mut userdata_arr = user_arr.clone();
+    userdata_arr.insert(
+        Key::from_bytes(b"user_email".to_vec()),
+        Value::String(new_email.to_vec()),
+    );
+    let user_val = Value::Array(user_arr);
+    let userdata_val = Value::Array(userdata_arr);
+    let send = wprs_hooks::apply_filters(
+        ctx,
+        "send_email_change_email",
+        Value::Bool(true),
+        &[user_val.clone(), userdata_val.clone()],
+    )
+    .to_bool();
+    if !send {
+        return Ok(());
+    }
     let blog_name =
         wp_specialchars_decode(&super::page::option_bytes(ctx, "blogname")?, Quotes::Both);
     // $user is add_magic_quotes() of the stored row.
@@ -961,7 +1026,23 @@ pub(crate) fn send_email_change_email(ctx: &mut Ctx, old: &Row, new_email: &[u8]
     let old_email = addslashes(&field(old, "user_email"));
     let admin_email = super::page::option_bytes(ctx, "admin_email")?;
     let home = crate::login::home_url(ctx, "")?;
-    let mut message = b"Hi ###USERNAME###,\n\nThis notice confirms that your email address on ###SITENAME### was changed to ###NEW_EMAIL###.\n\nIf you did not change your email, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    let email_change_text = b"Hi ###USERNAME###,\n\nThis notice confirms that your email address on ###SITENAME### was changed to ###NEW_EMAIL###.\n\nIf you did not change your email, please contact the Site Administrator at\n###ADMIN_EMAIL###\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###".to_vec();
+    let defaults = email_array(
+        old_email.clone(),
+        b"[%s] Email Changed".to_vec(),
+        email_change_text.clone(),
+        Vec::new(),
+    );
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "email_change_email",
+        Value::Array(defaults),
+        &[user_val, userdata_val],
+    );
+    let to = email_field_value(&filtered, "to", Value::String(old_email.clone()));
+    let subject_tpl = email_field_bytes(&filtered, "subject", b"[%s] Email Changed".to_vec());
+    let mut message = email_field_bytes(&filtered, "message", email_change_text);
+    let headers = email_field_value(&filtered, "headers", Value::String(Vec::new()));
     for (needle, with) in [
         (b"###USERNAME###".as_slice(), login.as_slice()),
         (b"###ADMIN_EMAIL###", &admin_email),
@@ -972,13 +1053,13 @@ pub(crate) fn send_email_change_email(ctx: &mut Ctx, old: &Row, new_email: &[u8]
     ] {
         message = str_replace(&message, needle, with);
     }
-    let subject = [b"[".as_slice(), &blog_name, b"] Email Changed"].concat();
+    let subject = sprintf_one(&subject_tpl, &blog_name);
     wprs_mail::wp_mail(
         ctx,
-        Value::String(old_email),
+        to,
         Value::String(subject),
         Value::String(message),
-        Value::String(Vec::new()),
+        headers,
         Value::Array(wprs_php::PhpArray::new()),
     )
     .map_err(|e| e.to_string())?;

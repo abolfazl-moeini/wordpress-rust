@@ -598,7 +598,7 @@ fn post_categories<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<i64>, Res
 }
 
 /// wp_update_term_count for post taxonomies and the link taxonomy.
-pub(crate) fn update_term_count<C: RestContext>(
+pub fn update_term_count<C: RestContext>(
     ctx: &mut C,
     tt_ids: &[i64],
     taxonomy: &str,

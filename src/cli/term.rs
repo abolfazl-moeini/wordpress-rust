@@ -1,13 +1,13 @@
 //! `wp term` (wp-cli/entity-command Term_Command, WP-CLI 2.11.0).
 //!
-//! list, get, create, update and delete. generate, recount, migrate and
+//! list, get, create, update, delete, recount and generate. migrate and
 //! the `wp term meta` commands are listed so usage stays exact and fail
 //! explicitly.
 
 use super::format::{Formatter, arg_string, out, truthy};
 use super::{Arg, Assoc, Cli, Command, Halt, Param, unsupported};
 use wprs_php::{Key, PhpArray, Value};
-use wprs_query::Row;
+use wprs_query::{QueryContext as _, Row};
 
 const BY: Param = Param {
     name: "by",
@@ -35,8 +35,13 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "term generate",
         alias: None,
         synopsis: "<taxonomy> [--count=<number>] [--max_depth=<number>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[Param {
+            name: "format",
+            desc: "Render output in a particular format.",
+            options: &["progress", "ids"],
+            default: Some("progress"),
+        }],
+        run: Some(generate),
     },
     Command {
         path: "term get",
@@ -84,7 +89,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<taxonomy>...",
         params: &[],
-        run: None,
+        run: Some(recount),
     },
     Command {
         path: "term update",
@@ -557,6 +562,98 @@ fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     }
 }
 
+/// A whole-number argument; anything PHP would juggle otherwise stays
+/// unported.
+fn whole_number(assoc: &Assoc, name: &str, default: i64) -> Result<i64, Halt> {
+    match assoc.get(name) {
+        None => Ok(default),
+        Some(value) => {
+            let text = arg_string(value);
+            match text.parse::<i64>() {
+                Ok(n) if text.trim() == text => Ok(n),
+                _ => Err(unsupported(format!("wp term generate --{name}={text}"))),
+            }
+        }
+    }
+}
+
+/// Term_Command::generate: `count` terms "{singular_name} {index}" with
+/// the slug "{label-slug}-{index}", numbered after the highest
+/// term_taxonomy_id. With max_depth 1 the random parent choice never
+/// changes the parent, so the run is deterministic; deeper trees are not.
+fn generate(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let taxonomy = &args[0];
+    let count = whole_number(assoc, "count", 100)?;
+    let max_depth = whole_number(assoc, "max_depth", 1)?;
+    let Some(tax) = wprs_model::registry::taxonomy(taxonomy.as_bytes()) else {
+        return Err(cli.error(&format!("'{taxonomy}' is not a registered taxonomy.")));
+    };
+    // labels->singular_name, then sanitize_title_with_dashes( $label ).
+    let (label, slug) = match taxonomy.as_str() {
+        "category" => ("Category", "category"),
+        "post_tag" => ("Tag", "tag"),
+        "link_category" => ("Link Category", "link-category"),
+        "wp_pattern_category" => ("Pattern Category", "pattern-category"),
+        _ => return Err(unsupported(format!("wp term generate {taxonomy}"))),
+    };
+    if tax.hierarchical && max_depth > 1 {
+        return Err(unsupported(
+            "wp term generate --max_depth above 1 (random parents)",
+        ));
+    }
+    let format = assoc
+        .get("format")
+        .map_or_else(|| "progress".to_owned(), arg_string);
+    if format == "progress" && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        return Err(unsupported("wp term generate's progress bar on a terminal"));
+    }
+    let prefix = cli.ctx.table_prefix();
+    let max_id = wprs_query::QueryContext::query_rows(
+        &mut cli.ctx,
+        &format!(
+            "SELECT term_taxonomy_id FROM {prefix}term_taxonomy ORDER BY term_taxonomy_id DESC LIMIT 1"
+        ),
+    )
+    .map_err(|e| super::error(&format!("wprs: could not read the term ids: {e}")))?
+    .first()
+    .map(|row| int(&text(row, "term_taxonomy_id")))
+    .unwrap_or_default();
+    let mut out = Vec::new();
+    for index in max_id + 1..=max_id + count {
+        let name = format!("{label} {index}");
+        let term_slug = format!("{slug}-{index}");
+        let result = wprs_rest::wp_insert_term_suspended(
+            &mut cli.ctx,
+            taxonomy,
+            name.as_bytes(),
+            term_slug.as_bytes(),
+            0,
+        )
+        .map_err(rest_error)?;
+        match result {
+            // WP_CLI::warning( $term ): error_to_string() quotes scalar data.
+            Err(e) => match e.term_id {
+                Some(id) => cli.warning(&format!("{} \"{id}\"", e.message)),
+                None => cli.warning(&e.message),
+            },
+            Ok(id) if format == "ids" => {
+                out.extend_from_slice(id.to_string().as_bytes());
+                if index < max_id + count {
+                    out.push(b' ');
+                }
+            }
+            Ok(_) => {}
+        }
+    }
+    if !out.is_empty() {
+        use std::io::Write as _;
+        let _ = std::io::stdout().lock().write_all(&out);
+    }
+    // wp_suspend_cache_invalidation( false ), then clean_term_cache().
+    wprs_rest::clean_term_cache(&mut cli.ctx, taxonomy).map_err(rest_error)?;
+    Ok(())
+}
+
 /// Term_Command::update over wp_update_term().
 fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     let (taxonomy, term) = (&args[0], &args[1]);
@@ -582,6 +679,27 @@ fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
 
 /// Term_Command::delete over wp_delete_term(), then
 /// Utils\report_batch_operation_results( 'term', 'delete', ... ).
+/// Term_Command::recount: get_terms( $taxonomy, hide_empty false ), then
+/// wp_update_term_count over their term_taxonomy_ids.
+fn recount(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    for taxonomy in args {
+        if !taxonomy_exists(taxonomy) {
+            cli.warning(&format!("Taxonomy {taxonomy} does not exist."));
+            continue;
+        }
+        let tt_ids: Vec<i64> = get_terms(cli, std::slice::from_ref(taxonomy), &|_| None)?
+            .iter()
+            .map(|row| int(&text(row, "term_taxonomy_id")))
+            .collect();
+        // wp_update_term_count returns early for an empty list.
+        if !tt_ids.is_empty() {
+            wprs_rest::update_term_count(&mut cli.ctx, &tt_ids, taxonomy).map_err(rest_error)?;
+        }
+        cli.success(&format!("Updated {taxonomy} term count."));
+    }
+    Ok(())
+}
+
 fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     let taxonomy = &args[0];
     let terms = &args[1..];

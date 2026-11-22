@@ -16,6 +16,7 @@ import time
 
 import fixed_clock
 import instance
+import mail_capture
 from compare import differences, normalized
 
 
@@ -1191,6 +1192,25 @@ def requests(data):
     ]))
     out.append(('administrator:comment-date-iso-z-ms', 'administrator', 'POST', '/?rest_route=/wp/v2/comments',
                 {'post': published, 'content': 'Dated comment', 'date_gmt': '2026-05-01T12:34:56.789Z'}))
+    # Note mention notifications (wp_get_note_mentioned_user_ids, wp_notify_note_mentions,
+    # wp_send_note_notification) and post-author note notifications, with captured mail checked.
+    admin_id = data['users']['administrator']['id']
+    editor_id = data['users']['editor']['id']
+    author_id = data['users']['author']['id']
+    subscriber_id = data['users']['subscriber']['id']
+    out.append(('administrator:note-mention-editor', 'administrator', 'POST', '/?rest_route=/wp/v2/comments',
+                {'post': published, 'type': 'note',
+                 'content': f'Please check <span class="wp-note-mention user-{editor_id}">@wprs_editor</span> &amp; confirm.'}))
+    out.append(('editor:note-mention-multi-and-postauthor', 'editor', 'POST', '/?rest_route=/wp/v2/comments',
+                {'post': published, 'type': 'note',
+                 'content': (f'Looping in <span class="wp-note-mention user-{admin_id}">@admin</span> '
+                             f'<span class="wp-note-mention user-{editor_id}">@self</span> '
+                             f'<span class="wp-note-mention user-{author_id}">@author</span> '
+                             f'<span class="wp-note-mention user-{subscriber_id}">@sub</span>')}))
+    out.append(('administrator:note-mention-notify-off', 'administrator', 'POST', '/?rest_route=/wp/v2/comments',
+                {'post': published, 'type': 'note',
+                 'content': f'Muted <span class="wp-note-mention user-{editor_id}">@wprs_editor</span>'},
+                None, None, [['option', 'update', 'wp_notes_notify', '0']]))
     # post-new.php initial edits (post_title, content, excerpt) and
     # default_post_format / REST post format writes.
     get('administrator:screen-post-new-initial-edits', 'administrator',
@@ -1630,6 +1650,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if not snapshot('transfer')['passed']:
                             raise RuntimeError('Editor case setup differs')
                     fixed_clock.step()
+                    if ':note-mention-' in case_id:
+                        mail_capture.reset()
                 try:
                     if method == 'FLOW':
                         diffs, responses = flow(fetch, origins, data, user, body)
@@ -1651,6 +1673,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                             diffs.append({'field': 'document-isolation-policy', 'reference': policy['reference'],
                                           'wprs': policy['wprs']})
                     if write:
+                        if ':note-mention-' in case_id:
+                            diffs.extend(mail_capture.compare())
                         align_edit_locks(native)
                         after = snapshot('compare')
                         if not after['passed']:

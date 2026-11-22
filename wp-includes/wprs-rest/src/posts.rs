@@ -114,7 +114,7 @@ pub(crate) const WP_BLOCK: PostType = PostType {
     synced_pattern: true,
 };
 /// The site editor's post types (internal, not viewable).
-const fn site_type(
+pub(crate) const fn site_type(
     name: &'static str,
     rest_base: &'static str,
     taxonomies: &'static [(&'static str, &'static str)],
