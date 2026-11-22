@@ -35,7 +35,8 @@ def block_cases(native, root, local, binary, config, selected):
             + navigation_color_cases(native, root, local, binary, config, selected)
             + navigation_link_cases(native, root, local, binary, config, selected)
             + gallery_dynamic_cases(native, root, local, binary, config, selected)
-            + static_block_cases(native, root, local, binary, config, selected))
+            + static_block_cases(native, root, local, binary, config, selected)
+            + site_block_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -300,6 +301,61 @@ def static_block_cases(native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     return [_probe_blocks(native, root, local, binary, config, suite, STATIC_BLOCK_PATHS, [(0, block) for block in STATIC_BLOCKS])]
+
+
+# 7.x site blocks: breadcrumbs (render_block_core_breadcrumbs over the
+# template hierarchy), icon, terms-query/term-template, and the static math
+# block, on the paths their branches read.
+SITE_BLOCK_PATHS = ['/', '/?paged=2', '/?p=1', '/?p=5', '/?p=11', '/?page_id=2', '/?page_id=12', '/?cat=1', '/?cat=2',
+                    '/?cat=1&paged=2', '/?tag=wprs-tag', '/?m=2024', '/?m=202402', '/?m=20240229',
+                    '/?year=2024&monthnum=2&day=29', '/?s=Harness', '/?s=zzznomatch&paged=2', '/?p=999',
+                    '/?author=1', '/?p=1&page=2']
+
+
+def _site_block(name, attrs=None):
+    return f'<!-- wp:{name} ' + json.dumps(attrs) + ' /-->' if attrs else f'<!-- wp:{name} /-->'
+
+
+def _terms_query(query, template):
+    return ('<!-- wp:terms-query %s --><div class="wp-block-terms-query"><!-- wp:term-template %s --><!-- wp:term-name {"isLink":true} /-->'
+            '<!-- wp:term-count /--><!-- /wp:term-template --></div><!-- /wp:terms-query -->') % (json.dumps(query), json.dumps(template))
+
+
+def _term_query(taxonomy, order_by, per_page=10, hide_empty=False, inherit=False, order='asc'):
+    return {'termQuery': {'perPage': per_page, 'taxonomy': taxonomy, 'order': order, 'orderBy': order_by, 'include': [],
+                          'hideEmpty': hide_empty, 'showNested': False, 'inherit': inherit}}
+
+
+SITE_BLOCKS = [
+    _site_block('breadcrumbs'),
+    _site_block('breadcrumbs', {'showOnHomePage': True}),
+    _site_block('breadcrumbs', {'showHomeItem': False}),
+    _site_block('breadcrumbs', {'showCurrentItem': False}),
+    _site_block('breadcrumbs', {'showHomeItem': False, 'showCurrentItem': False, 'showOnHomePage': True}),
+    _site_block('breadcrumbs', {'separator': '\\ "x" >'}),
+    _site_block('breadcrumbs', {'separator': 5, 'prefersTaxonomy': True}),
+    _site_block('breadcrumbs', {'align': 'wide', 'className': 'custom', 'anchor': 'crumbs'}),
+    _site_block('breadcrumbs', {'fontSize': 'small', 'style': {'spacing': {'padding': {'top': '1rem'}}, 'color': {'text': '#112233'}}}),
+    _site_block('icon'),
+    _site_block('icon', {'icon': ''}),
+    _site_block('icon', {'flipHorizontal': True}),
+    _terms_query({}, {}),
+    _terms_query(_term_query('category', 'count', per_page=1, hide_empty=True, order='desc'), {}),
+    _terms_query(_term_query('post_tag', 'name'), {'className': 'custom'}),
+    _terms_query(_term_query('category', 'name', inherit=True), {}),
+    _terms_query(_term_query('nonexistent', 'name', hide_empty=True), {}),
+    _terms_query({}, {'style': {'elements': {'link': {'color': {'text': '#ff0000'}}}}, 'align': 'wide'}),
+    _site_block('term-template'),
+    '<!-- wp:math {"latex":"x^2","mathML":"<semantics><msup><mi>x</mi><mn>2</mn></msup></semantics>"} --><div class="wp-block-math"><math display="block"><semantics><msup><mi>x</mi><mn>2</mn></msup></semantics></math></div><!-- /wp:math -->',
+    '<!-- wp:math {"backgroundColor":"base","style":{"border":{"width":"1px"},"spacing":{"padding":{"top":"1rem"}}}} --><div class="wp-block-math has-base-background-color has-background" style="border-width:1px;padding-top:1rem"><math display="block"><mi>y</mi></math></div><!-- /wp:math -->',
+]
+
+
+def site_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:site-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, SITE_BLOCK_PATHS, [(0, block) for block in SITE_BLOCKS])]
 
 
 def media_block_cases(native, root, local, binary, config, selected):
