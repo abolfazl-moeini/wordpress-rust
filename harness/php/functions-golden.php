@@ -12,6 +12,18 @@ function wprs_mime_picks(array $picks): array {
     foreach ($picks as $i) { $mimes[$keys[$i]] = wp_get_mime_types()[$keys[$i]]; }
     return $mimes;
 }
+// A PHP value from the corpus transport: {"hex"} strings and {"array": [[key, value], ...]}.
+function wprs_value_in($v) {
+    if (!is_array($v)) { return $v; }
+    if (isset($v['hex'])) { return hex2bin($v['hex']); }
+    $array = [];
+    foreach ($v['array'] as [$key, $item]) { $array[wprs_value_in($key)] = wprs_value_in($item); }
+    return $array;
+}
+if ($function === 'wp_list_pluck') {
+    // A row without the field reads null with an "Undefined array key" warning; keep it out of the output.
+    set_error_handler(static fn() => true, E_WARNING);
+}
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
@@ -32,6 +44,21 @@ foreach ($inputs['cases'] as $case) {
         'wp_is_heic_image_mime_type' => wp_is_heic_image_mime_type($text),
         'wp_fuzzy_number_match' => wp_fuzzy_number_match($scalar($in['expected']), $scalar($in['actual']),
             $in['precision']),
+        'wp_parse_list', 'wp_parse_id_list', 'wp_is_numeric_array' =>
+            wprs_url_transport($function(wprs_value_in($in['value']))),
+        'wp_array_slice_assoc' => wprs_url_transport(wp_array_slice_assoc(wprs_value_in($in['array']),
+            wprs_value_in($in['keys']))),
+        '_wp_array_get' => wprs_url_transport(_wp_array_get(wprs_value_in($in['array']), wprs_value_in($in['path']),
+            wprs_value_in($in['value']))),
+        '_wp_array_set' => (static function () use ($in) {
+            $array = wprs_value_in($in['array']);
+            _wp_array_set($array, wprs_value_in($in['path']), wprs_value_in($in['value']));
+            return wprs_url_transport($array);
+        })(),
+        'wp_checkdate' => wp_checkdate(wprs_value_in($in['month']), wprs_value_in($in['day']),
+            wprs_value_in($in['year']), wprs_value_in($in['source'])),
+        'wp_list_pluck' => wprs_url_transport(wp_list_pluck(wprs_value_in($in['list']), wprs_value_in($in['field']),
+            wprs_value_in($in['index_key']))),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

@@ -9,6 +9,8 @@ COUNTS = {
     'wp_get_mime_types': 1, 'wp_get_ext_types': 1, 'wp_check_filetype': 512, 'wp_ext2type': 256,
     'wp_get_default_extension_for_mime_type': 256, 'wp_is_heic_image_mime_type': 128,
     'wp_fuzzy_number_match': 256, 'human_readable_duration': 512,
+    'wp_parse_list': 512, 'wp_parse_id_list': 512, 'wp_is_numeric_array': 256, 'wp_array_slice_assoc': 512,
+    '_wp_array_get': 512, '_wp_array_set': 512, 'wp_checkdate': 512, 'wp_list_pluck': 512,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -37,6 +39,44 @@ MIMES = ['image/jpeg', 'image/gif', 'image/heic', 'image/heif', 'image/heic-sequ
          'image/svg+xml', 'IMAGE/JPEG', 'image/jpeg ', 'image/HEIC', 'image/heic\n', '', 'text', 'image/']
 DURATION = ['0', '1', '5', '9', '00', '01', '59', '60', '99', '123', ':', ':', ':', '-', ' ', '\n', '\t', 'a',
             '\x00', '\x0c', '.']
+
+
+LIST = ['1', '2', '12', '0', '-3', '007', 'a', 'b-c', ' ', ',', ', ', ',,', '\t', '\n', '\r', '\x0b', '\x0c',
+        '\x85', '\xa0', '1.5', '1e2', '+4', 'é', '\x00', '99999']
+KEYS = [0, 1, 2, 3, -1, 7, 'a', 'b', 'key', '', '0', '1', '01', '-1', ' 1', '1.5', 'é']
+DATE = ['1', '2', '12', '13', '0', '-1', '28', '29', '30', '31', '32', '2000', '1900', '2024', '2023', '32767',
+        '32768', '02', '1.9', '1e1', ' 3', '3 ', 'a', '', '0x1', '+5', '2.']
+
+
+def key(rng):
+    k = rng.choice(KEYS)
+    return {'hex': k.encode('latin-1').hex()} if isinstance(k, str) else k
+
+
+def scalar_value(rng):
+    kind = rng.random()
+    if kind < .35:
+        return rng.choice([0, 1, 2, 5, -3, 42, 7])
+    if kind < .75:
+        return {'hex': rng.choice(['a', '1', '0', '', 'x y', '2', '-4', 'abc', '1.5', ' 3']).encode().hex()}
+    if kind < .85:
+        return rng.choice([True, False])
+    if kind < .93:
+        return None
+    return rng.choice([0.0, 1.5, -2.25, 3.0, 0.125])
+
+
+def php_array(rng, depth=0, most=5, list_only=False):
+    entries = []
+    for i in range(rng.randrange(0, most)):
+        k = i if list_only else key(rng)
+        v = php_array(rng, depth + 1, 4) if depth < 2 and rng.random() < .3 else scalar_value(rng)
+        entries.append([k, v])
+    return {'array': entries}
+
+
+def php_value(rng):
+    return php_array(rng) if rng.random() < .6 else scalar_value(rng)
 
 
 def pieces(rng, items, most):
@@ -146,6 +186,45 @@ def programs(function):
             else:
                 text = pieces(rng, DURATION, 9).decode()
             item = {'hex': text.encode().hex()}
+        elif function in ('wp_parse_list', 'wp_parse_id_list'):
+            if rng.random() < .5:
+                value = {'hex': pieces(rng, LIST, 9).hex()}
+            elif rng.random() < .2:
+                value = rng.choice([0, 5, -7, 1.5, True, False])
+            else:
+                value = {'array': [[key(rng), php_value(rng) if rng.random() < .3 else
+                                    rng.choice([{'hex': pieces(rng, LIST, 3).hex()}, rng.randrange(-20, 20),
+                                                rng.choice([1.5, -2.0, 3.75]), True, False, None])]
+                                   for _ in range(rng.randrange(0, 7))]}
+            item = {'value': value}
+        elif function == 'wp_is_numeric_array':
+            item = {'value': php_array(rng, list_only=rng.random() < .3) if rng.random() < .85 else scalar_value(rng)}
+        elif function == 'wp_array_slice_assoc':
+            keys = [rng.choice([key(rng), key(rng), None, True, False, 2.0]) for _ in range(rng.randrange(0, 6))]
+            item = {'array': php_array(rng, most=7), 'keys': {'array': [[i, k] for i, k in enumerate(keys)]}}
+        elif function in ('_wp_array_get', '_wp_array_set'):
+            array = php_array(rng, most=6) if rng.random() < .9 else scalar_value(rng)
+            path = [rng.choice([key(rng), key(rng), key(rng), None, True, 1.5]) for _ in range(rng.randrange(0, 4))]
+            path = {'array': [[i, k] for i, k in enumerate(path)]} if rng.random() < .93 else key(rng)
+            item = {'array': array, 'path': path, 'value': scalar_value(rng)}
+        elif function == 'wp_checkdate':
+            def part():
+                if rng.random() < .3:
+                    return rng.choice([1, 2, 12, 13, 0, -1, 29, 30, 31, 2000, 1900, 2024, 32767, 32768, 2.5])
+                return {'hex': rng.choice(DATE).encode().hex()}
+            item = {'month': part(), 'day': part(), 'year': part(), 'source': {'hex': '2024-01-01'.encode().hex()}}
+        elif function == 'wp_list_pluck':
+            field, index = key(rng), rng.choice([None, None, key(rng), key(rng), {'hex': ''}, 0])
+            rows = []
+            for i in range(rng.randrange(0, 6)):
+                row = php_array(rng, depth=2, most=4)
+                if rng.random() < .85:
+                    row['array'].append([field, scalar_value(rng)])
+                if index is not None and rng.random() < .6:
+                    row['array'].append([index, rng.choice([key(rng), True, False, None, 3])])
+                rows.append([key(rng) if rng.random() < .4 else i, row])
+            item = {'list': {'array': rows} if rng.random() < .95 else scalar_value(rng), 'field': field,
+                    'index_key': index}
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:

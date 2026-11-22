@@ -1,7 +1,7 @@
 //! Context-free helpers from wp-includes/functions.php, WordPress 7.1.4,
 //! proven by the golden suites named after each function.
 use crate::functions::trim_default;
-use crate::{Value, absint};
+use crate::{Key, PhpArray, Value, absint};
 
 /// `stream_get_wrappers()` on the pinned reference PHP build, which
 /// includes the `sqlsrv` and `compress.zstd` extension wrappers.
@@ -327,6 +327,226 @@ pub fn human_readable_duration(duration: &[u8]) -> Option<String> {
     out.push(unit(minute, "minute", "minutes"));
     out.push(unit(second, "second", "seconds"));
     Some(out.join(", "))
+}
+
+/// A PHP array offset from a value: null is `''`, booleans and floats are
+/// integers, and numeric strings are integer keys. Arrays and objects are
+/// illegal offsets (None).
+fn offset(value: &Value) -> Option<Key> {
+    Some(match value {
+        Value::Null => Key::String(Vec::new()),
+        Value::Bool(_) | Value::Int(_) | Value::Float(_) => Key::Int(value.to_int()),
+        Value::String(bytes) => Key::from_bytes(bytes.clone()),
+        Value::Array(_) | Value::Object { .. } => return None,
+    })
+}
+
+/// `$array[] = $value`: one past the largest integer key, or 0. These
+/// arrays never lose keys, so the largest current key is PHP's
+/// nNextFreeElement.
+fn append(array: &mut PhpArray, value: Value) {
+    let next = array
+        .iter()
+        .filter_map(|(k, _)| match k {
+            Key::Int(n) => Some(*n),
+            Key::String(_) => None,
+        })
+        .max()
+        .map_or(Some(0), |n| n.checked_add(1));
+    if let Some(next) = next {
+        array.insert(Key::Int(next), value);
+    }
+}
+
+/// isset( $array[ $key ] ).
+fn isset<'a>(array: &'a PhpArray, key: &Key) -> Option<&'a Value> {
+    array.get(key).filter(|v| !matches!(v, Value::Null))
+}
+
+/// `(string)` of a scalar.
+fn strval(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(bytes) => bytes.clone(),
+        Value::Float(f) => crate::storage::php_float_string(*f).into_bytes(),
+        Value::Bool(false) | Value::Null => Vec::new(),
+        other => other.to_int().to_string().into_bytes(),
+    }
+}
+
+/// wp_parse_list( $input_list ): a string split on `[\s,]+` with empty
+/// pieces dropped, or an array's scalar entries with their keys.
+pub fn wp_parse_list(input_list: &Value) -> PhpArray {
+    let mut out = PhpArray::new();
+    if let Value::Array(array) = input_list {
+        for (k, v) in array.iter() {
+            if matches!(
+                v,
+                Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::String(_)
+            ) {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+        return out;
+    }
+    // PCRE \s without the u modifier: ASCII space, \t, \n, \v, \f, \r.
+    let text = strval(input_list);
+    for (i, piece) in text
+        .split(|b| matches!(*b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r' | b','))
+        .filter(|p| !p.is_empty())
+        .enumerate()
+    {
+        out.insert(Key::Int(i as i64), Value::String(piece.to_vec()));
+    }
+    out
+}
+
+/// wp_parse_id_list( $input_list ): array_unique( array_map( 'absint', ... ) ),
+/// keeping the first key of each value.
+pub fn wp_parse_id_list(input_list: &Value) -> PhpArray {
+    let mut out = PhpArray::new();
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for (k, v) in wp_parse_list(input_list).iter() {
+        let id = absint(v);
+        // array_unique compares (string) values.
+        let text = strval(&id);
+        if !seen.contains(&text) {
+            seen.push(text);
+            out.insert(k.clone(), id);
+        }
+    }
+    out
+}
+
+/// wp_is_numeric_array( $data ): an array with no string keys.
+pub fn wp_is_numeric_array(data: &Value) -> bool {
+    matches!(data, Value::Array(a) if a.iter().all(|(k, _)| matches!(k, Key::Int(_))))
+}
+
+/// wp_array_slice_assoc( $input_array, $keys ): the set (non-null) entries
+/// named by `$keys`, in the order of `$keys`.
+pub fn wp_array_slice_assoc(input_array: &PhpArray, keys: &PhpArray) -> PhpArray {
+    let mut slice = PhpArray::new();
+    for (_, key) in keys.iter() {
+        if let Some(key) = offset(key)
+            && let Some(value) = isset(input_array, &key)
+        {
+            slice.insert(key, value.clone());
+        }
+    }
+    slice
+}
+
+/// _wp_array_get( $input_array, $path, $default_value ).
+pub fn _wp_array_get(input_array: &Value, path: &Value, default_value: &Value) -> Value {
+    let Value::Array(path) = path else {
+        return default_value.clone();
+    };
+    if path.is_empty() {
+        return default_value.clone();
+    }
+    let mut current = input_array;
+    for (_, element) in path.iter() {
+        let Value::Array(array) = current else {
+            return default_value.clone();
+        };
+        // A null element fails both isset() checks; other types are refused.
+        let key = match element {
+            Value::String(_) | Value::Int(_) => offset(element),
+            _ => None,
+        };
+        match key.and_then(|k| array.get(&k)) {
+            Some(next) => current = next,
+            None => return default_value.clone(),
+        }
+    }
+    current.clone()
+}
+
+/// _wp_array_set( &$input_array, $path, $value ). `$path` is read as a list
+/// (`$path[ $i ]`); its values are taken in order here.
+pub fn _wp_array_set(input_array: &mut Value, path: &Value, value: Value) {
+    let (Value::Array(array), Value::Array(path)) = (input_array, path) else {
+        return;
+    };
+    if path.is_empty()
+        || !path
+            .iter()
+            .all(|(_, e)| matches!(e, Value::String(_) | Value::Int(_) | Value::Null))
+    {
+        return;
+    }
+    let keys: Vec<Key> = path.iter().filter_map(|(_, e)| offset(e)).collect();
+    fn set(array: &mut PhpArray, keys: &[Key], value: Value) {
+        let (last, parents) = keys.split_last().expect("non-empty path");
+        let Some((first, rest)) = parents.split_first() else {
+            array.insert(last.clone(), value);
+            return;
+        };
+        if !matches!(array.get(first), Some(Value::Array(_))) {
+            array.insert(first.clone(), Value::Array(PhpArray::new()));
+        }
+        if let Some(Value::Array(inner)) = array.get_mut(first) {
+            let mut path = rest.to_vec();
+            path.push(last.clone());
+            set(inner, &path, value);
+        }
+    }
+    set(array, &keys, value);
+}
+
+/// wp_checkdate( $month, $day, $year, $source_date ) with no `wp_checkdate`
+/// filter: PHP checkdate() of the integer casts when all three are numeric.
+pub fn wp_checkdate(month: &Value, day: &Value, year: &Value) -> bool {
+    if [month, day, year]
+        .iter()
+        .any(|v| v.numeric_value().is_none())
+    {
+        return false;
+    }
+    let (m, d, y) = (month.to_int(), day.to_int(), year.to_int());
+    if !(1..=32767).contains(&y) || !(1..=12).contains(&m) || d < 1 {
+        return false;
+    }
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = match m {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    d <= days
+}
+
+/// wp_list_pluck( $input_list, $field, $index_key ) for array rows
+/// (WP_List_Util::pluck). Other rows are skipped after _doing_it_wrong; a
+/// missing field reads null.
+pub fn wp_list_pluck(input_list: &Value, field: &Value, index_key: &Value) -> PhpArray {
+    let mut out = PhpArray::new();
+    let Value::Array(list) = input_list else {
+        return out;
+    };
+    let Some(field) = offset(field) else {
+        return out;
+    };
+    let pick = |row: &PhpArray| row.get(&field).cloned().unwrap_or(Value::Null);
+    if !index_key.to_bool() {
+        for (k, row) in list.iter() {
+            if let Value::Array(row) = row {
+                out.insert(k.clone(), pick(row));
+            }
+        }
+        return out;
+    }
+    let index = offset(index_key);
+    for (_, row) in list.iter() {
+        let Value::Array(row) = row else { continue };
+        let key = index.as_ref().and_then(|i| isset(row, i)).and_then(offset);
+        match key {
+            Some(key) => out.insert(key, pick(row)),
+            None => append(&mut out, pick(row)),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

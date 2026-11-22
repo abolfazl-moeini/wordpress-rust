@@ -73,6 +73,34 @@ fn number(value: &Json) -> Result<Value, String> {
     })
 }
 
+/// A PHP value from the corpus transport: JSON scalars, `{"hex"}` strings
+/// and `{"array": [[key, value], ...]}` with PHP key casting.
+fn value_in(value: &Json) -> Result<Value, String> {
+    Ok(match value {
+        Json::Object(map) if map.contains_key("array") => {
+            let mut array = wprs_php::PhpArray::new();
+            for entry in map["array"].as_array().ok_or("Bad array")? {
+                let key = match value_in(&entry[0])? {
+                    Value::Int(n) => wprs_php::Key::Int(n),
+                    Value::String(s) => wprs_php::Key::from_bytes(s),
+                    _ => return Err("Bad array key".into()),
+                };
+                array.insert(key, value_in(&entry[1])?);
+            }
+            Value::Array(array)
+        }
+        Json::Object(_) => Value::String(hex(&value["hex"])?),
+        other => Value::from_json(other.clone()),
+    })
+}
+
+fn array_in(value: &Json) -> Result<wprs_php::PhpArray, String> {
+    match value_in(value)? {
+        Value::Array(array) => Ok(array),
+        _ => Err("Expected an array".into()),
+    }
+}
+
 pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     let text = || hex(&program["hex"]);
     Ok(match function {
@@ -151,6 +179,41 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         "human_readable_duration" => {
             f::human_readable_duration(&text()?).map_or(json!(false), |d| bytes(d.into_bytes()))
         }
+        "wp_parse_list" => transport(&Value::Array(f::wp_parse_list(&value_in(
+            &program["value"],
+        )?))),
+        "wp_parse_id_list" => transport(&Value::Array(f::wp_parse_id_list(&value_in(
+            &program["value"],
+        )?))),
+        "wp_is_numeric_array" => json!(f::wp_is_numeric_array(&value_in(&program["value"])?)),
+        "wp_array_slice_assoc" => transport(&Value::Array(f::wp_array_slice_assoc(
+            &array_in(&program["array"])?,
+            &array_in(&program["keys"])?,
+        ))),
+        "_wp_array_get" => transport(&f::_wp_array_get(
+            &value_in(&program["array"])?,
+            &value_in(&program["path"])?,
+            &value_in(&program["value"])?,
+        )),
+        "_wp_array_set" => {
+            let mut array = value_in(&program["array"])?;
+            f::_wp_array_set(
+                &mut array,
+                &value_in(&program["path"])?,
+                value_in(&program["value"])?,
+            );
+            transport(&array)
+        }
+        "wp_checkdate" => json!(f::wp_checkdate(
+            &value_in(&program["month"])?,
+            &value_in(&program["day"])?,
+            &value_in(&program["year"])?,
+        )),
+        "wp_list_pluck" => transport(&Value::Array(f::wp_list_pluck(
+            &value_in(&program["list"])?,
+            &value_in(&program["field"])?,
+            &value_in(&program["index_key"])?,
+        ))),
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
 }
