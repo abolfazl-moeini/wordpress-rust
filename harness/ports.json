@@ -17547,5 +17547,24 @@
     "cases": [
       "media:content-tags"
     ]
+  },
+  "function:wp-admin/includes/image.php:_copy_image_file": {
+    "rust": "wprs::admin::image_edit::_copy_image_file",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-admin/includes/image.php:_load_image_to_edit_path": {
+    "rust": "wprs::admin::image_edit::_load_image_to_edit_path",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "function:wp-admin/includes/image.php:load_image_to_edit": {
+    "rust": "wprs::admin::image_edit::load_image_to_edit",
+    "cases": [
+      "media:content-tags"
+    ]
   }
 }

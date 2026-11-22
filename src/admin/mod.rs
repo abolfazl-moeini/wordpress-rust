@@ -22,7 +22,7 @@ mod editor;
 mod export;
 mod general;
 mod iframe_assets;
-mod image_edit;
+pub(crate) mod image_edit;
 mod importers;
 mod links;
 mod list_table;

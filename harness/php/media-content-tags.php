@@ -411,6 +411,96 @@ foreach ($programs as $program) {
                 }
                 $cleanup_temp($dir);
                 break;
+            case 'image_to_edit_probe':
+                $tag = $call['tag'] ?? '0';
+                $dir = sys_get_temp_dir() . '/wprs-php-img-edit-' . getmypid() . '-' . $tag;
+                if (is_dir($dir)) {
+                    $cleanup_temp($dir);
+                }
+                @mkdir($dir, 0777, true);
+                foreach ($call['files'] ?? [] as $fname => $hex) {
+                    $dest = $dir . '/' . $fname;
+                    @mkdir(dirname($dest), 0777, true);
+                    file_put_contents($dest, hex2bin($hex));
+                }
+                foreach ($call['attachments'] ?? [] as $item) {
+                    $id = (int) ($item['id'] ?? 0);
+                    if ($id <= 0) {
+                        continue;
+                    }
+                    $post_type = $item['post_type'] ?? 'attachment';
+                    $mime = $item['mime'] ?? ($post_type === 'attachment' ? 'image/jpeg' : '');
+                    $file = isset($item['file']) ? str_replace('<TMP>', $dir, $item['file']) : '';
+                    $post_obj = new WP_Post((object) [
+                        'ID' => $id,
+                        'post_author' => '1',
+                        'post_date' => '2020-01-15 10:00:00',
+                        'post_date_gmt' => '2020-01-15 10:00:00',
+                        'post_content' => '',
+                        'post_title' => $item['title'] ?? 'Edit fixture',
+                        'post_excerpt' => '',
+                        'post_status' => $post_type === 'attachment' ? 'inherit' : 'publish',
+                        'comment_status' => 'open',
+                        'ping_status' => 'closed',
+                        'post_password' => '',
+                        'post_name' => $item['slug'] ?? 'edit-fixture',
+                        'to_ping' => '',
+                        'pinged' => '',
+                        'post_modified' => '2020-01-15 10:00:00',
+                        'post_modified_gmt' => '2020-01-15 10:00:00',
+                        'post_content_filtered' => '',
+                        'post_parent' => 0,
+                        'guid' => $item['guid'] ?? content_url('uploads/' . $file),
+                        'menu_order' => 0,
+                        'post_type' => $post_type,
+                        'post_mime_type' => $mime,
+                        'comment_count' => '0',
+                        'filter' => 'raw',
+                    ]);
+                    wp_cache_set($id, $post_obj, 'posts');
+                    $meta_cache = [];
+                    if (array_key_exists('file', $item)) {
+                        $meta_cache['_wp_attached_file'] = [$file];
+                    }
+                    if (array_key_exists('meta', $item) && $item['meta'] !== null) {
+                        $meta_cache['_wp_attachment_metadata'] = [serialize($item['meta'])];
+                    }
+                    wp_cache_set($id, $meta_cache, 'post_meta');
+                }
+                $op_out = [];
+                foreach ($call['ops'] ?? [] as $op) {
+                    $id = (int) ($op['id'] ?? 0);
+                    $size = array_key_exists('size', $op) ? $op['size'] : 'full';
+                    switch ($op['op'] ?? '') {
+                        case '_load_image_to_edit_path':
+                            $r = _load_image_to_edit_path($id, $size);
+                            $op_out[] = is_string($r) ? str_replace($dir, '<TMP>', $r) : false;
+                            break;
+                        case 'load_image_to_edit':
+                            $r = @load_image_to_edit($id, $op['mime'] ?? '', $size);
+                            if (is_gd_image($r)) {
+                                $op_out[] = ['width' => imagesx($r), 'height' => imagesy($r)];
+                                imagedestroy($r);
+                            } else {
+                                $op_out[] = false;
+                            }
+                            break;
+                        case '_copy_image_file':
+                            $r = @_copy_image_file($id);
+                            if (is_string($r) && file_exists($r)) {
+                                $op_out[] = [
+                                    'path' => str_replace($dir, '<TMP>', $r),
+                                    'size' => filesize($r),
+                                ];
+                            } else {
+                                $op_out[] = false;
+                            }
+                            break;
+                    }
+                }
+                $cleanup_temp($dir);
+                $results[] = $op_out;
+                break;
         }
     }
     $out[] = $results;

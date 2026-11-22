@@ -204,6 +204,9 @@ pub fn date_query_check_file(config: &Path, input: &Path) -> Result<()> {
 }
 
 pub fn content_tags_check(config: &Path, programs: &Path) -> Result<()> {
+    if let Some(root) = config.parent() {
+        let _ = crate::login::INSTALL_ROOT.set(root.to_path_buf());
+    }
     let config = config::Config::read(config)?;
     let database = Arc::new(wprs_db::Database::connect(&config.database)?);
     let programs: Vec<Vec<serde_json::Value>> =
@@ -991,12 +994,82 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
             }
             Ok(serde_json::Value::Array(op_out))
         }
+        Some("image_to_edit_probe") => content_tags_image_to_edit_probe(ctx, call),
         _ => return json!({"error": "unknown call"}),
     };
     match result {
         Ok(value) => value,
         Err(error) => json!({"error": error}),
     }
+}
+
+fn content_tags_image_to_edit_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let dir = std::env::temp_dir().join(format!(
+        "wprs-rs-img-edit-{}-{}",
+        std::process::id(),
+        call["tag"].as_str().unwrap_or("0")
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dir_str = dir.to_string_lossy().into_owned();
+    if let Some(files) = call["files"].as_object() {
+        for (name, hex_val) in files {
+            let hex = hex_val.as_str().unwrap_or("");
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0))
+                .collect();
+            let dest = dir.join(name);
+            if let Some(parent) = dest.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    if let Some(atts) = call.get("attachments") {
+        let replaced = atts.to_string().replace("<TMP>", &dir_str);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&replaced).map_err(|e| e.to_string())?;
+        let seed_call = json!({"attachments": parsed});
+        content_tags_seed(ctx, &seed_call)?;
+    }
+    let mut op_out = Vec::new();
+    for op in call["ops"].as_array().into_iter().flatten() {
+        let id = op["id"].as_i64().unwrap_or(0);
+        let size = json_to_size_value(&op["size"], b"full");
+        let v = match op["op"].as_str() {
+            Some("_load_image_to_edit_path") => {
+                match crate::admin::image_edit::_load_image_to_edit_path(ctx, id, &size)? {
+                    Some(p) => json!(p.replace(&dir_str, "<TMP>")),
+                    None => json!(false),
+                }
+            }
+            Some("load_image_to_edit") => {
+                let mime = op["mime"].as_str().unwrap_or("");
+                match crate::admin::image_edit::load_image_to_edit(ctx, id, mime, &size)? {
+                    Some(ed) => json!({"width": ed.width(), "height": ed.height()}),
+                    None => json!(false),
+                }
+            }
+            Some("_copy_image_file") => {
+                match crate::admin::image_edit::_copy_image_file(ctx, id)? {
+                    Some(p) => {
+                        let p_str = p.to_string_lossy().into_owned();
+                        let len = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                        json!({"path": p_str.replace(&dir_str, "<TMP>"), "size": len})
+                    }
+                    None => json!(false),
+                }
+            }
+            _ => json!(null),
+        };
+        op_out.push(v);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(serde_json::Value::Array(op_out))
 }
 
 /// `date-query-check`: each case builds `new WP_Date_Query( $date_query,

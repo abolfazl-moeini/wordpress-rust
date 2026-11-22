@@ -1623,3 +1623,60 @@ pub fn image_url_for_box<C: ThemeContext>(
     }
     Ok(Some(url))
 }
+
+/// `image_get_intermediate_size( $post_id, $size )`: returns the matched
+/// intermediate size's `file` basename, or `None` when no intermediate size
+/// matches.
+pub fn image_get_intermediate_size_file<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &Value,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    require_unhooked(
+        ctx,
+        &["wp_get_attachment_metadata", "image_get_intermediate_size"],
+    )?;
+    let Some(post) = crate::comments::get_post(ctx, id)? else {
+        return Ok(None);
+    };
+    if content::field(&post, "post_type") != b"attachment" {
+        return Ok(None);
+    }
+    let Some(meta) = post_meta(ctx, id, "_wp_attachment_metadata")?.and_then(|stored| {
+        match wprs_php::storage::decode_stored(&stored) {
+            Value::Array(meta) if !meta.is_empty() => Some(meta),
+            _ => None,
+        }
+    }) else {
+        return Ok(None);
+    };
+    if !size.to_bool() {
+        return Ok(None);
+    }
+    let Some(sizes) = array(meta.get(&key("sizes"))).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    match size {
+        Value::Array(arr) => {
+            let v0 = arr.get(&Key::Int(0));
+            let v1 = arr.get(&Key::Int(1));
+            let dims = (size_dim(v0)?, size_dim(v1)?);
+            let strict_zero =
+                matches!(v0, Some(Value::Int(0))) || matches!(v1, Some(Value::Int(0)));
+            Ok(intermediate_size_dims(ctx, &meta, dims, strict_zero)?.map(|(file, _, _)| file))
+        }
+        other => {
+            let size_bytes = match other {
+                Value::String(b) => b.clone(),
+                Value::Int(n) => n.to_string().into_bytes(),
+                _ => Vec::new(),
+            };
+            let Some(data) =
+                array(sizes.get(&Key::from_bytes(size_bytes))).filter(|d| !d.is_empty())
+            else {
+                return Ok(None);
+            };
+            Ok(bytes(data.get(&key("file"))))
+        }
+    }
+}

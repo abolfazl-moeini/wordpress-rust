@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 67 |
 | class | 824 | 53 |
 | cli-command | 419 | 10 |
-| function | 4383 | 720 |
+| function | 4383 | 723 |
 | hook | 3110 | 69 |
 | method | 7526 | 644 |
 | rest-route | 257 | 202 |
@@ -1989,13 +1989,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_save_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_save_image; media:image-edit |
 | function | wp_save_image_file | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_save_image (Editor::save_in_place); media:image-edit |
 | function | wp_stream_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::stream_preview_image (Editor::stream); media:image-edit |
-| function | _copy_image_file | wp-admin/includes/image.php | not started |  |
-| function | _load_image_to_edit_path | wp-admin/includes/image.php | not started |  |
+| function | _copy_image_file | wp-admin/includes/image.php | verified | wprs::admin::image_edit::_copy_image_file; media:content-tags |
+| function | _load_image_to_edit_path | wp-admin/includes/image.php | verified | wprs::admin::image_edit::_load_image_to_edit_path; media:content-tags, media:image-edit |
 | function | _wp_image_meta_replace_original | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes (-scaled/-rotated original_image replacement and orientation reset); media:upload |
 | function | _wp_make_subsizes | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes and update_image_subsizes (ordered sub-size creation with per-size metadata saves); media:upload |
 | function | file_is_displayable_image | wp-admin/includes/image.php | verified | wprs-media::image::file_is_displayable_image; media:content-tags |
 | function | file_is_valid_image | wp-admin/includes/image.php | verified | wprs-media::image::file_is_valid_image; media:content-tags |
-| function | load_image_to_edit | wp-admin/includes/image.php | not started |  |
+| function | load_image_to_edit | wp-admin/includes/image.php | verified | wprs::admin::image_edit::load_image_to_edit; media:content-tags |
 | function | wp_copy_parent_attachment_properties | wp-admin/includes/image.php | verified | src/admin/image_edit.rs::wp_copy_parent_attachment_properties; media:image-edit |
 | function | wp_create_image_subsizes | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes (big-image -scaled, EXIF -rotated, sub-size creation and metadata updates); media:upload |
 | function | wp_crop_image | wp-admin/includes/image.php | verified | src/admin/image_edit.rs::wp_crop_image; media:image-edit |

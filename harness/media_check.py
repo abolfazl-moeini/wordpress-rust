@@ -595,6 +595,67 @@ def programs():
             {'op': 'get_output_format', 'filename': None, 'mime': None},
             {'op': 'get_quality'},
         ]),
+        call(
+            'image_to_edit_probe',
+            tag='helpers',
+            files={
+                'photo.png': png_hex,
+                'photo-20x15.png': png_bytes(20, 15).hex(),
+                'photo-10x10.png': png_bytes(10, 10).hex(),
+                'sample.jpg': jpeg_raw.hex(),
+                'sample.gif': gif_raw.hex(),
+                'sample.webp': webp_lossy_raw.hex(),
+            },
+            attachments=[
+                {
+                    'id': 9101,
+                    'file': '<TMP>/photo.png',
+                    'mime': 'image/png',
+                    'meta': {
+                        'width': 40,
+                        'height': 30,
+                        'file': '<TMP>/photo.png',
+                        'sizes': {
+                            'thumbnail': {'file': 'photo-10x10.png', 'width': 10, 'height': 10, 'mime-type': 'image/png'},
+                            'medium': {'file': 'photo-20x15.png', 'width': 20, 'height': 15, 'mime-type': 'image/png'},
+                        },
+                    },
+                },
+                {'id': 9102, 'file': '<TMP>/sample.jpg', 'mime': 'image/jpeg'},
+                {'id': 9103, 'file': '<TMP>/sample.gif', 'mime': 'image/gif'},
+                {'id': 9104, 'file': '<TMP>/sample.webp', 'mime': 'image/webp'},
+                {'id': 9105, 'file': '2026/11/missing-edit-test.jpg', 'mime': 'image/jpeg'},
+                {'id': 9106, 'post_type': 'post'},
+            ],
+            ops=[
+                # _load_image_to_edit_path: full, named sizes, array sizes, missing size, missing file URL fallback, non-attachment
+                {'op': '_load_image_to_edit_path', 'id': 9101, 'size': 'full'},
+                {'op': '_load_image_to_edit_path', 'id': 9101, 'size': 'thumbnail'},
+                {'op': '_load_image_to_edit_path', 'id': 9101, 'size': 'medium'},
+                {'op': '_load_image_to_edit_path', 'id': 9101, 'size': 'nonexistent'},
+                {'op': '_load_image_to_edit_path', 'id': 9101, 'size': [20, 15]},
+                {'op': '_load_image_to_edit_path', 'id': 9101, 'size': [100, 100]},
+                {'op': '_load_image_to_edit_path', 'id': 9105, 'size': 'full'},
+                {'op': '_load_image_to_edit_path', 'id': 9106, 'size': 'full'},
+                {'op': '_load_image_to_edit_path', 'id': 999999, 'size': 'full'},
+                # load_image_to_edit: PNG (full + intermediate), JPEG, GIF, WebP, wrong mime, unsupported mime, missing
+                {'op': 'load_image_to_edit', 'id': 9101, 'mime': 'image/png', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 9101, 'mime': 'image/png', 'size': 'medium'},
+                {'op': 'load_image_to_edit', 'id': 9101, 'mime': 'image/png', 'size': [10, 10]},
+                {'op': 'load_image_to_edit', 'id': 9102, 'mime': 'image/jpeg', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 9103, 'mime': 'image/gif', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 9104, 'mime': 'image/webp', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 9101, 'mime': 'image/jpeg', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 9101, 'mime': 'image/bmp', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 9101, 'mime': '', 'size': 'full'},
+                {'op': 'load_image_to_edit', 'id': 999999, 'mime': 'image/png', 'size': 'full'},
+                # _copy_image_file: first copy, second unique copy, missing file, non-existent attachment
+                {'op': '_copy_image_file', 'id': 9101},
+                {'op': '_copy_image_file', 'id': 9101},
+                {'op': '_copy_image_file', 'id': 9105},
+                {'op': '_copy_image_file', 'id': 999999},
+            ],
+        ),
     ])
     return out
 
