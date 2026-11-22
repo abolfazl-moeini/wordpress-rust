@@ -75,7 +75,12 @@ capabilities) and M5 (REST reads).
   (responsive image markup: wp_get_attachment_image/_src/_url/_srcset/_sizes,
   wp_calculate_image_srcset/sizes, wp_image_add_srcset_and_sizes,
   wp_filter_content_tags and loading/decoding/fetchpriority helpers;
-  `media:content-tags`, 634 programs) and `image_make_intermediate_size` are
+  image helpers `add/has/remove_image_size`, `set_post_thumbnail_size`,
+  `get_image_tag`, `attachment_url_to_postid`, `wp_expand_dimensions`,
+  `wp_getimagesize`, `wp_get_webp_info`, `wp_get_avif_info` (`Avifinfo`),
+  `file_is_valid_image`, `file_is_displayable_image`, `wp_exif_frac2dec`,
+  `wp_exif_date2ts`, `wp_get_image_alttext` XMP, `wp_read_image_metadata`;
+  `media:content-tags`, 737 programs) and `image_make_intermediate_size` are
   complete and verified. Local-URL oEmbeds, other ID3 frames, VBR media and
   YouTube/Vimeo refuse.
   builders and canonical redirects, pretty comment links and speculative-loading

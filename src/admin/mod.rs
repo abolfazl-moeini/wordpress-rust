@@ -39,7 +39,7 @@ mod permalink;
 mod permalink_template;
 mod plugin_install;
 mod plugins;
-mod post_ajax;
+pub(crate) mod post_ajax;
 mod pre_admin;
 mod privacy;
 mod privacy_export;

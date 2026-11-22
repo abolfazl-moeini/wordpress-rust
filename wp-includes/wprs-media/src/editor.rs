@@ -109,6 +109,21 @@ pub fn constrain_dimensions(
     (w, h)
 }
 
+/// `wp_expand_dimensions( $example_width, $example_height, $max_width, $max_height )`.
+pub fn wp_expand_dimensions(
+    example_width: i64,
+    example_height: i64,
+    max_width: i64,
+    max_height: i64,
+) -> (i64, i64) {
+    constrain_dimensions(
+        example_width.saturating_mul(1_000_000),
+        example_height.saturating_mul(1_000_000),
+        max_width,
+        max_height,
+    )
+}
+
 /// The result of image_resize_dimensions: source origin and crop size, and
 /// the destination size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

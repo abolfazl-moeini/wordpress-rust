@@ -4,12 +4,32 @@
 // programs, compared with `wprs content-tags-check`. Each program starts
 // from fresh request-level counters (the media.php function statics) and a
 // fresh main query; `in_the_loop` sets the main query's loop flag per call.
+require_once ABSPATH . 'wp-admin/includes/image.php';
 $programs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $out = [];
+$write_temp = static function (array $call, string $suffix = '.bin'): array {
+    $dir = sys_get_temp_dir() . '/wprs-php-media-helper-' . getmypid();
+    @mkdir($dir, 0777, true);
+    $path = $dir . '/sample' . $suffix;
+    if (!empty($call['missing'])) {
+        @unlink($path);
+        return [$dir, $path];
+    }
+    file_put_contents($path, hex2bin($call['hex'] ?? ''));
+    return [$dir, $path];
+};
+$cleanup_temp = static function (string $dir): void {
+    foreach (glob($dir . '/*') ?: [] as $f) {
+        @unlink($f);
+    }
+    @rmdir($dir);
+};
 foreach ($programs as $program) {
     wp_increase_content_media_count(-wp_increase_content_media_count(0));
     wp_high_priority_element_flag(true);
     wp_omit_loading_attr_threshold(true);
+    $GLOBALS['_wp_additional_image_sizes'] = [];
+    _wp_add_additional_image_sizes();
     wp_cache_flush();
     wp_set_current_user(0);
     $GLOBALS['wp_the_query'] = new WP_Query();
@@ -209,6 +229,114 @@ foreach ($programs as $program) {
                 }
                 @rmdir($dir);
                 $results[] = $res;
+                break;
+            case 'add_image_size':
+                add_image_size(
+                    $call['name'],
+                    $call['width'] ?? 0,
+                    $call['height'] ?? 0,
+                    !empty($call['crop'])
+                );
+                $results[] = null;
+                break;
+            case 'has_image_size':
+                $results[] = has_image_size($call['name']);
+                break;
+            case 'remove_image_size':
+                $results[] = remove_image_size($call['name']);
+                break;
+            case 'set_post_thumbnail_size':
+                set_post_thumbnail_size(
+                    $call['width'] ?? 0,
+                    $call['height'] ?? 0,
+                    !empty($call['crop'])
+                );
+                $results[] = null;
+                break;
+            case 'get_image_tag':
+                $results[] = get_image_tag(
+                    $call['id'],
+                    $call['alt'] ?? '',
+                    $call['title'] ?? '',
+                    $call['align'] ?? '',
+                    $call['size'] ?? 'medium'
+                );
+                break;
+            case 'attachment_url_to_postid_probe':
+                global $wpdb;
+                $inserted = [];
+                try {
+                    foreach ($call['rows'] ?? [] as $row) {
+                        $pid = (int) ($row['post_id'] ?? 0);
+                        $file = (string) ($row['file'] ?? '');
+                        if ($pid > 0) {
+                            $wpdb->insert($wpdb->postmeta, [
+                                'post_id' => $pid,
+                                'meta_key' => '_wp_attached_file',
+                                'meta_value' => $file,
+                            ]);
+                            $inserted[] = $pid;
+                        }
+                    }
+                    $ids = [];
+                    foreach ($call['urls'] ?? [] as $u) {
+                        $ids[] = attachment_url_to_postid($u);
+                    }
+                    $results[] = $ids;
+                } finally {
+                    foreach ($inserted as $pid) {
+                        $wpdb->delete($wpdb->postmeta, [
+                            'post_id' => $pid,
+                            'meta_key' => '_wp_attached_file',
+                        ]);
+                    }
+                }
+                break;
+            case 'expand_dimensions':
+                $results[] = wp_expand_dimensions(
+                    $call['ew'], $call['eh'], $call['mw'], $call['mh']
+                );
+                break;
+            case 'webp_info':
+                [$dir, $path] = $write_temp($call, '.webp');
+                $results[] = wp_get_webp_info($path);
+                $cleanup_temp($dir);
+                break;
+            case 'avif_info':
+                [$dir, $path] = $write_temp($call, '.avif');
+                $results[] = wp_get_avif_info($path);
+                $cleanup_temp($dir);
+                break;
+            case 'getimagesize':
+                [$dir, $path] = $write_temp($call);
+                $results[] = wp_getimagesize($path);
+                $cleanup_temp($dir);
+                break;
+            case 'file_is_valid_image':
+                [$dir, $path] = $write_temp($call);
+                $results[] = file_is_valid_image($path);
+                $cleanup_temp($dir);
+                break;
+            case 'file_is_displayable_image':
+                [$dir, $path] = $write_temp($call);
+                $results[] = file_is_displayable_image($path);
+                $cleanup_temp($dir);
+                break;
+            case 'exif_frac2dec':
+                $results[] = wp_exif_frac2dec($call['value']);
+                break;
+            case 'exif_date2ts':
+                $results[] = @wp_exif_date2ts($call['value']);
+                break;
+            case 'image_alttext':
+                [$dir, $path] = $write_temp($call, '.jpg');
+                $results[] = @wp_get_image_alttext($path);
+                $cleanup_temp($dir);
+                break;
+            case 'read_image_metadata':
+                [$dir, $path] = $write_temp($call, '.jpg');
+                $results[] = wp_read_image_metadata($path);
+                $cleanup_temp($dir);
                 break;
         }
     }

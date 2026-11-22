@@ -264,8 +264,15 @@ fn constrain_for_editor<C: ThemeContext>(
             limit(option_int(ctx, "large_size_w")?),
             option_int(ctx, "large_size_h")?,
         ),
-        other => additional_size(other)
-            .or(theme_size)
+        other => theme_size
+            .or_else(|| {
+                let name = std::str::from_utf8(other).ok()?;
+                if crate::classic::is_core_image_size_removed(ctx, name) {
+                    None
+                } else {
+                    additional_size(other)
+                }
+            })
             .unwrap_or((width, height)),
     };
     constrain_dimensions(ctx, width, height, max_width, max_height)
@@ -1349,6 +1356,73 @@ fn image_downsize_value<C: ThemeContext>(
             Ok(Some((url, width, height, is_intermediate)))
         }
     }
+}
+
+/// media.php::get_image_tag( $id, $alt, $title, $align, $size = 'medium' ).
+pub fn get_image_tag<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    alt: &[u8],
+    title: &[u8],
+    align: &[u8],
+    size: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(ctx, &["get_image_tag_class", "get_image_tag"])?;
+    let (img_src, width, height) = match attachment(ctx, id)? {
+        Some(att) => match image_downsize_value(ctx, &att, size)? {
+            Some((src, w, h, _)) => (src, w, h),
+            None => (Vec::new(), 0, 0),
+        },
+        None => (Vec::new(), 0, 0),
+    };
+    let hwstring = wprs_media::srcset::image_hwstring(width, height);
+    let title_attr = if !title.is_empty() && title != b"0" {
+        let mut t = b"title=\"".to_vec();
+        t.extend(content::esc_attr(ctx, title)?);
+        t.extend_from_slice(b"\" ");
+        t
+    } else {
+        Vec::new()
+    };
+    let value_bytes = |v: &Value| -> Vec<u8> {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Int(n) => n.to_string().into_bytes(),
+            Value::Float(f) => f.to_string().into_bytes(),
+            Value::Bool(true) => b"1".to_vec(),
+            _ => Vec::new(),
+        }
+    };
+    let size_class = match size {
+        Value::Array(arr) => {
+            let mut joined = Vec::new();
+            for (i, (_, v)) in arr.iter().enumerate() {
+                if i > 0 {
+                    joined.push(b'x');
+                }
+                joined.extend(value_bytes(v));
+            }
+            joined
+        }
+        other => value_bytes(other),
+    };
+    let mut class = b"align".to_vec();
+    class.extend(content::esc_attr(ctx, align)?);
+    class.extend_from_slice(b" size-");
+    class.extend(content::esc_attr(ctx, &size_class)?);
+    class.extend_from_slice(b" wp-image-");
+    class.extend(id.to_string().as_bytes());
+    let mut html = b"<img src=\"".to_vec();
+    html.extend(content::esc_url(ctx, &img_src)?);
+    html.extend_from_slice(b"\" alt=\"");
+    html.extend(content::esc_attr(ctx, alt)?);
+    html.extend_from_slice(b"\" ");
+    html.extend(title_attr);
+    html.extend(hwstring);
+    html.extend_from_slice(b"class=\"");
+    html.extend(class);
+    html.extend_from_slice(b"\" />");
+    Ok(html)
 }
 
 /// media.php::wp_get_attachment_image_src( $id, $size, $icon ) returning

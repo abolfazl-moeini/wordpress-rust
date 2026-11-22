@@ -259,6 +259,276 @@ def programs():
         call('make_intermediate_size', png_hex=png_400x300, filename='sample.png', width=800, height=600, crop=False),
         call('make_intermediate_size', png_hex='', filename='missing.png', width=150, height=150, crop=True),
     ])
+
+    # add_image_size, has_image_size, remove_image_size, set_post_thumbnail_size.
+    out.append([
+        seed_step,
+        call('has_image_size', name='1536x1536'),
+        call('has_image_size', name='2048x2048'),
+        call('has_image_size', name='thumbnail'),
+        call('has_image_size', name='custom-card'),
+        call('has_image_size', name='post-thumbnail'),
+        call('add_image_size', name='custom-card', width=400, height=300, crop=True),
+        call('has_image_size', name='custom-card'),
+        call('set_post_thumbnail_size', width=640, height=360, crop=True),
+        call('has_image_size', name='post-thumbnail'),
+        call('attachment_image_src', id=777001, size='custom-card'),
+        call('attachment_image_src', id=777001, size='post-thumbnail'),
+        call('remove_image_size', name='custom-card'),
+        call('remove_image_size', name='custom-card'),
+        call('has_image_size', name='custom-card'),
+        call('remove_image_size', name='1536x1536'),
+        call('has_image_size', name='1536x1536'),
+        call('remove_image_size', name='1536x1536'),
+        call('add_image_size', name='1536x1536', width=1536, height=1536, crop=False),
+        call('has_image_size', name='1536x1536'),
+        call('remove_image_size', name='never-existed'),
+    ])
+
+    # get_image_tag differential checks.
+    out.append([
+        seed_step,
+        call('get_image_tag', id=777001, alt='Hero "alt"', title='Hero Title', align='left', size='medium'),
+        call('get_image_tag', id=777001, alt='No title', title='', align='none', size='large'),
+        call('get_image_tag', id=777001, alt='Zero title', title='0', align='center', size='thumbnail'),
+        call('get_image_tag', id=777001, alt='Array size', title='Sized', align='right', size=[200, 150]),
+        call('get_image_tag', id=777003, alt='Doc', title='Doc', align='none', size='medium'),
+        call('get_image_tag', id=999999, alt='Missing', title='Gone', align='none', size='medium'),
+    ])
+
+    # attachment_url_to_postid differential checks (temporary postmeta rows, cleaned up).
+    out.append([
+        call(
+            'attachment_url_to_postid_probe',
+            rows=[
+                {'post_id': 999881, 'file': '2026/11/probe-photo.jpg'},
+                {'post_id': 999882, 'file': '2026/11/CasePhoto.jpg'},
+                {'post_id': 999883, 'file': '2026/11/casephoto.jpg'},
+            ],
+            urls=[
+                f'{base_url}2026/11/probe-photo.jpg',
+                f'https://example.org/wp-content/uploads/2026/11/probe-photo.jpg',
+                '2026/11/probe-photo.jpg',
+                f'{base_url}2026/11/casephoto.jpg',
+                f'{base_url}2026/11/CasePhoto.jpg',
+                f'{base_url}2026/11/does-not-exist.jpg',
+                '',
+            ],
+        ),
+    ])
+
+    # wp_expand_dimensions differential checks.
+    out.append([
+        call('expand_dimensions', ew=200, eh=100, mw=400, mh=300),
+        call('expand_dimensions', ew=100, eh=200, mw=400, mh=300),
+        call('expand_dimensions', ew=16, eh=9, mw=640, mh=0),
+        call('expand_dimensions', ew=16, eh=9, mw=0, mh=360),
+        call('expand_dimensions', ew=3, eh=2, mw=100, mh=100),
+        call('expand_dimensions', ew=0, eh=100, mw=400, mh=300),
+    ])
+
+    # Image format & metadata helpers: wp_get_webp_info, wp_get_avif_info,
+    # wp_getimagesize, file_is_valid_image, file_is_displayable_image,
+    # wp_exif_frac2dec, wp_exif_date2ts, wp_get_image_alttext, wp_read_image_metadata.
+    import base64
+    import struct
+    from media_upload_check import with_exif, with_iptc, _jpeg_segment
+
+    gd_samples = json.loads(subprocess.check_output([
+        'php', '-r',
+        '$im = imagecreatetruecolor(40, 30);'
+        'ob_start(); imagejpeg($im); $j = ob_get_clean();'
+        'ob_start(); imagegif($im); $g = ob_get_clean();'
+        'ob_start(); imagewebp($im); $w = ob_get_clean();'
+        'echo json_encode(["jpeg" => base64_encode($j), "gif" => base64_encode($g), "webp" => base64_encode($w)]);',
+    ], text=True))
+    png_hex = png_bytes(40, 30).hex()
+    jpeg_raw = base64.b64decode(gd_samples['jpeg'])
+    gif_raw = base64.b64decode(gd_samples['gif'])
+    webp_lossy_raw = base64.b64decode(gd_samples['webp'])
+
+    # Synthetic lossless VP8L (48x32) and animated-alpha VP8X (120x80), >= 40 bytes.
+    w_bits = (48 - 1) & 0x3FFF
+    h_bits = (32 - 1) & 0x3FFF
+    vp8l_bits = w_bits | (h_bits << 14)
+    vp8l_payload = b'\x2f' + struct.pack('<I', vp8l_bits) + b'\x00' * 20
+    webp_lossless = b'RIFF' + struct.pack('<I', 4 + 8 + len(vp8l_payload)) + b'WEBPVP8L' + struct.pack('<I', len(vp8l_payload)) + vp8l_payload
+    vp8x_payload = b'\x10\x00\x00\x00' + struct.pack('<I', 120 - 1)[:3] + struct.pack('<I', 80 - 1)[:3] + b'\x00' * 16
+    webp_vp8x = b'RIFF' + struct.pack('<I', 4 + 8 + len(vp8x_payload)) + b'WEBPVP8X' + struct.pack('<I', len(vp8x_payload)) + vp8x_payload
+    webp_short = b'RIFF' + struct.pack('<I', 16) + b'WEBPVP8 ' + struct.pack('<I', 4) + b'\x00' * 4
+
+    # Minimal 24-bit 12x8 BMP.
+    bmp_dib = struct.pack('<IiiHHIIiiII', 40, 12, 8, 1, 24, 0, 12 * 3 * 8, 2835, 2835, 0, 0)
+    bmp_pixels = b'\x00' * (12 * 3 * 8)
+    bmp_raw = b'BM' + struct.pack('<IHHI', 14 + len(bmp_dib) + len(bmp_pixels), 0, 0, 14 + len(bmp_dib)) + bmp_dib + bmp_pixels
+
+    # Synthetic AVIF fixtures (8-bit pixi, 10-bit av1C + alpha, 12-bit mono av1C, invalid).
+    def _iso_box(kind, body):
+        return struct.pack('>I', 8 + len(body)) + kind + body
+
+    def _iso_fullbox(kind, version, flags, body):
+        return _iso_box(kind, struct.pack('>I', (version << 24) | flags) + body)
+
+    def _make_avif(w, h, alpha=False, av1c_b2=None):
+        ftyp = _iso_box(b'ftyp', b'avif\x00\x00\x00\x00avifmif1')
+        pitm = _iso_fullbox(b'pitm', 0, 0, struct.pack('>H', 1))
+        ispe = _iso_fullbox(b'ispe', 0, 0, struct.pack('>II', w, h))
+        if av1c_b2 is None:
+            chan = _iso_fullbox(b'pixi', 0, 0, bytes([3, 8, 8, 8]))
+        else:
+            chan = _iso_box(b'av1C', bytes([0x81, 0x00, av1c_b2, 0x00]))
+        ipco_body = ispe + chan
+        if alpha:
+            ipco_body += _iso_fullbox(b'auxC', 0, 0, b'urn:mpeg:mpegB:cicp:systems:auxiliary:alpha\x00')
+        ipco = _iso_box(b'ipco', ipco_body)
+        ipma = _iso_fullbox(b'ipma', 0, 0, struct.pack('>IHBBB', 1, 1, 2, 1, 2))
+        iprp = _iso_box(b'iprp', ipco + ipma)
+        meta = _iso_fullbox(b'meta', 0, 0, pitm + iprp)
+        return ftyp + meta
+
+    avif_8bit = _make_avif(320, 240)
+    avif_10bit_alpha = _make_avif(640, 480, alpha=True, av1c_b2=0x40)
+    avif_12bit_mono = _make_avif(100, 50, alpha=False, av1c_b2=0x70)
+    # Tiled AVIF where primary item 1 has ispe and tile item 2 has pixi via iref/dimg.
+    avif_tiled = (
+        _iso_box(b'ftyp', b'avif\x00\x00\x00\x00avifmif1')
+        + _iso_fullbox(
+            b'meta',
+            0,
+            0,
+            _iso_fullbox(b'pitm', 0, 0, struct.pack('>H', 1))
+            + _iso_box(
+                b'iprp',
+                _iso_box(
+                    b'ipco',
+                    _iso_fullbox(b'ispe', 0, 0, struct.pack('>II', 512, 256))
+                    + _iso_fullbox(b'pixi', 0, 0, bytes([3, 10, 10, 10])),
+                )
+                + _iso_fullbox(b'ipma', 0, 0, struct.pack('>IHBBHBB', 2, 1, 1, 1, 2, 1, 2)),
+            )
+            + _iso_fullbox(
+                b'iref',
+                0,
+                0,
+                _iso_box(b'dimg', struct.pack('>HHH', 1, 1, 2)),
+            ),
+        )
+    )
+    avif_bad = _iso_box(b'ftyp', b'avif\x00\x00\x00\x00avifmif1')
+
+    # JPEG with EXIF + XMP AltTextAccessibility (exact en_US, short en, x-default, malformed).
+    xmp_en_us = (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/">'
+        b'<Iptc4xmpCore:AltTextAccessibility><rdf:Alt>'
+        b'<rdf:li xml:lang="x-default">Default alt</rdf:li>'
+        b'<rdf:li xml:lang="en">Short English alt</rdf:li>'
+        b'<rdf:li xml:lang="en_US">Exact US alt</rdf:li>'
+        b'</rdf:Alt></Iptc4xmpCore:AltTextAccessibility>'
+        b'</rdf:Description></rdf:RDF></x:xmpmeta>'
+    )
+    xmp_short_en = (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/">'
+        b'<Iptc4xmpCore:AltTextAccessibility><rdf:Alt>'
+        b'<rdf:li xml:lang="x-default">Default alt</rdf:li>'
+        b'<rdf:li xml:lang="en">Short English alt</rdf:li>'
+        b'</rdf:Alt></Iptc4xmpCore:AltTextAccessibility>'
+        b'</rdf:Description></rdf:RDF></x:xmpmeta>'
+    )
+    xmp_default_only = (
+        b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+        b'<rdf:Description xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/">'
+        b'<Iptc4xmpCore:AltTextAccessibility><rdf:Alt>'
+        b'<rdf:li xml:lang="x-default">Fallback alt text</rdf:li>'
+        b'</rdf:Alt></Iptc4xmpCore:AltTextAccessibility>'
+        b'</rdf:Description></rdf:RDF></x:xmpmeta>'
+    )
+    xmp_malformed = b'<x:xmpmeta><broken></x:xmpmeta>'
+
+    def _with_xmp(jpeg, xmp):
+        return jpeg[:2] + _jpeg_segment(0xE1, b'http://ns.adobe.com/xap/1.0/\x00' + xmp) + jpeg[2:]
+
+    exif_jpeg = with_exif(
+        jpeg_raw,
+        [(0x010E, 2, 'Alpine ridge'), (0x0110, 2, 'Rangefinder 50'), (0x013B, 2, 'Ada'), (0x0112, 3, 6)],
+        [(0x829A, 5, (1, 250)), (0x829D, 5, (28, 10)), (0x8827, 3, 400),
+         (0x9004, 2, '2024:06:15 08:30:00'), (0x920A, 5, (50, 1))],
+    )
+    exif_with_xmp = _with_xmp(exif_jpeg, xmp_en_us)
+    iptc_jpeg = with_iptc(jpeg_raw, [(105, 'IPTC Headline'), (120, 'IPTC Caption'), (110, 'IPTC Credit'), (116, 'Copyright 2026'), (25, 'mountain'), (25, 'sunrise')])
+    plain_text_hex = b'not an image file at all'.hex()
+
+    out.append([
+        call('webp_info', hex=webp_lossy_raw.hex()),
+        call('webp_info', hex=webp_lossless.hex()),
+        call('webp_info', hex=webp_vp8x.hex()),
+        call('webp_info', hex=webp_short.hex()),
+        call('webp_info', hex=png_hex),
+        call('webp_info', missing=True),
+        call('avif_info', hex=avif_8bit.hex()),
+        call('avif_info', hex=avif_10bit_alpha.hex()),
+        call('avif_info', hex=avif_12bit_mono.hex()),
+        call('avif_info', hex=avif_tiled.hex()),
+        call('avif_info', hex=avif_bad.hex()),
+        call('avif_info', hex=png_hex),
+        call('avif_info', missing=True),
+        call('getimagesize', hex=png_hex),
+        call('getimagesize', hex=jpeg_raw.hex()),
+        call('getimagesize', hex=gif_raw.hex()),
+        call('getimagesize', hex=webp_lossy_raw.hex()),
+        call('getimagesize', hex=webp_lossless.hex()),
+        call('getimagesize', hex=webp_vp8x.hex()),
+        call('getimagesize', hex=bmp_raw.hex()),
+        call('getimagesize', hex=avif_8bit.hex()),
+        call('getimagesize', hex=plain_text_hex),
+        call('getimagesize', missing=True),
+        call('file_is_valid_image', hex=png_hex),
+        call('file_is_valid_image', hex=jpeg_raw.hex()),
+        call('file_is_valid_image', hex=webp_lossy_raw.hex()),
+        call('file_is_valid_image', hex=avif_8bit.hex()),
+        call('file_is_valid_image', hex=bmp_raw.hex()),
+        call('file_is_valid_image', hex=plain_text_hex),
+        call('file_is_valid_image', missing=True),
+        call('file_is_displayable_image', hex=png_hex),
+        call('file_is_displayable_image', hex=jpeg_raw.hex()),
+        call('file_is_displayable_image', hex=gif_raw.hex()),
+        call('file_is_displayable_image', hex=webp_lossy_raw.hex()),
+        call('file_is_displayable_image', hex=avif_8bit.hex()),
+        call('file_is_displayable_image', hex=bmp_raw.hex()),
+        call('file_is_displayable_image', hex=plain_text_hex),
+        call('file_is_displayable_image', missing=True),
+        call('exif_frac2dec', value='1/4'),
+        call('exif_frac2dec', value='28/10'),
+        call('exif_frac2dec', value='100/25'),
+        call('exif_frac2dec', value='50/0'),
+        call('exif_frac2dec', value='0/5'),
+        call('exif_frac2dec', value='42'),
+        call('exif_frac2dec', value='3.5'),
+        call('exif_frac2dec', value='1/2/3'),
+        call('exif_frac2dec', value='abc/2'),
+        call('exif_frac2dec', value=12),
+        call('exif_frac2dec', value=True),
+        call('exif_frac2dec', value=None),
+        call('exif_date2ts', value='2024:06:15 08:30:00'),
+        call('exif_date2ts', value='1970:01:01 00:00:00'),
+        call('exif_date2ts', value='2024:02:29 12:00:00'),
+        call('exif_date2ts', value='2023:02:29 12:00:00'),
+        call('exif_date2ts', value='2023:13:01 00:00:00'),
+        call('exif_date2ts', value='not-a-date'),
+        call('image_alttext', hex=exif_with_xmp.hex()),
+        call('image_alttext', hex=_with_xmp(jpeg_raw, xmp_short_en).hex()),
+        call('image_alttext', hex=_with_xmp(jpeg_raw, xmp_default_only).hex()),
+        call('image_alttext', hex=_with_xmp(jpeg_raw, xmp_malformed).hex()),
+        call('image_alttext', hex=jpeg_raw.hex()),
+        call('image_alttext', missing=True),
+        call('read_image_metadata', hex=exif_with_xmp.hex()),
+        call('read_image_metadata', hex=iptc_jpeg.hex()),
+        call('read_image_metadata', hex=png_hex),
+        call('read_image_metadata', hex=avif_8bit.hex()),
+        call('read_image_metadata', hex=plain_text_hex),
+        call('read_image_metadata', missing=True),
+    ])
     return out
 
 
