@@ -1161,6 +1161,70 @@ def requests(data):
     out.append(('administrator:widget-get-block-theme-classic-sidebars', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/widgets/block-2', None, None, None,
                 [['eval', classic_sidebars]]))
+    # Page single revision, single autosave, autosave creation, and revision
+    # delete routes (WP_REST_Revisions_Controller and WP_REST_Autosaves_Controller).
+    page_revision = data['revisions'][0] - 1 if data['revisions'] else 0
+    get('administrator:page-revision', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/revisions/{page_revision}&context=edit')
+    get('administrator:page-revision-missing', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/revisions/999999')
+    get('administrator:page-autosave', 'administrator',
+        f'/?rest_route=/wp/v2/pages/{page}/autosaves/{page_revision}&context=edit')
+    out.append(('administrator:page-autosave-create', 'administrator', 'POST',
+                f'/?rest_route=/wp/v2/pages/{page}/autosaves',
+                {'id': page, 'title': 'Page autosave title', 'content': '<p>Page autosave</p>'}))
+    for role in ['administrator', 'editor', 'subscriber', 'anonymous']:
+        out.append((f'{role}:post-revision-delete', role, 'DELETE',
+                    f'/?rest_route=/wp/v2/posts/{published}/revisions/{revision}&force=true', None))
+    out.append(('administrator:post-revision-delete-missing-parent', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/posts/999999/revisions/{revision}&force=true', None))
+    out.append(('administrator:post-revision-delete-missing-revision', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/posts/{published}/revisions/999999&force=true', None))
+    out.append(('administrator:page-revision-delete', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/pages/{page}/revisions/{page_revision}&force=true', None))
+    out.append(('administrator:page-revision-delete-missing', 'administrator', 'DELETE',
+                f'/?rest_route=/wp/v2/pages/{page}/revisions/999999&force=true', None))
+    # Menu item PUT/PATCH updates and menu-items autosave routes
+    # (WP_REST_Menu_Items_Controller + WP_REST_Autosaves_Controller).
+    out.append(('administrator:menu-item-put', 'administrator', 'PUT',
+                '/?rest_route=/wp/v2/menu-items/990312', {'title': 'Put title'},
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-patch', 'administrator', 'PATCH',
+                '/?rest_route=/wp/v2/menu-items/990312', {'title': 'Patch title'},
+                None, None, delete_setup))
+    menu_item_autosave = (
+        "wp_set_current_user(1); "
+        "_wp_put_post_revision(['ID' => 990312, 'post_title' => 'Saved menu autosave', "
+        "'post_content' => '', 'post_excerpt' => ''], true);"
+    )
+    menu_autosave_setup = delete_setup + [['eval', menu_item_autosave]]
+    out.append(('administrator:menu-item-autosaves-view', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves', None,
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosaves-edit', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves&context=edit', None,
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosave-item-edit', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves/1&context=edit', None,
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosave-item-none', 'administrator', 'GET',
+                '/?rest_route=/wp/v2/menu-items/990311/autosaves/1', None,
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-autosave-create', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990311/autosaves', {'title': 'Autosaved link'},
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-autosave-repeat', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves', {'title': 'Repeated link'},
+                None, None, menu_autosave_setup))
+    out.append(('administrator:menu-item-autosave-draft', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990314/autosaves', {'title': 'Draft link'},
+                None, None, delete_setup))
+    out.append(('administrator:menu-item-autosave-missing', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/menu-items/999999/autosaves', {'title': 'Missing'},
+                None, None, delete_setup))
+    out.append(('editor:menu-item-autosave-denied', 'editor', 'POST',
+                '/?rest_route=/wp/v2/menu-items/990312/autosaves', {'title': 'Denied'},
+                None, None, delete_setup))
     return out
 
 
