@@ -320,14 +320,6 @@ fn send_notices(
     if user_locale.to_bool() && user_locale != Value::String(b"en_US".to_vec()) {
         return Err(unsupported("password and email notices in a user locale"));
     }
-    for hook in [
-        "send_password_change_email",
-        "send_email_change_email",
-        "password_change_email",
-        "email_change_email",
-    ] {
-        crate::admin::require_unhooked(&mut cli.ctx, hook).map_err(unsupported)?;
-    }
     let mail_error = |e: String| super::error(&format!("wprs: {e}"));
     if password {
         crate::admin::user_edit::send_password_change_email(&mut cli.ctx, old)
