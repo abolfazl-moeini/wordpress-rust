@@ -875,6 +875,188 @@ def programs():
             ],
         ),
         call(
+            'post_galleries_probe',
+            attachments=[
+                {
+                    'id': 9271,
+                    'parent': 9281,
+                    'title': 'Gal One',
+                    'file': '2020/01/gal1.jpg',
+                    'menu_order': 1,
+                    'meta': {
+                        'width': 800,
+                        'height': 600,
+                        'file': '2020/01/gal1.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'gal1-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            }
+                        },
+                    },
+                },
+                {
+                    'id': 9272,
+                    'parent': 9281,
+                    'title': 'Gal Two',
+                    'file': '2020/01/gal2.jpg',
+                    'menu_order': 2,
+                    'meta': {
+                        'width': 640,
+                        'height': 480,
+                        'file': '2020/01/gal2.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'gal2-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            }
+                        },
+                    },
+                },
+                {
+                    'id': 9273,
+                    'parent': 0,
+                    'title': 'Gal Three',
+                    'file': '2020/01/gal3.jpg',
+                    'menu_order': 3,
+                    'meta': {
+                        'width': 400,
+                        'height': 300,
+                        'file': '2020/01/gal3.jpg',
+                    },
+                },
+            ],
+            posts=[
+                {
+                    'id': 9280,
+                    'title': 'Shortcode Gallery Post',
+                    'content': '<p>Intro</p>[gallery ids="9271,9272" columns="2" link="file"]',
+                },
+                {
+                    'id': 9281,
+                    'title': 'Implicit Parent Gallery Post',
+                    'content': '[gallery]',
+                },
+                {
+                    'id': 9282,
+                    'title': 'New Block Gallery Post',
+                    'content': (
+                        '<!-- wp:gallery -->\n'
+                        '<figure class="wp-block-gallery">'
+                        '<!-- wp:image {"id":9271} -->\n'
+                        '<figure class="wp-block-image"><img src="http://example.com/a.jpg" alt=""/></figure>\n'
+                        '<!-- /wp:image -->'
+                        '<!-- wp:image {"id":9272} -->\n'
+                        '<figure class="wp-block-image"><img src="http://example.com/b.jpg" alt=""/></figure>\n'
+                        '<!-- /wp:image -->'
+                        '</figure>\n'
+                        '<!-- /wp:gallery -->'
+                    ),
+                },
+                {
+                    'id': 9283,
+                    'title': 'Old Block Gallery Post',
+                    'content': (
+                        '<!-- wp:gallery {"ids":[9271,9273]} -->\n'
+                        '<ul class="wp-block-gallery"><li><img src="http://example.com/x.jpg"/></li></ul>\n'
+                        '<!-- /wp:gallery -->\n'
+                        '<!-- wp:gallery -->\n'
+                        '<ul class="wp-block-gallery"><li><img src="http://example.com/old1.jpg"/><img src="http://example.com/old2.jpg"/></li></ul>\n'
+                        '<!-- /wp:gallery -->'
+                    ),
+                },
+                {
+                    'id': 9284,
+                    'title': 'Nested Group Gallery Post',
+                    'content': (
+                        '[gallery ids="9273"]\n'
+                        '<!-- wp:group --><div>'
+                        '<!-- wp:gallery {"ids":[9272]} -->\n'
+                        '<ul class="wp-block-gallery"><li><img src="http://example.com/n.jpg"/></li></ul>\n'
+                        '<!-- /wp:gallery -->'
+                        '</div><!-- /wp:group -->'
+                    ),
+                },
+                {
+                    'id': 9285,
+                    'title': 'No Gallery Post',
+                    'content': '<p>Just a paragraph</p>',
+                },
+            ],
+            ops=[
+                {'fn': 'get_post_galleries', 'post_id': 9280, 'html': True},
+                {'fn': 'get_post_galleries', 'post_id': 9280, 'html': False},
+                {'fn': 'get_post_gallery', 'post_id': 9280, 'html': True},
+                {'fn': 'get_post_gallery', 'post_id': 9280, 'html': False},
+                {'fn': 'get_post_galleries_images', 'post_id': 9280},
+                {'fn': 'get_post_gallery_images', 'post_id': 9280},
+                {'fn': 'get_post_galleries', 'post_id': 9281, 'html': False},
+                {'fn': 'get_post_gallery_images', 'post_id': 9281},
+                {'fn': 'get_post_galleries', 'post_id': 9282, 'html': True},
+                {'fn': 'get_post_galleries', 'post_id': 9282, 'html': False},
+                {'fn': 'get_post_gallery_images', 'post_id': 9282},
+                {'fn': 'get_post_galleries', 'post_id': 9283, 'html': True},
+                {'fn': 'get_post_galleries', 'post_id': 9283, 'html': False},
+                {'fn': 'get_post_galleries_images', 'post_id': 9283},
+                {'fn': 'get_post_galleries', 'post_id': 9284, 'html': False},
+                {'fn': 'get_post_galleries_images', 'post_id': 9284},
+                {'fn': 'get_post_galleries', 'post_id': 9285, 'html': True},
+                {'fn': 'get_post_gallery', 'post_id': 9285, 'html': False},
+                {'fn': 'get_post_gallery_images', 'post_id': 9285},
+                {'fn': 'get_post_galleries', 'post_id': 999999, 'html': True},
+                {'fn': 'gallery_shortcode', 'attr': {'ids': '9271,9272', 'columns': '2', 'size': 'thumbnail', 'link': 'file'}},
+                {'fn': 'gallery_shortcode', 'attr': {'ids': '9271', 'itemtag': 'div', 'icontag': 'span', 'captiontag': 'p'}},
+            ],
+        ),
+        call(
+            'media_shortcodes_probe',
+            ops=[
+                {'fn': 'wp_mediaelement_fallback', 'url': 'https://example.com/audio.mp3'},
+                {'fn': 'wp_mediaelement_fallback', 'url': 'https://example.com/video.mp4?a=1&b=2'},
+                {'fn': 'wp_mediaelement_fallback', 'url': ''},
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'id': 'attachment_42', 'align': 'aligncenter', 'width': '300', 'caption': 'A nice photo'},
+                    'content': '<img src="https://example.com/p.jpg" width="300" height="200" />',
+                },
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'id': 'attachment_42', 'align': 'alignleft', 'width': '200', 'class': 'extra'},
+                    'content': '<img src="https://example.com/p.jpg" width="200" height="100" /> Extracted caption',
+                },
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'width': '0', 'caption': 'Ignored'},
+                    'content': '<img src="https://example.com/p.jpg" />',
+                },
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'caption_id': 'my_cap', 'width': '150', 'caption': 'Custom ID'},
+                    'content': '<img src="https://example.com/p.jpg" />',
+                },
+                {
+                    'fn': 'wp_audio_shortcode',
+                    'attr': {'src': 'https://example.com/track.mp3', 'loop': 'on', 'preload': 'metadata'},
+                },
+                {
+                    'fn': 'wp_audio_shortcode',
+                    'attr': {'src': ''},
+                },
+                {
+                    'fn': 'wp_video_shortcode',
+                    'attr': {'src': 'https://example.com/clip.mp4', 'width': '640', 'height': '360', 'poster': 'https://example.com/p.jpg'},
+                },
+                {
+                    'fn': 'wp_video_shortcode',
+                    'attr': {'src': ''},
+                },
+            ],
+        ),
+        call(
             'maybe_generate_metadata_probe',
             tag='maybe-gen',
             png_hex=png_bytes(40, 30).hex(),

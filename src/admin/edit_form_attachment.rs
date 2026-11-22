@@ -628,7 +628,9 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
             .replace(post.clone());
         let audio = wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr);
         wprs_feeds::FeedContext::feed_state(ctx).post = saved;
-        out.push_str(&lossy(&audio.map_err(|e| e.to_string())?));
+        out.push_str(&lossy(
+            &audio.map_err(|e| e.to_string())?.unwrap_or_default(),
+        ));
     } else if is_video(&mime, &file) {
         // wp_maybe_generate_attachment_metadata(): only with metadata.
         let Some(meta) = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)
@@ -675,7 +677,9 @@ fn image_editor(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> 
             .replace(post.clone());
         let video = wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr);
         wprs_feeds::FeedContext::feed_state(ctx).post = saved;
-        out.push_str(&lossy(&video.map_err(|e| e.to_string())?));
+        out.push_str(&lossy(
+            &video.map_err(|e| e.to_string())?.unwrap_or_default(),
+        ));
         // The shortcode's wp_enqueue_style/script calls, on this screen's
         // queues in body order (wp-mediaelement is already a media-views
         // dependency).

@@ -1002,6 +1002,133 @@ foreach ($programs as $program) {
                 $cleanup_temp($dir);
                 $results[] = $probe_out;
                 break;
+            case 'post_galleries_probe':
+                $db_ids = [];
+                foreach (($call['attachments'] ?? []) as $att) {
+                    $db_ids[] = (int) $att['id'];
+                }
+                foreach (($call['posts'] ?? []) as $p) {
+                    $db_ids[] = (int) $p['id'];
+                }
+                if (!empty($db_ids)) {
+                    $id_list = implode(',', $db_ids);
+                    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$id_list})");
+                    $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN ({$id_list})");
+                    foreach (($call['attachments'] ?? []) as $att) {
+                        $id = (int) $att['id'];
+                        $file = (string) ($att['file'] ?? '');
+                        $wpdb->insert($wpdb->posts, [
+                            'ID' => $id,
+                            'post_author' => 1,
+                            'post_date' => '2020-01-15 10:00:00',
+                            'post_date_gmt' => '2020-01-15 10:00:00',
+                            'post_content' => '',
+                            'post_title' => (string) ($att['title'] ?? ''),
+                            'post_excerpt' => '',
+                            'post_status' => 'inherit',
+                            'comment_status' => 'open',
+                            'ping_status' => 'closed',
+                            'post_password' => '',
+                            'post_name' => 'gal-att-' . $id,
+                            'to_ping' => '',
+                            'pinged' => '',
+                            'post_modified' => '2020-01-15 10:00:00',
+                            'post_modified_gmt' => '2020-01-15 10:00:00',
+                            'post_content_filtered' => '',
+                            'post_parent' => (int) ($att['parent'] ?? 0),
+                            'guid' => 'http://127.0.0.1/wp-content/uploads/' . $file,
+                            'menu_order' => (int) ($att['menu_order'] ?? 0),
+                            'post_type' => 'attachment',
+                            'post_mime_type' => 'image/jpeg',
+                            'comment_count' => 0,
+                        ]);
+                        if ($file !== '') {
+                            update_post_meta($id, '_wp_attached_file', $file);
+                        }
+                        if (isset($att['meta'])) {
+                            update_post_meta($id, '_wp_attachment_metadata', $att['meta']);
+                        }
+                    }
+                    foreach (($call['posts'] ?? []) as $p) {
+                        $id = (int) $p['id'];
+                        $wpdb->insert($wpdb->posts, [
+                            'ID' => $id,
+                            'post_author' => 1,
+                            'post_date' => '2020-01-15 10:00:00',
+                            'post_date_gmt' => '2020-01-15 10:00:00',
+                            'post_content' => (string) ($p['content'] ?? ''),
+                            'post_title' => (string) ($p['title'] ?? ''),
+                            'post_excerpt' => '',
+                            'post_status' => 'publish',
+                            'comment_status' => 'open',
+                            'ping_status' => 'open',
+                            'post_password' => '',
+                            'post_name' => 'gal-post-' . $id,
+                            'to_ping' => '',
+                            'pinged' => '',
+                            'post_modified' => '2020-01-15 10:00:00',
+                            'post_modified_gmt' => '2020-01-15 10:00:00',
+                            'post_content_filtered' => '',
+                            'post_parent' => 0,
+                            'guid' => 'http://127.0.0.1/?p=' . $id,
+                            'menu_order' => 0,
+                            'post_type' => 'post',
+                            'post_mime_type' => '',
+                            'comment_count' => 0,
+                        ]);
+                    }
+                    foreach ($db_ids as $did) {
+                        clean_post_cache($did);
+                    }
+                }
+                $probe_out = [];
+                foreach (($call['ops'] ?? []) as $op) {
+                    $fn = $op['fn'] ?? '';
+                    $post_id = (int) ($op['post_id'] ?? 0);
+                    $html = (bool) ($op['html'] ?? true);
+                    if ($fn === 'get_post_galleries') {
+                        $probe_out[] = get_post_galleries($post_id, $html);
+                    } elseif ($fn === 'get_post_gallery') {
+                        $probe_out[] = get_post_gallery($post_id, $html);
+                    } elseif ($fn === 'get_post_galleries_images') {
+                        $probe_out[] = get_post_galleries_images($post_id);
+                    } elseif ($fn === 'get_post_gallery_images') {
+                        $probe_out[] = get_post_gallery_images($post_id);
+                    } elseif ($fn === 'gallery_shortcode') {
+                        $probe_out[] = gallery_shortcode($op['attr'] ?? []);
+                    } else {
+                        $probe_out[] = null;
+                    }
+                }
+                if (!empty($db_ids)) {
+                    $id_list = implode(',', $db_ids);
+                    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$id_list})");
+                    $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN ({$id_list})");
+                    foreach ($db_ids as $did) {
+                        clean_post_cache($did);
+                    }
+                }
+                $results[] = $probe_out;
+                break;
+            case 'media_shortcodes_probe':
+                $probe_out = [];
+                foreach (($call['ops'] ?? []) as $op) {
+                    $fn = $op['fn'] ?? '';
+                    $attr = $op['attr'] ?? [];
+                    if ($fn === 'wp_mediaelement_fallback') {
+                        $probe_out[] = wp_mediaelement_fallback((string) ($op['url'] ?? ''));
+                    } elseif ($fn === 'img_caption_shortcode') {
+                        $probe_out[] = img_caption_shortcode($attr, (string) ($op['content'] ?? ''));
+                    } elseif ($fn === 'wp_audio_shortcode') {
+                        $probe_out[] = wp_audio_shortcode($attr);
+                    } elseif ($fn === 'wp_video_shortcode') {
+                        $probe_out[] = wp_video_shortcode($attr);
+                    } else {
+                        $probe_out[] = null;
+                    }
+                }
+                $results[] = $probe_out;
+                break;
         }
     }
     $out[] = $results;
