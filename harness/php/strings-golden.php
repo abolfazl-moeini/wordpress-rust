@@ -15,6 +15,8 @@ foreach ($inputs['cases'] as $case) {
         'zeroise' => wprs_url_transport(zeroise(is_int($in['number']) ? $in['number'] : hex2bin($in['number']), $in['threshold'])),
         'wp_basename' => wprs_url_transport(wp_basename($text, hex2bin($in['suffix']))),
         'url_shorten' => wprs_url_transport(null === $in['length'] ? url_shorten($text) : url_shorten($text, $in['length'])),
+        'remove_accents' => wprs_url_transport(remove_accents($text, $in['locale'])),
+        'utf8_uri_encode' => wprs_url_transport(utf8_uri_encode($text, $in['length'], $in['ascii'])),
         'tag_escape', 'sanitize_mime_type', 'sanitize_locale_name' => wprs_strings_filtered($function, $text, $in['filter']),
         default => throw new RuntimeException('Unknown string golden function'),
     };

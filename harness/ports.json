@@ -7619,6 +7619,18 @@
       "suite:sanitize_locale_name"
     ]
   },
+  "function:wp-includes/formatting.php:remove_accents": {
+    "rust": "wprs-formatting::accents::remove_accents (locale passed explicitly)",
+    "cases": [
+      "suite:remove_accents"
+    ]
+  },
+  "function:wp-includes/formatting.php:utf8_uri_encode": {
+    "rust": "wprs-formatting::accents::utf8_uri_encode",
+    "cases": [
+      "suite:utf8_uri_encode"
+    ]
+  },
   "function:wp-includes/formatting.php:seems_utf8": {
     "rust": "wprs-formatting::strings::seems_utf8",
     "cases": [

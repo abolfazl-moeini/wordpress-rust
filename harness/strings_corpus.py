@@ -7,6 +7,7 @@ COUNTS = {
     'sanitize_hex_color': 256, 'sanitize_hex_color_no_hash': 256, 'maybe_hash_hex_color': 256,
     'tag_escape': 256, 'sanitize_mime_type': 256, 'sanitize_locale_name': 256, 'seems_utf8': 512,
     'wp_basename': 512, 'url_shorten': 256, 'convert_invalid_entities': 256,
+    'remove_accents': 768, 'utf8_uri_encode': 512,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -23,6 +24,17 @@ URL = ['https://', 'http://', 'www.', 'example.com', '/', '\\', 'path', '?q=1', 
        'wwww.', 'a', 'é', ' ', 'http:/', 'httpS://']
 ENTITY = ['&#128;', '&#129;', '&#130;', '&#141;', '&#150;', '&#159;', '&#160;', '&#127;', '&#1', '&#12', '&#100;',
           '&#1500;', '&#13;', '&#140;', '&#15', 'x', ' ', '&', ';', '#', '&#x80;', '&#0128;']
+
+ACCENTS = ['a', 'Z', ' ', '-', 'l', 'l·l', '·', 'é', 'e\u0301', 'A\u030a', 'o\u0308', 'Ä', 'ä', 'Ö', 'ö', 'Ü', 'ü',
+           'ß', 'ẞ', 'Æ', 'æ', 'Ø', 'ø', 'Å', 'å', 'Đ', 'đ', 'Ł', 'ŉ', 'ſ', 'Ǎ', 'ǜ', 'Ə', 'ș', 'Ț', 'ạ', 'Ỹ', 'ự',
+           '€', '£', '¥', '©', 'ª', 'º', 'Þ', 'ð', 'Œ', 'ĳ', 'ﬁ', 'Ω', 'Я', '日', '😀', '\u0301', 'ǅ', 'Ĳ']
+LATIN1 = [b'\x80', b'\x83', b'\x8a', b'\x8c', b'\x9c', b'\x9f', b'\xa2', b'\xb5', b'\xc0', b'\xc6', b'\xc7',
+          b'\xd0', b'\xd7', b'\xdf', b'\xe9', b'\xf0', b'\xf7', b'\xfe', b'\xff', b'\xa0', b'a', b' ', b'\xed\xa0\x80']
+LOCALES = ['en_US', 'de_DE', 'de_CH_informal', 'de', 'deu', 'da_DK', 'da', 'ca', 'ca_ES', 'sr_RS', 'bs_BA', 'fr_FR',
+           'd', 'DE_de']
+URI = [b'a', b'Z', b'0', b' ', b'-', b'_', b'.', b'~', b'%', b'/', b'?', b'&', b'+', b'"', b'\x7f', b'\x00',
+       'é'.encode(), '€'.encode(), '😀'.encode(), '日'.encode(), b'\x80', b'\xbf', b'\xc3', b'\xe2\x82', b'\xf0\x9f',
+       b'\xff', b'\xf8']
 
 
 def pieces(rng, items, most):
@@ -68,6 +80,16 @@ def programs(function):
             item = {'hex': pieces(rng, URL, 9).hex(), 'length': rng.choice([None, 0, 1, 2, 3, 4, 10, 20, 35])}
         elif function == 'convert_invalid_entities':
             item = {'hex': pieces(rng, ENTITY, 8).hex()}
+        elif function == 'remove_accents':
+            if rng.random() < .2:
+                text = b''.join(rng.choice(LATIN1) for _ in range(rng.randrange(0, 8)))
+            else:
+                text = pieces(rng, ACCENTS, 9)
+            item = {'hex': text.hex(), 'locale': rng.choice(LOCALES)}
+        elif function == 'utf8_uri_encode':
+            text = b''.join(rng.choice(URI) for _ in range(rng.randrange(0, 9)))
+            item = {'hex': text.hex(), 'length': rng.choice([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 9, 12, -1]),
+                    'ascii': rng.random() < .4}
         else:
             words = {'tag_escape': TAGS, 'sanitize_mime_type': MIME, 'sanitize_locale_name': LOCALE}[function]
             item = {'hex': pieces(rng, words, 6).hex(),

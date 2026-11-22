@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 448 |
+| function | 4383 | 450 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -3875,7 +3875,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | normalize_whitespace | wp-includes/formatting.php | not started |  |
 | function | print_emoji_detection_script | wp-includes/formatting.php | not started |  |
 | function | rawurlencode_deep | wp-includes/formatting.php | not started |  |
-| function | remove_accents | wp-includes/formatting.php | not started |  |
+| function | remove_accents | wp-includes/formatting.php | verified | wprs-formatting::accents::remove_accents (locale passed explicitly); suite:remove_accents |
 | function | sanitize_email | wp-includes/formatting.php | verified | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
 | function | sanitize_file_name | wp-includes/formatting.php | not started |  |
 | function | sanitize_hex_color | wp-includes/formatting.php | verified | wprs-formatting::strings::sanitize_hex_color; suite:sanitize_hex_color |
@@ -3905,7 +3905,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | url_shorten | wp-includes/formatting.php | verified | wprs-formatting::strings::url_shorten; suite:url_shorten |
 | function | urldecode_deep | wp-includes/formatting.php | not started |  |
 | function | urlencode_deep | wp-includes/formatting.php | verified | wprs-rest::url::urlencode_flat (flat scalar arrays); http:rest-post, http:rest-posts |
-| function | utf8_uri_encode | wp-includes/formatting.php | not started |  |
+| function | utf8_uri_encode | wp-includes/formatting.php | verified | wprs-formatting::accents::utf8_uri_encode; suite:utf8_uri_encode |
 | function | wp_basename | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_basename; suite:wp_basename |
 | function | wp_check_invalid_utf8 | wp-includes/formatting.php | verified | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | wp_encode_emoji | wp-includes/formatting.php | not started |  |

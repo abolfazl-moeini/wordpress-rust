@@ -72,6 +72,15 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         "convert_invalid_entities" => {
             bytes(wprs_formatting::comment::convert_invalid_entities(&text()?))
         }
+        "remove_accents" => bytes(wprs_formatting::accents::remove_accents(
+            &text()?,
+            program["locale"].as_str().ok_or("Missing locale")?,
+        )),
+        "utf8_uri_encode" => bytes(wprs_formatting::accents::utf8_uri_encode(
+            &text()?,
+            program["length"].as_i64().ok_or("Missing length")?,
+            program["ascii"].as_bool().ok_or("Missing ascii flag")?,
+        )),
         "tag_escape" | "sanitize_mime_type" | "sanitize_locale_name" => {
             let mut ctx = Context::default();
             let replacement = match &program["filter"] {

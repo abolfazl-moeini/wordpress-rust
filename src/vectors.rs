@@ -80,6 +80,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_basename", strings),
     ("url_shorten", strings),
     ("convert_invalid_entities", strings),
+    ("remove_accents", strings),
+    ("utf8_uri_encode", strings),
     // Context-free functions.php helpers.
     ("is_serialized", functions_php),
     ("is_serialized_string", functions_php),

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Source-backed formatting/sanitization ports; unported branches fail explicitly.
+pub mod accents;
 pub mod autop;
 pub mod balance;
 pub mod chars;
