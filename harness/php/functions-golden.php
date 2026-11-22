@@ -1870,6 +1870,479 @@ foreach ($inputs['cases'] as $case) {
                 $wpdb->num_queries = $saved;
             }
         })(),
+        'wp_protect_special_option' => (static function () use ($in) {
+            $opt = hex2bin($in['option']);
+            $died = false;
+            $msg = '';
+            $handler_filter = static function () use (&$died, &$msg) {
+                return static function ($message) use (&$died, &$msg) {
+                    $died = true;
+                    $msg = (string) $message;
+                    throw new RuntimeException('__wprs_wp_die__');
+                };
+            };
+            add_filter('wp_die_handler', $handler_filter, 100);
+            try {
+                wp_protect_special_option($opt);
+            } catch (RuntimeException $e) {
+                if ('__wprs_wp_die__' !== $e->getMessage()) {
+                    throw $e;
+                }
+            } finally {
+                remove_filter('wp_die_handler', $handler_filter, 100);
+            }
+            return ['died' => $died, 'message' => bin2hex($msg)];
+        })(),
+        'form_option' => (static function () use ($in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing(false);
+                $opt = hex2bin($in['option']);
+                if ($in['has_row']) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $opt,
+                        'option_value' => hex2bin($in['value']),
+                        'autoload' => 'off',
+                    ]);
+                }
+                ob_start();
+                form_option($opt);
+                $out = ob_get_clean();
+                return bin2hex($out);
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'register_setting' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            add_filter('doing_it_wrong_trigger_error', '__return_false');
+            add_filter('deprecated_argument_trigger_error', '__return_false');
+            $hooks = [];
+            foreach (['register_setting_args', 'register_setting', 'deprecated_argument_run', 'doing_it_wrong_run'] as $h) {
+                add_filter($h, static function ($first = null, ...$rest) use ($h, &$hooks) {
+                    $hooks[] = ['hook' => $h, 'args' => array_map('wprs_url_transport', array_merge([$first], $rest))];
+                    return $first;
+                }, 9, 10);
+            }
+            if ($in['filter_args']) {
+                add_filter('register_setting_args', static function ($a) {
+                    if (is_array($a)) {
+                        $a['description'] = 'filtered_desc';
+                    }
+                    return $a;
+                }, 10, 1);
+            }
+            try {
+                $group = hex2bin($in['group']);
+                $name = hex2bin($in['name']);
+                $args = wprs_value_in($in['args']);
+                register_setting($group, $name, $args);
+                return [
+                    'registered' => wprs_url_transport($GLOBALS['wp_registered_settings']),
+                    'allowed' => wprs_url_transport($GLOBALS['new_allowed_options']),
+                    'has_sanitize' => false !== has_filter("sanitize_option_{$name}"),
+                    'has_default' => false !== has_filter("default_option_{$name}", 'filter_default_option'),
+                    'hooks' => $hooks,
+                ];
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'unregister_setting' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            add_filter('doing_it_wrong_trigger_error', '__return_false');
+            add_filter('deprecated_argument_trigger_error', '__return_false');
+            try {
+                if ($in['setup']) {
+                    $sargs = ['type' => 'string'];
+                    if ($in['with_sanitize']) {
+                        $sargs['sanitize_callback'] = 'trim';
+                    }
+                    if ($in['with_default']) {
+                        $sargs['default'] = 'def';
+                    }
+                    register_setting(hex2bin($in['setup_group']), hex2bin($in['setup_name']), $sargs);
+                }
+                $hooks = [];
+                foreach (['unregister_setting', 'deprecated_argument_run'] as $h) {
+                    add_filter($h, static function ($first = null, ...$rest) use ($h, &$hooks) {
+                        $hooks[] = ['hook' => $h, 'args' => array_map('wprs_url_transport', array_merge([$first], $rest))];
+                        return $first;
+                    }, 9, 10);
+                }
+                $u_name = hex2bin($in['unreg_name']);
+                unregister_setting(hex2bin($in['unreg_group']), $u_name, hex2bin($in['deprecated']));
+                return [
+                    'registered' => wprs_url_transport($GLOBALS['wp_registered_settings']),
+                    'allowed' => wprs_url_transport($GLOBALS['new_allowed_options']),
+                    'has_sanitize' => false !== has_filter("sanitize_option_{$u_name}"),
+                    'has_default' => false !== has_filter("default_option_{$u_name}", 'filter_default_option'),
+                    'hooks' => $hooks,
+                ];
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'get_registered_settings' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            try {
+                foreach ($in['items'] as $it) {
+                    register_setting(hex2bin($it['group']), hex2bin($it['name']), ['type' => hex2bin($it['type'])]);
+                }
+                return wprs_url_transport(get_registered_settings());
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'filter_default_option' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            try {
+                if ($in['register']) {
+                    register_setting('general', hex2bin($in['reg_name']), ['default' => wprs_value_in($in['reg_default'])]);
+                }
+                $res = filter_default_option(
+                    wprs_value_in($in['default_value']),
+                    hex2bin($in['option']),
+                    (bool) $in['passed_default']
+                );
+                return wprs_url_transport($res);
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'register_initial_settings' => (static function () {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            try {
+                register_initial_settings();
+                return [
+                    'registered' => wprs_url_transport($GLOBALS['wp_registered_settings']),
+                    'allowed' => wprs_url_transport($GLOBALS['new_allowed_options']),
+                ];
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'wp_prime_option_caches_by_group' => (static function () use ($in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing(), $GLOBALS['new_allowed_options'] ?? null];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing((bool) $in['installing']);
+                foreach ($in['rows'] as $row) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $row['name'],
+                        'option_value' => (string) maybe_serialize($row['value']),
+                        'autoload' => $row['autoload'],
+                    ]);
+                }
+                $GLOBALS['new_allowed_options'] = $in['groups'];
+                wp_prime_option_caches_by_group(hex2bin($in['target_group']));
+                $cached = [];
+                foreach (['opt_a', 'opt_b', 'opt_c', 'opt_missing'] as $k) {
+                    $found = false;
+                    $val = wp_cache_get($k, 'options', false, $found);
+                    $cached[$k] = ['found' => $found, 'value' => wprs_url_transport($val)];
+                }
+                $not = wp_cache_get('notoptions', 'options');
+                return ['cached' => $cached, 'notoptions' => wprs_url_transport($not)];
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst, $GLOBALS['new_allowed_options']] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'get_network_option', 'add_network_option', 'update_network_option', 'delete_network_option' => (static function () use ($function, $in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing(false);
+                foreach ($in['rows'] as $row) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $row['name'],
+                        'option_value' => (string) maybe_serialize($row['value']),
+                        'autoload' => $row['autoload'],
+                    ]);
+                }
+                $calls = [];
+                add_filter('all', static function ($hook, ...$arguments) use (&$calls) {
+                    if (str_contains($hook, 'site_option')) {
+                        $calls[] = ['hook' => $hook, 'args' => array_map('wprs_url_transport', $arguments)];
+                    }
+                }, 10, PHP_INT_MAX);
+                $net_id = wprs_value_in($in['network_id']);
+                $opt = hex2bin($in['option']);
+                $res = match ($function) {
+                    'get_network_option' => get_network_option($net_id, $opt, wprs_value_in($in['default'])),
+                    'add_network_option' => add_network_option($net_id, $opt, wprs_value_in($in['value'])),
+                    'update_network_option' => update_network_option($net_id, $opt, wprs_value_in($in['value'])),
+                    'delete_network_option' => delete_network_option($net_id, $opt),
+                };
+                return [
+                    'result' => wprs_url_transport($res),
+                    'stored' => wprs_url_transport(get_option($opt)),
+                    'calls' => $calls,
+                ];
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'wp_prime_network_option_caches' => (static function () use ($in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing((bool) $in['installing']);
+                foreach ($in['rows'] as $row) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $row['name'],
+                        'option_value' => (string) maybe_serialize($row['value']),
+                        'autoload' => $row['autoload'],
+                    ]);
+                }
+                wp_prime_network_option_caches(wprs_value_in($in['network_id']), $in['options']);
+                $cached = [];
+                foreach (['n1', 'n2', 'n3'] as $k) {
+                    $found = false;
+                    $val = wp_cache_get($k, 'options', false, $found);
+                    $cached[$k] = ['found' => $found, 'value' => wprs_url_transport($val)];
+                }
+                $not = wp_cache_get('notoptions', 'options');
+                return ['cached' => $cached, 'notoptions' => wprs_url_transport($not)];
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'wp_load_core_site_options' => (static function () use ($in) {
+            $saved = wp_installing();
+            wp_installing((bool) $in['installing']);
+            try {
+                wp_load_core_site_options(wprs_value_in($in['network_id']));
+                return null;
+            } finally {
+                wp_installing($saved);
+            }
+        })(),
+        'get_all_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            wp_set_current_user((int) $in['user_id']);
+            if (null === $in['cached']) {
+                unset($GLOBALS['_updated_user_settings']);
+            } else {
+                $GLOBALS['_updated_user_settings'] = wprs_value_in($in['cached']);
+            }
+            unset($_COOKIE['wp-settings-1']);
+            if (null !== $in['cookie']) {
+                $_COOKIE['wp-settings-1'] = $in['cookie'];
+            }
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                return wprs_url_transport(get_all_user_settings());
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+            }
+        })(),
+        'get_user_setting' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings'], $_COOKIE['wp-settings-1']);
+            if (null !== $in['cookie']) {
+                $_COOKIE['wp-settings-1'] = $in['cookie'];
+            }
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                return wprs_url_transport(get_user_setting(hex2bin($in['name']), wprs_value_in($in['default'])));
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+            }
+        })(),
+        'wp_set_all_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings']);
+            update_user_option(1, 'user-settings', 'init=1', false);
+            update_user_option(1, 'user-settings-time', 123, false);
+            try {
+                $ret = wp_set_all_user_settings(wprs_value_in($in['settings']));
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'updated' => wprs_url_transport($GLOBALS['_updated_user_settings'] ?? null),
+                    'time_updated' => (int) get_user_option('user-settings-time', 1) !== 123,
+                ];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        'set_user_setting' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings'], $_COOKIE['wp-settings-1']);
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                $ret = set_user_setting(hex2bin($in['name']), hex2bin($in['value']));
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'updated' => wprs_url_transport($GLOBALS['_updated_user_settings'] ?? null),
+                ];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        'delete_user_setting' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings'], $_COOKIE['wp-settings-1']);
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                $ret = delete_user_setting(wprs_value_in($in['names']));
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'updated' => wprs_url_transport($GLOBALS['_updated_user_settings'] ?? null),
+                ];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        'delete_all_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_opt = get_user_option('user-settings', 1);
+            wp_set_current_user((int) $in['user_id']);
+            update_user_option(1, 'user-settings', hex2bin($in['option']), false);
+            try {
+                delete_all_user_settings();
+                return ['option' => wprs_url_transport(get_user_option('user-settings', 1))];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+            }
+        })(),
+        'wp_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_scr = $GLOBALS['current_screen'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            $GLOBALS['current_screen'] = $in['is_admin'] ? new class { public function in_admin() { return true; } } : null;
+            $ajax_cb = '__return_true';
+            if ($in['doing_ajax']) {
+                add_filter('wp_doing_ajax', $ajax_cb);
+            }
+            unset($_COOKIE['wp-settings-1'], $_COOKIE['wp-settings-time-1']);
+            if (null !== $in['cookie']) {
+                $_COOKIE['wp-settings-1'] = $in['cookie'];
+            }
+            if (null !== $in['cookie_time']) {
+                $_COOKIE['wp-settings-time-1'] = $in['cookie_time'];
+            }
+            update_user_option(1, 'user-settings', hex2bin($in['option']), false);
+            update_user_option(1, 'user-settings-time', (int) $in['option_time'], false);
+            try {
+                wp_user_settings();
+                return [
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'cookie' => wprs_url_transport($_COOKIE['wp-settings-1'] ?? null),
+                    'time_updated' => (int) get_user_option('user-settings-time', 1) !== (int) $in['option_time'],
+                ];
+            } finally {
+                if ($in['doing_ajax']) {
+                    remove_filter('wp_doing_ajax', $ajax_cb);
+                }
+                wp_set_current_user($saved_u);
+                if (null === $saved_scr) { unset($GLOBALS['current_screen']); } else { $GLOBALS['current_screen'] = $saved_scr; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -1890,10 +2363,24 @@ $compat_utf8_fns = [
     '_wp_utf8_codepoint_count', '_wp_utf8_codepoint_span', '_wp_has_noncharacters_fallback',
     '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
 ];
+$option_fns = [
+    'wp_protect_special_option', 'form_option',
+    'register_setting', 'unregister_setting',
+    'get_registered_settings', 'filter_default_option',
+    'register_initial_settings', 'wp_prime_option_caches_by_group',
+    'get_network_option', 'add_network_option',
+    'update_network_option', 'delete_network_option',
+    'wp_prime_network_option_caches', 'wp_load_core_site_options',
+    'wp_user_settings', 'get_user_setting',
+    'set_user_setting', 'delete_user_setting',
+    'get_all_user_settings', 'wp_set_all_user_settings',
+    'delete_all_user_settings',
+];
 $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
     : (in_array($function, $compat_utf8_fns, true) ? 'wp-includes/compat-utf8.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')));
+    : (in_array($function, $option_fns, true) ? 'wp-includes/option.php::'
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);

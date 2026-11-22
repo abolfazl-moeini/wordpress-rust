@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 67 |
 | class | 824 | 49 |
 | cli-command | 419 | 30 |
-| function | 4383 | 917 |
-| hook | 3110 | 134 |
+| function | 4383 | 938 |
+| hook | 3110 | 141 |
 | method | 7526 | 652 |
 | rest-route | 257 | 238 |
 | xmlrpc-method | 77 | 0 |
@@ -4938,52 +4938,52 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_setup_nav_menu_item | wp-includes/nav-menu.php | verified | wprs-rest::menu_items::setup_nav_menu_item; editor:administrator:menu-items-get-item, editor:administrator:menu-items-get-texts, editor:administrator:menu-item-create-page, editor:administrator:menu-item-create-category, editor:administrator:menu-item-create-archive-post |
 | function | wp_update_nav_menu_item | wp-includes/nav-menu.php | verified | wprs-rest::menu_items::save_nav_menu_item and wp_update_nav_menu_item; editor:administrator:menu-item-create, editor:administrator:menu-item-update, editor:administrator:menu-item-put, editor:administrator:menu-item-patch |
 | function | wp_update_nav_menu_object | wp-includes/nav-menu.php | not started |  |
-| function | add_network_option | wp-includes/option.php | not started |  |
+| function | add_network_option | wp-includes/option.php | verified | wprs_options::site::add_network; suite:add_network_option |
 | function | add_option | wp-includes/option.php | verified | wprs-options::add (string-name API; supported sanitizer branches); suite:options, options:live-reads |
 | function | add_site_option | wp-includes/option.php | verified | wprs-options::site::add (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
-| function | delete_all_user_settings | wp-includes/option.php | not started |  |
+| function | delete_all_user_settings | wp-includes/option.php | verified | wprs_options::user_settings::delete_all_user_settings; suite:delete_all_user_settings |
 | function | delete_expired_transients | wp-includes/option.php | verified | wprs-options::transients::delete_expired (single-site; SQL batch adapter); transients:live-ctx |
-| function | delete_network_option | wp-includes/option.php | not started |  |
+| function | delete_network_option | wp-includes/option.php | verified | wprs_options::site::delete_network; suite:delete_network_option |
 | function | delete_option | wp-includes/option.php | verified | wprs-options::delete (string-name/request-cache API); suite:options, options:live-reads |
 | function | delete_site_option | wp-includes/option.php | verified | wprs-options::site::delete (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | delete_site_transient | wp-includes/option.php | verified | wprs-options::site_transients::delete (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | delete_transient | wp-includes/option.php | verified | wprs-options::transients::delete (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
-| function | delete_user_setting | wp-includes/option.php | not started |  |
-| function | filter_default_option | wp-includes/option.php | not started |  |
-| function | form_option | wp-includes/option.php | not started |  |
-| function | get_all_user_settings | wp-includes/option.php | not started |  |
-| function | get_network_option | wp-includes/option.php | not started |  |
+| function | delete_user_setting | wp-includes/option.php | verified | wprs_options::user_settings::delete_user_setting; suite:delete_user_setting |
+| function | filter_default_option | wp-includes/option.php | verified | wprs_options::settings::filter_default_option; suite:filter_default_option |
+| function | form_option | wp-includes/option.php | verified | wprs_options::form_option; suite:form_option |
+| function | get_all_user_settings | wp-includes/option.php | verified | wprs_options::user_settings::get_all_user_settings; suite:get_all_user_settings |
+| function | get_network_option | wp-includes/option.php | verified | wprs_options::site::get_network; suite:get_network_option |
 | function | get_option | wp-includes/option.php | verified | wprs-options::get (string-name read API); suite:options, options:live-reads |
 | function | get_options | wp-includes/option.php | verified | wprs-options::get_many; suite:options, options:live-reads |
-| function | get_registered_settings | wp-includes/option.php | not started |  |
+| function | get_registered_settings | wp-includes/option.php | verified | wprs_options::settings::get_registered_settings; suite:get_registered_settings |
 | function | get_site_option | wp-includes/option.php | verified | wprs-options::site::get (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | get_site_transient | wp-includes/option.php | verified | wprs-options::site_transients::get (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | get_transient | wp-includes/option.php | verified | wprs-options::transients::get (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
-| function | get_user_setting | wp-includes/option.php | not started |  |
-| function | register_initial_settings | wp-includes/option.php | not started |  |
-| function | register_setting | wp-includes/option.php | not started |  |
+| function | get_user_setting | wp-includes/option.php | verified | wprs_options::user_settings::get_user_setting; suite:get_user_setting |
+| function | register_initial_settings | wp-includes/option.php | verified | wprs_options::settings::register_initial_settings; suite:register_initial_settings |
+| function | register_setting | wp-includes/option.php | verified | wprs_options::settings::register_setting; suite:register_setting |
 | function | set_site_transient | wp-includes/option.php | verified | wprs-options::site_transients::set (single-site; deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
 | function | set_transient | wp-includes/option.php | verified | wprs-options::transients::set (deprecated diagnostic adapter remains open); suite:transients, transients:live-ctx |
-| function | set_user_setting | wp-includes/option.php | not started |  |
-| function | unregister_setting | wp-includes/option.php | not started |  |
-| function | update_network_option | wp-includes/option.php | not started |  |
+| function | set_user_setting | wp-includes/option.php | verified | wprs_options::user_settings::set_user_setting; suite:set_user_setting |
+| function | unregister_setting | wp-includes/option.php | verified | wprs_options::settings::unregister_setting; suite:unregister_setting |
+| function | update_network_option | wp-includes/option.php | verified | wprs_options::site::update_network; suite:update_network_option |
 | function | update_option | wp-includes/option.php | verified | wprs-options::update (SPEC5.3 string-name API; supported sanitizers); suite:options, options:live-reads |
 | function | update_site_option | wp-includes/option.php | verified | wprs-options::site::update (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
 | function | wp_autoload_values_to_autoload | wp-includes/option.php | verified | wprs-options::autoload_values; suite:options |
 | function | wp_determine_option_autoload_value | wp-includes/option.php | verified | wprs-options::determine_autoload; suite:autoload |
 | function | wp_filter_default_autoload_value_via_option_size | wp-includes/option.php | verified | wprs-options::filter_autoload_size; suite:autoload |
 | function | wp_load_alloptions | wp-includes/option.php | verified | wprs-options::load_all; suite:options, options:live-reads |
-| function | wp_load_core_site_options | wp-includes/option.php | not started |  |
-| function | wp_prime_network_option_caches | wp-includes/option.php | not started |  |
+| function | wp_load_core_site_options | wp-includes/option.php | verified | wprs_options::site::load_core_site_options; suite:wp_load_core_site_options |
+| function | wp_prime_network_option_caches | wp-includes/option.php | verified | wprs_options::site::prime_network; suite:wp_prime_network_option_caches |
 | function | wp_prime_option_caches | wp-includes/option.php | verified | wprs-options::prime; suite:options, options:live-reads |
-| function | wp_prime_option_caches_by_group | wp-includes/option.php | not started |  |
+| function | wp_prime_option_caches_by_group | wp-includes/option.php | verified | wprs_options::settings::wp_prime_option_caches_by_group; suite:wp_prime_option_caches_by_group |
 | function | wp_prime_site_option_caches | wp-includes/option.php | verified | wprs-options::site::prime (single-site only); suite:transients, transients:live-ctx |
-| function | wp_protect_special_option | wp-includes/option.php | not started |  |
-| function | wp_set_all_user_settings | wp-includes/option.php | not started |  |
+| function | wp_protect_special_option | wp-includes/option.php | verified | wprs_options::wp_protect_special_option_message; suite:wp_protect_special_option |
+| function | wp_set_all_user_settings | wp-includes/option.php | verified | wprs_options::user_settings::wp_set_all_user_settings; suite:wp_set_all_user_settings |
 | function | wp_set_option_autoload | wp-includes/option.php | verified | wprs-options::set_option_autoload; suite:options, options:live-reads |
 | function | wp_set_option_autoload_values | wp-includes/option.php | verified | wprs-options::set_autoload_values; suite:options, options:live-reads |
 | function | wp_set_options_autoload | wp-includes/option.php | verified | wprs-options::set_options_autoload; suite:options, options:live-reads |
-| function | wp_user_settings | wp-includes/option.php | not started |  |
+| function | wp_user_settings | wp-includes/option.php | verified | wprs_options::user_settings::wp_user_settings; suite:wp_user_settings |
 | function | get_currentuserinfo | wp-includes/pluggable-deprecated.php | not started |  |
 | function | get_user_by_email | wp-includes/pluggable-deprecated.php | not started |  |
 | function | get_userdatabylogin | wp-includes/pluggable-deprecated.php | not started |  |
@@ -8308,11 +8308,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_update_nav_menu | wp-includes/nav-menu.php | not started |  |
 | hook | wp_update_nav_menu_item | wp-includes/nav-menu.php | verified | wprs-rest::menu_items::save_nav_menu_item; editor:administrator:menu-item-create, editor:administrator:menu-item-update |
 | hook | add_option | wp-includes/option.php | not started |  |
-| hook | add_site_option | wp-includes/option.php | not started |  |
+| hook | add_site_option | wp-includes/option.php | verified | wprs_options::site::add_network; suite:add_network_option |
 | hook | added_option | wp-includes/option.php | not started |  |
 | hook | alloptions | wp-includes/option.php | not started |  |
 | hook | delete_option | wp-includes/option.php | not started |  |
-| hook | delete_site_option | wp-includes/option.php | not started |  |
+| hook | delete_site_option | wp-includes/option.php | verified | wprs_options::site::delete_network; suite:delete_network_option |
 | hook | deleted_option | wp-includes/option.php | not started |  |
 | hook | deleted_site_transient | wp-includes/option.php | not started |  |
 | hook | deleted_transient | wp-includes/option.php | not started |  |
@@ -8351,18 +8351,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic: 'default_site_option_' . $option | wp-includes/option.php | not started |  |
 | hook | pre_cache_alloptions | wp-includes/option.php | not started |  |
 | hook | pre_option | wp-includes/option.php | not started |  |
-| hook | pre_site_option | wp-includes/option.php | not started |  |
+| hook | pre_site_option | wp-includes/option.php | verified | wprs_options::site::get_network; suite:get_network_option |
 | hook | pre_update_option | wp-includes/option.php | not started |  |
 | hook | pre_wp_load_alloptions | wp-includes/option.php | not started |  |
-| hook | register_setting | wp-includes/option.php | not started |  |
-| hook | register_setting_args | wp-includes/option.php | not started |  |
+| hook | register_setting | wp-includes/option.php | verified | wprs_options::settings::register_setting; suite:register_setting |
+| hook | register_setting_args | wp-includes/option.php | verified | wprs_options::settings::register_setting; suite:register_setting |
 | hook | set_site_transient | wp-includes/option.php | not started |  |
 | hook | set_transient | wp-includes/option.php | not started |  |
 | hook | setted_site_transient | wp-includes/option.php | not started |  |
 | hook | setted_transient | wp-includes/option.php | not started |  |
-| hook | unregister_setting | wp-includes/option.php | not started |  |
+| hook | unregister_setting | wp-includes/option.php | verified | wprs_options::settings::unregister_setting; suite:unregister_setting |
 | hook | update_option | wp-includes/option.php | not started |  |
-| hook | update_site_option | wp-includes/option.php | not started |  |
+| hook | update_site_option | wp-includes/option.php | verified | wprs_options::site::update_network; suite:update_network_option |
 | hook | updated_option | wp-includes/option.php | not started |  |
 | hook | wp_autoload_values_to_autoload | wp-includes/option.php | not started |  |
 | hook | wp_default_autoload_value | wp-includes/option.php | not started |  |

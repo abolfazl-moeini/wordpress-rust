@@ -73,6 +73,18 @@ COUNTS = {
     'wp_guess_url': 64, 'is_main_site': 16, 'get_main_site_id': 8,
     'is_main_network': 16, 'get_main_network_id': 1, 'is_site_meta_supported': 1,
     'wp_auth_check': 32, 'get_num_queries': 16,
+    # wp-includes/option.php remaining 21 functions
+    'wp_protect_special_option': 16, 'form_option': 32,
+    'register_setting': 64, 'unregister_setting': 64,
+    'get_registered_settings': 16, 'filter_default_option': 32,
+    'register_initial_settings': 1, 'wp_prime_option_caches_by_group': 32,
+    'get_network_option': 64, 'add_network_option': 64,
+    'update_network_option': 64, 'delete_network_option': 64,
+    'wp_prime_network_option_caches': 32, 'wp_load_core_site_options': 8,
+    'wp_user_settings': 32, 'get_user_setting': 32,
+    'set_user_setting': 32, 'delete_user_setting': 32,
+    'get_all_user_settings': 32, 'wp_set_all_user_settings': 32,
+    'delete_all_user_settings': 16,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -90,11 +102,25 @@ COMPAT_UTF8 = {
     '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
 }
 LINK_TEMPLATE = {'plugins_url'}
+OPTION = {
+    'wp_protect_special_option', 'form_option',
+    'register_setting', 'unregister_setting',
+    'get_registered_settings', 'filter_default_option',
+    'register_initial_settings', 'wp_prime_option_caches_by_group',
+    'get_network_option', 'add_network_option',
+    'update_network_option', 'delete_network_option',
+    'wp_prime_network_option_caches', 'wp_load_core_site_options',
+    'wp_user_settings', 'get_user_setting',
+    'set_user_setting', 'delete_user_setting',
+    'get_all_user_settings', 'wp_set_all_user_settings',
+    'delete_all_user_settings',
+}
 FUNCTIONS = {
     name: ('wp-includes/plugin.php' if name in PLUGIN else
            'wp-includes/utf8.php' if name in UTF8 else
            'wp-includes/compat-utf8.php' if name in COMPAT_UTF8 else
-           'wp-includes/link-template.php' if name in LINK_TEMPLATE else SOURCE, count)
+           'wp-includes/link-template.php' if name in LINK_TEMPLATE else
+           'wp-includes/option.php' if name in OPTION else SOURCE, count)
     for name, count in COUNTS.items()
 }
 
@@ -1454,6 +1480,210 @@ def programs(function):
             }
         elif function == 'get_num_queries':
             item = {'n': rng.choice([0, 1, 5, 42, 100])}
+        elif function == 'wp_protect_special_option':
+            opts = ['alloptions', 'notoptions', 'blogname', 'siteurl', '', 'ALLOPTIONS',
+                    ' alloptions', 'alloptions ', 'notoptions2', '0', 'option_a']
+            item = {'option': rng.choice(opts).encode().hex()}
+        elif function == 'form_option':
+            vals = [None, '', '0', 'hello', '<script>"&\'</script>', 'a & b "c" \'d\'',
+                    '123', 'line1\nline2', 'café']
+            v = rng.choice(vals)
+            item = {
+                'option': rng.choice(['test_opt', 'blogname', 'absent_opt']).encode().hex(),
+                'has_row': v is not None,
+                'value': '' if v is None else v.encode().hex(),
+            }
+        elif function == 'register_setting':
+            group = rng.choice(['general', 'reading', 'writing', 'misc', 'privacy', 'custom'])
+            name = rng.choice(['opt_a', 'opt_b', 'my_setting'])
+            args_kind = rng.choice(['empty', 'full', 'array_no_items', 'array_with_items',
+                                    'callable_str', 'query_str', 'with_default_false', 'with_default_null'])
+            if args_kind == 'empty':
+                args = {'array': []}
+            elif args_kind == 'full':
+                args = {'array': [
+                    [{'hex': b'type'.hex()}, {'hex': b'integer'.hex()}],
+                    [{'hex': b'label'.hex()}, {'hex': b'My Label'.hex()}],
+                    [{'hex': b'description'.hex()}, {'hex': b'Desc'.hex()}],
+                    [{'hex': b'sanitize_callback'.hex()}, {'hex': b'intval'.hex()}],
+                    [{'hex': b'show_in_rest'.hex()}, True],
+                    [{'hex': b'default'.hex()}, 42],
+                ]}
+            elif args_kind == 'array_no_items':
+                args = {'array': [
+                    [{'hex': b'type'.hex()}, {'hex': b'array'.hex()}],
+                    [{'hex': b'show_in_rest'.hex()}, True],
+                ]}
+            elif args_kind == 'array_with_items':
+                args = {'array': [
+                    [{'hex': b'type'.hex()}, {'hex': b'array'.hex()}],
+                    [{'hex': b'show_in_rest'.hex()}, {'array': [
+                        [{'hex': b'schema'.hex()}, {'array': [
+                            [{'hex': b'items'.hex()}, {'array': [[{'hex': b'type'.hex()}, {'hex': b'string'.hex()}]]}],
+                        ]}],
+                    ]}],
+                ]}
+            elif args_kind == 'callable_str':
+                args = {'hex': b'trim'.hex()}
+            elif args_kind == 'query_str':
+                args = {'hex': b'type=boolean&label=Flag&description=A+flag'.hex()}
+            elif args_kind == 'with_default_false':
+                args = {'array': [[{'hex': b'default'.hex()}, False]]}
+            else:
+                args = {'array': [[{'hex': b'default'.hex()}, None]]}
+            item = {
+                'group': group.encode().hex(),
+                'name': name.encode().hex(),
+                'args': args,
+                'filter_args': rng.choice([False, True]),
+            }
+        elif function == 'unregister_setting':
+            setup = rng.choice([False, True, True])
+            s_group = rng.choice(['general', 'reading', 'misc', 'privacy', 'custom'])
+            s_name = rng.choice(['opt_a', 'opt_b'])
+            u_group = s_group if rng.random() < 0.7 else rng.choice(['general', 'reading', 'misc', 'privacy', 'other'])
+            u_name = s_name if rng.random() < 0.8 else 'missing_opt'
+            item = {
+                'setup': setup,
+                'setup_group': s_group.encode().hex(),
+                'setup_name': s_name.encode().hex(),
+                'with_sanitize': rng.choice([False, True]),
+                'with_default': rng.choice([False, True]),
+                'unreg_group': u_group.encode().hex(),
+                'unreg_name': u_name.encode().hex(),
+                'deprecated': rng.choice(['', 'trim']).encode().hex(),
+            }
+        elif function == 'get_registered_settings':
+            count = rng.choice([0, 1, 2, 3])
+            items = []
+            for j in range(count):
+                items.append({
+                    'group': rng.choice(['general', 'reading', 'custom']).encode().hex(),
+                    'name': f'setting_{j}'.encode().hex(),
+                    'type': rng.choice(['string', 'integer', 'boolean']).encode().hex(),
+                })
+            item = {'items': items}
+        elif function == 'filter_default_option':
+            has_reg = rng.choice([False, True, True])
+            def_val = rng.choice([42, False, None, {'hex': b'reg_default'.hex()}, {'array': [[0, 1]]}])
+            passed_val = rng.choice([False, {'hex': b'caller_default'.hex()}, 99])
+            item = {
+                'register': has_reg,
+                'reg_name': 'my_opt'.encode().hex(),
+                'reg_default': def_val,
+                'option': rng.choice(['my_opt', 'other_opt']).encode().hex(),
+                'default_value': passed_val,
+                'passed_default': rng.choice([False, True]),
+            }
+        elif function == 'register_initial_settings':
+            item = {}
+        elif function == 'wp_prime_option_caches_by_group':
+            rows = [
+                {'name': 'opt_a', 'value': 'val_a', 'autoload': 'off'},
+                {'name': 'opt_b', 'value': 'val_b', 'autoload': 'off'},
+                {'name': 'opt_c', 'value': 'val_c', 'autoload': 'yes'},
+            ]
+            item = {
+                'rows': rows,
+                'groups': {
+                    'grp1': ['opt_a', 'opt_b', 'opt_missing'],
+                    'grp2': ['opt_c'],
+                    'empty': [],
+                },
+                'target_group': rng.choice(['grp1', 'grp2', 'empty', 'unknown']).encode().hex(),
+                'installing': rng.choice([False, True]),
+            }
+        elif function in ('get_network_option', 'add_network_option', 'update_network_option', 'delete_network_option'):
+            net_ids = [None, 0, 1, 2, 5, {'hex': b'1'.hex()}, {'hex': b'3'.hex()},
+                       {'hex': b'abc'.hex()}, {'hex': b''.hex()}, {'hex': b'0'.hex()},
+                       False, True, {'array': []}, {'array': [[0, 1]]}]
+            rows = []
+            if rng.random() < 0.6:
+                rows.append({'name': 'net_opt', 'value': rng.choice(['old', '0', '', '123']), 'autoload': 'off'})
+            item = {
+                'rows': rows,
+                'network_id': rng.choice(net_ids),
+                'option': rng.choice(['net_opt', 'other_opt', '']).encode().hex(),
+                'value': rng.choice([{'hex': b'new_val'.hex()}, {'hex': b'old'.hex()}, 123, False, {'array': [[0, 1]]}]),
+                'default': rng.choice([False, {'hex': b'fallback'.hex()}, 99]),
+            }
+        elif function == 'wp_prime_network_option_caches':
+            rows = [
+                {'name': 'n1', 'value': 'v1', 'autoload': 'off'},
+                {'name': 'n2', 'value': 'v2', 'autoload': 'yes'},
+            ]
+            item = {
+                'rows': rows,
+                'network_id': rng.choice([None, 0, 1, 2, {'hex': b'abc'.hex()}]),
+                'options': rng.choice([[], ['n1'], ['n1', 'n2', 'n3'], ['n3']]),
+                'installing': rng.choice([False, True]),
+            }
+        elif function == 'wp_load_core_site_options':
+            item = {
+                'network_id': rng.choice([None, 0, 1, 2]),
+                'installing': rng.choice([False, True]),
+            }
+        elif function == 'get_all_user_settings':
+            item = {
+                'user_id': rng.choice([0, 1, 1, 1]),
+                'cached': rng.choice([None, {'array': [[{'hex': b'k'.hex()}, {'hex': b'v'.hex()}]]}]),
+                'cookie': rng.choice([None, 'editor=tinymce&hidetb=1', 'a=1&b=foo-bar_2&bad=!@#',
+                                      '=leading_eq', 'no_equals', '']),
+                'option': rng.choice([None, '', 'editor=html&mfold=o', '0', 'a=1&b=2']),
+            }
+        elif function == 'get_user_setting':
+            item = {
+                'user_id': rng.choice([0, 1, 1]),
+                'cookie': rng.choice([None, 'editor=tinymce&hidetb=1', 'mfold=f']),
+                'option': rng.choice([None, 'editor=html&imgsize=medium']),
+                'name': rng.choice(['editor', 'hidetb', 'mfold', 'missing']).encode().hex(),
+                'default': rng.choice([False, {'hex': b'fallback'.hex()}, {'hex': b''.hex()}]),
+            }
+        elif function == 'wp_set_all_user_settings':
+            item = {
+                'user_id': rng.choice([0, 1, 1, 1]),
+                'settings': rng.choice([
+                    {'array': []},
+                    {'array': [[{'hex': b'editor'.hex()}, {'hex': b'tinymce'.hex()}],
+                               [{'hex': b'hidetb'.hex()}, {'hex': b'1'.hex()}]]},
+                    {'array': [[{'hex': b'bad!key'.hex()}, {'hex': b'val$123_a-b'.hex()}],
+                               [{'hex': b'0'.hex()}, {'hex': b'skip'.hex()}],
+                               [{'hex': b'!!!'.hex()}, {'hex': b'skip2'.hex()}]]},
+                ]),
+            }
+        elif function == 'set_user_setting':
+            item = {
+                'user_id': rng.choice([0, 1, 1]),
+                'option': rng.choice([None, 'editor=html']),
+                'name': rng.choice(['editor', 'hidetb', 'bad!name', '0']).encode().hex(),
+                'value': rng.choice(['tinymce', '1', 'a-b_c!@#', '']).encode().hex(),
+            }
+        elif function == 'delete_user_setting':
+            item = {
+                'user_id': rng.choice([0, 1, 1]),
+                'option': rng.choice([None, 'editor=html&hidetb=1&mfold=o']),
+                'names': rng.choice([
+                    {'hex': b'editor'.hex()},
+                    {'hex': b'missing'.hex()},
+                    {'array': [[0, {'hex': b'editor'.hex()}], [1, {'hex': b'mfold'.hex()}]]},
+                    {'array': [[0, {'hex': b'nope'.hex()}]]},
+                ]),
+            }
+        elif function == 'delete_all_user_settings':
+            item = {
+                'user_id': rng.choice([0, 1]),
+                'option': rng.choice(['', 'editor=html&hidetb=1']).encode().hex(),
+            }
+        elif function == 'wp_user_settings':
+            item = {
+                'is_admin': rng.choice([False, True, True]),
+                'doing_ajax': rng.choice([False, False, True]),
+                'user_id': rng.choice([0, 1, 1]),
+                'option': rng.choice(['', 'editor=html', 'editor=tinymce&hidetb=1']).encode().hex(),
+                'option_time': rng.choice([0, 1000, 2000]),
+                'cookie': rng.choice([None, 'editor=html', 'editor=tinymce&bad-char=!@', 'mfold=o']),
+                'cookie_time': rng.choice([None, '500', '1500', '2500abc', '0']),
+            }
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:

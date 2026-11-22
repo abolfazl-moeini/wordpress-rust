@@ -383,6 +383,27 @@ const VECTORS: &[(&str, Replay)] = &[
     ("options", |_, input| {
         Ok(crate::option_vectors::replay(input)?)
     }),
+    ("wp_protect_special_option", option_api),
+    ("form_option", option_api),
+    ("register_setting", option_api),
+    ("unregister_setting", option_api),
+    ("get_registered_settings", option_api),
+    ("filter_default_option", option_api),
+    ("register_initial_settings", option_api),
+    ("wp_prime_option_caches_by_group", option_api),
+    ("get_network_option", option_api),
+    ("add_network_option", option_api),
+    ("update_network_option", option_api),
+    ("delete_network_option", option_api),
+    ("wp_prime_network_option_caches", option_api),
+    ("wp_load_core_site_options", option_api),
+    ("wp_user_settings", option_api),
+    ("get_user_setting", option_api),
+    ("set_user_setting", option_api),
+    ("delete_user_setting", option_api),
+    ("get_all_user_settings", option_api),
+    ("wp_set_all_user_settings", option_api),
+    ("delete_all_user_settings", option_api),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),
@@ -515,6 +536,10 @@ fn shortcodes(function: &str, input: Json) -> Result<Json> {
 
 fn functions_php(function: &str, input: Json) -> Result<Json> {
     Ok(crate::functions_php_vectors::replay(function, input)?)
+}
+
+fn option_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::option_api_vectors::replay(function, &input)?)
 }
 
 fn strings(function: &str, input: Json) -> Result<Json> {

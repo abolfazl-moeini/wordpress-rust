@@ -18108,5 +18108,173 @@
     "cases": [
       "suite:recurse_dirsize"
     ]
+  },
+  "function:wp-includes/option.php:wp_protect_special_option": {
+    "rust": "wprs_options::wp_protect_special_option_message",
+    "cases": [
+      "suite:wp_protect_special_option"
+    ]
+  },
+  "function:wp-includes/option.php:form_option": {
+    "rust": "wprs_options::form_option",
+    "cases": [
+      "suite:form_option"
+    ]
+  },
+  "function:wp-includes/option.php:register_setting": {
+    "rust": "wprs_options::settings::register_setting",
+    "cases": [
+      "suite:register_setting"
+    ]
+  },
+  "function:wp-includes/option.php:unregister_setting": {
+    "rust": "wprs_options::settings::unregister_setting",
+    "cases": [
+      "suite:unregister_setting"
+    ]
+  },
+  "function:wp-includes/option.php:get_registered_settings": {
+    "rust": "wprs_options::settings::get_registered_settings",
+    "cases": [
+      "suite:get_registered_settings"
+    ]
+  },
+  "function:wp-includes/option.php:filter_default_option": {
+    "rust": "wprs_options::settings::filter_default_option",
+    "cases": [
+      "suite:filter_default_option"
+    ]
+  },
+  "function:wp-includes/option.php:register_initial_settings": {
+    "rust": "wprs_options::settings::register_initial_settings",
+    "cases": [
+      "suite:register_initial_settings"
+    ]
+  },
+  "function:wp-includes/option.php:wp_prime_option_caches_by_group": {
+    "rust": "wprs_options::settings::wp_prime_option_caches_by_group",
+    "cases": [
+      "suite:wp_prime_option_caches_by_group"
+    ]
+  },
+  "function:wp-includes/option.php:get_network_option": {
+    "rust": "wprs_options::site::get_network",
+    "cases": [
+      "suite:get_network_option"
+    ]
+  },
+  "function:wp-includes/option.php:add_network_option": {
+    "rust": "wprs_options::site::add_network",
+    "cases": [
+      "suite:add_network_option"
+    ]
+  },
+  "function:wp-includes/option.php:update_network_option": {
+    "rust": "wprs_options::site::update_network",
+    "cases": [
+      "suite:update_network_option"
+    ]
+  },
+  "function:wp-includes/option.php:delete_network_option": {
+    "rust": "wprs_options::site::delete_network",
+    "cases": [
+      "suite:delete_network_option"
+    ]
+  },
+  "function:wp-includes/option.php:wp_prime_network_option_caches": {
+    "rust": "wprs_options::site::prime_network",
+    "cases": [
+      "suite:wp_prime_network_option_caches"
+    ]
+  },
+  "function:wp-includes/option.php:wp_load_core_site_options": {
+    "rust": "wprs_options::site::load_core_site_options",
+    "cases": [
+      "suite:wp_load_core_site_options"
+    ]
+  },
+  "function:wp-includes/option.php:wp_user_settings": {
+    "rust": "wprs_options::user_settings::wp_user_settings",
+    "cases": [
+      "suite:wp_user_settings"
+    ]
+  },
+  "function:wp-includes/option.php:get_user_setting": {
+    "rust": "wprs_options::user_settings::get_user_setting",
+    "cases": [
+      "suite:get_user_setting"
+    ]
+  },
+  "function:wp-includes/option.php:set_user_setting": {
+    "rust": "wprs_options::user_settings::set_user_setting",
+    "cases": [
+      "suite:set_user_setting"
+    ]
+  },
+  "function:wp-includes/option.php:delete_user_setting": {
+    "rust": "wprs_options::user_settings::delete_user_setting",
+    "cases": [
+      "suite:delete_user_setting"
+    ]
+  },
+  "function:wp-includes/option.php:get_all_user_settings": {
+    "rust": "wprs_options::user_settings::get_all_user_settings",
+    "cases": [
+      "suite:get_all_user_settings"
+    ]
+  },
+  "function:wp-includes/option.php:wp_set_all_user_settings": {
+    "rust": "wprs_options::user_settings::wp_set_all_user_settings",
+    "cases": [
+      "suite:wp_set_all_user_settings"
+    ]
+  },
+  "function:wp-includes/option.php:delete_all_user_settings": {
+    "rust": "wprs_options::user_settings::delete_all_user_settings",
+    "cases": [
+      "suite:delete_all_user_settings"
+    ]
+  },
+  "hook:wp-includes/option.php:register_setting_args": {
+    "rust": "wprs_options::settings::register_setting",
+    "cases": [
+      "suite:register_setting"
+    ]
+  },
+  "hook:wp-includes/option.php:register_setting": {
+    "rust": "wprs_options::settings::register_setting",
+    "cases": [
+      "suite:register_setting"
+    ]
+  },
+  "hook:wp-includes/option.php:unregister_setting": {
+    "rust": "wprs_options::settings::unregister_setting",
+    "cases": [
+      "suite:unregister_setting"
+    ]
+  },
+  "hook:wp-includes/option.php:pre_site_option": {
+    "rust": "wprs_options::site::get_network",
+    "cases": [
+      "suite:get_network_option"
+    ]
+  },
+  "hook:wp-includes/option.php:add_site_option": {
+    "rust": "wprs_options::site::add_network",
+    "cases": [
+      "suite:add_network_option"
+    ]
+  },
+  "hook:wp-includes/option.php:update_site_option": {
+    "rust": "wprs_options::site::update_network",
+    "cases": [
+      "suite:update_network_option"
+    ]
+  },
+  "hook:wp-includes/option.php:delete_site_option": {
+    "rust": "wprs_options::site::delete_network",
+    "cases": [
+      "suite:delete_network_option"
+    ]
   }
 }

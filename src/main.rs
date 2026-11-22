@@ -21,6 +21,7 @@ mod install;
 mod login;
 mod login_post;
 mod opml;
+mod option_api_vectors;
 mod option_vectors;
 mod parity;
 mod render_vectors;
