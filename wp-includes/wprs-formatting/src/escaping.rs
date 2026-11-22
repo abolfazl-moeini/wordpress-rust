@@ -541,6 +541,48 @@ fn js_single_quotes(text: &[u8]) -> Vec<u8> {
     out
 }
 
+/// mysqli_real_escape_string semantics for utf8mb4/utf8 connections:
+/// NUL, LF, CR, backslash, quotes, and Ctrl-Z are backslash-escaped.
+fn mysqli_escape_bytes(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    for &byte in value {
+        match byte {
+            0 => out.extend_from_slice(b"\\0"),
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\\' => out.extend_from_slice(b"\\\\"),
+            b'\'' => out.extend_from_slice(b"\\'"),
+            b'"' => out.extend_from_slice(b"\\\""),
+            0x1a => out.extend_from_slice(b"\\Z"),
+            byte => out.push(byte),
+        }
+    }
+    out
+}
+
+/// formatting.php::esc_sql / wpdb::_escape: recursively escapes arrays and
+/// escapes scalar values using mysqli_real_escape_string semantics (non-scalar
+/// values become `""`).
+pub fn esc_sql(data: &Value) -> Value {
+    match data {
+        Value::Array(arr) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (k, v) in arr.iter() {
+                out.insert(k.clone(), esc_sql(v));
+            }
+            Value::Array(out)
+        }
+        Value::String(s) => Value::String(mysqli_escape_bytes(s)),
+        Value::Int(n) => Value::String(mysqli_escape_bytes(n.to_string().as_bytes())),
+        Value::Float(f) => {
+            let s = encode_stored(&Value::Float(*f)).unwrap_or_default();
+            Value::String(mysqli_escape_bytes(&s))
+        }
+        Value::Bool(true) => Value::String(b"1".to_vec()),
+        Value::Bool(false) | Value::Null | Value::Object { .. } => Value::String(Vec::new()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

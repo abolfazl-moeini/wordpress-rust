@@ -732,6 +732,158 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 .map_err(|e| format!("{e:?}"))?;
         return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
     }
+    if function == "get_gmt_from_date" || function == "get_date_from_gmt" {
+        let tz_string = program["tz_string"].as_str().ok_or("Missing tz_string")?;
+        let gmt_offset = program["gmt_offset"].as_f64().ok_or("Missing gmt_offset")?;
+        let format = program["format"].as_str().ok_or("Missing format")?;
+        let wp_tz = wprs_formatting::time::SiteZone::from_wp_options(tz_string, gmt_offset)
+            .ok_or("Invalid site timezone")?;
+        let date = bytes(&program["date"])?;
+        let result = if function == "get_gmt_from_date" {
+            wprs_formatting::time::get_gmt_from_date(&date, format, wp_tz)
+        } else {
+            wprs_formatting::time::get_date_from_gmt(&date, format, wp_tz)
+        }
+        .ok_or("Date formatting failed")?;
+        return Ok(transport(&Value::String(result)));
+    }
+    if function == "wp_sprintf" {
+        let mut ctx = Context::default();
+        // Register WordPress's default wp_sprintf_l filter at priority 10.
+        ctx.hooks.add(
+            "wp_sprintf",
+            "wp_sprintf_l",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                    let pat = match &args[0] {
+                        Value::String(s) => s.clone(),
+                        other => wprs_php::encode_stored(other).unwrap_or_default(),
+                    };
+                    let arg = args.get(1).cloned().unwrap_or(Value::Null);
+                    Value::String(wprs_formatting::strings::wp_sprintf_l(ctx, &pat, &arg))
+                }),
+            },
+        );
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "wp_sprintf",
+            "observer",
+            20,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let args: Vec<Value> = program["args"]
+            .as_array()
+            .ok_or("Missing args")?
+            .iter()
+            .cloned()
+            .map(Value::from_json)
+            .collect();
+        let result =
+            wprs_formatting::strings::wp_sprintf(&mut ctx, &bytes(&program["pattern"])?, &args)
+                .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
+    if function == "wp_sprintf_l" {
+        let mut ctx = Context::default();
+        let delims = match &program["delimiters"] {
+            Json::Null => None,
+            value => Some(Value::from_json(value.clone())),
+        };
+        ctx.hooks.add(
+            "wp_sprintf_l",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(transport(&args[0]));
+                    delims.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let arg = Value::from_json(program["args"].clone());
+        let result =
+            wprs_formatting::strings::wp_sprintf_l(&mut ctx, &bytes(&program["pattern"])?, &arg);
+        return Ok(json!({"result": transport(&Value::String(result)), "calls": ctx.calls}));
+    }
+    if function == "sanitize_file_name" {
+        let mut ctx = Context::default();
+        let chars_rep = match &program["chars_filter"] {
+            Json::Null => None,
+            value => Some(Value::from_json(value.clone())),
+        };
+        let name_rep = match &program["name_filter"] {
+            Json::Null => None,
+            value => Some(Value::String(bytes(value)?)),
+        };
+        ctx.hooks.add(
+            "sanitize_file_name_chars",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!([
+                        "sanitize_file_name_chars",
+                        transport(&args[0]),
+                        transport(&args[1])
+                    ]));
+                    chars_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        ctx.hooks.add(
+            "sanitize_file_name",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls.push(json!([
+                        "sanitize_file_name",
+                        transport(&args[0]),
+                        transport(&args[1])
+                    ]));
+                    name_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let allowed = wprs_media::mime::allowed_mime_types(false);
+        let result = wprs_formatting::strings::sanitize_file_name(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            "en_US",
+            wprs_media::mime::MIME_TYPES,
+            &allowed,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
+    }
+    if function == "esc_sql" {
+        let value = untransport(&program["value"])?;
+        let result = wprs_formatting::escaping::esc_sql(&value);
+        return Ok(transport(&result));
+    }
+    if function == "wp_init_targeted_link_rel_filters" {
+        wprs_formatting::rel::wp_init_targeted_link_rel_filters();
+        return Ok(transport(&Value::Null));
+    }
+    if function == "wp_remove_targeted_link_rel_filters" {
+        wprs_formatting::rel::wp_remove_targeted_link_rel_filters();
+        return Ok(transport(&Value::Null));
+    }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {
             Some(style) => {

@@ -1,6 +1,8 @@
-//! formatting.php::human_time_diff, iso8601_timezone_to_offset, iso8601_to_datetime.
+//! formatting.php::human_time_diff, iso8601_timezone_to_offset, iso8601_to_datetime,
+//! get_gmt_from_date, get_date_from_gmt.
 use chrono::{
-    DateTime, FixedOffset, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
+    DateTime, Datelike, FixedOffset, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, Offset,
+    TimeZone, Timelike, Utc,
 };
 use chrono_tz::Tz;
 use wprs_hooks::{HookContext, apply_filters};
@@ -353,6 +355,220 @@ fn parse_iso8601_to_utc(input: &[u8], default_tz: SiteZone) -> Option<DateTime<U
         return SiteZone::Named(tz).local_to_utc(naive);
     }
     None
+}
+
+/// wp-includes/formatting.php::get_gmt_from_date.
+/// Parses `date_string` in `wp_timezone`, converts to UTC, and formats with `format`.
+/// Invalid date strings fall back to `gmdate($format, 0)`.
+pub fn get_gmt_from_date(
+    date_string: &[u8],
+    format: &str,
+    wp_timezone: SiteZone,
+) -> Option<Vec<u8>> {
+    let utc = match parse_iso8601_to_utc(date_string, wp_timezone) {
+        Some(dt) => dt,
+        None => DateTime::UNIX_EPOCH,
+    };
+    php_date_format(&utc, format).map(String::into_bytes)
+}
+
+/// wp-includes/formatting.php::get_date_from_gmt.
+/// Parses `date_string` in UTC, converts to `wp_timezone`, and formats with `format`.
+/// Invalid date strings fall back to `gmdate($format, 0)` (in UTC).
+pub fn get_date_from_gmt(
+    date_string: &[u8],
+    format: &str,
+    wp_timezone: SiteZone,
+) -> Option<Vec<u8>> {
+    let Some(utc) = parse_iso8601_to_utc(date_string, SiteZone::Fixed(0)) else {
+        return php_date_format(&DateTime::UNIX_EPOCH, format).map(String::into_bytes);
+    };
+    match wp_timezone {
+        SiteZone::Fixed(secs) => {
+            let offset = FixedOffset::east_opt(secs)?;
+            php_date_format(&utc.with_timezone(&offset), format).map(String::into_bytes)
+        }
+        SiteZone::Named(tz) => {
+            php_date_format(&utc.with_timezone(&tz), format).map(String::into_bytes)
+        }
+    }
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    let next = if month == 12 {
+        NaiveDate::from_ymd_opt(year + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(year, month + 1, 1)
+    };
+    let Some(next) = next else {
+        return 30;
+    };
+    let Some(cur) = NaiveDate::from_ymd_opt(year, month, 1) else {
+        return 30;
+    };
+    (next - cur).num_days() as u32
+}
+
+fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+/// Formats a `chrono::DateTime` using PHP's `DateTimeInterface::format()` characters.
+fn php_date_format<T: TimeZone>(dt: &DateTime<T>, format: &str) -> Option<String> {
+    use std::fmt::Write;
+    const WEEKDAYS_SHORT: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const WEEKDAYS_LONG: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    const MONTHS_SHORT: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const MONTHS_LONG: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+
+    let mut out = String::with_capacity(format.len() + 16);
+    let mut chars = format.chars();
+    let offset_secs = dt.offset().fix().local_minus_utc();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                } else {
+                    out.push('\\');
+                }
+            }
+            'd' => {
+                let _ = write!(out, "{:02}", dt.day());
+            }
+            'D' => out.push_str(WEEKDAYS_SHORT[dt.weekday().num_days_from_monday() as usize]),
+            'j' => {
+                let _ = write!(out, "{}", dt.day());
+            }
+            'l' => out.push_str(WEEKDAYS_LONG[dt.weekday().num_days_from_monday() as usize]),
+            'N' => {
+                let _ = write!(out, "{}", dt.weekday().number_from_monday());
+            }
+            'S' => {
+                let d = dt.day();
+                let suffix = if (11..=13).contains(&(d % 100)) {
+                    "th"
+                } else {
+                    match d % 10 {
+                        1 => "st",
+                        2 => "nd",
+                        3 => "rd",
+                        _ => "th",
+                    }
+                };
+                out.push_str(suffix);
+            }
+            'w' => {
+                let _ = write!(out, "{}", dt.weekday().num_days_from_sunday());
+            }
+            'z' => {
+                let _ = write!(out, "{}", dt.ordinal0());
+            }
+            'W' => {
+                let _ = write!(out, "{:02}", dt.iso_week().week());
+            }
+            'F' => out.push_str(MONTHS_LONG[dt.month0() as usize]),
+            'm' => {
+                let _ = write!(out, "{:02}", dt.month());
+            }
+            'M' => out.push_str(MONTHS_SHORT[dt.month0() as usize]),
+            'n' => {
+                let _ = write!(out, "{}", dt.month());
+            }
+            't' => {
+                let _ = write!(out, "{}", days_in_month(dt.year(), dt.month()));
+            }
+            'L' => out.push(if is_leap_year(dt.year()) { '1' } else { '0' }),
+            'o' => {
+                let _ = write!(out, "{:04}", dt.iso_week().year());
+            }
+            'Y' => {
+                let _ = write!(out, "{:04}", dt.year());
+            }
+            'y' => {
+                let _ = write!(out, "{:02}", dt.year().rem_euclid(100));
+            }
+            'a' => out.push_str(if dt.hour() < 12 { "am" } else { "pm" }),
+            'A' => out.push_str(if dt.hour() < 12 { "AM" } else { "PM" }),
+            'g' => {
+                let h = dt.hour() % 12;
+                let _ = write!(out, "{}", if h == 0 { 12 } else { h });
+            }
+            'G' => {
+                let _ = write!(out, "{}", dt.hour());
+            }
+            'h' => {
+                let h = dt.hour() % 12;
+                let _ = write!(out, "{:02}", if h == 0 { 12 } else { h });
+            }
+            'H' => {
+                let _ = write!(out, "{:02}", dt.hour());
+            }
+            'i' => {
+                let _ = write!(out, "{:02}", dt.minute());
+            }
+            's' => {
+                let _ = write!(out, "{:02}", dt.second());
+            }
+            'O' => {
+                let sign = if offset_secs < 0 { '-' } else { '+' };
+                let abs = offset_secs.abs();
+                let _ = write!(out, "{sign}{:02}{:02}", abs / 3600, (abs % 3600) / 60);
+            }
+            'P' => {
+                let sign = if offset_secs < 0 { '-' } else { '+' };
+                let abs = offset_secs.abs();
+                let _ = write!(out, "{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60);
+            }
+            'p' => {
+                if offset_secs == 0 {
+                    out.push('Z');
+                } else {
+                    let sign = if offset_secs < 0 { '-' } else { '+' };
+                    let abs = offset_secs.abs();
+                    let _ = write!(out, "{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60);
+                }
+            }
+            'Z' => {
+                let _ = write!(out, "{offset_secs}");
+            }
+            'c' => {
+                out.push_str(&php_date_format(dt, "Y-m-d\\TH:i:sP")?);
+            }
+            'r' => {
+                out.push_str(&php_date_format(dt, "D, d M Y H:i:s O")?);
+            }
+            'U' => {
+                let _ = write!(out, "{}", dt.timestamp());
+            }
+            c if c.is_ascii_alphabetic() => return None,
+            c => out.push(c),
+        }
+    }
+    Some(out)
 }
 
 #[cfg(test)]

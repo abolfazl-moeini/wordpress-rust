@@ -24,6 +24,9 @@ COUNTS = {
     'format_to_edit': 512, 'format_for_editor': 512, 'wp_pre_kses_less_than_callback': 384,
     '_wp_iso_convert': 256, 'wp_iso_descrambler': 512, '_wp_emoji_list': 4,
     'wp_encode_emoji': 512, 'wp_staticize_emoji': 512, 'wp_staticize_emoji_for_email': 512,
+    'get_gmt_from_date': 512, 'get_date_from_gmt': 512,
+    'wp_sprintf': 512, 'wp_sprintf_l': 256, 'sanitize_file_name': 512, 'esc_sql': 512,
+    'wp_init_targeted_link_rel_filters': 1, 'wp_remove_targeted_link_rel_filters': 1,
 }
 DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
         'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
@@ -514,6 +517,94 @@ def programs(function):
                     'headers': None if hdr is None else (hdr if isinstance(hdr, list) else hdr.encode().hex()),
                     'headers_is_array': isinstance(hdr, list),
                     'filter': rng.choice([None, None, None, 'text/html'.encode().hex(), 'text/plain'.encode().hex()])}
+        elif function in ('get_gmt_from_date', 'get_date_from_gmt'):
+            site_tzs = [('', 0.0), ('', 5.5), ('', -4.0), ('UTC', 0.0), ('America/New_York', 0.0),
+                        ('Europe/Berlin', 0.0), ('Asia/Tokyo', 0.0), ('Australia/Lord_Howe', 0.0)]
+            dates = ['2024-01-15 12:30:45', '2024-07-15 08:00:00', '2024-03-10 02:30:00',
+                     '2024-11-03 01:30:00', '2024-02-29 23:59:59', '2024-02-30 10:00:00',
+                     '2024-01-01 00:00:00', '1999-12-31 23:59:59', '2024-06-15T14:20:05Z',
+                     '2024-06-15T14:20:05+02:00', '2024-06-15', '20240615', 'not-a-date',
+                     '2024-13-01 00:00:00', '2024-01-15 25:00:00']
+            fmts = ['Y-m-d H:i:s', 'Y-m-d', 'D, d M Y H:i:s O', 'c', 'r', 'U', 'F j, Y g:i a',
+                    'Y/m/d \\a\\t H:i', 'l, jS M Y (P)', 'W o L t z N w']
+            tz_string, gmt_offset = rng.choice(site_tzs)
+            if len(out) < len(dates):
+                d = dates[len(out)]
+                fmt = fmts[len(out) % len(fmts)]
+            else:
+                if rng.random() < 0.8:
+                    y = rng.choice([1999, 2000, 2020, 2024, 2025, 2026])
+                    mo = rng.randint(1, 12)
+                    day = rng.randint(1, 28)
+                    h = rng.randint(0, 23)
+                    mi = rng.randint(0, 59)
+                    s = rng.randint(0, 59)
+                    sep = rng.choice([' ', ' ', 'T'])
+                    tz_suf = rng.choice(['', '', '', 'Z', '+02:00', '-0500'])
+                    d = f'{y:04d}-{mo:02d}-{day:02d}{sep}{h:02d}:{mi:02d}:{s:02d}{tz_suf}'
+                else:
+                    d = rng.choice(dates)
+                fmt = rng.choice(fmts)
+            item = {'date': d.encode().hex(), 'format': fmt, 'tz_string': tz_string, 'gmt_offset': gmt_offset}
+        elif function == 'wp_sprintf':
+            pats = ['hello %s', 'hi %s and %s!', '%% literal %s %%', '%2$s before %1$s',
+                    '%05d items', '%+d / %-6s / %.3s', '%x %X %o %b %u', '%.2f price',
+                    'list: %l.', 'choose %1$l or %2$s', 'trailing %', 'plain text', '']
+            arg_pool = ['world', 'café', '42', '-7', '3.14159', '0', '', ['a'], ['a', 'b'], ['a', 'b', 'c', 'd']]
+            if len(out) < len(pats):
+                pat = pats[len(out)]
+                args = [rng.choice(arg_pool) for _ in range(3)]
+            else:
+                specs = ['%s', '%d', '%04d', '%+d', '%-5s', '%.4s', '%x', '%X', '%.2f', '%l', '%%', '%1$s', '%2$s',
+                         ' hello ', ' ', '-', 'x']
+                pat = ''.join(rng.choices(specs, k=rng.randrange(0, 6)))
+                args = [rng.choice(arg_pool) for _ in range(rng.randrange(0, 4))]
+            # Keep %l paired with array or string args, and avoid %d/%f with array args
+            item = {'pattern': pat.encode().hex(), 'args': args,
+                    'filter': rng.choice([None, None, None, '[CUSTOM]'.encode().hex()])}
+        elif function == 'wp_sprintf_l':
+            pats = ['%l', '%l.', '%l!', 'no prefix %l', 'plain', '%l and more']
+            arg_vals = [[], ['one'], ['one', 'two'], ['one', 'two', 'three'], ['a', 'b', 'c', 'd'],
+                        'scalar', '', 0, None, ['é', '日本', '😀']]
+            pat = pats[len(out) % len(pats)] if len(out) < len(pats) else rng.choice(pats)
+            args = arg_vals[len(out) % len(arg_vals)] if len(out) < len(arg_vals) else rng.choice(arg_vals)
+            custom = rng.choice([None, None, None, {'between': ' / ', 'between_last_two': ' / & ', 'between_only_two': ' & '}])
+            item = {'pattern': pat.encode().hex(), 'args': args, 'delimiters': custom}
+        elif function == 'sanitize_file_name':
+            samples = ['simple.jpg', 'My File (1).PNG', 'café résumé.pdf', 'a..b...c.jpg',
+                       'foo.php.jpg', 'foo.phtml.jpg', 'foo.jpg.png', 'foo.ab1.txt', 'foo.abcdef.txt',
+                       'jpg', 'png', 'mp3', 'unknown', '---._file_name_.___', 'hello\u00a0world\u2003test.txt',
+                       'a?b[c]d/e\\f=g<h>i:j;k,l\'m"n&o$p#q*r(s)t|u~v`w!x{y}z%20+1.txt',
+                       'quote’«»“”.jpg', 'null\x00byte.txt', 'a\r\n\t  -  b.txt', '']
+            if len(out) < len(samples):
+                raw = samples[len(out)].encode()
+            else:
+                parts = ['file', 'My Photo', 'café', '日本語', '.', '..', '...', ' ', '  ', '-', '_', '\t', '\n',
+                         '?', '[', ']', '/', '\\', '%20', '+', '’', '«', '»', '\u00a0', '\u3000',
+                         '.jpg', '.png', '.php', '.exe', '.txt', '.html', '.ab1', '.xy', 'jpg', 'pdf', b'\xc3\x28']
+                raw = b''.join(p if isinstance(p, bytes) else p.encode() for p in rng.choices(parts, k=rng.randrange(1, 7)))
+            item = {'hex': raw.hex(),
+                    'chars_filter': rng.choice([None, None, None, ['_', 'a']]),
+                    'name_filter': rng.choice([None, None, None, 'filtered.bin'.encode().hex()])}
+        elif function == 'esc_sql':
+            def esc_val(depth=0):
+                kind = rng.randrange(0, 6 if depth < 2 else 5)
+                if kind == 0:
+                    parts = ["O'Reilly", 'a"b', 'c\\d', 'e\nf', 'g\rh', 'i\0j', 'k\x1al', 'plain', 'café', '😀', ' ', '']
+                    return {'bytes': ''.join(rng.choices(parts, k=rng.randrange(0, 5))).encode().hex()}
+                if kind == 1:
+                    return rng.choice([0, 1, -42, 123456])
+                if kind == 2:
+                    return rng.choice([0.0, 1.5, -3.25])
+                if kind == 3:
+                    return rng.choice([True, False])
+                if kind == 4:
+                    return None
+                return {'array': [[rng.choice([0, 1, {'bytes': b'k'.hex()}, {'bytes': b"a'b".hex()}]), esc_val(depth + 1)]
+                                  for _ in range(rng.randrange(0, 4))]}
+            item = {'value': esc_val()}
+        elif function in ('wp_init_targeted_link_rel_filters', 'wp_remove_targeted_link_rel_filters'):
+            item = {}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:
