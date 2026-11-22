@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 1 |
 | cli-command | 415 | 134 |
-| function | 4383 | 421 |
+| function | 4383 | 404 |
 | hook | 3110 | 0 |
 | method | 7528 | 287 |
 | rest-route | 257 | 58 |

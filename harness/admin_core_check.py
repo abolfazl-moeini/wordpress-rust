@@ -1580,6 +1580,22 @@ PROGRAMS = [
      None, link_list_fixture),
     ('link-edit-form-layout', 'administrator', 'GET', LINK + '?action=edit&link_id=90210',
      None, {'setup': link_form_layout_fixture, 'headers': {'Sec-CH-UA-Mobile': '?1'}}),
+    ('link-manager-enabled', 'administrator', 'GET', '/wp-admin/link-manager.php', None, link_list_fixture),
+    ('link-manager-enabled-author', 'author', 'GET', '/wp-admin/link-manager.php', None, link_fixture),
+    ('link-manager-search', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?s=Link&orderby=rating&order=desc', None, link_list_fixture),
+    ('link-manager-category', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=999999', None, link_fixture),
+    ('link-manager-filter-redirect', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?cat_id=1&filter_action=Filter&action=delete&linkcheck%5B%5D=90210'
+     '&_wp_http_referer=%2Fwp-admin%2Flink-manager.php&_wpnonce={nonce:bulkbookmarks}',
+     None, link_fixture),
+    ('link-manager-bulk-delete', 'administrator', 'GET',
+     '/wp-admin/link-manager.php?action=delete&linkcheck%5B%5D=90210&linkcheck%5B%5D=999999'
+     '&_wpnonce={nonce:bulkbookmarks}', None,
+     {'setup': link_fixture, 'after': [('administrator', '/wp-admin/link-manager.php?deleted=2')]}),
+    ('link-manager-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/link-manager.php',
+     [('action', 'delete'), ('linkcheck[]', '90210'), ('_wpnonce', '0123456789')], link_fixture),
     ('link-add', 'administrator', 'POST', LINK,
      [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
       ('_wp_http_referer', '/wp-admin/link-add.php?from=test'),
@@ -1616,22 +1632,6 @@ PROGRAMS = [
     ('link-move', 'administrator', 'POST', LINK,
      [('move', 'Move'), ('_wpnonce', '{nonce:bulkbookmarks}'), ('linkcheck[]', '90210'), ('cat_id', '1')],
      link_fixture),
-    ('link-manager-enabled', 'administrator', 'GET', '/wp-admin/link-manager.php', None, link_list_fixture),
-    ('link-manager-enabled-author', 'author', 'GET', '/wp-admin/link-manager.php', None, link_fixture),
-    ('link-manager-search', 'administrator', 'GET',
-     '/wp-admin/link-manager.php?s=Link&orderby=rating&order=desc', None, link_list_fixture),
-    ('link-manager-category', 'administrator', 'GET',
-     '/wp-admin/link-manager.php?cat_id=999999', None, link_fixture),
-    ('link-manager-filter-redirect', 'administrator', 'GET',
-     '/wp-admin/link-manager.php?cat_id=1&filter_action=Filter&action=delete&linkcheck%5B%5D=90210'
-     '&_wp_http_referer=%2Fwp-admin%2Flink-manager.php&_wpnonce={nonce:bulkbookmarks}',
-     None, link_fixture),
-    ('link-manager-bulk-delete', 'administrator', 'GET',
-     '/wp-admin/link-manager.php?action=delete&linkcheck%5B%5D=90210&linkcheck%5B%5D=999999'
-     '&_wpnonce={nonce:bulkbookmarks}', None,
-     {'setup': link_fixture, 'after': [('administrator', '/wp-admin/link-manager.php?deleted=2')]}),
-    ('link-manager-bulk-bad-nonce', 'administrator', 'POST', '/wp-admin/link-manager.php',
-     [('action', 'delete'), ('linkcheck[]', '90210'), ('_wpnonce', '0123456789')], link_fixture),
 ]
 
 
