@@ -63,7 +63,7 @@ mod update_core;
 mod upload;
 pub(crate) mod user_edit;
 mod users;
-mod utility_ajax;
+pub(crate) mod utility_ajax;
 mod widgets_menus_ajax;
 mod widgets_screen;
 mod wxr_import;

@@ -1488,10 +1488,23 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
     };
     if !empty {
         // Core registers these no-privilege handlers before dispatching.
-        if let Some(wprs_php::Value::String(s)) = &action
-            && (s == b"heartbeat" || s == b"generate-password")
-        {
-            return Err("admin-ajax.php no-privilege core actions".into());
+        if let Some(wprs_php::Value::String(s)) = &action {
+            if s == b"heartbeat" {
+                return Err("admin-ajax.php no-privilege core actions".into());
+            }
+            if s == b"generate-password" {
+                if ctx.hooks.has("admin_init", None, None).to_bool() {
+                    return Err("admin_init callbacks for admin-ajax.php".into());
+                }
+                if ctx
+                    .hooks
+                    .has("wp_ajax_nopriv_generate-password", None, None)
+                    .to_bool()
+                {
+                    return Err("wp_ajax_nopriv_generate-password callbacks".into());
+                }
+                return Ok(Some(admin::utility_ajax::generate_password_ajax(ctx)?));
+            }
         }
         if ctx.hooks.has("admin_init", None, None).to_bool() {
             return Err("admin_init callbacks for admin-ajax.php".into());
