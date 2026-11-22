@@ -121,7 +121,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/admin-footer.php | wp-admin/admin-footer.php | not started |  |
 | admin-entry | wp-admin/admin-functions.php | wp-admin/admin-functions.php | not started |  |
 | admin-entry | wp-admin/admin-header.php | wp-admin/admin-header.php | not started |  |
-| admin-entry | wp-admin/admin-post.php | wp-admin/admin-post.php | not started |  |
+| admin-entry | wp-admin/admin-post.php | wp-admin/admin-post.php | implemented | admin::misc::admin_post (logged-in admin_post* and logged-out admin_post_nopriv* GET/POST/OPTIONS dispatch, send_origin_headers, and sanitize_text_field on $_REQUEST['action']); admin:core, admin:core-writes |
 | admin-entry | wp-admin/admin.php | wp-admin/admin.php | not started |  |
 | admin-entry | wp-admin/async-upload.php | wp-admin/async-upload.php | not started |  |
 | admin-entry | wp-admin/authorize-application.php | wp-admin/authorize-application.php | implemented | admin::authorize_application::handle (request validation, Basic Auth check, plain-HTTP unavailability with Go Back link, and POST reject redirects; POST approve refuses); admin:core, admin:core-writes |
@@ -4292,11 +4292,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_http_get_object | wp-includes/http.php | not started |  |
 | function | _wp_translate_php_url_constant_to_key | wp-includes/http.php | not started |  |
 | function | allowed_http_request_hosts | wp-includes/http.php | not started |  |
-| function | get_allowed_http_origins | wp-includes/http.php | not started |  |
-| function | get_http_origin | wp-includes/http.php | not started |  |
-| function | is_allowed_http_origin | wp-includes/http.php | not started |  |
+| function | get_allowed_http_origins | wp-includes/http.php | implemented | admin::misc::get_allowed_http_origins; admin:core-writes |
+| function | get_http_origin | wp-includes/http.php | implemented | admin::misc::get_http_origin; admin:core-writes |
+| function | is_allowed_http_origin | wp-includes/http.php | implemented | admin::misc::is_allowed_http_origin; admin:core-writes |
 | function | ms_allowed_http_request_hosts | wp-includes/http.php | not started |  |
-| function | send_origin_headers | wp-includes/http.php | not started |  |
+| function | send_origin_headers | wp-includes/http.php | implemented | admin::misc::send_origin_headers (allowed/disallowed Origin headers and OPTIONS preflight responses); admin:core-writes |
 | function | wp_http_supports | wp-includes/http.php | not started |  |
 | function | wp_http_validate_url | wp-includes/http.php | not started |  |
 | function | wp_parse_url | wp-includes/http.php | verified | wprs-formatting::url_parse::wp_parse_url (byte/scalar API; coercion diagnostics explicit); suite:wp_parse_url |

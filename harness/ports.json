@@ -2813,6 +2813,37 @@
       "admin:core-writes"
     ]
   },
+  "admin-entry:wp-admin/admin-post.php:wp-admin/admin-post.php": {
+    "rust": "admin::misc::admin_post (logged-in admin_post* and logged-out admin_post_nopriv* GET/POST/OPTIONS dispatch, send_origin_headers, and sanitize_text_field on $_REQUEST['action'])",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:get_http_origin": {
+    "rust": "admin::misc::get_http_origin",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:get_allowed_http_origins": {
+    "rust": "admin::misc::get_allowed_http_origins",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:is_allowed_http_origin": {
+    "rust": "admin::misc::is_allowed_http_origin",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:send_origin_headers": {
+    "rust": "admin::misc::send_origin_headers (allowed/disallowed Origin headers and OPTIONS preflight responses)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
   "admin-entry:wp-admin/link.php:wp-admin/link.php": {
     "rust": "admin::links::handle (Add, save, delete and bulk actions, Edit Link form and missing-link error)",
     "cases": [
