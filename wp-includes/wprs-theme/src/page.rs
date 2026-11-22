@@ -1598,6 +1598,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     head.extend(canonical_and_shortlink(ctx, main, &queried)?);
     let (module_head, module_foot) = modules(ctx)?;
     head.extend(module_head);
+    // wp_enqueue_block_support_styles closures, added while blocks rendered.
+    head.extend(crate::block_settings::printed(ctx));
     // Priority 50: fonts.
     head.extend(font_faces(ctx, merged)?);
     // Priority 99: wp_site_icon.

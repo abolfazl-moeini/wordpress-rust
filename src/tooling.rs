@@ -711,12 +711,18 @@ pub fn import_wxr(
 }
 
 /// One `query-check --block`/`--canvas` row. `custom_css` (the inline data of
-/// the wp-block-custom-css handle) is present only when non-empty.
+/// the wp-block-custom-css handle) and `support_styles` (what the
+/// wp_enqueue_block_support_styles closures print) are present only when
+/// non-empty.
 fn block_probe_output(ctx: &mut Ctx, path: &str, html: &[u8]) -> serde_json::Value {
     let mut row = json!({"path": path, "html": String::from_utf8_lossy(html), "styles": ctx.render.enqueued_styles, "layout_css": ctx.theme.layout_styles.css(), "variation_css": ctx.theme.variation_styles.join("\n")});
     let custom_css = wprs_theme::custom_css::styles(ctx).join("\n");
     if !custom_css.is_empty() {
         row["custom_css"] = json!(custom_css);
+    }
+    let support_styles = wprs_theme::block_settings::printed(ctx);
+    if !support_styles.is_empty() {
+        row["support_styles"] = json!(String::from_utf8_lossy(&support_styles));
     }
     row
 }

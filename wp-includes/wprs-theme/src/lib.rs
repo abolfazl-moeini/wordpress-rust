@@ -9,6 +9,7 @@ pub mod admin_bar;
 mod archives;
 mod assets;
 pub mod attachment;
+pub mod block_settings;
 pub mod block_templates;
 pub mod block_visibility;
 pub mod blocks;

@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 464 |
+| function | 4383 | 468 |
 | hook | 3110 | 0 |
-| method | 7526 | 219 |
+| method | 7526 | 223 |
 | rest-route | 257 | 19 |
 | xmlrpc-method | 77 | 0 |
 
@@ -2718,9 +2718,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_sanitize_block_gap_value | wp-includes/block-supports/layout.php | not started |  |
 | function | wp_register_position_support | wp-includes/block-supports/position.php | not started |  |
 | function | wp_render_position_support | wp-includes/block-supports/position.php | not started |  |
-| function | _wp_add_block_level_preset_styles | wp-includes/block-supports/settings.php | not started |  |
-| function | _wp_add_block_level_presets_class | wp-includes/block-supports/settings.php | not started |  |
-| function | _wp_get_presets_class_name | wp-includes/block-supports/settings.php | not started |  |
+| function | _wp_add_block_level_preset_styles | wp-includes/block-supports/settings.php | verified | wprs-theme::block_settings::preset_styles (pre_render_block; sanitized settings through WP_Theme_JSON, scoped variables and preset classes; refuses font size presets); theme:block-settings |
+| function | _wp_add_block_level_presets_class | wp-includes/block-supports/settings.php | verified | wprs-blocks::render core filter table (render_block; class on the first tag); theme:block-settings |
+| function | _wp_get_presets_class_name | wp-includes/block-supports/settings.php | verified | wprs-blocks::render::presets_class_name (md5 of php_serialize of the parsed block); theme:block-settings |
 | function | wp_apply_shadow_support | wp-includes/block-supports/shadow.php | not started |  |
 | function | wp_register_shadow_support | wp-includes/block-supports/shadow.php | not started |  |
 | function | wp_apply_spacing_support | wp-includes/block-supports/spacing.php | not started |  |
@@ -5469,7 +5469,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_default_scripts | wp-includes/script-loader.php | verified | wprs-scripts::defaults::scripts (login script closure subset; hardcoded 7.1.4 versions); http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | function | wp_default_styles | wp-includes/script-loader.php | verified | wprs-scripts::defaults::styles (login style closure subset); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | wp_enqueue_block_style | wp-includes/script-loader.php | not started |  |
-| function | wp_enqueue_block_support_styles | wp-includes/script-loader.php | not started |  |
+| function | wp_enqueue_block_support_styles | wp-includes/script-loader.php | verified | wprs-theme::block_settings::enqueue_block_support_styles (wp_head priority 10 in block themes, wp_footer in classic themes); theme:block-settings |
 | function | wp_enqueue_classic_theme_styles | wp-includes/script-loader.php | not started |  |
 | function | wp_enqueue_command_palette_assets | wp-includes/script-loader.php | not started |  |
 | function | wp_enqueue_editor_block_directory_assets | wp-includes/script-loader.php | not started |  |
@@ -13182,20 +13182,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::get_valid_block_style_variations | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_viewport_breakpoint_value_in_pixels | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::get_viewport_media_queries | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::is_safe_css_declaration | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::is_safe_css_declaration | wp-includes/class-wp-theme-json.php | verified | wprs-theme::block_settings::is_safe_css_declaration (safecss_filter_attr then esc_html); theme:block-settings |
 | method | WP_Theme_JSON::is_valid_viewport_breakpoint_size | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::maybe_opt_in_into_settings | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::merge | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::merge_spacing_sizes | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::prepend_to_selector | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::prepend_to_selector; theme:css-styles |
-| method | WP_Theme_JSON::preserve_valid_typed_settings | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::preserve_valid_typed_settings | wp-includes/class-wp-theme-json.php | verified | wprs-theme::block_settings::remove_insecure_settings::preserve (boolean markers in VALID_SETTINGS); theme:block-settings |
 | method | WP_Theme_JSON::process_blocks_custom_css | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::blocks_custom_css; theme:css-styles |
 | method | WP_Theme_JSON::process_pseudo_selectors | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::remove_indirect_properties | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::remove_indirect_properties | wp-includes/class-wp-theme-json.php | verified | wprs-theme::block_settings::remove_insecure_settings (INDIRECT_PROPERTIES_METADATA paths); theme:block-settings |
 | method | WP_Theme_JSON::remove_insecure_element_styles | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::remove_insecure_inner_block_styles | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::remove_insecure_properties | wp-includes/class-wp-theme-json.php | not started |  |
-| method | WP_Theme_JSON::remove_insecure_settings | wp-includes/class-wp-theme-json.php | not started |  |
+| method | WP_Theme_JSON::remove_insecure_settings | wp-includes/class-wp-theme-json.php | verified | wprs-theme::block_settings::remove_insecure_settings (refuses font size presets, whose value_func reads global settings); theme:block-settings |
 | method | WP_Theme_JSON::remove_insecure_styles | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::remove_keys_not_in_schema | wp-includes/class-wp-theme-json.php | not started |  |
 | method | WP_Theme_JSON::replace_slug_in_string | wp-includes/class-wp-theme-json.php | not started |  |

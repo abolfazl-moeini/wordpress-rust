@@ -1234,6 +1234,15 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn block_level_preset_styles(
+        &mut self,
+        block: &wprs_php::Value,
+        class_name: &[u8],
+    ) -> Result<(), wprs_blocks::render::RenderError> {
+        wprs_theme::block_settings::preset_styles(self, block, &String::from_utf8_lossy(class_name))
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_dynamic_block(
         &mut self,
         block: &wprs_blocks::Block,

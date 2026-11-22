@@ -38,7 +38,8 @@ def block_cases(native, root, local, binary, config, selected):
             + static_block_cases(native, root, local, binary, config, selected)
             + site_block_cases(native, root, local, binary, config, selected)
             + rss_block_cases(native, root, local, binary, config, selected)
-            + custom_css_block_cases(native, root, local, binary, config, selected))
+            + custom_css_block_cases(native, root, local, binary, config, selected)
+            + block_settings_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -409,6 +410,31 @@ def custom_css_block_cases(native, root, local, binary, config, selected):
         return []
     return [_probe_blocks(native, root, local, binary, config, suite, CUSTOM_CSS_BLOCK_PATHS,
                           [(0, block) for block in CUSTOM_CSS_BLOCKS], script='theme-custom-css-check.php')]
+
+
+BLOCK_SETTINGS_PATHS = ['/', '/?p=5']
+# Block-level presets (__experimentalSettings on core/group): origin-keyed
+# presets survive remove_insecure_properties, bare lists and unsafe values do
+# not; block nodes, nested groups and blocks without support.
+BLOCK_SETTINGS_BLOCKS = [
+    '<!-- wp:group {"settings":{"color":{"palette":{"theme":[{"slug":"brand","color":"#123456","name":"Brand"},{"slug":"accent","color":"rgb(1, 2, 3)","name":"Accent"}]}}}} --><div class="wp-block-group"><p>Palette</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"color":{"palette":[{"slug":"bare","color":"#ff0000","name":"Bare"}]}}} --><div class="wp-block-group"><p>Bare list</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"color":{"palette":{"custom":[{"slug":"ok","color":"red","name":"OK"},{"slug":"bad name","color":"blue","name":"Bad"},{"slug":"amp","color":"green","name":"A & B"},{"slug":"evil","color":"expression(alert(1))","name":"Evil"}]},"gradients":{"theme":[{"slug":"sunset","gradient":"linear-gradient(135deg,#ff0 0%,#f00 100%)","name":"Sunset"}]},"duotone":{"theme":[{"slug":"duo","colors":["#000","#fff"],"name":"Duo"}]}},"custom":{"line":"1.5"},"spacing":{"blockGap":"2rem"}}} --><div class="wp-block-group"><p>Mixed</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"blocks":{"core/paragraph":{"color":{"palette":{"theme":[{"slug":"para","color":"#abcdef","name":"Para"}]}}},"core/button":{"color":{"palette":{"theme":[{"slug":"btn","color":"#fedcba","name":"Btn"}]}}}}}} --><div class="wp-block-group"><p>Blocks</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"spacing":{"spacingSizes":{"theme":[{"slug":"s","size":"4px","name":"S"}]}},"shadow":{"presets":{"theme":[{"slug":"soft","shadow":"0 1px 2px #000","name":"Soft"}]}},"dimensions":{"aspectRatios":{"theme":[{"slug":"wide","ratio":"16/9","name":"Wide"}]}},"typography":{"fontFamilies":{"theme":[{"slug":"mono","fontFamily":"monospace","name":"Mono"}]}}}} --><div class="wp-block-group"><!-- wp:group {"settings":{"color":{"palette":{"theme":[{"slug":"inner","color":"#010101","name":"Inner"}]}}}} --><div class="wp-block-group"><p>Inner</p></div><!-- /wp:group --></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{}} --><div class="wp-block-group"><p>Empty</p></div><!-- /wp:group -->',
+    '<!-- wp:group {"settings":{"color":{"custom":false}},"layout":{"type":"constrained"}} --><div class="wp-block-group"><p>No presets</p></div><!-- /wp:group -->',
+    '<!-- wp:paragraph {"settings":{"color":{"palette":{"theme":[{"slug":"p","color":"#111111","name":"P"}]}}}} --><p>Unsupported</p><!-- /wp:paragraph -->',
+    '<!-- wp:group {"tagName":"section","settings":{"color":{"palette":{"theme":[{"slug":"sec","color":"#222","name":"Sec"}]}}}} --><section class="wp-block-group"><p>Section</p></section><!-- /wp:group -->',
+]
+
+
+def block_settings_cases(native, root, local, binary, config, selected):
+    suite = 'theme:block-settings'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, BLOCK_SETTINGS_PATHS,
+                          [(0, block) for block in BLOCK_SETTINGS_BLOCKS], script='theme-block-settings-check.php')]
 
 
 def media_block_cases(native, root, local, binary, config, selected):

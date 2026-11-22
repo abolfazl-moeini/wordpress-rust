@@ -238,6 +238,17 @@ pub trait RenderContext: HookContext {
     fn custom_css_support_styles(&mut self, _block: Value) -> Result<Value, RenderError> {
         unsupported("custom CSS block support")
     }
+    /// _wp_add_block_level_preset_styles for a block with
+    /// `__experimentalSettings` support and non-empty `settings`: the scoped
+    /// preset variables and classes, queued with
+    /// wp_enqueue_block_support_styles. `class_name` has no leading dot.
+    fn block_level_preset_styles(
+        &mut self,
+        _block: &Value,
+        _class_name: &[u8],
+    ) -> Result<(), RenderError> {
+        unsupported("block-level preset styles")
+    }
     /// A registered Rust dynamic callback. None means the callback is unported.
     fn render_dynamic_block(
         &mut self,
@@ -1096,6 +1107,13 @@ fn restore_group_inner_container<C: RenderContext>(
 fn content_of(args: &[Value]) -> Vec<u8> {
     args.first().map(bytes).unwrap_or_default()
 }
+/// settings.php::_wp_get_presets_class_name: md5( serialize( $block ) ).
+fn presets_class_name(block: &Value) -> Result<Vec<u8>, RenderError> {
+    let serialized = wprs_php::storage::php_serialize(block)
+        .map_err(|error| RenderError::Unsupported(format!("serialize: {error:?}")))?;
+    Ok(format!("wp-settings-{}", wprs_php::functions::md5_hex(&serialized)).into_bytes())
+}
+
 fn block_of(args: &[Value]) -> &Value {
     args.get(1).unwrap_or(&Value::Null)
 }
@@ -1249,7 +1267,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             {
                 return Ok(Value::String(content));
             }
-            unsupported("block-level preset settings")
+            Ok(add_first_class(&content, &presets_class_name(block)?))
         },
     );
     add(
@@ -1745,14 +1763,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "_wp_add_block_level_preset_styles",
         10,
         2,
-        |_, a| {
+        |ctx, a| {
             let block = block_of(a);
             if !block_has_support(block_type_of(block), &["__experimentalSettings"], false)
                 || empty(attr(block, &["settings"]))
             {
                 return Ok(Value::Null);
             }
-            unsupported("block-level preset styles")
+            let class_name = presets_class_name(block)?;
+            ctx.block_level_preset_styles(block, &class_name)?;
+            Ok(Value::Null)
         },
     );
     add(
