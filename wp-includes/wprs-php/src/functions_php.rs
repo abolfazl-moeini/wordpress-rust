@@ -278,6 +278,57 @@ pub fn get_status_header_desc(code: &Value) -> &'static str {
     }
 }
 
+/// wp_fuzzy_number_match( $expected, $actual, $precision ):
+/// `abs( (float) $expected - (float) $actual ) <= $precision`.
+pub fn wp_fuzzy_number_match(expected: &Value, actual: &Value, precision: &Value) -> bool {
+    // A numeric precision compares as a float; NAN never matches.
+    (expected.to_float() - actual.to_float()).abs() <= precision.to_float()
+}
+
+/// wp_is_heic_image_mime_type( $mime_type ): a strict in_array().
+pub fn wp_is_heic_image_mime_type(mime_type: &[u8]) -> bool {
+    matches!(
+        mime_type,
+        b"image/heic" | b"image/heif" | b"image/heic-sequence" | b"image/heif-sequence"
+    )
+}
+
+/// human_readable_duration( $duration ) without a locale: false (None)
+/// unless the trimmed duration is `ii:ss` or `HH:ii:ss`.
+pub fn human_readable_duration(duration: &[u8]) -> Option<String> {
+    // empty( $duration ): '' and '0'.
+    if duration.is_empty() || duration == b"0" {
+        return None;
+    }
+    let duration = trim_default(duration);
+    let duration = duration.strip_prefix(b"-").unwrap_or(duration);
+    let parts: Vec<&[u8]> = duration.split(|b| *b == b':').collect();
+    // `[0-5]?[0-9]` and `[0-9]+`; the regex `$` would also accept one
+    // final newline, but trim() already removed it.
+    let digits = |s: &[u8], bounded: bool| {
+        !s.is_empty()
+            && s.iter().all(u8::is_ascii_digit)
+            && (!bounded || s.len() == 1 || (s.len() == 2 && s[0] <= b'5'))
+    };
+    let (hour, minute, second) = match parts.as_slice() {
+        [h, m, s] if digits(h, false) && digits(m, true) && digits(s, true) => (Some(*h), *m, *s),
+        [m, s] if digits(m, true) && digits(s, true) => (None, *m, *s),
+        _ => return None,
+    };
+    let unit = |value: &[u8], one: &str, many: &str| {
+        // (int) saturates; _n() is singular only when (int) $number is 1.
+        let n = Value::String(value.to_vec()).to_int();
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    let mut out = Vec::new();
+    if let Some(hour) = hour {
+        out.push(unit(hour, "hour", "hours"));
+    }
+    out.push(unit(minute, "minute", "minutes"));
+    out.push(unit(second, "second", "seconds"));
+    Some(out.join(", "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,6 +340,25 @@ mod tests {
         assert_eq!(wp_normalize_path(b"//share//x"), b"//share/x");
         assert_eq!(wp_normalize_path(b"c:\\x"), b"C:/x");
         assert_eq!(wp_normalize_path(b"php://a//b"), b"php://a/b");
+    }
+
+    #[test]
+    fn duration_and_fuzzy_match() {
+        assert_eq!(
+            human_readable_duration(b" -01:02:03\n").as_deref(),
+            Some("1 hour, 2 minutes, 3 seconds")
+        );
+        assert_eq!(human_readable_duration(b"60:00"), None);
+        assert!(wp_fuzzy_number_match(
+            &Value::String(b" 1.5abc".to_vec()),
+            &Value::Int(2),
+            &Value::Int(1)
+        ));
+        assert!(!wp_fuzzy_number_match(
+            &Value::Float(f64::NAN),
+            &Value::Int(0),
+            &Value::Int(1)
+        ));
     }
 
     #[test]

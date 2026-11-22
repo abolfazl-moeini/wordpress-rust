@@ -5,6 +5,13 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $function = $inputs['function'];
 // wp_is_uuid() raises _doing_it_wrong for a version other than 4; keep its notice out of the output.
 add_filter('doing_it_wrong_trigger_error', '__return_false');
+// wp_check_filetype() inputs name entries of wp_get_mime_types() by position, in the order given.
+function wprs_mime_picks(array $picks): array {
+    $keys = array_keys(wp_get_mime_types());
+    $mimes = [];
+    foreach ($picks as $i) { $mimes[$keys[$i]] = wp_get_mime_types()[$keys[$i]]; }
+    return $mimes;
+}
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
@@ -18,6 +25,13 @@ foreach ($inputs['cases'] as $case) {
         'validate_file' => validate_file($text, array_map('hex2bin', $in['allowed'])),
         'wp_is_uuid' => wp_is_uuid($text, $scalar($in['version'])),
         'get_status_header_desc' => get_status_header_desc($scalar($in['code'])),
+        'wp_get_mime_types', 'wp_get_ext_types' => wprs_url_transport($function()),
+        'wp_check_filetype' => wprs_url_transport(wp_check_filetype($text, wprs_mime_picks($in['picks']))),
+        'wp_ext2type', 'wp_get_default_extension_for_mime_type', 'human_readable_duration' =>
+            wprs_url_transport($function($text)),
+        'wp_is_heic_image_mime_type' => wp_is_heic_image_mime_type($text),
+        'wp_fuzzy_number_match' => wp_fuzzy_number_match($scalar($in['expected']), $scalar($in['actual']),
+            $in['precision']),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

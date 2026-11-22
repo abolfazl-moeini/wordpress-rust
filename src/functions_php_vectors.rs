@@ -2,6 +2,7 @@
 //! `wprs_php::functions_php`.
 use crate::url_vectors::transport;
 use serde_json::{Value as Json, json};
+use wprs_media::mime::{self, EXT_TYPES, MIME_TYPES};
 use wprs_php::Value;
 use wprs_php::functions_php as f;
 
@@ -51,6 +52,27 @@ fn is_numeric(text: &[u8]) -> bool {
     mantissa_ok && exponent_ok
 }
 
+fn hexed(text: &str) -> String {
+    text.bytes().map(|b| format!("{b:02x}")).collect()
+}
+
+/// An ordered PHP array with string keys, in the golden transport.
+fn pairs(entries: impl Iterator<Item = (&'static str, Json)>) -> Json {
+    let list: Vec<Json> = entries
+        .map(|(k, v)| json!([{"bytes": hexed(k)}, v]))
+        .collect();
+    json!({"array": list})
+}
+
+/// A numeric JSON input: an integer, a float, or `{"hex": ...}` for a string.
+fn number(value: &Json) -> Result<Value, String> {
+    Ok(match value {
+        Json::Number(n) if n.is_i64() => Value::Int(n.as_i64().unwrap_or_default()),
+        Json::Number(n) => Value::Float(n.as_f64().ok_or("Bad float")?),
+        other => scalar(other)?,
+    })
+}
+
 pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     let text = || hex(&program["hex"]);
     Ok(match function {
@@ -82,6 +104,53 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             json!(f::wp_is_uuid(&text()?, version))
         }
         "get_status_header_desc" => json!(f::get_status_header_desc(&scalar(&program["code"])?)),
+        "wp_get_mime_types" => pairs(
+            MIME_TYPES
+                .iter()
+                .map(|(k, v)| (*k, json!({"bytes": hexed(v)}))),
+        ),
+        "wp_get_ext_types" => pairs(EXT_TYPES.iter().map(|(group, exts)| {
+            let list = exts
+                .iter()
+                .enumerate()
+                .map(|(i, e)| json!([i, {"bytes": hexed(e)}]));
+            (*group, json!({"array": list.collect::<Vec<_>>()}))
+        })),
+        "wp_check_filetype" => {
+            // Positions in wp_get_mime_types(), in the order given.
+            let picks = program["picks"].as_array().ok_or("Missing picks")?;
+            let mimes: Vec<(&str, &str)> = if picks.is_empty() {
+                // empty( $mimes ): get_allowed_mime_types() for the logged-out oracle user.
+                mime::allowed_mime_types(false)
+            } else {
+                picks
+                    .iter()
+                    .map(|i| {
+                        let i = i.as_u64().ok_or("Bad pick")? as usize;
+                        MIME_TYPES.get(i).copied().ok_or("Pick out of range")
+                    })
+                    .collect::<Result<_, _>>()?
+            };
+            let (ext, kind) = match mime::check_filetype(&text()?, &mimes) {
+                Some((ext, kind)) => (bytes(ext), json!({"bytes": hexed(kind)})),
+                None => (json!(false), json!(false)),
+            };
+            json!({"array": [[{"bytes": hexed("ext")}, ext], [{"bytes": hexed("type")}, kind]]})
+        }
+        "wp_ext2type" => {
+            mime::ext2type(&text()?).map_or(Json::Null, |t| json!({"bytes": hexed(t)}))
+        }
+        "wp_get_default_extension_for_mime_type" => mime::default_extension_for_mime_type(&text()?)
+            .map_or(json!(false), |e| json!({"bytes": hexed(e)})),
+        "wp_is_heic_image_mime_type" => json!(f::wp_is_heic_image_mime_type(&text()?)),
+        "wp_fuzzy_number_match" => json!(f::wp_fuzzy_number_match(
+            &number(&program["expected"])?,
+            &number(&program["actual"])?,
+            &number(&program["precision"])?,
+        )),
+        "human_readable_duration" => {
+            f::human_readable_duration(&text()?).map_or(json!(false), |d| bytes(d.into_bytes()))
+        }
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
 }

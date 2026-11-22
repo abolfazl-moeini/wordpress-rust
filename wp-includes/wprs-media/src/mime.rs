@@ -180,6 +180,17 @@ pub fn check_filetype<'a>(
     None
 }
 
+/// wp_get_default_extension_for_mime_type( $mime_type ) without the
+/// `mime_types` filter: the first alternative of the first key whose type
+/// is exactly `mime_type`.
+pub fn default_extension_for_mime_type(mime_type: &[u8]) -> Option<&'static str> {
+    MIME_TYPES
+        .iter()
+        .find(|(_, mime)| mime.as_bytes() == mime_type)
+        .and_then(|(alternation, _)| alternation.split('|').next())
+        .filter(|ext| !ext.is_empty() && *ext != "0")
+}
+
 /// Whether a whole string matches one of a table key's alternatives
 /// (`!^(alternation)$!i`).
 pub fn is_listed_extension(part: &[u8], mimes: &[(&str, &str)]) -> bool {

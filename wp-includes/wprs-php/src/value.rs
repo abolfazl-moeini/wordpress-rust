@@ -260,6 +260,25 @@ impl Value {
             Self::Object { .. } => 1,
         }
     }
+
+    /// PHP `(float)` conversion: a string's leading numeric prefix
+    /// (strtod, correctly rounded), 0 when it has none.
+    pub fn to_float(&self) -> f64 {
+        match self {
+            Self::Null => 0.0,
+            Self::Bool(value) => f64::from(u8::from(*value)),
+            Self::Int(value) => *value as f64,
+            Self::Float(value) => *value,
+            Self::String(value) => numeric_prefix(value).map_or(0.0, |(start, end)| {
+                std::str::from_utf8(&value[start..end])
+                    .ok()
+                    .and_then(|n| n.parse::<f64>().ok())
+                    .unwrap_or(0.0)
+            }),
+            Self::Array(value) => f64::from(u8::from(!value.is_empty())),
+            Self::Object { .. } => 1.0,
+        }
+    }
 }
 
 fn float_to_int(value: f64) -> i64 {
