@@ -1,5 +1,11 @@
 use serde::Deserialize;
-use std::{collections::BTreeMap, error::Error, fmt::Write, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    error::Error,
+    fmt::Write,
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Deserialize)]
 struct Inventory {
@@ -40,20 +46,30 @@ fn cell(text: &str) -> String {
 pub fn generate(
     inventory: &Path,
     ports: &Path,
-    report: &Path,
+    reports: &[PathBuf],
     output: &Path,
 ) -> Result<(), Box<dyn Error>> {
     let inventory: Inventory = serde_json::from_slice(&fs::read(inventory)?)?;
     let ports: BTreeMap<String, Port> = serde_json::from_slice(&fs::read(ports)?)?;
-    let evidence: BTreeMap<String, bool> = if report.exists() {
-        let report: Report = serde_json::from_slice(&fs::read(report)?)?;
-        if report.reference_version != inventory.reference_version {
-            return Err("Parity report and inventory reference versions differ".into());
+    let mut evidence = BTreeMap::<String, bool>::new();
+    for report_path in reports {
+        if !report_path.exists() {
+            continue;
         }
-        report.cases.into_iter().map(|c| (c.id, c.passed)).collect()
-    } else {
-        BTreeMap::new()
-    };
+        let report: Report = serde_json::from_slice(&fs::read(report_path)?)?;
+        if report.reference_version != inventory.reference_version {
+            return Err(format!(
+                "Parity report {} and inventory reference versions differ ({} != {})",
+                report_path.display(),
+                report.reference_version,
+                inventory.reference_version
+            )
+            .into());
+        }
+        for case in report.cases {
+            evidence.insert(case.id, case.passed);
+        }
+    }
     for id in ports.keys() {
         if !inventory.symbols.iter().any(|s| &s.id == id) {
             return Err(format!("Port refers to unknown reference symbol: {id}").into());
@@ -98,4 +114,104 @@ pub fn generate(
     text.push_str(&rows);
     fs::write(output, text)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generate;
+    use std::{env, fs, time::SystemTime};
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("time")
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("wprs-parity-{name}-{nanos}"));
+        fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    #[test]
+    fn merges_multiple_reports_and_counts_every_kind() {
+        let dir = temp_dir("merge");
+        let inv = dir.join("inventory.json");
+        let ports = dir.join("ports.json");
+        let rep1 = dir.join("report1.json");
+        let rep2 = dir.join("report2.json");
+        let out = dir.join("PARITY.md");
+        fs::write(
+            &inv,
+            r#"{
+              "reference_version": "7.1.4",
+              "symbols": [
+                {"id": "admin-ajax:wp-admin/admin-ajax.php:POST heartbeat", "kind": "admin-ajax", "name": "POST heartbeat", "source": "wp-admin/admin-ajax.php"},
+                {"id": "admin-entry:wp-admin/nav-menus.php:wp-admin/nav-menus.php", "kind": "admin-entry", "name": "wp-admin/nav-menus.php", "source": "wp-admin/nav-menus.php"},
+                {"id": "cli-command:WP-CLI:wp option get", "kind": "cli-command", "name": "wp option get", "source": "WP-CLI 2.11.0"},
+                {"id": "block:wp-includes/blocks/search/block.json:core/search", "kind": "block", "name": "core/search", "source": "wp-includes/blocks/search/block.json"}
+              ]
+            }"#,
+        )
+        .unwrap();
+        fs::write(
+            &ports,
+            r#"{
+              "admin-ajax:wp-admin/admin-ajax.php:POST heartbeat": {"rust": "src/admin/ajax.rs", "cases": ["admin:core-writes:heartbeat"]},
+              "admin-entry:wp-admin/nav-menus.php:wp-admin/nav-menus.php": {"rust": "src/admin/nav_menus.rs", "cases": ["admin:nav-menus:get"]},
+              "cli-command:WP-CLI:wp option get": {"rust": "src/cli/option.rs", "cases": ["cli:option:get"]},
+              "block:wp-includes/blocks/search/block.json:core/search": {"rust": "wprs-theme::blocks::search", "cases": ["theme:dynamic-blocks"]}
+            }"#,
+        )
+        .unwrap();
+        fs::write(
+            &rep1,
+            r#"{"reference_version":"7.1.4","cases":[{"id":"admin:core-writes:heartbeat","passed":true},{"id":"theme:dynamic-blocks","passed":true}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            &rep2,
+            r#"{"reference_version":"7.1.4","cases":[{"id":"admin:nav-menus:get","passed":true},{"id":"cli:option:get","passed":true},{"id":"theme:dynamic-blocks","passed":false}]}"#,
+        )
+        .unwrap();
+
+        generate(&inv, &ports, &[rep1, rep2], &out).expect("generate");
+        let md = fs::read_to_string(&out).unwrap();
+        assert!(md.contains("| admin-ajax | 1 | 1 |"));
+        assert!(md.contains("| admin-entry | 1 | 1 |"));
+        assert!(md.contains("| cli-command | 1 | 1 |"));
+        assert!(md.contains("| block | 1 | 0 |"));
+        assert!(md.contains(
+            "| block | core/search | wp-includes/blocks/search/block.json | implemented |"
+        ));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_unknown_symbol_and_empty_cases_never_verified() {
+        let dir = temp_dir("unknown");
+        let inv = dir.join("inventory.json");
+        let ports = dir.join("ports.json");
+        let out = dir.join("PARITY.md");
+        fs::write(
+            &inv,
+            r#"{"reference_version":"7.1.4","symbols":[{"id":"cli-command:WP-CLI:wp option","kind":"cli-command","name":"wp option","source":"WP-CLI 2.11.0"}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            &ports,
+            r#"{"cli-command:WP-CLI:wp option":{"rust":"src/cli/mod.rs","cases":[]}}"#,
+        )
+        .unwrap();
+        generate(&inv, &ports, &[], &out).expect("generate");
+        let md = fs::read_to_string(&out).unwrap();
+        assert!(md.contains("| cli-command | 1 | 0 |"));
+        assert!(md.contains("| cli-command | wp option | WP-CLI 2.11.0 | implemented |"));
+
+        fs::write(
+            &ports,
+            r#"{"cli-command:WP-CLI:wp bogus":{"rust":"src/cli/mod.rs","cases":["cli:bogus"]}}"#,
+        )
+        .unwrap();
+        assert!(generate(&inv, &ports, &[], &out).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

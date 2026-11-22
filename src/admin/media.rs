@@ -132,8 +132,14 @@ pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
         .map_err(|e| e.to_string())
 }
 
-/// media-new.php after admin-header.php.
-pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+/// wp-admin/includes/media.php::media_upload_form() markup shared by
+/// media-new.php and media-upload.php.
+pub(crate) fn upload_form_html(
+    ctx: &mut Ctx,
+    post_id: i64,
+    media_type: &str,
+    tab: &str,
+) -> Result<String> {
     for hook in [
         "pre-upload-ui",
         "pre-plupload-upload-ui",
@@ -148,15 +154,6 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         require_unhooked(ctx, hook)?;
     }
     let upload_url = lossy(&login::admin_url(ctx, "async-upload.php", "admin")?);
-    let form_url = lossy(&login::admin_url(ctx, "media-new.php", "admin")?);
-    let user_settings = admin.user_settings.clone();
-    let html_uploader = user_settings
-        .split('&')
-        .any(|pair| pair.starts_with("uploader=") && pair != "uploader=" && pair != "uploader=0");
-    let mut form_class = String::from("wp-upload-form media-upload-form type-form validate");
-    if html_uploader {
-        form_class.push_str(" html-uploader");
-    }
     let nonce = page::nonce(ctx, "media-form")?;
     let large_h = match page::option(ctx, "large_size_h")?.to_int().abs() {
         0 => 1024,
@@ -173,13 +170,30 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         "file_data_name": "async-upload",
         "url": upload_url,
         "filters": {"max_file_size": format!("{MAX_UPLOAD_SIZE}b")},
-        "multipart_params": {"post_id": 0, "_wpnonce": nonce, "type": "", "tab": "", "short": "1"},
+        "multipart_params": {"post_id": post_id, "_wpnonce": nonce, "type": media_type, "tab": tab, "short": "1"},
     });
-    let field = super::profile::nonce_field(ctx, "media-form", "_wpnonce")?;
     let size = size_format(MAX_UPLOAD_SIZE);
     Ok(format!(
-        "<div class=\"wrap\">\n\t<h1>Upload Media</h1>\n\n\t<form enctype=\"multipart/form-data\" method=\"post\" action=\"{form_url}\" class=\"{form_class}\" id=\"file-form\">\n\n\t\t<div id=\"media-upload-notice\">\n\t</div>\n\t<div id=\"media-upload-error\">\n\t</div>\n\t\t<script>\n\t\tvar resize_height = {large_h}, resize_width = {large_w},\n\twpUploaderInit = {init};\n\t</script>\n\n\t<div id=\"plupload-upload-ui\" class=\"hide-if-no-js\">\n\t\t<div id=\"drag-drop-area\">\n\t\t<div class=\"drag-drop-inside\">\n\t\t<p class=\"drag-drop-info\">Drop files to upload</p>\n\t\t<p>or</p>\n\t\t<p class=\"drag-drop-buttons\"><input id=\"plupload-browse-button\" type=\"button\" value=\"Select Files\" class=\"button\" /></p>\n\t\t</div>\n\t</div>\n\t\t<p class=\"upload-flash-bypass\">\n\tYou are using the multi-file uploader. Problems? Try the <button type=\"button\" class=\"button-link\">browser uploader</button> instead.\t</p>\n\t\t</div>\n\n\t<div id=\"html-upload-ui\" class=\"hide-if-js\">\n\t\t<p id=\"async-upload-wrap\">\n\t\t<label class=\"screen-reader-text\" for=\"async-upload\">\n\t\t\tUpload\t\t</label>\n\t\t<input type=\"file\" name=\"async-upload\" id=\"async-upload\" />\n\t\t<input type=\"submit\" name=\"html-upload\" id=\"html-upload\" class=\"button button-primary\" value=\"Upload\"  />\t\t<a href=\"#\" onclick=\"try{{top.tb_remove();}}catch(e){{}}; return false;\">Cancel</a>\n\t</p>\n\t<div class=\"clear\"></div>\n\t\t<p class=\"upload-html-bypass hide-if-no-js\">\n\tYou are using the browser&#8217;s built-in file uploader. The WordPress uploader includes multiple file selection and drag and drop capability. <button type=\"button\" class=\"button-link\">Switch to the multi-file uploader</button>.\t</p>\n\t\t</div>\n\n<p class=\"max-upload-size\">\n\tMaximum upload file size: {size}.</p>\n\t\n\t<script>\n\tvar post_id = 0, shortform = 3;\n\t</script>\n\t<input type=\"hidden\" name=\"post_id\" id=\"post_id\" value=\"0\" />\n\t{field}\t<div id=\"media-items\" class=\"hide-if-no-js\"></div>\n\t</form>\n</div>\n\n",
+        "\t<div id=\"media-upload-notice\">\n\t</div>\n\t<div id=\"media-upload-error\">\n\t</div>\n\t\t<script>\n\t\tvar resize_height = {large_h}, resize_width = {large_w},\n\twpUploaderInit = {init};\n\t</script>\n\n\t<div id=\"plupload-upload-ui\" class=\"hide-if-no-js\">\n\t\t<div id=\"drag-drop-area\">\n\t\t<div class=\"drag-drop-inside\">\n\t\t<p class=\"drag-drop-info\">Drop files to upload</p>\n\t\t<p>or</p>\n\t\t<p class=\"drag-drop-buttons\"><input id=\"plupload-browse-button\" type=\"button\" value=\"Select Files\" class=\"button\" /></p>\n\t\t</div>\n\t</div>\n\t\t<p class=\"upload-flash-bypass\">\n\tYou are using the multi-file uploader. Problems? Try the <button type=\"button\" class=\"button-link\">browser uploader</button> instead.\t</p>\n\t\t</div>\n\n\t<div id=\"html-upload-ui\" class=\"hide-if-js\">\n\t\t<p id=\"async-upload-wrap\">\n\t\t<label class=\"screen-reader-text\" for=\"async-upload\">\n\t\t\tUpload\t\t</label>\n\t\t<input type=\"file\" name=\"async-upload\" id=\"async-upload\" />\n\t\t<input type=\"submit\" name=\"html-upload\" id=\"html-upload\" class=\"button button-primary\" value=\"Upload\"  />\t\t<a href=\"#\" onclick=\"try{{top.tb_remove();}}catch(e){{}}; return false;\">Cancel</a>\n\t</p>\n\t<div class=\"clear\"></div>\n\t\t<p class=\"upload-html-bypass hide-if-no-js\">\n\tYou are using the browser&#8217;s built-in file uploader. The WordPress uploader includes multiple file selection and drag and drop capability. <button type=\"button\" class=\"button-link\">Switch to the multi-file uploader</button>.\t</p>\n\t\t</div>\n\n<p class=\"max-upload-size\">\n\tMaximum upload file size: {size}.</p>\n\t",
         init = php_json(&init),
+    ))
+}
+
+/// media-new.php after admin-header.php.
+pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    let form_url = lossy(&login::admin_url(ctx, "media-new.php", "admin")?);
+    let user_settings = admin.user_settings.clone();
+    let html_uploader = user_settings
+        .split('&')
+        .any(|pair| pair.starts_with("uploader=") && pair != "uploader=" && pair != "uploader=0");
+    let mut form_class = String::from("wp-upload-form media-upload-form type-form validate");
+    if html_uploader {
+        form_class.push_str(" html-uploader");
+    }
+    let form_inner = upload_form_html(ctx, 0, "", "")?;
+    let field = super::profile::nonce_field(ctx, "media-form", "_wpnonce")?;
+    Ok(format!(
+        "<div class=\"wrap\">\n\t<h1>Upload Media</h1>\n\n\t<form enctype=\"multipart/form-data\" method=\"post\" action=\"{form_url}\" class=\"{form_class}\" id=\"file-form\">\n\n\t{form_inner}\n\t<script>\n\tvar post_id = 0, shortform = 3;\n\t</script>\n\t<input type=\"hidden\" name=\"post_id\" id=\"post_id\" value=\"0\" />\n\t{field}\t<div id=\"media-items\" class=\"hide-if-no-js\"></div>\n\t</form>\n</div>\n\n"
     ))
 }
 

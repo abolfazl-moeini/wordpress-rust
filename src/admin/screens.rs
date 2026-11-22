@@ -138,16 +138,19 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
-        // options-head.php reads settings-updated; other arguments refuse.
+        // admin.php treats $_GET['page'] as a plugin page; with no plugins
+        // registered, user_can_access_admin_page() denies access (403).
         let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
-        for (key, value) in get.iter() {
-            if !matches!(key, wprs_php::Key::String(k) if k == b"settings-updated")
-                || !matches!(value, Value::String(_))
-            {
-                return unsupported("settings screens with query arguments");
-            }
-            settings_updated = value.to_bool();
+        if get
+            .get(&wprs_php::Key::from_bytes(b"page".to_vec()))
+            .is_some()
+        {
+            return access_denied(ctx);
         }
+        // options-head.php reads settings-updated.
+        settings_updated = get
+            .get(&wprs_php::Key::from_bytes(b"settings-updated".to_vec()))
+            .is_some_and(Value::to_bool);
         super::edit::Args::default()
     } else if pagenow == "index.php" && !query.is_empty() {
         // index.php reads only admin_email_remind_later.

@@ -61,6 +61,40 @@ foreach ($inputs['cases'] as $case) {
         'esc_sql' => wprs_url_transport(esc_sql(wprs_strings_untransport($in['value']))),
         'wp_init_targeted_link_rel_filters' => wprs_url_transport(wp_init_targeted_link_rel_filters()),
         'wp_remove_targeted_link_rel_filters' => wprs_url_transport(wp_remove_targeted_link_rel_filters()),
+        'wp_pre_kses_block_attributes' => wprs_url_transport(wp_pre_kses_block_attributes($text, $in['context'], $in['protocols'])),
+        'wp_kses_version' => wprs_url_transport(wp_kses_version()),
+        'wp_kses_stripslashes', 'wp_kses_html_error' => wprs_url_transport($function($text)),
+        'wp_kses_array_lc' => wprs_url_transport(wp_kses_array_lc(wprs_strings_untransport($in['value']))),
+        '_wp_add_global_attributes' => wprs_url_transport(_wp_add_global_attributes(wprs_strings_untransport($in['value']))),
+        '_wp_kses_decode_entities_chr', '_wp_kses_decode_entities_chr_hexdec',
+        'wp_kses_named_entities', 'wp_kses_xml_named_entities',
+        'wp_kses_normalize_entities2', 'wp_kses_normalize_entities3' => wprs_url_transport($function(['', $text])),
+        '_wp_kses_allow_note_mention_span' => wprs_url_transport(_wp_kses_allow_note_mention_span(
+            wprs_strings_untransport($in['allowed']), $in['context'])),
+        '_wp_kses_sanitize_note_mention_classes' => wprs_strings_sanitize_note_mention($text, $in),
+        '_wp_kses_restricts_attribute_values' => wprs_url_transport(_wp_kses_restricts_attribute_values(
+            wprs_strings_untransport($in['attrs']))),
+        '_wp_kses_directive_binds_value_restricted_attribute' => wprs_url_transport(
+            _wp_kses_directive_binds_value_restricted_attribute(hex2bin($in['directive']), wprs_strings_untransport($in['attrs']))),
+        '_wp_kses_allow_pdf_objects' => wprs_strings_allow_pdf($in),
+        'wp_kses_check_attr_val' => wprs_url_transport(wp_kses_check_attr_val(
+            hex2bin($in['value']), hex2bin($in['vless']), hex2bin($in['checkname']), $in['checkvalue'])),
+        'safecss_filter_attr' => wprs_strings_safecss($text, $in),
+        'wp_kses_allowed_html' => wprs_strings_allowed_html($in),
+        'wp_kses_hook' => wprs_strings_kses_hook($text, $in),
+        'wp_kses_attr_check' => wprs_strings_attr_check($in),
+        'wp_kses_attr' => wprs_url_transport(wp_kses_attr(
+            hex2bin($in['element']), hex2bin($in['attr']), $in['context'], wp_allowed_protocols())),
+        'wp_kses_split2' => wprs_url_transport(wp_kses_split2($text, $in['context'], wp_allowed_protocols())),
+        '_wp_kses_split_callback' => wprs_strings_split_cb($text, $in['context']),
+        'wp_kses_split' => wprs_url_transport(wp_kses_split($text, $in['context'], wp_allowed_protocols())),
+        'wp_kses' => wprs_url_transport(wp_kses($text, $in['context'])),
+        'wp_kses_post' => wprs_url_transport(wp_kses_post($text)),
+        'wp_kses_post_deep' => wprs_url_transport(wp_kses_post_deep(wprs_strings_untransport($in['value']))),
+        'wp_filter_kses' => wprs_strings_filter_kses($text, $in['context']),
+        'wp_filter_post_kses' => wprs_url_transport(wp_filter_post_kses($text)),
+        'wp_filter_nohtml_kses' => wprs_url_transport(wp_filter_nohtml_kses($text)),
+        'kses_init_filters', 'kses_remove_filters', 'kses_init' => wprs_strings_kses_init($function, $in['unfiltered_html']),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -375,7 +409,181 @@ function wprs_strings_sanitize_file_name(string $text, array $in): array {
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
 }
 
-$ref_file = str_starts_with($function, 'wp_kses_') ? 'wp-includes/kses.php::'
+function wprs_strings_sanitize_note_mention(string $text, array $in) {
+    $has = has_filter('pre_comment_content', 'wp_filter_kses');
+    if ($in['active'] && !$has) {
+        add_filter('pre_comment_content', 'wp_filter_kses');
+    } elseif (!$in['active'] && $has) {
+        remove_filter('pre_comment_content', 'wp_filter_kses');
+    }
+    try {
+        $arg = $in['non_string'] ? null : $text;
+        return wprs_url_transport(_wp_kses_sanitize_note_mention_classes($arg));
+    } finally {
+        if ($has && !$in['active']) {
+            add_filter('pre_comment_content', 'wp_filter_kses');
+        } elseif (!$has && $in['active']) {
+            remove_filter('pre_comment_content', 'wp_filter_kses');
+        }
+    }
+}
+
+function wprs_strings_allow_pdf(array $in) {
+    $url = hex2bin($in['url']);
+    $upload_url = hex2bin($in['upload_url']);
+    $cb = static function ($uploads) use ($upload_url) {
+        $uploads['url'] = $upload_url;
+        return $uploads;
+    };
+    add_filter('upload_dir', $cb, 10, 1);
+    try {
+        return wprs_url_transport(_wp_kses_allow_pdf_objects($url));
+    } finally {
+        remove_filter('upload_dir', $cb, 10);
+    }
+}
+
+function wprs_strings_safecss(string $text, array $in): array {
+    $calls = [];
+    $style_filter = $in['style_filter'];
+    $allow_filter = $in['allow_filter'];
+    $style_cb = static function ($attrs) use ($style_filter) {
+        return null === $style_filter ? $attrs : $style_filter;
+    };
+    $allow_cb = static function ($allow, $test_str) use (&$calls, $allow_filter) {
+        $calls[] = [$allow, wprs_url_transport($test_str)];
+        return null === $allow_filter ? $allow : $allow_filter;
+    };
+    add_filter('safe_style_css', $style_cb, 10, 1);
+    add_filter('safecss_filter_attr_allow_css', $allow_cb, 10, 2);
+    try {
+        $res = safecss_filter_attr($text);
+    } finally {
+        remove_filter('safe_style_css', $style_cb, 10);
+        remove_filter('safecss_filter_attr_allow_css', $allow_cb, 10);
+    }
+    return ['result' => wprs_url_transport($res), 'calls' => $calls];
+}
+
+function wprs_strings_allowed_html(array $in): array {
+    $calls = [];
+    $mode = $in['filter_mode'];
+    $cb = static function ($tags, $ctx) use (&$calls, $mode) {
+        $calls[] = [wprs_url_transport($ctx), is_array($tags) && isset($tags['form'])];
+        if ('add_input' === $mode && is_array($tags)) {
+            $tags['input'] = ['type' => true];
+        } elseif ('add_custom' === $mode && is_array($tags)) {
+            $tags['x-widget'] = ['id' => true];
+        }
+        return $tags;
+    };
+    add_filter('wp_kses_allowed_html', $cb, 10, 2);
+    try {
+        $res = wp_kses_allowed_html($in['context']);
+    } finally {
+        remove_filter('wp_kses_allowed_html', $cb, 10);
+    }
+    return ['result' => wprs_url_transport($res), 'calls' => $calls];
+}
+
+function wprs_strings_kses_hook(string $text, array $in): array {
+    $calls = [];
+    $filter = $in['filter'];
+    $cb = static function ($content, $html, $prots) use (&$calls, $filter) {
+        $calls[] = [wprs_url_transport($content), wprs_url_transport($html), wprs_url_transport($prots)];
+        return null === $filter ? $content : hex2bin($filter);
+    };
+    add_filter('pre_kses', $cb, 10, 3);
+    try {
+        $res = wp_kses_hook($text, $in['context'], $in['protocols']);
+    } finally {
+        remove_filter('pre_kses', $cb, 10);
+    }
+    return ['result' => wprs_url_transport($res), 'calls' => $calls];
+}
+
+function wprs_strings_attr_check(array $in): array {
+    $name = hex2bin($in['name']);
+    $value = hex2bin($in['value']);
+    $whole = hex2bin($in['whole']);
+    $vless = hex2bin($in['vless']);
+    $element = hex2bin($in['element']);
+    $allowed = wp_kses_allowed_html('post');
+    $ok = wp_kses_attr_check($name, $value, $whole, $vless, $element, $allowed);
+    return [
+        'ok' => $ok,
+        'name' => wprs_url_transport($name),
+        'value' => wprs_url_transport($value),
+        'whole' => wprs_url_transport($whole),
+    ];
+}
+
+function wprs_strings_split_cb(string $text, $ctx) {
+    global $pass_allowed_html, $pass_allowed_protocols;
+    $pass_allowed_html = $ctx;
+    $pass_allowed_protocols = wp_allowed_protocols();
+    return wprs_url_transport(_wp_kses_split_callback([$text]));
+}
+
+function wprs_strings_filter_kses(string $text, string $ctx) {
+    $cb = static fn($v) => wp_filter_kses($v);
+    add_filter($ctx, $cb, 9999, 1);
+    try {
+        // Call via apply_filters on an isolated hook or when $ctx is current_filter
+        global $wp_current_filter;
+        $wp_current_filter[] = $ctx;
+        try {
+            return wprs_url_transport(wp_filter_kses($text));
+        } finally {
+            array_pop($wp_current_filter);
+        }
+    } finally {
+        remove_filter($ctx, $cb, 9999);
+    }
+}
+
+function wprs_strings_kses_init(string $function, bool $unfiltered): array {
+    $cap_cb = static function ($allcaps) use ($unfiltered) {
+        $allcaps['unfiltered_html'] = $unfiltered;
+        return $allcaps;
+    };
+    add_filter('user_has_cap', $cap_cb, 10, 1);
+    $prev_user = get_current_user_id();
+    wp_set_current_user(1);
+    try {
+        kses_init_filters();
+        $function();
+        return [
+            'title_save_pre' => has_filter('title_save_pre', 'wp_filter_kses'),
+            'pre_comment_kses' => has_filter('pre_comment_content', 'wp_filter_kses'),
+            'pre_comment_post_kses' => has_filter('pre_comment_content', 'wp_filter_post_kses'),
+            'content_global_styles' => has_filter('content_save_pre', 'wp_filter_global_styles_post'),
+            'content_filtered_global_styles' => has_filter('content_filtered_save_pre', 'wp_filter_global_styles_post'),
+            'content_post_kses' => has_filter('content_save_pre', 'wp_filter_post_kses'),
+            'excerpt_post_kses' => has_filter('excerpt_save_pre', 'wp_filter_post_kses'),
+            'content_filtered_post_kses' => has_filter('content_filtered_save_pre', 'wp_filter_post_kses'),
+        ];
+    } finally {
+        remove_filter('user_has_cap', $cap_cb, 10);
+        wp_set_current_user($prev_user);
+        kses_init();
+    }
+}
+
+$kses_fns = [
+    'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes',
+    'wp_kses_version', 'wp_kses_stripslashes', 'wp_kses_html_error', 'wp_kses_array_lc',
+    '_wp_add_global_attributes', '_wp_kses_decode_entities_chr', '_wp_kses_decode_entities_chr_hexdec',
+    'wp_kses_named_entities', 'wp_kses_xml_named_entities', 'wp_kses_normalize_entities2',
+    'wp_kses_normalize_entities3', '_wp_kses_allow_note_mention_span', '_wp_kses_sanitize_note_mention_classes',
+    '_wp_kses_restricts_attribute_values', '_wp_kses_directive_binds_value_restricted_attribute',
+    '_wp_kses_allow_pdf_objects', 'wp_kses_check_attr_val', 'safecss_filter_attr',
+    'wp_kses_allowed_html', 'wp_kses_hook', 'wp_kses_attr_check', 'wp_kses_attr',
+    'wp_kses_split2', '_wp_kses_split_callback', 'wp_kses_split', 'wp_kses',
+    'wp_kses_post', 'wp_kses_post_deep', 'wp_filter_kses', 'wp_filter_post_kses',
+    'wp_filter_nohtml_kses', 'kses_init_filters', 'kses_remove_filters', 'kses_init',
+];
+$ref_file = in_array($function, $kses_fns, true) ? 'wp-includes/kses.php::'
     : ('WP_Http::make_absolute_url' === $function ? 'wp-includes/class-wp-http.php::' : 'wp-includes/formatting.php::');
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);

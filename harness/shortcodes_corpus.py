@@ -8,6 +8,7 @@ COUNTS = {
     'strip_shortcodes': 1024, 'do_shortcodes_in_html_tags': 1024, 'do_shortcode': 1024,
     'add_shortcode': 256, 'remove_shortcode': 256, 'remove_all_shortcodes': 128, 'shortcode_exists': 256,
     'shortcode_atts': 512,
+    '_filter_do_shortcode_context': 1, 'apply_shortcodes': 256, 'do_shortcode_tag': 512,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -111,7 +112,9 @@ def programs(function):
             item = {'hex': raw.hex()}
         elif function == 'unescape_invalid_shortcodes':
             item = {'hex': pieces(rng, TEXT, 9).encode().hex()}
-        elif function in ('do_shortcodes_in_html_tags', 'do_shortcode'):
+        elif function == '_filter_do_shortcode_context':
+            item = {}
+        elif function in ('do_shortcodes_in_html_tags', 'do_shortcode', 'apply_shortcodes'):
             text = html(rng, registered).encode()
             if rng.random() < .02:
                 text += b'\xff'
@@ -158,6 +161,27 @@ def atts_program(rng):
     return {'pairs': att_pairs(rng, 6), 'atts': atts, 'shortcode': rng.choice(SHORTCODE_NAMES).hex()}
 
 
+def tag_program(rng):
+    tag = rng.choice(TAGS)
+    raw_atts = pieces(rng, ATTS, 5)
+    escaped = rng.random() < .15
+    p1 = '[' if escaped or rng.random() < .1 else rng.choice(['', 'x'])
+    p6 = ']' if escaped or rng.random() < .1 else rng.choice(['', 'y'])
+    has_content = rng.random() < .5
+    inner = pieces(rng, TEXT, 3) if has_content else None
+    p4 = '' if has_content else ('/' if rng.random() < .3 else '')
+    if has_content:
+        whole = f'{p1}[{tag}{raw_atts}]{inner}[/{tag}]{p6}'
+        m = [whole, p1, tag, raw_atts, p4, inner, p6]
+    else:
+        whole = f'{p1}[{tag}{raw_atts}{p4}]{p6}'
+        m = [whole, p1, tag, raw_atts, p4] + (['', p6] if p6 else [])
+    mode = rng.choice(['echo', 'echo', 'echo', 'empty', 'invalid', 'missing'])
+    pre = rng.choice([None, None, None, b'PRE'.hex(), b''.hex()])
+    post = rng.choice([None, None, None, b'POST'.hex(), b''.hex()])
+    return {'m': [x.encode().hex() for x in m], 'tag': tag.encode().hex(), 'mode': mode, 'pre': pre, 'post': post}
+
+
 _programs = programs
 
 
@@ -168,4 +192,7 @@ def programs(function):
     if function == 'shortcode_atts':
         rng = random.Random(20261123 + list(COUNTS).index(function))
         return [atts_program(rng) for _ in range(COUNTS[function])]
+    if function == 'do_shortcode_tag':
+        rng = random.Random(20261123 + list(COUNTS).index(function))
+        return [tag_program(rng) for _ in range(COUNTS[function])]
     return _programs(function)

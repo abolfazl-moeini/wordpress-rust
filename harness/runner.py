@@ -1156,16 +1156,46 @@ def build_and_tests():
     print('Rust formatting, clippy, tests and build: passed; harness comparator tests: passed')
 
 
+def update_parity_report(cases):
+    """Merge freshly run differential case results into this instance's parity report."""
+    path = LOCAL / 'parity-report.json'
+    by_id = {}
+    if path.exists():
+        saved = json.loads(path.read_text())
+        if saved.get('reference_version') == PIN['version']:
+            for case in saved.get('cases', []):
+                by_id[case['id']] = {'id': case['id'], 'kind': case.get('kind', ''), 'passed': bool(case['passed'])}
+    for case in cases:
+        by_id[case['id']] = {'id': case['id'], 'kind': case.get('kind', ''), 'passed': bool(case['passed'])}
+    json_write(path, {'reference_version': PIN['version'], 'cases': [by_id[k] for k in sorted(by_id)]}, compact=True)
+
+
+def parity_reports():
+    reports = []
+    for family in ('unit', 'scale'):
+        candidate = SHARED / 'instances' / f'{instance.CHECKOUT}_{family}' / 'report.json'
+        if candidate.exists():
+            reports.append(candidate)
+    for name in ('report.json', 'parity-report.json'):
+        candidate = LOCAL / name
+        if candidate.exists():
+            reports.append(candidate)
+    return reports or [LOCAL / 'report.json']
+
+
 def parity():
-    return execute([BINARY, 'parity', '--inventory', LOCAL / 'inventory.json', '--report', LOCAL / 'report.json'])
+    command = [BINARY, 'parity', '--inventory', LOCAL / 'inventory.json']
+    for report in parity_reports():
+        command.extend(['--report', report])
+    return execute(command)
 
 
 # Self-contained state suites: each sets up, transfers and restores its own
 # fixture state, so they need no earlier suite. In report order.
 STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check', 'login_reset_check',
                 'login_mail_check', 'register_check', 'preview_check', 'editor_check', 'site_editor_check',
-                'media_upload_check', 'cron_check', 'admin_comment_check', 'admin_terms_check', 'admin_users_check',
-                'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
+                'media_upload_check', 'image_edit_check', 'cron_check', 'admin_comment_check', 'admin_terms_check',
+                'admin_users_check', 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
                 'admin_core_check', 'rest_user_create_check', 'admin_nav_menus_check', 'cli_check',
                 'media_blocks_check', 'synced_blocks_check']
 # A complete quick gate runs them on helper instances of this checkout (their
@@ -1177,7 +1207,8 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
 # per-suite stage timings.
 SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login_mail_check',
                'confirm_action_check', 'media_blocks_check'],
-              ['media_upload_check', 'cron_check', 'admin_settings_check', 'login_reset_check', 'preview_check'],
+              ['media_upload_check', 'image_edit_check', 'cron_check', 'admin_settings_check', 'login_reset_check',
+                'preview_check'],
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',
                'cli_check', 'synced_blocks_check'],
               ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',
@@ -1372,14 +1403,18 @@ def suite_groups():
         'media': lambda: media(native, ROOT, LOCAL, BINARY, config, None),
         'assets': lambda: assets(config, None),
         'admin': lambda: admin(native, ROOT, LOCAL, BINARY, config, None, fetch),
-        'golden': lambda: golden_cases(None), 'hook': lambda: hook_cases(None), 'cache': lambda: cache_cases(None),
-        'option': lambda: option_cases(None), 'transient': lambda: transient_cases(None),
+        'golden': lambda: golden_cases(None), 'storage': lambda: storage_cases(None),
+        'database_vectors': lambda: database_vectors(None),
+        'hook': lambda: hook_cases(None), 'cache': lambda: cache_cases(None),
+        'option': lambda: option_cases(None), 'autoload': lambda: autoload_cases(None),
+        'sanitize_option': lambda: sanitize_option_cases(None), 'transient': lambda: transient_cases(None),
     }
 
 
-SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'schema', 'install', 'option_live', 'transient_live',
-                'registry', 'block_registry', 'query', 'query_args', 'theme', 'comment_block', 'media', 'assets',
-                'admin', 'golden', 'hook', 'cache', 'option', 'transient']
+SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'database_vectors', 'schema', 'install',
+                'option_live', 'transient_live', 'registry', 'block_registry', 'query', 'query_args',
+                'theme', 'comment_block', 'media', 'assets', 'admin', 'golden', 'storage', 'hook',
+                'cache', 'option', 'autoload', 'sanitize_option', 'transient']
 
 
 def run_suite(spec):
@@ -1414,6 +1449,7 @@ def run_suite(spec):
     path = LOCAL / 'suite-report.json'
     json_write(path, {'reference_version': PIN['version'], 'suites': names, 'cases': cases, 'verdict': verdict},
                 compact=True)
+    update_parity_report(cases)
     new = set(verdict['regressions'])
     failures = sorted((c for c in cases if not c['passed']), key=lambda c: c['id'] not in new)
     for failure in [f for f in failures if f['id'] in new][:10]:
@@ -1441,6 +1477,16 @@ def run(command, selected=None):
         return run_shard(selected.split(','))
     if command == 'suite':
         return run_suite(selected)
+    if command == 'parity':
+        if not BINARY.exists():
+            with stage('build: cargo build'):
+                execute(['cargo', 'build'])
+        if not (LOCAL / 'inventory.json').exists():
+            with stage('prepare_instance (reference start + fixtures)'):
+                prepare_instance()
+            prepare_inventory()
+        print(parity().strip())
+        return 0
     if command in ('prepare', 'full'):
         with stage('prepare'):
             prepare()
@@ -1561,6 +1607,7 @@ def run(command, selected=None):
     # Preserve the comprehensive report when reproducing a single failure.
     path = LOCAL / ('case-report.json' if selected else 'golden-report.json' if command == 'golden' else 'report.json')
     json_write(path, report, compact=True)
+    update_parity_report(report['cases'])
     if not selected and command != 'golden':
         with stage('parity ledger'):
             print(parity().strip())
@@ -1605,7 +1652,7 @@ def finish(report, path, complete):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'suite', 'golden', 'baseline-propose', 'shard'], nargs='?', default='quick')
+    parser.add_argument('command', choices=['prepare', 'quick', 'full', 'case', 'suite', 'golden', 'baseline-propose', 'shard', 'parity'], nargs='?', default='quick')
     parser.add_argument('case_id', nargs='?')
     args = parser.parse_args()
     if args.command == 'case' and not args.case_id:

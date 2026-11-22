@@ -200,7 +200,7 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             )
             .map_err(err)?,
         ),
-        "do_shortcode" => {
+        "do_shortcode" | "apply_shortcodes" => {
             let input = text()?;
             let tags = shortcodes::tags_present(&input, registered()?).map_err(err)?;
             // do_shortcode()'s early returns before the HTML pass.
@@ -208,16 +208,117 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 bytes(input)
             } else {
                 let ignore_html = program["ignore_html"] == json!(true);
-                bytes(
+                let out = if function == "apply_shortcodes" {
+                    shortcodes::apply_shortcodes_tagged(
+                        &mut Echo::default(),
+                        &input,
+                        ignore_html,
+                        &tags,
+                    )
+                } else {
                     shortcodes::do_shortcode_tagged(
                         &mut Echo::default(),
                         &input,
                         ignore_html,
                         &tags,
                     )
-                    .map_err(err)?,
-                )
+                }
+                .map_err(err)?;
+                bytes(out)
             }
+        }
+        "_filter_do_shortcode_context" => transport(&shortcodes::filter_do_shortcode_context()),
+        "do_shortcode_tag" => {
+            let mut ctx = Observed::default();
+            let pre_rep = match &program["pre"] {
+                Json::Null => None,
+                v => Some(Value::String(hex(v)?)),
+            };
+            let post_rep = match &program["post"] {
+                Json::Null => None,
+                v => Some(Value::String(hex(v)?)),
+            };
+            ctx.hooks.add(
+                "doing_it_wrong_run",
+                "observer",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|ctx: &mut Observed, args| {
+                        ctx.calls.push(json!([
+                            "doing_it_wrong_run",
+                            args.iter().map(transport).collect::<Vec<_>>()
+                        ]));
+                        Value::Null
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "pre_do_shortcode_tag",
+                "observer",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(move |ctx: &mut Observed, args| {
+                        ctx.calls.push(json!([
+                            "pre_do_shortcode_tag",
+                            args.iter().map(transport).collect::<Vec<_>>()
+                        ]));
+                        pre_rep.clone().unwrap_or_else(|| args[0].clone())
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "do_shortcode_tag",
+                "observer",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(move |ctx: &mut Observed, args| {
+                        ctx.calls.push(json!([
+                            "do_shortcode_tag",
+                            args.iter().map(transport).collect::<Vec<_>>()
+                        ]));
+                        post_rep.clone().unwrap_or_else(|| args[0].clone())
+                    }),
+                },
+            );
+            let mut reg = shortcodes::ShortcodeRegistry::default();
+            let tag = hex(&program["tag"])?;
+            match program["mode"].as_str() {
+                Some("echo") => {
+                    let _ = reg.add(&tag, Value::String(b"wprs_shortcode_echo".to_vec()));
+                }
+                Some("empty") => {
+                    let _ = reg.add(&tag, Value::String(b"__return_empty_string".to_vec()));
+                }
+                Some("invalid") => {
+                    let _ = reg.add(
+                        &tag,
+                        Value::String(b"wprs_nonexistent_callback_fn".to_vec()),
+                    );
+                }
+                _ => {}
+            }
+            let m: Vec<Option<Vec<u8>>> = list(&program["m"])?.into_iter().map(Some).collect();
+            let out =
+                shortcodes::do_shortcode_tag_matches(&mut ctx, &reg, &m, |cb, atts, content, t| {
+                    match cb {
+                        Value::String(name) if name == b"__return_empty_string" => {
+                            Some(Ok(Vec::new()))
+                        }
+                        Value::String(name) if name == b"wprs_shortcode_echo" => {
+                            let res = match atts.get(&Key::from_bytes(b"r".to_vec())) {
+                                Some(Value::String(r)) => r.clone(),
+                                _ => [&b"{"[..], t, b"|", content.unwrap_or(b"~"), b"}"].concat(),
+                            };
+                            Some(Ok(res))
+                        }
+                        _ => None,
+                    }
+                })
+                .map_err(err)?;
+            json!({"result": bytes(out), "calls": ctx.calls})
         }
         "add_shortcode" | "remove_shortcode" | "remove_all_shortcodes" | "shortcode_exists" => {
             registry(&program)?

@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","function":"kses_remove_filters","reference":"wp-includes/kses.php::kses_remove_filters",
+"cases":[
+{"id":"golden:kses_remove_filters:0000","input":{"unfiltered_html":false},"expected":{"title_save_pre":false,"pre_comment_kses":false,"pre_comment_post_kses":false,"content_global_styles":false,"content_filtered_global_styles":false,"content_post_kses":false,"excerpt_post_kses":false,"content_filtered_post_kses":false}},
+{"id":"golden:kses_remove_filters:0001","input":{"unfiltered_html":true},"expected":{"title_save_pre":false,"pre_comment_kses":false,"pre_comment_post_kses":false,"content_global_styles":false,"content_filtered_global_styles":false,"content_post_kses":false,"excerpt_post_kses":false,"content_filtered_post_kses":false}}
+]}
