@@ -144,7 +144,7 @@ fn human_time_diff(from: i64, to: i64) -> String {
     }
 }
 
-/// get_timestamp_as_date(): "%s ago" within a day; older dates refuse.
+/// get_timestamp_as_date(): "%s ago" within a day; "%1$s at %2$s" otherwise.
 fn timestamp_as_date(ctx: &mut Ctx, timestamp: i64) -> Result<String> {
     if timestamp == 0 {
         return Ok(String::new());
@@ -155,7 +155,15 @@ fn timestamp_as_date(ctx: &mut Ctx, timestamp: i64) -> Result<String> {
     if (0..86_400).contains(&diff) {
         return Ok(format!("{} ago", human_time_diff(timestamp, now)));
     }
-    unsupported("privacy request dates older than a day (date_i18n)")
+    // date_i18n( $format, $timestamp ): an explicit timestamp is taken as
+    // already offset, so it is formatted as UTC.
+    require_unhooked(ctx, "date_i18n")?;
+    let when = chrono::DateTime::from_timestamp(timestamp, 0)
+        .ok_or("timestamp out of range")?
+        .fixed_offset();
+    let date = wprs_theme::date::format(ctx, &when, "Y/m/d").map_err(|e| format!("{e:?}"))?;
+    let time = wprs_theme::date::format(ctx, &when, "g:i a").map_err(|e| format!("{e:?}"))?;
+    Ok(format!("{date} at {time}"))
 }
 
 /// The settings errors this request added (add_settings_error), printed by
