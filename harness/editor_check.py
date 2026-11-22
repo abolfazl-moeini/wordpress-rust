@@ -1093,6 +1093,25 @@ def requests(data):
                 {'form_data': 'widget-search[2][title]=Hello'}))
     out.append(('anonymous:widget-type-encode-search', 'anonymous', 'POST', encode + 'search/encode',
                 {'form_data': 'widget-search[2][title]=Hello'}))
+    # Legacy widget preview page (WP_REST_Widget_Types_Controller::render).
+    for name, id, body in [
+            ('search', 'search', {}),
+            ('search-instance', 'search', {'instance': {'encoded': 'YToxOntzOjU6InRpdGxlIjtzOjU6IkhlbGxvIjt9',
+                                                        'hash': 'bad'}}),
+            ('unknown', 'nonexistent', {}),
+            ('bad-instance', 'search', {'instance': 'x'}),
+            ('calendar', 'calendar', {}),
+            ('archives', 'archives', {}),
+            ('meta', 'meta', {}),
+            ('pages', 'pages', {}),
+            ('recent-posts', 'recent-posts', {}),
+            ('tag-cloud', 'tag_cloud', {}),
+            ('custom-html', 'custom_html', {}),
+            ('block', 'block', {})]:
+        out.append((f'administrator:widget-type-render-{name}', 'administrator', 'POST',
+                    f'{encode}{id}/render', body))
+    out.append(('editor:widget-type-render-search', 'editor', 'POST', encode + 'search/render', {}))
+    out.append(('anonymous:widget-type-render-search', 'anonymous', 'POST', encode + 'search/render', {}))
     # Sidebar updates (WP_REST_Sidebars_Controller::update_item): widgets
     # moved into a sidebar leave the others; omitted ones go inactive.
     sidebar = '/?rest_route=/wp/v2/sidebars/'
