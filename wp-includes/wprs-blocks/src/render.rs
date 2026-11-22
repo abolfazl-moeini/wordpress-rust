@@ -1136,6 +1136,35 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         2,
         restore_image_outer_container,
     );
+    // blocks/details.php: closed Details blocks load their images late.
+    add(
+        registry,
+        "render_block_core/details",
+        "block_core_details_set_img_fetchpriority_low",
+        10,
+        2,
+        |_, a| {
+            let content = match a.first() {
+                Some(Value::String(content)) => content.clone(),
+                _ => return Ok(Value::String(Vec::new())),
+            };
+            if attr(block_of(a), &["showContent"]).is_some_and(Value::to_bool) {
+                return Ok(Value::String(content));
+            }
+            let mut tags = TagProcessor::new(content);
+            let query = wprs_html::tag_processor::Query {
+                tag_name: Some(b"IMG".to_vec()),
+                ..Default::default()
+            };
+            while tags.next_tag(Some(&query)) {
+                tags.set_attribute(
+                    b"fetchpriority",
+                    wprs_html::tag_processor::AttributeValue::Text(b"low".to_vec()),
+                );
+            }
+            Ok(Value::String(tags.get_updated_html()))
+        },
+    );
     // block-supports/duotone.php, loaded after layout.php.
     add(
         registry,

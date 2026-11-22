@@ -34,7 +34,8 @@ def block_cases(native, root, local, binary, config, selected):
             + post_meta_block_cases(native, root, local, binary, config, selected)
             + navigation_color_cases(native, root, local, binary, config, selected)
             + navigation_link_cases(native, root, local, binary, config, selected)
-            + gallery_dynamic_cases(native, root, local, binary, config, selected))
+            + gallery_dynamic_cases(native, root, local, binary, config, selected)
+            + static_block_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -259,6 +260,46 @@ def gallery_dynamic_cases(native, root, local, binary, config, selected):
         return []
     runs = [(1, block) for block in GALLERY_DYNAMIC_BLOCKS] + [(0, GALLERY_DYNAMIC_BLOCKS[0])]
     return [_probe_blocks(native, root, local, binary, config, suite, GALLERY_DYNAMIC_PATHS, runs)]
+
+
+# Static blocks (no render callback): what reaches them on the front end is
+# the render_block filters (block supports, custom CSS, visibility) plus the
+# render_block_core/details fetchpriority filter and the shortcode callback.
+STATIC_BLOCK_PATHS = ['/', '/?p=5']
+_DETAILS_IMG = '<img src="http://127.0.0.1:8081/a.jpg" alt=""/><img src="http://127.0.0.1:8081/b.jpg" alt="" fetchpriority="high"/>'
+STATIC_BLOCKS = [
+    '<!-- wp:code --><pre class="wp-block-code"><code>let x = 1 &lt; 2;</code></pre><!-- /wp:code -->',
+    '<!-- wp:code {"fontSize":"small","style":{"typography":{"lineHeight":"1.4","fontWeight":"700"},"border":{"width":"1px","radius":"4px"},"spacing":{"padding":{"top":"1rem"}}}} --><pre class="wp-block-code has-border-color has-small-font-size" style="border-width:1px;border-radius:4px;padding-top:1rem;font-weight:700;line-height:1.4"><code>x</code></pre><!-- /wp:code -->',
+    '<!-- wp:preformatted {"backgroundColor":"base","textColor":"contrast"} --><pre class="wp-block-preformatted has-contrast-color has-base-background-color has-text-color has-background">Text\n  indented</pre><!-- /wp:preformatted -->',
+    '<!-- wp:preformatted {"style":{"typography":{"fontSize":"19px"}}} --><pre class="wp-block-preformatted" style="font-size:19px">Fluid</pre><!-- /wp:preformatted -->',
+    '<!-- wp:verse {"style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} --><pre class="wp-block-verse has-link-color">Line <a href="#">link</a></pre><!-- /wp:verse -->',
+    '<!-- wp:pullquote --><figure class="wp-block-pullquote"><blockquote><p>Quote</p><cite>Who</cite></blockquote></figure><!-- /wp:pullquote -->',
+    '<!-- wp:pullquote {"align":"wide","className":"is-style-plain","style":{"elements":{"link":{"color":{"text":"#00ff00"}}},"border":{"width":"2px"}}} --><figure class="wp-block-pullquote alignwide is-style-plain has-link-color" style="border-width:2px"><blockquote><p>Q <a href="#">l</a></p></blockquote></figure><!-- /wp:pullquote -->',
+    '<!-- wp:spacer --><div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->',
+    '<!-- wp:spacer {"height":"var:preset|spacing|50","style":{"spacing":{"margin":{"top":"0","bottom":"0"}}}} --><div style="margin-top:0;margin-bottom:0;height:var(--wp--preset--spacing--50)" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->',
+    '<!-- wp:table --><figure class="wp-block-table"><table class="has-fixed-layout"><tbody><tr><td>a</td><td>b</td></tr></tbody></table><figcaption class="wp-element-caption">Cap</figcaption></figure><!-- /wp:table -->',
+    '<!-- wp:table {"className":"is-style-stripes","backgroundColor":"base","style":{"border":{"width":"1px"}}} --><figure class="wp-block-table is-style-stripes"><table class="has-base-background-color has-background" style="border-width:1px"><thead><tr><th>h</th></tr></thead><tbody><tr><td>c</td></tr></tbody></table></figure><!-- /wp:table -->',
+    '<!-- wp:details --><details class="wp-block-details"><summary>More</summary><!-- wp:paragraph --><p>Hidden</p><!-- /wp:paragraph --></details><!-- /wp:details -->',
+    '<!-- wp:details --><details class="wp-block-details"><summary>Pics</summary><!-- wp:html -->' + _DETAILS_IMG + '<!-- /wp:html --></details><!-- /wp:details -->',
+    '<!-- wp:details {"showContent":true} --><details class="wp-block-details" open><summary>Open</summary><!-- wp:html -->' + _DETAILS_IMG + '<!-- /wp:html --></details><!-- /wp:details -->',
+    '<!-- wp:details {"style":{"elements":{"link":{"color":{"text":"#0000ff"}}},"spacing":{"blockGap":"2rem"}},"layout":{"type":"flex","orientation":"vertical"}} --><details class="wp-block-details has-link-color"><summary>Flex</summary><!-- wp:paragraph --><p><a href="#">x</a></p><!-- /wp:paragraph --></details><!-- /wp:details -->',
+    '<!-- wp:html --><div class="raw">5 < 6 &amp; <b>bold</b></div><!-- /wp:html -->',
+    '<!-- wp:more --><!--more--><!-- /wp:more -->',
+    '<!-- wp:more {"customText":"Keep reading","noTeaser":true} --><!--more Keep reading--><!--noteaser--><!-- /wp:more -->',
+    '<!-- wp:nextpage --><!--nextpage--><!-- /wp:nextpage -->',
+    '<!-- wp:shortcode -->[gallery ids="1"]\n\nSecond paragraph<!-- /wp:shortcode -->',
+    '<!-- wp:freeform --><p>Classic <em>content</em></p><!-- /wp:freeform -->',
+    '<p>Classic outside a block</p>\n\nSecond line',
+    '<!-- wp:missing {"originalName":"acme/gone","originalContent":"<div>gone</div>"} --><div>gone</div><!-- /wp:missing -->',
+    '<!-- wp:text-columns {"columns":2} --><div class="wp-block-text-columns alignundefined columns-2"><div class="wp-block-column"><p>A</p></div><div class="wp-block-column"><p>B</p></div></div><!-- /wp:text-columns -->',
+]
+
+
+def static_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:static-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, STATIC_BLOCK_PATHS, [(0, block) for block in STATIC_BLOCKS])]
 
 
 def media_block_cases(native, root, local, binary, config, selected):
