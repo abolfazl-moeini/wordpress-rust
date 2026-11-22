@@ -17,6 +17,7 @@ pub mod head;
 pub mod hierarchy;
 pub mod html;
 pub mod legacy_widgets;
+pub mod media_widgets;
 pub mod menus;
 pub mod mods;
 pub mod nav_menu;
