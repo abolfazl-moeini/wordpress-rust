@@ -58,7 +58,7 @@ pub use object_terms::{
     ObjectTerm, term_exists, wp_delete_object_term_relationships, wp_remove_object_terms,
     wp_set_object_terms_mixed,
 };
-mod oembed;
+pub mod oembed;
 mod options;
 mod params;
 mod plugins;
