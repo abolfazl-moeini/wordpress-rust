@@ -106,7 +106,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST update-plugin | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST update-theme | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST update-welcome-panel | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::update_welcome_panel; admin:core-writes |
-| admin-ajax | POST update-widget | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST update-widget | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::update_widget; admin:nav-menus:ajax-update-widget |
 | admin-ajax | POST upload-attachment | wp-admin/admin-ajax.php | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | admin-ajax | POST widgets-order | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | admin-ajax | POST wp-link-ajax | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
@@ -338,7 +338,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_update_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_update_theme | runtime | not started |  |
 | ajax-callback | wp_ajax_update_welcome_panel | runtime | not started |  |
-| ajax-callback | wp_ajax_update_widget | runtime | not started |  |
+| ajax-callback | wp_ajax_update_widget | runtime | verified | src/admin/widgets_menus_ajax.rs::update_widget; admin:nav-menus:ajax-update-widget |
 | ajax-callback | wp_ajax_upload_attachment | runtime | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | ajax-callback | wp_ajax_widgets_order | runtime | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | ajax-callback | wp_ajax_wp_compression_test | runtime | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
@@ -1792,7 +1792,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_update_plugin | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_update_theme | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_update_welcome_panel | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_update_widget | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_update_widget | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::update_widget; admin:nav-menus:ajax-update-widget |
 | function | wp_ajax_upload_attachment | wp-admin/includes/ajax-actions.php | verified | src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body; admin:core-writes |
 | function | wp_ajax_widgets_order | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
 | function | wp_ajax_wp_compression_test | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
@@ -12273,7 +12273,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Widgets::tally_rendered_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::tally_sidebars_via_dynamic_sidebar_calls | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::tally_sidebars_via_is_active_sidebar_calls | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::wp_ajax_update_widget | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::wp_ajax_update_widget | wp-includes/class-wp-customize-widgets.php | verified | src/admin/widgets_menus_ajax.rs::update_widget; admin:nav-menus:ajax-update-widget |
 | method | WP_Date_Query::__construct | wp-includes/class-wp-date-query.php | not started |  |
 | method | WP_Date_Query::build_mysql_datetime | wp-includes/class-wp-date-query.php | not started |  |
 | method | WP_Date_Query::build_time_query | wp-includes/class-wp-date-query.php | not started |  |
