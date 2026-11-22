@@ -29,6 +29,57 @@ def cases(native, root, local, binary, config, selected):
 
 
 def block_cases(native, root, local, binary, config, selected):
+    return dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
+
+
+# Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
+# latest comments, social links): render callbacks and their block supports.
+WIDGET_BLOCK_PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402', '/?m=2024', '/?p=999999999']
+WIDGET_BLOCKS = [
+    '<!-- wp:archives /-->',
+    '<!-- wp:archives {"showPostCounts":true,"type":"yearly"} /-->',
+    '<!-- wp:archives {"type":"daily","showLabel":false} /-->',
+    '<!-- wp:archives {"type":"weekly","showPostCounts":true} /-->',
+    '<!-- wp:archives {"type":"postbypost"} /-->',
+    '<!-- wp:archives {"displayAsDropdown":true} /-->',
+    '<!-- wp:archives {"displayAsDropdown":true,"showLabel":false,"showPostCounts":true,"type":"yearly"} /-->',
+    '<!-- wp:archives {"className":"custom","anchor":"arch","fontSize":"small","style":{"color":{"text":"#112233"},"spacing":{"padding":{"top":"1rem"}}}} /-->',
+    '<!-- wp:categories /-->',
+    '<!-- wp:categories {"showHierarchy":true,"showPostCounts":true} /-->',
+    '<!-- wp:categories {"showOnlyTopLevel":true,"showEmpty":true} /-->',
+    '<!-- wp:categories {"displayAsDropdown":true} /-->',
+    '<!-- wp:categories {"displayAsDropdown":true,"showEmpty":true,"showLabel":false,"showPostCounts":true} /-->',
+    '<!-- wp:categories {"taxonomy":"post_tag"} /-->',
+    '<!-- wp:categories {"taxonomy":"post_tag","displayAsDropdown":true,"showEmpty":true} /-->',
+    '<!-- wp:categories {"className":"custom","style":{"typography":{"fontWeight":"300"},"color":{"background":"#eeeeee"}}} /-->',
+    '<!-- wp:calendar /-->',
+    '<!-- wp:calendar {"month":2,"year":2024} /-->',
+    '<!-- wp:calendar {"month":7,"year":2021} /-->',
+    '<!-- wp:calendar {"className":"custom","backgroundColor":"base","textColor":"contrast","style":{"elements":{"link":{"color":{"text":"#ff0000"}}}}} /-->',
+    '<!-- wp:calendar {"style":{"color":{"background":"#123456","text":"#fedcba"}}} /-->',
+    '<!-- wp:tag-cloud /-->',
+    '<!-- wp:tag-cloud {"numberOfTags":5,"showTagCounts":true} /-->',
+    '<!-- wp:tag-cloud {"taxonomy":"category","smallestFontSize":"10px","largestFontSize":"20px"} /-->',
+    '<!-- wp:tag-cloud {"smallestFontSize":"1em","largestFontSize":"3em","className":"is-style-outline"} /-->',
+    '<!-- wp:tag-cloud {"taxonomy":"missing"} /-->',
+    '<!-- wp:latest-comments /-->',
+    '<!-- wp:latest-comments {"commentsToShow":3,"displayAvatar":false,"displayDate":false,"displayExcerpt":false} /-->',
+    '<!-- wp:latest-comments {"commentsToShow":2,"displayContent":"full"} /-->',
+    '<!-- wp:latest-comments {"displayContent":"none","className":"custom","style":{"spacing":{"margin":{"top":"2rem"}}}} /-->',
+    '<!-- wp:social-links --><ul class="wp-block-social-links"><!-- wp:social-link {"url":"http://example.test/feed","service":"feed"} /--><!-- wp:social-link {"url":"mailto:a@example.test","service":"mail"} /--></ul><!-- /wp:social-links -->',
+    '<!-- wp:social-links {"openInNewTab":true,"showLabels":true,"size":"has-large-icon-size","className":"is-style-logos-only"} --><ul class="wp-block-social-links has-large-icon-size has-visible-labels is-style-logos-only"><!-- wp:social-link {"url":"https://wordpress.org","service":"wordpress","label":"WP <em>site</em>"} /--><!-- wp:social-link {"url":"example.test/x","service":"x","rel":"me"} /--><!-- wp:social-link {"service":"github"} /--></ul><!-- /wp:social-links -->',
+    '<!-- wp:social-links {"iconColor":"contrast","iconColorValue":"#111111","iconBackgroundColor":"base","iconBackgroundColorValue":"#ffffff","layout":{"type":"flex","justifyContent":"center"}} --><ul class="wp-block-social-links has-icon-color has-icon-background-color"><!-- wp:social-link {"url":"https://example.test","service":"chain"} /--><!-- wp:social-link {"url":"https://example.test/u","service":"unknownservice"} /--></ul><!-- /wp:social-links -->',
+]
+
+
+def widget_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:widget-blocks'
+    if selected is not None and selected != suite:
+        return []
+    return [_probe_blocks(native, root, local, binary, config, suite, WIDGET_BLOCK_PATHS, [(0, block) for block in WIDGET_BLOCKS])]
+
+
+def dynamic_block_cases(native, root, local, binary, config, selected):
     suite = 'theme:dynamic-blocks'
     if selected is not None and selected != suite:
         return []
@@ -243,6 +294,10 @@ def block_cases(native, root, local, binary, config, selected):
         (1, '<!-- wp:loginout {"displayLoginAsForm":true} /-->'),
         (1, '<!-- wp:loginout {"displayLoginAsForm":true,"redirectToCurrent":false,"className":"custom","anchor":"auth-box","fontSize":"small"} /-->'),
     ]
+    return [_probe_blocks(native, root, local, binary, config, suite, paths, block_runs)]
+
+
+def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs):
     # Every reference call is an independent read-only WP-CLI process, so they
     # run in parallel. Each call gets its own input file (per process and per
     # call: concurrent harness runs share harness/.local). Results keep order.
@@ -262,7 +317,7 @@ def block_cases(native, root, local, binary, config, selected):
             inputs.unlink(missing_ok=True)
 
     def expected_for(user_id, block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block or '"displayAsDropdown"' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(user_id, block, group) for group in groups]
 
@@ -295,8 +350,8 @@ def block_cases(native, root, local, binary, config, selected):
         differences.extend({'user': user_id, 'block': block, 'reference': want, 'wprs': got}
                            for want, got in zip(expected, actual) if want != got)
     inputs.unlink(missing_ok=True)
-    return [{'id': suite, 'kind': 'theme', 'passed': not differences,
-             'programs': len(paths) * len(block_runs), 'differences': differences}]
+    return {'id': suite, 'kind': 'theme', 'passed': not differences,
+            'programs': len(paths) * len(block_runs), 'differences': differences}
 
 
 def pattern_cases(native, root, local, binary, selected):

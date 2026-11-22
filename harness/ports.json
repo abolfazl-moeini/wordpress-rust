@@ -6188,5 +6188,113 @@
     "cases": [
       "cli:widget"
     ]
+  },
+  "block:wp-includes/blocks/archives/block.json:core/archives": {
+    "rust": "wprs-theme::archives::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/archives.php:render_block_core_archives": {
+    "rust": "wprs-theme::archives::render",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/archives.php:block_core_archives_build_dropdown_script": {
+    "rust": "wprs-theme::archives::render (archives_dropdown.js)",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/categories/block.json:core/categories": {
+    "rust": "wprs-theme::categories::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/categories.php:render_block_core_categories": {
+    "rust": "wprs-theme::categories::render",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/categories.php:build_dropdown_script_block_core_categories": {
+    "rust": "wprs-theme::categories::render (categories_dropdown.js)",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/calendar/block.json:core/calendar": {
+    "rust": "wprs-theme::calendar::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/calendar.php:render_block_core_calendar": {
+    "rust": "wprs-theme::calendar::render (with color_styles)",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/calendar.php:block_core_calendar_has_published_posts": {
+    "rust": "wprs-theme::calendar::has_published_posts",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/tag-cloud/block.json:core/tag-cloud": {
+    "rust": "wprs-theme::tag_cloud::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/tag-cloud.php:render_block_core_tag_cloud": {
+    "rust": "wprs-theme::tag_cloud::render",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/latest-comments/block.json:core/latest-comments": {
+    "rust": "wprs-theme::latest_comments::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/latest-comments.php:render_block_core_latest_comments": {
+    "rust": "wprs-theme::latest_comments::render",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/social-link/block.json:core/social-link": {
+    "rust": "wprs-theme::navigation_items::social",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:render_block_core_social_link": {
+    "rust": "wprs-theme::navigation_items::social",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_classes": {
+    "rust": "wprs-theme::navigation_items::social_colors",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_styles": {
+    "rust": "wprs-theme::navigation_items::social_colors",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "block:wp-includes/blocks/social-links/block.json:core/social-links": {
+    "rust": "static markup with wprs-theme block supports (layout, colors)",
+    "cases": [
+      "theme:widget-blocks"
+    ]
   }
 }

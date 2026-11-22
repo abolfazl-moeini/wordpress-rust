@@ -356,17 +356,48 @@ pub fn submenu<C: ThemeContext>(
     html.extend(b"</li>");
     Ok(html)
 }
+/// block_core_social_link_get_color_classes (without its leading space) and
+/// block_core_social_link_get_color_styles, from the social-links context.
+fn social_colors<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+    let mut classes: Vec<Vec<u8>> = Vec::new();
+    if let Some(color) = context(ctx, "iconColor") {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &crate::widgets::strval(&color)?,
+                b"-color",
+            ]
+            .concat(),
+        );
+    }
+    if let Some(color) = context(ctx, "iconBackgroundColor") {
+        classes.push(
+            [
+                b"has-".as_slice(),
+                &crate::widgets::strval(&color)?,
+                b"-background-color",
+            ]
+            .concat(),
+        );
+    }
+    let mut styles = Vec::new();
+    if let Some(color) = context(ctx, "iconColorValue") {
+        styles.extend([b"color:".as_slice(), &crate::widgets::strval(&color)?, b";"].concat());
+    }
+    if let Some(color) = context(ctx, "iconBackgroundColorValue") {
+        styles.extend(
+            [
+                b"background-color:".as_slice(),
+                &crate::widgets::strval(&color)?,
+                b";",
+            ]
+            .concat(),
+        );
+    }
+    Ok((classes.join(&b' '), styles))
+}
 pub fn social<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    no_colors(
-        ctx,
-        &[
-            "iconColor",
-            "iconColorValue",
-            "iconBackgroundColor",
-            "iconBackgroundColorValue",
-        ],
-    )?;
     let Some(mut url) = string(block, "url").filter(|s| !s.is_empty() && s != b"0") else {
         return Ok(Vec::new());
     };
@@ -412,8 +443,15 @@ pub fn social<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         Value::String(s) => s,
         _ => return unsupported("social label filter coercion"),
     };
-    let classes = [b"wp-social-link wp-social-link-".as_slice(), &service, b" "].concat();
-    let attrs = wrapper(ctx, block, &classes)?;
+    let (color_classes, color_styles) = social_colors(ctx)?;
+    let classes = [
+        b"wp-social-link wp-social-link-".as_slice(),
+        &service,
+        b" ",
+        &color_classes,
+    ]
+    .concat();
+    let attrs = crate::blocks::wrapper_attributes(ctx, block, &classes, &color_styles, None)?;
     let rel = string(block, "rel").unwrap_or_default();
     let open = context(ctx, "openInNewTab").is_some_and(|v| v.to_bool());
     let show = context(ctx, "showLabels").is_some_and(|v| v.to_bool());
