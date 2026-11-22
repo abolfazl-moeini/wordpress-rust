@@ -29,7 +29,8 @@ def cases(native, root, local, binary, config, selected):
 
 
 def block_cases(native, root, local, binary, config, selected):
-    return dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
+    return (dynamic_block_cases(native, root, local, binary, config, selected) + widget_block_cases(native, root, local, binary, config, selected)
+            + media_block_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
@@ -70,6 +71,63 @@ WIDGET_BLOCKS = [
     '<!-- wp:social-links {"openInNewTab":true,"showLabels":true,"size":"has-large-icon-size","className":"is-style-logos-only"} --><ul class="wp-block-social-links has-large-icon-size has-visible-labels is-style-logos-only"><!-- wp:social-link {"url":"https://wordpress.org","service":"wordpress","label":"WP <em>site</em>"} /--><!-- wp:social-link {"url":"example.test/x","service":"x","rel":"me"} /--><!-- wp:social-link {"service":"github"} /--></ul><!-- /wp:social-links -->',
     '<!-- wp:social-links {"iconColor":"contrast","iconColorValue":"#111111","iconBackgroundColor":"base","iconBackgroundColorValue":"#ffffff","layout":{"type":"flex","justifyContent":"center"}} --><ul class="wp-block-social-links has-icon-color has-icon-background-color"><!-- wp:social-link {"url":"https://example.test","service":"chain"} /--><!-- wp:social-link {"url":"https://example.test/u","service":"unknownservice"} /--></ul><!-- /wp:social-links -->',
 ]
+
+
+# Media blocks (cover featured-image backgrounds, media-text, gallery, image,
+# video, file). The fixture's thumbnails sit on drafts, so the runs are logged
+# in as the administrator, plus a logged-out pass where the drafts 404.
+MEDIA_BLOCK_PATHS = ['/', '/?p=5', '/?name=wprs-thumb-unattached', '/?name=wprs-thumb-private', '/?name=wprs-thumb-missing', '/?name=wprs-thumb-post']
+_COVER = ('<!-- wp:cover {attrs} --><div class="wp-block-cover"><span aria-hidden="true" class="wp-block-cover__background has-background-dim"></span>'
+          '<div class="wp-block-cover__inner-container"><!-- wp:paragraph --><p>Over the image</p><!-- /wp:paragraph --></div></div><!-- /wp:cover -->')
+_MEDIA_TEXT = ('<!-- wp:media-text {attrs} --><div class="wp-block-media-text is-stacked-on-mobile"><figure class="wp-block-media-text__media"></figure>'
+               '<div class="wp-block-media-text__content"><!-- wp:paragraph --><p>Beside the media.</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->')
+_IMAGE = ('<!-- wp:image {{"id":{id},"sizeSlug":"large","linkDestination":"none"}} --><figure class="wp-block-image size-large">'
+          '<img src="http://127.0.0.1:8081/{id}.jpg" alt="" class="wp-image-{id}"/></figure><!-- /wp:image -->')
+
+
+def _gallery(attrs, images=None, caption=''):
+    return ('<!-- wp:gallery ' + json.dumps(attrs) + ' --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">'
+            + (images if images is not None else _IMAGE.format(id=12) + _IMAGE.format(id=13)) + caption + '</figure><!-- /wp:gallery -->')
+
+
+MEDIA_BLOCKS = [
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"dimRatio":50}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"focalPoint":{"x":0.25,"y":0.755},"sizeSlug":"large"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"focalPoint":{"x":-0.001,"y":1}}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"hasParallax":true}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"isRepeated":true,"focalPoint":{"x":0.1,"y":0.2}}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"hasParallax":true,"isRepeated":true,"sizeSlug":"thumbnail"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"backgroundType":"video"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":"yes"}'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true}').replace('wp-block-cover__inner-container', 'inner'),
+    _COVER.replace('{attrs}', '{"useFeaturedImage":true,"className":"custom","style":{"spacing":{"padding":{"top":"2rem"}},"border":{"radius":"8px"}}}'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true}'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true,"mediaPosition":"right"}').replace(' is-stacked-on-mobile', ' has-media-on-the-right is-stacked-on-mobile'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true,"imageFill":true,"focalPoint":{"x":0.25,"y":0.755}}').replace(' is-stacked-on-mobile', ' is-stacked-on-mobile is-image-fill'),
+    _MEDIA_TEXT.replace('{attrs}', '{"useFeaturedImage":true,"mediaSizeSlug":"thumbnail"}'),
+    _MEDIA_TEXT.replace('{attrs}', '{"mediaType":"image"}'),
+    _gallery({'linkTo': 'none'}),
+    _gallery({'columns': 2, 'linkTo': 'none'}),
+    _gallery({'style': {'spacing': {'blockGap': '1rem'}}}),
+    _gallery({'style': {'spacing': {'blockGap': {'left': 'var:preset|spacing|30', 'top': '2px'}}}}),
+    _gallery({'align': 'wide', 'className': 'custom', 'imageCrop': False}, None, '<figcaption class="blocks-gallery-caption wp-element-caption">Gallery caption</figcaption>'),
+    _gallery({'backgroundColor': 'base', 'style': {'border': {'width': '2px'}, 'spacing': {'padding': {'top': '1rem'}}}}),
+    _gallery({}, ''),
+    _IMAGE.format(id=12).replace('</figure>', '<figcaption class="wp-element-caption">Caption</figcaption></figure>'),
+    _IMAGE.format(id=28).replace('"linkDestination":"none"', '"linkDestination":"none","style":{"border":{"radius":"4px"},"shadow":"var:preset|shadow|natural"}'),
+    '<!-- wp:video {"id":999999} --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"></video></figure><!-- /wp:video -->',
+    '<!-- wp:video --><figure class="wp-block-video"><video controls src="http://127.0.0.1:8081/a.mp4"></video><figcaption class="wp-element-caption">Clip</figcaption></figure><!-- /wp:video -->',
+    '<!-- wp:file {"id":28,"href":"http://127.0.0.1:8081/a.pdf"} --><div class="wp-block-file"><a id="wp-block-file--media-1" href="http://127.0.0.1:8081/a.pdf">a</a><a href="http://127.0.0.1:8081/a.pdf" class="wp-block-file__button wp-element-button" download aria-describedby="wp-block-file--media-1">Download</a></div><!-- /wp:file -->',
+    '<!-- wp:audio --><figure class="wp-block-audio"><audio controls src="http://127.0.0.1:8081/a.mp3"></audio></figure><!-- /wp:audio -->',
+]
+
+
+def media_block_cases(native, root, local, binary, config, selected):
+    suite = 'theme:media-blocks'
+    if selected is not None and selected != suite:
+        return []
+    runs = [(1, block) for block in MEDIA_BLOCKS] + [(0, block) for block in MEDIA_BLOCKS[:4]]
+    return [_probe_blocks(native, root, local, binary, config, suite, MEDIA_BLOCK_PATHS, runs)]
 
 
 def widget_block_cases(native, root, local, binary, config, selected):
@@ -317,7 +375,7 @@ def _probe_blocks(native, root, local, binary, config, suite, paths, block_runs)
             inputs.unlink(missing_ok=True)
 
     def expected_for(user_id, block):
-        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block or '"displayAsDropdown"' in block
+        fresh_request = (re.search(r'wp:navigation[ /]', block) is not None and '"overlayMenu":"never"' not in block) or '"slug":"header"' in block or 'wp:search' in block or 'hidden-404' in block or 'is-style-' in block or 'wp:pattern' in block or '"duotone"' in block or 'wp:accordion' in block or 'wp:tabs' in block or 'wp:playlist' in block or '"elements"' in block or '"displayAsDropdown"' in block or 'wp:gallery' in block or 'wp:media-text' in block
         groups = [[path] for path in paths] if fresh_request else [paths]
         return [(user_id, block, group) for group in groups]
 
