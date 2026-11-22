@@ -19,6 +19,7 @@ struct Entry {
 const ANY: &[&str] = &[];
 const GET: &[&str] = &["GET"];
 const GET_POST: &[&str] = &["GET", "POST"];
+const GET_POST_OPTIONS: &[&str] = &["GET", "POST", "OPTIONS"];
 
 /// Include files that start with `if ( ! defined( 'ABSPATH' ) ) exit;`.
 const fn guarded(path: &'static str) -> Entry {
@@ -73,7 +74,7 @@ const ENTRIES: &[Entry] = &[
     // admin-post.php: wp-load.php and admin_init, no auth_redirect().
     Entry {
         path: "/wp-admin/admin-post.php",
-        methods: GET_POST,
+        methods: GET_POST_OPTIONS,
         serve: misc::admin_post,
     },
 ];

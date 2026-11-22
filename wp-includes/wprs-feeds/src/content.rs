@@ -1132,9 +1132,10 @@ fn embed_shortcode<C: FeedContext>(
         (Some(w), Some(h)) => format!("width=\"{w}\" height=\"{h}\" "),
         _ => String::new(),
     };
+    let width = attr.get(&key("width")).map_or(0, Value::to_int);
     let serialized = wprs_php::storage::php_serialize(&Value::Array(attr))
         .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-    embed_url_with(ctx, &url, &video_dimensions, &serialized, true)
+    embed_url_with(ctx, &url, &video_dimensions, &serialized, width, true)
 }
 fn autoembed_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     Ok(text(&autoembed(ctx, &arg(a))?))
@@ -1201,17 +1202,18 @@ fn embed_defaults<C: FeedContext>(ctx: &mut C) -> Result<(i64, i64), FeedError> 
 fn embed_url<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
     let (width, height) = embed_defaults(ctx)?;
     let serialized = format!("a:2:{{s:5:\"width\";i:{width};s:6:\"height\";i:{height};}}");
-    embed_url_with(ctx, url, "", serialized.as_bytes(), false)
+    embed_url_with(ctx, url, "", serialized.as_bytes(), width, false)
 }
 
 /// WP_Embed::shortcode() from the handlers on: `video_dimensions` is the
 /// wp_embed_handler_video dimensions, `serialized` the serialized $attr of
-/// the cache key, `linkify` $this->linkifunknown.
+/// the cache key, `width` its width, `linkify` $this->linkifunknown.
 fn embed_url_with<C: FeedContext>(
     ctx: &mut C,
     url: &[u8],
     video_dimensions: &str,
     serialized: &[u8],
+    width: i64,
     linkify: bool,
 ) -> Result<Vec<u8>, FeedError> {
     for hook in [
@@ -1254,7 +1256,7 @@ fn embed_url_with<C: FeedContext>(
         ]
         .concat());
     }
-    oembed_offline(ctx, &url, serialized, linkify)
+    oembed_offline(ctx, &url, serialized, width, linkify)
 }
 
 /// The rest of WP_Embed::shortcode() for a URL no internal handler takes,
@@ -1262,10 +1264,13 @@ fn embed_url_with<C: FeedContext>(
 /// (usecache), wp_oembed_get() fails because both the provider request and
 /// discovery are blocked, `{{unknown}}` is cached for the post, and
 /// maybe_make_link() returns the URL (linkifunknown is off in autoembed).
+/// This site's own posts embed without HTTP through
+/// wp_filter_pre_oembed_result().
 fn oembed_offline<C: FeedContext>(
     ctx: &mut C,
     url: &[u8],
     serialized: &[u8],
+    width: i64,
     linkify: bool,
 ) -> Result<Vec<u8>, FeedError> {
     if !ctx.block_external_http() {
@@ -1283,6 +1288,8 @@ fn oembed_offline<C: FeedContext>(
         "oembed_fetch_url",
         "oembed_remote_get_args",
         "oembed_result",
+        "oembed_dataparse",
+        "oembed_iframe_title_attribute",
         "pre_http_request",
         "http_request_host_is_external",
         "update_post_metadata",
@@ -1312,8 +1319,11 @@ fn oembed_offline<C: FeedContext>(
                 .map(|(a, b)| home[a..b].to_ascii_lowercase())
         })
         .unwrap_or_default();
-    if host.is_empty() || host == home_host || host == b"localhost" || host == b"127.0.0.1" {
-        return unsupported("oEmbed for local URLs");
+    // url_to_postid() compares hosts without a leading "www.".
+    let bare = |h: &[u8]| h.strip_prefix(b"www.").unwrap_or(h).to_vec();
+    let home_url = !host.is_empty() && bare(&host) == bare(&home_host);
+    if !home_url && (host.is_empty() || host == b"localhost" || host == b"127.0.0.1") {
+        return unsupported("oEmbed discovery of local URLs");
     }
     let post_id = ctx
         .feed_state()
@@ -1349,14 +1359,271 @@ fn oembed_offline<C: FeedContext>(
         return make_link(ctx);
     }
     if !cache.is_empty() && cache != b"0" {
-        // A cached embed (filtered through embed_oembed_html, refused above).
-        return Ok(cache);
+        // A cached embed, through embed_oembed_html.
+        return maybe_enqueue_oembed_host_js(ctx, cache);
+    }
+    if home_url {
+        // WP_oEmbed::get_html(): pre_oembed_result (wp_filter_pre_oembed_result)
+        // returns this site's post embed, filtered by data2html(); a URL that
+        // yields no local data goes on to discovery, a request to this site.
+        let Some((title, html)) = ctx.local_oembed(url, width)? else {
+            return unsupported("oEmbed discovery of local URLs");
+        };
+        let html = filter_oembed_iframe_title_attribute(ctx, &html, &title)?;
+        let Some(html) = filter_oembed_result(ctx, &html)? else {
+            return unsupported("oEmbed HTML without an iframe");
+        };
+        if !html.is_empty() {
+            ctx.update_post_meta(post_id, &cachekey, &html)?;
+            let time = ctx.query_time()?.to_string();
+            ctx.update_post_meta(post_id, &format!("_oembed_time_{suffix}"), time.as_bytes())?;
+            return maybe_enqueue_oembed_host_js(ctx, html);
+        }
     }
     // wp_oembed_get() fails offline; nothing was cached, so cache the failure.
     if cache.is_empty() || cache == b"0" {
         ctx.update_post_meta(post_id, &cachekey, b"{{unknown}}")?;
     }
     make_link(ctx)
+}
+
+/// wp_maybe_enqueue_oembed_host_js( $html ) on embed_oembed_html.
+fn maybe_enqueue_oembed_host_js<C: FeedContext>(
+    ctx: &mut C,
+    html: Vec<u8>,
+) -> Result<Vec<u8>, FeedError> {
+    // has_action( 'wp_head', 'wp_oembed_add_host_js' ): block themes build
+    // the default wp_head without the registry, so an empty one has it.
+    let hooked = ctx
+        .hooks()
+        .has("wp_head", Some("wp_oembed_add_host_js"), None)
+        .to_bool()
+        || !ctx.hooks().has("wp_head", None, None).to_bool();
+    if hooked && pcre::preg_match(b"/<blockquote\\s[^>]*?wp-embedded-content/", &html)?.is_some() {
+        ctx.enqueue_script("wp-embed")?;
+    }
+    Ok(html)
+}
+
+/// wp_filter_oembed_iframe_title_attribute( $result, $data, $url ) for a
+/// rich response titled `title`.
+fn filter_oembed_iframe_title_attribute<C: FeedContext>(
+    ctx: &mut C,
+    result: &[u8],
+    title: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let kses = |e: wprs_formatting::protocols::ProtocolError| FeedError::Unsupported(e.0.into());
+    let mut title = title.to_vec();
+    let mut result = result.to_vec();
+    let Some(groups) = pcre::preg_match(b"`<iframe([^>]*)>`i", &result)? else {
+        return finish_iframe_title(ctx, result, &title);
+    };
+    let span = |i: usize| groups.get(i).copied().flatten().unwrap_or((0, 0));
+    let (whole_start, whole_end) = span(0);
+    let (attr_start, attr_end) = span(1);
+    let matched = result[whole_start..whole_end].to_vec();
+    let protocols = wprs_formatting::protocols::allowed_protocols(ctx).map_err(kses)?;
+    let parsed = wprs_formatting::kses::hair(ctx, &result[attr_start..attr_end], &protocols)
+        .map_err(kses)?;
+    let mut attrs: Vec<(Vec<u8>, PhpArray)> = parsed
+        .iter()
+        .filter_map(|(key, item)| match (key, item) {
+            (Key::String(s), Value::Array(a)) => Some((s.clone(), a.clone())),
+            (Key::Int(n), Value::Array(a)) => Some((n.to_string().into_bytes(), a.clone())),
+            _ => None,
+        })
+        .collect();
+    // A mixed-case name moves to the end under its lower-case name unless
+    // that name is already set.
+    for name in attrs.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>() {
+        let lower = name.to_ascii_lowercase();
+        if lower != name
+            && !attrs.iter().any(|(n, _)| *n == lower)
+            && let Some(at) = attrs.iter().position(|(n, _)| *n == name)
+        {
+            let (_, item) = attrs.remove(at);
+            attrs.push((lower, item));
+        }
+    }
+    let field =
+        |item: &PhpArray, name: &str| match item.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Int(n)) => n.to_string().into_bytes(),
+            _ => Vec::new(),
+        };
+    if let Some((_, item)) = attrs.iter().find(|(n, _)| n == b"title") {
+        let value = field(item, "value");
+        if Value::String(value.clone()).to_bool() {
+            title = value;
+        }
+        attrs.retain(|(n, _)| n != b"title");
+        let wholes: Vec<Vec<u8>> = attrs.iter().map(|(_, item)| field(item, "whole")).collect();
+        let joined = wholes.join(&b' ');
+        let trimmed = php_trim(&joined);
+        let replacement = [b"<iframe ".as_slice(), trimmed, b">"].concat();
+        result = replace(&result, &matched, &replacement);
+    }
+    finish_iframe_title(ctx, result, &title)
+}
+
+fn finish_iframe_title<C: FeedContext>(
+    ctx: &mut C,
+    result: Vec<u8>,
+    title: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    if title.is_empty() {
+        return Ok(result);
+    }
+    let attr = esc_attr(ctx, title)?;
+    let with_title = [b"<iframe title=\"".as_slice(), &attr, b"\" "].concat();
+    Ok(str_ireplace(&result, b"<iframe ", &with_title))
+}
+
+/// str_ireplace() for an ASCII search string.
+fn str_ireplace(subject: &[u8], search: &[u8], replacement: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(subject.len());
+    let mut at = 0;
+    while at < subject.len() {
+        if subject.len() - at >= search.len()
+            && subject[at..at + search.len()].eq_ignore_ascii_case(search)
+        {
+            out.extend_from_slice(replacement);
+            at += search.len();
+        } else {
+            out.push(subject[at]);
+            at += 1;
+        }
+    }
+    out
+}
+
+/// wp_filter_oembed_result( $result, $data, $url ) for a rich response from
+/// a URL no trusted provider matches (this site): None where it returns
+/// false.
+fn filter_oembed_result<C: FeedContext>(
+    ctx: &mut C,
+    result: &[u8],
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let tags = |secret: bool| {
+        let attrs = |names: &[&str]| {
+            let mut a = PhpArray::new();
+            for name in names {
+                a.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Bool(true));
+            }
+            Value::Array(a)
+        };
+        let mut iframe = vec![
+            "src",
+            "width",
+            "height",
+            "frameborder",
+            "marginwidth",
+            "marginheight",
+            "scrolling",
+            "title",
+        ];
+        let mut blockquote = Vec::new();
+        if secret {
+            blockquote.push("data-secret");
+            iframe.push("data-secret");
+        }
+        let mut allowed = PhpArray::new();
+        allowed.insert(Key::from_bytes(b"a".to_vec()), attrs(&["href"]));
+        allowed.insert(Key::from_bytes(b"blockquote".to_vec()), attrs(&blockquote));
+        allowed.insert(Key::from_bytes(b"iframe".to_vec()), attrs(&iframe));
+        Value::Array(allowed)
+    };
+    let kses = |ctx: &mut C, html: &[u8], allowed: &Value| {
+        wprs_formatting::kses::kses_context(ctx, html, allowed)
+            .map_err(|e| FeedError::Unsupported(format!("oEmbed KSES: {e:?}")))
+    };
+    let html = kses(ctx, result, &tags(false))?;
+    let Some(content) = pcre::preg_match(
+        b"|(<blockquote>.*?</blockquote>)?.*(<iframe.*?></iframe>)|ms",
+        &html,
+    )?
+    else {
+        return Ok(None);
+    };
+    let part = |i: usize| {
+        content
+            .get(i)
+            .copied()
+            .flatten()
+            .map_or(Vec::new(), |(a, b)| html[a..b].to_vec())
+    };
+    let (quote, iframe) = (part(1), part(2));
+    if iframe.is_empty() || iframe == b"0" {
+        return Ok(None);
+    }
+    let mut html = [quote.as_slice(), &iframe].concat();
+    if let Some(src) = pcre::preg_match(b"/ src=(['\"])(.*?)\\1/", &html)? {
+        let part = |i: usize| {
+            src.get(i)
+                .copied()
+                .flatten()
+                .map_or(Vec::new(), |(a, b)| html[a..b].to_vec())
+        };
+        let (whole, q, value) = (part(0), part(1), part(2));
+        let secret = random_password(10);
+        let url = esc_url(
+            ctx,
+            &[value.as_slice(), b"#?secret=", secret.as_bytes()].concat(),
+        )?;
+        let replacement = [
+            b" src=".as_slice(),
+            &q,
+            &url,
+            &q,
+            b" data-secret=",
+            &q,
+            secret.as_bytes(),
+            &q,
+        ]
+        .concat();
+        html = replace(&html, &whole, &replacement);
+        html = replace(
+            &html,
+            b"<blockquote",
+            format!("<blockquote data-secret=\"{secret}\"").as_bytes(),
+        );
+    }
+    let mut html = kses(ctx, &html, &tags(true))?;
+    if !quote.is_empty() && quote != b"0" {
+        html = replace(
+            &html,
+            b"<iframe",
+            b"<iframe style=\"position: absolute; visibility: hidden;\"",
+        );
+        html = replace(
+            &html,
+            b"<blockquote",
+            b"<blockquote class=\"wp-embedded-content\"",
+        );
+    }
+    Ok(Some(str_ireplace(
+        &html,
+        b"<iframe",
+        b"<iframe class=\"wp-embedded-content\" sandbox=\"allow-scripts\" security=\"restricted\"",
+    )))
+}
+
+/// wp_generate_password( $length, false ): letters and digits (the secret
+/// is masked in parity runs).
+fn random_password(length: usize) -> String {
+    const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let mut seed = u64::from(nanos ^ std::process::id().rotate_left(16)) | 1;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            CHARS[(seed % CHARS.len() as u64) as usize] as char
+        })
+        .collect()
 }
 fn do_blocks_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
     let content = arg(a);

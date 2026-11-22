@@ -470,240 +470,6 @@ pub fn render<C: ThemeContext>(
         // later in the_content.
         Some(b"core/shortcode") => wprs_formatting::autop::wpautop(inner, true)
             .map_err(|e| ThemeError::Unsupported(format!("wpautop: {e:?}")))?,
-        Some(b"core/navigation-link") => {
-            if !crate::navigation_items::should_render(ctx, block)? {
-                return Ok(Some(Vec::new()));
-            }
-            let Some(label) =
-                string(block, "label").filter(|label| !label.is_empty() && label != b"0")
-            else {
-                return Ok(Some(Vec::new()));
-            };
-            // The callback renders its inner blocks first (inter-block text is
-            // dropped) to see whether any item will display.
-            let mut inner_html = Vec::new();
-            for child in &block.inner_blocks {
-                inner_html.extend(
-                    wprs_blocks::render::render(ctx, child)
-                        .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
-                );
-            }
-            let trimmed = wprs_php::functions::trim_default(&inner_html);
-            let has_submenu = !trimmed.is_empty() && trimmed != b"0";
-            // wp_kses_post( $attributes['label'] ).
-            let label = crate::classic::general::wp_kses_post(ctx, &label)?;
-            let is_active = crate::navigation_items::is_active(ctx, block)?;
-            let mut classes = b"wp-block-navigation-item".to_vec();
-            if has_submenu {
-                classes.extend(b" has-child");
-            }
-            if is_active {
-                classes.extend(b" current-menu-item");
-            }
-            let attrs = wrapper(ctx, block, &classes)?;
-            let mut html = [
-                b"<li ".as_slice(),
-                &attrs,
-                b"><a class=\"wp-block-navigation-item__content\" ",
-            ]
-            .concat();
-            if let Some(url) = string(block, "url") {
-                let url = navigation_link_maybe_urldecode(ctx, url)?;
-                html.extend(
-                    [b" href=\"".as_slice(), &content::esc_url(ctx, &url)?, b"\""].concat(),
-                );
-            }
-            if is_active {
-                html.extend(b" aria-current=\"page\"");
-            }
-            if boolean(block, "opensInNewTab", false) {
-                html.extend(b" target=\"_blank\"  ");
-            }
-            if let Some(rel) = string(block, "rel") {
-                html.extend([b" rel=\"".as_slice(), &escaped(ctx, &rel)?, b"\""].concat());
-            } else if boolean(block, "nofollow", false) {
-                html.extend(b" rel=\"nofollow\"");
-            }
-            if let Some(title) = string(block, "title") {
-                html.extend([b" title=\"".as_slice(), &escaped(ctx, &title)?, b"\""].concat());
-            }
-            html.extend(
-                [
-                    b"><span class=\"wp-block-navigation-item__label\">".as_slice(),
-                    &label,
-                    b"</span>",
-                ]
-                .concat(),
-            );
-            if let Some(description) =
-                string(block, "description").filter(|value| !value.is_empty() && value != b"0")
-            {
-                let description = crate::classic::general::wp_kses_post(ctx, &description)?;
-                html.extend(
-                    [
-                        b"<span class=\"wp-block-navigation-item__description\">".as_slice(),
-                        &description,
-                        b"</span>",
-                    ]
-                    .concat(),
-                );
-            }
-            html.extend(b"</a>");
-            if has_submenu {
-                if crate::navigation_items::context(ctx, "showSubmenuIcon")
-                    .is_some_and(|value| value.to_bool())
-                {
-                    html.extend(b"<span class=\"wp-block-navigation__submenu-icon\">");
-                    html.extend(crate::navigation::SUBMENU_ICON);
-                    html.extend(b"</span>");
-                }
-                html.extend(b"<ul class=\"wp-block-navigation__submenu-container\">");
-                html.extend(&inner_html);
-                html.extend(b"</ul>");
-            }
-            html.extend(b"</li>");
-            html
-        }
-        Some(b"core/navigation") => {
-            if string(block, "overlayMenu").as_deref() != Some(b"never")
-                || boolean(block, "isResponsive", false)
-            {
-                return Ok(Some(crate::navigation::responsive(ctx, block)?));
-            }
-            for property in [
-                "ref",
-                "textColor",
-                "customTextColor",
-                "rgbTextColor",
-                "backgroundColor",
-                "customBackgroundColor",
-                "rgbBackgroundColor",
-                "customFontSize",
-                "styles",
-                "__unstableLocation",
-                "_isWithinOverlayTemplatePart",
-            ] {
-                if attribute(block, &[property]).is_some_and(Value::to_bool) {
-                    return unsupported(format!("navigation {property}"));
-                }
-            }
-            if block.inner_blocks.is_empty() {
-                return unsupported("navigation fallback");
-            }
-            // block_core_navigation_build_css_font_sizes classes come first.
-            let mut classes = match attribute(block, &["fontSize"]) {
-                Some(Value::String(size)) => [b"has-".as_slice(), size, b"-font-size"].concat(),
-                None => Vec::new(),
-                Some(_) => return unsupported("non-string navigation fontSize"),
-            };
-            if let Some(Value::String(justify)) = attribute(block, &["layout", "justifyContent"])
-                && matches!(
-                    justify.as_slice(),
-                    b"left" | b"right" | b"center" | b"space-between"
-                )
-            {
-                if !classes.is_empty() {
-                    classes.push(b' ');
-                }
-                classes.extend([b"items-justified-".as_slice(), justify].concat());
-            }
-            if matches!(attribute(block, &["layout", "orientation"]), Some(Value::String(value)) if value == b"vertical")
-            {
-                if !classes.is_empty() {
-                    classes.push(b' ');
-                }
-                classes.extend(b"is-vertical");
-            }
-            if matches!(attribute(block, &["layout", "flexWrap"]), Some(Value::String(value)) if value == b"nowrap")
-            {
-                if !classes.is_empty() {
-                    classes.push(b' ');
-                }
-                classes.extend(b"no-wrap");
-            }
-            let has_submenus = crate::navigation::has_submenus(ctx, &block.inner_blocks)?;
-            let visibility = crate::navigation_items::submenu_visibility(
-                attribute(block, &["openSubmenusOnClick"]),
-                attribute(block, &["submenuVisibility"]),
-            );
-            for child in &block.inner_blocks {
-                if !matches!(
-                    child.name.as_deref(),
-                    Some(
-                        b"core/navigation-link"
-                            | b"core/navigation-submenu"
-                            | b"core/home-link"
-                            | b"core/page-list"
-                    )
-                ) {
-                    return unsupported("non-list navigation children");
-                }
-            }
-            // is_interactive(): submenus that open on click or show an icon.
-            let interactive =
-                has_submenus && (visibility == b"click" || boolean(block, "showSubmenuIcon", true));
-            // The PHP callback renders the child blocks, not the saved
-            // whitespace between them. Retain the context the child objects
-            // receive from the navigation's providesContext metadata.
-            let saved_context = ctx.render_state().context.clone();
-            let nav_type = registry::get_registered(b"core/navigation").unwrap();
-            for (name, attr) in &nav_type.provides_context {
-                if let Some(value) = attribute(block, &[attr]).cloned().or_else(|| {
-                    nav_type
-                        .attribute_defaults
-                        .get(&wprs_php::Key::from_bytes(attr.as_bytes().to_vec()))
-                        .cloned()
-                }) {
-                    ctx.render_state()
-                        .context
-                        .insert(wprs_php::Key::from_bytes(name.as_bytes().to_vec()), value);
-                }
-            }
-            let rendered = (|| -> Result<Vec<Vec<u8>>, ThemeError> {
-                let mut out = Vec::new();
-                for child in &block.inner_blocks {
-                    out.push(
-                        wprs_blocks::render::render(ctx, child)
-                            .map_err(|error| ThemeError::Unsupported(error.to_string()))?,
-                    );
-                }
-                Ok(out)
-            })();
-            ctx.render_state().context = saved_context;
-            let container = wrapper(
-                ctx,
-                block,
-                &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
-            )?;
-            let mut html = crate::navigation::group_list_items(&container, rendered?);
-            if interactive {
-                html = crate::navigation::add_directives_to_submenu(html, visibility == b"hover");
-                crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
-            }
-            let name = string(block, "ariaLabel").unwrap_or_default();
-            let names = &mut ctx.theme_state().navigation_names;
-            let count = if let Some((_, count)) =
-                names.iter_mut().find(|(existing, _)| existing == &name)
-            {
-                *count += 1;
-                *count
-            } else {
-                names.push((name.clone(), 1));
-                1
-            };
-            let name = if count > 1 {
-                [name, format!(" {count}").into_bytes()].concat()
-            } else {
-                name
-            };
-            let attrs = wrapper_with_aria(
-                ctx,
-                block,
-                &classes,
-                (!name.is_empty() && name != b"0").then_some(name.as_slice()),
-            )?;
-            wrap("nav", &attrs, &html)
-        }
         Some(b"core/template-part") => {
             let Some(slug) = string(block, "slug") else {
                 return Ok(Some(Vec::new()));
@@ -1319,6 +1085,28 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
         return unsupported("RSS feed URLs SimplePie would normalise");
     }
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    // SimplePie\IRI normalises the URL before WP_Http sees it: hosts are
+    // lowercased, default ports and dot segments removed, percent-encoding
+    // normalised. Only the empty http(s) path is rebuilt here (get_iri()
+    // appends the scheme's '/'); the other rewrites still refuse.
+    let path = &rest[host.len()..];
+    let path_end = path.find(['?', '#']).unwrap_or(path.len());
+    if host.contains([':', '@'])
+        || host.bytes().any(|c| c.is_ascii_uppercase())
+        || text.contains('%')
+        || path[..path_end]
+            .split('/')
+            .any(|seg| seg == "." || seg == "..")
+    {
+        return unsupported("RSS feed URLs SimplePie would normalise");
+    }
+    let normalised = if path_end == 0 && !host.is_empty() {
+        let scheme_len = text.len() - rest.len();
+        format!("{}{host}/{path}", &text[..scheme_len])
+    } else {
+        text.to_owned()
+    };
+    let text = normalised.as_str();
     let site = crate::page::site_url(ctx, "")?;
     let site_host = String::from_utf8_lossy(&site)
         .split("://")
@@ -1345,7 +1133,7 @@ fn rss_blocked_fetch<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>
             return unsupported("fetch_feed or WP_Http callbacks");
         }
     }
-    let hash = wprs_php::functions::md5_hex(url);
+    let hash = wprs_php::functions::md5_hex(text.as_bytes());
     let prefix = ctx.table_prefix();
     let cached = ctx.query_column(&format!(
         "SELECT COUNT(*) FROM {prefix}options WHERE option_name = '_site_transient_feed_{hash}'"
@@ -1389,47 +1177,4 @@ fn replace_wp_image_ids(subject: &[u8], replacement: &[u8]) -> Vec<u8> {
         at += 1;
     }
     out
-}
-
-/// block_core_navigation_link_maybe_urldecode: a URL whose string query values
-/// contain percent-encoded octets is rawurldecoded as a whole.
-fn navigation_link_maybe_urldecode<C: ThemeContext>(
-    ctx: &mut C,
-    url: Vec<u8>,
-) -> Result<Vec<u8>, ThemeError> {
-    // PHP rawurldecode: only valid `%XX` octets decode.
-    fn rawurldecode(text: &[u8]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(text.len());
-        let mut i = 0;
-        while i < text.len() {
-            if text[i] == b'%'
-                && text.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
-                && text.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
-                && let Ok(byte) = u8::from_str_radix(
-                    std::str::from_utf8(&text[i + 1..i + 3]).expect("hex digits"),
-                    16,
-                )
-            {
-                out.push(byte);
-                i += 3;
-                continue;
-            }
-            out.push(text[i]);
-            i += 1;
-        }
-        out
-    }
-    // parse_url( $url, PHP_URL_QUERY ): null (an empty argument list) when absent.
-    let Value::String(query) = wprs_formatting::url_parse::wp_parse_url(&url, 6) else {
-        return Ok(url);
-    };
-    if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
-        return unsupported("wp_parse_str filter callbacks");
-    }
-    let params = wprs_php::functions::parse_str_arrays(&query);
-    let encoded = params.iter().any(|(_, value)| match value {
-        Value::String(text) => !text.is_empty() && rawurldecode(text) != *text,
-        _ => false,
-    });
-    Ok(if encoded { rawurldecode(&url) } else { url })
 }

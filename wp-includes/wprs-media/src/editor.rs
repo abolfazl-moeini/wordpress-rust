@@ -6,13 +6,67 @@ use crate::MediaError;
 use crate::filename::{extension, filename_stem};
 use std::path::{Path, PathBuf};
 
+/// Horizontal crop alignment in `image_resize_dimensions()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum XCrop {
+    Left,
+    Center,
+    Right,
+}
+
+impl XCrop {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
+/// Vertical crop alignment in `image_resize_dimensions()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum YCrop {
+    Top,
+    Center,
+    Bottom,
+}
+
+impl YCrop {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Center => "center",
+            Self::Bottom => "bottom",
+        }
+    }
+}
+
+/// The `$crop` argument to `image_resize_dimensions()` / `add_image_size()`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Crop {
+    None,
+    Center,
+    Position(XCrop, YCrop),
+}
+
+impl Crop {
+    pub fn from_bool(crop: bool) -> Self {
+        if crop { Self::Center } else { Self::None }
+    }
+
+    pub fn is_cropped(self) -> bool {
+        !matches!(self, Self::None)
+    }
+}
+
 /// One registered intermediate size (wp_get_registered_image_subsizes).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubSize {
     pub name: String,
     pub width: i64,
     pub height: i64,
-    pub crop: bool,
+    pub crop: Crop,
 }
 
 /// wp_constrain_dimensions without its filter.
@@ -75,6 +129,17 @@ pub fn resize_dimensions(
     dest_h: i64,
     crop: bool,
 ) -> Option<Dimensions> {
+    resize_dimensions_crop(orig_w, orig_h, dest_w, dest_h, Crop::from_bool(crop))
+}
+
+/// image_resize_dimensions with boolean or positional crop and no filters.
+pub fn resize_dimensions_crop(
+    orig_w: i64,
+    orig_h: i64,
+    dest_w: i64,
+    dest_h: i64,
+    crop: Crop,
+) -> Option<Dimensions> {
     if orig_w <= 0 || orig_h <= 0 || (dest_w <= 0 && dest_h <= 0) {
         return None;
     }
@@ -90,31 +155,46 @@ pub fn resize_dimensions(
         return None;
     }
     let (new_w, new_h, crop_w, crop_h, s_x, s_y);
-    if crop {
-        let aspect = orig_w as f64 / orig_h as f64;
-        let mut w = dest_w.min(orig_w);
-        let mut h = dest_h.min(orig_h);
-        if w == 0 {
-            w = (h as f64 * aspect).round() as i64;
+    match crop {
+        Crop::None => {
+            crop_w = orig_w;
+            crop_h = orig_h;
+            s_x = 0;
+            s_y = 0;
+            (new_w, new_h) = constrain_dimensions(orig_w, orig_h, dest_w, dest_h);
         }
-        if h == 0 {
-            h = (w as f64 / aspect).round() as i64;
+        Crop::Center | Crop::Position(_, _) => {
+            let aspect = orig_w as f64 / orig_h as f64;
+            let mut w = dest_w.min(orig_w);
+            let mut h = dest_h.min(orig_h);
+            if w == 0 {
+                w = (h as f64 * aspect).round() as i64;
+            }
+            if h == 0 {
+                h = (w as f64 / aspect).round() as i64;
+            }
+            let size_ratio = (w as f64 / orig_w as f64).max(h as f64 / orig_h as f64);
+            let cw = (w as f64 / size_ratio).round();
+            let ch = (h as f64 / size_ratio).round();
+            new_w = w;
+            new_h = h;
+            crop_w = cw as i64;
+            crop_h = ch as i64;
+            let (x_pos, y_pos) = match crop {
+                Crop::Position(x, y) => (x, y),
+                _ => (XCrop::Center, YCrop::Center),
+            };
+            s_x = match x_pos {
+                XCrop::Left => 0,
+                XCrop::Right => orig_w - crop_w,
+                XCrop::Center => ((orig_w as f64 - cw) / 2.0).floor() as i64,
+            };
+            s_y = match y_pos {
+                YCrop::Top => 0,
+                YCrop::Bottom => orig_h - crop_h,
+                YCrop::Center => ((orig_h as f64 - ch) / 2.0).floor() as i64,
+            };
         }
-        let size_ratio = (w as f64 / orig_w as f64).max(h as f64 / orig_h as f64);
-        let cw = (w as f64 / size_ratio).round();
-        let ch = (h as f64 / size_ratio).round();
-        new_w = w;
-        new_h = h;
-        crop_w = cw as i64;
-        crop_h = ch as i64;
-        s_x = ((orig_w as f64 - cw) / 2.0).floor() as i64;
-        s_y = ((orig_h as f64 - ch) / 2.0).floor() as i64;
-    } else {
-        crop_w = orig_w;
-        crop_h = orig_h;
-        s_x = 0;
-        s_y = 0;
-        (new_w, new_h) = constrain_dimensions(orig_w, orig_h, dest_w, dest_h);
     }
     // wp_fuzzy_number_match with a precision of 1.
     if (new_w - orig_w).abs() <= 1 && (new_h - orig_h).abs() <= 1 {
@@ -128,6 +208,31 @@ pub fn resize_dimensions(
         src_w: crop_w,
         src_h: crop_h,
     })
+}
+
+/// image_make_intermediate_size( $file, $width, $height, $crop ): resizes
+/// an image file on disk and writes the generated sub-size beside it.
+pub fn image_make_intermediate_size(
+    file: &Path,
+    width: i64,
+    height: i64,
+    crop: Crop,
+) -> Result<Option<Saved>, MediaError> {
+    if width == 0 && height == 0 {
+        return Ok(None);
+    }
+    let data = std::fs::read(file).map_err(|e| MediaError::Io(e.to_string()))?;
+    let Some(size) = crate::image::getimagesize(&data)? else {
+        return Ok(None);
+    };
+    let editor = Editor::load(file, &data, size.mime)?;
+    let Some(dims) = resize_dimensions_crop(editor.width(), editor.height(), width, height, crop)
+    else {
+        return Ok(None);
+    };
+    let image = editor.resized(dims);
+    let path = editor.generate_filename(&format!("{}x{}", dims.dst_w, dims.dst_h));
+    editor.save(&image, &path).map(Some)
 }
 
 /// A loaded image (WP_Image_Editor for one attached file).
@@ -240,7 +345,7 @@ impl Editor {
         if self.width() == size.width && self.height() == size.height {
             return Ok(None);
         }
-        let Some(dims) = resize_dimensions(
+        let Some(dims) = resize_dimensions_crop(
             self.width(),
             self.height(),
             size.width,
@@ -379,5 +484,51 @@ mod tests {
         assert_eq!(resize_dimensions(800, 600, 1024, 1024, false), None);
         let d = resize_dimensions(800, 600, 768, 0, false).unwrap();
         assert_eq!((d.dst_w, d.dst_h), (768, 576));
+        let left_top =
+            resize_dimensions_crop(800, 600, 150, 150, Crop::Position(XCrop::Left, YCrop::Top))
+                .unwrap();
+        assert_eq!(
+            (
+                left_top.src_x,
+                left_top.src_y,
+                left_top.src_w,
+                left_top.src_h
+            ),
+            (0, 0, 600, 600)
+        );
+        let right_bottom = resize_dimensions_crop(
+            800,
+            600,
+            150,
+            150,
+            Crop::Position(XCrop::Right, YCrop::Bottom),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                right_bottom.src_x,
+                right_bottom.src_y,
+                right_bottom.src_w,
+                right_bottom.src_h
+            ),
+            (200, 0, 600, 600)
+        );
+        let portrait_bottom = resize_dimensions_crop(
+            600,
+            800,
+            150,
+            150,
+            Crop::Position(XCrop::Center, YCrop::Bottom),
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                portrait_bottom.src_x,
+                portrait_bottom.src_y,
+                portrait_bottom.src_w,
+                portrait_bottom.src_h
+            ),
+            (0, 200, 600, 600)
+        );
     }
 }

@@ -430,8 +430,14 @@ fn missing_image_sizes<C: RestContext>(
     };
     let mut missing = Vec::new();
     for size in registered {
-        if wprs_media::editor::resize_dimensions(width, height, size.width, size.height, size.crop)
-            .is_some()
+        if wprs_media::editor::resize_dimensions_crop(
+            width,
+            height,
+            size.width,
+            size.height,
+            size.crop,
+        )
+        .is_some()
             && existing.get(&key(&size.name)).is_none()
         {
             missing.push(text(size.name.as_bytes()));

@@ -1,9 +1,7 @@
 //! blocks/calendar.php::render_block_core_calendar with the
 //! general-template.php get_calendar() it calls.
 //!
-//! Colour attributes (preset or custom text/background and link colours)
-//! refuse until the colour supports land; so do `get_calendar_args`
-//! callbacks and translated locales.
+//! `get_calendar_args` callbacks and translated locales refuse.
 use crate::blocks::{escaped, wrapper};
 use crate::widgets::{
     attributes, default_locale, key, month_name, query_var, require_unhooked, strval, unsupported,
@@ -281,17 +279,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     default_locale(ctx)?;
     require_unhooked(ctx, &["get_calendar_args"])?;
     let attrs = attributes(block)?;
-    for name in ["textColor", "backgroundColor"] {
-        if attrs.get(&key(name)).is_some() {
-            return unsupported("calendar colour attributes");
-        }
-    }
-    if let Some(Value::Array(style)) = attrs.get(&key("style"))
-        && (registry::array_get(style, &["color"]).is_some()
-            || registry::array_get(style, &["elements", "link", "color", "text"]).is_some())
-    {
-        return unsupported("calendar colour styles");
-    }
     if !has_published_posts(ctx)? {
         if ctx.current_user_id() != 0 {
             return Ok(
@@ -317,9 +304,85 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             year = year_attr.clone();
         }
     }
+    let (inline_styles, classnames) = color_styles(ctx, &attrs)?;
     let calendar = get_calendar(ctx, &monthnum, &year)?;
+    let calendar = str_replace(
+        &calendar,
+        b"<table",
+        &[b"<table".as_slice(), &inline_styles].concat(),
+    );
+    let calendar = str_replace(
+        &calendar,
+        b"class=\"wp-calendar-table",
+        &[b"class=\"wp-calendar-table".as_slice(), &classnames].concat(),
+    );
     let wrapper_attributes = wrapper(ctx, block, b"")?;
     Ok(crate::blocks::wrap("div", &wrapper_attributes, &calendar))
+}
+
+/// The colour styles and classes render_block_core_calendar applies to the
+/// table: preset or custom text and background colours through
+/// wp_style_engine_get_styles (vars converted to classnames), plus
+/// has-link-color for a link colour.
+fn color_styles<C: ThemeContext>(
+    ctx: &mut C,
+    attrs: &PhpArray,
+) -> Result<(Vec<u8>, Vec<u8>), ThemeError> {
+    let custom = |name: &str| {
+        attrs
+            .get(&key("style"))
+            .and_then(|style| match style {
+                Value::Array(style) => registry::array_get(style, &["color", name]),
+                _ => None,
+            })
+            .filter(|value| !matches!(value, Value::Null))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let mut color = PhpArray::new();
+    for (name, attribute) in [("text", "textColor"), ("background", "backgroundColor")] {
+        // `$preset ? $preset : $custom`: the preset string is never empty.
+        let value = match attrs.get(&key(attribute)) {
+            Some(preset) => {
+                Value::String([b"var:preset|color|".as_slice(), &strval(preset)?].concat())
+            }
+            None => custom(name),
+        };
+        color.insert(key(name), value);
+    }
+    let mut styles = PhpArray::new();
+    styles.insert(key("color"), Value::Array(color));
+    let styles = crate::style_engine::get_styles(ctx, &Value::Array(styles), None, false, true)?;
+    let inline_styles = if styles.css.is_empty() {
+        Vec::new()
+    } else {
+        [b" style=\"".as_slice(), &escaped(ctx, &styles.css)?, b"\""].concat()
+    };
+    let mut classnames = if styles.classnames.is_empty() {
+        Vec::new()
+    } else {
+        [b" ".as_slice(), &escaped(ctx, &styles.classnames)?].concat()
+    };
+    if let Some(Value::Array(style)) = attrs.get(&key("style"))
+        && registry::array_get(style, &["elements", "link", "color", "text"])
+            .is_some_and(|value| !matches!(value, Value::Null))
+    {
+        classnames.extend_from_slice(b" has-link-color");
+    }
+    Ok((inline_styles, classnames))
+}
+
+/// PHP str_replace for one byte-string search.
+fn str_replace(subject: &[u8], search: &[u8], replace: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(subject.len());
+    let mut rest = subject;
+    while let Some(at) = rest.windows(search.len()).position(|w| w == search) {
+        out.extend_from_slice(&rest[..at]);
+        out.extend_from_slice(replace);
+        rest = &rest[at + search.len()..];
+    }
+    out.extend_from_slice(rest);
+    out
 }
 
 /// The dynamic blocks this module renders (their render_callback).

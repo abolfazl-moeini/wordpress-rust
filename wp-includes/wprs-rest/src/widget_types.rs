@@ -209,6 +209,7 @@ pub(crate) fn get_item<C: RestContext>(
 }
 
 const ENCODE: &str = r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/encode"#;
+const RENDER: &str = r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"#;
 
 fn arg<'a>(args: &'a wprs_php::PhpArray, name: &str) -> Option<&'a Value> {
     match args.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
@@ -309,6 +310,49 @@ fn encode_form_data<C: RestContext + 'static>(
     ]))))
 }
 
+/// render(): WP_REST_Widget_Types_Controller::render_legacy_widget_preview_iframe()
+/// wraps the core/legacy-widget block in a full page (wp_head, body_class,
+/// wp_footer). The template's tabs and the newlines PHP eats after `?>` are
+/// reproduced exactly.
+fn render<C: RestContext + 'static>(
+    ctx: &mut C,
+    matched: &Matched,
+    args: &wprs_php::PhpArray,
+) -> Outcome {
+    let mut attrs = wprs_php::PhpArray::new();
+    attrs.insert(
+        wprs_php::Key::from_bytes(b"idBase".to_vec()),
+        Value::String(matched.param("id").unwrap_or_default().to_vec()),
+    );
+    if let Some(instance @ Value::Array(_)) = arg(args, "instance") {
+        attrs.insert(
+            wprs_php::Key::from_bytes(b"instance".to_vec()),
+            instance.clone(),
+        );
+    }
+    // A REST request has no main query; the template tags read an empty one.
+    let saved = ctx.theme_state().main.clone();
+    if saved.is_none() {
+        ctx.theme_state().main = Some(wprs_query::wp_query::WpQuery::default());
+    }
+    let block = wprs_blocks::Block {
+        name: Some(b"core/legacy-widget".to_vec()),
+        attrs: Value::Array(attrs),
+        inner_blocks: Vec::new(),
+        inner_html: Vec::new(),
+        inner_content: Vec::new(),
+    };
+    let page = wprs_blocks::render::render_block(ctx, &block)
+        .map_err(|e| RestError::Unsupported(e.to_string()))
+        .and_then(|rendered| {
+            wprs_theme::page::rest_legacy_widget_preview(ctx, &rendered)
+                .map_err(|e| RestError::Unsupported(e.to_string()))
+        });
+    ctx.theme_state().main = saved;
+    let page = page?;
+    Ok(Ok(RestResponse::new(assoc(vec![("preview", text(&page))]))))
+}
+
 /// This module's REST handlers (see `crate::handlers`).
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     use crate::handlers::{CREATABLE, Handler, READABLE};
@@ -319,6 +363,7 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new(ENCODE, CREATABLE, |ctx, c| {
             encode_form_data(ctx, c.matched, c.args)
         }),
+        Handler::new(RENDER, CREATABLE, |ctx, c| render(ctx, c.matched, c.args)),
         Handler::new(
             r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)"#,
             READABLE,
@@ -332,6 +377,9 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
     use crate::handlers::{CREATABLE, Permission, READABLE};
     vec![
         Permission::new(ENCODE, CREATABLE, |ctx, c| {
+            get_item_permission(ctx, c.matched)
+        }),
+        Permission::new(RENDER, CREATABLE, |ctx, c| {
             get_item_permission(ctx, c.matched)
         }),
         Permission::new("/wp/v2/widget-types", READABLE, |ctx, _| {

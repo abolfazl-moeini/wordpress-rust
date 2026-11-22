@@ -223,7 +223,78 @@ pub fn shortcode_parse_atts(input: &[u8]) -> Result<PhpArray, FeedError> {
     }
     Ok(atts)
 }
-pub fn shortcode_atts<C: FeedContext>(
+/// The `$shortcode_tags` global: tag => callback, in registration order,
+/// with PHP array-key normalisation (a numeric tag such as `0` is an
+/// integer key; re-adding a tag keeps its position).
+#[derive(Debug, Clone, Default)]
+pub struct ShortcodeRegistry {
+    pub tags: PhpArray,
+}
+impl ShortcodeRegistry {
+    /// add_shortcode( $tag, $callback ) without the notice: `Err` holds the
+    /// `_doing_it_wrong` message and nothing is registered.
+    pub fn add(&mut self, tag: &[u8], callback: Value) -> Result<(), Vec<u8>> {
+        if trim(tag).is_empty() {
+            return Err(b"Invalid shortcode name: Empty name given.".to_vec());
+        }
+        let reserved = |b: &u8| b"<>&/[]=".contains(b) || *b <= 0x20;
+        if tag.iter().any(reserved) {
+            return Err([
+                &b"Invalid shortcode name: "[..],
+                tag,
+                b". Do not use spaces or reserved characters: & / < > [ ] =",
+            ]
+            .concat());
+        }
+        self.tags.insert(Key::from_bytes(tag.to_vec()), callback);
+        Ok(())
+    }
+    /// remove_shortcode( $tag ).
+    pub fn remove(&mut self, tag: &[u8]) {
+        self.tags.remove(&Key::from_bytes(tag.to_vec()));
+    }
+    /// remove_all_shortcodes().
+    pub fn remove_all(&mut self) {
+        self.tags = PhpArray::new();
+    }
+    /// shortcode_exists( $tag ).
+    pub fn exists(&self, tag: &[u8]) -> bool {
+        self.tags.get(&Key::from_bytes(tag.to_vec())).is_some()
+    }
+    /// `array_keys( $shortcode_tags )` as tag names.
+    pub fn names(&self) -> Vec<Vec<u8>> {
+        self.tags
+            .iter()
+            .map(|(k, _)| match k {
+                Key::Int(i) => i.to_string().into_bytes(),
+                Key::String(s) => s.clone(),
+            })
+            .collect()
+    }
+}
+/// add_shortcode(): an invalid name raises `_doing_it_wrong` (WP_DEBUG off in
+/// the served configuration, so only `doing_it_wrong_run` fires).
+pub fn add_shortcode<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    registry: &mut ShortcodeRegistry,
+    tag: &[u8],
+    callback: Value,
+) {
+    if let Err(message) = registry.add(tag, callback) {
+        wprs_hooks::do_action(
+            ctx,
+            "doing_it_wrong_run",
+            &[
+                text(b"add_shortcode"),
+                Value::String(message),
+                text(b"4.4.0"),
+            ],
+        );
+    }
+}
+/// shortcode_atts( $pairs, $atts, $shortcode ); `$atts` is already cast with
+/// `(array)`. The filter runs only for a truthy `$shortcode` (not `0`).
+pub fn shortcode_atts<C: wprs_hooks::HookContext>(
     ctx: &mut C,
     pairs: PhpArray,
     atts: &PhpArray,
@@ -233,7 +304,7 @@ pub fn shortcode_atts<C: FeedContext>(
     for (k, v) in pairs.iter() {
         out.insert(k.clone(), atts.get(k).unwrap_or(v).clone());
     }
-    let out = if shortcode.is_empty() {
+    let out = if shortcode.is_empty() || shortcode == "0" {
         Value::Array(out)
     } else {
         apply_filters(
