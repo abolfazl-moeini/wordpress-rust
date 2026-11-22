@@ -1486,6 +1486,98 @@ def requests(data):
     out.append(('administrator:media-patch', 'administrator', 'PATCH',
                 '/?rest_route=/wp/v2/media/990341', {'title': 'Patch media title'},
                 None, None, oembed_media_setup))
+    # Permission matrix (SPEC M5): every role against the site-building routes.
+    # Reads run for all six roles; writes run for the roles whose success path
+    # is not covered above (a write that succeeds is proven by its own case).
+    roles = ['administrator', 'editor', 'author', 'contributor', 'subscriber', 'anonymous']
+    rr = '/?rest_route='
+    tt, tp = 'twentytwentyfive//index', 'twentytwentyfive//header'
+    reads = [
+        ('templates', '/wp/v2/templates'), ('template', f'/wp/v2/templates/{tt}'),
+        ('template-edit', f'/wp/v2/templates/{tt}&context=edit'),
+        ('template-revisions', f'/wp/v2/templates/{tt}/revisions'),
+        ('template-autosaves', f'/wp/v2/templates/{tt}/autosaves'),
+        ('template-parts', '/wp/v2/template-parts'), ('template-part', f'/wp/v2/template-parts/{tp}'),
+        ('template-part-revisions', f'/wp/v2/template-parts/{tp}/revisions'),
+        ('navigation', '/wp/v2/navigation'), ('navigation-edit', '/wp/v2/navigation&context=edit'),
+        ('navigation-item', '/wp/v2/navigation/999999'),
+        ('menus', '/wp/v2/menus'), ('menu', '/wp/v2/menus/999999'), ('menu-items', '/wp/v2/menu-items'),
+        ('menu-item', '/wp/v2/menu-items/999999'), ('menu-locations', '/wp/v2/menu-locations'),
+        ('menu-location', '/wp/v2/menu-locations/primary'),
+        ('sidebars', '/wp/v2/sidebars'), ('sidebar', '/wp/v2/sidebars/sidebar-1'),
+        ('widgets', '/wp/v2/widgets'), ('widget', '/wp/v2/widgets/block-2'),
+        ('widget-types', '/wp/v2/widget-types'), ('widget-type', '/wp/v2/widget-types/search'),
+        ('settings', '/wp/v2/settings'), ('block-patterns', '/wp/v2/block-patterns/patterns'),
+        ('block-pattern-categories', '/wp/v2/block-patterns/categories'),
+        ('pattern-category', '/wp/v2/wp_pattern_category/999999'),
+        ('blocks-item', '/wp/v2/blocks/999999'), ('block-types', '/wp/v2/block-types'),
+        ('block-type', '/wp/v2/block-types/core/paragraph'),
+        ('font-families', '/wp/v2/font-families'), ('font-family', '/wp/v2/font-families/999999'),
+        ('font-faces', '/wp/v2/font-families/999999/font-faces'),
+        ('font-collections', '/wp/v2/font-collections'),
+        ('font-collection', '/wp/v2/font-collections/google-fonts'),
+        ('global-styles-revisions', f'/wp/v2/global-styles/{styles}/revisions'),
+        ('app-passwords', '/wp/v2/users/me/application-passwords'),
+        ('app-passwords-user-1', '/wp/v2/users/1/application-passwords'),
+        ('app-passwords-introspect', '/wp/v2/users/me/application-passwords/introspect'),
+        ('plugins', '/wp/v2/plugins'), ('themes', '/wp/v2/themes'),
+        ('navigation-fallback', '/wp-block-editor/v1/navigation-fallback'),
+        ('site-health-background', '/wp-site-health/v1/tests/background-updates'),
+        ('site-health-sizes', '/wp-site-health/v1/directory-sizes'),
+        ('abilities', '/wp-abilities/v1/abilities'), ('icons', '/wp/v2/icons'),
+    ]
+    for role in roles:
+        for slug, path in reads:
+            # The administrator's plugin list reads PHP plugin files (not ported).
+            if slug == 'plugins' and role == 'administrator':
+                continue
+            get(f'{role}:matrix-{slug}', role, rr + path)
+    # Routes that reach the network for a role that passes the check.
+    for role in roles[1:]:
+        # The administrator gets a ZIP (not ported; the harness decodes UTF-8).
+        get(f'{role}:matrix-export', role, rr + '/wp-block-editor/v1/export')
+        get(f'{role}:matrix-url-details', role, rr + '/wp-block-editor/v1/url-details&url=http%3A%2F%2Fexample.com')
+        get(f'{role}:matrix-block-directory', role, rr + '/wp/v2/block-directory/search&term=x')
+        # edit_posts roles reach wordpress.org (a 500 offline): only the denial is proven.
+        if role in ('subscriber', 'anonymous'):
+            get(f'{role}:matrix-pattern-directory', role, rr + '/wp/v2/pattern-directory/patterns')
+    writes = [
+        ('template-create', 'POST', '/wp/v2/templates',
+         {'slug': 'matrix-template', 'theme': 'twentytwentyfive', 'title': 'T', 'status': 'publish'}),
+        ('template-update', 'POST', f'/wp/v2/templates/{tt}', {'title': 'Matrix'}),
+        ('template-delete', 'DELETE', f'/wp/v2/templates/{tt}&force=true', None),
+        ('template-part-create', 'POST', '/wp/v2/template-parts',
+         {'slug': 'matrix-part', 'theme': 'twentytwentyfive', 'title': 'P', 'area': 'header', 'status': 'publish'}),
+        ('template-part-update', 'PUT', f'/wp/v2/template-parts/{tp}', {'title': 'Matrix'}),
+        ('navigation-create', 'POST', '/wp/v2/navigation', {'title': 'Nav', 'status': 'publish'}),
+        ('navigation-delete', 'DELETE', '/wp/v2/navigation/999999&force=true', None),
+        ('menu-create', 'POST', '/wp/v2/menus', {'name': 'Matrix menu'}),
+        ('menu-update', 'POST', '/wp/v2/menus/999999', {'name': 'Matrix menu'}),
+        ('menu-delete', 'DELETE', '/wp/v2/menus/999999&force=true', None),
+        ('menu-item-create', 'POST', '/wp/v2/menu-items', {'title': 'Item', 'status': 'publish', 'url': 'http://example.com'}),
+        ('menu-item-delete', 'DELETE', '/wp/v2/menu-items/999999&force=true', None),
+        ('widget-create', 'POST', '/wp/v2/widgets', {'id_base': 'block', 'sidebar': 'sidebar-1',
+                                                      'instance': {'raw': {'content': '<p>M</p>'}}}),
+        ('widget-delete', 'DELETE', '/wp/v2/widgets/block-2&force=true', None),
+        ('sidebar-update', 'PUT', '/wp/v2/sidebars/sidebar-1', {'widgets': []}),
+        ('settings-update', 'POST', '/wp/v2/settings', {'title': 'Matrix title'}),
+        ('block-create', 'POST', '/wp/v2/blocks', {'title': 'B', 'content': '<p>x</p>', 'status': 'publish'}),
+        ('block-delete', 'DELETE', '/wp/v2/blocks/999999&force=true', None),
+        ('pattern-category-create', 'POST', '/wp/v2/wp_pattern_category', {'name': 'Matrix cat'}),
+        ('pattern-category-delete', 'DELETE', '/wp/v2/wp_pattern_category/999999&force=true', None),
+        ('font-family-create', 'POST', '/wp/v2/font-families', {'font_family_settings': '{}'}),
+        ('font-family-delete', 'DELETE', '/wp/v2/font-families/999999&force=true', None),
+        ('global-styles-update', 'POST', f'/wp/v2/global-styles/{styles}', {'title': 'Matrix'}),
+        ('app-password-create', 'POST', '/wp/v2/users/1/application-passwords', {'name': 'Matrix'}),
+        ('app-password-delete', 'DELETE', '/wp/v2/users/1/application-passwords', None),
+    ]
+    # The reads above can leave transients (the theme pattern cache) in the
+    # reference; a setup step makes the first write carry them to the target.
+    sync = [['option', 'get', 'blogname']]
+    for role in roles[1:]:
+        for slug, method, path, body in writes:
+            first = role == roles[1] and slug == writes[0][0]
+            out.append((f'{role}:matrix-{slug}', role, method, rr + path, body, None, None, sync if first else None))
     return out
 
 

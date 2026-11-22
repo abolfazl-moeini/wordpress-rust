@@ -16465,5 +16465,22 @@
       "editor:anonymous:widget-type-render-search",
       "editor:editor:widget-type-render-search"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1/export": {
+    "rust": "wprs-rest::gated (permission_callback: export capability, rest_cannot_export_templates; the ZIP of a permitted request stays Unsupported)",
+    "cases": [
+      "editor:editor:matrix-export",
+      "editor:author:matrix-export",
+      "editor:contributor:matrix-export",
+      "editor:subscriber:matrix-export",
+      "editor:anonymous:matrix-export"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/pattern-directory/patterns": {
+    "rust": "wprs-rest::gated (permission_callback: edit_posts, rest_pattern_directory_cannot_view; a permitted request asks wordpress.org and stays Unsupported)",
+    "cases": [
+      "editor:subscriber:matrix-pattern-directory",
+      "editor:anonymous:matrix-pattern-directory"
+    ]
   }
 }

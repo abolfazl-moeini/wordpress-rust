@@ -226,6 +226,14 @@ capabilities) and M5 (REST reads).
   other write actions (add/update/delete menu, menu items), customize.php,
   and the block-types and block-patterns REST routes refuse for classic themes.
 
+REST site-building (rest-site lane, 2026-11-22): Area 1 has nothing unported left
+except `GET /wp-block-editor/v1/export` (a permitted request refuses: ZipArchive
+bytes are nondeterministic and the harness decodes bodies as UTF-8) and
+`/wp/v2/pattern-directory/patterns` (asks wordpress.org); both deny correctly
+for every role. Area 2 (permission matrix): `editor:<role>:matrix-*` in
+editor_check.py covers about 50 site routes x 6 roles for reads and 25 writes x 5
+non-admin roles. Next: Area 3 (feeds, sitemaps, robots).
+
 ## Gate (smoke family)
 
 - The merge queue runs the smoke gate against `harness/known-failures/smoke.json`.
