@@ -217,8 +217,11 @@ FONT_READS = [
 OPTIONS = [
     ('templates', '/wp/v2/templates'),
     ('template-item', '/wp/v2/templates/twentytwentyfive//home'),
+    ('template-autosaves', '/wp/v2/templates/twentytwentyfive//home/autosaves'),
     ('template-parts', '/wp/v2/template-parts'),
     ('template-part-item', '/wp/v2/template-parts/twentytwentyfive//header'),
+    ('template-part-autosaves', '/wp/v2/template-parts/twentytwentyfive//header/autosaves'),
+    ('block-directory-search', '/wp/v2/block-directory/search'),
     ('navigation', '/wp/v2/navigation'),
     ('navigation-4', '/wp/v2/navigation/4'),
     ('global-styles', '/wp/v2/global-styles/{gs}'),
@@ -507,6 +510,37 @@ SAVES = [
         ('GET', '/', None),
         ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home&source=theme', {}),
         ('GET', '/', None),
+    ]),
+    ('template-autosaves', [
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//home/autosaves&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home/autosaves',
+         {'id': 'twentytwentyfive//home', 'content': '<!-- wp:paragraph --><p>Blocked</p><!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//nonexistent/autosaves&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//page',
+         {'id': 'twentytwentyfive//page', 'content': '<!-- wp:post-content {"layout":{"type":"constrained"}} /-->'}),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves/999999&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves',
+         {'id': 'twentytwentyfive//page', 'title': 'Autosaved Page',
+          'content': '<!-- wp:post-content {"layout":{"type":"constrained"}} /-->\n<!-- wp:paragraph --><p>Autosave 1</p><!-- /wp:paragraph -->'}),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves',
+         {'id': 'twentytwentyfive//page', 'title': 'Autosaved Page',
+          'content': '<!-- wp:post-content {"layout":{"type":"constrained"}} /-->\n<!-- wp:paragraph --><p>Autosave 1</p><!-- /wp:paragraph -->'}),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves',
+         {'id': 'twentytwentyfive//page',
+          'content': '<!-- wp:post-content {"layout":{"type":"constrained"}} /-->\n<!-- wp:paragraph --><p>Autosave 2</p><!-- /wp:paragraph -->'}),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves&context=view', None),
+        ('GET', '/?rest_route=/wp/v2/templates/twentytwentyfive//page/autosaves/1&context=edit', None),
+        ('GET', '/wp-admin/post.php?post=2&action=edit', None),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header',
+         {'id': 'twentytwentyfive//header', 'content': HEADER}),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/autosaves',
+         {'id': 'twentytwentyfive//header', 'content': HEADER.replace('Edited header', 'Autosaved header')}),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/autosaves&context=edit', None),
+        ('GET', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header/autosaves/1&context=edit', None),
+        ('POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//page&source=theme', {}),
+        ('POST', '/?rest_route=/wp/v2/template-parts/twentytwentyfive//header&source=theme', {}),
     ]),
     ('create-template', [
         ('POST', '/?rest_route=/wp/v2/templates',
@@ -1383,6 +1417,11 @@ def site_editor_requests():
     for role in ['author', 'subscriber']:
         out.append((f'{role}:options-font-families', role, 'OPTIONS', '/?rest_route=/wp/v2/font-families', None, 'fonts'))
         out.append((f'{role}:options-menus', role, 'OPTIONS', '/?rest_route=/wp/v2/menus', None, 'site-editor'))
+        out.append((f'{role}:options-block-directory-search', role, 'OPTIONS', '/?rest_route=/wp/v2/block-directory/search', None, 'site-editor'))
+    out.append(('administrator:user-item-edit', 'administrator', 'GET', '/?rest_route=/wp/v2/users/1&context=edit', None, 'site-editor'))
+    out.append(('editor:user-item-edit-denied', 'editor', 'GET', '/?rest_route=/wp/v2/users/1&context=edit', None, 'site-editor'))
+    out.append(('editor:template-autosave-denied', 'editor', 'POST', '/?rest_route=/wp/v2/templates/twentytwentyfive//home/autosaves',
+                {'content': '<p>Denied</p>'}, 'site-editor'))
     for name, steps in SAVES:
         out.append((f'administrator:{name}', 'administrator', 'STEPS', '', steps, 'site-editor'))
     out.append(('editor:save-header', 'editor', 'STEPS', '', SAVES[0][1][:1], 'site-editor'))

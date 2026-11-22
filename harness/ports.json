@@ -6003,6 +6003,156 @@
       "cli:cron:schedule-list"
     ]
   },
+  "cli-command:WP-CLI:wp menu": {
+    "rust": "src/cli/mod.rs (wp menu usage)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu create": {
+    "rust": "src/cli/menu.rs (Menu_Command::create)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu delete": {
+    "rust": "src/cli/menu.rs (Menu_Command::delete)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu list": {
+    "rust": "src/cli/menu.rs (Menu_Command::list_)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location": {
+    "rust": "src/cli/mod.rs (wp menu location usage)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location assign": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::assign)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location list": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::list_)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu location remove": {
+    "rust": "src/cli/menu.rs (Menu_Location_Command::remove)",
+    "cases": [
+      "cli:menu:crud"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item": {
+    "rust": "src/cli/mod.rs (wp menu item usage)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item add-custom": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::add_custom)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item add-post": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::add_post)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item add-term": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::add_term)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item delete": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::delete)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item list": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::list_)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp menu item update": {
+    "rust": "src/cli/menu_item.rs (Menu_Item_Command::update)",
+    "cases": [
+      "cli:menu:item"
+    ]
+  },
+  "cli-command:WP-CLI:wp sidebar": {
+    "rust": "src/cli/mod.rs (wp sidebar usage)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp sidebar list": {
+    "rust": "src/cli/widget.rs (Sidebar_Command::list_)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget": {
+    "rust": "src/cli/mod.rs (wp widget usage)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget add": {
+    "rust": "src/cli/widget.rs (Widget_Command::add)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget deactivate": {
+    "rust": "src/cli/widget.rs (Widget_Command::deactivate)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget delete": {
+    "rust": "src/cli/widget.rs (Widget_Command::delete)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget list": {
+    "rust": "src/cli/widget.rs (Widget_Command::list_)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget move": {
+    "rust": "src/cli/widget.rs (Widget_Command::move)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget reset": {
+    "rust": "src/cli/widget.rs (Widget_Command::reset)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
+  "cli-command:WP-CLI:wp widget update": {
+    "rust": "src/cli/widget.rs (Widget_Command::update)",
+    "cases": [
+      "cli:widget"
+    ]
+  },
   "admin-entry:wp-admin/customize.php:wp-admin/customize.php": {
     "rust": "src/admin/customize.rs (serve; block-theme Customizer shell, permissions, changeset check, theme preview, nav menus, custom CSS)",
     "cases": [

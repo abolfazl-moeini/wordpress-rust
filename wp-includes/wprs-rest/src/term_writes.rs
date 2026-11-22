@@ -1486,6 +1486,36 @@ pub(crate) fn validate_menu_params<C: RestContext>(
     Ok(Some(response))
 }
 
+/// wp_get_nav_menu_object( $menu ) for a string argument (a menu ID, slug
+/// or name, as WP-CLI passes it): the menu's term ID.
+pub fn wp_get_nav_menu_object_id<C: RestContext>(
+    ctx: &mut C,
+    menu: &[u8],
+) -> Result<Option<i64>, RestError> {
+    let tax = &terms::NAV_MENU;
+    require_unhooked(ctx, "wp_get_nav_menu_object")?;
+    // `$menu && ! $menu_obj`: '' and '0' are false.
+    if menu.is_empty() || menu == b"0" {
+        return Ok(None);
+    }
+    // get_term( $menu, 'nav_menu' ): WP_Term::get_instance( (int) $menu ).
+    let id = int(menu);
+    if terms::get_term(ctx, tax, id)?.is_some() {
+        return Ok(Some(id));
+    }
+    // get_term_by( 'slug', $menu, 'nav_menu' ): get_terms() sanitizes it.
+    let slug = crate::post_writes::title_slug(ctx, menu, b"")?;
+    let prefix = ctx.table_prefix();
+    let found = ctx.query_column(&format!(
+        "SELECT t.term_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'nav_menu' AND t.slug = {} LIMIT 1",
+        quoted(&slug)
+    ))?;
+    if let Some(id) = found.first() {
+        return Ok(Some(int(id)));
+    }
+    menu_by_name(ctx, menu)
+}
+
 /// get_term_by( 'name', $name, 'nav_menu' ): the matching menu's ID.
 fn menu_by_name<C: RestContext>(ctx: &mut C, name: &[u8]) -> Result<Option<i64>, RestError> {
     if name.is_empty() {
