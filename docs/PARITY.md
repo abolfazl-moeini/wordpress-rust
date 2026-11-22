@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 186 |
+| cli-command | 415 | 189 |
 | function | 4383 | 406 |
 | hook | 3110 | 0 |
 | method | 7526 | 221 |
@@ -1532,9 +1532,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp post term set | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::set); cli:post-term:manage |
 | cli-command | wp post update | WP-CLI 2.11.0 | verified | src/cli/post.rs (update over wp_update_post; last post's exit status); cli:post:update |
 | cli-command | wp post url-to-id | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post-type | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post-type get | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp post-type list | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp post-type | WP-CLI 2.11.0 | verified | src/cli/post_type.rs (wp post-type usage); cli:post-type:list |
+| cli-command | wp post-type get | WP-CLI 2.11.0 | verified | src/cli/post_type.rs (Post_Type_Command::get); wprs-rest type_objects::post_type_object; cli:post-type:get |
+| cli-command | wp post-type list | WP-CLI 2.11.0 | verified | src/cli/post_type.rs (Post_Type_Command::list_, get_counts); cli:post-type:list |
 | cli-command | wp rewrite | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp rewrite usage and subcommand suggestions); cli:rewrite:usage |
 | cli-command | wp rewrite flush | WP-CLI 2.11.0 | verified | src/cli/rewrite.rs (Rewrite_Command::flush; --hard writes no .htaccess); cli:rewrite:usage, cli:rewrite:structure |
 | cli-command | wp rewrite list | WP-CLI 2.11.0 | verified | src/cli/rewrite.rs (Rewrite_Command::list_; source attribution via wprs-query Rewrite::rules_by_source); cli:rewrite:usage, cli:rewrite:list, cli:rewrite:structure |

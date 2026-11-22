@@ -416,20 +416,8 @@ fn prepare_item<C: RestContext>(
 }
 
 /// wp_get_nav_menu_object( $menu_id ): whether the nav_menu term exists.
-/// Core post types registered without REST support, which `type_objects`
-/// does not describe.
-const UNDESCRIBED_POST_TYPES: &[&[u8]] = &[
-    b"revision",
-    b"customize_changeset",
-    b"oembed_cache",
-    b"user_request",
-];
-
 /// get_post_type_object( $name ) is not null.
 fn post_type_registered(name: &[u8]) -> Result<bool, RestError> {
-    if UNDESCRIBED_POST_TYPES.contains(&name) {
-        return unsupported("post type archive menu items of post types without REST support");
-    }
     Ok(crate::type_objects::post_type_args(&String::from_utf8_lossy(name)).is_some())
 }
 

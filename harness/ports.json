@@ -7995,5 +7995,23 @@
     "cases": [
       "cli:taxonomy:get"
     ]
+  },
+  "cli-command:WP-CLI:wp post-type": {
+    "rust": "src/cli/post_type.rs (wp post-type usage)",
+    "cases": [
+      "cli:post-type:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp post-type list": {
+    "rust": "src/cli/post_type.rs (Post_Type_Command::list_, get_counts)",
+    "cases": [
+      "cli:post-type:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp post-type get": {
+    "rust": "src/cli/post_type.rs (Post_Type_Command::get); wprs-rest type_objects::post_type_object",
+    "cases": [
+      "cli:post-type:get"
+    ]
   }
 }

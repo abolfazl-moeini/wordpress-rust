@@ -100,7 +100,7 @@ fn text(value: &Value) -> String {
 
 /// `$formatter->fields`: `--fields`, else the defaults (`--field` leaves
 /// them in place).
-fn formatter_fields(assoc: &Assoc, defaults: &[&str]) -> Vec<String> {
+pub(super) fn formatter_fields(assoc: &Assoc, defaults: &[&str]) -> Vec<String> {
     match assoc.str("fields") {
         Some(list) => list.split(',').map(|f| f.trim().to_string()).collect(),
         None => defaults.iter().map(|f| f.to_string()).collect(),
@@ -182,7 +182,7 @@ fn counts(cli: &mut Cli, names: &[&str]) -> Result<Vec<(String, Value)>, Halt> {
 }
 
 /// PHP 8 loose `==` of a command-line filter value and a property.
-fn filter_matches(property: &Value, filter: &Value) -> bool {
+pub(super) fn filter_matches(property: &Value, filter: &Value) -> bool {
     match (property, filter) {
         (Value::Bool(_), _) | (_, Value::Bool(_)) => property.to_bool() == filter.to_bool(),
         (Value::Array(a), Value::Array(b)) => {

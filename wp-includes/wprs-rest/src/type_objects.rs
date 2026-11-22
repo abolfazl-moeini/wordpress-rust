@@ -76,7 +76,7 @@ const TEMPLATE_SUPPORTS: &[Feature] = &[
 /// `view_item` label from the wp_attachment_pages_enabled option.
 const ATTACHMENT_VIEW_ITEM: &str = "\0attachment-view-item";
 
-/// The REST-visible core post types, in registration order.
+/// The core post types (REST-visible or not), in registration order.
 pub(crate) const POST_TYPES: &[PostTypeArgs] = &[
     PostTypeArgs {
         name: "post",
@@ -152,6 +152,21 @@ pub(crate) const POST_TYPES: &[PostTypeArgs] = &[
         remove_autosave: false,
     },
     PostTypeArgs {
+        name: "revision",
+        label: None,
+        labels: &[("name", "Revisions"), ("singular_name", "Revision")],
+        public: false,
+        publicly_queryable: None,
+        show_ui: None,
+        show_in_nav_menus: None,
+        hierarchical: false,
+        capability_type: ("post", "posts"),
+        capabilities: &[],
+        map_meta_cap: true,
+        supports: Some(&[On("author")]),
+        remove_autosave: false,
+    },
+    PostTypeArgs {
         name: "nav_menu_item",
         label: None,
         labels: &[
@@ -181,6 +196,113 @@ pub(crate) const POST_TYPES: &[PostTypeArgs] = &[
             ("edit_published_posts", "edit_theme_options"),
         ],
         map_meta_cap: true,
+        supports: None,
+        remove_autosave: false,
+    },
+    PostTypeArgs {
+        name: "custom_css",
+        label: None,
+        labels: &[("name", "Custom CSS"), ("singular_name", "Custom CSS")],
+        public: false,
+        publicly_queryable: None,
+        show_ui: None,
+        show_in_nav_menus: None,
+        hierarchical: false,
+        capability_type: ("post", "posts"),
+        capabilities: &[
+            ("delete_posts", "edit_theme_options"),
+            ("delete_post", "edit_theme_options"),
+            ("delete_published_posts", "edit_theme_options"),
+            ("delete_private_posts", "edit_theme_options"),
+            ("delete_others_posts", "edit_theme_options"),
+            ("edit_post", "edit_css"),
+            ("edit_posts", "edit_css"),
+            ("edit_others_posts", "edit_css"),
+            ("edit_published_posts", "edit_css"),
+            ("read_post", "read"),
+            ("read_private_posts", "read"),
+            ("publish_posts", "edit_theme_options"),
+        ],
+        // Non-empty capabilities leave map_meta_cap null, hence false.
+        map_meta_cap: false,
+        supports: Some(&[On("title"), On("revisions")]),
+        remove_autosave: false,
+    },
+    PostTypeArgs {
+        name: "customize_changeset",
+        label: None,
+        labels: &[
+            ("name", "Changesets"),
+            ("singular_name", "Changeset"),
+            ("add_new", "Add Changeset"),
+            ("add_new_item", "Add Changeset"),
+            ("new_item", "New Changeset"),
+            ("edit_item", "Edit Changeset"),
+            ("view_item", "View Changeset"),
+            ("all_items", "All Changesets"),
+            ("search_items", "Search Changesets"),
+            ("not_found", "No changesets found."),
+            ("not_found_in_trash", "No changesets found in Trash."),
+        ],
+        public: false,
+        publicly_queryable: None,
+        show_ui: None,
+        show_in_nav_menus: None,
+        hierarchical: false,
+        capability_type: ("customize_changeset", "customize_changesets"),
+        capabilities: &[
+            ("create_posts", "customize"),
+            ("delete_others_posts", "customize"),
+            ("delete_post", "customize"),
+            ("delete_posts", "customize"),
+            ("delete_private_posts", "customize"),
+            ("delete_published_posts", "customize"),
+            ("edit_others_posts", "customize"),
+            ("edit_post", "customize"),
+            ("edit_posts", "customize"),
+            ("edit_private_posts", "customize"),
+            ("edit_published_posts", "do_not_allow"),
+            ("publish_posts", "customize"),
+            ("read", "read"),
+            ("read_post", "customize"),
+            ("read_private_posts", "customize"),
+        ],
+        map_meta_cap: true,
+        supports: Some(&[On("title"), On("author")]),
+        remove_autosave: false,
+    },
+    PostTypeArgs {
+        name: "oembed_cache",
+        label: None,
+        labels: &[
+            ("name", "oEmbed Responses"),
+            ("singular_name", "oEmbed Response"),
+        ],
+        public: false,
+        publicly_queryable: None,
+        show_ui: None,
+        show_in_nav_menus: None,
+        hierarchical: false,
+        capability_type: ("post", "posts"),
+        capabilities: &[],
+        map_meta_cap: true,
+        // array() is empty, so add_supports() registers the defaults.
+        supports: None,
+        remove_autosave: false,
+    },
+    PostTypeArgs {
+        name: "user_request",
+        label: None,
+        labels: &[("name", "User Requests"), ("singular_name", "User Request")],
+        public: false,
+        publicly_queryable: None,
+        show_ui: None,
+        show_in_nav_menus: None,
+        hierarchical: false,
+        capability_type: ("post", "posts"),
+        capabilities: &[],
+        map_meta_cap: true,
+        // array() is empty, so add_supports() registers the defaults.
         supports: None,
         remove_autosave: false,
     },
@@ -1197,5 +1319,68 @@ pub fn taxonomy_object<C: RestContext>(
         show_tagcloud: edit.show_cloud,
         public: tax.public,
         hierarchical: tax.hierarchical,
+    }))
+}
+
+/// The WP_Post_Type properties `wp post-type list|get` reads, for a core
+/// post type this module carries.
+pub struct PostTypeObject {
+    /// `label` (`labels->name`).
+    pub label: Value,
+    pub labels: Value,
+    pub description: &'static str,
+    pub public: bool,
+    pub hierarchical: bool,
+    pub publicly_queryable: bool,
+    pub exclude_from_search: bool,
+    /// `capability_type` (the singular base when registered as an array).
+    pub capability_type: &'static str,
+    pub map_meta_cap: bool,
+    pub cap: Value,
+    /// get_all_post_type_supports( $name ).
+    pub supports: Value,
+}
+
+/// The `description` create_initial_post_types registers.
+fn post_type_description(name: &str) -> &'static str {
+    match name {
+        "wp_template" => "Templates to include in your theme.",
+        "wp_template_part" => "Template parts to include in your templates.",
+        "wp_global_styles" => "Global styles to include in themes.",
+        "wp_navigation" => "Navigation menus that can be inserted into your site.",
+        _ => "",
+    }
+}
+
+/// get_post_type_object( $name ) for a core post type; None when this
+/// module does not carry its registration.
+pub fn post_type_object<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<Option<PostTypeObject>, RestError> {
+    let Some(ty) = post_type_args(name) else {
+        return Ok(None);
+    };
+    let edit = post_type_edit(ctx, ty)?;
+    let label = match &edit.labels {
+        Value::Object { properties, .. } => properties
+            .get(&Key::from_bytes(b"name".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    let publicly_queryable = ty.publicly_queryable.unwrap_or(ty.public);
+    Ok(Some(PostTypeObject {
+        label,
+        labels: edit.labels,
+        description: post_type_description(name),
+        public: ty.public,
+        hierarchical: ty.hierarchical,
+        publicly_queryable,
+        exclude_from_search: !ty.public,
+        capability_type: ty.capability_type.0,
+        map_meta_cap: ty.map_meta_cap,
+        cap: edit.capabilities,
+        supports: edit.supports,
     }))
 }
