@@ -272,6 +272,10 @@ impl Editor {
         i64::from(self.image.height())
     }
 
+    pub fn mime(&self) -> &'static str {
+        self.mime
+    }
+
     /// WP_Image_Editor::generate_filename( $suffix ) in the file's directory.
     pub fn generate_filename(&self, suffix: &str) -> PathBuf {
         let raw = self.file.to_string_lossy().into_owned().into_bytes();
@@ -300,11 +304,15 @@ impl Editor {
         )
     }
 
-    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+    /// Encode the given image into bytes for the target MIME type.
+    fn encode_image(
+        image: &::image::DynamicImage,
+        mime: &'static str,
+    ) -> Result<Vec<u8>, MediaError> {
         let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
         let mut bytes = Vec::new();
         let cursor = &mut std::io::Cursor::new(&mut bytes);
-        match self.mime {
+        match mime {
             "image/jpeg" => {
                 let encoder = ::image::codecs::jpeg::JpegEncoder::new_with_quality(cursor, 82);
                 image
@@ -324,6 +332,12 @@ impl Editor {
                 .map_err(|e| io(&e))?,
             other => return Err(MediaError::Unsupported(format!("saving {other} images"))),
         }
+        Ok(bytes)
+    }
+
+    fn save(&self, image: &::image::DynamicImage, path: &Path) -> Result<Saved, MediaError> {
+        let io = |e: &dyn std::fmt::Display| MediaError::Io(e.to_string());
+        let bytes = Self::encode_image(image, self.mime)?;
         std::fs::write(path, &bytes).map_err(|e| io(&e))?;
         let file = path
             .file_name()
@@ -337,6 +351,124 @@ impl Editor {
             mime: self.mime,
             filesize: bytes.len() as i64,
         })
+    }
+
+    /// WP_Image_Editor::stream( $mime_type ): returns `(mime_type, bytes)`.
+    pub fn stream(&self, mime_type: Option<&str>) -> Result<(&'static str, Vec<u8>), MediaError> {
+        let mime = match mime_type {
+            Some("image/jpeg") => "image/jpeg",
+            Some("image/png") => "image/png",
+            Some("image/gif") => "image/gif",
+            Some("image/webp") => "image/webp",
+            Some(_) | None => self.mime,
+        };
+        let bytes = Self::encode_image(&self.image, mime)?;
+        Ok((mime, bytes))
+    }
+
+    /// WP_Image_Editor::resize( $max_w, $max_h, $crop ).
+    pub fn resize(&mut self, max_w: i64, max_h: i64, crop: Crop) -> Result<(), MediaError> {
+        if self.width() == max_w && self.height() == max_h {
+            return Ok(());
+        }
+        let Some(dims) = resize_dimensions_crop(self.width(), self.height(), max_w, max_h, crop)
+        else {
+            return Err(MediaError::Io(
+                "Could not calculate resized image dimensions".into(),
+            ));
+        };
+        self.image = self.resized(dims);
+        Ok(())
+    }
+
+    /// WP_Image_Editor::rotate( $angle ): counter-clockwise by `$angle` degrees.
+    pub fn rotate(&mut self, angle: i64) -> Result<(), MediaError> {
+        let cw = (-angle).rem_euclid(360);
+        self.image = match cw {
+            0 => return Ok(()),
+            90 => self.image.rotate90(),
+            180 => self.image.rotate180(),
+            270 => self.image.rotate270(),
+            _ => {
+                return Err(MediaError::Unsupported(
+                    "rotations by angles other than multiples of 90".into(),
+                ));
+            }
+        };
+        Ok(())
+    }
+
+    /// WP_Image_Editor::flip( $horz, $vert ): flip along horizontal axis
+    /// (vertical mirror) for `horz`, along vertical axis (horizontal mirror)
+    /// for `vert`.
+    pub fn flip(&mut self, horz: bool, vert: bool) {
+        if horz {
+            self.image = self.image.flipv();
+        }
+        if vert {
+            self.image = self.image.fliph();
+        }
+    }
+
+    /// WP_Image_Editor::crop( $src_x, $src_y, $src_w, $src_h, $dst_w, $dst_h, $src_abs ).
+    #[allow(clippy::too_many_arguments)]
+    pub fn crop(
+        &mut self,
+        src_x: i64,
+        src_y: i64,
+        mut src_w: i64,
+        mut src_h: i64,
+        dst_w: Option<i64>,
+        dst_h: Option<i64>,
+        src_abs: bool,
+    ) -> Result<(), MediaError> {
+        if src_abs {
+            src_w -= src_x;
+            src_h -= src_y;
+        }
+        if src_x < 0
+            || src_y < 0
+            || src_w <= 0
+            || src_h <= 0
+            || src_x + src_w > self.width()
+            || src_y + src_h > self.height()
+        {
+            return Err(MediaError::Io("image_crop_error".into()));
+        }
+        let mut image = self
+            .image
+            .crop_imm(src_x as u32, src_y as u32, src_w as u32, src_h as u32);
+        if dst_w.is_some_and(|w| w > 0) || dst_h.is_some_and(|h| h > 0) {
+            let dw = dst_w.filter(|&w| w > 0).unwrap_or(src_w);
+            let dh = dst_h.filter(|&h| h > 0).unwrap_or(src_h);
+            image = image.resize_exact(
+                dw as u32,
+                dh as u32,
+                ::image::imageops::FilterType::Triangle,
+            );
+        }
+        self.image = image;
+        Ok(())
+    }
+
+    /// WP_Image_Editor::save( $destfilename ): writes the file and updates
+    /// `self.file` so subsequent `multi_resize` derives filenames from it.
+    pub fn save_in_place(&mut self, path: &Path) -> Result<Saved, MediaError> {
+        let saved = self.save(&self.image, path)?;
+        self.file = saved.path.clone();
+        Ok(saved)
+    }
+
+    /// WP_Image_Editor::multi_resize( $sizes ): generates each sub-size from
+    /// the current image without mutating it.
+    pub fn multi_resize(&self, sizes: &[SubSize]) -> Result<Vec<(String, Saved)>, MediaError> {
+        let mut out = Vec::new();
+        for size in sizes {
+            if let Some(saved) = self.make_subsize(size)? {
+                out.push((size.name.clone(), saved));
+            }
+        }
+        Ok(out)
     }
 
     /// WP_Image_Editor_Imagick::make_subsize: None is the WP_Error of a size
@@ -530,5 +662,49 @@ mod tests {
             ),
             (0, 200, 600, 600)
         );
+    }
+
+    #[test]
+    fn editor_operations() {
+        let img = ::image::DynamicImage::new_rgb8(800, 600);
+        let bytes = Editor::encode_image(&img, "image/png").unwrap();
+        let dir = std::env::temp_dir().join(format!("wprs-editor-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("sample.png");
+        std::fs::write(&src, &bytes).unwrap();
+
+        let mut editor = Editor::load(&src, &bytes, "image/png").unwrap();
+        assert_eq!((editor.width(), editor.height()), (800, 600));
+        editor.rotate(90).unwrap();
+        assert_eq!((editor.width(), editor.height()), (600, 800));
+        editor.flip(true, true);
+        assert_eq!((editor.width(), editor.height()), (600, 800));
+        editor.crop(10, 20, 400, 300, None, None, false).unwrap();
+        assert_eq!((editor.width(), editor.height()), (400, 300));
+        editor.resize(200, 150, Crop::None).unwrap();
+        assert_eq!((editor.width(), editor.height()), (200, 150));
+        // Same-size resize is a no-op returning Ok(()).
+        editor.resize(200, 150, Crop::None).unwrap();
+        let (mime, streamed) = editor.stream(Some("image/jpeg")).unwrap();
+        assert_eq!(mime, "image/jpeg");
+        let streamed_info = crate::image::getimagesize(&streamed).unwrap().unwrap();
+        assert_eq!((streamed_info.width, streamed_info.height), (200, 150));
+
+        let edited = dir.join("sample-e1234567890123.png");
+        let saved = editor.save_in_place(&edited).unwrap();
+        assert_eq!((saved.width, saved.height), (200, 150));
+        let subs = editor
+            .multi_resize(&[SubSize {
+                name: "thumbnail".into(),
+                width: 100,
+                height: 100,
+                crop: Crop::Center,
+            }])
+            .unwrap();
+        assert_eq!(subs.len(), 1);
+        assert_eq!(subs[0].0, "thumbnail");
+        assert_eq!(subs[0].1.file, b"sample-e1234567890123-100x100.png");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -6,15 +6,15 @@ This inventory records source symbols and runtime registrations. Verification is
 
 | Kind | Total | Verified |
 | --- | ---: | ---: |
-| admin-ajax | 96 | 4 |
+| admin-ajax | 96 | 6 |
 | admin-entry | 135 | 0 |
-| ajax-callback | 96 | 4 |
+| ajax-callback | 96 | 6 |
 | block | 115 | 0 |
-| class | 824 | 5 |
-| cli-command | 415 | 10 |
-| function | 4383 | 460 |
+| class | 824 | 6 |
+| cli-command | 419 | 10 |
+| function | 4383 | 470 |
 | hook | 3110 | 29 |
-| method | 7528 | 335 |
+| method | 7526 | 346 |
 | rest-route | 257 | 195 |
 | xmlrpc-method | 77 | 0 |
 
@@ -24,7 +24,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | GET autocomplete-user | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
 | admin-ajax | GET dashboard-widgets | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | implemented | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
-| admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | verified | src/admin/image_edit.rs::serve (ajax_imgedit_preview); media:image-edit |
 | admin-ajax | GET logged-in | wp-admin/admin-ajax.php | implemented | src/admin/utility_ajax.rs::serve; admin:core-writes, media:upload |
 | admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | not started |  |
@@ -69,7 +69,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST health-check-site-status-result | wp-admin/admin-ajax.php | implemented | src/admin/screen_ajax.rs::site_status_result; admin:core-writes |
 | admin-ajax | POST heartbeat | wp-admin/admin-ajax.php | implemented | src/admin/ajax.rs::serve; site-editor:check |
 | admin-ajax | POST hidden-columns | wp-admin/admin-ajax.php | implemented | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:terms |
-| admin-ajax | POST image-editor | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST image-editor | wp-admin/admin-ajax.php | verified | src/admin/image_edit.rs::serve (ajax_image_editor); media:image-edit |
 | admin-ajax | POST inline-save | wp-admin/admin-ajax.php | implemented | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:terms |
 | admin-ajax | POST inline-save-tax | wp-admin/admin-ajax.php | implemented | src/admin/terms.rs::ajax; admin:terms |
 | admin-ajax | POST install-plugin | wp-admin/admin-ajax.php | not started |  |
@@ -294,8 +294,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_health_check_site_status_result | runtime | not started |  |
 | ajax-callback | wp_ajax_heartbeat | runtime | implemented | src/admin/ajax.rs::serve; site-editor:check |
 | ajax-callback | wp_ajax_hidden_columns | runtime | implemented | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:terms |
-| ajax-callback | wp_ajax_image_editor | runtime | not started |  |
-| ajax-callback | wp_ajax_imgedit_preview | runtime | not started |  |
+| ajax-callback | wp_ajax_image_editor | runtime | verified | src/admin/image_edit.rs::ajax_image_editor; media:image-edit |
+| ajax-callback | wp_ajax_imgedit_preview | runtime | verified | src/admin/image_edit.rs::ajax_imgedit_preview; media:image-edit |
 | ajax-callback | wp_ajax_inline_save | runtime | implemented | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:terms |
 | ajax-callback | wp_ajax_inline_save_tax | runtime | implemented | src/admin/terms.rs::ajax; admin:terms |
 | ajax-callback | wp_ajax_install_plugin | runtime | not started |  |
@@ -818,7 +818,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Icons_Registry | wp-includes/class-wp-icons-registry.php | not started |  |
 | class | WP_Image_Editor_GD | wp-includes/class-wp-image-editor-gd.php | not started |  |
 | class | WP_Image_Editor_Imagick | wp-includes/class-wp-image-editor-imagick.php | not started |  |
-| class | WP_Image_Editor | wp-includes/class-wp-image-editor.php | not started |  |
+| class | WP_Image_Editor | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor; media:image-edit, media:upload |
 | class | WP_List_Util | wp-includes/class-wp-list-util.php | not started |  |
 | class | WP_Locale_Switcher | wp-includes/class-wp-locale-switcher.php | not started |  |
 | class | WP_Locale | wp-includes/class-wp-locale.php | not started |  |
@@ -1294,6 +1294,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp cache flush-group | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::flush_group); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache get | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::get); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache incr | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::incr); cli:cache:usage, cli:cache:commands |
+| cli-command | wp cache patch | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp cache pluck | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp cache replace | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::replace); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache set | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::set); cli:cache:usage, cli:cache:commands |
 | cli-command | wp cache supports | WP-CLI 2.11.0 | implemented | src/cli/cache.rs (Cache_Command::supports); cli:cache:usage, cli:cache:commands |
@@ -1643,6 +1645,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp transient delete | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::delete); cli:transient:usage, cli:transient:get-set, cli:transient:delete-bulk |
 | cli-command | wp transient get | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::get); cli:transient:usage, cli:transient:get-set |
 | cli-command | wp transient list | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::list_); cli:transient:get-set, cli:transient:delete-bulk |
+| cli-command | wp transient patch | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp transient pluck | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp transient set | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::set); cli:transient:get-set, cli:transient:delete-bulk |
 | cli-command | wp transient type | WP-CLI 2.11.0 | implemented | src/cli/transient.rs (Transient_Command::type); cli:transient:usage |
 | cli-command | wp user | WP-CLI 2.11.0 | not started |  |
@@ -1750,8 +1754,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_health_check_site_status_result | wp-admin/includes/ajax-actions.php | implemented | src/admin/site_health.rs (ajax_site_status_result); admin:core, admin:core-writes |
 | function | wp_ajax_heartbeat | wp-admin/includes/ajax-actions.php | implemented | src/admin/ajax.rs::serve; site-editor:check |
 | function | wp_ajax_hidden_columns | wp-admin/includes/ajax-actions.php | implemented | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:terms |
-| function | wp_ajax_image_editor | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_image_editor | wp-admin/includes/ajax-actions.php | verified | src/admin/image_edit.rs::ajax_image_editor; media:image-edit |
+| function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | verified | src/admin/image_edit.rs::ajax_imgedit_preview; media:image-edit |
 | function | wp_ajax_inline_save | wp-admin/includes/ajax-actions.php | implemented | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:terms |
 | function | wp_ajax_inline_save_tax | wp-admin/includes/ajax-actions.php | implemented | src/admin/terms.rs::ajax; admin:terms |
 | function | wp_ajax_install_plugin | wp-admin/includes/ajax-actions.php | not started |  |
@@ -1976,15 +1980,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_zip_file_is_valid | wp-admin/includes/file.php | not started |  |
 | function | _crop_image_resource | wp-admin/includes/image-edit.php | not started |  |
 | function | _flip_image_resource | wp-admin/includes/image-edit.php | not started |  |
-| function | _image_get_preview_ratio | wp-admin/includes/image-edit.php | not started |  |
+| function | _image_get_preview_ratio | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::preview_ratio; media:image-edit |
 | function | _rotate_image_resource | wp-admin/includes/image-edit.php | not started |  |
-| function | image_edit_apply_changes | wp-admin/includes/image-edit.php | not started |  |
-| function | stream_preview_image | wp-admin/includes/image-edit.php | not started |  |
-| function | wp_image_editor | wp-admin/includes/image-edit.php | not started |  |
-| function | wp_restore_image | wp-admin/includes/image-edit.php | not started |  |
-| function | wp_save_image | wp-admin/includes/image-edit.php | not started |  |
-| function | wp_save_image_file | wp-admin/includes/image-edit.php | not started |  |
-| function | wp_stream_image | wp-admin/includes/image-edit.php | not started |  |
+| function | image_edit_apply_changes | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::image_edit_apply_changes; media:image-edit |
+| function | stream_preview_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::stream_preview_image; media:image-edit |
+| function | wp_image_editor | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_image_editor_html; media:image-edit |
+| function | wp_restore_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_restore_image; media:image-edit |
+| function | wp_save_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_save_image; media:image-edit |
+| function | wp_save_image_file | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_save_image (Editor::save_in_place); media:image-edit |
+| function | wp_stream_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::stream_preview_image (Editor::stream); media:image-edit |
 | function | _copy_image_file | wp-admin/includes/image.php | not started |  |
 | function | _load_image_to_edit_path | wp-admin/includes/image.php | not started |  |
 | function | _wp_image_meta_replace_original | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes (-scaled/-rotated original_image replacement and orientation reset); media:upload |
@@ -12548,25 +12552,25 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Image_Editor_Imagick::update_size | wp-includes/class-wp-image-editor-imagick.php | not started |  |
 | method | WP_Image_Editor_Imagick::write_image | wp-includes/class-wp-image-editor-imagick.php | not started |  |
 | method | WP_Image_Editor::__construct | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::crop | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::flip | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::generate_filename | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::crop | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::crop; media:image-edit |
+| method | WP_Image_Editor::flip | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::flip; media:image-edit |
+| method | WP_Image_Editor::generate_filename | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::generate_filename; media:image-edit, media:upload |
 | method | WP_Image_Editor::get_default_quality | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_extension | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_mime_type | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_output_format | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_quality | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::get_size | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::get_size | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::width and Editor::height; media:image-edit, media:upload |
 | method | WP_Image_Editor::get_suffix | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::load | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::load | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::load; media:image-edit, media:upload |
 | method | WP_Image_Editor::make_image | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::maybe_exif_rotate | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::multi_resize | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::resize | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::rotate | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::save | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::maybe_exif_rotate | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::exif_rotated; media:upload |
+| method | WP_Image_Editor::multi_resize | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::multi_resize; media:image-edit |
+| method | WP_Image_Editor::resize | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::resize; media:image-edit |
+| method | WP_Image_Editor::rotate | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::rotate; media:image-edit |
+| method | WP_Image_Editor::save | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::save_in_place; media:image-edit |
 | method | WP_Image_Editor::set_quality | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::stream | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::stream | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::stream; media:image-edit |
 | method | WP_Image_Editor::supports_mime_type | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::test | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::update_size | wp-includes/class-wp-image-editor.php | not started |  |
@@ -14363,8 +14367,6 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Providers\Http\HttpTransporterFactory::createTransporter | wp-includes/php-ai-client/src/Providers/Http/HttpTransporterFactory.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithHttpTransporterTrait::getHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithHttpTransporterTrait::setHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
-| method | WordPress\AiClient\Providers\ProviderRegistry::getHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
-| method | WordPress\AiClient\Providers\ProviderRegistry::setHttpTransporterOriginal | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait::getRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait::setRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor::extractFromResponseData | wp-includes/php-ai-client/src/Providers/Http/Util/ErrorMessageExtractor.php | not started |  |
