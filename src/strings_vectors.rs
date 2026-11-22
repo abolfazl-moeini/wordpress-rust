@@ -81,7 +81,35 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             program["length"].as_i64().ok_or("Missing length")?,
             program["ascii"].as_bool().ok_or("Missing ascii flag")?,
         )),
-        "tag_escape" | "sanitize_mime_type" | "sanitize_locale_name" => {
+        "_split_str_by_whitespace" => {
+            let goal = program["goal"].as_i64().ok_or("Missing goal")?;
+            let mut list = wprs_php::PhpArray::new();
+            for (i, chunk) in strings::split_str_by_whitespace(&text()?, goal)
+                .into_iter()
+                .enumerate()
+            {
+                list.insert(wprs_php::Key::Int(i as i64), Value::String(chunk));
+            }
+            transport(&Value::Array(list))
+        }
+        "normalize_whitespace" => bytes(strings::normalize_whitespace(&text()?)),
+        "wp_make_link_relative" => bytes(strings::wp_make_link_relative(&text()?)),
+        "sanitize_sql_orderby" => match strings::sanitize_sql_orderby(&text()?) {
+            Some(value) => bytes(value),
+            None => json!(false),
+        },
+        "wp_html_excerpt" => {
+            let count = program["count"].as_i64().ok_or("Missing count")?;
+            let more = match &program["more"] {
+                Json::Null => Vec::new(),
+                value => hex(value)?,
+            };
+            bytes(
+                strings::wp_html_excerpt::<std::convert::Infallible>(&text()?, count, &more)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "tag_escape" | "sanitize_mime_type" | "sanitize_locale_name" | "sanitize_key" => {
             let mut ctx = Context::default();
             let replacement = match &program["filter"] {
                 Json::Null => None,
@@ -104,6 +132,7 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             let result = match function {
                 "tag_escape" => strings::tag_escape(&mut ctx, &input),
                 "sanitize_mime_type" => strings::sanitize_mime_type(&mut ctx, &input),
+                "sanitize_key" => strings::sanitize_key(&mut ctx, &input),
                 _ => strings::sanitize_locale_name(&mut ctx, &input),
             };
             json!({"result": transport(&result), "calls": ctx.calls})

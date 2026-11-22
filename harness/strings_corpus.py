@@ -9,6 +9,8 @@ COUNTS = {
     'wp_basename': 512, 'url_shorten': 256, 'convert_invalid_entities': 256,
     'remove_accents': 768, 'utf8_uri_encode': 512,
     'wp_kses_hair_parse': 512, 'wp_kses_attr_parse': 512, 'wp_kses_one_attr': 768, 'wp_kses_uri_attributes': 6,
+    '_split_str_by_whitespace': 512, 'normalize_whitespace': 384, 'wp_make_link_relative': 512,
+    'sanitize_sql_orderby': 768, 'wp_html_excerpt': 768, 'sanitize_key': 256, 'links_add_target': 768,
 }
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
@@ -44,6 +46,24 @@ ATTR = ['a', 'href', 'HREF', 'src', 'title', 'class', 'style', 'data-x', 'data-'
         '"[x]"', '0']
 ELEMENTS = ['a', 'A', 'img', 'div', 'span', 'p', 'abbr', 'script', 'foo', 'input', 'td', 'ol', '', 'object']
 URIS = [None, None, [], ['href'], ['href', 'title', 'data-x'], {'k': 'src'}]
+
+WORDS = ['a', 'word', 'longerword', 'é', '日本語', ' ', ' ', '  ', '\t', '\n', '\r', '\r\n', '\x0b', '\x0c', '0', '-',
+         'x' * 12, '\0']
+LINKS = ['http://', 'https://', 'HTTPS://', 'Http://', '//', '/', '///', 'http:/', 'ftp://', 'http:', 'example.com',
+         'a.b:8080', '/path', '/', 'x', '?q=1', '#f', '\n', ' ', 'é', '@', 'user:pw@']
+ORDER = ['post_date', 'ID', '`post_title`', '`x`', '``', '`a b`', 'menu_order', 'a1_b', ' ', '  ', '\t', '\n', '\x0b',
+         ',', ', ', ' ,', 'ASC', 'DESC', 'asc', 'desc', ' ASC', ' DESC', ' desc', 'ASCX', 'RAND()', 'rand( )', 'RAND(',
+         ')', '(', ';', '-', '.', 'é', '`', 'x', 'p.post_date', '1']
+EXCERPT = ['a', 'Hello', ' ', '  ', '\n', '\t', '\r', '&', '&amp;', '&amp', '&#8217;', '&#x2014', '&nbsp', ';', 'é',
+           '日本', '😀', '<b>', '</b>', '<br />', '<p>', '<script>x</script>', '<style>y</style>', '<!-- c -->', 'x' * 7,
+           b'\x80', b'\xc3', b'\xe2\x82', b'\xf5', '<', '>', '0']
+KEY = ['abc', 'ABC', 'a_b', 'a-b', 'a b', '9', 'é', '.', '/', '\0', 'Key', '$', '[]', ':', '~', 'Ä']
+TAGGED = ['<a>', '<A>', '<a href="x">', "<a href='x'>", '<a target="_self">', "<a target='t'>", '<a TARGET="x">',
+          ' target="y"', '<a\ttarget="z">', '<a target="a\nb">', '<abbr>', '<area shape="r">', '<a', '<a ', '>', '</a>',
+          '<a\nhref="x">', '<img src="i">', '<IMG>', '<b>', 'text', ' ', '<>', '< >', '<a target=x>', '<a  target="q">',
+          '<span class="a">', '<a target="1" target="2">', '"', "'", '\n', '<a href="x" target=\'y">']
+TARGETS = [None, None, '_self', '_top', '', 'a"b', '<x>', '&amp;', 'é', 'new window']
+TAG_LISTS = [None, None, ['a'], ['A'], ['a', 'img'], ['img', 'a'], ['abbr', 'a'], ['a', 'abbr'], ['span'], [], ['b', 'B']]
 
 NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
 VALUES = ['"v"', "'v'", 'v', '""', "''", '"a b"', "'a\"b'", '"a\'b"', 'v"', "v'", '"', '[x]', '"\n"', 'a=b', '=',
@@ -139,6 +159,35 @@ def programs(function):
                 text = pieces(rng, ATTR, 6)
             element = rng.choice(ELEMENTS if rng.random() < .4 else ['a', 'A', 'img', 'blockquote', 'div'])
             item = {'hex': text.hex(), 'element': element.encode().hex()}
+        elif function == '_split_str_by_whitespace':
+            item = {'hex': pieces(rng, WORDS, 14).hex(), 'goal': rng.choice([0, 1, 2, 3, 5, 8, 10, 15, 20, 40, 1000])}
+        elif function == 'normalize_whitespace':
+            item = {'hex': pieces(rng, WORDS, 12).hex()}
+        elif function == 'wp_make_link_relative':
+            item = {'hex': pieces(rng, LINKS, 7).hex()}
+        elif function == 'sanitize_sql_orderby':
+            if rng.random() < .5:
+                parts = []
+                for _ in range(rng.randrange(1, 4)):
+                    parts.append(rng.choice(ORDER[:8]) + rng.choice(['', '', ' ASC', ' DESC', ' desc', '  asc ', ' ASCX']))
+                text = rng.choice(['', '', ' ', '\n']) + rng.choice([',', ', ', ' , ', ',,']).join(parts) + rng.choice(
+                    ['', '', ' ', '\n', ',', '\n\n'])
+                item = {'hex': text.encode().hex()}
+            else:
+                item = {'hex': pieces(rng, ORDER, 7).hex()}
+        elif function == 'wp_html_excerpt':
+            text = b''.join(x if isinstance(x, bytes) else x.encode()
+                            for x in (rng.choice(EXCERPT) for _ in range(rng.randrange(0, 10))))
+            item = {'hex': text.hex(), 'count': rng.choice([0, 1, 2, 3, 5, 8, 10, 20, 100, -1, -3])}
+            more = rng.choice([None, None, '', '&hellip;', '...', ' [more]'])
+            item['more'] = None if more is None else more.encode().hex()
+        elif function == 'sanitize_key':
+            item = {'hex': pieces(rng, KEY, 6).hex(),
+                    'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function == 'links_add_target':
+            target = rng.choice(TARGETS)
+            item = {'hex': pieces(rng, TAGGED, 7).hex(), 'target': None if target is None else target.encode().hex(),
+                    'tags': rng.choice(TAG_LISTS)}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

@@ -21,6 +21,12 @@ foreach ($inputs['cases'] as $case) {
         'wp_kses_hair_parse', 'wp_kses_attr_parse' => wprs_url_transport($function($text)),
         'wp_kses_one_attr' => wprs_url_transport(wp_kses_one_attr($text, hex2bin($in['element']))),
         'wp_kses_uri_attributes' => wprs_strings_uri_attributes($in),
+        '_split_str_by_whitespace' => wprs_url_transport(_split_str_by_whitespace($text, $in['goal'])),
+        'normalize_whitespace', 'wp_make_link_relative', 'sanitize_sql_orderby' => wprs_url_transport($function($text)),
+        'wp_html_excerpt' => wprs_url_transport(wp_html_excerpt($text, $in['count'], null === $in['more'] ? null : hex2bin($in['more']))),
+        'sanitize_key' => wprs_strings_filtered($function, $text, $in['filter']),
+        'links_add_target' => wprs_url_transport(links_add_target($text, null === $in['target'] ? '_blank' : hex2bin($in['target']),
+            null === $in['tags'] ? array('a') : $in['tags'])),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

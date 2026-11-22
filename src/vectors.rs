@@ -82,6 +82,13 @@ const VECTORS: &[(&str, Replay)] = &[
     ("convert_invalid_entities", strings),
     ("remove_accents", strings),
     ("utf8_uri_encode", strings),
+    ("_split_str_by_whitespace", strings),
+    ("normalize_whitespace", strings),
+    ("wp_make_link_relative", strings),
+    ("sanitize_sql_orderby", strings),
+    ("wp_html_excerpt", strings),
+    ("sanitize_key", strings),
+    ("links_add_target", url),
     // Context-free functions.php helpers.
     ("is_serialized", functions_php),
     ("is_serialized_string", functions_php),

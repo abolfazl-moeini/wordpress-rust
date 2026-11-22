@@ -241,6 +241,30 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             None => json!(false),
         });
     }
+    if function == "links_add_target" {
+        let mut ctx = Context::default();
+        let target = match &program["target"] {
+            Json::Null => b"_blank".to_vec(),
+            value => bytes(value)?,
+        };
+        let tags = match &program["tags"] {
+            Json::Null => vec![b"a".to_vec()],
+            Json::Array(list) => list
+                .iter()
+                .map(|tag| tag.as_str().map(|t| t.as_bytes().to_vec()))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("links_add_target tags must be strings")?,
+            _ => return Err("links_add_target tags must be a list".into()),
+        };
+        let result = wprs_formatting::strings::links_add_target(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &target,
+            &tags,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(result)));
+    }
     if function == "wp_kses_one_attr" {
         let mut ctx = Context::default();
         let result = wprs_formatting::kses::one_attr(
