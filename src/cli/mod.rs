@@ -14,6 +14,8 @@ mod comment_write;
 mod cron;
 mod format;
 mod init;
+mod menu;
+mod menu_item;
 mod meta;
 mod option;
 mod post;
@@ -26,6 +28,7 @@ mod user;
 mod user_caps;
 mod user_meta;
 mod user_write;
+mod widget;
 
 use crate::Ctx;
 use std::io::{Read, Write};
@@ -38,6 +41,8 @@ static TABLES: &[&[Command]] = &[
     comment::COMMANDS,
     comment_meta::COMMANDS,
     cron::COMMANDS,
+    menu::COMMANDS,
+    menu_item::COMMANDS,
     option::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
@@ -47,6 +52,7 @@ static TABLES: &[&[Command]] = &[
     transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
+    widget::COMMANDS,
 ];
 
 /// WP-CLI's global parameters, in its config-spec order (used for

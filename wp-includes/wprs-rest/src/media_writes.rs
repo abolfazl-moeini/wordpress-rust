@@ -2547,18 +2547,64 @@ fn delete_attachment_checks<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), 
             ),
             "attachments in navigation menus",
         ),
-        (
-            format!(
-                "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_attachment_backup_sizes' LIMIT 1"
-            ),
-            "attachments with edited-image backups",
-        ),
     ] {
         if !ctx.query_column(&sql)?.is_empty() {
             return unsupported(format!("deleting {what}"));
         }
     }
     Ok(())
+}
+
+fn attachment_meta_array<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    key: &str,
+) -> Result<PhpArray, RestError> {
+    Ok(match meta_rows(ctx, id, key)?.first() {
+        Some(stored) => match wprs_php::storage::decode_stored(stored) {
+            Value::Array(array) => array,
+            _ => PhpArray::new(),
+        },
+        None => PhpArray::new(),
+    })
+}
+
+/// Backup filenames are relative to the metadata file's directory, which
+/// can differ from the directory in _wp_attached_file.
+fn delete_attachment_backups(basedir: &Path, meta: &PhpArray, backups: &PhpArray) {
+    if backups.is_empty() {
+        return;
+    }
+    let meta_file = match meta.get(&Key::from_bytes(b"file".to_vec())) {
+        Some(Value::String(file)) => String::from_utf8_lossy(file),
+        _ => "".into(),
+    };
+    let directory = basedir.join(
+        Path::new(meta_file.as_ref())
+            .parent()
+            .unwrap_or(Path::new("")),
+    );
+    let (Ok(uploads), Ok(real_directory)) = (basedir.canonicalize(), directory.canonicalize())
+    else {
+        return;
+    };
+    if !real_directory.starts_with(uploads) {
+        return;
+    }
+    for (_, size) in backups.iter() {
+        if let Value::Array(size) = size
+            && let Some(Value::String(name)) = size.get(&Key::from_bytes(b"file".to_vec()))
+            && !name.is_empty()
+        {
+            let path = directory.join(String::from_utf8_lossy(name).as_ref());
+            if let Ok(real_file) = path.canonicalize()
+                && real_file != real_directory
+                && real_file.starts_with(&real_directory)
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
 }
 
 /// wp_delete_attachment( $id, true ) once checked: the rows, then
@@ -2569,16 +2615,8 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
         .into_iter()
         .next()
         .unwrap_or_default();
-    let meta = match meta_rows(ctx, id, "_wp_attachment_metadata")?
-        .into_iter()
-        .next()
-    {
-        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
-            Value::Array(meta) => meta,
-            _ => PhpArray::new(),
-        },
-        None => PhpArray::new(),
-    };
+    let meta = attachment_meta_array(ctx, id, "_wp_attachment_metadata")?;
+    let backups = attachment_meta_array(ctx, id, "_wp_attachment_backup_sizes")?;
     // delete_metadata( 'post', null, '_thumbnail_id', $post_id, true ).
     ctx.query_column(&format!(
         "DELETE FROM {prefix}postmeta WHERE meta_key = '_thumbnail_id' AND meta_value = '{id}'"
@@ -2588,8 +2626,9 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     ))?;
     ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
     // wp_delete_attachment_files.
-    if !file.is_empty() && !file.starts_with(b"/") && !file.contains(&b'\\') {
-        let Some(basedir) = ctx.uploads_basedir() else {
+    let basedir = ctx.uploads_basedir();
+    let main = if !file.is_empty() && !file.starts_with(b"/") && !file.contains(&b'\\') {
+        let Some(basedir) = basedir.as_ref() else {
             return unsupported("uploads without a configured content directory");
         };
         let relative = String::from_utf8_lossy(&file).into_owned();
@@ -2623,6 +2662,14 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
             }
             let _ = std::fs::remove_file(dir.join(name));
         }
+        Some(main)
+    } else {
+        None
+    };
+    if let Some(basedir) = basedir {
+        delete_attachment_backups(&basedir, &meta, &backups);
+    }
+    if let Some(main) = main {
         let _ = std::fs::remove_file(main);
     }
     Ok(())
