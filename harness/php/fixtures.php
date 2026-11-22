@@ -261,6 +261,25 @@ foreach ([
 $session_token = 'wprs-harness-session-token-0000000000000000';
 update_user_meta(1, 'session_tokens', [hash('sha256', $session_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
 $logged_in_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 2000000000, 'logged_in', $session_token));
+// Feeds requested by a logged-in viewer: WP::send_headers adds the nocache
+// headers, and the conditional GET still answers 304 when the cache is fresh.
+foreach ([
+    'feed-logged-in' => [get_feed_link('rss2'), []],
+    'feed-logged-in-atom' => [get_feed_link('atom'), []],
+    'comments-feed-logged-in' => [get_post_comments_feed_link($ids['published']), []],
+    'comments-feed-logged-in-site' => [get_feed_link('comments_rss2'), []],
+    'comments-feed-logged-in-atom' => [get_post_comments_feed_link($ids['second'], 'atom'), []],
+    'comments-feed-logged-in-304' => [get_post_comments_feed_link($ids['published']), ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT']],
+    'feed-logged-in-author' => [$base . '/?author=1&feed=rss2', []],
+    'feed-logged-in-search' => [$base . '/?s=fixture&feed=atom', []],
+    'feed-logged-in-304-modified' => [get_feed_link('rss2'), ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT']],
+    'feed-logged-in-304-etag' => [get_feed_link('rss2'), ['If-None-Match' => $feed_etag]],
+    'feed-logged-in-304-stale' => [get_feed_link('rss2'), ['If-Modified-Since' => 'Mon, 01 Jan 2001 00:00:00 GMT']],
+    'feed-logged-in-304-paged-404' => [$base . '/?feed=rss2&paged=9', ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT']],
+] as $feed_case => [$feed_url, $feed_headers]) {
+    $add($feed_case, $feed_url);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie] + $feed_headers;
+}
 $add('rest-cookie-no-nonce', $base . '/?rest_route=/wp/v2/users');
 $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie];
 $add('rest-cookie-bad-nonce', $base . '/?rest_route=/wp/v2/users');

@@ -214,9 +214,6 @@ pub fn serve<C: ThemeContext>(
     } else {
         None
     };
-    if ctx.current_user_id() != 0 {
-        return unsupported("logged-in comment feeds");
-    }
     require_supported_visitor(ctx)?;
     require_unhooked(
         ctx,

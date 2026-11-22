@@ -4085,7 +4085,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_http_headers | wp-includes/functions.php | not started |  |
 | function | wp_get_image_mime | wp-includes/functions.php | implemented | wprs-media::image::wp_get_image_mime (GIF/JPEG/PNG/WebP signatures plus AVIF/HEIC/HEIF ftyp magic detection); media:upload |
 | function | wp_get_mime_types | wp-includes/functions.php | verified | wprs-media::mime::MIME_TYPES; suite:wp_get_mime_types |
-| function | wp_get_nocache_headers | wp-includes/functions.php | verified | wprs-rest::serve (no nocache_headers callbacks); http:rest-cookie-bad-nonce |
+| function | wp_get_nocache_headers | wp-includes/functions.php | verified | wprs-rest::serve (no nocache_headers callbacks); src/front.rs add_nocache_headers (logged-in feeds); http:rest-cookie-bad-nonce, http:feed-logged-in, http:feed-logged-in-atom, http:comments-feed-logged-in, http:comments-feed-logged-in-atom, http:feed-logged-in-author, http:feed-logged-in-search |
 | function | wp_get_original_referer | wp-includes/functions.php | not started |  |
 | function | wp_get_raw_referer | wp-includes/functions.php | not started |  |
 | function | wp_get_referer | wp-includes/functions.php | not started |  |
@@ -13496,7 +13496,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP::query_posts | wp-includes/class-wp.php | verified | wprs-query::wp::Wp::query_posts; query:main |
 | method | WP::register_globals | wp-includes/class-wp.php | not started |  |
 | method | WP::remove_query_var | wp-includes/class-wp.php | not started |  |
-| method | WP::send_headers | wp-includes/class-wp.php | verified | wprs-feeds::rss2::conditional_get + src/front.rs (feed branch; logged-in viewers and other date forms refuse); http:feed-304, http:comments-feed-304, http:home-conditional-ignored, http:feed, http:comments-feed |
+| method | WP::send_headers | wp-includes/class-wp.php | verified | wprs-feeds::rss2::conditional_get + src/front.rs (feed branch; logged-in feeds add nocache headers; other date forms refuse); http:feed-304, http:comments-feed-304, http:home-conditional-ignored, http:feed, http:comments-feed, http:feed-logged-in, http:feed-logged-in-304-modified, http:feed-logged-in-304-etag, http:feed-logged-in-304-stale, http:feed-logged-in-304-paged-404, http:comments-feed-logged-in, http:comments-feed-logged-in-304 |
 | method | WP::set_query_var | wp-includes/class-wp.php | not started |  |
 | method | wpdb::__construct | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::__get | wp-includes/class-wpdb.php | not started |  |
