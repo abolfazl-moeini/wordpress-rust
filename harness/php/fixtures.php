@@ -180,6 +180,14 @@ $corpus[array_key_last($corpus)]['option_overrides'] = ['blog_public' => '0'];
 $add('sitemap-stylesheet', $base . '/?sitemap-stylesheet=sitemap');
 $add('sitemap-stylesheet-index', $base . '/?sitemap-stylesheet=index');
 $add('sitemap-stylesheet-invalid', $base . '/?sitemap-stylesheet=wprs-missing');
+// wp_robots on HTML pages: a private site (wp_robots_noindex) and comment reply
+// or unapproved-comment query arguments (wp_robots_no_robots).
+foreach (['home-private' => $base . '/', 'post-private-site' => get_permalink($ids['published']), 'search-private' => get_search_link('fixture')] as $case => $url) {
+    $add($case, $url);
+    $corpus[array_key_last($corpus)]['option_overrides'] = ['blog_public' => '0'];
+}
+$add('post-replytocom', $base . '/?p=' . $ids['published'] . '&replytocom=1');
+$add('post-unapproved-preview', $base . '/?p=' . $ids['published'] . '&unapproved=1&moderation-hash=wprs');
 $add('robots', $base . '/robots.txt');
 // Plain permalinks do not register the robots.txt rewrite; exercise the body
 // through its actual query variable as well as retaining the path/redirect case.
