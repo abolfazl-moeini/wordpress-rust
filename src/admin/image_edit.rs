@@ -1,6 +1,7 @@
 //! wp-admin/includes/image-edit.php and the admin-ajax.php image editor
 //! actions (`GET imgedit-preview` / `wp_ajax_imgedit_preview`,
-//! `POST image-editor` / `wp_ajax_image_editor`).
+//! `POST image-editor` / `wp_ajax_image_editor`,
+//! `POST crop-image` / `wp_ajax_crop_image`).
 use super::media_ajax::verify_nonce;
 use super::page::{Admin, lossy, nonce, option, option_bytes};
 use super::{Result, require_unhooked, unsupported};
@@ -123,7 +124,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
 
     let is_preview = req_action == Some(b"imgedit-preview");
     let is_editor = req_action == Some(b"image-editor");
-    if !is_preview && !is_editor {
+    let is_crop = req_action == Some(b"crop-image");
+    if !is_preview && !is_editor && !is_crop {
         return Ok(None);
     }
 
@@ -210,7 +212,31 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         )?));
     }
 
-    // is_editor
+    // is_editor or is_crop
+    if is_crop {
+        if post_action.as_deref() != Some(b"crop-image") {
+            headers.insert(
+                0,
+                (
+                    "Content-Type".into(),
+                    format!("text/html; charset={charset}"),
+                ),
+            );
+            return Ok(Some(Response {
+                status: 400,
+                headers,
+                body: b"0".to_vec(),
+            }));
+        }
+        return Ok(Some(ajax_crop_image(
+            ctx,
+            &post_pairs,
+            &request,
+            &charset,
+            headers,
+        )?));
+    }
+
     if post_action.as_deref() != Some(b"image-editor") {
         headers.insert(
             0,
@@ -1187,4 +1213,385 @@ fn wp_restore_image(ctx: &mut Ctx, post_id: i64) -> Result<ImageEditMessage> {
         msg.msg = Some("Image restored successfully.".to_string());
     }
     Ok(msg)
+}
+
+fn trim_php(bytes: &[u8]) -> &[u8] {
+    let is_ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b'\0' | 0x0b);
+    let start = bytes.iter().position(|b| !is_ws(b)).unwrap_or(bytes.len());
+    let end = bytes[start..]
+        .iter()
+        .rposition(|b| !is_ws(b))
+        .map_or(start, |i| start + i + 1);
+    &bytes[start..end]
+}
+
+fn site_locale(ctx: &mut Ctx) -> Result<String> {
+    let raw = option_bytes(ctx, "WPLANG")?;
+    if raw.is_empty() {
+        Ok("en_US".to_string())
+    } else {
+        Ok(lossy(&raw))
+    }
+}
+
+fn attached_file_path(ctx: &mut Ctx, post_id: i64) -> Result<Option<PathBuf>> {
+    let Some(Value::String(rel)) = meta(ctx, post_id, "_wp_attached_file")? else {
+        return Ok(None);
+    };
+    if rel.is_empty() {
+        return Ok(None);
+    }
+    let rel_str = String::from_utf8_lossy(&rel);
+    if rel_str.starts_with('/') {
+        return Ok(Some(PathBuf::from(rel_str.as_ref())));
+    }
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("image cropping without a configured content directory");
+    };
+    Ok(Some(basedir.join(rel_str.as_ref())))
+}
+
+/// `WP_Site_Icon::additional_sizes()`: the 5 site icon sub-sizes (< 512px) in
+/// descending order. Note WP core's `'width ' => $size` typo leaves `'width'`
+/// unset (0), so `make_subsize` computes width from height and aspect ratio.
+fn site_icon_extra_sizes() -> Vec<SubSize> {
+    [270, 192, 180, 64, 32]
+        .into_iter()
+        .map(|s| SubSize {
+            name: format!("site_icon-{s}"),
+            width: 0,
+            height: s,
+            crop: Crop::from_bool(true),
+        })
+        .collect()
+}
+
+/// `wp_crop_image( $src, $src_x, $src_y, $src_w, $src_h, $dst_w, $dst_h, $src_abs, $dst_file )`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn wp_crop_image(
+    ctx: &mut Ctx,
+    attachment_id: i64,
+    src_x: i64,
+    src_y: i64,
+    src_w: i64,
+    src_h: i64,
+    dst_w: i64,
+    dst_h: i64,
+    src_abs: bool,
+    dst_file: Option<&Path>,
+) -> Result<std::result::Result<PathBuf, String>> {
+    let Some(src_path) = attached_file_path(ctx, attachment_id)? else {
+        return Ok(Err("image_no_editor".to_string()));
+    };
+    let mut editor = match wprs_media::editor::open(&src_path) {
+        Ok(ed) => ed,
+        Err(e) => return Ok(Err(e.to_string())),
+    };
+    if let Err(e) = editor.crop(
+        src_x,
+        src_y,
+        src_w,
+        src_h,
+        (dst_w > 0).then_some(dst_w),
+        (dst_h > 0).then_some(dst_h),
+        src_abs,
+    ) {
+        return Ok(Err(e.to_string()));
+    }
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("wp_crop_image without a configured content directory");
+    };
+    let target = match dst_file {
+        Some(p) => p.to_path_buf(),
+        None => {
+            let src_bytes = src_path.to_string_lossy().into_owned().into_bytes();
+            let base = wprs_media::filename::basename(&src_bytes);
+            let mut prefixed = b"cropped-".to_vec();
+            prefixed.extend_from_slice(base);
+            let replaced = wprs_media::filename::str_replace(&src_bytes, base, &prefixed);
+            PathBuf::from(String::from_utf8_lossy(&replaced).into_owned())
+        }
+    };
+    let dir = target.parent().unwrap_or(Path::new("."));
+    if let Err(e) = std::fs::create_dir_all(dir) {
+        return Ok(Err(e.to_string()));
+    }
+    let target_bytes = target.to_string_lossy().into_owned().into_bytes();
+    let base = wprs_media::filename::basename(&target_bytes);
+    let unfiltered = can(ctx, "unfiltered_html", &[])?;
+    let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
+    let locale = site_locale(ctx)?;
+    let unique = wprs_media::filename::unique_filename(dir, base, &basedir, &allowed, &locale)
+        .map_err(|e| e.to_string())?;
+    let dst_path = dir.join(String::from_utf8_lossy(&unique).into_owned());
+    match editor.save_in_place(&dst_path) {
+        Ok(saved) => Ok(Ok(saved.path)),
+        Err(e) => Ok(Err(e.to_string())),
+    }
+}
+
+/// Copied properties returned by `wp_copy_parent_attachment_properties()`.
+struct CopiedAttachmentProps {
+    fields: wprs_rest::media_writes::AttachmentFields,
+    mime: &'static str,
+    guid: Vec<u8>,
+    alt: Option<Vec<u8>>,
+}
+
+/// `wp_copy_parent_attachment_properties( $cropped, $parent_attachment_id, $context )`.
+fn wp_copy_parent_attachment_properties(
+    ctx: &mut Ctx,
+    cropped: &Path,
+    parent_id: i64,
+) -> Result<CopiedAttachmentProps> {
+    let Some(parent) = wprs_theme::comments::get_post(ctx, parent_id).map_err(|e| e.to_string())?
+    else {
+        return unsupported("wp_copy_parent_attachment_properties with missing parent");
+    };
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let rel = match meta(ctx, parent_id, "_wp_attached_file")? {
+        Some(Value::String(s)) => lossy(&s),
+        _ => String::new(),
+    };
+    let parent_url = if rel.is_empty() {
+        lossy(&field(&parent, "guid"))
+    } else {
+        format!("{site}/wp-content/uploads/{rel}")
+    };
+    let parent_basename = wprs_media::filename::basename(parent_url.as_bytes());
+    let cropped_str = cropped.to_string_lossy();
+    let cropped_basename = wprs_media::filename::basename(cropped_str.as_bytes());
+    let url =
+        wprs_media::filename::str_replace(parent_url.as_bytes(), parent_basename, cropped_basename);
+
+    let cropped_bytes = std::fs::read(cropped).map_err(|e| e.to_string())?;
+    let mime = wprs_media::image::getimagesize(&cropped_bytes)
+        .map_err(|e| e.to_string())?
+        .map(|s| s.mime)
+        .unwrap_or("image/jpeg");
+
+    let parent_title = field(&parent, "post_title");
+    let unfiltered = can(ctx, "unfiltered_html", &[])?;
+    let allowed = wprs_media::mime::allowed_mime_types(unfiltered);
+    let locale = site_locale(ctx)?;
+    let sanitized_post_title =
+        wprs_media::filename::sanitize_file_name(&parent_title, &allowed, &locale)
+            .map_err(|e| e.to_string())?;
+    let parent_stem = wprs_media::filename::filename_stem(parent_basename);
+    let use_original_title = !trim_php(&parent_title).is_empty()
+        && parent_basename != sanitized_post_title.as_slice()
+        && parent_stem != sanitized_post_title.as_slice();
+
+    let parent_content = field(&parent, "post_content");
+    let use_original_description = !trim_php(&parent_content).is_empty();
+
+    let parent_excerpt = field(&parent, "post_excerpt");
+    let excerpt = if !trim_php(&parent_excerpt).is_empty() {
+        Some(parent_excerpt)
+    } else {
+        None
+    };
+
+    let alt = match meta(ctx, parent_id, "_wp_attachment_image_alt")? {
+        Some(Value::String(s)) if !trim_php(&s).is_empty() => Some(s),
+        _ => None,
+    };
+
+    Ok(CopiedAttachmentProps {
+        fields: wprs_rest::media_writes::AttachmentFields {
+            title: Some(if use_original_title {
+                parent_title
+            } else {
+                cropped_basename.to_vec()
+            }),
+            excerpt,
+            content: Some(if use_original_description {
+                parent_content
+            } else {
+                url.clone()
+            }),
+            parent: Some(parent_id),
+        },
+        mime,
+        guid: url,
+        alt,
+    })
+}
+
+/// `wp_ajax_crop_image()`.
+fn ajax_crop_image(
+    ctx: &mut Ctx,
+    post: &[(Vec<u8>, Vec<u8>)],
+    request: &[(Vec<u8>, Vec<u8>)],
+    charset: &str,
+    headers: Vec<(String, String)>,
+) -> Result<Response> {
+    for hook in [
+        "wp_ajax_crop-image",
+        "wp_ajax_crop_image_pre_save",
+        "wp_create_file_in_uploads",
+        "wp_ajax_cropped_attachment_metadata",
+        "wp_ajax_cropped_attachment_id",
+        "site_icon_image_sizes",
+        "site_icon_attachment_metadata",
+        "wp_insert_attachment_data",
+        "wp_generate_attachment_metadata",
+        "wp_unique_filename",
+        "pre_wp_unique_filename_file_list",
+        "sanitize_file_name",
+        "wp_get_attachment_url",
+        "wp_prepare_attachment_for_js",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+
+    let attachment_id = last_val(post, "id").map_or(0, |v| Value::String(v).to_int().abs());
+    let sent = last_val(request, "nonce").unwrap_or_default();
+    if !verify_nonce(ctx, &sent, &format!("image_editor-{attachment_id}"))? {
+        return Ok(die_text(headers, charset, 403, b"-1"));
+    }
+
+    if attachment_id == 0 || !can(ctx, "edit_post", &[Value::Int(attachment_id)])? {
+        return send_json(headers, charset, &json!({"success": false}));
+    }
+
+    let context = last_val(post, "context")
+        .map(|v| String::from_utf8_lossy(&v).replace('_', "-"))
+        .unwrap_or_default();
+
+    let crop_int = |name: &str| {
+        let key = format!("cropDetails[{name}]");
+        last_val(post, &key).map_or(0, |v| Value::String(v).to_int().abs())
+    };
+    let x1 = crop_int("x1");
+    let y1 = crop_int("y1");
+    let width = crop_int("width");
+    let height = crop_int("height");
+    let dst_width = crop_int("dst_width");
+    let dst_height = crop_int("dst_height");
+
+    let cropped = match wp_crop_image(
+        ctx,
+        attachment_id,
+        x1,
+        y1,
+        width,
+        height,
+        dst_width,
+        dst_height,
+        false,
+        None,
+    )? {
+        Ok(path) => path,
+        Err(_) => {
+            return send_json(
+                headers,
+                charset,
+                &json!({"success": false, "data": {"message": "Image could not be processed."}}),
+            );
+        }
+    };
+
+    let Some(basedir) = ctx.uploads_basedir() else {
+        return unsupported("crop-image without a configured content directory");
+    };
+
+    let is_site_icon = context == "site-icon";
+    let final_id = if is_site_icon {
+        let existing_context = match meta(ctx, attachment_id, "_wp_attachment_context")? {
+            Some(Value::String(s)) => s == b"site-icon",
+            _ => false,
+        };
+        if existing_context {
+            let _ = std::fs::remove_file(&cropped);
+            attachment_id
+        } else {
+            let props = wp_copy_parent_attachment_properties(ctx, &cropped, attachment_id)?;
+            let new_id = wprs_rest::media_writes::insert_attachment_post(
+                ctx,
+                &props.fields,
+                props.mime,
+                &props.guid,
+                &cropped,
+                &basedir,
+            )
+            .map_err(|e| e.to_string())?;
+            wprs_rest::media_writes::set_meta(
+                ctx,
+                new_id,
+                "_wp_attachment_context",
+                &Value::String(b"site-icon".to_vec()),
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(alt) = props.alt {
+                wprs_rest::media_writes::set_meta(
+                    ctx,
+                    new_id,
+                    "_wp_attachment_image_alt",
+                    &Value::String(alt),
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            let extra = site_icon_extra_sizes();
+            let metadata = wprs_rest::media_writes::generate_attachment_metadata_with_extra_sizes(
+                ctx, new_id, &cropped, props.mime, &basedir, true, &extra,
+            )
+            .map_err(|e| e.to_string())?;
+            wprs_rest::media_writes::update_attachment_metadata(ctx, new_id, metadata)
+                .map_err(|e| e.to_string())?;
+            new_id
+        }
+    } else {
+        let props = wp_copy_parent_attachment_properties(ctx, &cropped, attachment_id)?;
+        let new_id = wprs_rest::media_writes::insert_attachment_post(
+            ctx,
+            &props.fields,
+            props.mime,
+            &props.guid,
+            &cropped,
+            &basedir,
+        )
+        .map_err(|e| e.to_string())?;
+        if !context.is_empty() {
+            wprs_rest::media_writes::set_meta(
+                ctx,
+                new_id,
+                "_wp_attachment_context",
+                &Value::String(context.as_bytes().to_vec()),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if let Some(alt) = props.alt {
+            wprs_rest::media_writes::set_meta(
+                ctx,
+                new_id,
+                "_wp_attachment_image_alt",
+                &Value::String(alt),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        let metadata = wprs_rest::media_writes::generate_attachment_metadata(
+            ctx, new_id, &cropped, props.mime, &basedir,
+        )
+        .map_err(|e| e.to_string())?;
+        wprs_rest::media_writes::update_attachment_metadata(ctx, new_id, metadata)
+            .map_err(|e| e.to_string())?;
+        new_id
+    };
+
+    let Some(post_row) =
+        wprs_theme::comments::get_post(ctx, final_id).map_err(|e| e.to_string())?
+    else {
+        return send_json(headers, charset, &json!({"success": true, "data": null}));
+    };
+    let prepared = if is_site_icon {
+        super::media_ajax::prepare_attachment_for_js_site_icon(ctx, &post_row)?
+    } else {
+        super::media_ajax::prepare_attachment_for_js(ctx, &post_row)?
+    };
+    send_json(
+        headers,
+        charset,
+        &json!({"success": true, "data": prepared}),
+    )
 }

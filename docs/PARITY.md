@@ -6,15 +6,15 @@ This inventory records source symbols and runtime registrations. Verification is
 
 | Kind | Total | Verified |
 | --- | ---: | ---: |
-| admin-ajax | 96 | 52 |
+| admin-ajax | 96 | 53 |
 | admin-entry | 135 | 11 |
-| ajax-callback | 96 | 47 |
+| ajax-callback | 96 | 48 |
 | block | 115 | 0 |
 | class | 824 | 46 |
 | cli-command | 419 | 10 |
-| function | 4383 | 641 |
+| function | 4383 | 648 |
 | hook | 3110 | 52 |
-| method | 7526 | 614 |
+| method | 7526 | 623 |
 | rest-route | 257 | 202 |
 | xmlrpc-method | 77 | 0 |
 
@@ -36,7 +36,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-ajax | POST add-tag | wp-admin/admin-ajax.php | implemented | src/admin/terms.rs::ajax; admin:terms |
 | admin-ajax | POST add-user | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST closed-postboxes | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::closed_postboxes; admin:core-writes |
-| admin-ajax | POST crop-image | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST crop-image | wp-admin/admin-ajax.php | verified | src/admin/image_edit.rs::serve (ajax_crop_image); media:image-edit |
 | admin-ajax | POST date_format | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
 | admin-ajax | POST delete-comment | wp-admin/admin-ajax.php | verified | src/admin/comment_ajax.rs::delete_comment; admin:core-writes |
 | admin-ajax | POST delete-inactive-widgets | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::delete_inactive_widgets; admin:core-writes |
@@ -260,7 +260,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | wp_ajax_ajax_tag_search | runtime | verified | src/admin/utility_ajax.rs::ajax_tag_search; admin:core-writes |
 | ajax-callback | wp_ajax_autocomplete_user | runtime | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
 | ajax-callback | wp_ajax_closed_postboxes | runtime | verified | src/admin/screen_ajax.rs::closed_postboxes; admin:core-writes |
-| ajax-callback | wp_ajax_crop_image | runtime | not started |  |
+| ajax-callback | wp_ajax_crop_image | runtime | verified | src/admin/image_edit.rs::ajax_crop_image; media:image-edit |
 | ajax-callback | wp_ajax_dashboard_widgets | runtime | not started |  |
 | ajax-callback | wp_ajax_date_format | runtime | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
 | ajax-callback | wp_ajax_delete_comment | runtime | verified | src/admin/comment_ajax.rs::delete_comment; admin:core-writes |
@@ -1720,7 +1720,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_ajax_tag_search | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::ajax_tag_search; admin:core-writes |
 | function | wp_ajax_autocomplete_user | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
 | function | wp_ajax_closed_postboxes | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::closed_postboxes; admin:core-writes |
-| function | wp_ajax_crop_image | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_crop_image | wp-admin/includes/ajax-actions.php | verified | src/admin/image_edit.rs::ajax_crop_image; media:image-edit |
 | function | wp_ajax_dashboard_widgets | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_date_format | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
 | function | wp_ajax_delete_comment | wp-admin/includes/ajax-actions.php | verified | src/admin/comment_ajax.rs::delete_comment; admin:core-writes |
@@ -1996,9 +1996,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | file_is_displayable_image | wp-admin/includes/image.php | not started |  |
 | function | file_is_valid_image | wp-admin/includes/image.php | not started |  |
 | function | load_image_to_edit | wp-admin/includes/image.php | not started |  |
-| function | wp_copy_parent_attachment_properties | wp-admin/includes/image.php | not started |  |
+| function | wp_copy_parent_attachment_properties | wp-admin/includes/image.php | verified | src/admin/image_edit.rs::wp_copy_parent_attachment_properties; media:image-edit |
 | function | wp_create_image_subsizes | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes (big-image -scaled, EXIF -rotated, sub-size creation and metadata updates); media:upload |
-| function | wp_crop_image | wp-admin/includes/image.php | not started |  |
+| function | wp_crop_image | wp-admin/includes/image.php | verified | src/admin/image_edit.rs::wp_crop_image; media:image-edit |
 | function | wp_exif_date2ts | wp-admin/includes/image.php | not started |  |
 | function | wp_exif_frac2dec | wp-admin/includes/image.php | not started |  |
 | function | wp_generate_attachment_metadata | wp-admin/includes/image.php | verified | wprs-rest::media_writes::generate_attachment_metadata_with (images with subsizes/rotation, MP3/WAV audio and MP4 video metadata, generic filesize); media:upload |
@@ -4628,7 +4628,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_add_additional_image_sizes | wp-includes/media.php | not started |  |
 | function | _wp_get_attachment_relative_path | wp-includes/media.php | not started |  |
 | function | _wp_get_image_size_from_meta | wp-includes/media.php | not started |  |
-| function | _wp_image_editor_choose | wp-includes/media.php | not started |  |
+| function | _wp_image_editor_choose | wp-includes/media.php | verified | wprs-media::editor::supports_mime_type; media:image-edit, media:upload |
 | function | _wp_post_thumbnail_class_filter | wp-includes/media.php | not started |  |
 | function | _wp_post_thumbnail_class_filter_add | wp-includes/media.php | not started |  |
 | function | _wp_post_thumbnail_class_filter_remove | wp-includes/media.php | not started |  |
@@ -4684,7 +4684,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_audio_extensions | wp-includes/media.php | not started |  |
 | function | wp_get_avif_info | wp-includes/media.php | not started |  |
 | function | wp_get_chromium_major_version | wp-includes/media.php | not started |  |
-| function | wp_get_image_editor | wp-includes/media.php | not started |  |
+| function | wp_get_image_editor | wp-includes/media.php | verified | wprs-media::editor::open; media:image-edit, media:upload |
 | function | wp_get_image_editor_output_format | wp-includes/media.php | not started |  |
 | function | wp_get_image_encode_quality | wp-includes/media.php | not started |  |
 | function | wp_get_loading_optimization_attributes | wp-includes/media.php | verified | wprs-feeds::media::wp_get_loading_optimization_attributes (front end; classic get_header branch unsupported); media:content-tags |
@@ -4695,7 +4695,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_high_priority_element_flag | wp-includes/media.php | verified | wprs-feeds::media::MediaState::high_priority_element; media:content-tags |
 | function | wp_iframe_tag_add_loading_attr | wp-includes/media.php | verified | wprs-feeds::media::wp_iframe_tag_add_loading_attr; media:content-tags |
 | function | wp_image_add_srcset_and_sizes | wp-includes/media.php | not started |  |
-| function | wp_image_editor_supports | wp-includes/media.php | not started |  |
+| function | wp_image_editor_supports | wp-includes/media.php | verified | wprs-media::editor::supports_mime_type; media:image-edit, media:upload |
 | function | wp_image_file_matches_image_meta | wp-includes/media.php | not started |  |
 | function | wp_image_matches_ratio | wp-includes/media.php | not started |  |
 | function | wp_image_src_get_dimensions | wp-includes/media.php | not started |  |
@@ -4716,7 +4716,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_playlist_scripts | wp-includes/media.php | not started |  |
 | function | wp_playlist_shortcode | wp-includes/media.php | not started |  |
 | function | wp_plupload_default_settings | wp-includes/media.php | not started |  |
-| function | wp_prepare_attachment_for_js | wp-includes/media.php | not started |  |
+| function | wp_prepare_attachment_for_js | wp-includes/media.php | verified | src/admin/media_ajax.rs::prepare_attachment_for_js; media:image-edit, media:upload |
 | function | wp_register_media_personal_data_exporter | wp-includes/media.php | implemented | src/admin/privacy_export.rs (media_exporter); admin:privacy-requests |
 | function | wp_set_client_side_media_processing_flag | wp-includes/media.php | not started |  |
 | function | wp_set_up_cross_origin_isolation | wp-includes/media.php | not started |  |
@@ -10084,11 +10084,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Site_Health::wp_cron_scheduled_check | wp-admin/includes/class-wp-site-health.php | verified | src/admin/site_health.rs::maybe_create_scheduled_event; admin:core |
 | method | WP_Site_Health::wp_schedule_test_init | wp-admin/includes/class-wp-site-health.php | verified | src/admin/site_health.rs::maybe_create_scheduled_event; admin:core |
 | method | WP_Site_Icon::__construct | wp-admin/includes/class-wp-site-icon.php | not started |  |
-| method | WP_Site_Icon::additional_sizes | wp-admin/includes/class-wp-site-icon.php | not started |  |
+| method | WP_Site_Icon::additional_sizes | wp-admin/includes/class-wp-site-icon.php | verified | src/admin/image_edit.rs::site_icon_extra_sizes and src/admin/media_ajax.rs::prepare_attachment_for_js_site_icon; media:image-edit |
 | method | WP_Site_Icon::create_attachment_object | wp-admin/includes/class-wp-site-icon.php | not started |  |
 | method | WP_Site_Icon::delete_attachment_data | wp-admin/includes/class-wp-site-icon.php | not started |  |
 | method | WP_Site_Icon::get_post_metadata | wp-admin/includes/class-wp-site-icon.php | not started |  |
-| method | WP_Site_Icon::insert_attachment | wp-admin/includes/class-wp-site-icon.php | not started |  |
+| method | WP_Site_Icon::insert_attachment | wp-admin/includes/class-wp-site-icon.php | verified | src/admin/image_edit.rs::ajax_crop_image (site-icon branch); media:image-edit |
 | method | WP_Site_Icon::intermediate_image_sizes | wp-admin/includes/class-wp-site-icon.php | not started |  |
 | method | WP_Terms_List_Table::__construct | wp-admin/includes/class-wp-terms-list-table.php | not started |  |
 | method | WP_Terms_List_Table::_rows | wp-admin/includes/class-wp-terms-list-table.php | not started |  |
@@ -12557,7 +12557,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Image_Editor::generate_filename | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::generate_filename; media:image-edit, media:upload |
 | method | WP_Image_Editor::get_default_quality | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_extension | wp-includes/class-wp-image-editor.php | not started |  |
-| method | WP_Image_Editor::get_mime_type | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::get_mime_type | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::mime; media:image-edit, media:upload |
 | method | WP_Image_Editor::get_output_format | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_quality | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::get_size | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::width and Editor::height; media:image-edit, media:upload |
@@ -12571,7 +12571,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Image_Editor::save | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::save_in_place; media:image-edit |
 | method | WP_Image_Editor::set_quality | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::stream | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::Editor::stream; media:image-edit |
-| method | WP_Image_Editor::supports_mime_type | wp-includes/class-wp-image-editor.php | not started |  |
+| method | WP_Image_Editor::supports_mime_type | wp-includes/class-wp-image-editor.php | verified | wprs-media::editor::supports_mime_type; media:image-edit, media:upload |
 | method | WP_Image_Editor::test | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_Image_Editor::update_size | wp-includes/class-wp-image-editor.php | not started |  |
 | method | WP_List_Util::__construct | wp-includes/class-wp-list-util.php | not started |  |
@@ -15076,15 +15076,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Attachments_Controller::create_item_from_url | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::create_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::dimension_exceeds_max | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::edit_media_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::edit_media_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
+| method | WP_REST_Attachments_Controller::edit_media_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media_edit::edit; media:upload |
+| method | WP_REST_Attachments_Controller::edit_media_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media_edit::permissions; media:upload |
 | method | WP_REST_Attachments_Controller::filter_wp_unique_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::finalize_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_attachment_filename | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields filename; http:rest-media-unattached |
 | method | WP_REST_Attachments_Controller::get_attachment_filesize | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields filesize (metadata or no file); http:rest-media-unattached |
 | method | WP_REST_Attachments_Controller::get_attachment_upload_subdir | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::get_edit_media_item_args | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
+| method | WP_REST_Attachments_Controller::get_edit_media_item_args | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media_edit::validators; media:upload |
 | method | WP_REST_Attachments_Controller::get_endpoint_args_for_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_filename_from_disposition | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
@@ -15093,8 +15093,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Attachments_Controller::get_special_image_sizes | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::handle_featured_media | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::insert_attachment | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::post_process_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
-| method | WP_REST_Attachments_Controller::post_process_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
+| method | WP_REST_Attachments_Controller::post_process_item | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media_sideload::post_process; media:upload |
+| method | WP_REST_Attachments_Controller::post_process_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media_sideload::permissions; media:upload |
 | method | WP_REST_Attachments_Controller::prepare_item_for_database | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | not started |  |
 | method | WP_REST_Attachments_Controller::prepare_item_for_response | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::media::media_fields (view/embed; video/audio and image previews of other files refuse); http:rest-media, http:rest-media-unattached, http:rest-admin-media |
 | method | WP_REST_Attachments_Controller::prepare_items_query | wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php | verified | wprs-rest::posts::get_items (inherit default status; media_type/mime_type refuse); http:rest-media, http:rest-media-status-private, http:rest-media-parent-zero, http:rest-media-embed-context, http:rest-media-paged, http:rest-admin-media, http:rest-admin-media-private-trash, http:rest-subscriber-media-status-private, http:rest-subscriber-media |

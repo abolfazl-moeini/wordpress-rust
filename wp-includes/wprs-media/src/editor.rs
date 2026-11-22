@@ -254,6 +254,28 @@ pub struct Saved {
     pub filesize: i64,
 }
 
+/// `wp_image_editor_supports( array( 'mime_type' => $mime ) )` /
+/// `_wp_image_editor_choose()` / `WP_Image_Editor::supports_mime_type()`.
+pub fn supports_mime_type(mime: &str) -> bool {
+    matches!(
+        mime,
+        "image/jpeg" | "image/png" | "image/gif" | "image/webp"
+    )
+}
+
+/// `wp_get_image_editor( $path )`: reads the file, detects its MIME type,
+/// and loads an `Editor`.
+pub fn open(path: &Path) -> Result<Editor, MediaError> {
+    let data = std::fs::read(path).map_err(|e| MediaError::Io(e.to_string()))?;
+    let Some(size) = crate::image::getimagesize(&data)? else {
+        return Err(MediaError::Io("image_no_editor".into()));
+    };
+    if !supports_mime_type(size.mime) {
+        return Err(MediaError::Io("image_no_editor".into()));
+    }
+    Editor::load(path, &data, size.mime)
+}
+
 impl Editor {
     pub fn load(file: &Path, data: &[u8], mime: &'static str) -> Result<Self, MediaError> {
         let image = ::image::load_from_memory(data).map_err(|e| MediaError::Io(e.to_string()))?;

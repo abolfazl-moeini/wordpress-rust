@@ -34,7 +34,9 @@ SUITE = 'media:image-edit'
 RAND_PARAM = re.compile(r'(&(?:amp;)?rand=)([0-9]{1,5})\b')
 EDIT_SUFFIX = re.compile(r'-e([0-9]{10})([0-9]{3})(?=[.-])')
 BACKUP_KEY = re.compile(r'^([a-z0-9_]+)-([0-9]{10})([0-9]{3})$')
-GENERATED = re.compile(r'(?:-e[0-9]{10}(?:[0-9]{3}|<rand>)|-[0-9]+x[0-9]+|-scaled|-rotated)\.[A-Za-z0-9]+$')
+GENERATED = re.compile(
+    r'(?:(?:^|/)cropped-|(?:-e[0-9]{10}(?:[0-9]{3}|<rand>)|-[0-9]+x[0-9]+|-scaled|-rotated)\.[A-Za-z0-9]+$)'
+)
 
 
 def jpeg_bytes(width, height):
@@ -96,7 +98,8 @@ def fetch_raw(origin, path, headers, method, body):
 
 
 def mask_edit_strings(value):
-    """Mask only the 3 random digits of `-e<10-ts><3-rand>` and `&rand=<1..99999>`."""
+    """Mask only the 3 random digits of `-e<10-ts><3-rand>`, `&rand=<1..99999>`,
+    and encoder-dependent filesize fields on cropped-* JS attachment responses."""
     if isinstance(value, str):
         value = RAND_PARAM.sub(r'\1<rand>', value)
         value = EDIT_SUFFIX.sub(r'-e\1<rand>', value)
@@ -104,7 +107,14 @@ def mask_edit_strings(value):
     if isinstance(value, list):
         return [mask_edit_strings(item) for item in value]
     if isinstance(value, dict):
-        return {k: mask_edit_strings(v) for k, v in value.items()}
+        is_cropped = isinstance(value.get('filename'), str) and value['filename'].startswith('cropped-')
+        out = {}
+        for k, v in value.items():
+            if is_cropped and k in ('filesizeInBytes', 'filesizeHumanReadable'):
+                out[k] = '<filesize>'
+            else:
+                out[k] = mask_edit_strings(v)
+        return out
     return value
 
 
@@ -149,9 +159,9 @@ def compare_step_responses(ref, act):
     ref_n = normalized({'status': ref['status'], 'headers': ref['headers'], 'body': mask_edit_strings(ref_text)})
     act_n = normalized({'status': act['status'], 'headers': act['headers'], 'body': mask_edit_strings(act_text)})
     if isinstance(ref_n['body'], (dict, list)):
-        ref_n['body'] = mask_media_filesizes(ref_n['body'])
+        ref_n['body'] = mask_edit_strings(mask_media_filesizes(ref_n['body']))
     if isinstance(act_n['body'], (dict, list)):
-        act_n['body'] = mask_media_filesizes(act_n['body'])
+        act_n['body'] = mask_edit_strings(mask_media_filesizes(act_n['body']))
 
     # If JSON has `data.html`, compare it structurally as HTML5 too.
     if (isinstance(ref_n['body'], dict) and isinstance(act_n['body'], dict)
@@ -205,7 +215,10 @@ def canonicalize_meta_value(meta_key, value):
         return EDIT_SUFFIX.sub(r'-e\1<rand>', value)
     if meta_key == '_wp_attachment_metadata' and isinstance(value, dict):
         out = {}
-        edited = isinstance(value.get('file'), str) and bool(EDIT_SUFFIX.search(value['file']))
+        edited = isinstance(value.get('file'), str) and (
+            bool(EDIT_SUFFIX.search(value['file']))
+            or bool(GENERATED.search(value['file']))
+        )
         for k, v in value.items():
             if k == 'file' and isinstance(v, str):
                 out[k] = EDIT_SUFFIX.sub(r'-e\1<rand>', v)
@@ -249,7 +262,10 @@ def compare_attachment_meta(root, local, native, ref_id, act_id):
     """Compare _wp_attached_file, _wp_attachment_metadata and _wp_attachment_backup_sizes."""
     if not ref_id or not act_id:
         return []
-    keys = "'_wp_attached_file','_wp_attachment_metadata','_wp_attachment_backup_sizes'"
+    keys = (
+        "'_wp_attached_file','_wp_attachment_metadata',"
+        "'_wp_attachment_backup_sizes','_wp_attachment_context','_wp_attachment_image_alt'"
+    )
     sql = (
         f"SELECT 'reference', meta_key, HEX(meta_value) FROM {instance.REFERENCE_DB}.wp_postmeta "
         f"WHERE post_id = {int(ref_id)} AND meta_key IN ({keys}) ORDER BY meta_id;"
@@ -364,6 +380,86 @@ def programs(data):
                       user='subscriber'),
             ajax_get({'action': 'image-editor', '_ajax_nonce': '{edit_nonce}', 'postid': '{last}', 'do': 'open'}),
         ]),
+        ('crop-image-default', [
+            raw('wide.jpg', jpg_800, 'image/jpeg'),
+            get_att,
+            ajax_post({
+                'action': 'crop-image',
+                'nonce': '{edit_nonce}',
+                'id': '{last}',
+                'context': 'custom_header',
+                'cropDetails[x1]': '100',
+                'cropDetails[y1]': '50',
+                'cropDetails[width]': '400',
+                'cropDetails[height]': '300',
+                'cropDetails[dst_width]': '200',
+                'cropDetails[dst_height]': '150',
+            }),
+        ]),
+        ('crop-image-site-icon', [
+            raw('icon.png', png_bytes(600, 600), 'image/png'),
+            get_att,
+            ajax_post({
+                'action': 'crop-image',
+                'nonce': '{edit_nonce}',
+                'id': '{last}',
+                'context': 'site-icon',
+                'cropDetails[x1]': '44',
+                'cropDetails[y1]': '44',
+                'cropDetails[width]': '512',
+                'cropDetails[height]': '512',
+                'cropDetails[dst_width]': '512',
+                'cropDetails[dst_height]': '512',
+            }),
+            # Second crop of the newly created site-icon attachment: skips new attachment
+            # and deletes temporary cropped file.
+            ajax_post({
+                'action': 'crop-image',
+                'nonce': '{edit_nonce}',
+                'id': '{last}',
+                'context': 'site-icon',
+                'cropDetails[x1]': '0',
+                'cropDetails[y1]': '0',
+                'cropDetails[width]': '512',
+                'cropDetails[height]': '512',
+                'cropDetails[dst_width]': '512',
+                'cropDetails[dst_height]': '512',
+            }),
+        ]),
+        ('crop-image-errors', [
+            raw('notes.txt', prose, 'text/plain'),
+            get_att,
+            ajax_post({
+                'action': 'crop-image',
+                'nonce': '{edit_nonce}',
+                'id': '{last}',
+                'context': 'custom-logo',
+                'cropDetails[x1]': '0',
+                'cropDetails[y1]': '0',
+                'cropDetails[width]': '100',
+                'cropDetails[height]': '100',
+                'cropDetails[dst_width]': '100',
+                'cropDetails[dst_height]': '100',
+            }),
+            ajax_post({
+                'action': 'crop-image',
+                'nonce': '0123456789',
+                'id': '{last}',
+                'context': 'custom-logo',
+            }),
+            ajax_post({
+                'action': 'crop-image',
+                'nonce': '{edit_nonce}',
+                'id': '{last}',
+                'context': 'custom-logo',
+            }, user='subscriber'),
+            ajax_get({
+                'action': 'crop-image',
+                'nonce': '{edit_nonce}',
+                'id': '{last}',
+                'context': 'custom-logo',
+            }),
+        ]),
     ]
 
 
@@ -410,10 +506,12 @@ def run_program(steps, data, base):
                 if isinstance(parsed, dict):
                     if isinstance(parsed.get('id'), int):
                         last[side] = parsed['id']
-                    if (parsed.get('success') is True and isinstance(parsed.get('data'), dict)
-                            and isinstance(parsed['data'].get('nonces'), dict)
-                            and isinstance(parsed['data']['nonces'].get('edit'), str)):
-                        edit_nonce[side] = parsed['data']['nonces']['edit']
+                    if (parsed.get('success') is True and isinstance(parsed.get('data'), dict)):
+                        if isinstance(parsed['data'].get('id'), int):
+                            last[side] = parsed['data']['id']
+                        if (isinstance(parsed['data'].get('nonces'), dict)
+                                and isinstance(parsed['data']['nonces'].get('edit'), str)):
+                            edit_nonce[side] = parsed['data']['nonces']['edit']
             except ValueError:
                 pass
 
