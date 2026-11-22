@@ -181,6 +181,12 @@ capabilities) and M5 (REST reads).
   (`[themes] installed`); navigation.spec.js 23/25. TT1 front-end
   `wp_styles_for_blocks` transient now matches PHP (port/scale); left:
   classic-theme REST routes (block-types/patterns).
+- Block editor e2e (Area 2, 2026-11-22, final): full M6 run on `992a9725`
+  with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive` reached 890/1841
+  passing (305 failed, 646 skipped/not run); remaining server-side wprs-only
+  failures are Area 3 outbound HTTP requests (5), test themes/plugins, and
+  Gutenberg-plugin-only specs. Area 2 complete; moving to Area 3 (HTTP client
+  and oEmbed).
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
