@@ -1525,6 +1525,23 @@ def requests(data):
         ('site-health-background', '/wp-site-health/v1/tests/background-updates'),
         ('site-health-sizes', '/wp-site-health/v1/directory-sizes'),
         ('abilities', '/wp-abilities/v1/abilities'), ('icons', '/wp/v2/icons'),
+        # context=edit on the collections and items that ignore or restrict it.
+        ('template-parts-edit', '/wp/v2/template-parts&context=edit'),
+        ('template-part-edit', f'/wp/v2/template-parts/{tp}&context=edit'),
+        ('template-revisions-edit', f'/wp/v2/templates/{tt}/revisions&context=edit'),
+        ('menus-edit', '/wp/v2/menus&context=edit'), ('menu-items-edit', '/wp/v2/menu-items&context=edit'),
+        ('menu-location-edit', '/wp/v2/menu-locations/primary&context=edit'),
+        ('sidebars-edit', '/wp/v2/sidebars&context=edit'), ('sidebar-edit', '/wp/v2/sidebars/sidebar-1&context=edit'),
+        ('widgets-edit', '/wp/v2/widgets&context=edit'), ('widget-edit', '/wp/v2/widgets/block-2&context=edit'),
+        ('widget-types-edit', '/wp/v2/widget-types&context=edit'),
+        ('block-types-edit', '/wp/v2/block-types&context=edit'),
+        ('block-type-edit', '/wp/v2/block-types/core/paragraph&context=edit'),
+        # The wp_pattern_category list in edit context reaches the fixture's shared terms (refused).
+        ('blocks-edit', '/wp/v2/blocks&context=edit'),
+        ('font-families-edit', '/wp/v2/font-families&context=edit'),
+        ('font-collections-edit', '/wp/v2/font-collections&context=edit'),
+        ('themes-edit', '/wp/v2/themes&context=edit'),
+        ('block-pattern-categories-edit', '/wp/v2/block-patterns/categories&context=edit'),
     ]
     for role in roles:
         for slug, path in reads:
@@ -1545,6 +1562,8 @@ def requests(data):
         ('template-create', 'POST', '/wp/v2/templates',
          {'slug': 'matrix-template', 'theme': 'twentytwentyfive', 'title': 'T', 'status': 'publish'}),
         ('template-update', 'POST', f'/wp/v2/templates/{tt}', {'title': 'Matrix'}),
+        ('template-autosave', 'POST', f'/wp/v2/templates/{tt}/autosaves', {'title': 'Matrix', 'content': 'x'}),
+        ('template-part-autosave', 'POST', f'/wp/v2/template-parts/{tp}/autosaves', {'title': 'Matrix', 'content': 'x'}),
         ('template-delete', 'DELETE', f'/wp/v2/templates/{tt}&force=true', None),
         ('template-part-create', 'POST', '/wp/v2/template-parts',
          {'slug': 'matrix-part', 'theme': 'twentytwentyfive', 'title': 'P', 'area': 'header', 'status': 'publish'}),
@@ -1578,6 +1597,46 @@ def requests(data):
         for slug, method, path, body in writes:
             first = role == roles[1] and slug == writes[0][0]
             out.append((f'{role}:matrix-{slug}', role, method, rr + path, body, None, None, sync if first else None))
+    # Real-id matrix: the item routes against rows that exist (the 999999 rows
+    # above only prove not-found), read and written by every role.
+    real_setup = [['eval', (
+        "foreach ([[990401, 'wp_block', 'Matrix block', '<!-- wp:paragraph --><p>M</p><!-- /wp:paragraph -->'], "
+        "[990402, 'wp_navigation', 'Matrix navigation', '<!-- wp:page-list /-->'], "
+        "[990404, 'wp_font_family', 'matrix', json_encode(['name' => 'Matrix', 'slug' => 'matrix', "
+        "'fontFamily' => 'Matrix, sans-serif'])]] as $r) { "
+        "wp_insert_post(['import_id' => $r[0], 'post_type' => $r[1], 'post_status' => 'publish', "
+        "'post_title' => $r[2], 'post_name' => sanitize_title($r[2]), 'post_content' => $r[3], 'post_author' => 1]); } "
+        "wp_insert_post(['import_id' => 990405, 'post_type' => 'wp_font_face', 'post_status' => 'publish', "
+        "'post_parent' => 990404, 'post_title' => 'matrix-face', 'post_author' => 1, 'post_content' => "
+        "json_encode(['fontFamily' => 'Matrix', 'fontStyle' => 'normal', 'fontWeight' => '400', "
+        "'src' => 'https://example.org/matrix.woff2'])]); "
+        "wp_insert_post(['import_id' => 990406, 'post_type' => 'wp_template', 'post_status' => 'publish', "
+        "'post_title' => 'Matrix user', 'post_name' => 'matrix-user', 'post_content' => '<!-- wp:paragraph --><p>T</p><!-- /wp:paragraph -->', "
+        "'post_author' => 1, 'tax_input' => ['wp_theme' => ['twentytwentyfive']]]);")],
+        ['eval', menu], ['eval', item_php(990311, 990301, 'Matrix item', 1)], ['eval', term]]
+    real_items = [
+        ('block', '/wp/v2/blocks/990401', {'title': 'Edited'}),
+        ('navigation', '/wp/v2/navigation/990402', {'title': 'Edited'}),
+        ('menu', '/wp/v2/menus/990301', {'name': 'Edited'}),
+        ('menu-item', '/wp/v2/menu-items/990311', {'title': 'Edited'}),
+        ('pattern-category', '/wp/v2/wp_pattern_category/990101', {'name': 'Edited'}),
+        ('font-family', '/wp/v2/font-families/990404', {'font_family_settings': json.dumps(
+            {'name': 'Matrix', 'slug': 'matrix', 'fontFamily': 'Matrix, serif'})}),
+        ('font-face', '/wp/v2/font-families/990404/font-faces/990405', None),
+        ('user-template', '/wp/v2/templates/twentytwentyfive//matrix-user', {'title': 'Edited'}),
+    ]
+    for role in roles:
+        for slug, path, update in real_items:
+            for suffix, query in (('', ''), ('-edit', '&context=edit')):
+                out.append((f'{role}:matrix-real-{slug}{suffix}', role, 'GET', rr + path + query, None,
+                            None, None, real_setup))
+            if role == 'anonymous':
+                continue
+            if update is not None:
+                out.append((f'{role}:matrix-real-{slug}-update', role, 'POST', rr + path, update,
+                            None, None, real_setup))
+            out.append((f'{role}:matrix-real-{slug}-delete', role, 'DELETE', rr + path + '&force=true', None,
+                        None, None, real_setup))
     return out
 
 
@@ -1701,7 +1760,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                 host = request[6] if len(request) > 6 else None
                 setup = request[7] if len(request) > 7 else None
                 case_id = PREFIX + name
-                if selected not in (None, PREFIX, case_id):
+                if selected not in (None, PREFIX, case_id) and not (
+                        selected.endswith('*') and case_id.startswith(selected[:-1])):
                     continue
                 user = data['users'][role]
                 # Editor screens write (auto-drafts, edit locks) and embed the

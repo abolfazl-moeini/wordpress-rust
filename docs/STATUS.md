@@ -233,8 +233,11 @@ bytes are nondeterministic and the harness decodes bodies as UTF-8) and
 `/wp/v2/pattern-directory/patterns` (asks wordpress.org); both deny correctly
 for every role. Area 2 (permission matrix): `editor:<role>:matrix-*` in
 editor_check.py covers about 50 site routes x 6 roles for reads and 25 writes x 5
-non-admin roles. Area 3 (feeds, sitemaps, robots) in progress: 304s done; next sitemap
-providers/pagination variants, tag/author/term feed edge cases.
+non-admin roles, plus `matrix-real-*` (8 item routes with real ids, view/edit/update/
+delete, all roles) and context=edit on 18 collections. Left: the wp_pattern_category
+list in edit context refuses on the fixture's shared terms (10, 11; term-cache
+last-row-wins). Area 3 (feeds, sitemaps, robots): nothing unported left except
+fetch_feed/core/rss/atomlib (SimplePie, loopback HTTP) and sitemap provider hooks.
 
 ## Gate (smoke family)
 
