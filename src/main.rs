@@ -1229,6 +1229,23 @@ impl wprs_blocks::render::RenderContext for Ctx {
             .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
     }
 
+    fn custom_css_support_styles(
+        &mut self,
+        block: wprs_php::Value,
+    ) -> Result<wprs_php::Value, wprs_blocks::render::RenderError> {
+        wprs_theme::custom_css::support_styles(self, block)
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
+    fn block_level_preset_styles(
+        &mut self,
+        block: &wprs_php::Value,
+        class_name: &[u8],
+    ) -> Result<(), wprs_blocks::render::RenderError> {
+        wprs_theme::block_settings::preset_styles(self, block, &String::from_utf8_lossy(class_name))
+            .map_err(|error| wprs_blocks::render::RenderError::Unsupported(error.to_string()))
+    }
+
     fn render_dynamic_block(
         &mut self,
         block: &wprs_blocks::Block,
@@ -1468,10 +1485,23 @@ fn admin_ajax(ctx: &mut Ctx, query: &str) -> Result<Option<wprs_feeds::Response>
     };
     if !empty {
         // Core registers these no-privilege handlers before dispatching.
-        if let Some(wprs_php::Value::String(s)) = &action
-            && (s == b"heartbeat" || s == b"generate-password")
-        {
-            return Err("admin-ajax.php no-privilege core actions".into());
+        if let Some(wprs_php::Value::String(s)) = &action {
+            if s == b"heartbeat" {
+                return Err("admin-ajax.php no-privilege core actions".into());
+            }
+            if s == b"generate-password" {
+                if ctx.hooks.has("admin_init", None, None).to_bool() {
+                    return Err("admin_init callbacks for admin-ajax.php".into());
+                }
+                if ctx
+                    .hooks
+                    .has("wp_ajax_nopriv_generate-password", None, None)
+                    .to_bool()
+                {
+                    return Err("wp_ajax_nopriv_generate-password callbacks".into());
+                }
+                return Ok(Some(admin::utility_ajax::generate_password_ajax(ctx)?));
+            }
         }
         if ctx.hooks.has("admin_init", None, None).to_bool() {
             return Err("admin_init callbacks for admin-ajax.php".into());

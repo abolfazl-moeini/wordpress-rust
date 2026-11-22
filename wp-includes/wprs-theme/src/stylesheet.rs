@@ -84,6 +84,15 @@ fn feature_selector(block: &str, feature: &str, root: &str) -> String {
         .to_owned()
 }
 
+/// A setting node's selector after get_stylesheet's `scope` option.
+fn node_selector(block: Option<&str>, scope: Option<&str>) -> String {
+    let selector = block.map(selector).unwrap_or_else(|| ":root".into());
+    match scope {
+        Some(scope) if !scope.is_empty() => scope_selector(scope, &selector),
+        _ => selector,
+    }
+}
+
 fn custom_properties(
     tree: &Value,
     prefix: &str,
@@ -115,6 +124,15 @@ fn custom_properties(
 /// The variables portion of WP_Theme_JSON::get_stylesheet. Origin order is
 /// significant: later presets override a slug while retaining its position.
 pub fn variables(data: &Value) -> Result<String, ThemeError> {
+    variables_with(data, None)
+}
+
+/// get_stylesheet( array( 'variables' ), null, array( 'scope' => $scope ) ):
+/// `scope` prefixes every setting node selector. Feature selectors stay
+/// unscoped, as in WP_Theme_JSON::get_css_variables. The `root_selector`
+/// option never reaches setting nodes: get_stylesheet looks for the `body`
+/// selector among them, and the settings root is `:root`.
+pub(crate) fn variables_with(data: &Value, scope: Option<&str>) -> Result<String, ThemeError> {
     let c = theme_json::constants();
     let mut nodes = vec![(None, &data["settings"])];
     if let Some(blocks) = data["settings"]["blocks"].as_object() {
@@ -126,7 +144,7 @@ pub fn variables(data: &Value) -> Result<String, ThemeError> {
     }
     let mut css = String::new();
     for (block, node) in nodes {
-        let root = block.map(selector).unwrap_or_else(|| ":root".into());
+        let root = node_selector(block, scope);
         let mut rules: Vec<(String, Vec<(String, String)>)> = vec![(root.clone(), Vec::new())];
         for preset in c["PRESETS_METADATA"].as_array().unwrap() {
             let Some(template) = preset["css_vars"].as_str() else {
@@ -202,6 +220,11 @@ pub fn variables(data: &Value) -> Result<String, ThemeError> {
 /// Utility classes referencing the variables above. Block rules use :where()
 /// so their specificity matches global preset classes in the pinned release.
 pub fn presets(data: &Value) -> Result<String, ThemeError> {
+    presets_with(data, None)
+}
+
+/// get_stylesheet( array( 'presets' ), null, $options ); see variables_with.
+pub(crate) fn presets_with(data: &Value, scope: Option<&str>) -> Result<String, ThemeError> {
     let c = theme_json::constants();
     let mut nodes = vec![(None, &data["settings"])];
     if let Some(blocks) = data["settings"]["blocks"].as_object() {
@@ -213,7 +236,8 @@ pub fn presets(data: &Value) -> Result<String, ThemeError> {
     }
     let mut css = String::new();
     for (block, node) in nodes {
-        let root = block.map(selector);
+        // compute_preset_classes drops the bare root selector (`:root`).
+        let root = Some(node_selector(block, scope)).filter(|s| s != ":root");
         for preset in c["PRESETS_METADATA"].as_array().unwrap() {
             let Some(classes) = preset["classes"].as_object() else {
                 continue;
@@ -960,7 +984,7 @@ fn owned_ruleset(selector: &str, declarations: &[(String, String)]) -> String {
 }
 
 /// WP_Theme_JSON::process_blocks_custom_css.
-fn blocks_custom_css(css: &str, selector: &str) -> Result<String, ThemeError> {
+pub(crate) fn blocks_custom_css(css: &str, selector: &str) -> Result<String, ThemeError> {
     let mut out = String::new();
     for part in css.split('&') {
         if part.is_empty() || part == "0" {

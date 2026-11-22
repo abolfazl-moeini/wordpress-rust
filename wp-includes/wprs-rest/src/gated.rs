@@ -49,7 +49,6 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
             "rest_cannot_export_templates",
             "Sorry, you are not allowed to export templates and template parts.",
         ),
-        (r#"/wp/v2/widget-types/(?P<id>[a-zA-Z0-9_-]+)/render"#, "POST") => Rule::ManageWidgets,
         (
             "/wp-abilities/v1/categories"
             | "/wp-abilities/v1/abilities"
@@ -67,8 +66,6 @@ enum Rule {
     EditPosts(&'static str, &'static str),
     /// Every capability, else the controller's error.
     Require(&'static [&'static [u8]], &'static str, &'static str),
-    /// WP_REST_Widgets_Controller::permissions_check.
-    ManageWidgets,
     /// The abilities read check (`read`; a bool false becomes rest_forbidden).
     Read,
 }
@@ -80,7 +77,6 @@ fn check<C: RestContext>(ctx: &mut C, c: &crate::handlers::Check<'_>, method: &s
     match rule {
         Rule::EditPosts(code, message) => edit_posts(ctx, code, message),
         Rule::Require(caps, code, message) => require(ctx, caps, code, message),
-        Rule::ManageWidgets => crate::widgets::manage_permission(ctx),
         Rule::Read => {
             if can(ctx, b"read", &[])? {
                 Ok(Ok(()))

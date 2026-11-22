@@ -228,3 +228,181 @@ pub fn wp_rel_ugc<C: EscapeContext + ProtocolContext, E>(
 ) -> Result<Vec<u8>, RelError<E>> {
     add_rel(ctx, text, b"nofollow ugc", home)
 }
+
+fn contains_ascii_ignore_case(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    haystack
+        .windows(needle.len())
+        .any(|w| w.eq_ignore_ascii_case(needle))
+}
+
+fn value_to_bytes<E>(value: &Value) -> Result<Vec<u8>, RelError<E>> {
+    match value {
+        Value::String(s) => Ok(s.clone()),
+        Value::Null | Value::Bool(false) => Ok(Vec::new()),
+        Value::Array(_) | Value::Object { .. } => {
+            Err(unsupported("non-scalar wp_targeted_link_rel value"))
+        }
+        scalar => Ok(wprs_php::encode_stored(scalar).expect("scalar encoding")),
+    }
+}
+
+/// wp-includes/formatting.php::wp_targeted_link_rel_callback.
+/// `inner` is `$matches[1]` from `|<a\s([^>]*target\s*=[^>]*)>|i`.
+pub fn wp_targeted_link_rel_callback<C: EscapeContext + ProtocolContext>(
+    ctx: &mut C,
+    inner: &[u8],
+) -> Result<Vec<u8>, RelError<std::convert::Infallible>> {
+    let original_link_html = inner;
+    let unescaped_quote_re = wprs_php::pcre::compile(br#"/(^|[^\\])['"]/"#).map_err(unsupported)?;
+    let is_escaped = !unescaped_quote_re
+        .is_match(inner)
+        .map_err(|e| unsupported(e.to_string()))?;
+    let link_html = if is_escaped {
+        wprs_php::pcre::preg_replace(br#"/\\(['"])/"#, b"$1", inner, None)
+            .map_err(unsupported)?
+            .0
+    } else {
+        inner.to_vec()
+    };
+
+    let allowed = protocols::allowed_protocols(ctx).map_err(unsupported)?;
+    let mut atts = kses::hair(ctx, &link_html, &allowed).map_err(unsupported)?;
+
+    let rel_val = apply_filters(
+        ctx,
+        "wp_targeted_link_rel",
+        Value::String(b"noopener".to_vec()),
+        &[Value::String(link_html)],
+    );
+
+    if !rel_val.to_bool() || atts.get_bytes(b"target").is_none() {
+        let mut out = Vec::with_capacity(original_link_html.len() + 4);
+        out.extend_from_slice(b"<a ");
+        out.extend_from_slice(original_link_html);
+        out.push(b'>');
+        return Ok(out);
+    }
+
+    let mut rel = value_to_bytes(&rel_val)?;
+    if let Some(existing) = atts.get_bytes(b"rel") {
+        let Some(Value::String(existing_val)) = field(existing, b"value") else {
+            return Err(unsupported("non-string rel value"));
+        };
+        let mut combined = Vec::with_capacity(existing_val.len() + 1 + rel.len());
+        combined.extend_from_slice(existing_val);
+        combined.push(b' ');
+        combined.extend_from_slice(&rel);
+        let mut parts: Vec<Vec<u8>> = Vec::new();
+        for part in combined.split(|&b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)) {
+            if part.is_empty() {
+                continue;
+            }
+            let p = part.to_vec();
+            if !parts.contains(&p) {
+                parts.push(p);
+            }
+        }
+        rel = parts.join(&b' ');
+    }
+
+    let mut whole = b"rel=\"".to_vec();
+    whole.extend_from_slice(&esc_attr(ctx, &rel)?);
+    whole.push(b'"');
+
+    let rel_key = Key::String(b"rel".to_vec());
+    if let Some(Value::Array(rel_entry)) = atts.get_mut(&rel_key) {
+        rel_entry.insert(Key::String(b"whole".to_vec()), Value::String(whole));
+    } else {
+        let mut rel_entry = PhpArray::new();
+        rel_entry.insert(Key::String(b"whole".to_vec()), Value::String(whole));
+        atts.insert(rel_key, Value::Array(rel_entry));
+    }
+
+    let mut wholes: Vec<Vec<u8>> = Vec::new();
+    for (_, entry) in atts.iter() {
+        if let Some(Value::String(w)) = field(entry, b"whole") {
+            wholes.push(w.clone());
+        }
+    }
+    let mut rendered = wholes.join(&b' ');
+    if is_escaped {
+        let mut escaped = Vec::with_capacity(rendered.len() + 8);
+        for &b in &rendered {
+            if b == b'\'' || b == b'"' {
+                escaped.push(b'\\');
+            }
+            escaped.push(b);
+        }
+        rendered = escaped;
+    }
+
+    let mut out = Vec::with_capacity(rendered.len() + 4);
+    out.extend_from_slice(b"<a ");
+    out.extend_from_slice(&rendered);
+    out.push(b'>');
+    Ok(out)
+}
+
+/// wp-includes/formatting.php::wp_targeted_link_rel.
+pub fn wp_targeted_link_rel<C: EscapeContext + ProtocolContext>(
+    ctx: &mut C,
+    text: &[u8],
+) -> Result<Vec<u8>, RelError<std::convert::Infallible>> {
+    if !contains_ascii_ignore_case(text, b"target")
+        || !contains_ascii_ignore_case(text, b"<a ")
+        || wprs_php::is_serialized(text, true)
+    {
+        return Ok(text.to_vec());
+    }
+
+    let script_and_style =
+        wprs_php::pcre::compile(b"/<(script|style).*?<\\/\\1>/si").map_err(unsupported)?;
+    let mut out = Vec::with_capacity(text.len());
+    let mut last = 0usize;
+
+    let process_html = |ctx: &mut C,
+                        part: &[u8],
+                        out: &mut Vec<u8>|
+     -> Result<(), RelError<std::convert::Infallible>> {
+        let mut failure = None;
+        let (replaced, _) = wprs_php::pcre::preg_replace_callback(
+            b"|<a\\s([^>]*target\\s*=[^>]*)>|i",
+            part,
+            None,
+            |subject, groups, buf| {
+                if failure.is_some() {
+                    return;
+                }
+                let (start, end) = groups[1].expect("group 1");
+                match wp_targeted_link_rel_callback(ctx, &subject[start..end]) {
+                    Ok(tag) => buf.extend_from_slice(&tag),
+                    Err(err) => failure = Some(err),
+                }
+            },
+        )
+        .map_err(unsupported)?;
+        if let Some(err) = failure {
+            return Err(err);
+        }
+        out.extend_from_slice(&replaced);
+        Ok(())
+    };
+
+    for m in script_and_style.find_iter(text) {
+        let m = m.map_err(|e| unsupported(e.to_string()))?;
+        process_html(ctx, &text[last..m.start()], &mut out)?;
+        out.extend_from_slice(&text[m.start()..m.end()]);
+        last = m.end();
+    }
+    process_html(ctx, &text[last..], &mut out)?;
+    Ok(out)
+}
+
+/// formatting.php::wp_init_targeted_link_rel_filters (deprecated 6.7.0, no-op).
+pub fn wp_init_targeted_link_rel_filters() {}
+
+/// formatting.php::wp_remove_targeted_link_rel_filters (deprecated 6.7.0, no-op).
+pub fn wp_remove_targeted_link_rel_filters() {}

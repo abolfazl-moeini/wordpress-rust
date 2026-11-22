@@ -272,8 +272,9 @@ and --log refuse). Next: media regenerate, export/import, db query/export.
 
 ## Next tasks
 
-1. Continue remaining dynamic blocks, element/colour wrapper supports, then
-   pretty permalinks.
+1. Blocks: all 115 core block rows verified (2026-11-22). Left in area 1:
+   core/rss feeds with items (fetch_feed loopback HTTP + SimplePie parse),
+   and counting already-ported block-supports helpers; then global styles.
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.

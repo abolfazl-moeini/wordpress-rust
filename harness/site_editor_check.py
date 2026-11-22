@@ -245,6 +245,45 @@ HEADER_WITH_NAV = ('<!-- wp:group {"align":"full","layout":{"type":"default"}} -
                    '<!-- wp:site-title {"level":0} /-->\n'
                    '<!-- wp:navigation {"ref":4,"overlayBackgroundColor":"base","overlayTextColor":"contrast","layout":{"type":"flex","justifyContent":"right","flexWrap":"wrap"}} /-->'
                    '</div>\n<!-- /wp:group -->')
+NAV_NEVER_CONTENT = ('<!-- wp:navigation {"ref":4,"overlayMenu":"never"} /-->\n'
+                     '<!-- wp:navigation {"ref":4,"overlayMenu":"never","ariaLabel":"Custom"} /-->\n'
+                     '<!-- wp:navigation {"ref":999,"overlayMenu":"never"} /-->\n'
+                     '<!-- wp:navigation {"overlayMenu":"never","layout":{"type":"flex","orientation":"vertical"}} /-->\n'
+                     '<!-- wp:navigation {"ref":4} /-->')
+NAV_LEGACY_CHILDREN_CONTENT = (
+    # Legacy navigationMenuId ref (renders post 4, does not set aria-label),
+    # deprecated rgbTextColor/rgbBackgroundColor -> custom colors, customFontSize,
+    # styles, __unstableLocation (core no-op), and typographic preset migration
+    # with textDecoration class.
+    '<!-- wp:navigation {"navigationMenuId":4,"overlayMenu":"never",'
+    '"rgbTextColor":"#123456","rgbBackgroundColor":"#eeeeee","customFontSize":18,'
+    '"styles":"letter-spacing: 2px;","__unstableLocation":"primary",'
+    '"style":{"typography":{"fontStyle":"var:preset|font-style|italic",'
+    '"fontWeight":"var:preset|font-weight|700",'
+    '"textDecoration":"var:preset|text-decoration|strikethrough",'
+    '"textTransform":"var:preset|text-transform|uppercase"}}} /-->\n'
+    # Named textColor/fontSize win over rgbTextColor/customFontSize.
+    '<!-- wp:navigation {"overlayMenu":"never","textColor":"contrast","rgbTextColor":"#990000",'
+    '"fontSize":"small","customFontSize":24} -->'
+    '<!-- wp:navigation-link {"label":"First","url":"http://127.0.0.1:8081/"} /-->'
+    '<!-- wp:site-title {"level":0} /-->'
+    '<!-- wp:site-logo /-->'
+    '<!-- wp:social-links --><ul class="wp-block-social-links">'
+    '<!-- wp:social-link {"url":"https://example.org/","service":"wordpress"} /-->'
+    '</ul><!-- /wp:social-links -->'
+    '<!-- wp:search {"label":"Find","buttonText":"Go"} /-->'
+    '<!-- wp:navigation-link {"label":"After","url":"http://127.0.0.1:8081/?p=1"} /-->'
+    '<!-- /wp:navigation -->\n'
+    # Responsive navigation with mixed listable (site-title, social-links) and
+    # non-listable (spacer) children.
+    '<!-- wp:navigation {"rgbTextColor":"#224466","customFontSize":16} -->'
+    '<!-- wp:site-title {"level":0} /-->'
+    '<!-- wp:spacer {"width":"20px"} --><div style="height:100px;width:20px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer -->'
+    '<!-- wp:navigation-link {"label":"End","url":"http://127.0.0.1:8081/"} /-->'
+    '<!-- /wp:navigation -->\n'
+    # _isWithinOverlayTemplatePart renders a div wrapper without incrementing unique names.
+    '<!-- wp:navigation {"ref":4,"overlayMenu":"never","_isWithinOverlayTemplatePart":true} /-->'
+)
 FOOTNOTE_CONTENT = ('<!-- wp:paragraph -->\n<p>Footnoted text<sup data-fn="f1a2b3c4-0000-4000-8000-000000000001" class="fn">'
                     '<a href="#f1a2b3c4-0000-4000-8000-000000000001" id="f1a2b3c4-0000-4000-8000-000000000001-link">1</a></sup></p>\n'
                     '<!-- /wp:paragraph -->\n\n<!-- wp:footnotes /-->')
@@ -793,6 +832,23 @@ SAVES = [
         ('POST', '/?rest_route=/wp/v2/global-styles/{gs}',
          {'id': '{gs}', 'settings': DUOTONE_CSS_SETTINGS, 'styles': DUOTONE_CSS_STYLES}),
         ('POST', '/?rest_route=/wp/v2/posts/1', {'content': DUOTONE_PRESET_CONTENT}),
+        ('GET', '/?p=1', None),
+    ]),
+    # core/navigation that never collapses into an overlay: its menu from
+    # the wp_navigation post named by ref (and that post's title as its
+    # aria-label), the fallback menu for a missing ref or no inner blocks,
+    # and nothing for a menu that contains a navigation block.
+    ('navigation-never-ref', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_NEVER_CONTENT}),
+        ('GET', '/?p=1', None),
+        ('POST', '/?rest_route=/wp/v2/navigation/4',
+         {'id': 4, 'content': '<!-- wp:navigation-link {"label":"Loop","url":"#"} /--><!-- wp:navigation {"ref":4} /-->'}),
+        ('GET', '/?p=1', None),
+    ]),
+    ('navigation-legacy-and-children', [
+        ('POST', '/?rest_route=/wp/v2/navigation/4', {'id': 4, 'content': NAV_ITEMS}),
+        ('POST', '/?rest_route=/wp/v2/posts/1', {'content': NAV_LEGACY_CHILDREN_CONTENT}),
         ('GET', '/?p=1', None),
     ]),
 ]

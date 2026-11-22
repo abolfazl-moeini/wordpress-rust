@@ -196,6 +196,7 @@ fn plain(value: &[u8]) -> bool {
 }
 
 /// The arguments the screen and its list table read from $_REQUEST/$_GET.
+#[derive(Default)]
 struct Args {
     search: Vec<u8>,
     role: String,
@@ -1905,6 +1906,33 @@ fn row(ctx: &mut Ctx, table: &UsersTable, user: &Row, numposts: i64) -> Result<S
     }
     out.push_str("</tr>");
     Ok(out)
+}
+
+/// Renders `WP_Users_List_Table::single_row()` for `wp_ajax_add_user()`.
+/// Returns `(row_html, user_login, primary_role)`.
+pub(crate) fn ajax_single_row(ctx: &mut Ctx, user_id: u64) -> Result<(String, String, String)> {
+    let user_id = i64::try_from(user_id).map_err(|_| "user IDs past i64")?;
+    let Some(user) = user_row(ctx, user_id)? else {
+        return Err(format!("user {user_id} not found after insert"));
+    };
+    let all_roles = roles(ctx)?;
+    let role = user_roles(ctx, user_id, &all_roles)?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let table = UsersTable {
+        args: Args::default(),
+        items: Vec::new(),
+        total_items: 0,
+        total_pages: 0,
+        pagenum: 1,
+        hidden: Vec::new(),
+        roles: all_roles,
+        excerpt_mode: false,
+    };
+    let html = row(ctx, &table, &user, 0)?;
+    let login = lossy(&field(&user, "user_login"));
+    Ok((html, login, role))
 }
 
 /// wp-admin/includes/user.php::wp_delete_user( $id, $reassign ), single
