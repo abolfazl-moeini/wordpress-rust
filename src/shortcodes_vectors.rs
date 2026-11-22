@@ -67,6 +67,90 @@ impl shortcodes::ShortcodeHost for Echo {
     }
 }
 
+/// Hooks only: records `doing_it_wrong_run` and `shortcode_atts_{$tag}`
+/// calls, as the golden's observers do.
+#[derive(Default)]
+struct Observed {
+    hooks: wprs_hooks::Hooks<Self>,
+    calls: Vec<Json>,
+}
+impl wprs_hooks::HookContext for Observed {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+fn observe(ctx: &mut Observed, hook: &str, accepted_args: i64) {
+    ctx.hooks.add(
+        hook,
+        "observer",
+        10,
+        wprs_hooks::Callback {
+            accepted_args,
+            function: std::sync::Arc::new(|ctx: &mut Observed, args| {
+                ctx.calls
+                    .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                args.first().cloned().unwrap_or(Value::Null)
+            }),
+        },
+    );
+}
+/// A scalar or `{"hex": ...}` string from the corpus.
+fn scalar(value: &Json) -> Result<Value, String> {
+    Ok(match value.get("hex") {
+        Some(h) => Value::String(hex(h)?),
+        None => Value::from_json(value.clone()),
+    })
+}
+/// `[[key-hex, value], ...]` built with `$a[hex2bin(key)] = value`.
+fn pairs(value: &Json) -> Result<PhpArray, String> {
+    let mut out = PhpArray::new();
+    for pair in value.as_array().ok_or("Missing pairs")? {
+        out.insert(Key::from_bytes(hex(&pair[0])?), scalar(&pair[1])?);
+    }
+    Ok(out)
+}
+/// add_shortcode / remove_shortcode / remove_all_shortcodes /
+/// shortcode_exists over one op sequence, from an empty registry.
+fn registry(program: &Json) -> Result<Json, String> {
+    let mut ctx = Observed::default();
+    observe(&mut ctx, "doing_it_wrong_run", 3);
+    let mut registry = shortcodes::ShortcodeRegistry::default();
+    let mut log = Vec::new();
+    for op in program["ops"].as_array().ok_or("Missing ops")? {
+        let tag = || hex(&op["tag"]);
+        log.push(match op["op"].as_str() {
+            Some("add") => {
+                shortcodes::add_shortcode(
+                    &mut ctx,
+                    &mut registry,
+                    &tag()?,
+                    Value::String(b"__return_empty_string".to_vec()),
+                );
+                Json::Null
+            }
+            Some("remove") => {
+                registry.remove(&tag()?);
+                Json::Null
+            }
+            Some("remove_all") => {
+                registry.remove_all();
+                Json::Null
+            }
+            Some("exists") => json!(registry.exists(&tag()?)),
+            _ => return Err("Unknown registry op".into()),
+        });
+    }
+    let mut keys = PhpArray::new();
+    for (i, (k, _)) in registry.tags.iter().enumerate() {
+        let key = match k {
+            Key::Int(n) => Value::Int(*n),
+            Key::String(s) => Value::String(s.clone()),
+        };
+        keys.insert(Key::Int(i as i64), key);
+    }
+    Ok(json!({"log": log, "tags": transport(&Value::Array(keys)), "calls": ctx.calls}))
+}
+
 fn bytes(value: Vec<u8>) -> Json {
     transport(&Value::String(value))
 }
@@ -134,6 +218,29 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                     .map_err(err)?,
                 )
             }
+        }
+        "add_shortcode" | "remove_shortcode" | "remove_all_shortcodes" | "shortcode_exists" => {
+            registry(&program)?
+        }
+        "shortcode_atts" => {
+            let shortcode = String::from_utf8(hex(&program["shortcode"])?)
+                .map_err(|_| "Non-UTF-8 shortcode name")?;
+            let mut ctx = Observed::default();
+            observe(&mut ctx, &format!("shortcode_atts_{shortcode}"), 4);
+            // `(array) $atts`: null becomes [], a scalar [0 => scalar].
+            let atts = match &program["atts"] {
+                Json::Array(_) => pairs(&program["atts"])?,
+                Json::Null => PhpArray::new(),
+                other => {
+                    let mut a = PhpArray::new();
+                    a.insert(Key::Int(0), scalar(other)?);
+                    a
+                }
+            };
+            let out =
+                shortcodes::shortcode_atts(&mut ctx, pairs(&program["pairs"])?, &atts, &shortcode)
+                    .map_err(err)?;
+            json!({"result": transport(&Value::Array(out)), "calls": ctx.calls})
         }
         _ => return Err(format!("Unknown shortcode function {function}")),
     })

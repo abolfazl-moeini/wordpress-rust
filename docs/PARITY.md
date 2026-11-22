@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 472 |
+| function | 4383 | 477 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -5514,7 +5514,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_script_modules | wp-includes/script-modules.php | not started |  |
 | function | wp_set_script_module_translations | wp-includes/script-modules.php | not started |  |
 | function | _filter_do_shortcode_context | wp-includes/shortcodes.php | not started |  |
-| function | add_shortcode | wp-includes/shortcodes.php | not started |  |
+| function | add_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::add_shortcode / ShortcodeRegistry::add (doing_it_wrong_run on invalid names); suite:add_shortcode |
 | function | apply_shortcodes | wp-includes/shortcodes.php | not started |  |
 | function | do_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::do_shortcode / do_shortcode_tagged (registered callbacks through ShortcodeHost); suite:do_shortcode |
 | function | do_shortcode_tag | wp-includes/shortcodes.php | not started |  |
@@ -5523,10 +5523,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_shortcode_regex | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_regex_source; suite:get_shortcode_regex |
 | function | get_shortcode_tags_in_content | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::get_shortcode_tags_in_content (registered tags passed in); suite:get_shortcode_tags_in_content |
 | function | has_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::has_shortcode (registered tags passed in); suite:has_shortcode |
-| function | remove_all_shortcodes | wp-includes/shortcodes.php | not started |  |
-| function | remove_shortcode | wp-includes/shortcodes.php | not started |  |
-| function | shortcode_atts | wp-includes/shortcodes.php | not started |  |
-| function | shortcode_exists | wp-includes/shortcodes.php | not started |  |
+| function | remove_all_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::ShortcodeRegistry::remove_all; suite:remove_all_shortcodes |
+| function | remove_shortcode | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::ShortcodeRegistry::remove; suite:remove_shortcode |
+| function | shortcode_atts | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::shortcode_atts (shortcode_atts_{$shortcode} filter); suite:shortcode_atts |
+| function | shortcode_exists | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::ShortcodeRegistry::exists; suite:shortcode_exists |
 | function | shortcode_parse_atts | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::shortcode_parse_atts; suite:shortcode_parse_atts |
 | function | strip_shortcode_tag | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::strip_shortcode_tag; suite:strip_shortcodes |
 | function | strip_shortcodes | wp-includes/shortcodes.php | verified | wprs-feeds::content::shortcodes::strip_shortcodes / strip_shortcodes_tagged; suite:strip_shortcodes |
