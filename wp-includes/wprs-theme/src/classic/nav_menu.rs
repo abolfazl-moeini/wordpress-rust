@@ -161,6 +161,29 @@ pub fn wp_get_nav_menu_object<C: ThemeContext>(
     Ok(wprs_feeds::permalinks::term_row(ctx, menu, "nav_menu")?)
 }
 
+/// wp_get_nav_menus(): the nav_menu terms, `(term_id, name)` by name.
+pub fn wp_get_nav_menus<C: ThemeContext>(ctx: &mut C) -> Result<Vec<(i64, Vec<u8>)>, ThemeError> {
+    crate::comments::require_unhooked(
+        ctx,
+        &[
+            "wp_get_nav_menus",
+            "get_terms_args",
+            "terms_clauses",
+            "get_terms",
+            "get_term",
+            "get_nav_menu",
+        ],
+    )?;
+    let p = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.term_id, t.name FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('nav_menu') ORDER BY t.name ASC"
+    ))?;
+    Ok(rows
+        .iter()
+        .map(|r| (int(&field(r, "term_id")), field(r, "name")))
+        .collect())
+}
+
 /// wp_setup_nav_menu_item( $menu_item ) for a nav_menu_item post.
 pub fn setup<C: ThemeContext>(ctx: &mut C, post: Row) -> Result<MenuItem, ThemeError> {
     let id = int(&field(&post, "ID"));

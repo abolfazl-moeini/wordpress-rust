@@ -1,6 +1,6 @@
 //! WP_Widget::update() of the core widget classes with plain fields:
 //! search, meta, calendar, archives, categories, recent-posts,
-//! recent-comments, pages and custom_html. Other classes refuse.
+//! recent-comments, pages, custom_html, tag_cloud and nav_menu. Other classes refuse.
 use crate::{RestContext, RestError};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -22,6 +22,8 @@ pub(crate) fn ported(id_base: &[u8]) -> bool {
             | b"recent-comments"
             | b"pages"
             | b"custom_html"
+            | b"tag_cloud"
+            | b"nav_menu"
     )
 }
 
@@ -63,6 +65,12 @@ pub(crate) fn update<C: RestContext>(
     }
     if id_base == b"custom_html" {
         return custom_html(ctx, new_instance, old_instance);
+    }
+    if id_base == b"tag_cloud" {
+        return tag_cloud(ctx, new_instance);
+    }
+    if id_base == b"nav_menu" {
+        return nav_menu(ctx, new_instance);
     }
     for (_, value) in new_instance.iter() {
         if matches!(
@@ -193,5 +201,63 @@ fn custom_html<C: RestContext>(
     let title = text_field(ctx, new_instance, "title")?;
     instance.insert(key("title"), title);
     instance.insert(key("content"), field(new_instance, "content").clone());
+    Ok(instance)
+}
+
+/// `! empty( $new_instance[ $name ] )` for a scalar value.
+fn not_empty(new_instance: &PhpArray, name: &str) -> Result<bool, RestError> {
+    match new_instance.get(&key(name)) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Array(_) | Value::Object { .. } | Value::Float(_)) => Err(
+            RestError::Unsupported("a non-scalar core widget instance value".into()),
+        ),
+        Some(value) => Ok(value.to_bool()),
+    }
+}
+
+/// WP_Widget_Tag_Cloud::update().
+fn tag_cloud<C: RestContext>(ctx: &mut C, new_instance: &PhpArray) -> Result<PhpArray, RestError> {
+    let mut instance = PhpArray::new();
+    let title = text_field(ctx, new_instance, "title")?;
+    instance.insert(key("title"), title);
+    instance.insert(
+        key("count"),
+        Value::Int(i64::from(not_empty(new_instance, "count")?)),
+    );
+    // stripslashes( $new_instance['taxonomy'] ): null becomes ''.
+    let taxonomy = match field(new_instance, "taxonomy") {
+        Value::Null => Vec::new(),
+        Value::String(s) => wprs_formatting::comment::stripslashes(s),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Bool(b) => {
+            if *b {
+                b"1".to_vec()
+            } else {
+                Vec::new()
+            }
+        }
+        _ => {
+            return Err(RestError::Unsupported(
+                "a non-scalar core widget instance value".into(),
+            ));
+        }
+    };
+    instance.insert(key("taxonomy"), Value::String(taxonomy));
+    Ok(instance)
+}
+
+/// WP_Nav_Menu_Widget::update().
+fn nav_menu<C: RestContext>(ctx: &mut C, new_instance: &PhpArray) -> Result<PhpArray, RestError> {
+    let mut instance = PhpArray::new();
+    if not_empty(new_instance, "title")? {
+        let title = text_field(ctx, new_instance, "title")?;
+        instance.insert(key("title"), title);
+    }
+    if not_empty(new_instance, "nav_menu")? {
+        instance.insert(
+            key("nav_menu"),
+            Value::Int(field(new_instance, "nav_menu").to_int()),
+        );
+    }
     Ok(instance)
 }
