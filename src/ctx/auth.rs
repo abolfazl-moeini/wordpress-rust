@@ -173,6 +173,18 @@ impl wprs_auth::sessions::SessionWriter for Ctx {
         user_id: u64,
         sessions: wprs_php::Value,
     ) -> Result<(), wprs_auth::cookie::AuthError> {
+        // WP_User_Meta_Session_Tokens::update_sessions: no sessions left
+        // deletes the meta.
+        if matches!(&sessions, wprs_php::Value::Array(a) if a.is_empty()) {
+            wprs_model::meta::delete(
+                self,
+                wprs_model::meta::MetaType::User,
+                user_id,
+                b"session_tokens",
+            )
+            .map_err(|_| wprs_auth::cookie::AuthError::Database)?;
+            return Ok(());
+        }
         wprs_model::meta::update(
             self,
             wprs_model::meta::MetaType::User,

@@ -487,7 +487,11 @@ fn php_handle_col(
 }
 
 /// Utils\wp_get_table_names() for a single site.
-fn table_names(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<Vec<String>, Halt> {
+pub(super) fn table_names(
+    cli: &mut Cli,
+    args: &[String],
+    assoc: &Assoc,
+) -> Result<Vec<String>, Halt> {
     let prefix = cli.ctx.database.prefix().to_string();
     let all = column(cli, "SHOW TABLES")?;
     let all: Vec<String> = all
@@ -503,10 +507,9 @@ fn table_names(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<Vec<Stri
             .filter(|t| t.to_ascii_lowercase().starts_with(&wanted))
             .collect()
     } else {
-        // $wpdb->tables( 'all' ) on a single site, without sitecategories.
+        // $wpdb->tables( $scope ) on a single site, without sitecategories.
+        const GLOBAL: &[&str] = &["users", "usermeta"];
         const BLOG: &[&str] = &[
-            "users",
-            "usermeta",
             "posts",
             "comments",
             "links",
@@ -518,7 +521,30 @@ fn table_names(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<Vec<Stri
             "termmeta",
             "commentmeta",
         ];
-        let wp: Vec<String> = BLOG.iter().map(|t| format!("{prefix}{t}")).collect();
+        const MS_GLOBAL: &[&str] = &[
+            "blogs",
+            "blogmeta",
+            "signups",
+            "site",
+            "sitemeta",
+            "registration_log",
+        ];
+        const OLD: &[&str] = &["categories", "post2cat", "link2cat"];
+        // get_flag_value( $assoc_args, 'scope', 'all' ); `--scope` alone is
+        // true, which `switch` matches against 'all' first.
+        let scope = match assoc.get("scope") {
+            None | Some(super::Arg::Bool(true)) => "all".to_string(),
+            Some(arg) => arg_string(arg),
+        };
+        let names: Vec<&str> = match scope.as_str() {
+            "all" => GLOBAL.iter().chain(BLOG).copied().collect(),
+            "blog" => BLOG.to_vec(),
+            "global" => GLOBAL.to_vec(),
+            "ms_global" => MS_GLOBAL.to_vec(),
+            "old" => OLD.to_vec(),
+            _ => Vec::new(),
+        };
+        let wp: Vec<String> = names.iter().map(|t| format!("{prefix}{t}")).collect();
         all.into_iter()
             .filter(|t| wp.iter().any(|w| w.eq_ignore_ascii_case(t)))
             .collect()

@@ -92,7 +92,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<url>",
         params: &[],
-        run: None,
+        run: Some(url_to_id),
     },
 ];
 
@@ -342,6 +342,21 @@ fn write_fields(assoc: &Assoc) -> Result<Vec<(&'static str, Vec<u8>)>, Halt> {
         fields.push((*name, value.into_bytes()));
     }
     Ok(fields)
+}
+
+/// Post_Command::url_to_id: url_to_postid(), then get_post() (null for 0:
+/// WP-CLI sets no global post).
+fn url_to_id(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let id =
+        wprs_rest::oembed::url_to_postid(&mut cli.ctx, args[0].as_bytes()).map_err(rest_error)?;
+    let found = id != 0
+        && wprs_query::cache::get_post(&mut cli.ctx, id)
+            .map_err(query_error)?
+            .is_some();
+    if !found {
+        return Err(cli.error(&format!("Could not get post with url {}.", args[0])));
+    }
+    super::print_value(&Value::Int(id), assoc)
 }
 
 fn rest_error(e: wprs_rest::RestError) -> Halt {
