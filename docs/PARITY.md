@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 467 |
+| function | 4383 | 472 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -3854,7 +3854,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | esc_textarea | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_textarea; suite:esc_textarea |
 | function | esc_url | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit); suite:esc_url |
 | function | esc_url_raw | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url_raw (byte/scalar API; coercion diagnostics explicit); suite:esc_url_raw |
-| function | esc_xml | wp-includes/formatting.php | not started |  |
+| function | esc_xml | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_xml; suite:esc_xml |
 | function | force_balance_tags | wp-includes/formatting.php | verified | wprs-formatting::balance::force_balance_tags; http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | format_for_editor | wp-includes/formatting.php | not started |  |
 | function | format_to_edit | wp-includes/formatting.php | not started |  |
@@ -3919,10 +3919,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_pre_kses_block_attributes | wp-includes/formatting.php | not started |  |
 | function | wp_pre_kses_less_than | wp-includes/formatting.php | verified | wprs-formatting::text::pre_kses_less_than (byte/scalar API; coercion diagnostics explicit); suite:wp_pre_kses_less_than |
 | function | wp_pre_kses_less_than_callback | wp-includes/formatting.php | not started |  |
-| function | wp_rel_callback | wp-includes/formatting.php | not started |  |
-| function | wp_rel_nofollow | wp-includes/formatting.php | not started |  |
-| function | wp_rel_nofollow_callback | wp-includes/formatting.php | not started |  |
-| function | wp_rel_ugc | wp-includes/formatting.php | not started |  |
+| function | wp_rel_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_callback; suite:wp_rel_callback, suite:wp_rel_nofollow_callback, suite:wp_rel_nofollow, suite:wp_rel_ugc |
+| function | wp_rel_nofollow | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_nofollow; suite:wp_rel_nofollow |
+| function | wp_rel_nofollow_callback | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_nofollow_callback; suite:wp_rel_nofollow_callback |
+| function | wp_rel_ugc | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_ugc; suite:wp_rel_ugc |
 | function | wp_remove_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
 | function | wp_replace_in_html_tags | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | wp_slash | wp-includes/formatting.php | not started |  |
@@ -4556,8 +4556,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_force_plain_post_permalink | wp-includes/link-template.php | not started |  |
 | function | wp_get_canonical_url | wp-includes/link-template.php | not started |  |
 | function | wp_get_shortlink | wp-includes/link-template.php | not started |  |
-| function | wp_internal_hosts | wp-includes/link-template.php | verified | wprs-feeds::clickable::internal_hosts (request-local cache); http:rest-comments, http:rest-comment, http:rest-comment-reply |
-| function | wp_is_internal_link | wp-includes/link-template.php | verified | wprs-feeds::clickable::is_internal_link; http:rest-comments, http:rest-comment, http:rest-comment-reply |
+| function | wp_internal_hosts | wp-includes/link-template.php | verified | wprs-formatting::rel::internal_hosts (request-local cache); http:rest-comments, http:rest-comment, http:rest-comment-reply, suite:wp_rel_callback, suite:wp_rel_nofollow |
+| function | wp_is_internal_link | wp-includes/link-template.php | verified | wprs-formatting::rel::is_internal_link (home_url via wprs-feeds::clickable); http:rest-comments, http:rest-comment, http:rest-comment-reply, suite:wp_rel_callback, suite:wp_rel_nofollow |
 | function | wp_shortlink_header | wp-includes/link-template.php | not started |  |
 | function | wp_shortlink_wp_head | wp-includes/link-template.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | absint | wp-includes/load.php | verified | wprs-php::absint; suite:absint |

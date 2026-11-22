@@ -17,6 +17,7 @@ pub mod kses;
 pub mod numbers;
 pub mod protocols;
 pub mod query_arg;
+pub mod rel;
 pub mod slug;
 pub mod smilies;
 pub mod strings;

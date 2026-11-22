@@ -12,6 +12,7 @@ COUNTS = {
     '_split_str_by_whitespace': 512, 'normalize_whitespace': 384, 'wp_make_link_relative': 512,
     'sanitize_sql_orderby': 768, 'wp_html_excerpt': 768, 'sanitize_key': 256, 'links_add_target': 768,
     'htmlentities2': 512, 'esc_textarea': 384, 'get_url_in_content': 512,
+    'esc_xml': 512, 'wp_rel_callback': 768, 'wp_rel_nofollow_callback': 256, 'wp_rel_nofollow': 512, 'wp_rel_ugc': 512,
 }
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
@@ -73,6 +74,18 @@ ANCHORS = ['<a href="http://x.test/">', '<A HREF=\'/p?q=1&amp;r=2\'>', '<a href=
            '<!-- <a href="http://c.test"> -->', '<script><a href="http://s.test"></script>', '<textarea><a href="t"></textarea>',
            '<a href="é">', '<a href="http://x.test/%zz[]">', 'text', ' ', '0', '<b>', '<a href="1" href="2">', '<a',
            '<a href="http://x.test', '<img src="i">', '<a href="#frag">', '<a href="?q">']
+XML = ['<![CDATA[', ']]>', '<![CDATA[x]]>', '<![CDATA[<b>&amp;</b>]]>', '<![cdata[', ']]', '<', '>', '&', '&amp;',
+       '&nbsp;', '&#39;', '&#x27;', '&apos;', '&bogus;', '"', "'", 'text', ' ', '\n', 'é', '\u00a0', b'\xc3', b'\xff', '\0',
+       '<![CDATA[\n]]>', '<![CDATA[]]>']
+REL_ATTRS = ['href="http://internal.test/x"', 'href="https://INTERNAL.test"', 'href="http://ext.test/"', 'rel="external"',
+             'rel="nofollow"', 'rel=" a  b "', 'rel="ugc nofollow"', 'rel=""', "title=\"x'y\"", 'checked', 'data-x=1',
+             'HREF="http://sub.internal.test"', 'href="javascript:alert(1)"', 'href="//internal.test/"',
+             'href="mailto:a@internal.test"', 'href="ftp://internal.test"', "href='http://internal.test'", '9="n"',
+             'rel="0"', 'href="http://internal.test:8080/"', 'href="http://user@internal.test/"', 'href="&amp;x"',
+             'title="é"', 'rel', 'x=<y>', 'REL="Sponsored"', 'href="http://other.test"', 'rel="nofollow nofollow"',
+             'href="http://internal.test" href="http://ext.test"', 'class="a&b"', 'href=http://ext.test/a?b=1&c=2']
+REL_VALUES = ['nofollow', 'nofollow ugc', 'ugc', '', 'sponsored  nofollow', '0', 'a"b', ' nofollow ', 'nofollownofollow']
+REL_TEXT = ['<a ', '<A ', '>', ' ', '\\', "\\'", '\\"', '"', 'text', '\n', '<a>', '</a>', '<abbr ', '<a\t', 'é']
 TAG_LISTS = [None, None, ['a'], ['A'], ['a', 'img'], ['img', 'a'], ['abbr', 'a'], ['a', 'abbr'], ['span'], [], ['b', 'B']]
 
 NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
@@ -207,6 +220,25 @@ def programs(function):
                     'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
         elif function == 'get_url_in_content':
             item = {'hex': pieces(rng, ANCHORS, 5).hex()}
+        elif function == 'esc_xml':
+            item = {'hex': b''.join(x if isinstance(x, bytes) else x.encode()
+                                    for x in (rng.choice(XML) for _ in range(rng.randrange(0, 9)))).hex(),
+                    'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function in ('wp_rel_callback', 'wp_rel_nofollow_callback'):
+            inner = (rng.choice([' ', '  ', '\t']).join(rng.choice(REL_ATTRS) for _ in range(rng.randrange(1, 5)))
+                     + rng.choice(['', '', ' ', '/']))
+            item = {'hex': inner.encode().hex()}
+            if function == 'wp_rel_callback':
+                item['rel'] = rng.choice(REL_VALUES).encode().hex()
+        elif function in ('wp_rel_nofollow', 'wp_rel_ugc'):
+            text = ''
+            for _ in range(rng.randrange(0, 6)):
+                if rng.random() < .5:
+                    text += rng.choice(REL_TEXT)
+                else:
+                    text += (rng.choice(['<a ', '<A ']) + ' '.join(rng.choice(REL_ATTRS)
+                             for _ in range(rng.randrange(1, 4))) + rng.choice(['>', '>', ' >', '']))
+            item = {'hex': text.encode().hex()}
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

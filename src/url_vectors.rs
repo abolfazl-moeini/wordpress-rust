@@ -98,6 +98,42 @@ fn replay_escape(function: &str, program: Json) -> Result<Json, String> {
     .map_err(|e| e.to_string())?;
     Ok(json!({"result":transport(&result), "calls":ctx.calls}))
 }
+/// wp_rel_*: wp_internal_hosts is replaced by the fixed list the PHP oracle
+/// installs, so the home host (instance-specific there) never decides a case.
+fn replay_rel(function: &str, program: &Json) -> Result<Json, String> {
+    use wprs_formatting::rel;
+    let mut ctx = Context::default();
+    ctx.hooks.add(
+        "wp_internal_hosts",
+        "fixed",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 1,
+            function: std::sync::Arc::new(|_: &mut Context, _| {
+                let mut hosts = wprs_php::PhpArray::new();
+                for (i, host) in ["Internal.TEST", "sub.internal.test", "internal.test", ""]
+                    .into_iter()
+                    .enumerate()
+                {
+                    hosts.insert(Key::Int(i as i64), Value::String(host.as_bytes().to_vec()));
+                }
+                Value::Array(hosts)
+            }),
+        },
+    );
+    let mut home = |_: &mut Context| Ok::<_, String>(b"http://home.test/".to_vec());
+    let text = bytes(&program["hex"])?;
+    let result = match function {
+        "wp_rel_callback" => {
+            rel::wp_rel_callback(&mut ctx, &text, &bytes(&program["rel"])?, &mut home)
+        }
+        "wp_rel_nofollow_callback" => rel::wp_rel_nofollow_callback(&mut ctx, &text, &mut home),
+        "wp_rel_nofollow" => rel::wp_rel_nofollow(&mut ctx, &text, &mut home),
+        _ => rel::wp_rel_ugc(&mut ctx, &text, &mut home),
+    }
+    .map_err(|e| e.to_string())?;
+    Ok(transport(&Value::String(result)))
+}
 fn replay_protocols(program: Json) -> Result<Json, String> {
     let mut ctx = Context::default();
     let mut replacement: Option<Value> = None;
@@ -252,7 +288,12 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 .map_err(|e| e.to_string())?;
         return Ok(transport(&result));
     }
-    if function == "esc_textarea" {
+    if let "wp_rel_callback" | "wp_rel_nofollow_callback" | "wp_rel_nofollow" | "wp_rel_ugc" =
+        function
+    {
+        return replay_rel(function, &program);
+    }
+    if let "esc_textarea" | "esc_xml" = function {
         let mut ctx = Context::default();
         let replacement = match &program["filter"] {
             Json::Null => None,
@@ -271,8 +312,13 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 }),
             },
         );
-        let result = wprs_formatting::escaping::esc_textarea(&mut ctx, &bytes(&program["hex"])?)
-            .map_err(|e| e.to_string())?;
+        let text = bytes(&program["hex"])?;
+        let result = if function == "esc_xml" {
+            wprs_formatting::escaping::esc_xml(&mut ctx, &text)
+        } else {
+            wprs_formatting::escaping::esc_textarea(&mut ctx, &text)
+        }
+        .map_err(|e| e.to_string())?;
         return Ok(json!({"result": transport(&result), "calls": ctx.calls}));
     }
     if function == "links_add_target" {

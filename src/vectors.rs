@@ -91,6 +91,11 @@ const VECTORS: &[(&str, Replay)] = &[
     ("links_add_target", url),
     ("htmlentities2", url),
     ("esc_textarea", url),
+    ("esc_xml", url),
+    ("wp_rel_callback", url),
+    ("wp_rel_nofollow_callback", url),
+    ("wp_rel_nofollow", url),
+    ("wp_rel_ugc", url),
     ("get_url_in_content", url),
     // Context-free functions.php helpers.
     ("is_serialized", functions_php),

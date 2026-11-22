@@ -28,7 +28,8 @@ foreach ($inputs['cases'] as $case) {
         'links_add_target' => wprs_url_transport(links_add_target($text, null === $in['target'] ? '_blank' : hex2bin($in['target']),
             null === $in['tags'] ? array('a') : $in['tags'])),
         'htmlentities2', 'get_url_in_content' => wprs_url_transport($function($text)),
-        'esc_textarea' => wprs_strings_filtered($function, $text, $in['filter']),
+        'esc_textarea', 'esc_xml' => wprs_strings_filtered($function, $text, $in['filter']),
+        'wp_rel_callback', 'wp_rel_nofollow_callback', 'wp_rel_nofollow', 'wp_rel_ugc' => wprs_strings_rel($function, $text, $in),
         default => throw new RuntimeException('Unknown string golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -44,6 +45,21 @@ function wprs_strings_filtered(string $function, string $text, ?string $filter):
     $result = $function($text);
     remove_filter($function, $observer, 10);
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
+}
+
+// wp_internal_hosts() caches its first result in a static, so the fixed host
+// list is installed before the first call; the instance's home host never shows.
+function wprs_strings_rel(string $function, string $text, array $in) {
+    static $hosts = false;
+    if (!$hosts) {
+        add_filter('wp_internal_hosts', static fn() => ['Internal.TEST', 'sub.internal.test', 'internal.test', '']);
+        $hosts = true;
+    }
+    return wprs_url_transport(match ($function) {
+        'wp_rel_callback' => wp_rel_callback(['<a ' . $text . '>', $text], hex2bin($in['rel'])),
+        'wp_rel_nofollow_callback' => wp_rel_nofollow_callback(['<a ' . $text . '>', $text]),
+        default => $function($text),
+    });
 }
 
 function wprs_strings_uri_attributes(array $in): array {

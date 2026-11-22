@@ -2268,19 +2268,23 @@
     ]
   },
   "function:wp-includes/link-template.php:wp_is_internal_link": {
-    "rust": "wprs-feeds::clickable::is_internal_link",
+    "rust": "wprs-formatting::rel::is_internal_link (home_url via wprs-feeds::clickable)",
     "cases": [
       "http:rest-comments",
       "http:rest-comment",
-      "http:rest-comment-reply"
+      "http:rest-comment-reply",
+      "suite:wp_rel_callback",
+      "suite:wp_rel_nofollow"
     ]
   },
   "function:wp-includes/link-template.php:wp_internal_hosts": {
-    "rust": "wprs-feeds::clickable::internal_hosts (request-local cache)",
+    "rust": "wprs-formatting::rel::internal_hosts (request-local cache)",
     "cases": [
       "http:rest-comments",
       "http:rest-comment",
-      "http:rest-comment-reply"
+      "http:rest-comment-reply",
+      "suite:wp_rel_callback",
+      "suite:wp_rel_nofollow"
     ]
   },
   "function:wp-includes/comment-template.php:get_comment_link": {
@@ -8008,6 +8012,39 @@
     "rust": "wprs-formatting::html_api::get_url_in_content",
     "cases": [
       "suite:get_url_in_content"
+    ]
+  },
+  "function:wp-includes/formatting.php:esc_xml": {
+    "rust": "wprs-formatting::escaping::esc_xml",
+    "cases": [
+      "suite:esc_xml"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_rel_callback": {
+    "rust": "wprs-formatting::rel::wp_rel_callback",
+    "cases": [
+      "suite:wp_rel_callback",
+      "suite:wp_rel_nofollow_callback",
+      "suite:wp_rel_nofollow",
+      "suite:wp_rel_ugc"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_rel_nofollow_callback": {
+    "rust": "wprs-formatting::rel::wp_rel_nofollow_callback",
+    "cases": [
+      "suite:wp_rel_nofollow_callback"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_rel_nofollow": {
+    "rust": "wprs-formatting::rel::wp_rel_nofollow",
+    "cases": [
+      "suite:wp_rel_nofollow"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_rel_ugc": {
+    "rust": "wprs-formatting::rel::wp_rel_ugc",
+    "cases": [
+      "suite:wp_rel_ugc"
     ]
   }
 }
