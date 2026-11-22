@@ -114,3 +114,152 @@ pub(crate) fn merged_resolved<C: ThemeContext>(
 pub fn merged<C: ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {
     Ok(Arc::clone(merged_resolved(ctx)?.data()))
 }
+
+fn array_get<'a>(tree: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    let mut current = tree;
+    for key in path {
+        match current {
+            Value::Object(map) => current = map.get(*key)?,
+            Value::Array(items) => {
+                let idx: usize = key.parse().ok()?;
+                current = items.get(idx)?;
+            }
+            _ => return None,
+        }
+    }
+    Some(current)
+}
+
+/// Pure helper for `wp_get_global_settings( $path, $context )` on already-merged
+/// theme.json data.
+pub fn get_global_settings_from_data(
+    merged_data: &Value,
+    path: &[&str],
+    block_name: Option<&str>,
+) -> Value {
+    let mut full_path: Vec<&str> = Vec::with_capacity(path.len() + 2);
+    if let Some(block) = block_name
+        && !block.is_empty()
+    {
+        full_path.push("blocks");
+        full_path.push(block);
+    }
+    full_path.extend_from_slice(path);
+    let settings = crate::theme_json::get_settings(merged_data);
+    array_get(&settings, &full_path)
+        .cloned()
+        .unwrap_or(settings)
+}
+
+/// Pure helper for `wp_get_global_styles( $path, $context )` on already-merged
+/// theme.json data.
+pub fn get_global_styles_from_data(
+    merged_data: &Value,
+    path: &[&str],
+    block_name: Option<&str>,
+    resolve_vars: bool,
+) -> Result<Value, ThemeError> {
+    let mut full_path: Vec<&str> = Vec::with_capacity(path.len() + 2);
+    if let Some(block) = block_name
+        && !block.is_empty()
+    {
+        full_path.push("blocks");
+        full_path.push(block);
+    }
+    full_path.extend_from_slice(path);
+    let owned;
+    let data = if resolve_vars {
+        owned = crate::stylesheet::resolve_variables(merged_data)?;
+        &owned
+    } else {
+        merged_data
+    };
+    let styles = data.get("styles").cloned().unwrap_or(serde_json::json!([]));
+    Ok(array_get(&styles, &full_path).cloned().unwrap_or(styles))
+}
+
+fn merged_for_origin<C: ThemeContext>(
+    ctx: &mut C,
+    origin: Option<&str>,
+) -> Result<Arc<Value>, ThemeError> {
+    if origin == Some("base") {
+        if crate::classic::loaded(ctx).is_some() {
+            return crate::theme_json::classic_theme_merged(ctx);
+        }
+        let theme = crate::bundled::active(ctx)?;
+        return Ok(Arc::new(crate::theme_json::theme_merged(theme).clone()));
+    }
+    merged(ctx)
+}
+
+/// `wp_get_global_settings( $path, $context )`.
+pub fn get_global_settings<C: ThemeContext>(
+    ctx: &mut C,
+    path: &[&str],
+    block_name: Option<&str>,
+    origin: Option<&str>,
+) -> Result<Value, ThemeError> {
+    let data = merged_for_origin(ctx, origin)?;
+    Ok(get_global_settings_from_data(&data, path, block_name))
+}
+
+/// `wp_get_global_styles( $path, $context )`.
+pub fn get_global_styles<C: ThemeContext>(
+    ctx: &mut C,
+    path: &[&str],
+    block_name: Option<&str>,
+    origin: Option<&str>,
+    resolve_vars: bool,
+) -> Result<Value, ThemeError> {
+    let data = merged_for_origin(ctx, origin)?;
+    get_global_styles_from_data(&data, path, block_name, resolve_vars)
+}
+
+/// `wp_theme_has_theme_json()` and `WP_Theme_JSON_Resolver::theme_has_support()`.
+pub fn theme_has_theme_json<C: ThemeContext>(ctx: &mut C) -> bool {
+    if crate::classic::loaded(ctx).is_some() {
+        return false;
+    }
+    crate::bundled::active(ctx).is_ok()
+}
+
+/// `wp_get_theme_data_custom_templates()`.
+pub fn theme_data_custom_templates<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
+    if crate::classic::loaded(ctx).is_some() {
+        return Ok(serde_json::json!([]));
+    }
+    let theme = crate::bundled::active(ctx)?;
+    let raw = crate::theme_json::theme_raw_data(theme)?;
+    Ok(crate::theme_json::get_custom_templates(&raw))
+}
+
+/// `wp_get_theme_data_template_parts()`.
+pub fn theme_data_template_parts<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
+    if crate::classic::loaded(ctx).is_some() {
+        return Ok(serde_json::json!([]));
+    }
+    let theme = crate::bundled::active(ctx)?;
+    let raw = crate::theme_json::theme_raw_data(theme)?;
+    Ok(crate::theme_json::get_template_parts(&raw))
+}
+
+/// `wp_get_theme_directory_pattern_slugs()`.
+pub fn theme_directory_pattern_slugs<C: ThemeContext>(ctx: &mut C) -> Result<Value, ThemeError> {
+    if crate::classic::loaded(ctx).is_some() {
+        return Ok(serde_json::json!([]));
+    }
+    let theme = crate::bundled::active(ctx)?;
+    let raw = crate::theme_json::theme_raw_data(theme)?;
+    Ok(crate::theme_json::get_patterns(&raw))
+}
+
+/// `wp_clean_theme_json_cache()` and `WP_Theme_JSON_Resolver::clean_cached_data()`.
+pub fn clean_theme_json_cache<C: ThemeContext>(ctx: &mut C) {
+    let state = ctx.theme_state();
+    state.global_data = None;
+    state.merged_data = None;
+    state.duotone_block_names = None;
+    let resolved = state.features.get_mut::<ResolvedState>();
+    resolved.data = None;
+    resolved.merged = None;
+}

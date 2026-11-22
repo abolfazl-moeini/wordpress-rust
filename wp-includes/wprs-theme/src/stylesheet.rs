@@ -2780,6 +2780,273 @@ pub fn block_style_cache_entries(
     Ok(Some(out))
 }
 
+/// WP_Theme_JSON::get_element_class_name( $element ).
+pub fn get_element_class_name(element: &str) -> String {
+    theme_json::constants()["__EXPERIMENTAL_ELEMENT_CLASS_NAMES"]
+        .get(element)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// WP_Theme_JSON::get_custom_css() (deprecated in 6.7, still part of public API).
+pub fn get_custom_css(tree: &Value) -> Result<String, ThemeError> {
+    let mut stylesheet = tree
+        .pointer("/styles/css")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    if let Some(blocks) = tree.pointer("/styles/blocks").and_then(Value::as_object) {
+        for (name, node) in blocks {
+            if let Some(custom_block_css) = node.get("css").and_then(Value::as_str)
+                && !custom_block_css.is_empty()
+            {
+                let sel = selector(name);
+                stylesheet.push_str(&blocks_custom_css(custom_block_css, &sel)?);
+            }
+        }
+    }
+    Ok(stylesheet)
+}
+
+/// Compute preset CSS variables `(var_name, value)` for a settings node,
+/// matching `WP_Theme_JSON::compute_preset_vars( $settings, $origins )`.
+pub(crate) fn compute_preset_vars(
+    settings: &Value,
+    root_settings: &Value,
+    origins: &[&str],
+) -> Result<Vec<(String, String)>, ThemeError> {
+    let c = theme_json::constants();
+    let mut declarations = Vec::new();
+    for preset in c["PRESETS_METADATA"].as_array().unwrap() {
+        let Some(template) = preset["css_vars"].as_str() else {
+            continue;
+        };
+        let path = preset["path"].as_array().unwrap();
+        let presets = path
+            .iter()
+            .fold(settings, |value, key| &value[key.as_str().unwrap()]);
+        let mut values: Vec<(String, String)> = Vec::new();
+        for origin in origins {
+            if let Some(items) = presets[*origin].as_array() {
+                for item in items {
+                    let Some(slug) = scalar(&item["slug"]) else {
+                        continue;
+                    };
+                    let slug = kebab(&slug)?;
+                    let value = if let Some(key) = preset["value_key"].as_str() {
+                        scalar(&item[key])
+                    } else if preset["value_func"] == "wp_get_typography_font_size_value" {
+                        typography::font_size(item, settings, root_settings)
+                    } else {
+                        None
+                    };
+                    if let Some(value) = value {
+                        if let Some((_, previous)) =
+                            values.iter_mut().find(|(name, _)| *name == slug)
+                        {
+                            *previous = value;
+                        } else {
+                            values.push((slug, value));
+                        }
+                    }
+                }
+            }
+        }
+        declarations.extend(
+            values
+                .into_iter()
+                .map(|(slug, value)| (template.replace("$slug", &slug), value)),
+        );
+    }
+    Ok(declarations)
+}
+
+/// WP_Theme_JSON::convert_variables_to_value( $styles, $values ).
+fn convert_variables_to_value(
+    styles: &Value,
+    values: &std::collections::HashMap<String, String>,
+) -> Value {
+    static VAR_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let var_re = VAR_RE.get_or_init(|| {
+        regex::Regex::new(r"var\(([^),]+)?,?\s?(\S+)?\)").expect("valid var() regex")
+    });
+
+    match styles {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::with_capacity(map.len());
+            for (key, style) in map {
+                if json_empty(style) {
+                    out.insert(key.clone(), style.clone());
+                } else {
+                    out.insert(key.clone(), convert_variables_to_value(style, values));
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for style in items {
+                if json_empty(style) {
+                    out.push(style.clone());
+                } else {
+                    out.push(convert_variables_to_value(style, values));
+                }
+            }
+            Value::Array(out)
+        }
+        Value::String(s) => {
+            if !s.contains("var(") {
+                return Value::String(s.clone());
+            }
+            let mut resolved = s.clone();
+            for cap in var_re.captures_iter(s) {
+                let rule_to_replace = cap.get(0).map(|m| m.as_str()).unwrap_or("");
+                let var_part = cap.get(1).map(|m| m.as_str()).unwrap_or("");
+                let fallback = cap.get(2).map(|m| m.as_str()).unwrap_or("");
+                let key_in_values = format!("var({var_part})");
+                let replacement = values
+                    .get(&key_in_values)
+                    .map(String::as_str)
+                    .unwrap_or(rule_to_replace);
+                resolved = resolved.replace(rule_to_replace, replacement);
+                if !fallback.is_empty() {
+                    let fb_replacement =
+                        values.get(fallback).map(String::as_str).unwrap_or(fallback);
+                    resolved = resolved.replace(fallback, fb_replacement);
+                }
+            }
+            Value::String(resolved)
+        }
+        other => other.clone(),
+    }
+}
+
+/// WP_Theme_JSON::resolve_variables( $theme_json ).
+pub fn resolve_variables(tree: &Value) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let origins: Vec<&str> = c["VALID_ORIGINS"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    let settings = tree.get("settings").unwrap_or(&Value::Null);
+    let preset_vars = compute_preset_vars(settings, settings, &origins)?;
+    let mut theme_vars = Vec::new();
+    custom_properties(&settings["custom"], "--wp--custom--", &mut theme_vars)?;
+    let mut vars = std::collections::HashMap::with_capacity(preset_vars.len() + theme_vars.len());
+    for (name, value) in preset_vars.into_iter().chain(theme_vars) {
+        vars.insert(format!("var({name})"), value);
+    }
+    let mut out = tree.clone();
+    if let Some(styles) = out.get("styles").cloned() {
+        out["styles"] = convert_variables_to_value(&styles, &vars);
+    }
+    Ok(out)
+}
+
+fn wp_array_get<'a>(arr: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    let mut current = arr;
+    for key in path {
+        match current {
+            Value::Object(map) => current = map.get(*key)?,
+            Value::Array(items) => {
+                let idx: usize = key.parse().ok()?;
+                current = items.get(idx)?;
+            }
+            _ => return None,
+        }
+    }
+    Some(current)
+}
+
+/// wp_get_block_css_selector( $block_type, $target = 'root', $fallback = false ).
+///
+/// `block_type` is an object with `name`, optional `selectors`, and optional
+/// `supports` (matching a `WP_Block_Type`'s properties).
+pub fn get_block_css_selector(
+    block_type: &Value,
+    target: &Value,
+    fallback: bool,
+) -> Option<String> {
+    if json_empty(target) {
+        return None;
+    }
+
+    let selectors = block_type.get("selectors").unwrap_or(&Value::Null);
+    let supports = block_type.get("supports").unwrap_or(&Value::Null);
+    let has_selectors = !json_empty(selectors);
+
+    let root_selector = if has_selectors && selectors.get("root").is_some_and(|v| !v.is_null()) {
+        selectors["root"].as_str().map(str::to_owned)?
+    } else if let Some(exp) = supports
+        .get("__experimentalSelector")
+        .and_then(Value::as_str)
+    {
+        exp.to_owned()
+    } else {
+        let name = block_type.get("name").and_then(Value::as_str).unwrap_or("");
+        let block_name = name.replace("core/", "").replace('/', "-");
+        format!(".wp-block-{block_name}")
+    };
+
+    if target.as_str() == Some("root") {
+        return Some(root_selector);
+    }
+
+    let parts: Vec<String> = match target {
+        Value::String(s) => s.split('.').map(str::to_owned).collect(),
+        Value::Array(arr) => arr
+            .iter()
+            .filter_map(|v| match v {
+                Value::String(s) => Some(s.clone()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            })
+            .collect(),
+        _ => return None,
+    };
+
+    if parts.len() == 1 {
+        let fallback_selector = fallback.then_some(root_selector.clone());
+        let first = parts[0].as_str();
+        if has_selectors {
+            if let Some(sel) = wp_array_get(selectors, &[first, "root"])
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(sel.to_owned());
+            }
+            return match wp_array_get(selectors, &[first]).and_then(Value::as_str) {
+                Some(sel) => Some(sel.to_owned()),
+                None => fallback_selector,
+            };
+        }
+        let Some(feature_sel) =
+            wp_array_get(supports, &[first, "__experimentalSelector"]).and_then(Value::as_str)
+        else {
+            return fallback_selector;
+        };
+        return Some(scope_selector(&root_selector, feature_sel));
+    }
+
+    let path_refs: Vec<&str> = parts.iter().map(String::as_str).collect();
+    if has_selectors
+        && let Some(sub) = wp_array_get(selectors, &path_refs)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+    {
+        return Some(sub.to_owned());
+    }
+
+    if fallback && !parts.is_empty() {
+        return get_block_css_selector(block_type, &Value::String(parts[0].clone()), fallback);
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod kebab_tests {
     /// Expected values from the pinned `_wp_to_kebab_case` under PHP 8.3.

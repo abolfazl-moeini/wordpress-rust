@@ -1270,6 +1270,383 @@ pub fn theme_merged(theme: &'static Bundled) -> &'static Value {
     &bundled_data(theme)["merged"]
 }
 
+/// WP_Theme_JSON_Resolver::get_theme_data( array(), array( 'with_supports' => false ) )
+/// raw data for a bundled theme (theme.json normalized without classic theme supports).
+pub fn theme_raw_data(theme: &'static Bundled) -> Result<Value, ThemeError> {
+    let c = constants();
+    let partials = partials(theme);
+    let raw: Value = serde_json::from_str(theme.theme_json).expect("pinned theme.json");
+    normalize(raw, "theme", c, &partials)
+}
+
+/// Normalize an arbitrary theme.json document for the given origin.
+pub fn normalize_for_origin(
+    tree: Value,
+    origin: &str,
+    partials: &[Value],
+) -> Result<Value, ThemeError> {
+    normalize(tree, origin, constants(), partials)
+}
+
+/// WP_Theme_JSON::get_settings().
+pub fn get_settings(tree: &Value) -> Value {
+    match tree.get("settings") {
+        Some(v) if !v.is_null() => v.clone(),
+        _ => json!([]),
+    }
+}
+
+/// WP_Theme_JSON::get_raw_data().
+pub fn get_raw_data(tree: &Value) -> Value {
+    tree.clone()
+}
+
+/// WP_Theme_JSON::get_custom_templates().
+pub fn get_custom_templates(tree: &Value) -> Value {
+    let Some(items) = tree.get("customTemplates").and_then(Value::as_array) else {
+        return json!([]);
+    };
+    let mut out = serde_json::Map::new();
+    for item in items {
+        if let Some(name) = item.get("name").and_then(Value::as_str) {
+            let title = item
+                .get("title")
+                .filter(|v| !v.is_null())
+                .cloned()
+                .unwrap_or_else(|| json!(""));
+            let post_types = item
+                .get("postTypes")
+                .filter(|v| !v.is_null())
+                .cloned()
+                .unwrap_or_else(|| json!(["page"]));
+            out.insert(
+                name.to_owned(),
+                json!({ "title": title, "postTypes": post_types }),
+            );
+        }
+    }
+    if out.is_empty() {
+        json!([])
+    } else {
+        Value::Object(out)
+    }
+}
+
+/// WP_Theme_JSON::get_template_parts().
+pub fn get_template_parts(tree: &Value) -> Value {
+    let Some(items) = tree.get("templateParts").and_then(Value::as_array) else {
+        return json!([]);
+    };
+    let mut out = serde_json::Map::new();
+    for item in items {
+        if let Some(name) = item.get("name").and_then(Value::as_str) {
+            let title = item
+                .get("title")
+                .filter(|v| !v.is_null())
+                .cloned()
+                .unwrap_or_else(|| json!(""));
+            let area = item
+                .get("area")
+                .filter(|v| !v.is_null())
+                .cloned()
+                .unwrap_or_else(|| json!(""));
+            out.insert(name.to_owned(), json!({ "title": title, "area": area }));
+        }
+    }
+    if out.is_empty() {
+        json!([])
+    } else {
+        Value::Object(out)
+    }
+}
+
+/// WP_Theme_JSON::get_patterns().
+pub fn get_patterns(tree: &Value) -> Value {
+    match tree.get("patterns") {
+        Some(Value::Array(items)) => Value::Array(items.clone()),
+        _ => json!([]),
+    }
+}
+
+fn php_truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => !s.is_empty() && s != "0",
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(m) => !m.is_empty(),
+    }
+}
+
+fn php_is_numeric(v: &Value) -> Option<String> {
+    match v {
+        Value::Number(n) => Some(n.to_string()),
+        Value::String(s) => {
+            let t = s.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+            if t.is_empty() {
+                return None;
+            }
+            let has_digit = t.contains(|c: char| c.is_ascii_digit());
+            if has_digit && t.parse::<f64>().is_ok() {
+                Some(s.clone())
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// WP_Theme_JSON::get_from_editor_settings( $settings ).
+pub fn get_from_editor_settings(settings: &Value) -> Value {
+    let mut theme_settings = json!({
+        "version": 3,
+        "settings": {}
+    });
+
+    let has = |key: &str| settings.get(key).is_some_and(|v| !v.is_null());
+
+    if has("disableCustomColors") {
+        set(
+            &mut theme_settings,
+            &["settings", "color", "custom"],
+            Value::Bool(!php_truthy(&settings["disableCustomColors"])),
+        );
+    }
+    if has("disableCustomGradients") {
+        set(
+            &mut theme_settings,
+            &["settings", "color", "customGradient"],
+            Value::Bool(!php_truthy(&settings["disableCustomGradients"])),
+        );
+    }
+    if has("disableCustomFontSizes") {
+        set(
+            &mut theme_settings,
+            &["settings", "typography", "customFontSize"],
+            Value::Bool(!php_truthy(&settings["disableCustomFontSizes"])),
+        );
+    }
+    if has("enableCustomLineHeight") {
+        set(
+            &mut theme_settings,
+            &["settings", "typography", "lineHeight"],
+            settings["enableCustomLineHeight"].clone(),
+        );
+    }
+    if has("enableCustomUnits") {
+        let units = if settings["enableCustomUnits"] == Value::Bool(true) {
+            json!(["px", "em", "rem", "vh", "vw", "%"])
+        } else {
+            settings["enableCustomUnits"].clone()
+        };
+        set(
+            &mut theme_settings,
+            &["settings", "spacing", "units"],
+            units,
+        );
+    }
+    if has("colors") {
+        set(
+            &mut theme_settings,
+            &["settings", "color", "palette"],
+            settings["colors"].clone(),
+        );
+    }
+    if has("gradients") {
+        set(
+            &mut theme_settings,
+            &["settings", "color", "gradients"],
+            settings["gradients"].clone(),
+        );
+    }
+    if has("fontSizes") {
+        let mut font_sizes = settings["fontSizes"].clone();
+        if let Some(items) = font_sizes.as_array_mut() {
+            for item in items {
+                if let Some(size) = item.get("size").and_then(php_is_numeric) {
+                    item["size"] = Value::String(format!("{size}px"));
+                }
+            }
+        }
+        set(
+            &mut theme_settings,
+            &["settings", "typography", "fontSizes"],
+            font_sizes,
+        );
+    }
+    if has("enableCustomSpacing") {
+        set(
+            &mut theme_settings,
+            &["settings", "spacing", "padding"],
+            settings["enableCustomSpacing"].clone(),
+        );
+    }
+    if has("spacingSizes") {
+        set(
+            &mut theme_settings,
+            &["settings", "spacing", "spacingSizes"],
+            settings["spacingSizes"].clone(),
+        );
+    }
+
+    theme_settings
+}
+
+fn get_opt<'a>(tree: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    let mut current = tree;
+    for key in path {
+        match current {
+            Value::Object(map) => current = map.get(*key)?,
+            Value::Array(arr) => {
+                let idx: usize = key.parse().ok()?;
+                current = arr.get(idx)?;
+            }
+            _ => return None,
+        }
+    }
+    Some(current)
+}
+
+fn recursive_ksort(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = std::mem::take(map).into_iter().collect();
+            for (_, v) in &mut entries {
+                recursive_ksort(v);
+            }
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            for (k, v) in entries {
+                map.insert(k, v);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                recursive_ksort(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// WP_Theme_JSON::get_data(): flattens `theme` & `custom` preset origins,
+/// collapses all-true `APPEARANCE_TOOLS_OPT_INS` into `appearanceTools: true`,
+/// and recursively ksorts the output.
+pub fn get_data(tree: &Value) -> Value {
+    let c = constants();
+    let mut output = tree.clone();
+    let nodes = setting_nodes(&output);
+
+    for node in &nodes {
+        for preset_meta in c["PRESETS_METADATA"].as_array().unwrap() {
+            let mut path: Vec<&str> = node.iter().map(String::as_str).collect();
+            for seg in preset_meta["path"].as_array().unwrap() {
+                path.push(seg.as_str().unwrap());
+            }
+            let Some(preset) = get_opt(&output, &path).filter(|v| !v.is_null()).cloned() else {
+                continue;
+            };
+            let mut items: Vec<(String, serde_json::Map<String, Value>)> = Vec::new();
+            for origin in ["theme", "custom"] {
+                if let Some(arr) = preset.get(origin).and_then(Value::as_array) {
+                    for item in arr {
+                        let Some(obj) = item.as_object() else {
+                            continue;
+                        };
+                        let slug = match obj.get("slug") {
+                            Some(Value::String(s)) => s.clone(),
+                            Some(Value::Number(n)) => n.to_string(),
+                            _ => continue,
+                        };
+                        let mut rest = obj.clone();
+                        rest.shift_remove("slug");
+                        if let Some((_, existing)) = items.iter_mut().find(|(s, _)| s == &slug) {
+                            *existing = rest;
+                        } else {
+                            items.push((slug, rest));
+                        }
+                    }
+                }
+            }
+            let flattened: Vec<Value> = items
+                .into_iter()
+                .map(|(slug, rest)| {
+                    let mut m = serde_json::Map::new();
+                    m.insert("slug".into(), Value::String(slug));
+                    for (k, v) in rest {
+                        m.insert(k, v);
+                    }
+                    Value::Object(m)
+                })
+                .collect();
+            set(&mut output, &path, Value::Array(flattened));
+        }
+    }
+
+    let opt_ins = c["APPEARANCE_TOOLS_OPT_INS"].as_array().unwrap();
+    for node in &nodes {
+        let mut all_set = true;
+        for opt_in in opt_ins {
+            let mut full_path: Vec<&str> = node.iter().map(String::as_str).collect();
+            for seg in opt_in.as_array().unwrap() {
+                full_path.push(seg.as_str().unwrap());
+            }
+            if get_opt(&output, &full_path).is_none() {
+                all_set = false;
+                break;
+            }
+        }
+        if all_set {
+            let mut at_path: Vec<&str> = node.iter().map(String::as_str).collect();
+            at_path.push("appearanceTools");
+            set(&mut output, &at_path, Value::Bool(true));
+
+            for opt_in in opt_ins {
+                let segs = opt_in.as_array().unwrap();
+                let k0 = segs[0].as_str().unwrap();
+                let k1 = segs[1].as_str().unwrap();
+                let mut full_path: Vec<&str> = node.iter().map(String::as_str).collect();
+                full_path.push(k0);
+                full_path.push(k1);
+                if get_opt(&output, &full_path) != Some(&Value::Bool(true)) {
+                    continue;
+                }
+                if node.len() == 1 && node[0] == "settings" {
+                    if let Some(group) = output["settings"]
+                        .get_mut(k0)
+                        .and_then(Value::as_object_mut)
+                    {
+                        group.shift_remove(k1);
+                        if group.is_empty()
+                            && let Some(settings) = output["settings"].as_object_mut()
+                        {
+                            settings.shift_remove(k0);
+                        }
+                    }
+                } else if node.len() == 3 && node[0] == "settings" && node[1] == "blocks" {
+                    let block_name = node[2].as_str();
+                    if let Some(group) = output["settings"]["blocks"][block_name]
+                        .get_mut(k0)
+                        .and_then(Value::as_object_mut)
+                    {
+                        group.shift_remove(k1);
+                        if group.is_empty()
+                            && let Some(bsettings) =
+                                output["settings"]["blocks"][block_name].as_object_mut()
+                        {
+                            bsettings.shift_remove(k0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    recursive_ksort(&mut output);
+    output
+}
+
 /// WP_Theme_JSON_Resolver::get_merged_data( 'theme' )->get_raw_data() for
 /// the loaded classic theme: the core and block origins and its supports.
 pub fn classic_theme_merged<C: crate::ThemeContext>(ctx: &mut C) -> Result<Arc<Value>, ThemeError> {

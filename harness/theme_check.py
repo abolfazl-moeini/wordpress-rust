@@ -865,10 +865,12 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers'}:
         return []
     if selected == 'theme:remove-insecure-properties':
         return [_remove_insecure_properties_case(native, root, local, binary)]
+    if selected == 'theme:global-helpers':
+        return [_global_helpers_case(native, root, local, binary)]
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
         result = subprocess.run([str(binary), 'vectors', 'theme-json-constants'], input='null\n',
@@ -1006,7 +1008,8 @@ def json_cases(native, root, local, binary, selected):
              'programs': len(documents), 'differences': body_differences},
             {'id': 'theme:json-constants', 'kind': 'theme',
              'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())},
-            _remove_insecure_properties_case(native, root, local, binary)]
+            _remove_insecure_properties_case(native, root, local, binary),
+            _global_helpers_case(native, root, local, binary)]
 
 
 def _remove_insecure_properties_case(native, root, local, binary):
@@ -1167,6 +1170,158 @@ def _remove_insecure_properties_case(native, root, local, binary):
     differences = [{'case': c, 'reference': want, 'wprs': got}
                    for c, want, got in zip(cases, expected, actual) if want != got]
     return {'id': 'theme:remove-insecure-properties', 'kind': 'theme',
+            'passed': len(actual) == len(cases) and not differences,
+            'programs': len(cases), 'differences': differences}
+
+
+def _global_helpers_case(native, root, local, binary):
+    cases = [
+        # wp_get_global_settings: root, nested path, block context, missing path
+        {'op': 'wp_get_global_settings', 'path': [], 'context': {}},
+        {'op': 'wp_get_global_settings', 'path': ['color', 'palette'], 'context': {}},
+        {'op': 'wp_get_global_settings', 'path': ['layout', 'contentSize'], 'context': {}},
+        {'op': 'wp_get_global_settings', 'path': ['typography', 'fontSizes'], 'context': {'block_name': 'core/paragraph'}},
+        {'op': 'wp_get_global_settings', 'path': ['color', 'custom'], 'context': {'block_name': 'core/button'}},
+        {'op': 'wp_get_global_settings', 'path': ['nonexistent', 'key'], 'context': {}},
+        # wp_get_global_styles: root, path, block context, resolve-variables transform
+        {'op': 'wp_get_global_styles', 'path': [], 'context': {}},
+        {'op': 'wp_get_global_styles', 'path': ['color', 'background'], 'context': {}},
+        {'op': 'wp_get_global_styles', 'path': ['color', 'background'], 'context': {'transforms': ['resolve-variables']}},
+        {'op': 'wp_get_global_styles', 'path': ['elements', 'link'], 'context': {}},
+        {'op': 'wp_get_global_styles', 'path': ['color'], 'context': {'block_name': 'core/button', 'transforms': ['resolve-variables']}},
+        {'op': 'wp_get_global_styles', 'path': [], 'context': {'block_name': 'core/heading'}},
+        {'op': 'wp_get_global_styles', 'path': ['missing'], 'context': {}},
+        # WP_Theme_JSON::resolve_variables
+        {'op': 'resolve_variables', 'origin': 'theme', 'doc': {
+            'version': 3,
+            'settings': {
+                'color': {'palette': [{'slug': 'brand', 'name': 'Brand', 'color': '#123456'}]},
+                'typography': {'fontSizes': [{'slug': 'large', 'name': 'Large', 'size': '2rem'}]},
+                'custom': {'spacing': {'small': '0.5rem'}},
+            },
+            'styles': {
+                'color': {'text': 'var:preset|color|brand', 'background': 'var(--wp--preset--color--brand)'},
+                'typography': {'fontSize': 'var:preset|font-size|large'},
+                'spacing': {'blockGap': 'var:custom|spacing|small'},
+                'blocks': {
+                    'core/paragraph': {
+                        'color': {'text': 'var:preset|color|brand'},
+                    },
+                },
+            },
+        }},
+        # wp_get_block_css_selector: registered blocks + custom block types + fallback
+        {'op': 'wp_get_block_css_selector', 'block_name': 'core/paragraph', 'target': 'root', 'fallback': False},
+        {'op': 'wp_get_block_css_selector', 'block_name': 'core/paragraph', 'target': 'root', 'fallback': True},
+        {'op': 'wp_get_block_css_selector', 'block_name': 'core/image', 'target': 'border', 'fallback': False},
+        {'op': 'wp_get_block_css_selector', 'block_name': 'core/image', 'target': ['border', 'radius'], 'fallback': True},
+        {'op': 'wp_get_block_css_selector', 'block_name': 'core/button', 'target': 'root', 'fallback': False},
+        {'op': 'wp_get_block_css_selector', 'block_name': 'core/button', 'target': 'typography.fontSize', 'fallback': True},
+        {'op': 'wp_get_block_css_selector', 'block_type': {
+            'name': 'test/custom',
+            'selectors': {
+                'root': '.wp-block-test-custom',
+                'color': {'root': '.wp-block-test-custom__inner', 'text': '.wp-block-test-custom__text'},
+                'border': '.wp-block-test-custom__border',
+            },
+            'supports': {},
+        }, 'target': 'color.text', 'fallback': False},
+        {'op': 'wp_get_block_css_selector', 'block_type': {
+            'name': 'test/custom',
+            'selectors': {
+                'root': '.wp-block-test-custom',
+                'color': {'root': '.wp-block-test-custom__inner'},
+            },
+            'supports': {},
+        }, 'target': 'color.background', 'fallback': True},
+        {'op': 'wp_get_block_css_selector', 'block_type': {
+            'name': 'test/legacy',
+            'selectors': {},
+            'supports': {
+                '__experimentalSelector': '.legacy-root',
+                'color': {'__experimentalSelector': '.legacy-color'},
+            },
+        }, 'target': 'color.text', 'fallback': True},
+        {'op': 'wp_get_block_css_selector', 'block_type': {
+            'name': 'test/empty',
+            'selectors': {},
+            'supports': {},
+        }, 'target': 'border.color', 'fallback': False},
+        # wp_theme_has_theme_json and theme data helpers
+        {'op': 'wp_theme_has_theme_json'},
+        {'op': 'wp_get_theme_data_custom_templates'},
+        {'op': 'wp_get_theme_data_template_parts'},
+        {'op': 'wp_get_theme_directory_pattern_slugs'},
+        # WP_Theme_JSON accessors: get_settings, get_raw_data, get_data, get_custom_css
+        {'op': 'get_settings', 'origin': 'theme', 'doc': {
+            'version': 3,
+            'settings': {
+                'color': {'palette': [{'slug': 'a', 'name': 'A', 'color': '#111'}]},
+                'blocks': {'core/paragraph': {'color': {'custom': False}}},
+            },
+        }},
+        {'op': 'get_raw_data', 'origin': 'theme', 'doc': {
+            'version': 3,
+            'settings': {'color': {'custom': True}},
+            'styles': {'color': {'text': '#222'}},
+        }},
+        {'op': 'get_data', 'origin': 'theme', 'doc': {
+            'version': 3,
+            'settings': {'color': {'custom': True}},
+            'styles': {'color': {'text': '#222'}},
+        }},
+        {'op': 'get_custom_css', 'origin': 'custom', 'doc': {
+            'version': 3,
+            'styles': {'css': 'body { color: red; }'},
+        }},
+        {'op': 'get_custom_css', 'origin': 'theme', 'doc': {'version': 3}},
+        # get_custom_templates, get_template_parts, get_patterns
+        {'op': 'get_custom_templates', 'doc': {
+            'version': 3,
+            'customTemplates': [
+                {'name': 'blank', 'title': 'Blank', 'postTypes': ['page', 'post']},
+                {'name': 'no-title', 'title': 'No Title'},
+            ],
+        }},
+        {'op': 'get_template_parts', 'doc': {
+            'version': 3,
+            'templateParts': [
+                {'name': 'header', 'title': 'Header', 'area': 'header'},
+                {'name': 'footer', 'area': 'footer'},
+            ],
+        }},
+        {'op': 'get_patterns', 'doc': {
+            'version': 3,
+            'patterns': ['twentytwentyfive/hero', 'core/query-grid-posts'],
+        }},
+        # get_element_class_name
+        {'op': 'get_element_class_name', 'element': 'button'},
+        {'op': 'get_element_class_name', 'element': 'caption'},
+        {'op': 'get_element_class_name', 'element': 'link'},
+        {'op': 'get_element_class_name', 'element': 'unknown'},
+        # get_from_editor_settings
+        {'op': 'get_from_editor_settings', 'settings': {
+            'disableCustomColors': True,
+            'disableCustomFontSizes': True,
+            'disableCustomGradients': False,
+            'enableCustomLineHeight': True,
+            'enableCustomUnits': ['px', 'em'],
+            'enableCustomSpacing': True,
+            'colors': [{'slug': 'red', 'name': 'Red', 'color': '#f00'}],
+            'fontSizes': [{'slug': 'sm', 'name': 'Small', 'size': 12}],
+            'gradients': [{'slug': 'g', 'name': 'G', 'gradient': 'linear-gradient(#000,#fff)'}],
+        }},
+    ]
+    inputs = local / 'theme-global-helpers-inputs.json'
+    inputs.write_text(json.dumps(cases))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-global-helpers.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'theme-global-helpers'],
+                            input=''.join(json.dumps(c) + '\n' for c in cases),
+                            text=True, capture_output=True, timeout=60, check=True)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'case': c, 'reference': want, 'wprs': got}
+                   for c, want, got in zip(cases, expected, actual) if want != got]
+    return {'id': 'theme:global-helpers', 'kind': 'theme',
             'passed': len(actual) == len(cases) and not differences,
             'programs': len(cases), 'differences': differences}
 

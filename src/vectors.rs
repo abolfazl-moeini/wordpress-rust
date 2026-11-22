@@ -43,6 +43,7 @@ const VECTORS: &[(&str, Replay)] = &[
         "theme-remove-insecure-properties",
         theme_remove_insecure_properties,
     ),
+    ("theme-global-helpers", theme_global_helpers),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -460,6 +461,150 @@ fn theme_remove_insecure_properties(_: &str, input: Json) -> Result<Json> {
         edit_css,
     )?;
     Ok(crate::php_json(&wprs_php::Value::from_json(sanitized)))
+}
+
+fn theme_global_helpers(_: &str, input: Json) -> Result<Json> {
+    let op = input["op"].as_str().unwrap_or("");
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let partials = wprs_theme::theme_json::partials(theme);
+    let out: Json = match op {
+        "wp_get_global_settings" => {
+            let path: Vec<&str> = input["path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            let block_name = input["context"]["block_name"].as_str();
+            let merged = wprs_theme::theme_json::theme_merged(theme);
+            wprs_theme::global_styles::get_global_settings_from_data(merged, &path, block_name)
+        }
+        "wp_get_global_styles" => {
+            let path: Vec<&str> = input["path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            let block_name = input["context"]["block_name"].as_str();
+            let resolve_vars = input["context"]["transforms"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v == "resolve-variables"));
+            let merged = wprs_theme::theme_json::theme_merged(theme);
+            wprs_theme::global_styles::get_global_styles_from_data(
+                merged,
+                &path,
+                block_name,
+                resolve_vars,
+            )?
+        }
+        "resolve_variables" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::stylesheet::resolve_variables(&norm)?
+        }
+        "wp_get_block_css_selector" => {
+            let block_type = if let Some(name) = input["block_name"].as_str() {
+                let meta = wprs_blocks::registry::metadata(name)
+                    .cloned()
+                    .unwrap_or(Json::Null);
+                json!({
+                    "name": name,
+                    "selectors": meta.get("selectors").cloned().unwrap_or(Json::Null),
+                    "supports": meta.get("supports").cloned().unwrap_or(Json::Null),
+                })
+            } else {
+                input["block_type"].clone()
+            };
+            let target = &input["target"];
+            let fallback = input["fallback"].as_bool().unwrap_or(false);
+            match wprs_theme::stylesheet::get_block_css_selector(&block_type, target, fallback) {
+                Some(s) => Json::String(s),
+                None => Json::Null,
+            }
+        }
+        "wp_theme_has_theme_json" => Json::Bool(true),
+        "wp_get_theme_data_custom_templates" => {
+            let raw = wprs_theme::theme_json::theme_raw_data(theme)?;
+            wprs_theme::theme_json::get_custom_templates(&raw)
+        }
+        "wp_get_theme_data_template_parts" => {
+            let raw = wprs_theme::theme_json::theme_raw_data(theme)?;
+            wprs_theme::theme_json::get_template_parts(&raw)
+        }
+        "wp_get_theme_directory_pattern_slugs" => {
+            let raw = wprs_theme::theme_json::theme_raw_data(theme)?;
+            wprs_theme::theme_json::get_patterns(&raw)
+        }
+        "get_settings" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_settings(&norm)
+        }
+        "get_raw_data" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_raw_data(&norm)
+        }
+        "get_data" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_data(&norm)
+        }
+        "get_custom_css" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            Json::String(wprs_theme::stylesheet::get_custom_css(&norm)?)
+        }
+        "get_custom_templates" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "theme",
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_custom_templates(&norm)
+        }
+        "get_template_parts" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "theme",
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_template_parts(&norm)
+        }
+        "get_patterns" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "theme",
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_patterns(&norm)
+        }
+        "get_element_class_name" => Json::String(wprs_theme::stylesheet::get_element_class_name(
+            input["element"].as_str().unwrap_or(""),
+        )),
+        "get_from_editor_settings" => {
+            wprs_theme::theme_json::get_from_editor_settings(&input["settings"])
+        }
+        other => return Err(format!("unknown theme-global-helpers op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
 }
 
 #[cfg(test)]
