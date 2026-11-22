@@ -25,6 +25,7 @@ mod transient;
 mod user;
 mod user_caps;
 mod user_meta;
+mod user_write;
 
 use crate::Ctx;
 use std::io::{Read, Write};
