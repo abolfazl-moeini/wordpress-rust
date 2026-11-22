@@ -107,7 +107,8 @@ capabilities) and M5 (REST reads).
   audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
-  feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+  feeds, emoji staticizing; conditional GET 304s (If-None-Match/If-Modified-Since,
+  logged-in viewers refuse); XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft, export-file and recovery-key cleanup; update-check events run with
@@ -232,7 +233,8 @@ bytes are nondeterministic and the harness decodes bodies as UTF-8) and
 `/wp/v2/pattern-directory/patterns` (asks wordpress.org); both deny correctly
 for every role. Area 2 (permission matrix): `editor:<role>:matrix-*` in
 editor_check.py covers about 50 site routes x 6 roles for reads and 25 writes x 5
-non-admin roles. Next: Area 3 (feeds, sitemaps, robots).
+non-admin roles. Area 3 (feeds, sitemaps, robots) in progress: 304s done; next sitemap
+providers/pagination variants, tag/author/term feed edge cases.
 
 ## Gate (smoke family)
 

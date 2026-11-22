@@ -649,7 +649,7 @@ fn atom_body<C: ThemeContext>(
 
 /// WP::send_headers: X-Pingback when pings_open( $post ), with
 /// get_bloginfo( 'pingback_url', 'display' ).
-pub(crate) fn pingback_header<C: ThemeContext>(
+pub fn pingback_header<C: ThemeContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Option<(String, String)>, ThemeError> {

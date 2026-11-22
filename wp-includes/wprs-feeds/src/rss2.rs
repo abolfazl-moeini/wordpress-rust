@@ -325,6 +325,160 @@ pub fn send_headers_feed<C: FeedContext>(
     ]))
 }
 
+/// strtotime() for the dates conditional-GET clients send back: the
+/// RFC 7231 IMF-fixdate ("Sun, 06 Nov 1994 08:49:37 GMT") with an optional
+/// weekday and a GMT/UTC/numeric zone. None for any other form.
+fn http_date_timestamp(text: &str) -> Option<i64> {
+    let rest = match text.split_once(',') {
+        Some((_, rest)) => rest.trim_start(),
+        None => text,
+    };
+    let mut parts = rest.split_whitespace();
+    let day: i64 = parts.next()?.parse().ok()?;
+    let month_name = parts.next()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|m| m.eq_ignore_ascii_case(month_name))? as i64
+        + 1;
+    let year: i64 = parts.next()?.parse().ok()?;
+    let clock = parts.next()?;
+    let mut hms = clock.split(':');
+    let hour: i64 = hms.next()?.parse().ok()?;
+    let minute: i64 = hms.next()?.parse().ok()?;
+    let second: i64 = hms.next()?.parse().ok()?;
+    if hms.next().is_some()
+        || !(1..=31).contains(&day)
+        || !(1970..=9999).contains(&year)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    let offset = match parts.next() {
+        Some(zone) if zone.eq_ignore_ascii_case("GMT") || zone.eq_ignore_ascii_case("UTC") => 0,
+        Some(zone) if zone.len() == 5 && matches!(zone.as_bytes()[0], b'+' | b'-') => {
+            let h: i64 = zone[1..3].parse().ok()?;
+            let m: i64 = zone[3..5].parse().ok()?;
+            let seconds = h * 3600 + m * 60;
+            if zone.starts_with('-') {
+                -seconds
+            } else {
+                seconds
+            }
+        }
+        _ => return None,
+    };
+    if parts.next().is_some() {
+        return None;
+    }
+    // Days from the civil date (proleptic Gregorian).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
+}
+
+/// WP::send_headers' feed branch up to its conditional GET: when the
+/// client's If-None-Match / If-Modified-Since match the feed's ETag and
+/// Last-Modified the request ends there with a bodiless 304 that carries the
+/// feed headers. None when the request is not a feed request or not
+/// answered from the client's cache. The caller refuses logged-in viewers
+/// (their nocache headers are not merged here).
+pub fn conditional_get<C: FeedContext>(
+    ctx: &mut C,
+    vars: &wprs_php::PhpArray,
+    if_none_match: Option<&[u8]>,
+    if_modified_since: Option<&[u8]>,
+) -> Result<Option<Response>, FeedError> {
+    let feed = vars
+        .get(&wprs_php::Key::from_bytes(b"feed".to_vec()))
+        .map(bytes)
+        .unwrap_or_default();
+    if feed.is_empty() || feed == b"0" {
+        return Ok(None);
+    }
+    let truthy = |v: &[u8]| !v.is_empty() && v != b"0";
+    let client_etag = if_none_match.unwrap_or_default();
+    if client_etag.contains(&b'\\') {
+        return unsupported("wp_unslash of If-None-Match");
+    }
+    let client_modified = String::from_utf8_lossy(if_modified_since.unwrap_or_default())
+        .trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\x0B'))
+        .to_string();
+    let type_name = if feed == b"feed" {
+        if ctx.hooks().has("default_feed", None, None).to_bool() {
+            return unsupported("default_feed callbacks");
+        }
+        b"rss2".to_vec()
+    } else {
+        feed.clone()
+    };
+    let mime: &[u8] = match type_name.as_slice() {
+        b"rss" | b"rss2" => b"application/rss+xml",
+        b"rss-http" => b"text/xml",
+        b"atom" => b"application/atom+xml",
+        b"rdf" => b"application/rdf+xml",
+        _ => b"application/octet-stream",
+    };
+    let content_type = bytes(&apply_filters(
+        ctx,
+        "feed_content_type",
+        text(mime),
+        &[text(&type_name)],
+    ));
+    let charset = option(ctx, "blog_charset")?;
+    let last_modified = feed_last_modified(ctx, vars)?;
+    let etag = format!("\"{}\"", md5_hex(last_modified.as_bytes()));
+    let client_ts = if truthy(client_modified.as_bytes()) {
+        match http_date_timestamp(&client_modified) {
+            Some(ts) => ts,
+            None => return unsupported("If-Modified-Since in an unrecognised date form"),
+        }
+    } else {
+        0
+    };
+    let wp_ts = http_date_timestamp(&last_modified).unwrap_or(0);
+    let matched = if truthy(client_modified.as_bytes()) && truthy(client_etag) {
+        client_ts >= wp_ts && client_etag == etag.as_bytes()
+    } else {
+        client_ts >= wp_ts || client_etag == etag.as_bytes()
+    };
+    if !matched {
+        return Ok(None);
+    }
+    let filtered = apply_filters(
+        ctx,
+        "wp_headers",
+        Value::Array(wprs_php::PhpArray::new()),
+        &[],
+    );
+    if !matches!(&filtered, Value::Array(a) if a.is_empty()) {
+        return unsupported("wp_headers filter adapters");
+    }
+    Ok(Some(Response {
+        status: 304,
+        headers: vec![
+            (
+                "Content-Type".into(),
+                format!(
+                    "{}; charset={}",
+                    String::from_utf8_lossy(&content_type),
+                    String::from_utf8_lossy(&charset)
+                ),
+            ),
+            ("Last-Modified".into(), last_modified),
+            ("ETag".into(), etag),
+        ],
+        body: Vec::new(),
+    }))
+}
+
 /// do_feed() for a feed type without a template: wp_die() through
 /// _xml_wp_die_handler with a 404 status.
 fn invalid_feed<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<Response, FeedError> {
@@ -1131,4 +1285,27 @@ fn html_entity_decode_compat(text: &[u8]) -> Result<Vec<u8>, FeedError> {
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod conditional_get_tests {
+    use super::http_date_timestamp;
+
+    #[test]
+    fn imf_fixdate_and_zones() {
+        assert_eq!(
+            http_date_timestamp("Sun, 06 Nov 1994 08:49:37 GMT"),
+            Some(784_111_777)
+        );
+        assert_eq!(
+            http_date_timestamp("06 Nov 1994 10:49:37 +0200"),
+            Some(784_111_777)
+        );
+        assert_eq!(
+            http_date_timestamp("Thu, 01 Jan 1970 00:00:00 UTC"),
+            Some(0)
+        );
+        assert_eq!(http_date_timestamp("yesterday"), None);
+        assert_eq!(http_date_timestamp("Sun, 06 Nov 1994 08:49 GMT"), None);
+    }
 }

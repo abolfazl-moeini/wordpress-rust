@@ -16696,5 +16696,23 @@
     "cases": [
       "admin:core-writes"
     ]
+  },
+  "method:wp-includes/class-wp.php:WP::send_headers": {
+    "rust": "wprs-feeds::rss2::conditional_get + src/front.rs (feed branch: Content-Type, Last-Modified, ETag, conditional GET 304 with If-None-Match / If-Modified-Since, 404 and singular nocache/X-Pingback headers; logged-in viewers and other date forms refuse)",
+    "cases": [
+      "http:feed-304",
+      "http:comments-feed-304",
+      "http:home-conditional-ignored",
+      "http:feed",
+      "http:comments-feed"
+    ]
+  },
+  "function:wp-includes/feed.php:feed_content_type": {
+    "rust": "wprs-feeds::rss2::feed_content_type, conditional_get (feed_content_type filter, octet-stream fallback)",
+    "cases": [
+      "http:feed-304",
+      "http:feed-304-invalid-type",
+      "http:feed"
+    ]
   }
 }

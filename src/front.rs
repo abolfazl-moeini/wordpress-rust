@@ -676,6 +676,51 @@ pub(crate) fn serve(
         let state = wprs_theme::ThemeContext::theme_state(ctx);
         state.sent_404 = wp.status == 404 || error == 404;
     }
+    // WP::send_headers' conditional GET for feeds: it runs after the query and
+    // handle_404, so the response carries the 404 nocache headers and the
+    // singular X-Pingback / password nocache headers.
+    let (if_none_match, if_modified_since) = wprs_feeds::FeedContext::conditional_headers(ctx);
+    if if_none_match.is_some() || if_modified_since.is_some() {
+        if ctx.current_user != 0 {
+            return Err("conditional GET for logged-in viewers (nocache headers)".into());
+        }
+        if let Some(mut response) = wprs_feeds::rss2::conditional_get(
+            ctx,
+            &wp.query_vars,
+            if_none_match.as_deref(),
+            if_modified_since.as_deref(),
+        )
+        .map_err(|e| e.to_string())?
+        {
+            let nocache = [
+                ("Expires", "Wed, 11 Jan 1984 05:00:00 GMT"),
+                (
+                    "Cache-Control",
+                    "no-cache, must-revalidate, max-age=0, no-store, private",
+                ),
+            ];
+            if wprs_theme::ThemeContext::theme_state(ctx).sent_404 {
+                response
+                    .headers
+                    .extend(nocache.map(|(n, v)| (n.to_string(), v.to_string())));
+            } else if main.flags.is_singular
+                && let Some(post) = main.posts.first()
+            {
+                if let Some(header) = wprs_theme::comment_feed::pingback_header(ctx, post)
+                    .map_err(|e| e.to_string())?
+                {
+                    response.headers.push(header);
+                }
+                if !wprs_feeds::content::field(post, "post_password").is_empty() {
+                    response.headers.retain(|(name, _)| name != "Last-Modified");
+                    response
+                        .headers
+                        .extend(nocache.map(|(n, v)| (n.to_string(), v.to_string())));
+                }
+            }
+            return Ok(Some(response));
+        }
+    }
     if trackback_entry {
         return wprs_theme::trackback_entry(ctx, &main)
             .map(Some)

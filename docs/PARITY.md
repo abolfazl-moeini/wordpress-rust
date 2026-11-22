@@ -3789,7 +3789,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | comment_link | wp-includes/feed.php | verified | wprs-theme::comment_feed::item; http:comments-feed |
 | function | comment_text_rss | wp-includes/feed.php | verified | wprs-theme::comment_feed::item (comment_text_rss filters); http:comments-feed |
 | function | comments_link_feed | wp-includes/feed.php | not started |  |
-| function | feed_content_type | wp-includes/feed.php | not started |  |
+| function | feed_content_type | wp-includes/feed.php | verified | wprs-feeds::rss2::feed_content_type, conditional_get; http:feed-304, http:feed-304-invalid-type, http:feed |
 | function | fetch_feed | wp-includes/feed.php | not started |  |
 | function | get_bloginfo_rss | wp-includes/feed.php | verified | wprs-feeds::rss2 (url/name/description/version/language); http:feed |
 | function | get_comment_author_rss | wp-includes/feed.php | verified | wprs-theme::comment_feed::author_rss; http:comments-feed |
@@ -13496,7 +13496,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP::query_posts | wp-includes/class-wp.php | verified | wprs-query::wp::Wp::query_posts; query:main |
 | method | WP::register_globals | wp-includes/class-wp.php | not started |  |
 | method | WP::remove_query_var | wp-includes/class-wp.php | not started |  |
-| method | WP::send_headers | wp-includes/class-wp.php | not started |  |
+| method | WP::send_headers | wp-includes/class-wp.php | verified | wprs-feeds::rss2::conditional_get + src/front.rs (feed branch; logged-in viewers and other date forms refuse); http:feed-304, http:comments-feed-304, http:home-conditional-ignored, http:feed, http:comments-feed |
 | method | WP::set_query_var | wp-includes/class-wp.php | not started |  |
 | method | wpdb::__construct | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::__get | wp-includes/class-wpdb.php | not started |  |

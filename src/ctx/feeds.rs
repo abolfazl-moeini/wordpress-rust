@@ -4,6 +4,12 @@ impl wprs_feeds::FeedContext for Ctx {
     fn feed_state(&mut self) -> &mut wprs_feeds::FeedState {
         &mut self.feed
     }
+    fn conditional_headers(&self) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
+        (
+            wprs_rest::RestContext::request_header(self, "if-none-match"),
+            wprs_rest::RestContext::request_header(self, "if-modified-since"),
+        )
+    }
     fn request_uri(&self) -> Vec<u8> {
         self.request_uri.clone()
     }
