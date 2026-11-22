@@ -99,6 +99,20 @@ def mp3_frames(header, count):
     return (b'\xff\xfb' + header + bytes(length - 4)) * count
 
 
+def pcm_wav(channels=1, sample_rate=8000, bits_per_sample=16, data_len=16000,
+            avg_bytes_per_sec=None, extra_fmt=b''):
+    """A minimal RIFF/WAVE PCM file (fmt + data chunks only)."""
+    block_align = channels * (bits_per_sample // 8)
+    if avg_bytes_per_sec is None:
+        avg_bytes_per_sec = sample_rate * block_align
+    fmt = struct.pack('<HHIIHH', 1, channels, sample_rate, avg_bytes_per_sec, block_align, bits_per_sample) + extra_fmt
+    pad = b'\x00' if (data_len & 1) else b''
+    body = (b'WAVE'
+            + b'fmt ' + struct.pack('<I', len(fmt)) + fmt
+            + b'data' + struct.pack('<I', data_len) + bytes(data_len) + pad)
+    return b'RIFF' + struct.pack('<I', len(body)) + body
+
+
 def mp3_xing(tag, headers, flags=3, first=b'\x90\x00', mono=False):
     """An MPEG-1 Layer III stream led by a Xing/Info header frame (no LAME
     tag) over frames whose two header bytes are given one by one."""
@@ -1545,6 +1559,34 @@ def programs(data):
         ('multipart-content-md5', [
             with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), hashlib.md5(b'other file').hexdigest()),
             with_content_md5(multipart({}, ('checksum.txt', prose, 'text/plain')), prose_md5),
+        ]),
+        # PCM WAV uploads (finfo audio/x-wav, wp_read_audio_metadata RIFF/WAVE,
+        # media_handle_upload and playlist rendering).
+        ('raw-wav-pcm', [
+            raw('tone-mono.wav', pcm_wav(1, 8000, 16, 16000), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+            raw('tone-stereo.wav', pcm_wav(2, 44100, 16, 400, extra_fmt=b'\x00\x00'), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+            raw('tone-4ch.wav', pcm_wav(4, 48000, 24, 5760), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+            raw('tone-half-ratio.wav', pcm_wav(1, 8000, 16, 200, avg_bytes_per_sec=8000), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+        ]),
+        ('multipart-wav-pcm', [
+            multipart({'title': 'Uploaded WAV'}, ('sample.wav', pcm_wav(1, 8000, 16, 32000), 'audio/wav')),
+            get('/wp/v2/media/{last}?context=edit'),
+        ]),
+        ('admin-wav-upload', [
+            async_upload(data, 'admin-tone.wav', pcm_wav(1, 8000, 16, 16000), 'audio/wav'),
+            get('/wp/v2/media/{last}?context=edit'),
+        ]),
+        ('front-wav-playlist', [
+            raw('track.wav', pcm_wav(1, 8000, 16, 16000), 'audio/wav'),
+            json_step('POST', '/wp/v2/posts', {
+                'title': 'WAV playlist', 'status': 'publish',
+                'content': f'[playlist ids="{ids["next_upload"]}"]',
+            }),
+            page('/?p={last}'),
         ]),
     ]
 

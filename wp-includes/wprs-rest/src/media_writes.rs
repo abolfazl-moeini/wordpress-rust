@@ -403,6 +403,9 @@ fn finfo_mime(data: &[u8]) -> Result<&'static str, RestError> {
     if wprs_media::id3::is_isom_mp4(data) {
         return Ok("video/mp4");
     }
+    if wprs_media::id3::is_riff_wav(data) {
+        return Ok("audio/x-wav");
+    }
     // Web fonts (libmagic's fonts magic, checked against PHP 8.3's finfo).
     if data.starts_with(b"wOF2") {
         return Ok("font/woff2");
@@ -1499,6 +1502,22 @@ pub fn generate_attachment_metadata_with<C: RestContext>(
                 Value::Int(cover.height),
             );
             meta.insert(Key::from_bytes(b"image".to_vec()), Value::Array(image));
+        }
+        return Ok(meta);
+    }
+    if mime == "audio/wav"
+        && file
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("wav"))
+    {
+        for hook in ["wp_read_audio_metadata", "wp_audio_extensions"] {
+            if ctx.hooks().has(hook, None, None).to_bool() {
+                return unsupported(format!("{hook} callbacks"));
+            }
+        }
+        let mut meta = PhpArray::new();
+        for (name, value) in wprs_media::id3::read_wav_metadata(&data)? {
+            meta.insert(Key::from_bytes(name.as_bytes().to_vec()), php_value(value));
         }
         return Ok(meta);
     }
