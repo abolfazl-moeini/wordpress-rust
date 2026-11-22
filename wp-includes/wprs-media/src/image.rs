@@ -198,8 +198,55 @@ pub fn type_mime(kind: i64) -> &'static str {
     }
 }
 
+/// wp_is_heic_image_mime_type: whether a MIME type is for a HEIC/HEIF image.
+pub fn wp_is_heic_image_mime_type(mime_type: &str) -> bool {
+    matches!(
+        mime_type,
+        "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence"
+    )
+}
+
+/// HEIC/HEIF/AVIF MIME from an ISO BMFF `ftyp` box, matching `wp_get_image_mime()`'s
+/// magic-byte and finfo fallback for `ftyp` images.
+fn ftyp_image_mime(data: &[u8]) -> Option<&'static str> {
+    if data.get(4..8) != Some(b"ftyp") {
+        return None;
+    }
+    match data.get(8..12) {
+        Some(b"avif" | b"avis") => return Some("image/avif"),
+        Some(b"heic") => return Some("image/heic"),
+        Some(b"heif") => return Some("image/heif"),
+        _ => {}
+    }
+    // Fallback for mif1/msf1/heix/hevc/hevx major brands (PHP finfo_file + wp_is_heic_image_mime_type).
+    let size = data
+        .get(0..4)
+        .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+        .min(data.len());
+    let brands = data.get(8..size).unwrap_or_default();
+    if brands
+        .chunks(4)
+        .any(|b| matches!(b, b"heic" | b"heix" | b"hevc" | b"hevx"))
+    {
+        return Some("image/heic");
+    }
+    if brands.chunks(4).any(|b| matches!(b, b"msf1")) {
+        return Some("image/heif-sequence");
+    }
+    if brands.chunks(4).any(|b| matches!(b, b"heif" | b"mif1")) {
+        return Some("image/heif");
+    }
+    if brands.chunks(4).any(|b| matches!(b, b"avif" | b"avis")) {
+        return Some("image/avif");
+    }
+    None
+}
+
 /// wp_get_image_mime: exif_imagetype() first, then the WebP/AVIF/HEIC magic.
 pub fn wp_get_image_mime(data: &[u8]) -> Result<Option<&'static str>, MediaError> {
+    if let Some(mime) = ftyp_image_mime(data) {
+        return Ok(Some(mime));
+    }
     Ok(image_type(data)?.map(type_mime))
 }
 
@@ -224,4 +271,40 @@ pub fn is_displayable(size: &ImageSize) -> bool {
         size.image_type,
         IMAGETYPE_GIF | IMAGETYPE_JPEG | IMAGETYPE_PNG | IMAGETYPE_BMP | IMAGETYPE_WEBP
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wp_get_image_mime_detects_heic_heif_and_avif() {
+        let heic = b"\x00\x00\x00\x1cftypheic\x00\x00\x00\x00mif1heicmiaf";
+        assert_eq!(wp_get_image_mime(heic).unwrap(), Some("image/heic"));
+
+        let heif = b"\x00\x00\x00\x18ftypheif\x00\x00\x00\x00mif1heif";
+        assert_eq!(wp_get_image_mime(heif).unwrap(), Some("image/heif"));
+
+        let mif1_heic = b"\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00mif1heic";
+        assert_eq!(wp_get_image_mime(mif1_heic).unwrap(), Some("image/heic"));
+
+        let msf1 = b"\x00\x00\x00\x14ftypmsf1\x00\x00\x00\x00msf1";
+        assert_eq!(
+            wp_get_image_mime(msf1).unwrap(),
+            Some("image/heif-sequence")
+        );
+
+        let avif = b"\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1";
+        assert_eq!(wp_get_image_mime(avif).unwrap(), Some("image/avif"));
+    }
+
+    #[test]
+    fn heic_mime_type_check_matches_wp() {
+        assert!(wp_is_heic_image_mime_type("image/heic"));
+        assert!(wp_is_heic_image_mime_type("image/heif"));
+        assert!(wp_is_heic_image_mime_type("image/heic-sequence"));
+        assert!(wp_is_heic_image_mime_type("image/heif-sequence"));
+        assert!(!wp_is_heic_image_mime_type("image/avif"));
+        assert!(!wp_is_heic_image_mime_type("image/jpeg"));
+    }
 }

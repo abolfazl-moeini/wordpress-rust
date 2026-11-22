@@ -14,8 +14,16 @@ use wprs_model::{Field, RowContext as _};
 use wprs_php::{PhpArray, Value};
 use wprs_query::QueryContext as _;
 
-pub(crate) const SCREENS: &[super::routes::Screen] =
-    &[super::routes::Screen::get_post("link.php", handle)];
+mod form;
+mod manager;
+
+use super::routes::Screen;
+
+pub(crate) const SCREENS: &[Screen] = &[
+    Screen::get_post("link.php", handle),
+    Screen::get_post("link-add.php", form::add),
+    Screen::get_post("link-manager.php", manager::handle),
+];
 
 fn handle(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let mut admin = match super::screens::bootstrap(ctx, pagenow, "")? {
@@ -61,11 +69,7 @@ fn handle(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response>
         b"deletebookmarks" | b"move" => ("bulk-bookmarks".into(), 0),
         b"edit" => {
             let id = value(&request.get, "link_id").to_int();
-            return if !link_exists(ctx, id, false)? {
-                super::screens::die(ctx, &admin, "Link not found.", None, 500)
-            } else {
-                unsupported("the Edit Link screen")
-            };
+            return form::edit(ctx, &mut admin, &request, id);
         }
         _ => return empty_response(ctx, &admin),
     };
@@ -97,14 +101,7 @@ fn handle(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response>
             // WordPress's legacy Move action only redirects. Bulk delete
             // counts each call to wp_delete_link(), which always returns true.
             if action == b"deletebookmarks" && !selected.is_empty() {
-                for (_, link) in selected.iter() {
-                    delete(ctx, link.to_int())?;
-                }
-                location = Some(super::terms::add_args(
-                    ctx,
-                    &[("deleted", Value::Int(selected.iter().count() as i64))],
-                    &manager,
-                )?);
+                location = Some(bulk_delete(ctx, &manager, &selected)?);
             }
         }
         _ => unreachable!(),
@@ -161,6 +158,17 @@ fn clean_bookmark_cache(ctx: &mut Ctx, id: i64) {
     let _ = ctx.cache.delete(&text(b"get_bookmarks"), b"bookmark");
     ctx.cache
         .clean_object_term_cache(&[id], Some("link_category"));
+}
+
+fn bulk_delete(ctx: &mut Ctx, manager: &[u8], selected: &PhpArray) -> Result<Vec<u8>> {
+    for (_, link) in selected.iter() {
+        delete(ctx, link.to_int())?;
+    }
+    super::terms::add_args(
+        ctx,
+        &[("deleted", Value::Int(selected.iter().count() as i64))],
+        manager,
+    )
 }
 
 /// wp_delete_link(), shared by link.php and wp_ajax_delete_link().

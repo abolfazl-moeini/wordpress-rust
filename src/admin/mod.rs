@@ -14,7 +14,7 @@ mod cross_origin;
 mod dashboard;
 mod edit;
 mod edit_form_attachment;
-mod edit_form_blocks;
+pub(crate) mod edit_form_blocks;
 mod editor;
 mod export;
 mod general;

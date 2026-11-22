@@ -529,9 +529,14 @@ pub(crate) fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> 
 
 /// user_can_richedit() with vars.php's browser detection.
 pub(crate) fn user_can_richedit(ctx: &mut Ctx, admin: &Admin) -> Result<bool> {
+    user_can_richedit_for(ctx, admin.user_id)
+}
+
+/// user_can_richedit() for the current user `user_id`.
+pub(crate) fn user_can_richedit_for(ctx: &mut Ctx, user_id: u64) -> Result<bool> {
     require_unhooked(ctx, "user_can_richedit")?;
     require_unhooked(ctx, "use_google_chrome_frame")?;
-    let option = super::page::user_option(ctx, admin.user_id, "rich_editing")?;
+    let option = super::page::user_option(ctx, user_id, "rich_editing")?;
     // 'true' === get_user_option( 'rich_editing' ) || ! is_user_logged_in().
     if !matches!(&option, Value::String(s) if s == b"true") {
         return Ok(false);

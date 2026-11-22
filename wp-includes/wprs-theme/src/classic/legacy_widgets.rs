@@ -47,6 +47,10 @@ pub(crate) fn classname(id_base: &str) -> Option<&'static str> {
         "pages" => "widget_pages",
         "text" => "widget_text",
         "custom_html" => "widget_custom_html",
+        "media_audio" => "widget_media_audio",
+        "media_image" => "widget_media_image",
+        "media_gallery" => "widget_media_gallery",
+        "media_video" => "widget_media_video",
         _ => return None,
     })
 }
@@ -72,6 +76,9 @@ pub(crate) fn widget<C: ThemeContext + 'static>(
         "pages" => pages(ctx, args, instance),
         "text" => text_widget(ctx, args, instance),
         "custom_html" => custom_html(ctx, args, instance),
+        base if super::media_widgets::is_media(base) => {
+            super::media_widgets::widget(ctx, base, instance)
+        }
         _ => unsupported(format!("the {id_base} widget")),
     }
 }
