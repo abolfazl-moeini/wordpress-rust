@@ -214,6 +214,19 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             &value_in(&program["field"])?,
             &value_in(&program["index_key"])?,
         ))),
+        "maybe_serialize" => transport(&f::maybe_serialize(&value_in(&program["value"])?)),
+        "maybe_unserialize" => transport(&f::maybe_unserialize(&value_in(&program["value"])?)),
+        "wp_filter_object_list" => transport(&Value::Array(f::wp_filter_object_list(
+            &value_in(&program["list"])?,
+            &array_in(&program["args"])?,
+            &hex(&program["operator"]["hex"])?,
+            &value_in(&program["field"])?,
+        ))),
+        "wp_list_filter" => transport(&Value::Array(f::wp_list_filter(
+            &value_in(&program["list"])?,
+            &array_in(&program["args"])?,
+            &hex(&program["operator"]["hex"])?,
+        ))),
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
 }

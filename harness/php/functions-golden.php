@@ -20,7 +20,7 @@ function wprs_value_in($v) {
     foreach ($v['array'] as [$key, $item]) { $array[wprs_value_in($key)] = wprs_value_in($item); }
     return $array;
 }
-if ($function === 'wp_list_pluck') {
+if ($function === 'wp_list_pluck' || $function === 'wp_filter_object_list') {
     // A row without the field reads null with an "Undefined array key" warning; keep it out of the output.
     set_error_handler(static fn() => true, E_WARNING);
 }
@@ -59,6 +59,11 @@ foreach ($inputs['cases'] as $case) {
             wprs_value_in($in['year']), wprs_value_in($in['source'])),
         'wp_list_pluck' => wprs_url_transport(wp_list_pluck(wprs_value_in($in['list']), wprs_value_in($in['field']),
             wprs_value_in($in['index_key']))),
+        'maybe_serialize', 'maybe_unserialize' => wprs_url_transport($function(wprs_value_in($in['value']))),
+        'wp_filter_object_list' => wprs_url_transport(wp_filter_object_list(wprs_value_in($in['list']),
+            wprs_value_in($in['args']), wprs_value_in($in['operator']), wprs_value_in($in['field']))),
+        'wp_list_filter' => wprs_url_transport(wp_list_filter(wprs_value_in($in['list']), wprs_value_in($in['args']),
+            wprs_value_in($in['operator']))),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

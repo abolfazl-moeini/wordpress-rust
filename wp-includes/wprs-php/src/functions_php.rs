@@ -549,6 +549,89 @@ pub fn wp_list_pluck(input_list: &Value, field: &Value, index_key: &Value) -> Ph
     out
 }
 
+/// maybe_serialize( $data ): arrays and objects serialized, strings that
+/// already look serialized (non-strict) serialized again, anything else
+/// unchanged.
+pub fn maybe_serialize(data: &Value) -> Value {
+    let serialize = |value: &Value| {
+        crate::storage::php_serialize(value).map_or(Value::Bool(false), Value::String)
+    };
+    match data {
+        Value::Array(_) | Value::Object { .. } => serialize(data),
+        Value::String(text) if crate::storage::is_serialized(text, false) => serialize(data),
+        _ => data.clone(),
+    }
+}
+
+/// maybe_unserialize( $data ): `@unserialize( trim( $data ) )` when the
+/// string is strictly serialized, false when that fails.
+pub fn maybe_unserialize(data: &Value) -> Value {
+    match data {
+        Value::String(text) if crate::storage::is_serialized(text, true) => {
+            crate::storage::php_unserialize_prefix(trim_default(text)).unwrap_or(Value::Bool(false))
+        }
+        _ => data.clone(),
+    }
+}
+
+/// wp_filter_object_list( $input_list, $args, $operator, $field ):
+/// WP_List_Util::filter() with PHP 8 loose `==`, then pluck() when `$field`
+/// is truthy. A list that is not an array gives an empty array.
+pub fn wp_filter_object_list(
+    input_list: &Value,
+    args: &PhpArray,
+    operator: &[u8],
+    field: &Value,
+) -> PhpArray {
+    let Value::Array(list) = input_list else {
+        return PhpArray::new();
+    };
+    let output = list_util_filter(list, args, operator);
+    if field.to_bool() {
+        return wp_list_pluck(&Value::Array(output), field, &Value::Null);
+    }
+    output
+}
+
+/// wp_list_filter( $input_list, $args, $operator ).
+pub fn wp_list_filter(input_list: &Value, args: &PhpArray, operator: &[u8]) -> PhpArray {
+    wp_filter_object_list(input_list, args, operator, &Value::Bool(false))
+}
+
+/// WP_List_Util::filter( $args, $operator ).
+fn list_util_filter(list: &PhpArray, args: &PhpArray, operator: &[u8]) -> PhpArray {
+    if args.is_empty() {
+        return list.clone();
+    }
+    let operator = operator.to_ascii_uppercase();
+    if !matches!(operator.as_slice(), b"AND" | b"OR" | b"NOT") {
+        return PhpArray::new();
+    }
+    let count = args.iter().count();
+    let mut filtered = PhpArray::new();
+    for (key, obj) in list.iter() {
+        let matched = args
+            .iter()
+            .filter(|(m_key, m_value)| match obj {
+                Value::Array(row) => row.get(m_key).is_some_and(|v| m_value.loose_eq(v)),
+                Value::Object { properties, .. } => {
+                    isset(properties, m_key).is_some_and(|v| m_value.loose_eq(v))
+                }
+                _ => false,
+            })
+            .count();
+        let keep = match operator.as_slice() {
+            b"AND" => matched == count,
+            b"OR" => matched > 0,
+            _ => matched == 0,
+        };
+        if keep {
+            filtered.insert(key.clone(), obj.clone());
+        }
+    }
+    filtered
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

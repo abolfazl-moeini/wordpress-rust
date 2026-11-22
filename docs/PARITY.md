@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 441 |
+| function | 4383 | 445 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -4027,8 +4027,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_site_meta_supported | wp-includes/functions.php | not started |  |
 | function | is_utf8_charset | wp-includes/functions.php | verified | wprs-formatting::utf8::is_utf8_charset (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | is_wp_version_compatible | wp-includes/functions.php | not started |  |
-| function | maybe_serialize | wp-includes/functions.php | not started |  |
-| function | maybe_unserialize | wp-includes/functions.php | not started |  |
+| function | maybe_serialize | wp-includes/functions.php | verified | wprs-php::functions_php::maybe_serialize; suite:maybe_serialize |
+| function | maybe_unserialize | wp-includes/functions.php | verified | wprs-php::functions_php::maybe_unserialize; suite:maybe_unserialize |
 | function | mbstring_binary_safe_encoding | wp-includes/functions.php | not started |  |
 | function | mysql2date | wp-includes/functions.php | not started |  |
 | function | mysql_to_rfc3339 | wp-includes/functions.php | verified | wprs-rest::posts::rfc3339 (well-formed non-zero dates); http:rest-post, http:rest-posts |
@@ -4070,7 +4070,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_extract_urls | wp-includes/functions.php | not started |  |
 | function | wp_fast_hash | wp-includes/functions.php | not started |  |
 | function | wp_filesize | wp-includes/functions.php | not started |  |
-| function | wp_filter_object_list | wp-includes/functions.php | not started |  |
+| function | wp_filter_object_list | wp-includes/functions.php | verified | wprs-php::functions_php::wp_filter_object_list; suite:wp_filter_object_list |
 | function | wp_find_hierarchy_loop | wp-includes/functions.php | not started |  |
 | function | wp_find_hierarchy_loop_tortoise_hare | wp-includes/functions.php | not started |  |
 | function | wp_fuzzy_number_match | wp-includes/functions.php | verified | wprs-php::functions_php::wp_fuzzy_number_match; suite:wp_fuzzy_number_match |
@@ -4103,7 +4103,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_is_writable | wp-includes/functions.php | not started |  |
 | function | wp_json_encode | wp-includes/functions.php | not started |  |
 | function | wp_json_file_decode | wp-includes/functions.php | not started |  |
-| function | wp_list_filter | wp-includes/functions.php | not started |  |
+| function | wp_list_filter | wp-includes/functions.php | verified | wprs-php::functions_php::wp_list_filter; suite:wp_list_filter |
 | function | wp_list_pluck | wp-includes/functions.php | verified | wprs-php::functions_php::wp_list_pluck; suite:wp_list_pluck |
 | function | wp_list_sort | wp-includes/functions.php | not started |  |
 | function | wp_maybe_decline_date | wp-includes/functions.php | not started |  |

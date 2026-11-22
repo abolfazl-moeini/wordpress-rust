@@ -107,6 +107,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_wp_array_set", functions_php),
     ("wp_checkdate", functions_php),
     ("wp_list_pluck", functions_php),
+    ("maybe_serialize", functions_php),
+    ("maybe_unserialize", functions_php),
+    ("wp_filter_object_list", functions_php),
+    ("wp_list_filter", functions_php),
     // shortcodes.php pure helpers.
     ("get_shortcode_regex", shortcodes),
     ("get_shortcode_atts_regex", shortcodes),

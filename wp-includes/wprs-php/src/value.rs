@@ -247,6 +247,52 @@ impl Value {
         }
     }
 
+    /// PHP 8 loose equality (`==`), exercised by WP_List_Util::filter()
+    /// through the wp_filter_object_list and wp_list_filter golden suites.
+    pub fn loose_eq(&self, other: &Self) -> bool {
+        use Value::*;
+        match (self, other) {
+            (Null, String(s)) | (String(s), Null) => s.is_empty(),
+            (Bool(_) | Null, _) | (_, Bool(_) | Null) => self.to_bool() == other.to_bool(),
+            (Int(a), Int(b)) => a == b,
+            (Int(_) | Float(_), Int(_) | Float(_)) => self.to_float() == other.to_float(),
+            (Int(_) | Float(_), String(s)) | (String(s), Int(_) | Float(_)) => {
+                let number = if matches!(self, String(_)) {
+                    other
+                } else {
+                    self
+                };
+                match String(s.clone()).numeric_value() {
+                    Some(Int(a)) if matches!(number, Int(_)) => Int(a) == *number,
+                    Some(numeric) => numeric.to_float() == number.to_float(),
+                    None => {
+                        let text = match number {
+                            Float(f) => crate::storage::php_float_string(*f).into_bytes(),
+                            _ => number.to_int().to_string().into_bytes(),
+                        };
+                        text == *s
+                    }
+                }
+            }
+            (String(a), String(b)) => {
+                match (
+                    String(a.clone()).numeric_value(),
+                    String(b.clone()).numeric_value(),
+                ) {
+                    (Some(Int(x)), Some(Int(y))) => x == y,
+                    (Some(x), Some(y)) => x.to_float() == y.to_float(),
+                    _ => a == b,
+                }
+            }
+            (Array(a), Array(b)) => {
+                a.iter().count() == b.iter().count()
+                    && a.iter()
+                        .all(|(k, v)| b.get(k).is_some_and(|w| v.loose_eq(w)))
+            }
+            _ => false,
+        }
+    }
+
     /// PHP integer conversion, exercised through WordPress absint
     /// (wp-includes/load.php), including numeric prefixes and overflow.
     pub fn to_int(&self) -> i64 {

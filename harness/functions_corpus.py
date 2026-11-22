@@ -11,6 +11,7 @@ COUNTS = {
     'wp_fuzzy_number_match': 256, 'human_readable_duration': 512,
     'wp_parse_list': 512, 'wp_parse_id_list': 512, 'wp_is_numeric_array': 256, 'wp_array_slice_assoc': 512,
     '_wp_array_get': 512, '_wp_array_set': 512, 'wp_checkdate': 512, 'wp_list_pluck': 512,
+    'maybe_serialize': 512, 'maybe_unserialize': 768, 'wp_filter_object_list': 768, 'wp_list_filter': 512,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -77,6 +78,80 @@ def php_array(rng, depth=0, most=5, list_only=False):
 
 def php_value(rng):
     return php_array(rng) if rng.random() < .6 else scalar_value(rng)
+
+
+def php_serialize(value):
+    """PHP serialize() of a corpus transport value (strings, ints, bools, null, floats, arrays)."""
+    if isinstance(value, dict) and 'hex' in value:
+        data = bytes.fromhex(value['hex'])
+        return b's:%d:"' % len(data) + data + b'";'
+    if isinstance(value, dict):
+        body = b''.join(php_serialize(k) + php_serialize(v) for k, v in value['array'])
+        return b'a:%d:{' % len(value['array']) + body + b'}'
+    if value is None:
+        return b'N;'
+    if isinstance(value, bool):
+        return b'b:%d;' % value
+    if isinstance(value, int):
+        return b'i:%d;' % value
+    return b'd:' + repr(value).encode() + b';'
+
+
+SERIAL_BITS = [b'i:', b's:', b'a:', b'b:', b'd:', b'N;', b'O:', b'E:', b'r:', b'R:', b'1', b'0', b'2', b':',
+               b';', b'"', b'{', b'}', b' ', b'\n', b'+', b'-', b'.', b'e', b'INF', b'NAN', b'x']
+UNSERIAL = [b'i:1;', b'i:+1;', b'i:-0;', b'i:01;', b'i:1.5;', b'i:;', b'i:99999999999999999999;', b'b:1;',
+            b'b:0;', b'b:2;', b'b:;', b'd:1.5;', b'd:.5;', b'd:1.;', b'd:1e5;', b'd:-1E-2;', b'd:INF;',
+            b'd:-INF;', b'd:NAN;', b'd:1;', b'N;', b's:0:"";', b's:1:"a";', b's:2:"a";', b's:1:"ab";',
+            b's:3:"a;b";', b's:-1:"";', b'S:1:"a";', b'a:0:{}', b'a:1:{i:0;i:1;}', b'a:2:{i:0;i:1;}',
+            b'a:1:{s:1:"1";b:1;}', b'a:2:{i:0;i:1;i:0;i:2;}', b'a:1:{i:0;a:1:{i:0;N;}}',
+            b'a:2:{i:0;s:1:"x";i:1;r:2;}', b'a:2:{i:0;i:5;i:1;R:2;}', b'a:1:{d:1.5;i:1;}', b'a:1:{N;i:1;}',
+            b'a:1:{b:1;i:1;}', b'a:1:{i:0;i:1;};', b'i:1;i:2;', b'i:1;x', b'b:1;}', b'E:5:"A:Foo";',
+            b'a:1:{i:0;i:1;', b'a:01:{i:0;i:1;}', b'a:1:{i:0;i:1;}}']
+
+
+def serialized_text(rng):
+    kind = rng.random()
+    if kind < .45:
+        text = php_serialize(php_value(rng))
+    elif kind < .75:
+        text = rng.choice(UNSERIAL)
+    else:
+        text = b''.join(rng.choice(SERIAL_BITS) for _ in range(rng.randrange(0, 9)))
+    if rng.random() < .15:
+        text = text[:rng.randrange(0, len(text) + 1)]
+    if rng.random() < .15:
+        text = rng.choice([b' ', b'\n', b'\t', b'\x00', b'\x0b', b'\r', b'\x0c']) + text
+    if rng.random() < .15:
+        text = text + rng.choice([b' ', b'\n', b'\t', b'\x00', b'\x0b', b'\r', b'\x0c'])
+    return text
+
+
+def filter_row(rng):
+    """A row for WP_List_Util::filter(): arrays mostly, scalars sometimes, over a small key set."""
+    if rng.random() < .1:
+        return scalar_value(rng)
+    return {'array': [[rng.choice(FILTER_KEYS), filter_value(rng)] for _ in range(rng.randrange(0, 4))]}
+
+
+FILTER_KEYS = [0, 1, 'a', 'b', 'name', '1']
+FILTER_STRINGS = ['', '0', '1', '1.0', '01', ' 1', '1 ', '1e0', 'a', 'A', 'abc', 'null', '0.0', '-0', 'x1',
+                  '10', '9', 'true', '1abc', ' ', '0x1', '.5', '+1']
+
+
+def filter_value(rng):
+    kind = rng.random()
+    if kind < .45:
+        return {'hex': rng.choice(FILTER_STRINGS).encode().hex()}
+    if kind < .65:
+        return rng.choice([0, 1, -1, 10, 9])
+    if kind < .75:
+        return rng.choice([True, False])
+    if kind < .82:
+        return None
+    if kind < .9:
+        return rng.choice([0.0, 1.0, 0.5, -0.0, 10.0, 1e20])
+    return {'array': [[rng.choice([0, 1, 'a']), filter_value(rng) if rng.random() < .3 else
+                       rng.choice([0, 1, None, {'hex': '31'}])] for _ in range(rng.randrange(0, 3))]}
 
 
 def pieces(rng, items, most):
@@ -225,6 +300,26 @@ def programs(function):
                 rows.append([key(rng) if rng.random() < .4 else i, row])
             item = {'list': {'array': rows} if rng.random() < .95 else scalar_value(rng), 'field': field,
                     'index_key': index}
+        elif function == 'maybe_serialize':
+            if rng.random() < .5:
+                item = {'value': {'hex': serialized_text(rng).hex()}}
+            else:
+                item = {'value': php_value(rng)}
+        elif function == 'maybe_unserialize':
+            item = {'value': {'hex': serialized_text(rng).hex()} if rng.random() < .93 else php_value(rng)}
+        elif function in ('wp_filter_object_list', 'wp_list_filter'):
+            rows = [[rng.choice(KEYS[:9]) if rng.random() < .3 else i, filter_row(rng)]
+                    for i in range(rng.randrange(0, 7))]
+            args = [[rng.choice(FILTER_KEYS), filter_value(rng)] for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))]
+            operator = rng.choice(['and', 'AND', 'or', 'OR', 'not', 'NOT', 'Not', 'xor', '', ' and'])
+            item = {'list': {'array': [[k if isinstance(k, int) else {'hex': k.encode().hex()}, v]
+                                       for k, v in rows]} if rng.random() < .95 else scalar_value(rng),
+                    'args': {'array': [[k if isinstance(k, int) else {'hex': k.encode().hex()}, v]
+                                       for k, v in args]},
+                    'operator': {'hex': operator.encode().hex()}}
+            if function == 'wp_filter_object_list':
+                item['field'] = rng.choice([False, False, False, {'hex': '61'}, {'hex': '6e616d65'}, 0, 1,
+                                            {'hex': ''}, {'hex': '30'}, None, True])
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:
