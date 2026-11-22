@@ -254,3 +254,13 @@ Measured on wprs `1be8517f` with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfiv
 ### Next
 
 In order: remaining small wprs-only M6 clusters (`heic-unsupported-error` non-GIF/JPEG/PNG/WebP image signatures, `playlist` audio fileinfo detection, `site-editor-inserter` Patterns tab), then Area 3 (HTTP client and oEmbed, SPEC 6.16).
+
+### Fifth run (2026-11-22, final Area 2): after avatar, block-directory, footnotes, template-autosaves, and HEIC/AVIF fixes
+
+Measured on wprs `992a9725` with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive harness/m6/m6_run.sh wprs`:
+
+| Site | Tests | Passed | Failed | Skipped or did not run |
+| ---- | ----: | -----: | -----: | ---------------------: |
+| wprs, reset theme mapped | 1841 | 890 | 305 | 646 (41 skipped, 605 did not run) |
+
+Remaining failures break down into: 91 missing test themes (`emptytheme`, `gutenberg-test-themes/*`, `darktheme`, `emptyhybrid`, `twentytwenty`), 75 PHP test plugins / `/wp/v2/plugins`, 54 editor behaviour/layout differences without a server error (mostly TT1 vs TT5 alias assertions), 50 `options.php` string-coercion (`editor/collaboration`, fails on PHP too), 11 settings screens with query arguments (Gutenberg-plugin-only), 5 `rest_no_route` (Gutenberg-plugin-only), 5 outbound HTTP requests (`image`, `links`, `navigation` — Area 3), 4 `site-editor-inserter` Patterns tab zoom state (passes 5/5 in isolation), 2 `unique names for images converted on output` (`heic-unsupported-error`, fails on PHP too), and 8 single-test client/theme failures. Area 2 is complete; remaining server-side wprs-only work moves to Area 3 (HTTP client and oEmbed).

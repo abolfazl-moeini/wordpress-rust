@@ -21,7 +21,7 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const ACTIONS: [&str; 16] = [
+const ACTIONS: [&str; 17] = [
     "delete-meta",
     "add-meta",
     "wp-link-ajax",
@@ -38,7 +38,19 @@ const ACTIONS: [&str; 16] = [
     "save-attachment-compat",
     "send-attachment-to-editor",
     "send-link-to-editor",
+    "oembed-cache",
 ];
+
+fn query_action(ctx: &Ctx, query: &str) -> Option<&'static str> {
+    if ctx.method != "GET" {
+        return None;
+    }
+    let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+    match get.get(&Key::String(b"action".to_vec())) {
+        Some(Value::String(a)) if a == b"oembed-cache" => Some("oembed-cache"),
+        _ => None,
+    }
+}
 
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
     if ctx.method != "POST" {
@@ -54,6 +66,15 @@ fn posted_action(ctx: &Ctx) -> Option<&'static str> {
 /// admin-ajax.php for the post Quick Edit and editor actions; `None` leaves the
 /// request to the other handlers.
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    if let Some("oembed-cache") = query_action(ctx, query) {
+        let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+        let request = Request {
+            get,
+            post: PhpArray::new(),
+        };
+        ajax_prelude(ctx, "oembed-cache")?;
+        return Ok(Some(oembed_cache_ajax(ctx, &request)?));
+    }
     let Some(action) = posted_action(ctx) else {
         return Ok(None);
     };
@@ -87,9 +108,20 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "save-attachment-compat" => save_attachment_compat(ctx, &request)?,
         "send-attachment-to-editor" => send_attachment_to_editor(ctx, &request)?,
         "send-link-to-editor" => send_link_to_editor(ctx, &request)?,
+        "oembed-cache" => oembed_cache_ajax(ctx, &request)?,
         _ => unreachable!(),
     };
     Ok(Some(response))
+}
+
+/// wp_ajax_oembed_cache().
+fn oembed_cache_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    let post_id = request
+        .get
+        .get(&Key::String(b"post".to_vec()))
+        .map_or(0, Value::to_int);
+    wprs_feeds::content::cache_oembed(ctx, post_id).map_err(|e| e.to_string())?;
+    ajax_die(ctx, 200, "0")
 }
 
 fn field(row: &Row, name: &str) -> Vec<u8> {
