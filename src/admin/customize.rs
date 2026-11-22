@@ -1903,12 +1903,14 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
     } else {
         "Previewing theme"
     };
+    let screen_option_nonce = nonce(ctx, "screen-options-nonce")?;
     out.push_str(
         &CUSTOMIZE_TEMPLATES
             .replace("{UPDATE_CORE_URL}", &update_core_url)
             .replace("{THEME_ACTION_LABEL}", theme_action_label)
             .replace("{LOCKED_ALLOW_OVERRIDE}", locked_allow)
-            .replace("{LOCKED}", locked),
+            .replace("{LOCKED}", locked)
+            .replace("{SCREEN_OPTION_NONCE}", &screen_option_nonce),
     );
 
     // 2. #available-menu-items markup (WP_Customize_Nav_Menus::available_items_template)
