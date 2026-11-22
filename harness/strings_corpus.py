@@ -14,7 +14,11 @@ COUNTS = {
     'htmlentities2': 512, 'esc_textarea': 384, 'get_url_in_content': 512,
     'esc_xml': 512, 'wp_rel_callback': 768, 'wp_rel_nofollow_callback': 256, 'wp_rel_nofollow': 512, 'wp_rel_ugc': 512,
     'esc_js': 768, 'wp_specialchars_decode': 768,
+    'wp_slash': 512, 'wp_unslash': 512, 'stripslashes_deep': 384, 'stripslashes_from_strings_only': 384,
+    'urlencode_deep': 384, 'rawurlencode_deep': 384, 'urldecode_deep': 384, 'map_deep': 512,
 }
+DEEP = {'wp_slash', 'wp_unslash', 'stripslashes_deep', 'stripslashes_from_strings_only', 'urlencode_deep',
+        'rawurlencode_deep', 'urldecode_deep', 'map_deep'}
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
 
@@ -120,6 +124,35 @@ def hair(rng):
             out += rng.choice(['=', ' =', '= ', ' = ', '=\t']) + rng.choice(values)
         out += rng.choice([' ', ' ', '', '\n', '  ', '\t'] if rng.random() < .2 else [' ', '\n', '  ', '\t'])
     return out.encode()
+
+
+SLASHED = ['a', 'é', ' ', '\\', '\\\\', "\\'", '\\"', '\\0', '\\x', "'", '"', '\0', '%', '%20', '%2', '%zz', '+',
+           '%E9', '%C3%A9', '%00', '~', '-', '_', '.', '/', '?', '&', '=', '#', '日']
+FLOATS = [0.0, -0.0, 1.5, -2.25, 0.1, 1e20, 1e-5, 123456789012345.0, 3.0, 1 / 3]
+DEEP_KEYS = [0, 1, 2, 5, -1, 'a', 'key', "k'", 'k\\', '', ' ', 'é', '%41', '01', 'x y']
+
+
+def deep_value(rng, depth=0):
+    """A PHP value in golden transport form: scalars, {'bytes'} strings and nested {'array'} lists."""
+    kind = rng.random()
+    if kind < .45 or depth >= 3:
+        return {'bytes': pieces(rng, SLASHED, 6).hex()}
+    if kind < .55:
+        return rng.choice([0, 1, -7, 42, 1 << 40])
+    if kind < .6:
+        return rng.choice(FLOATS)
+    if kind < .67:
+        return rng.choice([True, False])
+    if kind < .72:
+        return None
+    entries, used = [], set()
+    for _ in range(rng.randrange(0, 5)):
+        key = rng.choice(DEEP_KEYS)
+        if key in used:
+            continue
+        used.add(key)
+        entries.append([key if isinstance(key, int) else {'bytes': key.encode().hex()}, deep_value(rng, depth + 1)])
+    return {'array': entries}
 
 
 def pieces(rng, items, most):
@@ -260,6 +293,11 @@ def programs(function):
             item = {'hex': mixed(rng, DECODE, 9).hex()}
             if (style := rng.choice(QUOTE_STYLES)) is not None:
                 item['quote_style'] = style
+        elif function in DEEP:
+            item = {'value': deep_value(rng)}
+            if function == 'map_deep':
+                item['callback'] = rng.choice(['absint', 'rawurlencode', 'stripslashes_from_strings_only', 'wp_slash',
+                                               'urldecode'])
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

@@ -2006,8 +2006,9 @@
     ]
   },
   "function:wp-includes/formatting.php:urlencode_deep": {
-    "rust": "wprs-rest::url::urlencode_flat (flat scalar arrays)",
+    "rust": "wprs-formatting::deep::urlencode_deep",
     "cases": [
+      "suite:urlencode_deep",
       "http:rest-post",
       "http:rest-posts"
     ]
@@ -8082,6 +8083,48 @@
     "rust": "wprs-formatting::decode::wp_specialchars_decode",
     "cases": [
       "suite:wp_specialchars_decode"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_slash": {
+    "rust": "wprs-formatting::deep::wp_slash",
+    "cases": [
+      "suite:wp_slash"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_unslash": {
+    "rust": "wprs-formatting::deep::wp_unslash",
+    "cases": [
+      "suite:wp_unslash"
+    ]
+  },
+  "function:wp-includes/formatting.php:stripslashes_deep": {
+    "rust": "wprs-formatting::deep::stripslashes_deep",
+    "cases": [
+      "suite:stripslashes_deep"
+    ]
+  },
+  "function:wp-includes/formatting.php:stripslashes_from_strings_only": {
+    "rust": "wprs-formatting::deep::stripslashes_from_strings_only",
+    "cases": [
+      "suite:stripslashes_from_strings_only"
+    ]
+  },
+  "function:wp-includes/formatting.php:rawurlencode_deep": {
+    "rust": "wprs-formatting::deep::rawurlencode_deep",
+    "cases": [
+      "suite:rawurlencode_deep"
+    ]
+  },
+  "function:wp-includes/formatting.php:urldecode_deep": {
+    "rust": "wprs-formatting::deep::urldecode_deep",
+    "cases": [
+      "suite:urldecode_deep"
+    ]
+  },
+  "function:wp-includes/formatting.php:map_deep": {
+    "rust": "wprs-formatting::deep::map_deep",
+    "cases": [
+      "suite:map_deep"
     ]
   }
 }

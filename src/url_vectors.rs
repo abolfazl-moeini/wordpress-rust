@@ -134,6 +134,56 @@ fn replay_rel(function: &str, program: &Json) -> Result<Json, String> {
     .map_err(|e| e.to_string())?;
     Ok(transport(&Value::String(result)))
 }
+/// Inverse of `transport` for the deep-mapping inputs.
+fn untransport(value: &Json) -> Result<Value, String> {
+    if let Some(hex) = value.get("bytes") {
+        return Ok(Value::String(bytes(hex)?));
+    }
+    if let Some(entries) = value.get("array").and_then(Json::as_array) {
+        let mut array = wprs_php::PhpArray::new();
+        for entry in entries {
+            let key = match untransport(&entry[0])? {
+                Value::Int(n) => Key::Int(n),
+                Value::String(b) => Key::from_bytes(b),
+                _ => return Err("Invalid array key".into()),
+            };
+            array.insert(key, untransport(&entry[1])?);
+        }
+        return Ok(Value::Array(array));
+    }
+    Ok(Value::from_json(value.clone()))
+}
+
+fn replay_deep(function: &str, program: &Json) -> Option<Result<Json, String>> {
+    use wprs_formatting::deep;
+    let apply: fn(Value) -> Value = match function {
+        "wp_slash" => deep::wp_slash,
+        "wp_unslash" => deep::wp_unslash,
+        "stripslashes_deep" => deep::stripslashes_deep,
+        "stripslashes_from_strings_only" => deep::stripslashes_from_strings_only,
+        "urlencode_deep" => deep::urlencode_deep,
+        "rawurlencode_deep" => deep::rawurlencode_deep,
+        "urldecode_deep" => deep::urldecode_deep,
+        "map_deep" => |v| v,
+        _ => return None,
+    };
+    Some((|| {
+        let value = untransport(&program["value"])?;
+        if function != "map_deep" {
+            return Ok(transport(&apply(value)));
+        }
+        let callback: fn(Value) -> Value = match program["callback"].as_str() {
+            Some("absint") => |v| wprs_php::absint(&v),
+            Some("rawurlencode") => deep::rawurlencode_deep,
+            Some("urldecode") => deep::urldecode_deep,
+            Some("stripslashes_from_strings_only") => deep::stripslashes_from_strings_only,
+            Some("wp_slash") => deep::wp_slash,
+            _ => return Err("Unknown map_deep callback".into()),
+        };
+        Ok(transport(&deep::map_deep(value, &mut |v| callback(v))))
+    })())
+}
+
 fn replay_protocols(program: Json) -> Result<Json, String> {
     let mut ctx = Context::default();
     let mut replacement: Option<Value> = None;
@@ -292,6 +342,9 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         function
     {
         return replay_rel(function, &program);
+    }
+    if let Some(result) = replay_deep(function, &program) {
+        return result;
     }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {

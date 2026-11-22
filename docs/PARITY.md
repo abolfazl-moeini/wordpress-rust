@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 479 |
+| function | 4383 | 486 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -3870,11 +3870,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | links_add_base_url | wp-includes/formatting.php | not started |  |
 | function | links_add_target | wp-includes/formatting.php | verified | wprs-formatting::strings::links_add_target; suite:links_add_target |
 | function | make_clickable | wp-includes/formatting.php | verified | wprs-feeds::clickable::make_clickable (pieces up to 10000 bytes); http:rest-comments, http:rest-comment, http:rest-comment-reply |
-| function | map_deep | wp-includes/formatting.php | not started |  |
+| function | map_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::map_deep; suite:map_deep |
 | function | maybe_hash_hex_color | wp-includes/formatting.php | verified | wprs-formatting::strings::maybe_hash_hex_color; suite:maybe_hash_hex_color |
 | function | normalize_whitespace | wp-includes/formatting.php | verified | wprs-formatting::strings::normalize_whitespace; suite:normalize_whitespace |
 | function | print_emoji_detection_script | wp-includes/formatting.php | not started |  |
-| function | rawurlencode_deep | wp-includes/formatting.php | not started |  |
+| function | rawurlencode_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::rawurlencode_deep; suite:rawurlencode_deep |
 | function | remove_accents | wp-includes/formatting.php | verified | wprs-formatting::accents::remove_accents (locale passed explicitly); suite:remove_accents |
 | function | sanitize_email | wp-includes/formatting.php | verified | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
 | function | sanitize_file_name | wp-includes/formatting.php | not started |  |
@@ -3896,15 +3896,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_user | wp-includes/formatting.php | verified | wprs-formatting::slug::sanitize_user (ASCII; remove_accents pending); installer:fresh-site |
 | function | seems_utf8 | wp-includes/formatting.php | verified | wprs-formatting::strings::seems_utf8; suite:seems_utf8 |
 | function | shortcode_unautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:shortcode_unautop |
-| function | stripslashes_deep | wp-includes/formatting.php | not started |  |
-| function | stripslashes_from_strings_only | wp-includes/formatting.php | not started |  |
+| function | stripslashes_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::stripslashes_deep; suite:stripslashes_deep |
+| function | stripslashes_from_strings_only | wp-includes/formatting.php | verified | wprs-formatting::deep::stripslashes_from_strings_only; suite:stripslashes_from_strings_only |
 | function | tag_escape | wp-includes/formatting.php | verified | wprs-formatting::strings::tag_escape; suite:tag_escape |
 | function | trailingslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::trailingslashit; suite:trailingslashit |
 | function | translate_smiley | wp-includes/formatting.php | verified | wprs-formatting::smilies; suite:convert_smilies |
 | function | untrailingslashit | wp-includes/formatting.php | verified | wprs-formatting::strings::untrailingslashit; suite:untrailingslashit |
 | function | url_shorten | wp-includes/formatting.php | verified | wprs-formatting::strings::url_shorten; suite:url_shorten |
-| function | urldecode_deep | wp-includes/formatting.php | not started |  |
-| function | urlencode_deep | wp-includes/formatting.php | verified | wprs-rest::url::urlencode_flat (flat scalar arrays); http:rest-post, http:rest-posts |
+| function | urldecode_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::urldecode_deep; suite:urldecode_deep |
+| function | urlencode_deep | wp-includes/formatting.php | verified | wprs-formatting::deep::urlencode_deep; suite:urlencode_deep, http:rest-post, http:rest-posts |
 | function | utf8_uri_encode | wp-includes/formatting.php | verified | wprs-formatting::accents::utf8_uri_encode; suite:utf8_uri_encode |
 | function | wp_basename | wp-includes/formatting.php | verified | wprs-formatting::strings::wp_basename; suite:wp_basename |
 | function | wp_check_invalid_utf8 | wp-includes/formatting.php | verified | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
@@ -3925,7 +3925,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_rel_ugc | wp-includes/formatting.php | verified | wprs-formatting::rel::wp_rel_ugc; suite:wp_rel_ugc |
 | function | wp_remove_targeted_link_rel_filters | wp-includes/formatting.php | not started |  |
 | function | wp_replace_in_html_tags | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
-| function | wp_slash | wp-includes/formatting.php | not started |  |
+| function | wp_slash | wp-includes/formatting.php | verified | wprs-formatting::deep::wp_slash; suite:wp_slash |
 | function | wp_spaces_regexp | wp-includes/formatting.php | verified | wprs-formatting::texturize::spaces_regexp; suite:wptexturize |
 | function | wp_specialchars_decode | wp-includes/formatting.php | verified | wprs-formatting::decode::wp_specialchars_decode; suite:wp_specialchars_decode |
 | function | wp_sprintf | wp-includes/formatting.php | not started |  |
@@ -3937,7 +3937,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_targeted_link_rel_callback | wp-includes/formatting.php | not started |  |
 | function | wp_trim_excerpt | wp-includes/formatting.php | verified | wprs-feeds::content (wrapper-block inner rendering pending); http:feed |
 | function | wp_trim_words | wp-includes/formatting.php | verified | wprs-formatting::chars::wp_trim_words (English word counting); suite:wp_trim_words |
-| function | wp_unslash | wp-includes/formatting.php | not started |  |
+| function | wp_unslash | wp-includes/formatting.php | verified | wprs-formatting::deep::wp_unslash; suite:wp_unslash |
 | function | wpautop | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | wptexturize | wp-includes/formatting.php | verified | wprs-formatting::texturize::wptexturize (English strings; $wp_cockneyreplace override pending); suite:wptexturize |
 | function | wptexturize_primes | wp-includes/formatting.php | verified | wprs-formatting::texturize; suite:wptexturize |

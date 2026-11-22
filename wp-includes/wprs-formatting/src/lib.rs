@@ -7,6 +7,7 @@ pub mod chars;
 pub mod comment;
 pub mod css;
 pub mod decode;
+pub mod deep;
 pub mod email;
 pub mod emoji;
 pub mod entities;
