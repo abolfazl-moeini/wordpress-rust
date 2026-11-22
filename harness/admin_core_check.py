@@ -585,6 +585,7 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('deletebookmark999999', 'delete-bookmark_999999'),
                ('addbookmark', 'add-bookmark'),
                ('updatebookmark90210', 'update-bookmark_90210'),
+               ('updatecomment1', 'update-comment_1'),
                ('bulkbookmarks', 'bulk-bookmarks'),
                ('resetpw2', 'reset-password-for-2'),
                ('resetpw999999', 'reset-password-for-999999')]
@@ -639,6 +640,33 @@ def quick_draft(role, title, content, nonce=None):
 
 AJAX = '/wp-admin/admin-ajax.php'
 LINK = '/wp-admin/link.php'
+
+
+COMMENT = '/wp-admin/comment.php'
+COMMENT_EDIT = COMMENT + '?action=editcomment&c=1'
+
+
+def comment_edit_fixture(native, users=None):
+    native.wp('eval',
+              "update_option('thread_comments', 1); update_option('thread_comments_depth', 3); "
+              "update_option('gmt_offset', 5.5); global $wpdb; "
+              "$wpdb->update($wpdb->comments, ['comment_date' => '2026-11-15 10:20:30', "
+              "'comment_date_gmt' => '2026-11-15 04:50:30', 'comment_type' => 'comment'], ['comment_ID' => 1]); "
+              "$post = (int) get_comment(1)->comment_post_ID; "
+              "$base = ['comment_post_ID' => $post, 'comment_type' => 'comment', "
+              "'comment_approved' => '1', 'comment_date' => '2026-11-14 12:00:00', "
+              "'comment_date_gmt' => '2026-11-14 06:30:00']; "
+              "$wpdb->insert($wpdb->comments, $base + ['comment_ID' => 90240, "
+              "'comment_author' => \"Pat & Friends\", 'comment_content' => '<strong>An older comment.</strong>']); "
+              "$wpdb->insert($wpdb->comments, $base + ['comment_ID' => 90241, "
+              "'comment_author' => 'Child', 'comment_content' => 'An existing reply.', 'comment_parent' => 1]); "
+              "wp_update_comment_count_now($post);")
+
+
+def comment_edit_form(*fields, nonce='{nonce:updatecomment1}'):
+    return [('action', 'editedcomment'), ('comment_ID', '1'), ('comment_post_ID', '1'),
+            ('c', '1'), ('p', '1'), ('_wpnonce', nonce), ('_wp_http_referer', COMMENT_EDIT),
+            *fields]
 
 
 def link_fixture(native, users=None):
@@ -1565,6 +1593,29 @@ PROGRAMS = [
      [('action', 'send-password-reset'), ('user_id', '2'), ('nonce', '{nonce:resetpw2}')]),
     ('ajax-send-password-reset-missing', 'administrator', 'POST', AJAX,
      [('action', 'send-password-reset'), ('user_id', '999999'), ('nonce', '{nonce:resetpw999999}')]),
+    ('comment-edit-approved', 'administrator', 'GET', COMMENT_EDIT, None,
+     {'setup': comment_edit_fixture, 'headers': {'Referer': '/wp-admin/edit-comments.php?comment_status=approved'}}),
+    ('comment-edit-threading-off', 'administrator', 'GET', COMMENT_EDIT, None,
+     {'setup': lambda native, users=None: native.wp('option', 'update', 'thread_comments', '0'),
+      'headers': {'Sec-CH-UA-Mobile': '?1'}}),
+    ('comment-edit-missing', 'administrator', 'GET', COMMENT + '?action=editcomment&c=999999', None),
+    ('comment-edit-denied', 'subscriber', 'GET', COMMENT_EDIT, None),
+    ('comment-edit-trashed', 'administrator', 'GET', COMMENT_EDIT, None,
+     lambda native, users=None: native.wp('comment', 'delete', '1')),
+    ('comment-edit-save', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('newcomment_author', "O'Neil & Co"), ('newcomment_author_email', 'updated@example.org'),
+                       ('newcomment_author_url', 'https://example.org/?a=1&b=2'),
+                       ('content', "It's <strong>updated</strong>. <script>bad()</script>"),
+                       ('comment_status', '0'), ('referredby', '/wp-admin/edit-comments.php?comment_status=all')),
+     {'setup': comment_edit_fixture, 'after': [('administrator', COMMENT_EDIT)]}),
+    ('comment-edit-save-parent-date', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('comment_parent', '90240'), ('hidden_jj', '15'),
+                       ('aa', '2026'), ('mm', '11'), ('jj', '16'), ('hh', '12'), ('mn', '21'), ('ss', '30')),
+     {'setup': comment_edit_fixture, 'after': [('administrator', COMMENT_EDIT)]}),
+    ('comment-edit-save-parent-cycle', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('comment_parent', '90241')), comment_edit_fixture),
+    ('comment-edit-save-bad-nonce', 'administrator', 'POST', COMMENT,
+     comment_edit_form(('content', 'Do not save'), nonce='0123456789')),
     ('link-actions-disabled', 'administrator', 'GET', LINK, None),
     ('link-actions-author', 'author', 'GET', LINK, None, link_fixture),
     ('link-actions-empty', 'administrator', 'GET', LINK, None, link_fixture),
