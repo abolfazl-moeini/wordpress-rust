@@ -272,9 +272,7 @@ and --log refuse). Next: media regenerate, export/import, db query/export.
 
 ## Next tasks
 
-1. Blocks: all 115 core block rows verified (2026-11-22). Left in area 1:
-   core/rss feeds with items (fetch_feed loopback HTTP + SimplePie parse),
-   and counting already-ported block-supports helpers; then global styles.
+1. Blocks: Area 1 (Core blocks) is complete — all 115 core block rows, `core/rss` loopback feeds with items (RSS 2.0/Atom 1.0/RSS 1.0), and block-supports front-end render helpers are ported and verified (2026-11-22); advancing to Area 2 (Global styles and theme.json).
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.

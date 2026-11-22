@@ -383,7 +383,33 @@ def rss_block_cases(native, root, local, binary, config, selected):
     suite = 'theme:rss-blocks'
     if selected is not None and selected != suite:
         return []
-    return [_probe_blocks(native, root, local, binary, config, suite, RSS_BLOCK_PATHS, [(0, block) for block in RSS_BLOCKS])]
+    import instance
+    base = instance.reference_base().rstrip('/')
+    rss2 = f'{base}/?feed=rss2'
+    atom = f'{base}/?feed=atom'
+    blocks = list(RSS_BLOCKS) + [
+        _site_block('rss', {'feedURL': base}),
+        _site_block('rss', {'feedURL': f'{base}/'}),
+        _site_block('rss', {'feedURL': rss2}),
+        _site_block('rss', {'feedURL': rss2, 'itemsToShow': 2, 'displayDate': True,
+                            'displayAuthor': True, 'displayExcerpt': True, 'excerptLength': 10}),
+        _site_block('rss', {'feedURL': rss2, 'blockLayout': 'grid', 'columns': 3,
+                            'openInNewTab': True, 'rel': 'noopener nofollow',
+                            'className': 'custom-rss', 'align': 'wide', 'anchor': 'my-rss'}),
+        _site_block('rss', {'feedURL': atom, 'itemsToShow': 3, 'displayDate': True,
+                            'displayAuthor': True, 'displayExcerpt': True}),
+        _site_block('rss', {'feedURL': 'http://127.0.0.1:9999/?feed=rss2'}),
+    ]
+    try:
+        return [_probe_blocks(native, root, local, binary, config, suite, RSS_BLOCK_PATHS,
+                              [(0, block) for block in blocks])]
+    finally:
+        # SimplePie caches fetched feeds in _site_transient_feed_* options on
+        # the reference DB; clear them so subsequent suites see the pristine DB.
+        native.wp('eval',
+                  "global $wpdb; $wpdb->query(\"DELETE FROM {$wpdb->options} "
+                  "WHERE option_name LIKE '_site_transient_feed_%' "
+                  "OR option_name LIKE '_site_transient_timeout_feed_%'\");")
 
 
 # block-supports/custom-css.php: the wp-custom-css-<hash> class (md5 of the
