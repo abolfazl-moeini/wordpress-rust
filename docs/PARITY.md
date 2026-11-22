@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 5 |
-| cli-command | 415 | 204 |
+| cli-command | 415 | 206 |
 | function | 4383 | 546 |
 | hook | 3110 | 41 |
 | method | 7526 | 341 |
@@ -1531,7 +1531,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp post term remove | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::remove); cli:post-term:manage |
 | cli-command | wp post term set | WP-CLI 2.11.0 | verified | src/cli/object_terms.rs (CommandWithTerms::set); cli:post-term:manage |
 | cli-command | wp post update | WP-CLI 2.11.0 | verified | src/cli/post.rs (update over wp_update_post; last post's exit status); cli:post:update |
-| cli-command | wp post url-to-id | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp post url-to-id | WP-CLI 2.11.0 | verified | src/cli/post.rs (Post_Command::url_to_id over url_to_postid, plain and rewrite-rule URLs); cli:post:url-to-id |
 | cli-command | wp post-type | WP-CLI 2.11.0 | verified | src/cli/post_type.rs (wp post-type usage); cli:post-type:list |
 | cli-command | wp post-type get | WP-CLI 2.11.0 | verified | src/cli/post_type.rs (Post_Type_Command::get); wprs-rest type_objects::post_type_object; cli:post-type:get |
 | cli-command | wp post-type list | WP-CLI 2.11.0 | verified | src/cli/post_type.rs (Post_Type_Command::list_, get_counts); cli:post-type:list |
@@ -1614,7 +1614,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp term meta pluck | WP-CLI 2.11.0 | verified | src/cli/term_meta.rs (CommandWithMeta::pluck; Term_Meta_Command::check_object_id over get_term); cli:term:meta |
 | cli-command | wp term meta update | WP-CLI 2.11.0 | verified | src/cli/term_meta.rs (CommandWithMeta::update over update_term_meta; Term_Meta_Command::check_object_id over get_term); cli:term:meta |
 | cli-command | wp term migrate | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp term recount | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp term recount | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::recount over get_terms and wp_update_term_count); cli:term:recount |
 | cli-command | wp term update | WP-CLI 2.11.0 | verified | src/cli/term.rs (Term_Command::update over wp_update_term); cli:term:write |
 | cli-command | wp theme | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp theme usage); cli:theme:mod |
 | cli-command | wp theme activate | WP-CLI 2.11.0 | verified | src/cli/theme.rs (Theme_Command::activate); cli:theme:activate |

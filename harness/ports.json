@@ -5948,6 +5948,12 @@
       "cli:post:update"
     ]
   },
+  "cli-command:WP-CLI:wp post url-to-id": {
+    "rust": "src/cli/post.rs (Post_Command::url_to_id over url_to_postid, plain and rewrite-rule URLs)",
+    "cases": [
+      "cli:post:url-to-id"
+    ]
+  },
   "cli-command:WP-CLI:wp post delete": {
     "rust": "src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post)",
     "cases": [
@@ -6108,6 +6114,12 @@
     "rust": "src/cli/term.rs (Term_Command::delete over wp_delete_term and report_batch_operation_results)",
     "cases": [
       "cli:term:write"
+    ]
+  },
+  "cli-command:WP-CLI:wp term recount": {
+    "rust": "src/cli/term.rs (Term_Command::recount over get_terms and wp_update_term_count)",
+    "cases": [
+      "cli:term:recount"
     ]
   },
   "cli-command:WP-CLI:wp term meta list": {

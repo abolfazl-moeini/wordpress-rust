@@ -1,6 +1,6 @@
 //! `wp term` (wp-cli/entity-command Term_Command, WP-CLI 2.11.0).
 //!
-//! list, get, create, update and delete. generate, recount, migrate and
+//! list, get, create, update, delete and recount. generate, migrate and
 //! the `wp term meta` commands are listed so usage stays exact and fail
 //! explicitly.
 
@@ -84,7 +84,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<taxonomy>...",
         params: &[],
-        run: None,
+        run: Some(recount),
     },
     Command {
         path: "term update",
@@ -582,6 +582,27 @@ fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
 
 /// Term_Command::delete over wp_delete_term(), then
 /// Utils\report_batch_operation_results( 'term', 'delete', ... ).
+/// Term_Command::recount: get_terms( $taxonomy, hide_empty false ), then
+/// wp_update_term_count over their term_taxonomy_ids.
+fn recount(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    for taxonomy in args {
+        if !taxonomy_exists(taxonomy) {
+            cli.warning(&format!("Taxonomy {taxonomy} does not exist."));
+            continue;
+        }
+        let tt_ids: Vec<i64> = get_terms(cli, std::slice::from_ref(taxonomy), &|_| None)?
+            .iter()
+            .map(|row| int(&text(row, "term_taxonomy_id")))
+            .collect();
+        // wp_update_term_count returns early for an empty list.
+        if !tt_ids.is_empty() {
+            wprs_rest::update_term_count(&mut cli.ctx, &tt_ids, taxonomy).map_err(rest_error)?;
+        }
+        cli.success(&format!("Updated {taxonomy} term count."));
+    }
+    Ok(())
+}
+
 fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     let taxonomy = &args[0];
     let terms = &args[1..];
