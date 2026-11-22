@@ -119,4 +119,32 @@ if ($mode === 'setup') {
     echo "media fixtures prepared\n";
     return;
 }
+if ($mode === 'theme-options') {
+    $logos = [];
+    foreach (['site_logo', 'custom_logo'] as $name) {
+        $logos[$name] = wp_insert_attachment([
+            'post_title' => $name . ' deletion fixture',
+            'post_mime_type' => 'image/png',
+            'post_status' => 'inherit',
+            'post_date' => '2020-02-15 10:00:00',
+            'guid' => content_url("uploads/2020/02/{$name}.png"),
+        ]);
+    }
+    // The site logo overrides the custom logo ID during deletion. The header
+    // URL is normalised, while the background URL is compared as stored.
+    $logo_url = wp_get_attachment_url($logos['site_logo']);
+    $mods = array_merge(get_theme_mods(), [
+        'custom_logo' => $logos['custom_logo'],
+        'header_text' => false,
+        'header_image' => '  ' . set_url_scheme($logo_url, 'https') . '  ',
+        'header_image_data' => ['attachment_id' => $logos['custom_logo']],
+        'background_image' => $logo_url,
+        'background_image_thumb' => $logo_url,
+    ]);
+    update_option('theme_mods_' . get_stylesheet(), $mods);
+    update_option('site_logo', $logos['site_logo']);
+    $data['ids'] += $logos;
+    $write();
+    return;
+}
 throw new RuntimeException('Unknown media contract mode');
