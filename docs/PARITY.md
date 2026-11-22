@@ -6,13 +6,13 @@ This inventory records source symbols and runtime registrations. Verification is
 
 | Kind | Total | Verified |
 | --- | ---: | ---: |
-| admin-ajax | 96 | 0 |
+| admin-ajax | 96 | 65 |
 | admin-entry | 135 | 0 |
-| ajax-callback | 96 | 0 |
+| ajax-callback | 96 | 65 |
 | block | 115 | 73 |
 | class | 824 | 0 |
 | cli-command | 415 | 109 |
-| function | 4383 | 402 |
+| function | 4383 | 467 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
 | rest-route | 257 | 85 |
@@ -20,102 +20,102 @@ This inventory records source symbols and runtime registrations. Verification is
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
 | --- | --- | --- | --- | --- |
-| admin-ajax | GET ajax-tag-search | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET autocomplete-user | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET dashboard-widgets | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET ajax-tag-search | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::ajax_tag_search; admin:core-writes |
+| admin-ajax | GET autocomplete-user | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
+| admin-ajax | GET dashboard-widgets | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::dashboard_widgets; admin:core-writes |
+| admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
 | admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET logged-in | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET logged-in | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::serve (wp_ajax_logged_in); admin:core-writes |
 | admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | GET wp-compression-test | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | verified | src/admin/terms.rs::ajax (wp_ajax_rest_nonce); http:ajax-rest-nonce |
+| admin-ajax | GET wp-compression-test | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
 | admin-ajax | POST activate-plugin | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST add-link-category | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST add-menu-item | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST add-meta | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST add-tag | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST add-menu-item | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::add_menu_item; admin:core-writes |
+| admin-ajax | POST add-meta | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::add_meta_ajax; admin:core-writes |
+| admin-ajax | POST add-tag | wp-admin/admin-ajax.php | verified | src/admin/terms.rs::ajax_add_tag; admin:term-writes |
 | admin-ajax | POST add-user | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST closed-postboxes | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST closed-postboxes | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::closed_postboxes; admin:core-writes |
 | admin-ajax | POST crop-image | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST date_format | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST delete-comment | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST delete-inactive-widgets | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST delete-link | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST delete-meta | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST delete-page | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST date_format | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
+| admin-ajax | POST delete-comment | wp-admin/admin-ajax.php | verified | src/admin/comment_ajax.rs::delete_comment; admin:core-writes |
+| admin-ajax | POST delete-inactive-widgets | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::delete_inactive_widgets; admin:core-writes |
+| admin-ajax | POST delete-link | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::delete_link_ajax; admin:core-writes |
+| admin-ajax | POST delete-meta | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::delete_meta_ajax; admin:core-writes |
+| admin-ajax | POST delete-page | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::delete_page_ajax; admin:core-writes |
 | admin-ajax | POST delete-plugin | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST delete-post | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST delete-tag | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST delete-tag | wp-admin/admin-ajax.php | verified | src/admin/terms.rs::ajax_delete_tag; admin:term-writes |
 | admin-ajax | POST delete-theme | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST destroy-sessions | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST dim-comment | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST dismiss-wp-pointer | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST edit-comment | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST destroy-sessions | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::destroy_sessions; admin:core-writes |
+| admin-ajax | POST dim-comment | wp-admin/admin-ajax.php | verified | src/admin/comment_ajax.rs::dim_comment; admin:core-writes |
+| admin-ajax | POST dismiss-wp-pointer | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::dismiss_wp_pointer; admin:core-writes |
+| admin-ajax | POST edit-comment | wp-admin/admin-ajax.php | verified | src/admin/comment_ajax.rs::edit_comment; admin:core-writes |
 | admin-ajax | POST edit-theme-plugin-file | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST find_posts | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST find_posts | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::find_posts; admin:core-writes |
 | admin-ajax | POST generate-password | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST get-attachment | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST get-comments | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST get-community-events | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST get-permalink | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST get-post-thumbnail-html | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST get-revision-diffs | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST get-tagcloud | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST health-check-background-updates | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST health-check-dotorg-communication | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST health-check-get-sizes | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST get-comments | wp-admin/admin-ajax.php | verified | src/admin/comment_ajax.rs::get_comments; admin:core-writes |
+| admin-ajax | POST get-community-events | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::community_events; admin:core-writes |
+| admin-ajax | POST get-permalink | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::get_permalink; admin:core-writes |
+| admin-ajax | POST get-post-thumbnail-html | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::get_post_thumbnail_html; admin:core-writes |
+| admin-ajax | POST get-revision-diffs | wp-admin/admin-ajax.php | verified | src/admin/revision.rs::ajax_diffs; admin:core-writes |
+| admin-ajax | POST get-tagcloud | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::get_tagcloud; admin:core-writes |
+| admin-ajax | POST health-check-background-updates | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| admin-ajax | POST health-check-dotorg-communication | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| admin-ajax | POST health-check-get-sizes | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_sizes; admin:core-writes |
 | admin-ajax | POST health-check-is-in-debug-mode | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST health-check-loopback-requests | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST health-check-site-status-result | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST heartbeat | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST hidden-columns | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST health-check-loopback-requests | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| admin-ajax | POST health-check-site-status-result | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::site_status_result; admin:core-writes |
+| admin-ajax | POST heartbeat | wp-admin/admin-ajax.php | verified | src/admin/ajax.rs::serve (wp_ajax_heartbeat); site-editor:administrator:heartbeat-post-lock, site-editor:administrator:heartbeat-site-editor |
+| admin-ajax | POST hidden-columns | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes |
 | admin-ajax | POST image-editor | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST inline-save | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST inline-save-tax | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST inline-save | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::inline_save; admin:core-writes |
+| admin-ajax | POST inline-save-tax | wp-admin/admin-ajax.php | verified | src/admin/terms.rs::ajax_inline_save_tax; admin:term-writes |
 | admin-ajax | POST install-plugin | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST install-theme | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST media-create-image-subsizes | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST menu-get-metabox | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST menu-locations-save | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST menu-quick-search | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST meta-box-order | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST menu-get-metabox | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::menu_get_metabox; admin:core-writes |
+| admin-ajax | POST menu-locations-save | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::menu_locations_save; admin:core-writes |
+| admin-ajax | POST menu-quick-search | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::menu_quick_search; admin:core-writes |
+| admin-ajax | POST meta-box-order | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::meta_box_order; admin:core-writes |
 | admin-ajax | POST oembed-cache | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST parse-embed | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST parse-media-shortcode | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST query-attachments | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST query-themes | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST replyto-comment | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST sample-permalink | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST query-themes | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::query_themes; admin:core-writes |
+| admin-ajax | POST replyto-comment | wp-admin/admin-ajax.php | verified | src/admin/comment_ajax.rs::replyto_comment; admin:core-writes |
+| admin-ajax | POST sample-permalink | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::sample_permalink; admin:core-writes |
 | admin-ajax | POST save-attachment | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST save-attachment-compat | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST save-attachment-order | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST save-user-color-scheme | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST save-widget | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST save-wporg-username | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST save-attachment-compat | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::save_attachment_compat; admin:core-writes |
+| admin-ajax | POST save-attachment-order | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::save_attachment_order; admin:core-writes |
+| admin-ajax | POST save-user-color-scheme | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::save_user_color_scheme; admin:core-writes |
+| admin-ajax | POST save-widget | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::save_widget; admin:core-writes |
+| admin-ajax | POST save-wporg-username | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::save_wporg_username; admin:core-writes |
 | admin-ajax | POST search-install-plugins | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST search-plugins | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST send-attachment-to-editor | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST send-link-to-editor | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST send-password-reset | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST set-attachment-thumbnail | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST set-post-thumbnail | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST time_format | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST send-attachment-to-editor | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::send_attachment_to_editor; admin:core-writes |
+| admin-ajax | POST send-link-to-editor | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::send_link_to_editor; admin:core-writes |
+| admin-ajax | POST send-password-reset | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::send_password_reset_ajax; admin:core-writes |
+| admin-ajax | POST set-attachment-thumbnail | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::set_attachment_thumbnail; admin:core-writes |
+| admin-ajax | POST set-post-thumbnail | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::set_post_thumbnail_ajax; admin:core-writes |
+| admin-ajax | POST time_format | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
 | admin-ajax | POST toggle-auto-updates | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST trash-post | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST untrash-post | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST trash-post | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
+| admin-ajax | POST untrash-post | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | admin-ajax | POST update-plugin | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST update-theme | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST update-welcome-panel | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST update-welcome-panel | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::update_welcome_panel; admin:core-writes |
 | admin-ajax | POST update-widget | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | POST upload-attachment | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST widgets-order | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST wp-link-ajax | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST wp-privacy-erase-personal-data | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST wp-privacy-export-personal-data | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | POST wp-remove-post-lock | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST widgets-order | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
+| admin-ajax | POST wp-link-ajax | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
+| admin-ajax | POST wp-privacy-erase-personal-data | wp-admin/admin-ajax.php | verified | src/admin/privacy_requests.rs::ajax_erase; admin:privacy-requests |
+| admin-ajax | POST wp-privacy-export-personal-data | wp-admin/admin-ajax.php | verified | src/admin/privacy_export.rs::ajax_export; admin:privacy-requests |
+| admin-ajax | POST wp-remove-post-lock | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::remove_post_lock; admin:core-writes |
 | admin-ajax | wp_ajax_check_plugin_dependencies | wp-admin/admin-ajax.php | not started |  |
 | admin-ajax | wp_ajax_nopriv_generate-password | wp-admin/admin-ajax.php | not started |  |
-| admin-ajax | wp_ajax_nopriv_heartbeat | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | wp_ajax_nopriv_heartbeat | wp-admin/admin-ajax.php | verified | src/admin/ajax.rs::nopriv_heartbeat (wp_ajax_nopriv_heartbeat); site-editor:anonymous:heartbeat |
 | admin-entry | wp-admin/about.php | wp-admin/about.php | not started |  |
 | admin-entry | wp-admin/admin-ajax.php | wp-admin/admin-ajax.php | not started |  |
 | admin-entry | wp-admin/admin-footer.php | wp-admin/admin-footer.php | not started |  |
@@ -253,100 +253,100 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/widgets.php | wp-admin/widgets.php | not started |  |
 | ajax-callback | wp_ajax_activate_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_add_link_category | runtime | not started |  |
-| ajax-callback | wp_ajax_add_menu_item | runtime | not started |  |
-| ajax-callback | wp_ajax_add_meta | runtime | not started |  |
-| ajax-callback | wp_ajax_add_tag | runtime | not started |  |
+| ajax-callback | wp_ajax_add_menu_item | runtime | verified | src/admin/widgets_menus_ajax.rs::add_menu_item; admin:core-writes |
+| ajax-callback | wp_ajax_add_meta | runtime | verified | src/admin/post_ajax.rs::add_meta_ajax; admin:core-writes |
+| ajax-callback | wp_ajax_add_tag | runtime | verified | src/admin/terms.rs::ajax_add_tag; admin:term-writes |
 | ajax-callback | wp_ajax_add_user | runtime | not started |  |
-| ajax-callback | wp_ajax_ajax_tag_search | runtime | not started |  |
-| ajax-callback | wp_ajax_autocomplete_user | runtime | not started |  |
-| ajax-callback | wp_ajax_closed_postboxes | runtime | not started |  |
+| ajax-callback | wp_ajax_ajax_tag_search | runtime | verified | src/admin/utility_ajax.rs::ajax_tag_search; admin:core-writes |
+| ajax-callback | wp_ajax_autocomplete_user | runtime | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
+| ajax-callback | wp_ajax_closed_postboxes | runtime | verified | src/admin/screen_ajax.rs::closed_postboxes; admin:core-writes |
 | ajax-callback | wp_ajax_crop_image | runtime | not started |  |
-| ajax-callback | wp_ajax_dashboard_widgets | runtime | not started |  |
-| ajax-callback | wp_ajax_date_format | runtime | not started |  |
-| ajax-callback | wp_ajax_delete_comment | runtime | not started |  |
-| ajax-callback | wp_ajax_delete_inactive_widgets | runtime | not started |  |
-| ajax-callback | wp_ajax_delete_link | runtime | not started |  |
-| ajax-callback | wp_ajax_delete_meta | runtime | not started |  |
-| ajax-callback | wp_ajax_delete_page | runtime | not started |  |
+| ajax-callback | wp_ajax_dashboard_widgets | runtime | verified | src/admin/screen_ajax.rs::dashboard_widgets; admin:core-writes |
+| ajax-callback | wp_ajax_date_format | runtime | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
+| ajax-callback | wp_ajax_delete_comment | runtime | verified | src/admin/comment_ajax.rs::delete_comment; admin:core-writes |
+| ajax-callback | wp_ajax_delete_inactive_widgets | runtime | verified | src/admin/widgets_menus_ajax.rs::delete_inactive_widgets; admin:core-writes |
+| ajax-callback | wp_ajax_delete_link | runtime | verified | src/admin/utility_ajax.rs::delete_link_ajax; admin:core-writes |
+| ajax-callback | wp_ajax_delete_meta | runtime | verified | src/admin/post_ajax.rs::delete_meta_ajax; admin:core-writes |
+| ajax-callback | wp_ajax_delete_page | runtime | verified | src/admin/post_ajax.rs::delete_page_ajax; admin:core-writes |
 | ajax-callback | wp_ajax_delete_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_delete_post | runtime | not started |  |
-| ajax-callback | wp_ajax_delete_tag | runtime | not started |  |
+| ajax-callback | wp_ajax_delete_tag | runtime | verified | src/admin/terms.rs::ajax_delete_tag; admin:term-writes |
 | ajax-callback | wp_ajax_delete_theme | runtime | not started |  |
-| ajax-callback | wp_ajax_destroy_sessions | runtime | not started |  |
-| ajax-callback | wp_ajax_dim_comment | runtime | not started |  |
-| ajax-callback | wp_ajax_dismiss_wp_pointer | runtime | not started |  |
-| ajax-callback | wp_ajax_edit_comment | runtime | not started |  |
+| ajax-callback | wp_ajax_destroy_sessions | runtime | verified | src/admin/utility_ajax.rs::destroy_sessions; admin:core-writes |
+| ajax-callback | wp_ajax_dim_comment | runtime | verified | src/admin/comment_ajax.rs::dim_comment; admin:core-writes |
+| ajax-callback | wp_ajax_dismiss_wp_pointer | runtime | verified | src/admin/utility_ajax.rs::dismiss_wp_pointer; admin:core-writes |
+| ajax-callback | wp_ajax_edit_comment | runtime | verified | src/admin/comment_ajax.rs::edit_comment; admin:core-writes |
 | ajax-callback | wp_ajax_edit_theme_plugin_file | runtime | not started |  |
-| ajax-callback | wp_ajax_fetch_list | runtime | not started |  |
-| ajax-callback | wp_ajax_find_posts | runtime | not started |  |
+| ajax-callback | wp_ajax_fetch_list | runtime | verified | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
+| ajax-callback | wp_ajax_find_posts | runtime | verified | src/admin/post_ajax.rs::find_posts; admin:core-writes |
 | ajax-callback | wp_ajax_generate_password | runtime | not started |  |
 | ajax-callback | wp_ajax_get_attachment | runtime | not started |  |
-| ajax-callback | wp_ajax_get_comments | runtime | not started |  |
-| ajax-callback | wp_ajax_get_community_events | runtime | not started |  |
-| ajax-callback | wp_ajax_get_permalink | runtime | not started |  |
-| ajax-callback | wp_ajax_get_post_thumbnail_html | runtime | not started |  |
-| ajax-callback | wp_ajax_get_revision_diffs | runtime | not started |  |
-| ajax-callback | wp_ajax_get_tagcloud | runtime | not started |  |
-| ajax-callback | wp_ajax_health_check_background_updates | runtime | not started |  |
-| ajax-callback | wp_ajax_health_check_dotorg_communication | runtime | not started |  |
-| ajax-callback | wp_ajax_health_check_get_sizes | runtime | not started |  |
-| ajax-callback | wp_ajax_health_check_loopback_requests | runtime | not started |  |
-| ajax-callback | wp_ajax_health_check_site_status_result | runtime | not started |  |
-| ajax-callback | wp_ajax_heartbeat | runtime | not started |  |
-| ajax-callback | wp_ajax_hidden_columns | runtime | not started |  |
+| ajax-callback | wp_ajax_get_comments | runtime | verified | src/admin/comment_ajax.rs::get_comments; admin:core-writes |
+| ajax-callback | wp_ajax_get_community_events | runtime | verified | src/admin/screen_ajax.rs::community_events; admin:core-writes |
+| ajax-callback | wp_ajax_get_permalink | runtime | verified | src/admin/utility_ajax.rs::get_permalink; admin:core-writes |
+| ajax-callback | wp_ajax_get_post_thumbnail_html | runtime | verified | src/admin/post_ajax.rs::get_post_thumbnail_html; admin:core-writes |
+| ajax-callback | wp_ajax_get_revision_diffs | runtime | verified | src/admin/revision.rs::ajax_diffs; admin:core-writes |
+| ajax-callback | wp_ajax_get_tagcloud | runtime | verified | src/admin/utility_ajax.rs::get_tagcloud; admin:core-writes |
+| ajax-callback | wp_ajax_health_check_background_updates | runtime | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| ajax-callback | wp_ajax_health_check_dotorg_communication | runtime | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| ajax-callback | wp_ajax_health_check_get_sizes | runtime | verified | src/admin/screen_ajax.rs::health_check_sizes; admin:core-writes |
+| ajax-callback | wp_ajax_health_check_loopback_requests | runtime | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| ajax-callback | wp_ajax_health_check_site_status_result | runtime | verified | src/admin/screen_ajax.rs::site_status_result; admin:core-writes |
+| ajax-callback | wp_ajax_heartbeat | runtime | verified | src/admin/ajax.rs::serve (wp_ajax_heartbeat); site-editor:administrator:heartbeat-post-lock, site-editor:administrator:heartbeat-site-editor |
+| ajax-callback | wp_ajax_hidden_columns | runtime | verified | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes |
 | ajax-callback | wp_ajax_image_editor | runtime | not started |  |
 | ajax-callback | wp_ajax_imgedit_preview | runtime | not started |  |
-| ajax-callback | wp_ajax_inline_save | runtime | not started |  |
-| ajax-callback | wp_ajax_inline_save_tax | runtime | not started |  |
+| ajax-callback | wp_ajax_inline_save | runtime | verified | src/admin/post_ajax.rs::inline_save; admin:core-writes |
+| ajax-callback | wp_ajax_inline_save_tax | runtime | verified | src/admin/terms.rs::ajax_inline_save_tax; admin:term-writes |
 | ajax-callback | wp_ajax_install_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_install_theme | runtime | not started |  |
-| ajax-callback | wp_ajax_logged_in | runtime | not started |  |
+| ajax-callback | wp_ajax_logged_in | runtime | verified | src/admin/utility_ajax.rs::serve (wp_ajax_logged_in); admin:core-writes |
 | ajax-callback | wp_ajax_media_create_image_subsizes | runtime | not started |  |
-| ajax-callback | wp_ajax_menu_get_metabox | runtime | not started |  |
-| ajax-callback | wp_ajax_menu_locations_save | runtime | not started |  |
-| ajax-callback | wp_ajax_menu_quick_search | runtime | not started |  |
-| ajax-callback | wp_ajax_meta_box_order | runtime | not started |  |
+| ajax-callback | wp_ajax_menu_get_metabox | runtime | verified | src/admin/widgets_menus_ajax.rs::menu_get_metabox; admin:core-writes |
+| ajax-callback | wp_ajax_menu_locations_save | runtime | verified | src/admin/widgets_menus_ajax.rs::menu_locations_save; admin:core-writes |
+| ajax-callback | wp_ajax_menu_quick_search | runtime | verified | src/admin/widgets_menus_ajax.rs::menu_quick_search; admin:core-writes |
+| ajax-callback | wp_ajax_meta_box_order | runtime | verified | src/admin/screen_ajax.rs::meta_box_order; admin:core-writes |
 | ajax-callback | wp_ajax_nopriv_generate_password | runtime | not started |  |
-| ajax-callback | wp_ajax_nopriv_heartbeat | runtime | not started |  |
+| ajax-callback | wp_ajax_nopriv_heartbeat | runtime | verified | src/admin/ajax.rs::nopriv_heartbeat (wp_ajax_nopriv_heartbeat); site-editor:anonymous:heartbeat |
 | ajax-callback | wp_ajax_oembed_cache | runtime | not started |  |
 | ajax-callback | wp_ajax_parse_embed | runtime | not started |  |
 | ajax-callback | wp_ajax_parse_media_shortcode | runtime | not started |  |
 | ajax-callback | wp_ajax_press_this_add_category | runtime | not started |  |
 | ajax-callback | wp_ajax_press_this_save_post | runtime | not started |  |
 | ajax-callback | wp_ajax_query_attachments | runtime | not started |  |
-| ajax-callback | wp_ajax_query_themes | runtime | not started |  |
-| ajax-callback | wp_ajax_replyto_comment | runtime | not started |  |
-| ajax-callback | wp_ajax_rest_nonce | runtime | not started |  |
-| ajax-callback | wp_ajax_sample_permalink | runtime | not started |  |
+| ajax-callback | wp_ajax_query_themes | runtime | verified | src/admin/widgets_menus_ajax.rs::query_themes; admin:core-writes |
+| ajax-callback | wp_ajax_replyto_comment | runtime | verified | src/admin/comment_ajax.rs::replyto_comment; admin:core-writes |
+| ajax-callback | wp_ajax_rest_nonce | runtime | verified | src/admin/terms.rs::ajax (wp_ajax_rest_nonce); http:ajax-rest-nonce |
+| ajax-callback | wp_ajax_sample_permalink | runtime | verified | src/admin/post_ajax.rs::sample_permalink; admin:core-writes |
 | ajax-callback | wp_ajax_save_attachment | runtime | not started |  |
-| ajax-callback | wp_ajax_save_attachment_compat | runtime | not started |  |
-| ajax-callback | wp_ajax_save_attachment_order | runtime | not started |  |
-| ajax-callback | wp_ajax_save_user_color_scheme | runtime | not started |  |
-| ajax-callback | wp_ajax_save_widget | runtime | not started |  |
-| ajax-callback | wp_ajax_save_wporg_username | runtime | not started |  |
+| ajax-callback | wp_ajax_save_attachment_compat | runtime | verified | src/admin/post_ajax.rs::save_attachment_compat; admin:core-writes |
+| ajax-callback | wp_ajax_save_attachment_order | runtime | verified | src/admin/post_ajax.rs::save_attachment_order; admin:core-writes |
+| ajax-callback | wp_ajax_save_user_color_scheme | runtime | verified | src/admin/utility_ajax.rs::save_user_color_scheme; admin:core-writes |
+| ajax-callback | wp_ajax_save_widget | runtime | verified | src/admin/widgets_menus_ajax.rs::save_widget; admin:core-writes |
+| ajax-callback | wp_ajax_save_wporg_username | runtime | verified | src/admin/utility_ajax.rs::save_wporg_username; admin:core-writes |
 | ajax-callback | wp_ajax_search_install_plugins | runtime | not started |  |
 | ajax-callback | wp_ajax_search_plugins | runtime | not started |  |
-| ajax-callback | wp_ajax_send_attachment_to_editor | runtime | not started |  |
-| ajax-callback | wp_ajax_send_link_to_editor | runtime | not started |  |
-| ajax-callback | wp_ajax_send_password_reset | runtime | not started |  |
-| ajax-callback | wp_ajax_set_attachment_thumbnail | runtime | not started |  |
-| ajax-callback | wp_ajax_set_post_thumbnail | runtime | not started |  |
-| ajax-callback | wp_ajax_time_format | runtime | not started |  |
+| ajax-callback | wp_ajax_send_attachment_to_editor | runtime | verified | src/admin/post_ajax.rs::send_attachment_to_editor; admin:core-writes |
+| ajax-callback | wp_ajax_send_link_to_editor | runtime | verified | src/admin/post_ajax.rs::send_link_to_editor; admin:core-writes |
+| ajax-callback | wp_ajax_send_password_reset | runtime | verified | src/admin/utility_ajax.rs::send_password_reset_ajax; admin:core-writes |
+| ajax-callback | wp_ajax_set_attachment_thumbnail | runtime | verified | src/admin/post_ajax.rs::set_attachment_thumbnail; admin:core-writes |
+| ajax-callback | wp_ajax_set_post_thumbnail | runtime | verified | src/admin/post_ajax.rs::set_post_thumbnail_ajax; admin:core-writes |
+| ajax-callback | wp_ajax_time_format | runtime | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
 | ajax-callback | wp_ajax_toggle_auto_updates | runtime | not started |  |
-| ajax-callback | wp_ajax_trash_post | runtime | not started |  |
-| ajax-callback | wp_ajax_untrash_post | runtime | not started |  |
+| ajax-callback | wp_ajax_trash_post | runtime | verified | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
+| ajax-callback | wp_ajax_untrash_post | runtime | verified | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | ajax-callback | wp_ajax_update_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_update_theme | runtime | not started |  |
-| ajax-callback | wp_ajax_update_welcome_panel | runtime | not started |  |
+| ajax-callback | wp_ajax_update_welcome_panel | runtime | verified | src/admin/screen_ajax.rs::update_welcome_panel; admin:core-writes |
 | ajax-callback | wp_ajax_update_widget | runtime | not started |  |
 | ajax-callback | wp_ajax_upload_attachment | runtime | not started |  |
-| ajax-callback | wp_ajax_widgets_order | runtime | not started |  |
-| ajax-callback | wp_ajax_wp_compression_test | runtime | not started |  |
+| ajax-callback | wp_ajax_widgets_order | runtime | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
+| ajax-callback | wp_ajax_wp_compression_test | runtime | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
 | ajax-callback | wp_ajax_wp_fullscreen_save_post | runtime | not started |  |
-| ajax-callback | wp_ajax_wp_link_ajax | runtime | not started |  |
-| ajax-callback | wp_ajax_wp_privacy_erase_personal_data | runtime | not started |  |
-| ajax-callback | wp_ajax_wp_privacy_export_personal_data | runtime | not started |  |
-| ajax-callback | wp_ajax_wp_remove_post_lock | runtime | not started |  |
+| ajax-callback | wp_ajax_wp_link_ajax | runtime | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
+| ajax-callback | wp_ajax_wp_privacy_erase_personal_data | runtime | verified | src/admin/privacy_requests.rs::ajax_erase; admin:privacy-requests |
+| ajax-callback | wp_ajax_wp_privacy_export_personal_data | runtime | verified | src/admin/privacy_export.rs::ajax_export; admin:privacy-requests |
+| ajax-callback | wp_ajax_wp_remove_post_lock | runtime | verified | src/admin/utility_ajax.rs::remove_post_lock; admin:core-writes |
 | block | core/accordion-heading | wp-includes/blocks/accordion-heading/block.json | verified | wprs-blocks::registry + wprs-theme::blocks::render (static block); blocks:registry, theme:dynamic-blocks |
 | block | core/accordion-item | wp-includes/blocks/accordion-item/block.json | verified | wprs-theme::accordion::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/accordion-panel | wp-includes/blocks/accordion-panel/block.json | verified | wprs-blocks::registry + wprs-theme::blocks::render (static block); blocks:registry, theme:dynamic-blocks |
@@ -1709,98 +1709,98 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_ajax_delete_comment_response | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_activate_plugin | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_add_link_category | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_add_menu_item | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_add_meta | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_add_tag | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_add_menu_item | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::add_menu_item; admin:core-writes |
+| function | wp_ajax_add_meta | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::add_meta_ajax; admin:core-writes |
+| function | wp_ajax_add_tag | wp-admin/includes/ajax-actions.php | verified | src/admin/terms.rs::ajax_add_tag; admin:term-writes |
 | function | wp_ajax_add_user | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_ajax_tag_search | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_autocomplete_user | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_closed_postboxes | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_ajax_tag_search | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::ajax_tag_search; admin:core-writes |
+| function | wp_ajax_autocomplete_user | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
+| function | wp_ajax_closed_postboxes | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::closed_postboxes; admin:core-writes |
 | function | wp_ajax_crop_image | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_dashboard_widgets | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_date_format | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_delete_comment | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_delete_inactive_widgets | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_delete_link | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_delete_meta | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_delete_page | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_dashboard_widgets | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::dashboard_widgets; admin:core-writes |
+| function | wp_ajax_date_format | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
+| function | wp_ajax_delete_comment | wp-admin/includes/ajax-actions.php | verified | src/admin/comment_ajax.rs::delete_comment; admin:core-writes |
+| function | wp_ajax_delete_inactive_widgets | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::delete_inactive_widgets; admin:core-writes |
+| function | wp_ajax_delete_link | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::delete_link_ajax; admin:core-writes |
+| function | wp_ajax_delete_meta | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::delete_meta_ajax; admin:core-writes |
+| function | wp_ajax_delete_page | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::delete_page_ajax; admin:core-writes |
 | function | wp_ajax_delete_plugin | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_delete_post | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_delete_tag | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_delete_tag | wp-admin/includes/ajax-actions.php | verified | src/admin/terms.rs::ajax_delete_tag; admin:term-writes |
 | function | wp_ajax_delete_theme | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_destroy_sessions | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_dim_comment | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_dismiss_wp_pointer | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_edit_comment | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_destroy_sessions | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::destroy_sessions; admin:core-writes |
+| function | wp_ajax_dim_comment | wp-admin/includes/ajax-actions.php | verified | src/admin/comment_ajax.rs::dim_comment; admin:core-writes |
+| function | wp_ajax_dismiss_wp_pointer | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::dismiss_wp_pointer; admin:core-writes |
+| function | wp_ajax_edit_comment | wp-admin/includes/ajax-actions.php | verified | src/admin/comment_ajax.rs::edit_comment; admin:core-writes |
 | function | wp_ajax_edit_theme_plugin_file | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_fetch_list | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_find_posts | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_fetch_list | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
+| function | wp_ajax_find_posts | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::find_posts; admin:core-writes |
 | function | wp_ajax_generate_password | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_get_attachment | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_get_comments | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_get_community_events | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_get_permalink | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_get_post_thumbnail_html | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_get_revision_diffs | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_get_tagcloud | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_health_check_background_updates | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_health_check_dotorg_communication | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_health_check_get_sizes | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_health_check_loopback_requests | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_health_check_site_status_result | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_heartbeat | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_hidden_columns | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_get_comments | wp-admin/includes/ajax-actions.php | verified | src/admin/comment_ajax.rs::get_comments; admin:core-writes |
+| function | wp_ajax_get_community_events | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::community_events; admin:core-writes |
+| function | wp_ajax_get_permalink | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::get_permalink; admin:core-writes |
+| function | wp_ajax_get_post_thumbnail_html | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::get_post_thumbnail_html; admin:core-writes |
+| function | wp_ajax_get_revision_diffs | wp-admin/includes/ajax-actions.php | verified | src/admin/revision.rs::ajax_diffs; admin:core-writes |
+| function | wp_ajax_get_tagcloud | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::get_tagcloud; admin:core-writes |
+| function | wp_ajax_health_check_background_updates | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| function | wp_ajax_health_check_dotorg_communication | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| function | wp_ajax_health_check_get_sizes | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::health_check_sizes; admin:core-writes |
+| function | wp_ajax_health_check_loopback_requests | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
+| function | wp_ajax_health_check_site_status_result | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::site_status_result; admin:core-writes |
+| function | wp_ajax_heartbeat | wp-admin/includes/ajax-actions.php | verified | src/admin/ajax.rs::serve (wp_ajax_heartbeat); site-editor:administrator:heartbeat-post-lock, site-editor:administrator:heartbeat-site-editor |
+| function | wp_ajax_hidden_columns | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes |
 | function | wp_ajax_image_editor | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_inline_save | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_inline_save_tax | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_inline_save | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::inline_save; admin:core-writes |
+| function | wp_ajax_inline_save_tax | wp-admin/includes/ajax-actions.php | verified | src/admin/terms.rs::ajax_inline_save_tax; admin:term-writes |
 | function | wp_ajax_install_plugin | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_install_theme | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_logged_in | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_logged_in | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::serve (wp_ajax_logged_in); admin:core-writes |
 | function | wp_ajax_media_create_image_subsizes | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_menu_get_metabox | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_menu_locations_save | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_menu_quick_search | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_meta_box_order | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_menu_get_metabox | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::menu_get_metabox; admin:core-writes |
+| function | wp_ajax_menu_locations_save | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::menu_locations_save; admin:core-writes |
+| function | wp_ajax_menu_quick_search | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::menu_quick_search; admin:core-writes |
+| function | wp_ajax_meta_box_order | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::meta_box_order; admin:core-writes |
 | function | wp_ajax_nopriv_generate_password | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_nopriv_heartbeat | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_nopriv_heartbeat | wp-admin/includes/ajax-actions.php | verified | src/admin/ajax.rs::nopriv_heartbeat (wp_ajax_nopriv_heartbeat); site-editor:anonymous:heartbeat |
 | function | wp_ajax_oembed_cache | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_parse_embed | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_parse_media_shortcode | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_query_attachments | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_query_themes | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_replyto_comment | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_rest_nonce | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_sample_permalink | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_query_themes | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::query_themes; admin:core-writes |
+| function | wp_ajax_replyto_comment | wp-admin/includes/ajax-actions.php | verified | src/admin/comment_ajax.rs::replyto_comment; admin:core-writes |
+| function | wp_ajax_rest_nonce | wp-admin/includes/ajax-actions.php | verified | src/admin/terms.rs::ajax (wp_ajax_rest_nonce); http:ajax-rest-nonce |
+| function | wp_ajax_sample_permalink | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::sample_permalink; admin:core-writes |
 | function | wp_ajax_save_attachment | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_save_attachment_compat | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_save_attachment_order | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_save_user_color_scheme | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_save_widget | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_save_wporg_username | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_save_attachment_compat | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::save_attachment_compat; admin:core-writes |
+| function | wp_ajax_save_attachment_order | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::save_attachment_order; admin:core-writes |
+| function | wp_ajax_save_user_color_scheme | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::save_user_color_scheme; admin:core-writes |
+| function | wp_ajax_save_widget | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::save_widget; admin:core-writes |
+| function | wp_ajax_save_wporg_username | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::save_wporg_username; admin:core-writes |
 | function | wp_ajax_search_install_plugins | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_search_plugins | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_send_attachment_to_editor | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_send_link_to_editor | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_send_password_reset | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_set_attachment_thumbnail | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_set_post_thumbnail | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_time_format | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_send_attachment_to_editor | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::send_attachment_to_editor; admin:core-writes |
+| function | wp_ajax_send_link_to_editor | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::send_link_to_editor; admin:core-writes |
+| function | wp_ajax_send_password_reset | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::send_password_reset_ajax; admin:core-writes |
+| function | wp_ajax_set_attachment_thumbnail | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::set_attachment_thumbnail; admin:core-writes |
+| function | wp_ajax_set_post_thumbnail | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::set_post_thumbnail_ajax; admin:core-writes |
+| function | wp_ajax_time_format | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::format_date_or_time; admin:core-writes |
 | function | wp_ajax_toggle_auto_updates | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_trash_post | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_untrash_post | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_trash_post | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
+| function | wp_ajax_untrash_post | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::trash_or_untrash_post; admin:core-writes |
 | function | wp_ajax_update_plugin | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_update_theme | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_update_welcome_panel | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_update_welcome_panel | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::update_welcome_panel; admin:core-writes |
 | function | wp_ajax_update_widget | wp-admin/includes/ajax-actions.php | not started |  |
 | function | wp_ajax_upload_attachment | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_widgets_order | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_wp_compression_test | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_widgets_order | wp-admin/includes/ajax-actions.php | verified | src/admin/widgets_menus_ajax.rs::widgets_order; admin:core-writes |
+| function | wp_ajax_wp_compression_test | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::wp_compression_test; admin:core-writes |
 | function | wp_ajax_wp_fullscreen_save_post | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_wp_link_ajax | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_wp_privacy_erase_personal_data | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_wp_privacy_export_personal_data | wp-admin/includes/ajax-actions.php | not started |  |
-| function | wp_ajax_wp_remove_post_lock | wp-admin/includes/ajax-actions.php | not started |  |
+| function | wp_ajax_wp_link_ajax | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::wp_link_ajax; admin:core-writes |
+| function | wp_ajax_wp_privacy_erase_personal_data | wp-admin/includes/ajax-actions.php | verified | src/admin/privacy_requests.rs::ajax_erase; admin:privacy-requests |
+| function | wp_ajax_wp_privacy_export_personal_data | wp-admin/includes/ajax-actions.php | verified | src/admin/privacy_export.rs::ajax_export; admin:privacy-requests |
+| function | wp_ajax_wp_remove_post_lock | wp-admin/includes/ajax-actions.php | verified | src/admin/utility_ajax.rs::remove_post_lock; admin:core-writes |
 | function | add_link | wp-admin/includes/bookmark.php | not started |  |
 | function | edit_link | wp-admin/includes/bookmark.php | not started |  |
 | function | get_default_link_to_edit | wp-admin/includes/bookmark.php | not started |  |
