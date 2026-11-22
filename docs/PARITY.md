@@ -14,8 +14,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 134 |
 | function | 4383 | 404 |
 | hook | 3110 | 0 |
-| method | 7528 | 268 |
-| rest-route | 257 | 58 |
+| method | 7528 | 269 |
+| rest-route | 257 | 60 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -15553,7 +15553,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Templates_Controller::get_item_schema | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_items | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_items_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
-| method | WP_REST_Templates_Controller::get_template_fallback | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
+| method | WP_REST_Templates_Controller::get_template_fallback | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | verified | wprs-rest::templates::lookup; editor:administrator:part-lookup-header, editor:editor:part-lookup-header, editor:author:part-lookup-header, editor:administrator:template-lookup-single, editor:editor:template-lookup-single, editor:author:template-lookup-single |
 | method | WP_REST_Templates_Controller::get_wp_templates_author_text_field | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::get_wp_templates_original_source_field | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
 | method | WP_REST_Templates_Controller::permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php | not started |  |
@@ -16853,14 +16853,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | GET /wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/template-parts/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/template-parts/lookup | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/template-parts/lookup | wp-includes/rest-api/ | verified | wprs-rest::templates::lookup (WP_TEMPLATE_PART controller: wp_template fallback prepared without is_custom); editor:administrator:part-lookup-header, editor:editor:part-lookup-header, editor:author:part-lookup-header, editor:subscriber:part-lookup-header, editor:anonymous:part-lookup-header, editor:administrator:part-lookup-missing-slug, editor:editor:part-lookup-missing-slug, editor:author:part-lookup-missing-slug, editor:subscriber:part-lookup-missing-slug, editor:anonymous:part-lookup-missing-slug, editor:administrator:part-lookup-footer, editor:administrator:part-lookup-page, editor:administrator:part-lookup-bogus, editor:administrator:part-lookup-custom, editor:administrator:part-lookup-prefix, editor:administrator:part-lookup-bad-custom |
 | rest-route | GET /wp/v2/templates | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/autosaves/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions | wp-includes/rest-api/ | not started |  |
 | rest-route | GET /wp/v2/templates/(?P<parent>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | not started |  |
-| rest-route | GET /wp/v2/templates/lookup | wp-includes/rest-api/ | not started |  |
+| rest-route | GET /wp/v2/templates/lookup | wp-includes/rest-api/ | verified | wprs-rest::templates::lookup (get_template_fallback, is_custom and template_prefix); editor:administrator:template-lookup-single, editor:editor:template-lookup-single, editor:author:template-lookup-single, editor:subscriber:template-lookup-single, editor:anonymous:template-lookup-single, editor:administrator:template-lookup-page, editor:administrator:template-lookup-bogus, editor:administrator:template-lookup-custom, editor:administrator:template-lookup-prefix-category |
 | rest-route | GET /wp/v2/themes | wp-includes/rest-api/ | verified | wprs-rest::themes::get_items (installed compiled-in themes and status filters); http:rest-themes-all, http:rest-themes-both-statuses, http:rest-themes-active, http:rest-themes-inactive, http:rest-themes-empty-statuses, http:rest-themes-nested-fields, http:rest-themes-support-fields |
 | rest-route | GET /wp/v2/themes/(?P<stylesheet>[^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?) | wp-includes/rest-api/ | verified | wprs-rest::themes::get_item (installed compiled-in themes); http:rest-themes-active-item, http:rest-themes-inactive-item, http:rest-themes-missing-item, http:rest-themes-decoded-item, http:rest-themes-inactive-editor, http:rest-themes-active-subscriber, http:rest-themes-active-anonymous, http:rest-themes-links-only |
 | rest-route | GET /wp/v2/types | wp-includes/rest-api/ | verified | wprs-rest::discovery::get_types (view/embed); http:rest-types |

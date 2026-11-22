@@ -6323,5 +6323,51 @@
     "cases": [
       "cli:widget"
     ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/template-parts/lookup": {
+    "rust": "wprs-rest::templates::lookup (WP_TEMPLATE_PART controller: wp_template fallback prepared without is_custom)",
+    "cases": [
+      "editor:administrator:part-lookup-header",
+      "editor:editor:part-lookup-header",
+      "editor:author:part-lookup-header",
+      "editor:subscriber:part-lookup-header",
+      "editor:anonymous:part-lookup-header",
+      "editor:administrator:part-lookup-missing-slug",
+      "editor:editor:part-lookup-missing-slug",
+      "editor:author:part-lookup-missing-slug",
+      "editor:subscriber:part-lookup-missing-slug",
+      "editor:anonymous:part-lookup-missing-slug",
+      "editor:administrator:part-lookup-footer",
+      "editor:administrator:part-lookup-page",
+      "editor:administrator:part-lookup-bogus",
+      "editor:administrator:part-lookup-custom",
+      "editor:administrator:part-lookup-prefix",
+      "editor:administrator:part-lookup-bad-custom"
+    ]
+  },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/templates/lookup": {
+    "rust": "wprs-rest::templates::lookup (get_template_fallback, is_custom and template_prefix)",
+    "cases": [
+      "editor:administrator:template-lookup-single",
+      "editor:editor:template-lookup-single",
+      "editor:author:template-lookup-single",
+      "editor:subscriber:template-lookup-single",
+      "editor:anonymous:template-lookup-single",
+      "editor:administrator:template-lookup-page",
+      "editor:administrator:template-lookup-bogus",
+      "editor:administrator:template-lookup-custom",
+      "editor:administrator:template-lookup-prefix-category"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php:WP_REST_Templates_Controller::get_template_fallback": {
+    "rust": "wprs-rest::templates::lookup",
+    "cases": [
+      "editor:administrator:part-lookup-header",
+      "editor:editor:part-lookup-header",
+      "editor:author:part-lookup-header",
+      "editor:administrator:template-lookup-single",
+      "editor:editor:template-lookup-single",
+      "editor:author:template-lookup-single"
+    ]
   }
 }

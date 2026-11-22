@@ -194,6 +194,20 @@ def requests(data):
         ('custom-and-prefix', 'front-page&is_custom=true&template_prefix=page'),
     ]:
         get(f'administrator:template-lookup-{name}', 'administrator', lookup + query)
+    # The template-parts lookup (same controller, fallback resolved as a wp_template).
+    part_lookup = '/?rest_route=/wp/v2/template-parts/lookup&slug='
+    for role in ['administrator', 'editor', 'author', 'subscriber', 'anonymous']:
+        get(f'{role}:part-lookup-header', role, part_lookup + 'header')
+        get(f'{role}:part-lookup-missing-slug', role, '/?rest_route=/wp/v2/template-parts/lookup')
+    for name, query in [
+        ('footer', 'footer'),
+        ('page', 'page'),
+        ('bogus', 'bogus'),
+        ('custom', 'wp-custom-template-landing&is_custom=true'),
+        ('prefix', 'category-news&template_prefix=category'),
+        ('bad-custom', 'page&is_custom=maybe'),
+    ]:
+        get(f'administrator:part-lookup-{name}', 'administrator', part_lookup + query)
     # The link control's searches (WP_REST_Search_Controller) for logged-in users.
     search = '/?rest_route=/wp/v2/search&_locale=user'
     for role in ['administrator', 'contributor', 'subscriber']:
