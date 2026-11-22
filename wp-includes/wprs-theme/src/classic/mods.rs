@@ -150,6 +150,30 @@ pub fn set_theme_mod<C: ThemeContext>(
     Ok(())
 }
 
+/// remove_theme_mod( $name ).
+pub fn remove_theme_mod<C: ThemeContext + wprs_options::OptionsWriteContext>(
+    ctx: &mut C,
+    name: &str,
+) -> Result<(), ThemeError> {
+    let mut mods = get_theme_mods(ctx)?;
+    let key = key(name);
+    if matches!(mods.get(&key), None | Some(Value::Null)) {
+        return Ok(());
+    }
+    mods.remove(&key);
+    let slug = match wprs_options::get(ctx, "stylesheet", None)? {
+        Value::String(s) => s,
+        _ => return unsupported("non-string stylesheet option"),
+    };
+    let option = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
+    if mods.is_empty() {
+        wprs_options::delete(ctx, &option)?;
+    } else {
+        wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
+    }
+    Ok(())
+}
+
 /// has_custom_logo(): the custom_logo theme mod names an image attachment.
 pub fn has_custom_logo<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
     let id = get_theme_mod(ctx, "custom_logo", Value::Bool(false))?;
