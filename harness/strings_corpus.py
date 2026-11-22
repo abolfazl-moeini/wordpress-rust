@@ -13,6 +13,7 @@ COUNTS = {
     'sanitize_sql_orderby': 768, 'wp_html_excerpt': 768, 'sanitize_key': 256, 'links_add_target': 768,
     'htmlentities2': 512, 'esc_textarea': 384, 'get_url_in_content': 512,
     'esc_xml': 512, 'wp_rel_callback': 768, 'wp_rel_nofollow_callback': 256, 'wp_rel_nofollow': 512, 'wp_rel_ugc': 512,
+    'esc_js': 768, 'wp_specialchars_decode': 768,
 }
 KSES = {'wp_kses_hair_parse', 'wp_kses_attr_parse', 'wp_kses_one_attr', 'wp_kses_uri_attributes'}
 FUNCTIONS = {name: ('wp-includes/kses.php' if name in KSES else SOURCE, count) for name, count in COUNTS.items()}
@@ -91,6 +92,20 @@ TAG_LISTS = [None, None, ['a'], ['A'], ['a', 'img'], ['img', 'a'], ['abbr', 'a']
 NAMES = ['href', 'Title', 'data-x', 'x:y', '_n', 'a.b', '[[x]]', '[x]', '[[x y]]', '[x', '9a', '-a', 'é', 'checked']
 VALUES = ['"v"', "'v'", 'v', '""', "''", '"a b"', "'a\"b'", '"a\'b"', 'v"', "v'", '"', '[x]', '"\n"', 'a=b', '=',
           '"<b>"', 'é']
+
+JS = ['a', ' ', '"', "'", '\\', '\\0', '\\n', '\r', '\n', '\r\n', '&', '&amp;', '&#39;', '&#039;', '&#x27;',
+      '&#X0027;', '&#39', '&#x27', '&#3', '&#x2', '&#0039;;', '&#x039;', '<', '>', 'é', b'\xff', b'\xc3', '&quot;',
+      '&#34;', '\0', '</script>', '&lt;', '&#8217;', '&nbsp;', '&bogus;', 'x']
+DECODE = ['a', ' ', '&', ';', '#', '&amp;', '&AMP;', '&lt;', '&gt;', '&quot;', '&#039;', '&#39;', '&#0039;', '&#x27;',
+          '&#X27;', '&#x0027;', '&#034;', '&#34;', '&#x22;', '&#X0022;', '&#060;', '&#60;', '&#00060;', '&#062;',
+          '&#62;', '&#038;', '&#38;', '&#x26;', '&#X026;', '&#0;', '&#039', '&#x;', '&nbsp;', '&amp;lt;', '<', '"',
+          "'", 'é', b'\xff']
+QUOTE_STYLES = [None, None, 0, 2, 3, 'single', 'double', '', '0', 1, 'x', 8, True, False, 'SINGLE', '2']
+
+
+def mixed(rng, items, most):
+    return b''.join(x if isinstance(x, bytes) else x.encode()
+                    for x in (rng.choice(items) for _ in range(rng.randrange(0, most))))
 
 
 def hair(rng):
@@ -239,6 +254,12 @@ def programs(function):
                     text += (rng.choice(['<a ', '<A ']) + ' '.join(rng.choice(REL_ATTRS)
                              for _ in range(rng.randrange(1, 4))) + rng.choice(['>', '>', ' >', '']))
             item = {'hex': text.encode().hex()}
+        elif function == 'esc_js':
+            item = {'hex': mixed(rng, JS, 9).hex(), 'filter': rng.choice([None, None, None, '', 'filtered'.encode().hex()])}
+        elif function == 'wp_specialchars_decode':
+            item = {'hex': mixed(rng, DECODE, 9).hex()}
+            if (style := rng.choice(QUOTE_STYLES)) is not None:
+                item['quote_style'] = style
         elif function == 'wp_kses_uri_attributes':
             item = {} if (uris := URIS[len(out)]) is None else {'uris': uris}
         else:

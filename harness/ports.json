@@ -3002,8 +3002,9 @@
     ]
   },
   "function:wp-includes/formatting.php:esc_js": {
-    "rust": "admin::links::manager::confirm_delete (JavaScript escaping for the Links screen confirmation)",
+    "rust": "wprs-formatting::escaping::esc_js",
     "cases": [
+      "suite:esc_js",
       "admin:core-writes"
     ]
   },
@@ -8075,6 +8076,12 @@
     "rust": "wprs-formatting::rel::wp_rel_ugc",
     "cases": [
       "suite:wp_rel_ugc"
+    ]
+  },
+  "function:wp-includes/formatting.php:wp_specialchars_decode": {
+    "rust": "wprs-formatting::decode::wp_specialchars_decode",
+    "cases": [
+      "suite:wp_specialchars_decode"
     ]
   }
 }

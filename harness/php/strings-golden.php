@@ -28,7 +28,9 @@ foreach ($inputs['cases'] as $case) {
         'links_add_target' => wprs_url_transport(links_add_target($text, null === $in['target'] ? '_blank' : hex2bin($in['target']),
             null === $in['tags'] ? array('a') : $in['tags'])),
         'htmlentities2', 'get_url_in_content' => wprs_url_transport($function($text)),
-        'esc_textarea', 'esc_xml' => wprs_strings_filtered($function, $text, $in['filter']),
+        'wp_specialchars_decode' => wprs_url_transport(array_key_exists('quote_style', $in)
+            ? wp_specialchars_decode($text, $in['quote_style']) : wp_specialchars_decode($text)),
+        'esc_textarea', 'esc_xml', 'esc_js' => wprs_strings_filtered($function, $text, $in['filter']),
         'wp_rel_callback', 'wp_rel_nofollow_callback', 'wp_rel_nofollow', 'wp_rel_ugc' => wprs_strings_rel($function, $text, $in),
         default => throw new RuntimeException('Unknown string golden function'),
     };
@@ -41,9 +43,10 @@ function wprs_strings_filtered(string $function, string $text, ?string $filter):
         $calls[] = [wprs_url_transport($value), wprs_url_transport($original)];
         return null === $filter ? $value : hex2bin($filter);
     };
-    add_filter($function, $observer, 10, 2);
+    $hook = 'esc_js' === $function ? 'js_escape' : $function;
+    add_filter($hook, $observer, 10, 2);
     $result = $function($text);
-    remove_filter($function, $observer, 10);
+    remove_filter($hook, $observer, 10);
     return ['result' => wprs_url_transport($result), 'calls' => $calls];
 }
 

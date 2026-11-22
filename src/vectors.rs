@@ -92,6 +92,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("htmlentities2", url),
     ("esc_textarea", url),
     ("esc_xml", url),
+    ("esc_js", url),
+    ("wp_specialchars_decode", url),
     ("wp_rel_callback", url),
     ("wp_rel_nofollow_callback", url),
     ("wp_rel_nofollow", url),

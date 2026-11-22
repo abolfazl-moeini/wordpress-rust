@@ -293,14 +293,30 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
     {
         return replay_rel(function, &program);
     }
-    if let "esc_textarea" | "esc_xml" = function {
+    if function == "wp_specialchars_decode" {
+        let style = match program.get("quote_style") {
+            Some(style) => {
+                wprs_formatting::decode::Quotes::from_style(&Value::from_json(style.clone()))
+            }
+            None => wprs_formatting::decode::Quotes::None,
+        };
+        let result =
+            wprs_formatting::decode::wp_specialchars_decode(&bytes(&program["hex"])?, style);
+        return Ok(transport(&Value::String(result)));
+    }
+    if let "esc_textarea" | "esc_xml" | "esc_js" = function {
+        let hook = if function == "esc_js" {
+            "js_escape"
+        } else {
+            function
+        };
         let mut ctx = Context::default();
         let replacement = match &program["filter"] {
             Json::Null => None,
             value => Some(Value::String(bytes(value)?)),
         };
         ctx.hooks.add(
-            function,
+            hook,
             "observer",
             10,
             wprs_hooks::Callback {
@@ -315,6 +331,8 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         let text = bytes(&program["hex"])?;
         let result = if function == "esc_xml" {
             wprs_formatting::escaping::esc_xml(&mut ctx, &text)
+        } else if function == "esc_js" {
+            wprs_formatting::escaping::esc_js(&mut ctx, &text)
         } else {
             wprs_formatting::escaping::esc_textarea(&mut ctx, &text)
         }
