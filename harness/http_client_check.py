@@ -1,0 +1,173 @@
+"""Differential parity suite for WordPress HTTP Client API (`wp_remote_*`,
+`wp_safe_remote_*`, `wp_http_validate_url`, `WP_Http::make_absolute_url`,
+`WP_Http::is_ip_address`) using an offline local HTTP fixture server."""
+
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import subprocess
+import threading
+
+
+SUITE = 'http_client'
+
+
+class _FixtureHandler(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
+    def log_message(self, format, *args):
+        pass
+
+    def _send(self, code, body=b'', headers=None):
+        self.send_response(code)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Connection', 'close')
+        if headers:
+            for k, v in headers:
+                self.send_header(k, v)
+        self.end_headers()
+        if self.command != 'HEAD' and body:
+            self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == '/ok':
+            self._send(200, b'hello-get', [('X-Test', 'alpha'), ('Set-Cookie', 'sid=xyz; Path=/')])
+        elif self.path == '/final':
+            cookie = self.headers.get('Cookie', '')
+            self._send(200, f'final:{cookie}'.encode(), [('X-Final', '1')])
+        elif self.path == '/redirect-1':
+            self._send(302, b'', [('Location', '/final'), ('Set-Cookie', 'sid=r1; Path=/')])
+        elif self.path == '/redirect-rel':
+            self._send(302, b'', [('Location', '../final')])
+        elif self.path == '/redirect-loop':
+            self._send(302, b'', [('Location', '/redirect-loop')])
+        elif self.path == '/redirect-unsafe':
+            self._send(302, b'', [('Location', 'http://169.254.169.254/latest/meta-data/')])
+        elif self.path == '/not-found':
+            self._send(404, b'missing')
+        else:
+            self._send(200, f'path:{self.path}'.encode())
+
+    def do_HEAD(self):
+        self._send(200, b'ignored-body', [('X-Head', 'yes')])
+
+    def do_POST(self):
+        length = int(self.headers.get('Content-Length', '0') or '0')
+        body = self.rfile.read(length) if length > 0 else b''
+        if self.path == '/redirect-post':
+            self._send(302, b'', [('Location', '/final')])
+        else:
+            hdr = self.headers.get('X-Custom', '')
+            self._send(201, body + f'|{hdr}'.encode(), [('X-Echo', '1')])
+
+
+def _normalize_http_result(res):
+    if not isinstance(res, dict) or not res.get('ok'):
+        return {'ok': False, 'code': res.get('code') if isinstance(res, dict) else None}
+    headers = dict(res.get('headers') or {})
+    # Ignore volatile Date / Server / hop-by-hop Connection headers
+    headers.pop('date', None)
+    headers.pop('server', None)
+    headers.pop('connection', None)
+    return {
+        'ok': True,
+        'code': res.get('code'),
+        'message': res.get('message'),
+        'body': res.get('body'),
+        'headers': headers,
+        'cookies': res.get('cookies', []),
+    }
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    wanted_all = selected is None or selected == SUITE
+    server = HTTPServer(('127.0.0.1', 0), _FixtureHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        base = f'http://127.0.0.1:{port}'
+        raw_cases = [
+            ('http_client:validate-public-ip', 'wp_http_validate_url', {'url': 'http://8.8.8.8:8080/ok', 'home': 'http://example.com'}),
+            ('http_client:validate-loopback', 'wp_http_validate_url', {'url': 'http://127.0.0.1/ok', 'home': 'http://example.com'}),
+            ('http_client:validate-same-host', 'wp_http_validate_url', {'url': f'{base}/ok', 'home': base}),
+            ('http_client:validate-private-10', 'wp_http_validate_url', {'url': 'http://10.0.0.1/ok', 'home': 'http://example.com'}),
+            ('http_client:validate-metadata', 'wp_http_validate_url', {'url': 'http://169.254.169.254/latest', 'home': 'http://example.com'}),
+            ('http_client:validate-bad-port', 'wp_http_validate_url', {'url': 'http://8.8.8.8:81/ok', 'home': 'http://example.com'}),
+            ('http_client:validate-creds', 'wp_http_validate_url', {'url': 'http://u:p@8.8.8.8/ok', 'home': 'http://example.com'}),
+            ('http_client:validate-ftp', 'wp_http_validate_url', {'url': 'ftp://8.8.8.8/ok', 'home': 'http://example.com'}),
+            ('http_client:make-abs-root', 'WP_Http::make_absolute_url', {'relative': '/ok?a=1', 'base': 'http://example.com/dir/page'}),
+            ('http_client:make-abs-dotdot', 'WP_Http::make_absolute_url', {'relative': '../ok', 'base': 'http://example.com/a/b/c'}),
+            ('http_client:make-abs-full', 'WP_Http::make_absolute_url', {'relative': 'https://other.test/x', 'base': 'http://example.com/'}),
+            ('http_client:is-ip-v4', 'WP_Http::is_ip_address', {'ip': '192.0.2.1'}),
+            ('http_client:is-ip-v6', 'WP_Http::is_ip_address', {'ip': '2001:db8::1'}),
+            ('http_client:is-ip-host', 'WP_Http::is_ip_address', {'ip': 'example.com'}),
+            ('http_client:remote-get-ok', 'wp_remote_request', {'url': f'{base}/ok', 'method': 'GET', 'home': base}),
+            ('http_client:remote-post-echo', 'wp_remote_request', {'url': f'{base}/echo', 'method': 'POST', 'body': 'abc=123', 'headers': {'X-Custom': 'v1'}, 'home': base}),
+            ('http_client:remote-head', 'wp_remote_request', {'url': f'{base}/head', 'method': 'HEAD', 'home': base}),
+            ('http_client:remote-redirect-cookie', 'wp_remote_request', {'url': f'{base}/redirect-1', 'method': 'GET', 'home': base}),
+            ('http_client:remote-redirect-rel', 'wp_remote_request', {'url': f'{base}/sub/redirect-rel', 'method': 'GET', 'home': base}),
+            ('http_client:remote-redirect-post-to-get', 'wp_remote_request', {'url': f'{base}/redirect-post', 'method': 'POST', 'body': 'x=1', 'home': base}),
+            ('http_client:remote-redirect-loop', 'wp_remote_request', {'url': f'{base}/redirect-loop', 'method': 'GET', 'redirection': 2, 'home': base}),
+            ('http_client:remote-404', 'wp_remote_request', {'url': f'{base}/not-found', 'method': 'GET', 'home': base}),
+            ('http_client:safe-get-same-host', 'wp_remote_request', {'url': f'{base}/ok', 'method': 'GET', 'safe': True, 'home': base}),
+            ('http_client:safe-post-same-host', 'wp_remote_request', {'url': f'{base}/echo', 'method': 'POST', 'body': 'p=1', 'safe': True, 'home': base}),
+            ('http_client:safe-head-same-host', 'wp_remote_request', {'url': f'{base}/head', 'method': 'HEAD', 'safe': True, 'home': base}),
+            ('http_client:safe-rejects-loopback', 'wp_remote_request', {'url': f'{base}/ok', 'method': 'GET', 'safe': True, 'home': 'http://example.com'}),
+            ('http_client:safe-rejects-unsafe-redirect', 'wp_remote_request', {'url': f'{base}/redirect-unsafe', 'method': 'GET', 'safe': True, 'home': base}),
+        ]
+
+        selected_cases = [
+            {'id': cid, 'function': fn, 'input': inp}
+            for cid, fn, inp in raw_cases
+            if wanted_all or selected == cid
+        ]
+        if not selected_cases:
+            return []
+
+        in_path = local / 'http-client-inputs.json'
+        out_path = local / 'http-client-oracle.json'
+        in_path.write_text(json.dumps({'cases': selected_cases}))
+        native.wp('eval-file', str(root / 'harness/php/http-client-vectors.php'), str(in_path), str(out_path))
+        oracle_rows = {row['id']: row['result'] for row in json.loads(out_path.read_text())}
+
+        # Run Rust vectors grouped by function
+        by_fn = {}
+        for c in selected_cases:
+            by_fn.setdefault(c['function'], []).append(c)
+
+        rust_rows = {}
+        for fn, fn_cases in by_fn.items():
+            stdin_lines = '\n'.join(json.dumps(c['input']) for c in fn_cases) + '\n'
+            proc = subprocess.run(
+                [str(binary), 'vectors', fn],
+                input=stdin_lines,
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            lines = [line for line in proc.stdout.splitlines() if line.strip()]
+            if len(lines) != len(fn_cases):
+                raise RuntimeError(f'wprs vectors {fn} returned {len(lines)} lines for {len(fn_cases)} cases')
+            for c, line in zip(fn_cases, lines):
+                rust_rows[c['id']] = json.loads(line)
+
+        results = []
+        for c in selected_cases:
+            cid = c['id']
+            fn = c['function']
+            exp = oracle_rows[cid]
+            got = rust_rows[cid]
+            if fn == 'wp_remote_request':
+                exp_cmp = _normalize_http_result(exp)
+                got_cmp = _normalize_http_result(got)
+            else:
+                exp_cmp = exp
+                got_cmp = got
+            ok = exp_cmp == got_cmp
+            detail = '' if ok else f'expected={json.dumps(exp_cmp)} got={json.dumps(got_cmp)}'
+            results.append({'id': cid, 'suite': SUITE, 'passed': ok, 'detail': detail})
+        return results
+    finally:
+        server.shutdown()
+        server.server_close()

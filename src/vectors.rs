@@ -98,6 +98,11 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_strip_all_tags", escaping),
     ("wp_pre_kses_less_than", escaping),
     ("_sanitize_text_fields", escaping),
+    // HTTP client.
+    ("wp_http_validate_url", http_client),
+    ("WP_Http::make_absolute_url", http_client),
+    ("WP_Http::is_ip_address", http_client),
+    ("wp_remote_request", http_client),
     ("sanitize_text_field", escaping),
     ("sanitize_textarea_field", escaping),
     ("_wp_specialchars", escaping),
@@ -302,6 +307,141 @@ fn wxr_parse_vector(_: &str, input: Json) -> Result<Json> {
             "ok": false,
             "code": err.code(),
         })),
+    }
+}
+
+fn http_client(function: &str, input: Json) -> Result<Json> {
+    struct VectorHttpCtx {
+        hooks: wprs_hooks::Hooks<Self>,
+        home: String,
+    }
+    impl wprs_hooks::HookContext for VectorHttpCtx {
+        fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+            &mut self.hooks
+        }
+    }
+    impl wprs_http_client::HttpContext for VectorHttpCtx {
+        fn home_url(&mut self) -> String {
+            self.home.clone()
+        }
+        fn site_url(&mut self) -> String {
+            self.home.clone()
+        }
+        fn wp_version(&self) -> &str {
+            "7.1.4"
+        }
+        fn http_config(&self) -> wprs_http_client::HttpConfig {
+            wprs_http_client::HttpConfig::default()
+        }
+        fn temp_dir(&self) -> std::path::PathBuf {
+            std::env::temp_dir()
+        }
+    }
+
+    let home = input
+        .get("home")
+        .and_then(Json::as_str)
+        .unwrap_or("http://example.com")
+        .to_string();
+    let mut ctx = VectorHttpCtx {
+        hooks: wprs_hooks::Hooks::new(std::sync::Arc::new(wprs_hooks::Registry::default())),
+        home,
+    };
+
+    match function {
+        "wp_http_validate_url" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            Ok(
+                match wprs_http_client::wp_http_validate_url(&mut ctx, url) {
+                    Some(v) => Json::String(v),
+                    None => Json::Bool(false),
+                },
+            )
+        }
+        "WP_Http::make_absolute_url" => {
+            let rel = input.get("relative").and_then(Json::as_str).unwrap_or("");
+            let base = input.get("base").and_then(Json::as_str).unwrap_or("");
+            Ok(Json::String(wprs_http_client::make_absolute_url(rel, base)))
+        }
+        "WP_Http::is_ip_address" => {
+            let ip = input.get("ip").and_then(Json::as_str).unwrap_or("");
+            Ok(match wprs_http_client::is_ip_address(ip) {
+                Some(v) => json!(v),
+                None => Json::Bool(false),
+            })
+        }
+        "wp_remote_request" => {
+            let url = input.get("url").and_then(Json::as_str).unwrap_or("");
+            let method = input
+                .get("method")
+                .and_then(Json::as_str)
+                .unwrap_or("GET")
+                .to_string();
+            let safe = input.get("safe").and_then(Json::as_bool).unwrap_or(false);
+            let mut args = wprs_http_client::RequestArgs {
+                method,
+                ..Default::default()
+            };
+            if let Some(r) = input.get("redirection").and_then(Json::as_i64) {
+                args.redirection = Some(r as i32);
+            }
+            if let Some(b) = input.get("body").and_then(Json::as_str) {
+                args.body = Some(b.as_bytes().to_vec());
+            }
+            if let Some(hdrs) = input.get("headers").and_then(Json::as_object) {
+                for (k, v) in hdrs {
+                    if let Some(vs) = v.as_str() {
+                        args.headers.push((k.clone(), vs.to_string()));
+                    }
+                }
+            }
+            if safe {
+                args.reject_unsafe_urls = Some(true);
+            }
+            match wprs_http_client::wp_remote_request(&mut ctx, url, args) {
+                Ok(resp) => {
+                    let mut headers_obj = serde_json::Map::new();
+                    for (k, v) in resp.headers.iter() {
+                        match v {
+                            wprs_http_client::HeaderValue::Single(s) => {
+                                headers_obj.insert(k.to_string(), Json::String(s.clone()));
+                            }
+                            wprs_http_client::HeaderValue::Multiple(vec) => {
+                                headers_obj.insert(
+                                    k.to_string(),
+                                    Json::Array(vec.iter().cloned().map(Json::String).collect()),
+                                );
+                            }
+                        }
+                    }
+                    let cookies: Vec<Json> = resp
+                        .cookies
+                        .iter()
+                        .map(|c| {
+                            json!({
+                                "name": c.name,
+                                "value": c.value,
+                                "path": c.path,
+                            })
+                        })
+                        .collect();
+                    Ok(json!({
+                        "ok": true,
+                        "code": wprs_http_client::wp_remote_retrieve_response_code(&resp),
+                        "message": wprs_http_client::wp_remote_retrieve_response_message(&resp),
+                        "body": String::from_utf8_lossy(wprs_http_client::wp_remote_retrieve_body(&resp)),
+                        "headers": headers_obj,
+                        "cookies": cookies,
+                    }))
+                }
+                Err(err) => Ok(json!({
+                    "ok": false,
+                    "code": err.code,
+                    "message": err.message,
+                })),
+            }
+        }
+        _ => Err(format!("unknown http_client vector {function}").into()),
     }
 }
 

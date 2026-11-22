@@ -6264,5 +6264,202 @@
     "cases": [
       "media:upload"
     ]
+  },
+  "class:wp-includes/class-wp-http.php:WP_Http": {
+    "rust": "wprs-http-client (HTTP/1.0, HTTP/1.1, rustls HTTPS, redirects, cookies, SSRF validation, wordpress.org blocklist)",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-post-echo",
+      "http_client:remote-head",
+      "http_client:remote-redirect-cookie",
+      "http_client:remote-redirect-rel",
+      "http_client:remote-redirect-post-to-get",
+      "http_client:remote-redirect-loop"
+    ]
+  },
+  "class:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie (Set-Cookie parsing, domain/path/secure/expiry matching, Cookie header formatting)",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-redirect-cookie"
+    ]
+  },
+  "function:wp-includes/http.php:wp_http_validate_url": {
+    "rust": "wprs-http-client::wp_http_validate_url (scheme/credential/port/IPv4+IPv6 special-purpose/DNS SSRF checks + wordpress.org blocklist)",
+    "cases": [
+      "http_client:validate-public-ip",
+      "http_client:validate-loopback",
+      "http_client:validate-same-host",
+      "http_client:validate-private-10",
+      "http_client:validate-metadata",
+      "http_client:validate-bad-port",
+      "http_client:validate-creds",
+      "http_client:validate-ftp"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_request": {
+    "rust": "wprs-http-client::wp_remote_request",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-post-echo",
+      "http_client:remote-head",
+      "http_client:remote-404"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_get": {
+    "rust": "wprs-http-client::wp_remote_get",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-redirect-cookie",
+      "http_client:remote-redirect-rel",
+      "http_client:remote-redirect-loop",
+      "http_client:remote-404"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_post": {
+    "rust": "wprs-http-client::wp_remote_post",
+    "cases": [
+      "http_client:remote-post-echo",
+      "http_client:remote-redirect-post-to-get"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_head": {
+    "rust": "wprs-http-client::wp_remote_head",
+    "cases": [
+      "http_client:remote-head"
+    ]
+  },
+  "function:wp-includes/http.php:wp_safe_remote_request": {
+    "rust": "wprs-http-client::wp_safe_remote_request",
+    "cases": [
+      "http_client:safe-get-same-host",
+      "http_client:safe-rejects-loopback",
+      "http_client:safe-rejects-unsafe-redirect"
+    ]
+  },
+  "function:wp-includes/http.php:wp_safe_remote_get": {
+    "rust": "wprs-http-client::wp_safe_remote_get",
+    "cases": [
+      "http_client:safe-get-same-host",
+      "http_client:safe-rejects-loopback",
+      "http_client:safe-rejects-unsafe-redirect"
+    ]
+  },
+  "function:wp-includes/http.php:wp_safe_remote_post": {
+    "rust": "wprs-http-client::wp_safe_remote_post",
+    "cases": [
+      "http_client:safe-post-same-host"
+    ]
+  },
+  "function:wp-includes/http.php:wp_safe_remote_head": {
+    "rust": "wprs-http-client::wp_safe_remote_head",
+    "cases": [
+      "http_client:safe-head-same-host"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_retrieve_headers": {
+    "rust": "wprs-http-client::wp_remote_retrieve_headers",
+    "cases": [
+      "http_client:remote-get-ok"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_retrieve_header": {
+    "rust": "wprs-http-client::wp_remote_retrieve_header",
+    "cases": [
+      "http_client:remote-get-ok"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_retrieve_response_code": {
+    "rust": "wprs-http-client::wp_remote_retrieve_response_code",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-404"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_retrieve_response_message": {
+    "rust": "wprs-http-client::wp_remote_retrieve_response_message",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-404"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_retrieve_body": {
+    "rust": "wprs-http-client::wp_remote_retrieve_body",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-post-echo",
+      "http_client:remote-head"
+    ]
+  },
+  "function:wp-includes/http.php:wp_remote_retrieve_cookies": {
+    "rust": "wprs-http-client::wp_remote_retrieve_cookies",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-redirect-cookie"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::request": {
+    "rust": "wprs-http-client::wp_remote_request",
+    "cases": [
+      "http_client:remote-get-ok",
+      "http_client:remote-post-echo",
+      "http_client:remote-head"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::get": {
+    "rust": "wprs-http-client::wp_remote_get",
+    "cases": [
+      "http_client:remote-get-ok"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::post": {
+    "rust": "wprs-http-client::wp_remote_post",
+    "cases": [
+      "http_client:remote-post-echo"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::head": {
+    "rust": "wprs-http-client::wp_remote_head",
+    "cases": [
+      "http_client:remote-head"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::handle_redirects": {
+    "rust": "wprs-http-client::execute_request (redirect loop, 302/303 POST->GET, cookie forwarding)",
+    "cases": [
+      "http_client:remote-redirect-cookie",
+      "http_client:remote-redirect-rel",
+      "http_client:remote-redirect-post-to-get",
+      "http_client:remote-redirect-loop",
+      "http_client:safe-rejects-unsafe-redirect"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::make_absolute_url": {
+    "rust": "wprs-http-client::make_absolute_url",
+    "cases": [
+      "http_client:make-abs-root",
+      "http_client:make-abs-dotdot",
+      "http_client:make-abs-full"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::is_ip_address": {
+    "rust": "wprs-http-client::is_ip_address",
+    "cases": [
+      "http_client:is-ip-v4",
+      "http_client:is-ip-v6",
+      "http_client:is-ip-host"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::test": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::test",
+    "cases": [
+      "http_client:remote-redirect-cookie"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::getHeaderValue": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::get_header_value",
+    "cases": [
+      "http_client:remote-redirect-cookie"
+    ]
   }
 }

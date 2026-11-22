@@ -2186,6 +2186,7 @@ dependencies = [
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
+ "wprs-http-client",
  "wprs-mail",
  "wprs-media",
  "wprs-model",
@@ -2297,6 +2298,21 @@ dependencies = [
 [[package]]
 name = "wprs-html"
 version = "0.1.0"
+
+[[package]]
+name = "wprs-http-client"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "httpdate",
+ "rustls",
+ "rustls-pki-types",
+ "url",
+ "webpki-roots",
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-php",
+]
 
 [[package]]
 name = "wprs-mail"

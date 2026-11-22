@@ -803,7 +803,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Feed_Cache | wp-includes/class-wp-feed-cache.php | not started |  |
 | class | WP_Filter_Sentinel | wp-includes/class-wp-filter-sentinel.php | not started |  |
 | class | WP_Hook | wp-includes/class-wp-hook.php | not started |  |
-| class | WP_Http_Cookie | wp-includes/class-wp-http-cookie.php | not started |  |
+| class | WP_Http_Cookie | wp-includes/class-wp-http-cookie.php | implemented | wprs-http-client::cookie::WpHttpCookie (Set-Cookie parsing, domain/path/secure/expiry matching, Cookie header formatting); http_client:remote-get-ok, http_client:remote-redirect-cookie |
 | class | WP_Http_Curl | wp-includes/class-wp-http-curl.php | not started |  |
 | class | WP_Http_Encoding | wp-includes/class-wp-http-encoding.php | not started |  |
 | class | WP_HTTP_IXR_Client | wp-includes/class-wp-http-ixr-client.php | not started |  |
@@ -813,7 +813,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_HTTP_Response | wp-includes/class-wp-http-response.php | not started |  |
 | class | WP_HTTP_Fsockopen | wp-includes/class-wp-http-streams.php | not started |  |
 | class | WP_Http_Streams | wp-includes/class-wp-http-streams.php | not started |  |
-| class | WP_Http | wp-includes/class-wp-http.php | not started |  |
+| class | WP_Http | wp-includes/class-wp-http.php | implemented | wprs-http-client (HTTP/1.0, HTTP/1.1, rustls HTTPS, redirects, cookies, SSRF validation, wordpress.org blocklist); http_client:remote-get-ok, http_client:remote-post-echo, http_client:remote-head, http_client:remote-redirect-cookie, http_client:remote-redirect-rel, http_client:remote-redirect-post-to-get, http_client:remote-redirect-loop |
 | class | WP_Icon_Collections_Registry | wp-includes/class-wp-icon-collections-registry.php | not started |  |
 | class | WP_Icons_Registry | wp-includes/class-wp-icons-registry.php | not started |  |
 | class | WP_Image_Editor_GD | wp-includes/class-wp-image-editor-gd.php | not started |  |
@@ -4298,24 +4298,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | ms_allowed_http_request_hosts | wp-includes/http.php | not started |  |
 | function | send_origin_headers | wp-includes/http.php | not started |  |
 | function | wp_http_supports | wp-includes/http.php | not started |  |
-| function | wp_http_validate_url | wp-includes/http.php | not started |  |
+| function | wp_http_validate_url | wp-includes/http.php | implemented | wprs-http-client::wp_http_validate_url (scheme/credential/port/IPv4+IPv6 special-purpose/DNS SSRF checks + wordpress.org blocklist); http_client:validate-public-ip, http_client:validate-loopback, http_client:validate-same-host, http_client:validate-private-10, http_client:validate-metadata, http_client:validate-bad-port, http_client:validate-creds, http_client:validate-ftp |
 | function | wp_parse_url | wp-includes/http.php | verified | wprs-formatting::url_parse::wp_parse_url (byte/scalar API; coercion diagnostics explicit); suite:wp_parse_url |
-| function | wp_remote_get | wp-includes/http.php | not started |  |
-| function | wp_remote_head | wp-includes/http.php | not started |  |
-| function | wp_remote_post | wp-includes/http.php | not started |  |
-| function | wp_remote_request | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_body | wp-includes/http.php | not started |  |
+| function | wp_remote_get | wp-includes/http.php | implemented | wprs-http-client::wp_remote_get; http_client:remote-get-ok, http_client:remote-redirect-cookie, http_client:remote-redirect-rel, http_client:remote-redirect-loop, http_client:remote-404 |
+| function | wp_remote_head | wp-includes/http.php | implemented | wprs-http-client::wp_remote_head; http_client:remote-head |
+| function | wp_remote_post | wp-includes/http.php | implemented | wprs-http-client::wp_remote_post; http_client:remote-post-echo, http_client:remote-redirect-post-to-get |
+| function | wp_remote_request | wp-includes/http.php | implemented | wprs-http-client::wp_remote_request; http_client:remote-get-ok, http_client:remote-post-echo, http_client:remote-head, http_client:remote-404 |
+| function | wp_remote_retrieve_body | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_body; http_client:remote-get-ok, http_client:remote-post-echo, http_client:remote-head |
 | function | wp_remote_retrieve_cookie | wp-includes/http.php | not started |  |
 | function | wp_remote_retrieve_cookie_value | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_cookies | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_header | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_headers | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_response_code | wp-includes/http.php | not started |  |
-| function | wp_remote_retrieve_response_message | wp-includes/http.php | not started |  |
-| function | wp_safe_remote_get | wp-includes/http.php | not started |  |
-| function | wp_safe_remote_head | wp-includes/http.php | not started |  |
-| function | wp_safe_remote_post | wp-includes/http.php | not started |  |
-| function | wp_safe_remote_request | wp-includes/http.php | not started |  |
+| function | wp_remote_retrieve_cookies | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_cookies; http_client:remote-get-ok, http_client:remote-redirect-cookie |
+| function | wp_remote_retrieve_header | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_header; http_client:remote-get-ok |
+| function | wp_remote_retrieve_headers | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_headers; http_client:remote-get-ok |
+| function | wp_remote_retrieve_response_code | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_response_code; http_client:remote-get-ok, http_client:remote-404 |
+| function | wp_remote_retrieve_response_message | wp-includes/http.php | implemented | wprs-http-client::wp_remote_retrieve_response_message; http_client:remote-get-ok, http_client:remote-404 |
+| function | wp_safe_remote_get | wp-includes/http.php | implemented | wprs-http-client::wp_safe_remote_get; http_client:safe-get-same-host, http_client:safe-rejects-loopback, http_client:safe-rejects-unsafe-redirect |
+| function | wp_safe_remote_head | wp-includes/http.php | implemented | wprs-http-client::wp_safe_remote_head; http_client:safe-head-same-host |
+| function | wp_safe_remote_post | wp-includes/http.php | implemented | wprs-http-client::wp_safe_remote_post; http_client:safe-post-same-host |
+| function | wp_safe_remote_request | wp-includes/http.php | implemented | wprs-http-client::wp_safe_remote_request; http_client:safe-get-same-host, http_client:safe-rejects-loopback, http_client:safe-rejects-unsafe-redirect |
 | function | wp_get_https_detection_errors | wp-includes/https-detection.php | not started |  |
 | function | wp_is_home_url_using_https | wp-includes/https-detection.php | not started |  |
 | function | wp_is_https_supported | wp-includes/https-detection.php | not started |  |
@@ -12424,9 +12424,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Hook::valid | wp-includes/class-wp-hook.php | not started |  |
 | method | WP_Http_Cookie::__construct | wp-includes/class-wp-http-cookie.php | not started |  |
 | method | WP_Http_Cookie::getFullHeader | wp-includes/class-wp-http-cookie.php | not started |  |
-| method | WP_Http_Cookie::getHeaderValue | wp-includes/class-wp-http-cookie.php | not started |  |
+| method | WP_Http_Cookie::getHeaderValue | wp-includes/class-wp-http-cookie.php | implemented | wprs-http-client::cookie::WpHttpCookie::get_header_value; http_client:remote-redirect-cookie |
 | method | WP_Http_Cookie::get_attributes | wp-includes/class-wp-http-cookie.php | not started |  |
-| method | WP_Http_Cookie::test | wp-includes/class-wp-http-cookie.php | not started |  |
+| method | WP_Http_Cookie::test | wp-includes/class-wp-http-cookie.php | implemented | wprs-http-client::cookie::WpHttpCookie::test; http_client:remote-redirect-cookie |
 | method | WP_Http_Curl::request | wp-includes/class-wp-http-curl.php | not started |  |
 | method | WP_Http_Curl::stream_body | wp-includes/class-wp-http-curl.php | not started |  |
 | method | WP_Http_Curl::stream_headers | wp-includes/class-wp-http-curl.php | not started |  |
@@ -12480,17 +12480,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Http::browser_redirect_compatibility | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::buildCookieHeader | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::chunkTransferDecode | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::get | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::handle_redirects | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::head | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::is_ip_address | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::make_absolute_url | wp-includes/class-wp-http.php | not started |  |
+| method | WP_Http::get | wp-includes/class-wp-http.php | implemented | wprs-http-client::wp_remote_get; http_client:remote-get-ok |
+| method | WP_Http::handle_redirects | wp-includes/class-wp-http.php | implemented | wprs-http-client::execute_request (redirect loop, 302/303 POST->GET, cookie forwarding); http_client:remote-redirect-cookie, http_client:remote-redirect-rel, http_client:remote-redirect-post-to-get, http_client:remote-redirect-loop, http_client:safe-rejects-unsafe-redirect |
+| method | WP_Http::head | wp-includes/class-wp-http.php | implemented | wprs-http-client::wp_remote_head; http_client:remote-head |
+| method | WP_Http::is_ip_address | wp-includes/class-wp-http.php | implemented | wprs-http-client::is_ip_address; http_client:is-ip-v4, http_client:is-ip-v6, http_client:is-ip-host |
+| method | WP_Http::make_absolute_url | wp-includes/class-wp-http.php | implemented | wprs-http-client::make_absolute_url; http_client:make-abs-root, http_client:make-abs-dotdot, http_client:make-abs-full |
 | method | WP_Http::normalize_cookies | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::parse_url | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::post | wp-includes/class-wp-http.php | not started |  |
+| method | WP_Http::post | wp-includes/class-wp-http.php | implemented | wprs-http-client::wp_remote_post; http_client:remote-post-echo |
 | method | WP_Http::processHeaders | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Http::processResponse | wp-includes/class-wp-http.php | not started |  |
-| method | WP_Http::request | wp-includes/class-wp-http.php | not started |  |
+| method | WP_Http::request | wp-includes/class-wp-http.php | implemented | wprs-http-client::wp_remote_request; http_client:remote-get-ok, http_client:remote-post-echo, http_client:remote-head |
 | method | WP_Http::validate_redirects | wp-includes/class-wp-http.php | not started |  |
 | method | WP_Icon_Collections_Registry::get_all_registered | wp-includes/class-wp-icon-collections-registry.php | not started |  |
 | method | WP_Icon_Collections_Registry::get_instance | wp-includes/class-wp-icon-collections-registry.php | not started |  |
