@@ -69,8 +69,13 @@ pub fn username_exists<C: UserContext>(
 
 /// user.php::email_exists, uncached.
 pub fn email_exists<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Option<u64>, ModelError> {
-    let rows = ctx.select_column("users", "ID", &[("user_email", Field::text(email))], "ID")?;
-    let found = first_id(rows);
+    // WP_User::get_data_by() returns false for an empty value.
+    let found = if email.is_empty() {
+        None
+    } else {
+        let rows = ctx.select_column("users", "ID", &[("user_email", Field::text(email))], "ID")?;
+        first_id(rows)
+    };
     let value = found.map_or(Value::Bool(false), |id| Value::Int(id as i64));
     Ok(
         match apply_filters(ctx, "email_exists", value, &[text(email)]) {

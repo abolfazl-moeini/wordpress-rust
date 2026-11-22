@@ -307,7 +307,10 @@ output. Ported: option, post (+meta), user (+meta, roles/caps), term (+meta),
 comment, transient, cache, rewrite, cron, menu, sidebar, widget, theme
 mod/activate, core version/is-installed, plugin manage, site empty and
 search-replace (value-aware on wprs JSON storage columns; --regex, --export
-and --log refuse). Next: media regenerate, export/import, db query/export.
+and --log refuse), role, cap, taxonomy, post-type, media image-size and
+regenerate, export (WXR on stdout or split files; filtered export hooks,
+non-builtin taxonomies and strtotime() forms beyond Y-m-d refuse). Next:
+import, media import, db query/export.
 
 ## Next tasks
 
