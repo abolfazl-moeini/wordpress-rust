@@ -593,12 +593,28 @@ fn post_categories<C: RestContext>(ctx: &mut C, id: i64) -> Result<Vec<i64>, Res
         .collect())
 }
 
-/// wp_update_term_count for the post taxonomies (_update_post_term_count).
+/// wp_update_term_count for post taxonomies and the link taxonomy.
 pub(crate) fn update_term_count<C: RestContext>(
     ctx: &mut C,
     tt_ids: &[i64],
     taxonomy: &str,
 ) -> Result<(), RestError> {
+    if taxonomy == "link_category" {
+        for hook in ["edit_term_taxonomy", "edited_term_taxonomy"] {
+            require_unhooked(ctx, hook)?;
+        }
+        let prefix = ctx.table_prefix();
+        for id in tt_ids.iter().filter(|id| **id != 0) {
+            // _update_generic_term_count. Count all relationships, including
+            // those of private links.
+            ctx.query_column(&format!(
+                "UPDATE {prefix}term_taxonomy SET count = (SELECT COUNT(*) FROM \
+                 {prefix}term_relationships WHERE term_taxonomy_id = {id}) \
+                 WHERE term_taxonomy_id = {id}"
+            ))?;
+        }
+        return Ok(());
+    }
     let Some(registered) = wprs_model::registry::taxonomy(taxonomy.as_bytes()) else {
         return unsupported("term counts for unregistered taxonomies");
     };

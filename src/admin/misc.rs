@@ -31,7 +31,6 @@ pub(crate) const SCREENS: &[Screen] = &[
         link_screen(ctx, pagenow)
     }),
     Screen::get("link-add.php", |ctx, pagenow, _| link_screen(ctx, pagenow)),
-    Screen::get("link.php", |ctx, pagenow, _| link_screen(ctx, pagenow)),
     Screen::get("plugin-editor.php", |ctx, _, _| plugin_editor(ctx)),
 ];
 
@@ -75,7 +74,7 @@ pub(crate) fn press_this(ctx: &mut Ctx, query: &str) -> Result<Response> {
     super::screens::die(ctx, &admin, &message, Some("Installation Required"), 200)
 }
 
-/// link-manager.php, link-add.php and link.php with the link manager off:
+/// link-manager.php and link-add.php with the link manager off:
 /// the menu denies them and wp_link_manager_disabled_message() answers.
 pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Response> {
     if wprs_options::get(ctx, "link_manager_enabled", None)
@@ -85,11 +84,22 @@ pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Respon
         return unsupported("the link manager");
     }
     let denied = match super::screens::bootstrap(ctx, pagenow, "")? {
-        // link.php is in no menu: the menu admits it, and link.php's own
-        // capability and action checks are not ported.
-        Ok(_) => return unsupported("link.php"),
+        Ok(_) => return unsupported("the link manager screen"),
         Err(denied) => denied,
     };
+    let message = link_disabled_message(ctx)?;
+    let mut response = denied;
+    let body = lossy(&response.body).replace(
+        "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
+        &format!("<div class=\"wp-die-message\">{message}</div>"),
+    );
+    response.body = body.into_bytes();
+    response.status = 500;
+    Ok(response)
+}
+
+/// The disabled Link Manager message, also used by link.php after bootstrap.
+pub(super) fn link_disabled_message(ctx: &mut Ctx) -> Result<String> {
     // The core user_has_cap filters grant other capabilities; manage_links
     // comes from the roles alone.
     for hook in ["admin_page_access_denied", "map_meta_cap"] {
@@ -105,7 +115,7 @@ pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Respon
         wprs_auth::capabilities::current_user_can(ctx, cap.as_bytes(), &[])
             .map_err(|e| e.to_string())
     };
-    let message = if really && can(ctx, "install_plugins")? {
+    Ok(if really && can(ctx, "install_plugins")? {
         let url = crate::login::admin_url(
             ctx,
             "update.php?action=install-plugin&plugin=link-manager",
@@ -122,15 +132,7 @@ pub(crate) fn link_screen(ctx: &mut Ctx, pagenow: &'static str) -> Result<Respon
         )
     } else {
         "Sorry, you are not allowed to edit the links for this site.".into()
-    };
-    let mut response = denied;
-    let body = lossy(&response.body).replace(
-        "<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div>",
-        &format!("<div class=\"wp-die-message\">{message}</div>"),
-    );
-    response.body = body.into_bytes();
-    response.status = 500;
-    Ok(response)
+    })
 }
 
 /// admin-post.php for a logged-in user with no admin_post handlers
