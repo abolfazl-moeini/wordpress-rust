@@ -1004,7 +1004,6 @@ fn https_status(ctx: &mut Ctx) -> Result<Json> {
 }
 
 fn authorization_header(ctx: &mut Ctx) -> Result<Json> {
-    use wprs_rest::RestContext as _;
     let mut r = result(
         "authorization_header",
         "The Authorization header is working as expected",
@@ -1014,16 +1013,7 @@ fn authorization_header(ctx: &mut Ctx) -> Result<Json> {
         Some(String::new()),
     );
     // $_SERVER['PHP_AUTH_USER'] / ['PHP_AUTH_PW'] from a Basic header.
-    let credentials = ctx.request_header("authorization").and_then(|value| {
-        let value = String::from_utf8(value).ok()?;
-        let encoded = value
-            .strip_prefix("Basic ")
-            .or_else(|| value.strip_prefix("basic "))?;
-        let decoded = base64_decode(encoded.trim())?;
-        let decoded = String::from_utf8(decoded).ok()?;
-        let (user, password) = decoded.split_once(':')?;
-        Some((user.to_string(), password.to_string()))
-    });
+    let credentials = basic_auth_credentials(ctx);
     match credentials {
         Some((user, password)) if user == "user" && password == "pwd" => return Ok(r),
         Some(_) => set(&mut r, "label", "The authorization header is invalid"),
@@ -1046,6 +1036,20 @@ fn authorization_header(ctx: &mut Ctx) -> Result<Json> {
         ),
     );
     Ok(r)
+}
+
+/// Decode HTTP Basic credentials from the Authorization header
+/// (`$_SERVER['PHP_AUTH_USER']` / `$_SERVER['PHP_AUTH_PW']`).
+pub(super) fn basic_auth_credentials(ctx: &Ctx) -> Option<(String, String)> {
+    use wprs_rest::RestContext as _;
+    let value = String::from_utf8(ctx.request_header("authorization")?).ok()?;
+    let encoded = value
+        .strip_prefix("Basic ")
+        .or_else(|| value.strip_prefix("basic "))?;
+    let decoded = base64_decode(encoded.trim())?;
+    let decoded = String::from_utf8(decoded).ok()?;
+    let (user, password) = decoded.split_once(':')?;
+    Some((user.to_string(), password.to_string()))
 }
 
 fn base64_decode(input: &str) -> Option<Vec<u8>> {

@@ -1,0 +1,238 @@
+//! `wp site` (wp-cli/entity-command Site_Command, WP-CLI 2.11.0).
+//!
+//! Single site only: the multisite leaves, `site meta`, `site option` and
+//! `site switch-language` stay `run: None` so `wp site` usage is exact.
+//! `site empty --uploads` refuses after the confirmation: wprs has no
+//! wp_upload_dir() here, and its uploads base is inside the install.
+
+use super::format::{arg_string, truthy};
+use super::{Assoc, Cli, Command, Halt, unsupported};
+use wprs_php::{PhpArray, Value};
+use wprs_query::QueryContext;
+
+/// A leaf wprs has not ported: listed so `wp site` usage stays exact.
+const fn later(path: &'static str, synopsis: &'static str) -> Command {
+    Command {
+        path,
+        alias: None,
+        synopsis,
+        params: &[],
+        run: None,
+    }
+}
+
+pub(super) static COMMANDS: &[Command] = &[
+    later("site activate", "[<id>...] [--slug=<slug>]"),
+    later("site archive", "[<id>...] [--slug=<slug>]"),
+    later(
+        "site create",
+        "--slug=<slug> [--title=<title>] [--email=<email>] [--network_id=<network-id>] [--private] [--porcelain]",
+    ),
+    later("site deactivate", "[<id>...] [--slug=<slug>]"),
+    later(
+        "site delete",
+        "[<site-id>] [--slug=<slug>] [--yes] [--keep-tables]",
+    ),
+    Command {
+        path: "site empty",
+        alias: None,
+        synopsis: "[--uploads] [--yes]",
+        params: &[],
+        run: Some(empty),
+    },
+    later(
+        "site generate",
+        "[--count=<number>] [--slug=<slug>] [--email=<email>] [--network_id=<network-id>] [--private] [--format=<format>]",
+    ),
+    later(
+        "site list",
+        "[--network=<id>] [--<field>=<value>] [--site__in=<value>] [--site_user=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
+    ),
+    later("site mature", "[<id>...] [--slug=<slug>]"),
+    later("site meta", "<command>"),
+    later("site meta add", "<id> <key> [<value>] [--format=<format>]"),
+    later("site meta delete", "<id> [<key>] [<value>] [--all]"),
+    later("site meta get", "<id> <key> [--format=<format>]"),
+    later(
+        "site meta list",
+        "<id> [--keys=<keys>] [--fields=<fields>] [--format=<format>] [--orderby=<fields>] [--order=<order>] [--unserialize]",
+    ),
+    later(
+        "site meta patch",
+        "<action> <id> <key> <key-path>... [<value>] [--format=<format>]",
+    ),
+    later(
+        "site meta pluck",
+        "<id> <key> <key-path>... [--format=<format>]",
+    ),
+    later(
+        "site meta update",
+        "<id> <key> [<value>] [--format=<format>]",
+    ),
+    later("site option", "<command>"),
+    later("site option add", "<key> [<value>] [--format=<format>]"),
+    later("site option delete", "<key>"),
+    later("site option get", "<key> [--format=<format>]"),
+    later(
+        "site option list",
+        "[--search=<pattern>] [--site_id=<id>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
+    ),
+    later(
+        "site option patch",
+        "<action> <key> <key-path>... [<value>] [--format=<format>]",
+    ),
+    later(
+        "site option pluck",
+        "<key> <key-path>... [--format=<format>]",
+    ),
+    later("site option update", "<key> [<value>] [--format=<format>]"),
+    later("site private", "[<id>...] [--slug=<slug>]"),
+    later("site public", "[<id>...] [--slug=<slug>]"),
+    later("site spam", "[<id>...] [--slug=<slug>]"),
+    later("site switch-language", "<language>"),
+    later("site unarchive", "[<id>...] [--slug=<slug>]"),
+    later("site unmature", "[<id>...] [--slug=<slug>]"),
+    later("site unspam", "[<id>...] [--slug=<slug>]"),
+];
+
+fn flag_set(assoc: &Assoc, key: &str) -> bool {
+    assoc.get(key).is_some_and(|v| truthy(&arg_string(v)))
+}
+
+fn option_error(error: wprs_options::OptionError) -> Halt {
+    match error {
+        wprs_options::OptionError::Unsupported(part) => unsupported(part),
+        other => super::error(&format!("wprs: {other}")),
+    }
+}
+
+/// `{$wpdb->$name}`.
+fn table(cli: &Cli, name: &str) -> Result<String, Halt> {
+    cli.ctx
+        .database
+        .table(name)
+        .map_err(|_| unsupported(format_args!("the {name} table name")))
+}
+
+/// `$wpdb->query( $sql )`.
+fn query(cli: &mut Cli, sql: &str) -> Result<(), Halt> {
+    let database = cli.ctx.database.clone();
+    database
+        .execute(&mut cli.ctx.connection, sql)
+        .map(|_| ())
+        .map_err(|e| super::error(&format!("wprs: the site empty query failed: {e}")))
+}
+
+/// `$wpdb->insert( $wpdb->$name, $fields )`.
+fn insert(cli: &mut Cli, name: &str, fields: &[(&str, wprs_db::Field)]) -> Result<(), Halt> {
+    let database = cli.ctx.database.clone();
+    database
+        .insert_row(&mut cli.ctx.connection, name, fields)
+        .map(|_| ())
+        .map_err(|e| super::error(&format!("wprs: the site empty insert failed: {e}")))
+}
+
+fn truncate(cli: &mut Cli, name: &str) -> Result<(), Halt> {
+    let table = table(cli, name)?;
+    query(cli, &format!("TRUNCATE TABLE {table}"))
+}
+
+/// Site_Command::empty_.
+fn empty(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let uploads = flag_set(assoc, "uploads");
+    let upload_message = if uploads {
+        ", and delete its uploads directory"
+    } else {
+        ""
+    };
+    let url = crate::login::site_url(&mut cli.ctx, "", None)
+        .map_err(|e| unsupported(format_args!("site_url here ({e})")))?;
+    let url = String::from_utf8_lossy(&url).into_owned();
+    if !flag_set(assoc, "yes") {
+        super::confirm(&format!(
+            "Are you sure you want to empty the site at '{url}' of all posts, links, comments, and terms{upload_message}?"
+        ))?;
+    }
+    if uploads {
+        return Err(unsupported("site empty --uploads"));
+    }
+
+    // empty_posts(): object cache deletes only, then truncation.
+    truncate(cli, "posts")?;
+    truncate(cli, "postmeta")?;
+
+    // empty_links(): wp_delete_object_term_relationships() per link only
+    // touches the term tables that empty_taxonomies() truncates below.
+    truncate(cli, "links")?;
+
+    // empty_comments().
+    truncate(cli, "comments")?;
+    truncate(cli, "commentmeta")?;
+
+    // empty_taxonomies(): delete_option( "{$taxonomy}_children" ) once per
+    // taxonomy, in first-seen order.
+    let term_taxonomy = table(cli, "term_taxonomy")?;
+    let rows = cli
+        .ctx
+        .query_rows(&format!("SELECT term_id, taxonomy FROM {term_taxonomy}"))
+        .map_err(|e| super::error(&format!("wprs: could not read the terms: {e}")))?;
+    let mut taxonomies: Vec<Vec<u8>> = Vec::new();
+    for row in &rows {
+        let taxonomy = super::post::row_text(row, "taxonomy").to_vec();
+        if !taxonomies.contains(&taxonomy) {
+            taxonomies.push(taxonomy);
+        }
+    }
+    for taxonomy in taxonomies {
+        let name = format!("{}_children", String::from_utf8_lossy(&taxonomy));
+        wprs_options::delete(&mut cli.ctx, &name).map_err(option_error)?;
+    }
+    truncate(cli, "terms")?;
+    truncate(cli, "term_taxonomy")?;
+    truncate(cli, "term_relationships")?;
+    truncate(cli, "termmeta")?;
+
+    // insert_default_terms(): global_terms_enabled() is false on a single
+    // site, so the category is term 1.
+    use wprs_db::Field;
+    insert(
+        cli,
+        "terms",
+        &[
+            ("term_id", Field::Int(1)),
+            ("name", Field::text("Uncategorized")),
+            ("slug", Field::text("uncategorized")),
+            ("term_group", Field::Int(0)),
+        ],
+    )?;
+    insert(
+        cli,
+        "term_taxonomy",
+        &[
+            ("term_id", Field::Int(1)),
+            ("taxonomy", Field::text("category")),
+            ("description", Field::text("")),
+            ("parent", Field::Int(0)),
+            ("count", Field::Int(0)),
+        ],
+    )?;
+
+    // reset_options().
+    wprs_options::update(
+        &mut cli.ctx,
+        "wp_page_for_privacy_policy",
+        Value::Int(0),
+        &Value::Null,
+    )
+    .map_err(option_error)?;
+    wprs_options::update(
+        &mut cli.ctx,
+        "sticky_posts",
+        Value::Array(PhpArray::new()),
+        &Value::Null,
+    )
+    .map_err(option_error)?;
+
+    cli.success(&format!("The site at '{url}' was emptied."));
+    Ok(())
+}

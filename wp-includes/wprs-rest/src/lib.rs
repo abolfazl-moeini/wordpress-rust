@@ -25,6 +25,7 @@ mod comment_writes;
 mod comments;
 mod cron;
 pub use cron::wp_cron;
+mod abilities;
 mod cron_core_hooks;
 mod discovery;
 mod font_families;
@@ -52,6 +53,11 @@ pub mod media_writes;
 mod menu_items;
 pub use menu_items::{nav_menu_item_menu, save_nav_menu_item_move, wp_update_nav_menu_item};
 pub mod navigation_fallback;
+mod object_terms;
+pub use object_terms::{
+    ObjectTerm, term_exists, wp_delete_object_term_relationships, wp_remove_object_terms,
+    wp_set_object_terms_mixed,
+};
 mod oembed;
 mod options;
 mod params;
@@ -85,9 +91,11 @@ pub use term_writes::{
     Deleted, TermError, TermUpdate, delete_menu_item_post, wp_delete_nav_menu, wp_delete_term,
     wp_insert_term, wp_update_nav_menu_name, wp_update_term,
 };
+mod block_directory;
 mod terms;
 mod themes;
 mod type_objects;
+pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
 mod user_requests;
@@ -535,9 +543,26 @@ pub(crate) fn allowed_methods<C: RestContext>(
     matched: &Matched,
     q: &params::Query,
     args: &PhpArray,
+    request_method: &str,
 ) -> Result<Vec<&'static str>, RestError> {
+    let (route, methods) = routes::ROUTES[matched.index];
+    // One handler registered for every method: rest_send_allow_header
+    // checks its permission_callback once, for the request's own method.
+    if route == abilities::RUN {
+        let method = methods
+            .iter()
+            .find(|m| **m == request_method)
+            .unwrap_or(&"GET");
+        return Ok(
+            if permission(ctx, matched, method, q, args, None)?.is_ok() {
+                methods.to_vec()
+            } else {
+                Vec::new()
+            },
+        );
+    }
     let mut allowed = Vec::new();
-    for method in routes::ROUTES[matched.index].1 {
+    for method in methods {
         if permission(ctx, matched, method, q, args, None)?.is_ok() {
             allowed.push(*method);
         }
@@ -613,7 +638,7 @@ pub(crate) fn target_hints<C: RestContext>(
     else {
         return Ok(None);
     };
-    let allowed = allowed_methods(ctx, &matched, &q, &PhpArray::new())?;
+    let allowed = allowed_methods(ctx, &matched, &q, &PhpArray::new(), "GET")?;
     if allowed.is_empty() {
         return Ok(None);
     }
@@ -1246,7 +1271,10 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
             && !(method == "DELETE"
                 && matches!(
                     route_pattern,
-                    r"/wp/v2/users/(?P<id>[\d]+)" | "/wp/v2/users/me"
+                    r"/wp/v2/users/(?P<id>[\d]+)"
+                        | "/wp/v2/users/me"
+                        | r"/wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
+                        | r"/wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)"
                 ))
         {
             allow_get.insert(
@@ -1277,7 +1305,7 @@ pub(crate) fn send_allow_header<C: RestContext + 'static>(
         } else {
             request_arguments(ctx, route, method, get)?.0
         };
-        let mut allowed = allowed_methods(ctx, &matched, &q, &arguments)?;
+        let mut allowed = allowed_methods(ctx, &matched, &q, &arguments, method)?;
         // A comment POST request carries no GET defaults: without
         // edit_posts, get_items_permissions_check finds `status` and `type`
         // unset (not 'approve' / 'comment') and forbids GET.
