@@ -52,6 +52,11 @@ pub mod media_writes;
 mod menu_items;
 pub use menu_items::{nav_menu_item_menu, save_nav_menu_item_move, wp_update_nav_menu_item};
 pub mod navigation_fallback;
+mod object_terms;
+pub use object_terms::{
+    ObjectTerm, term_exists, wp_delete_object_term_relationships, wp_remove_object_terms,
+    wp_set_object_terms_mixed,
+};
 mod oembed;
 mod options;
 mod params;
@@ -88,6 +93,7 @@ pub use term_writes::{
 mod terms;
 mod themes;
 mod type_objects;
+pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
 mod user_requests;

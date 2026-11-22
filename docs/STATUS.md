@@ -263,11 +263,12 @@ custom CSS keeps pseudo elements outside `:where()`.
 Still refused: global-styles duotone presets on the front end, nested
 variations, root styles in variation stylesheets.
 
-WP-CLI (2026-11-21, ADR 0016): `wprs wp ...` with WP-CLI's argument
-validation and output; `wp option` (all), `wp post`
-get/exists/list/create/update/delete (post and page; files, taxonomies,
-meta_input and --from-post refuse) and `wp post meta` (all) ported
-(`cli_check` 16 cases). Next: user (+meta, set-role), term, comment.
+WP-CLI (ADR 0016): `wprs wp ...` with WP-CLI's argument validation and
+output. Ported: option, post (+meta), user (+meta, roles/caps), term (+meta),
+comment, transient, cache, rewrite, cron, menu, sidebar, widget, theme
+mod/activate, core version/is-installed, plugin manage, site empty and
+search-replace (value-aware on wprs JSON storage columns; --regex, --export
+and --log refuse). Next: media regenerate, export/import, db query/export.
 
 ## Next tasks
 

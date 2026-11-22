@@ -1060,7 +1060,7 @@ fn assoc_value(pairs: Vec<(&str, Value)>) -> PhpArray {
 }
 
 /// wp_get_registered_image_subsizes() with the core sizes.
-pub(crate) fn registered_subsizes<C: RestContext>(
+pub fn registered_subsizes<C: RestContext>(
     ctx: &mut C,
 ) -> Result<Vec<wprs_media::editor::SubSize>, RestError> {
     let mut sizes = Vec::new();
