@@ -7,15 +7,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | Kind | Total | Verified |
 | --- | ---: | ---: |
 | admin-ajax | 96 | 0 |
-| admin-entry | 135 | 0 |
+| admin-entry | 135 | 3 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 0 |
+| class | 824 | 1 |
 | cli-command | 415 | 117 |
-| function | 4383 | 402 |
+| function | 4383 | 408 |
 | hook | 3110 | 0 |
-| method | 7528 | 268 |
-| rest-route | 257 | 40 |
+| method | 7528 | 287 |
+| rest-route | 257 | 57 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -149,7 +149,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/install-helper.php | wp-admin/install-helper.php | not started |  |
 | admin-entry | wp-admin/install.php | wp-admin/install.php | not started |  |
 | admin-entry | wp-admin/link-add.php | wp-admin/link-add.php | not started |  |
-| admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | verified | Enabled list, search and sort, category filtering, role denial, bulk delete and nonce errors (admin:core-writes); disabled responses (admin:core). |
+| admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | verified | admin::links::manager::handle (enabled screen, search, sort, category filter, role denial and bulk delete; disabled responses via misc); admin:core, admin:core-writes |
 | admin-entry | wp-admin/link-parse-opml.php | wp-admin/link-parse-opml.php | not started |  |
 | admin-entry | wp-admin/link.php | wp-admin/link.php | verified | Add, save, delete, bulk delete, legacy Move redirect, disabled responses and missing-link error (admin:core-writes). Rendering an existing link's Edit Link form remains unsupported. |
 | admin-entry | wp-admin/load-scripts.php | wp-admin/load-scripts.php | not started |  |
@@ -499,7 +499,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Filesystem_SSH2 | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
 | class | WP_Importer | wp-admin/includes/class-wp-importer.php | not started |  |
 | class | WP_Internal_Pointers | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
-| class | WP_Links_List_Table | wp-admin/includes/class-wp-links-list-table.php | not started |  |
+| class | WP_Links_List_Table | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager (core Links screen table and row actions); admin:core-writes |
 | class | _WP_List_Table_Compat | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
 | class | WP_List_Table | wp-admin/includes/class-wp-list-table.php | not started |  |
 | class | WP_Media_List_Table | wp-admin/includes/class-wp-media-list-table.php | not started |  |
@@ -1806,7 +1806,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_default_link_to_edit | wp-admin/includes/bookmark.php | not started |  |
 | function | get_link_to_edit | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_delete_link | wp-admin/includes/bookmark.php | not started |  |
-| function | wp_get_link_cats | wp-admin/includes/bookmark.php | not started |  |
+| function | wp_get_link_cats | wp-admin/includes/bookmark.php | verified | admin::links::manager::LinksTable::load (batched category IDs and names for the visible rows); admin:core-writes |
 | function | wp_insert_link | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_link_manager_disabled_message | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_set_link_cats | wp-admin/includes/bookmark.php | not started |  |
@@ -3146,9 +3146,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | clean_bookmark_cache | wp-includes/bookmark.php | not started |  |
 | function | get_bookmark | wp-includes/bookmark.php | not started |  |
 | function | get_bookmark_field | wp-includes/bookmark.php | not started |  |
-| function | get_bookmarks | wp-includes/bookmark.php | not started |  |
-| function | sanitize_bookmark | wp-includes/bookmark.php | not started |  |
-| function | sanitize_bookmark_field | wp-includes/bookmark.php | not started |  |
+| function | get_bookmarks | wp-includes/bookmark.php | verified | admin::links::manager::LinksTable::load (Links screen query, including hidden bookmarks, category, search and ordering); admin:core-writes |
+| function | sanitize_bookmark | wp-includes/bookmark.php | verified | admin::links::manager::render_row (core bookmark display fields on the Links screen); admin:core-writes |
+| function | sanitize_bookmark_field | wp-includes/bookmark.php | verified | admin::links::manager::display_text and render_row (core display filters used by the Links screen); admin:core-writes |
 | function | wp_font_library_wp_admin_enqueue_scripts | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
 | function | wp_font_library_wp_admin_preload_data | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
 | function | wp_font_library_wp_admin_render_page | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
@@ -3849,7 +3849,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | ent2ncr | wp-includes/formatting.php | verified | wprs-formatting::chars::ent2ncr; suite:ent2ncr |
 | function | esc_attr | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_attr (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_attr |
 | function | esc_html | wp-includes/formatting.php | verified | wprs-formatting::escaping::esc_html (byte/scalar API; array/object/charset diagnostics explicit); suite:esc_html |
-| function | esc_js | wp-includes/formatting.php | not started |  |
+| function | esc_js | wp-includes/formatting.php | verified | admin::links::manager::confirm_delete (JavaScript escaping for the Links screen confirmation); admin:core-writes |
 | function | esc_sql | wp-includes/formatting.php | not started |  |
 | function | esc_textarea | wp-includes/formatting.php | not started |  |
 | function | esc_url | wp-includes/formatting.php | verified | wprs-formatting::url::esc_url (byte/scalar API; coercion diagnostics explicit); suite:esc_url |
@@ -4469,7 +4469,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_dashboard_url | wp-includes/link-template.php | not started |  |
 | function | get_day_link | wp-includes/link-template.php | not started |  |
 | function | get_delete_post_link | wp-includes/link-template.php | not started |  |
-| function | get_edit_bookmark_link | wp-includes/link-template.php | not started |  |
+| function | get_edit_bookmark_link | wp-includes/link-template.php | verified | admin::links::manager::render_row (edit URL for a bookmark on the Links screen); admin:core-writes |
 | function | get_edit_comment_link | wp-includes/link-template.php | not started |  |
 | function | get_edit_post_link | wp-includes/link-template.php | not started |  |
 | function | get_edit_profile_url | wp-includes/link-template.php | not started |  |
@@ -9710,26 +9710,26 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Internal_Pointers::pointer_wp410_dfw | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
 | method | WP_Internal_Pointers::pointer_wp496_privacy | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
 | method | WP_Internal_Pointers::print_js | wp-admin/includes/class-wp-internal-pointers.php | not started |  |
-| method | WP_Links_List_Table::__construct | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::ajax_user_can | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_categories | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_cb | wp-admin/includes/class-wp-links-list-table.php | not started |  |
+| method | WP_Links_List_Table::__construct | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::handle and render (bookmarks table for the Links screen); admin:core-writes |
+| method | WP_Links_List_Table::ajax_user_can | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::handle (manage_links check for the rendered Links screen); admin:core-writes |
+| method | WP_Links_List_Table::column_categories | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::column_cb | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
 | method | WP_Links_List_Table::column_default | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_name | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_rating | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_rel | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_url | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::column_visible | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::display_rows | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::extra_tablenav | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::get_bulk_actions | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::get_columns | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::get_default_primary_column_name | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::get_primary_column_aria_label | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::get_sortable_columns | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::handle_row_actions | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::no_items | wp-admin/includes/class-wp-links-list-table.php | not started |  |
-| method | WP_Links_List_Table::prepare_items | wp-admin/includes/class-wp-links-list-table.php | not started |  |
+| method | WP_Links_List_Table::column_name | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::column_rating | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::column_rel | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::column_url | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::column_visible | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::display_rows | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render; admin:core-writes |
+| method | WP_Links_List_Table::extra_tablenav | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::tablenav; admin:core-writes |
+| method | WP_Links_List_Table::get_bulk_actions | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::tablenav; admin:core-writes |
+| method | WP_Links_List_Table::get_columns | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::COLUMNS; admin:core-writes |
+| method | WP_Links_List_Table::get_default_primary_column_name | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render; admin:core-writes |
+| method | WP_Links_List_Table::get_primary_column_aria_label | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::get_sortable_columns | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::COLUMNS; admin:core-writes |
+| method | WP_Links_List_Table::handle_row_actions | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render_row; admin:core-writes |
+| method | WP_Links_List_Table::no_items | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::render; admin:core-writes |
+| method | WP_Links_List_Table::prepare_items | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager::LinksTable::load; admin:core-writes |
 | method | _WP_List_Table_Compat::__construct | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
 | method | _WP_List_Table_Compat::get_column_info | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
 | method | _WP_List_Table_Compat::get_columns | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
