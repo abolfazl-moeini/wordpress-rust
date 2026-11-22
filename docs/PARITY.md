@@ -5996,7 +5996,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_maybe_update_user_counts | wp-includes/user.php | verified | wprs-model::user user_register default callback (single site); installer:fresh-site |
 | function | wp_register_persisted_preferences_meta | wp-includes/user.php | not started |  |
 | function | wp_register_user_personal_data_exporter | wp-includes/user.php | implemented | src/admin/privacy_export.rs (user_exporter); admin:privacy-requests |
-| function | wp_schedule_update_user_counts | wp-includes/user.php | not started |  |
+| function | wp_schedule_update_user_counts | wp-includes/user.php | implemented | wp-includes/wprs-rest/src/cron.rs::run_event, src/admin/screens.rs; cron:wp-cron, admin:screens |
 | function | wp_send_new_user_notifications | wp-includes/user.php | not started |  |
 | function | wp_send_user_request | wp-includes/user.php | implemented | src/admin/privacy_requests.rs (wp_send_user_request); admin:privacy-requests |
 | function | wp_signon | wp-includes/user.php | not started |  |

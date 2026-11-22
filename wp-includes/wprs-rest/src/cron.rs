@@ -342,6 +342,7 @@ const PORTED_HOOKS: &[&str] = &[
     "wp_privacy_delete_old_export_files",
     "wp_privacy_personal_data_cleanup_requests",
     "wp_site_health_scheduled_check",
+    "wp_update_user_counts",
 ];
 
 /// Update checks and automatic updates are removed (SPEC §6.21): their
@@ -778,7 +779,7 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
                     reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
                 }
                 unschedule_event(ctx, timestamp, &hook, &args)?;
-                run_event(ctx, &hook, &args)?;
+                run_event(ctx, &hook, &args, now)?;
                 if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
                     return Ok(());
                 }
@@ -796,6 +797,7 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
     ctx: &mut C,
     hook: &str,
     args: &Value,
+    now: i64,
 ) -> Result<(), RestError> {
     match hook {
         "publish_future_post" => {
@@ -817,6 +819,15 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
         "wp_site_health_scheduled_check" => {
             ctx.site_health_scheduled_check(true)
                 .map_err(RestError::Unsupported)?;
+        }
+        "wp_update_user_counts" if !next_scheduled(ctx, "wp_update_user_counts", &[])? => {
+            schedule_event(
+                ctx,
+                now,
+                &Value::String(b"twicedaily".to_vec()),
+                "wp_update_user_counts",
+                &Value::Array(PhpArray::new()),
+            )?;
         }
         _ => {}
     }

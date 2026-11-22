@@ -968,6 +968,13 @@
       "installer:fresh-site"
     ]
   },
+  "function:wp-includes/user.php:wp_schedule_update_user_counts": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::run_event, src/admin/screens.rs",
+    "cases": [
+      "cron:wp-cron",
+      "admin:screens"
+    ]
+  },
   "method:wp-includes/class-wp-user.php:WP_User::set_role": {
     "rust": "wprs-model::user::set_role (caps read from usermeta)",
     "cases": [
