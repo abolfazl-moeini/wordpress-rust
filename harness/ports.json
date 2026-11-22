@@ -16471,5 +16471,29 @@
     "cases": [
       "cli:export"
     ]
+  },
+  "cli-command:WP-CLI:wp user session": {
+    "rust": "src/cli/user_session.rs (User_Session_Command table; src/cli/user.rs Fetchers\\User)",
+    "cases": [
+      "cli:user:session"
+    ]
+  },
+  "cli-command:WP-CLI:wp user session destroy": {
+    "rust": "src/cli/user_session.rs (User_Session_Command::destroy; wprs-auth sessions::update_session/destroy_all)",
+    "cases": [
+      "cli:user:session"
+    ]
+  },
+  "cli-command:WP-CLI:wp user session list": {
+    "rust": "src/cli/user_session.rs (User_Session_Command::list_, get_all_sessions; wprs-auth sessions::get_sessions)",
+    "cases": [
+      "cli:user:session"
+    ]
+  },
+  "cli-command:WP-CLI:wp user check-password": {
+    "rust": "src/cli/user.rs (User_Command::check_password; wprs-auth pluggable::check_password)",
+    "cases": [
+      "cli:user:check-password"
+    ]
   }
 }

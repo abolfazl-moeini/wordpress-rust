@@ -40,6 +40,7 @@ mod transient;
 mod user;
 mod user_caps;
 mod user_meta;
+mod user_session;
 mod user_write;
 mod widget;
 
@@ -76,6 +77,7 @@ static TABLES: &[&[Command]] = &[
     transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
+    user_session::COMMANDS,
     widget::COMMANDS,
 ];
 

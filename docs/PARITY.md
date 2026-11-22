@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 5 |
-| cli-command | 415 | 192 |
+| cli-command | 415 | 196 |
 | function | 4383 | 530 |
 | hook | 3110 | 32 |
 | method | 7526 | 334 |
@@ -1656,7 +1656,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp user application-password list | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user application-password record-usage | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user application-password update | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user check-password | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp user check-password | WP-CLI 2.11.0 | verified | src/cli/user.rs (User_Command::check_password; wprs-auth pluggable::check_password); cli:user:check-password |
 | cli-command | wp user create | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::create over wp_insert_user, single site); cli:user:create, cli:user:delete |
 | cli-command | wp user delete | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::delete over wp_delete_user, single site); cli:user:delete, cli:user:create |
 | cli-command | wp user exists | WP-CLI 2.11.0 | verified | src/cli/user.rs (User_Command::exists, Fetchers\User); cli:user:read |
@@ -1676,9 +1676,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp user remove-cap | WP-CLI 2.11.0 | verified | src/cli/user_caps.rs (User_Command::remove_cap over WP_User::remove_cap); cli:user:roles |
 | cli-command | wp user remove-role | WP-CLI 2.11.0 | verified | src/cli/user_caps.rs (User_Command::remove_role over WP_User::remove_role and remove_all_caps); cli:user:roles |
 | cli-command | wp user reset-password | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user session | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user session destroy | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp user session list | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp user session | WP-CLI 2.11.0 | verified | src/cli/user_session.rs (User_Session_Command table; src/cli/user.rs Fetchers\User); cli:user:session |
+| cli-command | wp user session destroy | WP-CLI 2.11.0 | verified | src/cli/user_session.rs (User_Session_Command::destroy; wprs-auth sessions::update_session/destroy_all); cli:user:session |
+| cli-command | wp user session list | WP-CLI 2.11.0 | verified | src/cli/user_session.rs (User_Session_Command::list_, get_all_sessions; wprs-auth sessions::get_sessions); cli:user:session |
 | cli-command | wp user set-role | WP-CLI 2.11.0 | verified | src/cli/user_caps.rs (User_Command::set_role over WP_User::set_role); cli:user:roles |
 | cli-command | wp user signup | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp user signup activate | WP-CLI 2.11.0 | not started |  |

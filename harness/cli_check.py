@@ -1300,6 +1300,48 @@ CASES = [
         {'argv': ['export', f'--dir={EXPORT_DIR}', '--post_type=page', '--max_file_size=0',
                   '--include_once=categories,tags', '--filename_format=split.{n}.xml'], 'clock': True},
     ]),
+    # Sessions: the fixture gives user 1 one unexpired session; wprs_editor
+    # gets an expired one and two live ones through user meta.
+    ('user:session', [
+        ['user', 'session'], ['user', 'session', 'list'], ['user', 'session', 'list', 'nobody'],
+        ['user', 'session', 'destroy'], ['user', 'session', 'bogus'],
+        ['user', 'session', 'list', '1'], ['user', 'session', 'list', '1', '--format=csv'],
+        ['user', 'session', 'list', '1', '--format=json'], ['user', 'session', 'list', '1', '--format=yaml'],
+        ['user', 'session', 'list', '1', '--format=count'], ['user', 'session', 'list', '1', '--format=ids'],
+        ['user', 'session', 'list', '1', '--fields=token,ip,login'], ['user', 'session', 'list', '1', '--field=ua'],
+        ['user', 'session', 'list', '1', '--format=xml'],
+        ['user', 'meta', 'update', 'wprs_editor', 'session_tokens',
+         '{"' + 'a' * 64 + '":{"expiration":2000000000,"ip":"10.0.0.1","ua":"First","login":1600000000},'
+         '"' + 'b' * 64 + '":{"expiration":1000,"ip":"10.0.0.2","ua":"Expired","login":900},'
+         '"' + 'c' * 64 + '":{"expiration":2100000000,"ua":"Third","login":1700000001}}', '--format=json'],
+        ['user', 'session', 'list', 'wprs_editor', '--format=json'],
+        ['user', 'session', 'list', 'wprs_editor', '--format=ids'],
+        ['user', 'session', 'destroy', 'wprs_editor', 'b' * 64],
+        ['user', 'session', 'destroy', 'wprs_editor', 'nope'],
+        ['user', 'session', 'destroy', 'wprs_editor', 'nope', '--all'],
+        ['user', 'session', 'destroy', 'wprs_editor'],
+        ['user', 'meta', 'get', 'wprs_editor', 'session_tokens', '--format=json'],
+        ['user', 'session', 'destroy', 'wprs_editor', 'a' * 64],
+        ['user', 'meta', 'list', 'wprs_editor', '--keys=session_tokens', '--format=count'],
+        ['user', 'session', 'list', 'wprs_editor'], ['user', 'session', 'list', 'wprs_editor', '--format=count'],
+        ['user', 'session', 'list', 'wprs_editor', '--format=json'],
+        ['user', 'session', 'destroy', 'wprs_editor', '--all'],
+        ['user', 'session', 'destroy', '1', '--all', '--quiet'],
+        ['user', 'session', 'list', '1', '--format=ids'],
+    ]),
+    ('user:check-password', [
+        ['user', 'check-password'], ['user', 'check-password', '1'],
+        ['user', 'check-password', 'nobody', 'x'],
+        {'argv': ['user', 'create', 'harness_cli_pw', 'harness-pw@example.test', '--user_pass=Se\'cret"1\\'],
+         'clock': True},
+        ['user', 'check-password', 'harness_cli_pw', 'Se\'cret"1\\'],
+        ['user', 'check-password', 'harness_cli_pw', 'Se\'cret"1\\', '--escape-chars'],
+        ['user', 'check-password', 'harness-pw@example.test', 'wrong'],
+        ['user', 'check-password', 'harness_cli_pw', 'wrong', '--escape-chars'],
+        ['user', 'check-password', 'wprs_editor', ''],
+        ['user', 'check-password', 'harness_cli_pw', 'x', 'y'],
+        ['user', 'delete', 'harness_cli_pw', '--yes'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
