@@ -356,14 +356,22 @@ fn route_args(route: &str) -> Option<Vec<(&'static str, Arg)>> {
         ]));
         return Some(args);
     }
-    if route == crate::templates::TEMPLATE_REVISION || route == crate::templates::PART_REVISION {
+    if route == crate::templates::TEMPLATE_REVISION
+        || route == crate::templates::PART_REVISION
+        || route == crate::templates::TEMPLATE_AUTOSAVE
+        || route == crate::templates::PART_AUTOSAVE
+    {
         return Some(vec![
             ("parent", Arg::Free),
             ("id", Unported),
             ("context", Context),
         ]);
     }
-    if route == crate::templates::TEMPLATES_ITEM || route == crate::templates::PARTS_ITEM {
+    if route == crate::templates::TEMPLATES_ITEM
+        || route == crate::templates::PARTS_ITEM
+        || route == crate::templates::TEMPLATE_AUTOSAVES
+        || route == crate::templates::PART_AUTOSAVES
+    {
         // `id` is read and sanitized by the handler (_sanitize_template_id).
         return Some(vec![("id", Arg::Free), ("context", Context)]);
     }
@@ -1229,6 +1237,7 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | r"/wp/v2/comments/(?P<id>[\d]+)"
                                 | "/wp/v2/users/me"
                                 | "/wp/v2/users"
+                                | r"/wp/v2/users/(?P<id>[\d]+)"
                                 | r"/wp/v2/categories/(?P<id>[\d]+)"
                                 | r"/wp/v2/tags/(?P<id>[\d]+)"
                                 | r"/wp/v2/wp_pattern_category/(?P<id>[\d]+)"
@@ -1263,8 +1272,12 @@ pub(crate) fn validate<C: crate::RestContext>(
                                 | crate::templates::PARTS_ITEM
                                 | crate::templates::TEMPLATE_REVISIONS
                                 | crate::templates::TEMPLATE_REVISION
+                                | crate::templates::TEMPLATE_AUTOSAVES
+                                | crate::templates::TEMPLATE_AUTOSAVE
                                 | crate::templates::PART_REVISIONS
                                 | crate::templates::PART_REVISION
+                                | crate::templates::PART_AUTOSAVES
+                                | crate::templates::PART_AUTOSAVE
                                 | "/wp/v2/sidebars"
                                 | r#"/wp/v2/sidebars/(?P<id>[\w-]+)"#
                                 | "/wp/v2/widgets"

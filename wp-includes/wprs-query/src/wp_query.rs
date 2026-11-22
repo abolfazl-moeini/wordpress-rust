@@ -3179,13 +3179,11 @@ fn set_preview<C: QueryContext>(ctx: &mut C, post: &mut Row) -> Result<(), Query
     if let Some(autosave) = autosave {
         for name in ["post_content", "post_title", "post_excerpt"] {
             let value = post_field(&autosave, name).unwrap_or_default().to_vec();
-            if name == "post_content" && value.windows(14).any(|w| w == b"<!-- wp:footno") {
-                // _wp_preview_meta_filter would read the autosave's footnotes.
-                return Err(QueryError::Unsupported("autosave previews with footnotes"));
-            }
             set_post_field(post, name, value);
         }
     }
+    // add_filter( 'get_post_metadata', '_wp_preview_meta_filter', 10, 4 ).
+    ctx.activate_preview_meta();
     Ok(())
 }
 

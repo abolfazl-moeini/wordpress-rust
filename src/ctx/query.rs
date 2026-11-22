@@ -46,4 +46,10 @@ impl wprs_query::QueryContext for Ctx {
     fn show_post_preview(&self) -> bool {
         self.show_post_preview
     }
+    fn activate_preview_meta(&mut self) {
+        self.preview_meta_active = true;
+    }
+    fn preview_meta_active(&self) -> bool {
+        self.preview_meta_active
+    }
 }
