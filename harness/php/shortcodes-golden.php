@@ -48,6 +48,45 @@ function wprs_shortcode_atts_case($in) {
     remove_filter("shortcode_atts_{$shortcode}", 'wprs_observe', 10);
     return ['result' => $out, 'calls' => $GLOBALS['wprs_calls']];
 }
+function wprs_do_shortcode_tag_case($in) {
+    $GLOBALS['wprs_calls'] = [];
+    remove_all_shortcodes();
+    $tag = hex2bin($in['tag']);
+    if ($in['mode'] === 'echo') {
+        add_shortcode($tag, 'wprs_shortcode_echo');
+    } elseif ($in['mode'] === 'empty') {
+        add_shortcode($tag, '__return_empty_string');
+    } elseif ($in['mode'] === 'invalid') {
+        $GLOBALS['shortcode_tags'][$tag] = 'wprs_nonexistent_callback_fn';
+    }
+    $pre_cb = static function ($ret, $t, $attr, $m) use ($in) {
+        $GLOBALS['wprs_calls'][] = ['pre_do_shortcode_tag', array_map('wprs_url_transport', [$ret, $t, $attr, $m])];
+        return null === $in['pre'] ? $ret : hex2bin($in['pre']);
+    };
+    $post_cb = static function ($out, $t, $attr, $m) use ($in) {
+        $GLOBALS['wprs_calls'][] = ['do_shortcode_tag', array_map('wprs_url_transport', [$out, $t, $attr, $m])];
+        return null === $in['post'] ? $out : hex2bin($in['post']);
+    };
+    $wrong_cb = static function (...$args) {
+        $GLOBALS['wprs_calls'][] = ['doing_it_wrong_run', array_map('wprs_url_transport', $args)];
+    };
+    add_filter('doing_it_wrong_trigger_error', '__return_false');
+    add_action('doing_it_wrong_run', $wrong_cb, 10, 3);
+    add_filter('pre_do_shortcode_tag', $pre_cb, 10, 4);
+    add_filter('do_shortcode_tag', $post_cb, 10, 4);
+    $m = array_map('hex2bin', $in['m']);
+    set_error_handler(static fn() => true, E_WARNING);
+    try {
+        $result = do_shortcode_tag($m);
+    } finally {
+        restore_error_handler();
+        remove_filter('pre_do_shortcode_tag', $pre_cb, 10);
+        remove_filter('do_shortcode_tag', $post_cb, 10);
+        remove_action('doing_it_wrong_run', $wrong_cb, 10);
+        remove_filter('doing_it_wrong_trigger_error', '__return_false');
+    }
+    return ['result' => $result, 'calls' => $GLOBALS['wprs_calls']];
+}
 // Test oracle only. Calls the real pinned shortcodes.php helpers; the
 // registered tag list is set per case and restored afterwards.
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
@@ -70,6 +109,9 @@ foreach ($inputs['cases'] as $case) {
         'strip_shortcodes' => $function($text),
         'has_shortcode' => has_shortcode($text, hex2bin($in['tag'])),
         'do_shortcode' => do_shortcode($text, $in['ignore_html']),
+        'apply_shortcodes' => apply_shortcodes($text, $in['ignore_html']),
+        '_filter_do_shortcode_context' => _filter_do_shortcode_context(),
+        'do_shortcode_tag' => wprs_do_shortcode_tag_case($in),
         'do_shortcodes_in_html_tags' => do_shortcodes_in_html_tags($text, $in['ignore_html'],
             array_map('hex2bin', $in['registered'])),
         'add_shortcode', 'remove_shortcode', 'remove_all_shortcodes', 'shortcode_exists' => wprs_registry_ops($in['ops']),
@@ -80,7 +122,7 @@ foreach ($inputs['cases'] as $case) {
     $expected = match ($function) {
         'add_shortcode', 'remove_shortcode', 'remove_all_shortcodes', 'shortcode_exists' =>
             ['log' => $value['log'], 'tags' => wprs_url_transport($value['tags']), 'calls' => $value['calls']],
-        'shortcode_atts' => ['result' => wprs_url_transport($value['result']), 'calls' => $value['calls']],
+        'shortcode_atts', 'do_shortcode_tag' => ['result' => wprs_url_transport($value['result']), 'calls' => $value['calls']],
         default => wprs_url_transport($value),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $expected];

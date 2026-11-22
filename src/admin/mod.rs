@@ -6,6 +6,7 @@ mod ajax;
 mod anonymous;
 mod authorize_application;
 mod block_editor_settings;
+mod boot_pages;
 mod comment;
 mod comment_ajax;
 mod comments_bulk;
@@ -22,6 +23,7 @@ mod editor;
 mod export;
 mod general;
 mod iframe_assets;
+mod image_edit;
 mod importers;
 mod links;
 mod list_table;
@@ -29,6 +31,7 @@ mod media;
 mod media_ajax;
 mod media_enqueue;
 mod media_list;
+mod media_upload;
 mod menu;
 mod misc;
 mod nav_menus;
@@ -232,6 +235,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = media_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = image_edit::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = customize_ajax::serve(ctx, query)? {

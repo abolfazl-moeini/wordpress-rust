@@ -81,6 +81,11 @@ const ENTRIES: &[Entry] = &[
 
 /// The response of a file in ENTRIES, or None for any other request.
 pub(super) fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>> {
+    if path == "/wp-admin/tools.php"
+        && let Some(response) = misc::tools_redirect(ctx, query)?
+    {
+        return Ok(Some(response));
+    }
     let Some(entry) = ENTRIES.iter().find(|e| {
         e.path == path && (e.methods.is_empty() || e.methods.contains(&ctx.method.as_str()))
     }) else {
