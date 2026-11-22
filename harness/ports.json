@@ -8025,5 +8025,11 @@
     "cases": [
       "cli:media:regenerate"
     ]
+  },
+  "cli-command:WP-CLI:wp export": {
+    "rust": "src/cli/export.rs (Export_Command, WP_Export_Query, WP_Export_WXR_Formatter, WP_Export_File_Writer, WP_Export_Split_Files_Writer)",
+    "cases": [
+      "cli:export"
+    ]
   }
 }

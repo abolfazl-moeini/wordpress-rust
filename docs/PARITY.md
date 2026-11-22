@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 191 |
+| cli-command | 415 | 192 |
 | function | 4383 | 406 |
 | hook | 3110 | 0 |
 | method | 7526 | 221 |
@@ -1408,7 +1408,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp embed provider match | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp eval | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp eval-file | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp export | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp export | WP-CLI 2.11.0 | verified | src/cli/export.rs (Export_Command, WP_Export_Query, WP_Export_WXR_Formatter, WP_Export_File_Writer, WP_Export_Split_Files_Writer); cli:export |
 | cli-command | wp help | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp i18n | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp i18n make-json | WP-CLI 2.11.0 | not started |  |

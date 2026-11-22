@@ -16,12 +16,16 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixed_clock  # noqa: E402
 
 # A 21x15 PNG in this checkout, read in place by both programs.
+# A scratch directory for wp export's files, shared by both programs.
+EXPORT_DIR = tempfile.mkdtemp(prefix='wprs-cli-export-')
+
 SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
 
 # (case name, [invocation]); an invocation is an argv list or
@@ -1270,6 +1274,31 @@ CASES = [
         ['media', 'regenerate', '35', '--delete-unknown'],
         ['media', 'regenerate', '35', '28', '--skip-delete'],
         ['media', 'regenerate', '35', '35', '--image_size=medium', '--only-missing'],
+    ]),
+    # wp export: the WXR on stdout, the argument checks and the split-file
+    # writer's log lines (files land in a scratch directory both share).
+    ('export', [
+        ['export', '--stdout', '--dir=/tmp'],
+        {'argv': ['export', '--stdout'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type=page'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type=post,wp_block', '--max_num_posts=4'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post__in=1 2', '--skip_comments'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post__in=1', '--with_attachments'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type=post', '--category=wprs-category',
+                  '--author=wprs_admin'], 'clock': True},
+        {'argv': ['export', '--stdout', '--start_date=2020-01-01', '--end_date=2030-12-31',
+                  '--post_status=publish', '--start_id=3'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type__not_in=attachment,revision,page,post,customize_changeset,oembed_cache,user_request'], 'clock': True},
+        ['export', '--stdout', '--post_type=bogus', '--max_num_posts=0', '--author=nobody',
+         '--category=nope', '--post_status=x', '--post__in=a', '--start_id=-1',
+         '--skip_comments=2', '--max_file_size=x', '--include_once=foo',
+         '--allow_orphan_terms=5', '--start_date=2020-13-01'],
+        ['export', '--stdout', '--post_type__not_in=bogus'],
+        ['export', '--dir=/nonexistent-wprs-export-dir'],
+        {'argv': ['export', f'--dir={EXPORT_DIR}', '--post__in=1,2', '--filename_format=one.{n}.xml'],
+         'clock': True},
+        {'argv': ['export', f'--dir={EXPORT_DIR}', '--post_type=page', '--max_file_size=0',
+                  '--include_once=categories,tags', '--filename_format=split.{n}.xml'], 'clock': True},
     ]),
 ]
 

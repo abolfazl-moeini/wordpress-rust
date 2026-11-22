@@ -13,6 +13,7 @@ mod comment_meta;
 mod comment_write;
 mod core;
 mod cron;
+mod export;
 mod format;
 mod init;
 mod media;
@@ -54,6 +55,7 @@ static TABLES: &[&[Command]] = &[
     comment_meta::COMMANDS,
     core::COMMANDS,
     cron::COMMANDS,
+    export::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,
     menu_item::COMMANDS,
