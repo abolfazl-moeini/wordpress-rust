@@ -69,25 +69,11 @@ fn home_url<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedErr
     links::home_url(ctx, path, Value::Null)
 }
 
-/// formatting.php::esc_xml for text without CDATA sections.
+/// formatting.php::esc_xml (wprs-formatting::escaping).
 fn esc_xml<C: FeedContext>(ctx: &mut C, value: &[u8]) -> Result<Vec<u8>, FeedError> {
-    let safe = wprs_formatting::utf8::wp_check_invalid_utf8(ctx, value, false)
-        .map_err(|_| FeedError::Database)?;
-    if safe.windows(9).any(|w| w == b"<![CDATA[") {
-        return unsupported("esc_xml CDATA sections");
-    }
-    let safe = wprs_formatting::escaping::specialchars(
-        ctx,
-        &safe,
-        &Value::Int(16),
-        &Value::Bool(false),
-        false,
-    )
-    .map_err(|error| FeedError::Unsupported(error.to_string()))?;
-    string(
-        apply_filters(ctx, "esc_xml", text(&safe), &[text(value)]),
-        "esc_xml",
-    )
+    let escaped = wprs_formatting::escaping::esc_xml(ctx, value)
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    string(escaped, "esc_xml")
 }
 
 /// PHP urlencode() as used by http_build_query.

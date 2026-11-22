@@ -7,7 +7,7 @@ appending. Slice history is in the commit log and, up to 2026-11-16, in
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
 Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
-Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest. Next in REST content: themes coverage).
+Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest; REST content routes Area 1 complete and verified across http:rest- and rest:user-create (media:upload rows await media_upload_check); advancing to Area 2: REST permission matrix).
 Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu/text widgets also save, show rendered_form and POST widget-types/<id>/encode; audio/image/video/gallery media widgets also save and show forms, empty-content ones render empty (media with content refuses: render_media not ported); text widgets with markup and no visual flag (DOM check), rss and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 
@@ -263,11 +263,12 @@ custom CSS keeps pseudo elements outside `:where()`.
 Still refused: global-styles duotone presets on the front end, nested
 variations, root styles in variation stylesheets.
 
-WP-CLI (2026-11-21, ADR 0016): `wprs wp ...` with WP-CLI's argument
-validation and output; `wp option` (all), `wp post`
-get/exists/list/create/update/delete (post and page; files, taxonomies,
-meta_input and --from-post refuse) and `wp post meta` (all) ported
-(`cli_check` 16 cases). Next: user (+meta, set-role), term, comment.
+WP-CLI (ADR 0016): `wprs wp ...` with WP-CLI's argument validation and
+output. Ported: option, post (+meta), user (+meta, roles/caps), term (+meta),
+comment, transient, cache, rewrite, cron, menu, sidebar, widget, theme
+mod/activate, core version/is-installed, plugin manage, site empty and
+search-replace (value-aware on wprs JSON storage columns; --regex, --export
+and --log refuse). Next: media regenerate, export/import, db query/export.
 
 ## Next tasks
 
