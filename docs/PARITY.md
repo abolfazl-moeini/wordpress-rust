@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 158 |
 | cli-command | 419 | 219 |
-| function | 4383 | 1346 |
+| function | 4383 | 1349 |
 | hook | 3110 | 333 |
 | method | 7526 | 915 |
 | rest-route | 257 | 239 |
@@ -4713,8 +4713,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_media_personal_data_exporter | wp-includes/media.php | verified | src/admin/privacy_export.rs (media_exporter); admin:privacy-requests |
 | function | wp_mediaelement_fallback | wp-includes/media.php | verified | wp-includes/wprs-feeds/src/shortcodes.rs::wp_mediaelement_fallback; media:content-tags |
 | function | wp_omit_loading_attr_threshold | wp-includes/media.php | verified | wprs-feeds::media::MediaState::omit_threshold; media:content-tags |
-| function | wp_playlist_scripts | wp-includes/media.php | not started |  |
-| function | wp_playlist_shortcode | wp-includes/media.php | not started |  |
+| function | wp_playlist_scripts | wp-includes/media.php | verified | wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_playlist_scripts; media:content-tags |
+| function | wp_playlist_shortcode | wp-includes/media.php | verified | wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_playlist_shortcode; media:content-tags |
 | function | wp_plupload_default_settings | wp-includes/media.php | not started |  |
 | function | wp_prepare_attachment_for_js | wp-includes/media.php | verified | src/admin/media_ajax.rs::prepare_attachment_for_js; media:image-edit, media:upload |
 | function | wp_register_media_personal_data_exporter | wp-includes/media.php | verified | src/admin/privacy_export.rs (media_exporter); admin:privacy-requests |
@@ -4723,7 +4723,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_show_heic_upload_error | wp-includes/media.php | not started |  |
 | function | wp_sizes_attribute_includes_valid_auto | wp-includes/media.php | verified | wprs-feeds::media::sizes_includes_valid_auto; media:content-tags, media:upload |
 | function | wp_start_cross_origin_isolation_output_buffer | wp-includes/media.php | not started |  |
-| function | wp_underscore_playlist_templates | wp-includes/media.php | not started |  |
+| function | wp_underscore_playlist_templates | wp-includes/media.php | verified | wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_underscore_playlist_templates; media:content-tags |
 | function | wp_video_shortcode | wp-includes/media.php | verified | wp-includes/wprs-feeds/src/shortcodes.rs::wp_video_shortcode; media:content-tags |
 | function | wpview_media_sandbox_styles | wp-includes/media.php | not started |  |
 | function | _get_meta_table | wp-includes/meta.php | not started |  |

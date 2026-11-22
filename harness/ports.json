@@ -25723,5 +25723,23 @@
     "cases": [
       "media:content-tags"
     ]
+  },
+  "function:wp-includes/media.php:wp_underscore_playlist_templates": {
+    "rust": "wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_underscore_playlist_templates",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_playlist_scripts": {
+    "rust": "wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_playlist_scripts",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_playlist_shortcode": {
+    "rust": "wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_playlist_shortcode",
+    "cases": [
+      "media:content-tags"
+    ]
   }
 }

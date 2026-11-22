@@ -1129,6 +1129,131 @@ foreach ($programs as $program) {
                 }
                 $results[] = $probe_out;
                 break;
+            case 'playlist_probe':
+                $db_ids = [];
+                foreach (($call['attachments'] ?? []) as $att) {
+                    $db_ids[] = (int) $att['id'];
+                }
+                foreach (($call['posts'] ?? []) as $p) {
+                    $db_ids[] = (int) $p['id'];
+                }
+                if (!empty($db_ids)) {
+                    $id_list = implode(',', $db_ids);
+                    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$id_list})");
+                    $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN ({$id_list})");
+                    foreach (($call['attachments'] ?? []) as $att) {
+                        $id = (int) $att['id'];
+                        $parent = (int) ($att['parent'] ?? 0);
+                        $title = (string) ($att['title'] ?? '');
+                        $excerpt = (string) ($att['excerpt'] ?? '');
+                        $content = (string) ($att['content'] ?? '');
+                        $file = (string) ($att['file'] ?? '');
+                        $mime = (string) ($att['mime'] ?? 'audio/mpeg');
+                        $menu_order = (int) ($att['menu_order'] ?? 0);
+                        $wpdb->insert($wpdb->posts, [
+                            'ID' => $id,
+                            'post_author' => 1,
+                            'post_date' => '2020-01-15 10:00:00',
+                            'post_date_gmt' => '2020-01-15 10:00:00',
+                            'post_content' => $content,
+                            'post_title' => $title,
+                            'post_excerpt' => $excerpt,
+                            'post_status' => 'inherit',
+                            'comment_status' => 'open',
+                            'ping_status' => 'closed',
+                            'post_password' => '',
+                            'post_name' => 'pl-att-' . $id,
+                            'to_ping' => '',
+                            'pinged' => '',
+                            'post_modified' => '2020-01-15 10:00:00',
+                            'post_modified_gmt' => '2020-01-15 10:00:00',
+                            'post_content_filtered' => '',
+                            'post_parent' => $parent,
+                            'guid' => 'http://127.0.0.1/wp-content/uploads/' . $file,
+                            'menu_order' => $menu_order,
+                            'post_type' => 'attachment',
+                            'post_mime_type' => $mime,
+                            'comment_count' => 0,
+                        ]);
+                        if ($file !== '') {
+                            update_post_meta($id, '_wp_attached_file', $file);
+                        }
+                        if (isset($att['meta'])) {
+                            update_post_meta($id, '_wp_attachment_metadata', $att['meta']);
+                        }
+                        if (!empty($att['thumb_id'])) {
+                            update_post_meta($id, '_thumbnail_id', (int) $att['thumb_id']);
+                        }
+                    }
+                    foreach (($call['posts'] ?? []) as $p) {
+                        $id = (int) $p['id'];
+                        $wpdb->insert($wpdb->posts, [
+                            'ID' => $id,
+                            'post_author' => 1,
+                            'post_date' => '2020-01-15 10:00:00',
+                            'post_date_gmt' => '2020-01-15 10:00:00',
+                            'post_content' => (string) ($p['content'] ?? ''),
+                            'post_title' => (string) ($p['title'] ?? ''),
+                            'post_excerpt' => '',
+                            'post_status' => 'publish',
+                            'comment_status' => 'open',
+                            'ping_status' => 'open',
+                            'post_password' => '',
+                            'post_name' => 'pl-post-' . $id,
+                            'to_ping' => '',
+                            'pinged' => '',
+                            'post_modified' => '2020-01-15 10:00:00',
+                            'post_modified_gmt' => '2020-01-15 10:00:00',
+                            'post_content_filtered' => '',
+                            'post_parent' => 0,
+                            'guid' => 'http://127.0.0.1/?p=' . $id,
+                            'menu_order' => 0,
+                            'post_type' => 'post',
+                            'post_mime_type' => '',
+                            'comment_count' => 0,
+                        ]);
+                    }
+                    foreach ($db_ids as $did) {
+                        clean_post_cache($did);
+                    }
+                }
+                $probe_out = [];
+                foreach (($call['ops'] ?? []) as $op) {
+                    $fn = $op['fn'] ?? '';
+                    if ($fn === 'wp_underscore_playlist_templates') {
+                        ob_start();
+                        wp_underscore_playlist_templates();
+                        $probe_out[] = ob_get_clean();
+                    } elseif ($fn === 'wp_playlist_scripts') {
+                        wp_playlist_scripts((string) ($op['type'] ?? 'audio'));
+                        $probe_out[] = [
+                            'style_enqueued' => wp_style_is('wp-mediaelement', 'enqueued'),
+                            'script_enqueued' => wp_script_is('wp-playlist', 'enqueued'),
+                            'wp_footer_has' => has_action('wp_footer', 'wp_underscore_playlist_templates') !== false,
+                            'admin_footer_has' => has_action('admin_footer', 'wp_underscore_playlist_templates') !== false,
+                        ];
+                    } elseif ($fn === 'wp_playlist_shortcode') {
+                        global $wp_query;
+                        $prev_feed = $wp_query->is_feed;
+                        if (!empty($op['is_feed'])) {
+                            $wp_query->is_feed = true;
+                        }
+                        $probe_out[] = wp_playlist_shortcode($op['attr'] ?? []);
+                        $wp_query->is_feed = $prev_feed;
+                    } else {
+                        $probe_out[] = null;
+                    }
+                }
+                if (!empty($db_ids)) {
+                    $id_list = implode(',', $db_ids);
+                    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id IN ({$id_list})");
+                    $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN ({$id_list})");
+                    foreach ($db_ids as $did) {
+                        clean_post_cache($did);
+                    }
+                }
+                $results[] = $probe_out;
+                break;
         }
     }
     $out[] = $results;

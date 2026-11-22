@@ -1147,6 +1147,7 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
         Some("media_embedded_probe") => content_tags_media_embedded_probe(ctx, call),
         Some("post_galleries_probe") => content_tags_post_galleries_probe(ctx, call),
         Some("media_shortcodes_probe") => content_tags_media_shortcodes_probe(ctx, call),
+        Some("playlist_probe") => content_tags_playlist_probe(ctx, call),
         Some("maybe_generate_metadata_probe") => {
             content_tags_maybe_generate_metadata_probe(ctx, call)
         }
@@ -1907,6 +1908,195 @@ fn content_tags_media_shortcodes_probe(
             _ => json!(null),
         };
         op_out.push(val);
+    }
+    Ok(serde_json::Value::Array(op_out))
+}
+
+fn content_tags_playlist_probe(
+    ctx: &mut Ctx,
+    call: &serde_json::Value,
+) -> std::result::Result<serde_json::Value, String> {
+    let prefix = ctx.database.prefix().to_string();
+    let sql_esc = |s: &str| s.replace('\\', "\\\\").replace('\'', "''");
+    let mut db_ids: Vec<i64> = Vec::new();
+    for att in call["attachments"].as_array().into_iter().flatten() {
+        if let Some(id) = att["id"].as_i64() {
+            db_ids.push(id);
+        }
+    }
+    for post in call["posts"].as_array().into_iter().flatten() {
+        if let Some(id) = post["id"].as_i64() {
+            db_ids.push(id);
+        }
+    }
+    let id_list = db_ids
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    if !db_ids.is_empty() {
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}postmeta WHERE post_id IN ({id_list})"),
+            )
+            .map_err(|e| e.to_string())?;
+        ctx.database
+            .query_rows(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+            )
+            .map_err(|e| e.to_string())?;
+        for att in call["attachments"].as_array().into_iter().flatten() {
+            let id = att["id"].as_i64().unwrap_or(0);
+            let parent = att["parent"].as_i64().unwrap_or(0);
+            let title = att["title"].as_str().unwrap_or("");
+            let excerpt = att["excerpt"].as_str().unwrap_or("");
+            let content = att["content"].as_str().unwrap_or("");
+            let file = att["file"].as_str().unwrap_or("");
+            let mime = att["mime"].as_str().unwrap_or("audio/mpeg");
+            let menu_order = att["menu_order"].as_i64().unwrap_or(0);
+            ctx.database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!(
+                        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({id}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '{}', '{}', '{}', 'inherit', 'open', 'closed', '', 'pl-att-{id}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', {parent}, 'http://127.0.0.1/wp-content/uploads/{}', {menu_order}, 'attachment', '{}', 0)",
+                        sql_esc(content),
+                        sql_esc(title),
+                        sql_esc(excerpt),
+                        sql_esc(file),
+                        sql_esc(mime),
+                    ),
+                )
+                .map_err(|e| e.to_string())?;
+            if !file.is_empty() {
+                ctx.database
+                    .query_rows(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '_wp_attached_file', '{}')",
+                            sql_esc(file),
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            if let Some(meta_val) = att.get("meta") {
+                let encoded =
+                    wprs_php::storage::encode_stored(&wprs_php::Value::from_json(meta_val.clone()))
+                        .map_err(|e| e.to_string())?;
+                let meta_str = String::from_utf8_lossy(&encoded);
+                ctx.database
+                    .query_rows(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '_wp_attachment_metadata', '{}')",
+                            sql_esc(&meta_str),
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            if let Some(thumb_id) = att["thumb_id"].as_i64()
+                && thumb_id != 0
+            {
+                ctx.database
+                    .query_rows(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '_thumbnail_id', '{thumb_id}')"
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        for post in call["posts"].as_array().into_iter().flatten() {
+            let id = post["id"].as_i64().unwrap_or(0);
+            let title = post["title"].as_str().unwrap_or("");
+            let content = post["content"].as_str().unwrap_or("");
+            ctx.database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!(
+                        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({id}, 1, '2020-01-15 10:00:00', '2020-01-15 10:00:00', '{}', '{}', '', 'publish', 'open', 'open', '', 'pl-post-{id}', '', '', '2020-01-15 10:00:00', '2020-01-15 10:00:00', '', 0, 'http://127.0.0.1/?p={id}', 0, 'post', '', 0)",
+                        sql_esc(content),
+                        sql_esc(title),
+                    ),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        for did in &db_ids {
+            ctx.cache
+                .clean_meta_cache(wprs_query::cache::MetaGroup::Post, *did);
+        }
+    }
+
+    let mut op_out = Vec::new();
+    for op in call["ops"].as_array().into_iter().flatten() {
+        let fn_name = op["fn"].as_str().unwrap_or("");
+        let val = match fn_name {
+            "wp_underscore_playlist_templates" => {
+                json!(wprs_theme::playlist_shortcode::wp_underscore_playlist_templates())
+            }
+            "wp_playlist_scripts" => {
+                let kind = op["type"].as_str().unwrap_or("audio");
+                wprs_theme::playlist_shortcode::wp_playlist_scripts(ctx, kind);
+                let style_enqueued = ctx
+                    .render
+                    .enqueued_styles
+                    .iter()
+                    .any(|h| h == "wp-mediaelement");
+                let script_enqueued = ctx
+                    .theme
+                    .enqueued_scripts
+                    .iter()
+                    .any(|h| h == "wp-playlist");
+                let templates = wprs_theme::playlist_shortcode::templates_loaded(ctx);
+                json!({
+                    "style_enqueued": style_enqueued,
+                    "script_enqueued": script_enqueued,
+                    "wp_footer_has": templates,
+                    "admin_footer_has": templates,
+                })
+            }
+            "wp_playlist_shortcode" => {
+                let mut attr = wprs_php::PhpArray::new();
+                if let Some(obj) = op["attr"].as_object() {
+                    for (k, v) in obj {
+                        attr.insert(
+                            wprs_php::Key::from_bytes(k.as_bytes().to_vec()),
+                            wprs_php::Value::from_json(v.clone()),
+                        );
+                    }
+                }
+                let prev_query = ctx.feed.wp_query.clone();
+                if op["is_feed"].as_bool() == Some(true) {
+                    let mut q = wprs_query::wp_query::WpQuery::default();
+                    q.flags.is_feed = true;
+                    ctx.feed.wp_query = Some(Arc::new(q));
+                }
+                let res = wprs_theme::playlist_shortcode::wp_playlist_shortcode(ctx, &attr)
+                    .map_err(|e| e.to_string());
+                ctx.feed.wp_query = prev_query;
+                let rendered = res?;
+                json!(String::from_utf8_lossy(&rendered).into_owned())
+            }
+            _ => json!(null),
+        };
+        op_out.push(val);
+    }
+
+    if !db_ids.is_empty() {
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}postmeta WHERE post_id IN ({id_list})"),
+        );
+        let _ = ctx.database.query_rows(
+            &mut ctx.connection,
+            &format!("DELETE FROM {prefix}posts WHERE ID IN ({id_list})"),
+        );
+        for did in &db_ids {
+            ctx.cache
+                .clean_meta_cache(wprs_query::cache::MetaGroup::Post, *did);
+        }
     }
     Ok(serde_json::Value::Array(op_out))
 }
