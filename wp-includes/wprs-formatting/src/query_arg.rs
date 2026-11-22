@@ -578,3 +578,98 @@ pub fn replace_all(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     }
     out
 }
+
+/// wp-includes/functions.php::wp_get_raw_referer().
+pub fn wp_get_raw_referer(request_referer: Option<&Value>, http_referer: Option<&Value>) -> Value {
+    if let Some(val) = request_referer
+        && val.to_bool()
+        && matches!(val, Value::String(_))
+    {
+        return crate::deep::wp_unslash(val.clone());
+    }
+    if let Some(val) = http_referer
+        && val.to_bool()
+    {
+        return crate::deep::wp_unslash(val.clone());
+    }
+    Value::Bool(false)
+}
+
+/// wp-includes/functions.php::wp_referer_field( $display = true ).
+/// Returns `(returned_html, echoed_html)`.
+pub fn wp_referer_field<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    request_uri: &[u8],
+    display: bool,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let request_url = remove_query_arg(
+        ctx,
+        &Value::String(b"_wp_http_referer".to_vec()),
+        request_uri,
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let escaped = crate::url::esc_url(
+        ctx,
+        Value::String(request_url),
+        Value::Null,
+        Value::String(b"display".to_vec()),
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let escaped_bytes = value_as_query_string(&escaped);
+    let mut field = b"<input type=\"hidden\" name=\"_wp_http_referer\" value=\"".to_vec();
+    field.extend_from_slice(&escaped_bytes);
+    field.extend_from_slice(b"\" />");
+    let echoed = if display { field.clone() } else { Vec::new() };
+    Ok((field, echoed))
+}
+
+/// wp-includes/functions.php::wp_nonce_url( $actionurl, $action = -1, $name = '_wpnonce' ).
+pub fn wp_nonce_url<C: crate::escaping::EscapeContext>(
+    ctx: &mut C,
+    actionurl: &[u8],
+    nonce: &[u8],
+    name: &[u8],
+) -> Result<Vec<u8>, String>
+where
+    C::Error: std::fmt::Debug,
+{
+    let unescaped = replace_all(actionurl, b"&amp;", b"&");
+    let with_nonce = add_query_arg(
+        ctx,
+        &[(name.to_vec(), Value::String(nonce.to_vec()))],
+        &unescaped,
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let escaped = crate::escaping::esc_html(ctx, &with_nonce).map_err(|e| format!("{e:?}"))?;
+    Ok(value_as_query_string(&escaped))
+}
+
+/// wp-includes/functions.php::wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $display = true ).
+/// Returns `(returned_html, echoed_html)`.
+pub fn wp_nonce_field<C: crate::url::UrlContext + crate::escaping::EscapeContext>(
+    ctx: &mut C,
+    nonce: &[u8],
+    name: &[u8],
+    referer: bool,
+    display: bool,
+    request_uri: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), String>
+where
+    C::Error: std::fmt::Debug,
+{
+    let name_esc = crate::escaping::esc_attr(ctx, name).map_err(|e| format!("{e:?}"))?;
+    let name_bytes = value_as_query_string(&name_esc);
+    let mut field = b"<input type=\"hidden\" id=\"".to_vec();
+    field.extend_from_slice(&name_bytes);
+    field.extend_from_slice(b"\" name=\"");
+    field.extend_from_slice(&name_bytes);
+    field.extend_from_slice(b"\" value=\"");
+    field.extend_from_slice(nonce);
+    field.extend_from_slice(b"\" />");
+    if referer {
+        let (ref_field, _) = wp_referer_field(ctx, request_uri, false)?;
+        field.extend_from_slice(&ref_field);
+    }
+    let echoed = if display { field.clone() } else { Vec::new() };
+    Ok((field, echoed))
+}

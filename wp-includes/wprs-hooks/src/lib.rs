@@ -1295,3 +1295,343 @@ pub fn wp_get_direct_update_https_url<C: HookContext>(
         &[],
     )
 }
+
+/// wp-includes/functions.php::iis7_supports_permalinks().
+pub fn iis7_supports_permalinks<C: HookContext>(
+    ctx: &mut C,
+    is_iis7: bool,
+    has_dom: bool,
+    has_rewrite_module: bool,
+    php_sapi: &[u8],
+) -> Value {
+    let supports = is_iis7 && has_dom && has_rewrite_module && php_sapi == b"cgi-fcgi";
+    apply_filters(ctx, "iis7_supports_permalinks", Value::Bool(supports), &[])
+}
+
+fn is_numeric_value(value: &Value) -> bool {
+    match value {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::String(s) => {
+            let trimmed = wprs_php::functions::trim_default(s);
+            if trimmed.is_empty() {
+                return false;
+            }
+            std::str::from_utf8(trimmed)
+                .ok()
+                .is_some_and(|t| t.parse::<f64>().is_ok_and(f64::is_finite))
+        }
+        _ => false,
+    }
+}
+
+/// wp-includes/functions.php::wp_filesize( $path ).
+pub fn wp_filesize<C: HookContext>(ctx: &mut C, path: &[u8]) -> i64 {
+    let pre = apply_filters(
+        ctx,
+        "pre_wp_filesize",
+        Value::Null,
+        &[Value::String(path.to_vec())],
+    );
+    if is_numeric_value(&pre) {
+        let size = pre.to_int();
+        if size >= 0 {
+            return size;
+        }
+    }
+    let raw_size = std::str::from_utf8(path)
+        .ok()
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map_or(0, |m| m.len() as i64);
+    let filtered = apply_filters(
+        ctx,
+        "wp_filesize",
+        Value::Int(raw_size),
+        &[Value::String(path.to_vec())],
+    );
+    let size = if is_numeric_value(&filtered) {
+        filtered.to_int()
+    } else {
+        0
+    };
+    size.max(0)
+}
+
+/// wp-includes/functions.php::wp_delete_file( $file ).
+pub fn wp_delete_file<C: HookContext>(ctx: &mut C, file: &[u8]) -> bool {
+    let delete = apply_filters(ctx, "wp_delete_file", Value::String(file.to_vec()), &[]);
+    if !delete.to_bool() {
+        return false;
+    }
+    let path_bytes = match delete {
+        Value::String(s) => s,
+        _ => return false,
+    };
+    let Ok(path_str) = std::str::from_utf8(&path_bytes) else {
+        return false;
+    };
+    std::fs::remove_file(path_str).is_ok()
+}
+
+/// wp-includes/functions.php::wp_delete_file_from_directory( $file, $directory ).
+pub fn wp_delete_file_from_directory<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    directory: &[u8],
+) -> bool {
+    let (real_file, real_dir) = if wprs_php::functions_php::wp_is_stream(file) {
+        (Some(file.to_vec()), Some(directory.to_vec()))
+    } else {
+        let norm_file = wprs_php::functions_php::wp_normalize_path(file);
+        let norm_dir = wprs_php::functions_php::wp_normalize_path(directory);
+        let rf = std::str::from_utf8(&norm_file)
+            .ok()
+            .and_then(|p| std::fs::canonicalize(p).ok())
+            .and_then(|p| p.to_str().map(|s| s.as_bytes().to_vec()));
+        let rd = std::str::from_utf8(&norm_dir)
+            .ok()
+            .and_then(|p| std::fs::canonicalize(p).ok())
+            .and_then(|p| p.to_str().map(|s| s.as_bytes().to_vec()));
+        (rf, rd)
+    };
+    let (Some(rf), Some(rd)) = (real_file, real_dir) else {
+        return false;
+    };
+    let rf = wprs_php::functions_php::wp_normalize_path(&rf);
+    let mut rd = wprs_php::functions_php::wp_normalize_path(&rd);
+    while rd.last() == Some(&b'/') || rd.last() == Some(&b'\\') {
+        rd.pop();
+    }
+    rd.push(b'/');
+    if !rf.starts_with(&rd) {
+        return false;
+    }
+    wp_delete_file(ctx, file)
+}
+
+/// wp-includes/functions.php::get_allowed_mime_types( $user = null ).
+pub fn get_allowed_mime_types<C: HookContext>(
+    ctx: &mut C,
+    all_mimes: &[(&str, &str)],
+    unfiltered_html: bool,
+    user: Value,
+) -> Value {
+    let mut mimes = wprs_php::PhpArray::new();
+    for &(ext, mime) in all_mimes {
+        if ext == "swf" || ext == "exe" {
+            continue;
+        }
+        if !unfiltered_html && (ext == "htm|html" || ext == "js") {
+            continue;
+        }
+        mimes.insert(
+            wprs_php::Key::from_bytes(ext.as_bytes().to_vec()),
+            Value::String(mime.as_bytes().to_vec()),
+        );
+    }
+    apply_filters(ctx, "upload_mimes", Value::Array(mimes), &[user])
+}
+
+/// wp-includes/functions.php::get_file_data( $file, $default_headers, $context = '' ).
+pub fn get_file_data<C: HookContext>(
+    ctx: &mut C,
+    file: &[u8],
+    default_headers: &wprs_php::PhpArray,
+    context: &[u8],
+) -> wprs_php::PhpArray {
+    use std::io::Read;
+    let mut file_data = Vec::new();
+    if let Ok(path_str) = std::str::from_utf8(file)
+        && let Ok(f) = std::fs::File::open(path_str)
+    {
+        let _ = f.take(8 * 1024).read_to_end(&mut file_data);
+    }
+    let extra_headers = if !context.is_empty() && context != b"0" {
+        let hook = format!("extra_{}_headers", String::from_utf8_lossy(context));
+        apply_filters(ctx, &hook, Value::Array(wprs_php::PhpArray::new()), &[])
+    } else {
+        Value::Array(wprs_php::PhpArray::new())
+    };
+    let all_headers = match extra_headers {
+        Value::Array(extra) if !extra.is_empty() => {
+            let mut merged = wprs_php::PhpArray::new();
+            for (_, v) in extra.iter() {
+                let s = match v {
+                    Value::String(b) => b.clone(),
+                    Value::Int(n) => n.to_string().into_bytes(),
+                    _ => Vec::new(),
+                };
+                merged.insert(wprs_php::Key::from_bytes(s.clone()), Value::String(s));
+            }
+            for (k, v) in default_headers.iter() {
+                merged.insert(k.clone(), v.clone());
+            }
+            merged
+        }
+        _ => default_headers.clone(),
+    };
+    wprs_php::functions_php::parse_file_data_headers(&file_data, &all_headers)
+}
+
+/// wp-includes/functions.php::wp_trigger_error( $function_name, $message, $error_level = E_USER_NOTICE ).
+/// Returns `Some((sanitized_message, error_level))` if an error would be triggered, else `None`.
+pub fn wp_trigger_error<C: HookContext>(
+    ctx: &mut C,
+    function_name: &[u8],
+    message: &[u8],
+    error_level: i64,
+    wp_debug: bool,
+    kses: impl FnOnce(&mut C, &[u8]) -> Vec<u8>,
+) -> Option<(Vec<u8>, i64)> {
+    let fn_val = Value::String(function_name.to_vec());
+    let msg_val = Value::String(message.to_vec());
+    let lvl_val = Value::Int(error_level);
+    do_action(
+        ctx,
+        "wp_trigger_error_always_run",
+        &[fn_val.clone(), msg_val.clone(), lvl_val.clone()],
+    );
+    let should_trigger = apply_filters(
+        ctx,
+        "wp_trigger_error_trigger_error",
+        Value::Bool(true),
+        &[fn_val.clone(), msg_val.clone(), lvl_val.clone()],
+    );
+    if !should_trigger.to_bool() {
+        return None;
+    }
+    if !wp_debug {
+        return None;
+    }
+    do_action(ctx, "wp_trigger_error_run", &[fn_val, msg_val, lvl_val]);
+    let mut full = Vec::new();
+    if !function_name.is_empty() && function_name != b"0" {
+        full.extend_from_slice(function_name);
+        full.extend_from_slice(b"(): ");
+    }
+    full.extend_from_slice(message);
+    let sanitized = kses(ctx, &full);
+    Some((sanitized, error_level))
+}
+
+/// wp-includes/functions.php::wp_json_file_decode( $filename, $options = array() ).
+pub fn wp_json_file_decode<C: HookContext>(
+    ctx: &mut C,
+    filename: &[u8],
+    associative: bool,
+    wp_debug: bool,
+    kses: impl FnOnce(&mut C, &[u8]) -> Vec<u8>,
+) -> Value {
+    const E_USER_NOTICE: i64 = 1024;
+    let resolved = std::str::from_utf8(filename)
+        .ok()
+        .and_then(|p| std::fs::canonicalize(p).ok())
+        .and_then(|p| p.to_str().map(|s| s.as_bytes().to_vec()))
+        .map(|b| wprs_php::functions_php::wp_normalize_path(&b));
+    let Some(real_path) = resolved else {
+        wp_trigger_error(
+            ctx,
+            b"wp_json_file_decode",
+            b"File  doesn't exist!",
+            E_USER_NOTICE,
+            wp_debug,
+            kses,
+        );
+        return Value::Null;
+    };
+    let Ok(path_str) = std::str::from_utf8(&real_path) else {
+        return Value::Null;
+    };
+    let Ok(bytes) = std::fs::read(path_str) else {
+        return Value::Null;
+    };
+    match wprs_php::functions_php::json_decode_bytes(&bytes, associative) {
+        Ok(val) => val,
+        Err(err) => {
+            let msg = format!(
+                "Error when decoding a JSON file at path {}: {err}",
+                String::from_utf8_lossy(&real_path)
+            );
+            wp_trigger_error(
+                ctx,
+                b"wp_json_file_decode",
+                msg.as_bytes(),
+                E_USER_NOTICE,
+                wp_debug,
+                kses,
+            );
+            Value::Null
+        }
+    }
+}
+
+/// wp-includes/functions.php::_get_non_cached_ids( $object_ids, $cache_group ).
+pub fn _get_non_cached_ids<C: HookContext>(
+    ctx: &mut C,
+    object_ids: &[Value],
+    cache_group: &[u8],
+    wp_debug: bool,
+    get_multiple: impl FnOnce(&[i64], &[u8]) -> Vec<(i64, bool)>,
+) -> Vec<i64> {
+    let mut unique = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for id in object_ids {
+        if validate_cache_id(ctx, id, wp_debug) {
+            let int_id = id.to_int();
+            if seen.insert(int_id) {
+                unique.push(int_id);
+            }
+        }
+    }
+    if unique.is_empty() {
+        return Vec::new();
+    }
+    let cached = get_multiple(&unique, cache_group);
+    cached
+        .into_iter()
+        .filter_map(|(id, found)| if !found { Some(id) } else { None })
+        .collect()
+}
+
+/// wp-includes/functions.php::wp_cache_set_last_changed( $group ).
+pub fn wp_cache_set_last_changed<C: HookContext>(
+    ctx: &mut C,
+    group: &[u8],
+    time: Vec<u8>,
+    get_prev: impl FnOnce(&[u8]) -> Value,
+    set_val: impl FnOnce(&[u8], Value),
+) -> Vec<u8> {
+    let prev = get_prev(group);
+    set_val(group, Value::String(time.clone()));
+    do_action(
+        ctx,
+        "wp_cache_set_last_changed",
+        &[
+            Value::String(group.to_vec()),
+            Value::String(time.clone()),
+            prev,
+        ],
+    );
+    time
+}
+
+/// wp-includes/functions.php::wp_cache_get_last_changed( $group ).
+pub fn wp_cache_get_last_changed<C: HookContext>(
+    ctx: &mut C,
+    group: &[u8],
+    microtime: impl FnOnce() -> Vec<u8>,
+    mut get_val: impl FnMut(&[u8]) -> Value,
+    set_val: impl FnOnce(&[u8], Value),
+) -> Value {
+    let existing = get_val(group);
+    if existing.to_bool() {
+        return existing;
+    }
+    let time = microtime();
+    Value::String(wp_cache_set_last_changed(
+        ctx,
+        group,
+        time,
+        |g| get_val(g),
+        set_val,
+    ))
+}

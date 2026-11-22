@@ -1868,6 +1868,433 @@ pub fn wp_get_default_update_https_url() -> &'static str {
     "https://developer.wordpress.org/advanced-administration/security/https/"
 }
 
+/// wp-includes/functions.php::is_new_day().
+pub fn is_new_day(currentday: &Value, previousday: &Value) -> i64 {
+    if currentday != previousday { 1 } else { 0 }
+}
+
+/// wp-includes/functions.php::mbstring_binary_safe_encoding( $reset = false ).
+/// No-op on PHP 8+ (mbstring.func_overload was removed in PHP 8.0).
+pub fn mbstring_binary_safe_encoding(_reset: bool) -> Value {
+    Value::Null
+}
+
+/// wp-includes/functions.php::reset_mbstring_encoding().
+pub fn reset_mbstring_encoding() -> Value {
+    mbstring_binary_safe_encoding(true)
+}
+
+/// wp-includes/functions.php::is_lighttpd_before_150().
+pub fn is_lighttpd_before_150(server_software: &[u8]) -> bool {
+    let mut parts = server_software.split(|&b| b == b'/');
+    let first = parts.next().unwrap_or(b"");
+    let second = parts.next().unwrap_or(b"");
+    first == b"lighttpd" && php_version_compare(second, b"1.5.0") == std::cmp::Ordering::Less
+}
+
+/// wp-includes/functions.php::apache_mod_loaded( $mod, $default_value = false ).
+pub fn apache_mod_loaded(
+    mod_name: &[u8],
+    default_value: bool,
+    is_apache: bool,
+    loaded_mods: &[&[u8]],
+) -> bool {
+    if !is_apache {
+        return false;
+    }
+    if loaded_mods.contains(&mod_name) {
+        return true;
+    }
+    if loaded_mods.is_empty() && mod_name.is_empty() {
+        return true;
+    }
+    default_value
+}
+
+/// wp-includes/functions.php::_mce_set_direction( $mce_init ).
+pub fn _mce_set_direction(mce_init: &PhpArray, is_rtl: bool) -> PhpArray {
+    let mut out = mce_init.clone();
+    if !is_rtl {
+        return out;
+    }
+    out.insert(
+        Key::from_bytes(b"directionality".to_vec()),
+        Value::String(b"rtl".to_vec()),
+    );
+    out.insert(Key::from_bytes(b"rtl_ui".to_vec()), Value::Bool(true));
+
+    if let Some(plugins) = out.get_bytes(b"plugins")
+        && plugins.to_bool()
+    {
+        let mut bytes = value_to_php_string_bytes(plugins);
+        if find(&bytes, b"directionality").is_none() {
+            bytes.extend_from_slice(b",directionality");
+            out.insert(Key::from_bytes(b"plugins".to_vec()), Value::String(bytes));
+        }
+    }
+
+    if let Some(toolbar1) = out.get_bytes(b"toolbar1")
+        && toolbar1.to_bool()
+    {
+        let mut bytes = value_to_php_string_bytes(toolbar1);
+        let has_ltr = crate::pcre::preg_match(b"/\\bltr\\b/", &bytes)
+            .ok()
+            .flatten()
+            .is_some();
+        if !has_ltr {
+            bytes.extend_from_slice(b",ltr");
+            out.insert(Key::from_bytes(b"toolbar1".to_vec()), Value::String(bytes));
+        }
+    }
+    out
+}
+
+fn untrailingslashit_bytes(s: &[u8]) -> Vec<u8> {
+    let mut end = s.len();
+    while end > 0 && matches!(s[end - 1], b'/' | b'\\') {
+        end -= 1;
+    }
+    s[..end].to_vec()
+}
+
+/// wp-includes/functions.php::_config_wp_home( $url = '' ).
+pub fn _config_wp_home(url: &[u8], wp_home: Option<&[u8]>) -> Vec<u8> {
+    match wp_home {
+        Some(home) => untrailingslashit_bytes(home),
+        None => url.to_vec(),
+    }
+}
+
+/// wp-includes/functions.php::_config_wp_siteurl( $url = '' ).
+pub fn _config_wp_siteurl(url: &[u8], wp_siteurl: Option<&[u8]>) -> Vec<u8> {
+    match wp_siteurl {
+        Some(siteurl) => untrailingslashit_bytes(siteurl),
+        None => url.to_vec(),
+    }
+}
+
+/// wp-includes/functions.php::wp_is_serving_rest_request().
+pub fn wp_is_serving_rest_request(rest_request: Option<bool>) -> bool {
+    rest_request.unwrap_or(false)
+}
+
+/// wp-includes/functions.php::_device_can_upload().
+pub fn _device_can_upload(is_mobile: bool, user_agent: &[u8]) -> bool {
+    if !is_mobile {
+        return true;
+    }
+    if find(user_agent, b"iPhone").is_some()
+        || find(user_agent, b"iPad").is_some()
+        || find(user_agent, b"iPod").is_some()
+    {
+        if let Ok(Some(groups)) =
+            crate::pcre::preg_match(b"#OS ([\\d_]+) like Mac OS X#", user_agent)
+            && let Some((s, e)) = groups.get(1).copied().flatten()
+        {
+            return php_version_compare(&user_agent[s..e], b"6") != std::cmp::Ordering::Less;
+        }
+        return false;
+    }
+    true
+}
+
+/// wp-includes/functions.php::wp_post_preview_js().
+pub fn wp_post_preview_js(is_preview: bool, post_id: Option<i64>) -> Vec<u8> {
+    let Some(id) = post_id else {
+        return Vec::new();
+    };
+    if !is_preview {
+        return Vec::new();
+    }
+    let name = format!("wp-preview-{id}");
+    format!(
+        "<script>\n\t( function() {{\n\t\tvar query = document.location.search;\n\n\t\tif ( query && query.indexOf( 'preview=true' ) !== -1 ) {{\n\t\t\twindow.name = '{name}';\n\t\t}}\n\n\t\tif ( window.addEventListener ) {{\n\t\t\twindow.addEventListener( 'pagehide', function() {{ window.name = ''; }} );\n\t\t}}\n\t}}());\n\t//# sourceURL=wp_post_preview_js\t\n</script>\n"
+    )
+    .into_bytes()
+}
+
+/// wp-includes/functions.php::wp_generate_uuid4().
+pub fn wp_generate_uuid4(mut next_u16: impl FnMut() -> u16) -> String {
+    let a = next_u16();
+    let b = next_u16();
+    let c = next_u16();
+    let d = (next_u16() & 0x0fff) | 0x4000;
+    let e = (next_u16() & 0x3fff) | 0x8000;
+    let f = next_u16();
+    let g = next_u16();
+    let h = next_u16();
+    format!("{a:04x}{b:04x}-{c:04x}-{d:04x}-{e:04x}-{f:04x}{g:04x}{h:04x}")
+}
+
+fn pathinfo_filename_ext(path: &[u8]) -> (&[u8], &[u8]) {
+    let base = match path.iter().rposition(|&b| b == b'/') {
+        Some(idx) => &path[idx + 1..],
+        None => path,
+    };
+    match base.iter().rposition(|&b| b == b'.') {
+        Some(dot) => (&base[..dot], &base[dot + 1..]),
+        None => (base, b""),
+    }
+}
+
+fn preg_quote_bytes(input: &[u8], delim: Option<u8>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len() + 8);
+    for &b in input {
+        if matches!(
+            b,
+            b'.' | b'\\'
+                | b'+'
+                | b'*'
+                | b'?'
+                | b'['
+                | b'^'
+                | b']'
+                | b'$'
+                | b'('
+                | b')'
+                | b'{'
+                | b'}'
+                | b'='
+                | b'!'
+                | b'<'
+                | b'>'
+                | b'|'
+                | b':'
+                | b'-'
+                | b'#'
+        ) || delim == Some(b)
+        {
+            out.push(b'\\');
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// wp-includes/functions.php::_wp_check_existing_file_names( $filename, $files ).
+pub fn _wp_check_existing_file_names(filename: &[u8], files: &[Vec<u8>]) -> bool {
+    let (fname, ext) = pathinfo_filename_ext(filename);
+    if fname.is_empty() || fname == b"0" {
+        return false;
+    }
+    let mut ext_with_dot = Vec::new();
+    if !ext.is_empty() && ext != b"0" {
+        ext_with_dot.push(b'.');
+        ext_with_dot.extend_from_slice(ext);
+    }
+    let mut pat = b"/^".to_vec();
+    pat.extend_from_slice(&preg_quote_bytes(fname, Some(b'/')));
+    pat.extend_from_slice(b"-(?:\\d+x\\d+|scaled|rotated)");
+    pat.extend_from_slice(&preg_quote_bytes(&ext_with_dot, Some(b'/')));
+    pat.extend_from_slice(b"$/i");
+    for file in files {
+        if crate::pcre::preg_match(&pat, file).ok().flatten().is_some() {
+            return true;
+        }
+    }
+    false
+}
+
+/// wp-includes/functions.php::_wp_check_alternate_file_names( $filenames, $dir, $files ).
+pub fn _wp_check_alternate_file_names(
+    filenames: &[Vec<u8>],
+    dir: &[u8],
+    files: &[Vec<u8>],
+) -> bool {
+    for filename in filenames {
+        let mut full = dir.to_vec();
+        full.extend_from_slice(filename);
+        if let Ok(path_str) = std::str::from_utf8(&full)
+            && std::path::Path::new(path_str).exists()
+        {
+            return true;
+        }
+        if !files.is_empty() && _wp_check_existing_file_names(filename, files) {
+            return true;
+        }
+    }
+    false
+}
+
+/// wp-includes/functions.php::wp_mkdir_p( $target ).
+pub fn wp_mkdir_p(target: &[u8]) -> bool {
+    let (wrapper, rest) = if wp_is_stream(target) {
+        match find(target, b"://") {
+            Some(at) => (Some(&target[..at]), &target[at + 3..]),
+            None => (None, target),
+        }
+    } else {
+        (None, target)
+    };
+    let mut cleaned = Vec::with_capacity(rest.len());
+    let mut i = 0;
+    while i < rest.len() {
+        if rest[i..].starts_with(b"//") {
+            cleaned.push(b'/');
+            i += 2;
+        } else {
+            cleaned.push(rest[i]);
+            i += 1;
+        }
+    }
+    let mut combined = Vec::new();
+    if let Some(w) = wrapper {
+        combined.extend_from_slice(w);
+        combined.extend_from_slice(b"://");
+    }
+    combined.extend_from_slice(&cleaned);
+    while combined.last() == Some(&b'/') {
+        combined.pop();
+    }
+    if combined.is_empty() {
+        combined.push(b'/');
+    }
+    let Ok(path_str) = std::str::from_utf8(&combined) else {
+        return false;
+    };
+    let path = std::path::Path::new(path_str);
+    if path.exists() {
+        return path.is_dir();
+    }
+    if path_str.contains("../") {
+        return false;
+    }
+    std::fs::create_dir_all(path).is_ok()
+}
+
+/// wp-includes/functions.php::wp_is_writable( $path ).
+pub fn wp_is_writable(path: &[u8]) -> bool {
+    if cfg!(windows) {
+        return win_is_writable(path);
+    }
+    let Ok(path_str) = std::str::from_utf8(path) else {
+        return false;
+    };
+    let p = std::path::Path::new(path_str);
+    let Ok(meta) = std::fs::metadata(p) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        (mode & 0o222) != 0 && !meta.permissions().readonly()
+    }
+    #[cfg(not(unix))]
+    {
+        !meta.permissions().readonly()
+    }
+}
+
+/// wp-includes/functions.php::win_is_writable( $path ).
+pub fn win_is_writable(path: &[u8]) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    let Ok(path_str) = std::str::from_utf8(path) else {
+        return false;
+    };
+    let p = std::path::Path::new(path_str);
+    if path.ends_with(b"/") {
+        let probe = format!("{path_str}wprs_probe_{}.tmp", std::process::id());
+        return win_is_writable(probe.as_bytes());
+    }
+    if p.is_dir() {
+        let probe = format!("{path_str}/wprs_probe_{}.tmp", std::process::id());
+        return win_is_writable(probe.as_bytes());
+    }
+    let should_delete = !p.exists();
+    let opened = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(p);
+    if opened.is_err() {
+        return false;
+    }
+    drop(opened);
+    if should_delete {
+        let _ = std::fs::remove_file(p);
+    }
+    true
+}
+
+/// Helper for `get_file_data()`: parse header fields from raw file bytes.
+pub fn parse_file_data_headers(file_data: &[u8], all_headers: &PhpArray) -> PhpArray {
+    let normalized: Vec<u8> = file_data
+        .iter()
+        .map(|&b| if b == b'\r' { b'\n' } else { b })
+        .collect();
+    let mut out = PhpArray::new();
+    for (field, regex_val) in all_headers.iter() {
+        let regex_bytes = value_to_php_string_bytes(regex_val);
+        let mut pat = b"/^(?:[ \\t]*<\\?(?:php)?)?[ \\t\\/*#@]*".to_vec();
+        pat.extend_from_slice(&preg_quote_bytes(&regex_bytes, Some(b'/')));
+        pat.extend_from_slice(b":(.*)$/mi");
+        let extracted = match crate::pcre::preg_match(&pat, &normalized) {
+            Ok(Some(groups)) => {
+                if let Some((s, e)) = groups.get(1).copied().flatten() {
+                    let matched = &normalized[s..e];
+                    if !matched.is_empty() && matched != b"0" {
+                        _cleanup_header_comment(matched)
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        };
+        out.insert(field.clone(), Value::String(extracted));
+    }
+    out
+}
+
+/// Helper for `wp_json_file_decode()`: decode JSON bytes into a PHP `Value`.
+pub fn json_decode_bytes(bytes: &[u8], associative: bool) -> Result<Value, String> {
+    let parsed: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    Ok(json_value_to_php(&parsed, associative))
+}
+
+fn json_value_to_php(v: &serde_json::Value, associative: bool) -> Value {
+    match v {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(*b),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else {
+                Value::Float(n.as_f64().unwrap_or(0.0))
+            }
+        }
+        serde_json::Value::String(s) => Value::String(s.as_bytes().to_vec()),
+        serde_json::Value::Array(items) => {
+            let mut arr = PhpArray::new();
+            for (idx, item) in items.iter().enumerate() {
+                arr.insert(Key::Int(idx as i64), json_value_to_php(item, associative));
+            }
+            Value::Array(arr)
+        }
+        serde_json::Value::Object(map) => {
+            let mut props = PhpArray::new();
+            for (k, val) in map {
+                props.insert(
+                    Key::from_bytes(k.as_bytes().to_vec()),
+                    json_value_to_php(val, associative),
+                );
+            }
+            if associative {
+                Value::Array(props)
+            } else {
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: props,
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -48,6 +48,21 @@ COUNTS = {
     'wp_update_php_annotation': 64, 'wp_direct_php_update_button': 64,
     'wp_get_admin_notice': 256, 'wp_admin_notice': 256,
     'wp_fast_hash': 128, 'wp_verify_fast_hash': 128,
+    'wp_timezone_string': 128, 'get_weekstartend': 256, 'wp_maybe_decline_date': 128,
+    'wp_date': 256, 'date_i18n': 256, 'mysql2date': 256, 'current_time': 64,
+    'is_new_day': 64, 'wp_get_raw_referer': 128, 'wp_referer_field': 128,
+    'wp_nonce_url': 128, 'wp_nonce_field': 128,
+    'mbstring_binary_safe_encoding': 16, 'reset_mbstring_encoding': 1,
+    'is_lighttpd_before_150': 128, 'apache_mod_loaded': 64, 'iis7_supports_permalinks': 32,
+    '_mce_set_direction': 128, '_config_wp_home': 64, '_config_wp_siteurl': 64,
+    'wp_is_serving_rest_request': 1, '_device_can_upload': 128, 'wp_post_preview_js': 64,
+    'wp_generate_uuid4': 16, '_wp_check_existing_file_names': 256,
+    '_wp_check_alternate_file_names': 64, 'wp_mkdir_p': 64, 'wp_is_writable': 32,
+    'win_is_writable': 32, 'wp_filesize': 64, 'wp_delete_file': 32,
+    'wp_delete_file_from_directory': 32, 'get_allowed_mime_types': 32,
+    'get_file_data': 64, 'wp_trigger_error': 64, 'wp_json_file_decode': 64,
+    '_get_non_cached_ids': 128, 'wp_cache_set_last_changed': 32,
+    'wp_cache_get_last_changed': 32,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -930,6 +945,311 @@ def programs(function):
                 'hex': s.encode().hex(),
                 'match': match,
                 'hash': b'$generic$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'.hex(),
+            }
+        elif function == 'wp_timezone_string':
+            tzs = ['', 'UTC', 'Europe/Rome', 'America/New_York', 'Asia/Tokyo', 'Pacific/Auckland', None]
+            offs = [0, 0.0, 1, -1, 5.5, -5.5, 5.75, -9.5, 8.75, 12.75, -12, '3.5', '-0.5', '', None]
+            tz = rng.choice(tzs)
+            off = rng.choice(offs)
+            item = {
+                'timezone_string': {'hex': tz.encode().hex()} if isinstance(tz, str) else tz,
+                'gmt_offset': {'hex': off.encode().hex()} if isinstance(off, str) else off,
+            }
+        elif function == 'get_weekstartend':
+            dates = [
+                '2024-01-01 00:00:00', '2024-02-29 12:34:56', '2023-12-31 23:59:59',
+                '2025-07-04 08:00:00', '2020-03-01 00:00:00', '1999-12-31 15:00:00',
+                '2026-11-23 01:00:00', '2024-06-15 10:20:30',
+            ]
+            sows = ['', 0, 1, 2, 3, 4, 5, 6, '0', '1', '6', 'abc', None]
+            sow = rng.choice(sows)
+            item = {
+                'mysql': rng.choice(dates).encode().hex(),
+                'start_of_week': {'hex': sow.encode().hex()} if isinstance(sow, str) else sow,
+                'default_start_of_week': rng.choice([0, 1, 6]),
+            }
+        elif function == 'wp_maybe_decline_date':
+            dates = [
+                '1 January 2024', '15. February 2024', 'March 3, 2024', 'April 21st, 2024',
+                'May 1-5, 2024', 'June 2nd', '2024-07-04', 'August', ' 12 December 2024 ', '',
+            ]
+            fmts = ['', 'j F Y', 'd. F Y', 'F j, Y', 'F jS', 'Y-m-d', 'l, j F Y']
+            item = {
+                'date': rng.choice(dates).encode().hex(),
+                'format': rng.choice(fmts).encode().hex(),
+                'decline_on': rng.choice([False, True]),
+            }
+        elif function == 'wp_date':
+            fmts = ['Y-m-d H:i:s', 'D, d M Y H:i:s O', 'c', 'r', 'F j, Y g:i a', 'l, d-M-y H:i:s P', 'U', 'W o L t z N w S', '\\Y=Y \\m=m']
+            tss = [0, 1700000000, 1709164800, 1720000000, -86400, '1700000000', 'bad', False]
+            tzs = [None, 'UTC', 'America/New_York', 'Asia/Tokyo', '+05:30', '-04:00']
+            ts = rng.choice(tss)
+            item = {
+                'format': rng.choice(fmts).encode().hex(),
+                'timestamp': {'hex': ts.encode().hex()} if isinstance(ts, str) else ts,
+                'timezone': rng.choice(tzs),
+                'site_tz': rng.choice(['', 'UTC', 'America/New_York', 'Europe/London']),
+                'site_offset': rng.choice([0.0, 2.0, -5.5, 8.0]),
+                'filter_prefix': None if rng.random() < 0.7 else b'D:'.hex(),
+            }
+        elif function == 'date_i18n':
+            fmts = ['Y-m-d H:i:s', 'F j, Y', 'U', 'D, d M Y H:i:s', 'g:i A', 'Y/m/d']
+            tss = [0, 1700000000, 1720000000, '1700000000']
+            ts = rng.choice(tss)
+            item = {
+                'format': rng.choice(fmts).encode().hex(),
+                'timestamp': {'hex': ts.encode().hex()} if isinstance(ts, str) else ts,
+                'gmt': rng.choice([False, True]),
+                'site_tz': rng.choice(['', 'UTC', 'America/New_York', 'Asia/Tokyo']),
+                'site_offset': rng.choice([0.0, 3.0, -4.0, 5.5]),
+                'filter_prefix': None if rng.random() < 0.7 else b'I:'.hex(),
+            }
+        elif function == 'mysql2date':
+            dates = [
+                '', '0', 'not-a-date', '2024-01-15 12:30:45', '2024-07-15 08:00:00',
+                '2024-02-29 23:59:59', '2000-01-01 00:00:00', '1999-12-31 18:15:00',
+            ]
+            fmts = ['Y-m-d H:i:s', 'F j, Y', 'G', 'U', 'c', 'r', 'd/m/Y g:i a']
+            item = {
+                'format': rng.choice(fmts).encode().hex(),
+                'date': rng.choice(dates).encode().hex(),
+                'translate': rng.choice([True, False]),
+                'site_tz': rng.choice(['', 'UTC', 'America/New_York', 'Europe/Berlin']),
+                'site_offset': rng.choice([0.0, 2.0, -5.0, 5.5]),
+            }
+        elif function == 'current_time':
+            kinds = ['timestamp_diff', 'O', 'P', 'Z']
+            item = {
+                'type': rng.choice(kinds).encode().hex(),
+                'gmt': rng.choice([False, True]),
+                'site_tz': rng.choice(['', 'UTC']),
+                'site_offset': rng.choice([0.0, 2.0, -5.0, 5.5, -9.5, 8.75]),
+            }
+        elif function == 'is_new_day':
+            vals = ['', '01.01.24', '02.01.24', 1, '1', None, False]
+            a, b = rng.choice(vals), rng.choice(vals)
+            item = {
+                'currentday': {'hex': a.encode().hex()} if isinstance(a, str) else a,
+                'previousday': {'hex': b.encode().hex()} if isinstance(b, str) else b,
+            }
+        elif function == 'wp_get_raw_referer':
+            refs = [None, '', 'http://example.com/a', 'http://example.com/a\\\'b', '/wp-admin/edit.php?s=1', ['arr']]
+            r1, r2 = rng.choice(refs), rng.choice(refs[:-1])
+            def enc_ref(v):
+                if isinstance(v, str):
+                    return {'hex': v.encode().hex()}
+                if isinstance(v, list):
+                    return {'array': [[0, {'hex': b'x'.hex()}]]}
+                return v
+            item = {'request': enc_ref(r1), 'server': enc_ref(r2)}
+        elif function == 'wp_referer_field':
+            uris = ['/wp-admin/edit.php', '/wp-admin/edit.php?post_type=page&_wp_http_referer=old', '/a?b=1&c=2', '/path?x="quoted"']
+            item = {
+                'request_uri': rng.choice(uris).encode().hex(),
+                'display': rng.choice([True, False]),
+            }
+        elif function == 'wp_nonce_url':
+            urls = [
+                'http://example.com/wp-admin/post.php?post=1&action=trash',
+                'http://example.com/wp-admin/post.php?post=1&amp;action=trash',
+                '/admin.php',
+                '/admin.php?a=1&b=2#frag',
+            ]
+            names = ['_wpnonce', 'my_nonce', 'n']
+            item = {
+                'url': rng.choice(urls).encode().hex(),
+                'name': rng.choice(names).encode().hex(),
+            }
+        elif function == 'wp_nonce_field':
+            names = ['_wpnonce', 'custom_nonce', 'a"b<c']
+            uris = ['/wp-admin/options.php', '/wp-admin/edit.php?_wp_http_referer=x&p=1']
+            item = {
+                'name': rng.choice(names).encode().hex(),
+                'referer': rng.choice([True, False]),
+                'display': rng.choice([True, False]),
+                'request_uri': rng.choice(uris).encode().hex(),
+            }
+        elif function == 'mbstring_binary_safe_encoding':
+            item = {'reset': rng.choice([False, True])}
+        elif function == 'reset_mbstring_encoding':
+            item = {}
+        elif function == 'is_lighttpd_before_150':
+            sws = ['', 'Apache/2.4.58', 'nginx/1.25.0', 'lighttpd', 'lighttpd/', 'lighttpd/1.4.0', 'lighttpd/1.4.73',
+                   'lighttpd/1.5.0', 'lighttpd/1.5.1', 'lighttpd/2.0.0', 'lighttpd/1.5.0-rc1', 'Lighttpd/1.4.0']
+            item = {'server_software': rng.choice(sws).encode().hex()}
+        elif function == 'apache_mod_loaded':
+            mods = ['mod_rewrite', 'mod_headers', 'mod_ssl', '']
+            item = {
+                'mod': rng.choice(mods).encode().hex(),
+                'default': rng.choice([False, True]),
+                'is_apache': rng.choice([False, True]),
+            }
+        elif function == 'iis7_supports_permalinks':
+            item = {
+                'is_iis7': rng.choice([False, True]),
+                'has_rewrite': rng.choice([False, True]),
+                'filter': rng.choice([None, False, True]),
+            }
+        elif function == '_mce_set_direction':
+            inits = [
+                [],
+                [[{'hex': b'plugins'.hex()}, {'hex': b'lists,paste'.hex()}]],
+                [[{'hex': b'plugins'.hex()}, {'hex': b'lists,directionality'.hex()}]],
+                [[{'hex': b'toolbar1'.hex()}, {'hex': b'bold,italic'.hex()}]],
+                [[{'hex': b'toolbar1'.hex()}, {'hex': b'bold,ltr,italic'.hex()}]],
+                [[{'hex': b'toolbar1'.hex()}, {'hex': b'bold,ultrawide'.hex()}]],
+                [[{'hex': b'plugins'.hex()}, {'hex': b'link'.hex()}], [{'hex': b'toolbar1'.hex()}, {'hex': b'bold'.hex()}]],
+                [[{'hex': b'plugins'.hex()}, {'hex': b''.hex()}], [{'hex': b'toolbar1'.hex()}, {'hex': b''.hex()}]],
+            ]
+            item = {
+                'mce_init': {'array': rng.choice(inits)},
+                'is_rtl': rng.choice([False, True]),
+            }
+        elif function in ('_config_wp_home', '_config_wp_siteurl'):
+            urls = ['', 'http://example.com', 'https://example.com/', 'http://localhost:8080/blog']
+            item = {'url': rng.choice(urls).encode().hex()}
+        elif function == 'wp_is_serving_rest_request':
+            item = {}
+        elif function == '_device_can_upload':
+            uas = [
+                'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 5_1 like Mac OS X) Mobile/9B179',
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 6_0 like Mac OS X) Mobile/10A403',
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Mobile/15E148',
+                'Mozilla/5.0 (iPad; CPU OS 4_3_5 like Mac OS X) Mobile/8L1',
+                'Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X) Mobile/15E148',
+                'Mozilla/5.0 (iPod touch; CPU iPhone OS 5_0 like Mac OS X) Mobile/9A334',
+                'Mozilla/5.0 (iPhone; no os version) Mobile/15E148',
+                'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile',
+            ]
+            ua = rng.choice(uas)
+            is_mobile = any(k in ua for k in ('Mobile', 'Android', 'Silk/', 'Kindle', 'BlackBerry', 'Opera Mini', 'Opera Mobi'))
+            item = {'ua': ua.encode().hex(), 'is_mobile': is_mobile}
+        elif function == 'wp_post_preview_js':
+            item = {
+                'is_preview': rng.choice([False, True]),
+                'post_id': rng.choice([None, 0, 1, 42, 999]),
+            }
+        elif function == 'wp_generate_uuid4':
+            item = {}
+        elif function == '_wp_check_existing_file_names':
+            fnames = ['photo.jpg', 'img.png', 'doc.pdf', '.hidden', 'a+b.jpg', 'noext', '0.jpg']
+            file_lists = [
+                [],
+                ['photo-150x150.jpg', 'other.jpg'],
+                ['photo-scaled.jpg'],
+                ['photo-ROTATED.JPG'],
+                ['photo-150x150.png'],
+                ['img-100x200.png', 'doc-scaled.pdf'],
+                ['a+b-300x300.jpg'],
+                ['noext-10x10'],
+                ['photo-custom.jpg'],
+            ]
+            item = {
+                'filename': rng.choice(fnames).encode().hex(),
+                'files': [f.encode().hex() for f in rng.choice(file_lists)],
+            }
+        elif function == '_wp_check_alternate_file_names':
+            item = {
+                'disk': [f.encode().hex() for f in rng.choice([[], ['a.jpg'], ['b.png']])],
+                'filenames': [f.encode().hex() for f in rng.choice([['a.jpg'], ['c.jpg', 'd.jpg'], ['photo.jpg']])],
+                'files': [f.encode().hex() for f in rng.choice([[], ['photo-150x150.jpg'], ['other.jpg']])],
+            }
+        elif function == 'wp_mkdir_p':
+            rels = ['a', 'a/b/c', 'a//b///c/', 'bad/../escape', 'pre_file', 'pre_file/sub']
+            rel = rng.choice(rels)
+            item = {
+                'rel': rel.encode().hex(),
+                'pre_file': 'pre_file' if 'pre_file' in rel else None,
+            }
+        elif function in ('wp_is_writable', 'win_is_writable'):
+            item = {'kind': rng.choice(['dir', 'dir_slash', 'file', 'missing', 'missing_nested'])}
+        elif function == 'wp_filesize':
+            contents = [None, b'', b'hello', b'0123456789' * 10]
+            pres = [None, 0, 42, -5, '123', 'bad']
+            posts = [None, 0, 99, -10, '77', 'bad']
+            c = rng.choice(contents)
+            p = rng.choice(pres)
+            q = rng.choice(posts)
+            item = {
+                'content': None if c is None else c.hex(),
+                'pre': {'hex': p.encode().hex()} if isinstance(p, str) else p,
+                'post': {'hex': q.encode().hex()} if isinstance(q, str) else q,
+            }
+        elif function == 'wp_delete_file':
+            item = {
+                'exists': rng.choice([False, True]),
+                'block': rng.choice([False, True]),
+            }
+        elif function == 'wp_delete_file_from_directory':
+            item = {'where': rng.choice(['inside', 'outside', 'traversal', 'missing'])}
+        elif function == 'get_allowed_mime_types':
+            item = {
+                'unfiltered': rng.choice([False, True]),
+                'add_ext': rng.choice([None, 'xyz']),
+            }
+        elif function == 'get_file_data':
+            contents = [
+                b"<?php\n/*\n * Plugin Name: My Plugin\n * Version: 1.2.3\n * Author: Alice\n */\n",
+                b"<?php\r/*\rPlugin Name: CR Only\rVersion: 2.0\r*/\r",
+                b"<?php // Plugin Name: Inline Header ?>\n# Version: 0.1\n",
+                b"No headers here at all\n",
+                b"<?php\n/*\n * Plugin Name: Test /* comment */\n * Extra Header: Found!\n */\n",
+            ]
+            hdrs = [[{'hex': b'Name'.hex()}, {'hex': b'Plugin Name'.hex()}], [{'hex': b'Version'.hex()}, {'hex': b'Version'.hex()}]]
+            ctx_val = rng.choice(['', 'plugin'])
+            item = {
+                'content': rng.choice(contents).hex(),
+                'headers': {'array': hdrs},
+                'context': ctx_val.encode().hex(),
+                'extra': None if not ctx_val else rng.choice([None, b'Extra Header'.hex()]),
+            }
+        elif function == 'wp_trigger_error':
+            item = {
+                'function_name': rng.choice(['', 'my_func', 'WP_Test::run']).encode().hex(),
+                'message': rng.choice(['Something broke', 'Bad <b>tag</b> <code>x</code>', '']).encode().hex(),
+                'level': rng.choice([1024, 512, 16384]),
+                'allow': rng.choice([True, False]),
+                'wp_debug': False,
+            }
+        elif function == 'wp_json_file_decode':
+            contents = [
+                None,
+                b'{"a":1,"b":"two","c":[true,null,3]}',
+                b'[1, 2, 3]',
+                b'"just a string"',
+                b'{invalid json',
+                b'',
+            ]
+            c = rng.choice(contents)
+            item = {
+                'content': None if c is None else c.hex(),
+                'associative': rng.choice([False, True]),
+            }
+        elif function == '_get_non_cached_ids':
+            id_lists = [
+                [],
+                [1, 2, 3],
+                [1, '2', 2, 3, '3', 4],
+                [1, 'bad', 2.5, None, '5'],
+                [10, 20, 30],
+            ]
+            def enc_id(v):
+                return {'hex': v.encode().hex()} if isinstance(v, str) else v
+            item = {
+                'ids': [enc_id(v) for v in rng.choice(id_lists)],
+                'cached': rng.choice([[], [1, 3], [2, 10]]),
+                'group': rng.choice(['posts', 'terms']).encode().hex(),
+            }
+        elif function == 'wp_cache_set_last_changed':
+            item = {
+                'group': rng.choice(['posts', 'terms', 'users']).encode().hex(),
+                'prev': rng.choice([None, b'0.10000000 1600000000'.hex()]),
+            }
+        elif function == 'wp_cache_get_last_changed':
+            item = {
+                'group': rng.choice(['posts', 'terms', 'comments']).encode().hex(),
+                'existing': rng.choice([None, b'0.55555500 1650000000'.hex()]),
             }
         else:
             code = rng.choice(CODES)
