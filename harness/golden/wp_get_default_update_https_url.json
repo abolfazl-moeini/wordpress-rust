@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","function":"wp_get_default_update_https_url","reference":"wp-includes/functions.php::wp_get_default_update_https_url",
+"cases":[
+{"id":"golden:wp_get_default_update_https_url:0000","input":[],"expected":"https://developer.wordpress.org/advanced-administration/security/https/"}
+]}

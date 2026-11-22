@@ -328,6 +328,15 @@ fn entity_like(rest: &[u8]) -> bool {
 /// references (with `&quot;` but never a single quote), and numeric
 /// references to code points HTML 4.01 allows.
 pub fn html_entity_decode_compat(input: &[u8]) -> Vec<u8> {
+    html_entity_decode_inner(input, false)
+}
+
+/// PHP html_entity_decode( $string, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401, 'UTF-8' ).
+pub fn html_entity_decode_quotes(input: &[u8]) -> Vec<u8> {
+    html_entity_decode_inner(input, true)
+}
+
+fn html_entity_decode_inner(input: &[u8], quotes: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len());
     let mut i = 0;
     while i < input.len() {
@@ -336,7 +345,7 @@ pub fn html_entity_decode_compat(input: &[u8]) -> Vec<u8> {
             i += 1;
             continue;
         }
-        match decode_at(&input[i + 1..]) {
+        match decode_at(&input[i + 1..], quotes) {
             Some((decoded, used)) => {
                 out.extend_from_slice(&decoded);
                 i += 1 + used;
@@ -360,7 +369,7 @@ fn allowed(cp: u32) -> bool {
 
 /// One reference after `&`: the decoded bytes and the bytes consumed
 /// (including the `;`).
-fn decode_at(rest: &[u8]) -> Option<(Vec<u8>, usize)> {
+fn decode_at(rest: &[u8], quotes: bool) -> Option<(Vec<u8>, usize)> {
     if rest.first() == Some(&b'#') {
         let (hex, start) = match rest.get(1) {
             Some(b'x' | b'X') => (true, 2),
@@ -386,7 +395,7 @@ fn decode_at(rest: &[u8]) -> Option<(Vec<u8>, usize)> {
         }
         let code = code as u32;
         // ENT_COMPAT keeps single quotes encoded.
-        if !allowed(code) || code == u32::from(b'\'') {
+        if !allowed(code) || (!quotes && code == u32::from(b'\'')) {
             return None;
         }
         let c = char::from_u32(code)?;
