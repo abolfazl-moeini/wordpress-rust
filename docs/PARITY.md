@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 0 |
-| cli-command | 415 | 117 |
+| cli-command | 415 | 124 |
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
 | method | 7528 | 268 |
@@ -1450,13 +1450,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp menu | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu usage); cli:menu:crud |
 | cli-command | wp menu create | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::create); cli:menu:crud |
 | cli-command | wp menu delete | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::delete); cli:menu:crud |
-| cli-command | wp menu item | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp menu item add-custom | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp menu item add-post | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp menu item add-term | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp menu item delete | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp menu item list | WP-CLI 2.11.0 | not started |  |
-| cli-command | wp menu item update | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp menu item | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu item usage); cli:menu:item |
+| cli-command | wp menu item add-custom | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::add_custom); cli:menu:item |
+| cli-command | wp menu item add-post | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::add_post); cli:menu:item |
+| cli-command | wp menu item add-term | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::add_term); cli:menu:item |
+| cli-command | wp menu item delete | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::delete); cli:menu:item |
+| cli-command | wp menu item list | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::list_); cli:menu:item |
+| cli-command | wp menu item update | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::update); cli:menu:item |
 | cli-command | wp menu list | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::list_); cli:menu:crud |
 | cli-command | wp menu location | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu location usage); cli:menu:crud |
 | cli-command | wp menu location assign | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Location_Command::assign); cli:menu:crud |
