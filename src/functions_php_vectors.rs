@@ -6,6 +6,17 @@ use wprs_media::mime::{self, EXT_TYPES, MIME_TYPES};
 use wprs_php::Value;
 use wprs_php::functions_php as f;
 
+/// A bare hook registry for the hooked helpers: no callbacks, as in the oracle.
+#[derive(Default)]
+struct Context {
+    hooks: wprs_hooks::Hooks<Self>,
+}
+impl wprs_hooks::HookContext for Context {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+
 fn hex(value: &Json) -> Result<Vec<u8>, String> {
     let input = value.as_str().ok_or("Missing hex input")?;
     if !input.is_ascii() || input.len() % 2 != 0 {
@@ -227,6 +238,17 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             &array_in(&program["args"])?,
             &hex(&program["operator"]["hex"])?,
         ))),
+        "_wp_to_kebab_case" => bytes(f::_wp_to_kebab_case(&text()?).ok_or("Invalid UTF-8")?),
+        "number_format_i18n" => transport(&wprs_formatting::numbers::number_format_i18n(
+            &mut Context::default(),
+            &value_in(&program["value"])?,
+            &value_in(&program["decimals"])?,
+        )),
+        "size_format" => transport(&wprs_formatting::numbers::size_format(
+            &mut Context::default(),
+            &value_in(&program["value"])?,
+            &value_in(&program["decimals"])?,
+        )),
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
 }

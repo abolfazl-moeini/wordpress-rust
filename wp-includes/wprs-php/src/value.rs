@@ -327,6 +327,29 @@ impl Value {
     }
 }
 
+impl Value {
+    /// The operand an arithmetic operator sees: ints and floats as they are,
+    /// null and bools as ints, a string's leading numeric prefix as an int
+    /// (a float when it has a fraction or exponent, or overflows), 0 without one.
+    pub fn to_number(&self) -> Value {
+        match self {
+            Self::Int(_) | Self::Float(_) => self.clone(),
+            Self::String(bytes) => match numeric_prefix(bytes) {
+                Some((start, end)) => {
+                    let text =
+                        std::str::from_utf8(&bytes[start..end]).expect("numeric prefix is ASCII");
+                    match text.parse::<i64>() {
+                        Ok(n) if !text.contains(['.', 'e', 'E']) => Self::Int(n),
+                        _ => Self::Float(self.to_float()),
+                    }
+                }
+                None => Self::Int(0),
+            },
+            other => Self::Int(other.to_int()),
+        }
+    }
+}
+
 fn float_to_int(value: f64) -> i64 {
     if !value.is_finite() {
         return 0;

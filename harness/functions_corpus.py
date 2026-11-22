@@ -12,6 +12,7 @@ COUNTS = {
     'wp_parse_list': 512, 'wp_parse_id_list': 512, 'wp_is_numeric_array': 256, 'wp_array_slice_assoc': 512,
     '_wp_array_get': 512, '_wp_array_set': 512, 'wp_checkdate': 512, 'wp_list_pluck': 512,
     'maybe_serialize': 512, 'maybe_unserialize': 768, 'wp_filter_object_list': 768, 'wp_list_filter': 512,
+    '_wp_to_kebab_case': 768, 'number_format_i18n': 768, 'size_format': 768,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -152,6 +153,36 @@ def filter_value(rng):
         return rng.choice([0.0, 1.0, 0.5, -0.0, 10.0, 1e20])
     return {'array': [[rng.choice([0, 1, 'a']), filter_value(rng) if rng.random() < .3 else
                        rng.choice([0, 1, None, {'hex': '31'}])] for _ in range(rng.randrange(0, 3))]}
+
+KEBAB = ['foo', 'Bar', 'BAZ', 'camelCase', 'XMLHttpRequest', 'fontSize', 'color--primary', 'spacing|20', 'a1b',
+         '1st', '2nd', '3RD', '4th', '11th', '21ST', '3rdParty', '123', 'x2', 'A', 'z', 'é', 'É', 'ß', 'ñ', 'Ü',
+         '×', '÷', 'Ω', 'ω', '日本', '😀', "'", "'s", ' ', '-', '_', '.', '/', ':', '@', '[', '`', '{', '~', '\n',
+         '\t', '\u00a0', '\u2003', '\u2028', '\u200b', '\ufeff', '\u3000', '\u00bf', '\u00c0', '\u00d7', '\u00f7',
+         '\u00ff', '\u0100', '\u0660', 'Ⅻ']
+
+
+def number_value(rng):
+    """An int, float or numeric string around the size_format unit boundaries."""
+    kind = rng.random()
+    scale = 1024 ** rng.randrange(0, 9)
+    base = rng.choice([0, 1, 1, 2, 999, 1000, 1023, 1024, 1025, 1536, 1048575, 0.5, 0.999, 1.005, 1.955, 0.285,
+                       2.675, 5.055, 1.5, 123.456, 1023.995, 1e-7, 7, 99.5])
+    value = base * scale if rng.random() < .7 else base
+    if rng.random() < .15:
+        value = -value
+    if kind < .45:
+        return int(value) if abs(value) < 2 ** 63 else float(value)
+    if kind < .85:
+        return float(value) if rng.random() < .8 else rng.choice([1e15 + 0.5, 4503599627370497.5, 1e16, 1e20, 1e30,
+                                                                   -0.0, 0.0, 1.7976931348623157e308, 5e-324])
+    text = rng.choice([str(int(value)) if abs(value) < 2 ** 63 else repr(float(value)), repr(float(value)),
+                       f' {int(value)}', f'{int(value)} ', '1e3', '1.5e3', '0', '0.0', '-0', '.5', '5.'])
+    return {'hex': text.encode().hex()}
+
+
+def decimals_value(rng):
+    return rng.choice([0, 0, 0, 1, 2, 2, 3, 5, 10, 15, -1, -3, 1.7, True, None, {'hex': '32'}, {'hex': '616263'},
+                       {'hex': '2d34'}])
 
 
 def pieces(rng, items, most):
@@ -320,6 +351,14 @@ def programs(function):
             if function == 'wp_filter_object_list':
                 item['field'] = rng.choice([False, False, False, {'hex': '61'}, {'hex': '6e616d65'}, 0, 1,
                                             {'hex': ''}, {'hex': '30'}, None, True])
+        elif function == '_wp_to_kebab_case':
+            item = {'hex': ''.join(rng.choice(KEBAB) for _ in range(rng.randrange(0, 8))).encode().hex()}
+        elif function in ('number_format_i18n', 'size_format'):
+            value = number_value(rng)
+            if function == 'size_format' and rng.random() < .08:
+                value = rng.choice([True, False, None, {'hex': '616263'}, {'hex': '3561626339'}, {'hex': ''},
+                                    {'hex': '3078314130'}, {'hex': '312e35656b'}])
+            item = {'value': value, 'decimals': decimals_value(rng)}
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:

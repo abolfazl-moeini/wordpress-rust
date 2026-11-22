@@ -7858,5 +7858,23 @@
     "cases": [
       "suite:wp_list_filter"
     ]
+  },
+  "function:wp-includes/functions.php:_wp_to_kebab_case": {
+    "rust": "wprs-php::functions_php::_wp_to_kebab_case",
+    "cases": [
+      "suite:_wp_to_kebab_case"
+    ]
+  },
+  "function:wp-includes/functions.php:number_format_i18n": {
+    "rust": "wprs-formatting::numbers::number_format_i18n",
+    "cases": [
+      "suite:number_format_i18n"
+    ]
+  },
+  "function:wp-includes/functions.php:size_format": {
+    "rust": "wprs-formatting::numbers::size_format",
+    "cases": [
+      "suite:size_format"
+    ]
   }
 }

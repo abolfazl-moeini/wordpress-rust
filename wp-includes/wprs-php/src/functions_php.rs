@@ -363,8 +363,8 @@ fn isset<'a>(array: &'a PhpArray, key: &Key) -> Option<&'a Value> {
     array.get(key).filter(|v| !matches!(v, Value::Null))
 }
 
-/// `(string)` of a scalar.
-fn strval(value: &Value) -> Vec<u8> {
+/// `(string)` of a scalar (an array reads as an int here, not "Array").
+pub fn strval(value: &Value) -> Vec<u8> {
     match value {
         Value::String(bytes) => bytes.clone(),
         Value::Float(f) => crate::storage::php_float_string(*f).into_bytes(),
@@ -630,6 +630,164 @@ fn list_util_filter(list: &PhpArray, args: &PhpArray, operator: &[u8]) -> PhpArr
         }
     }
     filtered
+}
+
+/// ext/standard/math.c php_intpow10(): a table up to 10^22, pow() above.
+fn php_intpow10(power: u32) -> f64 {
+    if power > 22 {
+        10f64.powf(f64::from(power))
+    } else {
+        10f64.powi(power as i32)
+    }
+}
+
+/// math.c php_round_helper() for PHP_ROUND_HALF_UP.
+fn round_half_up(value: f64) -> f64 {
+    if value >= 0.0 {
+        (value + 0.5).floor()
+    } else {
+        (value - 0.5).ceil()
+    }
+}
+
+/// `round( $value, $places )` as the reference PHP 8.3 computes it
+/// (math.c _php_math_round, PHP_ROUND_HALF_UP): the value is first
+/// pre-rounded to the 15 significant digits a double guarantees, so
+/// 0.285 rounds to 0.29 and 0.49999999999999994 rounds to 1.
+pub fn php_round(value: f64, places: i64) -> f64 {
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    let places = places.clamp(i64::from(i32::MIN) + 1, i64::from(i32::MAX));
+    let scale = |v: f64, p: i64| {
+        let f = php_intpow10(p.unsigned_abs().min(u64::from(u32::MAX)) as u32);
+        if p >= 0 { v * f } else { v / f }
+    };
+    let precision_places = 14 - value.abs().log10().floor() as i64;
+    let f1 = php_intpow10(places.unsigned_abs() as u32);
+    let mut tmp = if precision_places > places && precision_places - 15 < places {
+        let use_precision = precision_places.max(i64::from(i32::MIN) + 1);
+        // Pre-round: tmp is then some integer below 1e15.
+        let pre = round_half_up(scale(value, use_precision));
+        let shift = (places - use_precision).max(i64::from(i32::MIN) + 1);
+        pre / php_intpow10(shift.unsigned_abs() as u32)
+    } else {
+        let tmp = if places >= 0 { value * f1 } else { value / f1 };
+        // Beyond double precision rounding is pointless.
+        if tmp.abs() >= 1e15 {
+            return value;
+        }
+        tmp
+    };
+    tmp = round_half_up(tmp);
+    if places.unsigned_abs() < 23 {
+        if places > 0 { tmp / f1 } else { tmp * f1 }
+    } else {
+        // snprintf( "%15fe%d", tmp, -places ) read back with strtod.
+        match format!("{tmp:.6}e{}", -places).parse::<f64>() {
+            Ok(n) if n.is_finite() => n,
+            _ => value,
+        }
+    }
+}
+
+/// Digits with a separator between each group of three.
+fn group_thousands(digits: &[u8], thousands_sep: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(digits.len() * 2);
+    for (i, d) in digits.iter().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.extend_from_slice(thousands_sep);
+        }
+        out.push(*d);
+    }
+    out
+}
+
+/// PHP 8.4 `number_format( $num, $decimals, $decimal_separator,
+/// $thousands_separator )` for an int or float `$num` (a numeric string is
+/// read as the number it spells) and `$decimals >= 0`.
+pub fn number_format(
+    num: &Value,
+    decimals: i64,
+    dec_point: &[u8],
+    thousands_sep: &[u8],
+) -> Vec<u8> {
+    let decimals = decimals.clamp(0, i64::from(i32::MAX)) as usize;
+    let (negative, integer, fraction) = match num.to_number() {
+        // _php_math_number_format_long: the int's digits, then zero decimals.
+        Value::Int(n) => (n < 0, n.unsigned_abs().to_string(), "0".repeat(decimals)),
+        number => {
+            let d = php_round(number.to_float(), decimals as i64);
+            let text = format!("{:.*}", decimals, d.abs());
+            if !text.as_bytes()[0].is_ascii_digit() {
+                // inf / NaN: PHP returns the bare printf text of |d|, unsigned.
+                return text.to_lowercase().into_bytes();
+            }
+            let (integer, fraction) = text.split_once('.').unwrap_or((&text, ""));
+            // A value that rounded to zero loses its sign.
+            (d < 0.0, integer.to_owned(), fraction.to_owned())
+        }
+    };
+    let mut out = Vec::new();
+    if negative {
+        out.push(b'-');
+    }
+    out.extend(group_thousands(integer.as_bytes(), thousands_sep));
+    if decimals > 0 {
+        out.extend_from_slice(dec_point);
+        out.extend_from_slice(fraction.as_bytes());
+    }
+    out
+}
+
+/// The `_wp_to_kebab_case()` pattern, assembled as the PHP source does.
+fn kebab_pattern() -> &'static [u8] {
+    static PATTERN: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    PATTERN.get_or_init(|| {
+        let lower_range = r"a-z\xdf-\xf6\xf8-\xff";
+        let non_char_range = r"\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\xbf";
+        let punctuation_range = r"\x{2000}-\x{206f}";
+        let space_range = r" \t\x0b\f\xa0\x{feff}\n\r\x{2028}\x{2029}\x{1680}\x{180e}\x{2000}\x{2001}\x{2002}\x{2003}\x{2004}\x{2005}\x{2006}\x{2007}\x{2008}\x{2009}\x{200a}\x{202f}\x{205f}\x{3000}";
+        let upper_range = r"A-Z\xc0-\xd6\xd8-\xde";
+        let break_range = format!("{non_char_range}{punctuation_range}{space_range}");
+        let rs_break = format!("[{break_range}]");
+        let digits = r"\d+";
+        let lower = format!("[{lower_range}]");
+        let misc = format!("[^{break_range}{digits}{lower_range}{upper_range}]");
+        let upper = format!("[{upper_range}]");
+        let misc_lower = format!("(?:{lower}|{misc})");
+        let misc_upper = format!("(?:{upper}|{misc})");
+        let ord_lower = r"\d*(?:1st|2nd|3rd|(?![123])\dth)(?=\b|[A-Z_])";
+        let ord_upper = r"\d*(?:1ST|2ND|3RD|(?![123])\dTH)(?=\b|[a-z_])";
+        let alternatives = [
+            format!("{upper}?{lower}+(?={rs_break}|{upper}|$)"),
+            format!("{misc_upper}+(?={rs_break}|{upper}{misc_lower}|$)"),
+            format!("{upper}?{misc_lower}+"),
+            format!("{upper}+"),
+            ord_upper.to_owned(),
+            ord_lower.to_owned(),
+            digits.to_owned(),
+        ];
+        format!("/{}/u", alternatives.join("|")).into_bytes()
+    })
+}
+
+/// `_wp_to_kebab_case( $input_string )`: the lodash-style words of the
+/// string without apostrophes, ASCII-lowercased and joined with hyphens.
+/// None where PHP throws: preg_match_all() fails on invalid UTF-8 and
+/// implode() then receives null.
+pub fn _wp_to_kebab_case(input_string: &[u8]) -> Option<Vec<u8>> {
+    let subject: Vec<u8> = input_string
+        .iter()
+        .copied()
+        .filter(|b| *b != b'\'')
+        .collect();
+    let matches = crate::pcre::preg_match_all(kebab_pattern(), &subject).ok()?;
+    let words: Vec<&[u8]> = matches
+        .iter()
+        .filter_map(|groups| groups[0].map(|(s, e)| &subject[s..e]))
+        .collect();
+    Some(words.join(&b'-').to_ascii_lowercase())
 }
 
 #[cfg(test)]

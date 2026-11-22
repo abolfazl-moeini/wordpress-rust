@@ -20,8 +20,9 @@ function wprs_value_in($v) {
     foreach ($v['array'] as [$key, $item]) { $array[wprs_value_in($key)] = wprs_value_in($item); }
     return $array;
 }
-if ($function === 'wp_list_pluck' || $function === 'wp_filter_object_list') {
-    // A row without the field reads null with an "Undefined array key" warning; keep it out of the output.
+if ($function === 'wp_list_pluck' || $function === 'wp_filter_object_list' || $function === 'size_format') {
+    // A row without the field reads null with an "Undefined array key" warning, and size_format()
+    // divides a leading-numeric string with an "A non-numeric value" warning; keep them out of the output.
     set_error_handler(static fn() => true, E_WARNING);
 }
 $output = [];
@@ -64,6 +65,9 @@ foreach ($inputs['cases'] as $case) {
             wprs_value_in($in['args']), wprs_value_in($in['operator']), wprs_value_in($in['field']))),
         'wp_list_filter' => wprs_url_transport(wp_list_filter(wprs_value_in($in['list']), wprs_value_in($in['args']),
             wprs_value_in($in['operator']))),
+        '_wp_to_kebab_case' => wprs_url_transport(_wp_to_kebab_case($text)),
+        'number_format_i18n', 'size_format' => wprs_url_transport($function(wprs_value_in($in['value']),
+            wprs_value_in($in['decimals']))),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

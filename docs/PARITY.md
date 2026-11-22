@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 445 |
+| function | 4383 | 448 |
 | hook | 3110 | 0 |
 | method | 7526 | 215 |
 | rest-route | 257 | 19 |
@@ -3980,7 +3980,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_json_sanity_check | wp-includes/functions.php | not started |  |
 | function | _wp_mysql_week | wp-includes/functions.php | not started |  |
 | function | _wp_timezone_choice_usort_callback | wp-includes/functions.php | not started |  |
-| function | _wp_to_kebab_case | wp-includes/functions.php | not started |  |
+| function | _wp_to_kebab_case | wp-includes/functions.php | verified | wprs-php::functions_php::_wp_to_kebab_case; suite:_wp_to_kebab_case |
 | function | _wp_upload_dir | wp-includes/functions.php | not started |  |
 | function | _xml_wp_die_handler | wp-includes/functions.php | not started |  |
 | function | _xmlrpc_wp_die_handler | wp-includes/functions.php | not started |  |
@@ -4033,7 +4033,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | mysql2date | wp-includes/functions.php | not started |  |
 | function | mysql_to_rfc3339 | wp-includes/functions.php | verified | wprs-rest::posts::rfc3339 (well-formed non-zero dates); http:rest-post, http:rest-posts |
 | function | nocache_headers | wp-includes/functions.php | not started |  |
-| function | number_format_i18n | wp-includes/functions.php | not started |  |
+| function | number_format_i18n | wp-includes/functions.php | verified | wprs-formatting::numbers::number_format_i18n; suite:number_format_i18n |
 | function | path_is_absolute | wp-includes/functions.php | verified | wprs-php::functions_php::path_is_absolute; suite:path_is_absolute |
 | function | path_join | wp-includes/functions.php | verified | wprs-php::functions_php::path_join; suite:path_join |
 | function | recurse_dirsize | wp-includes/functions.php | not started |  |
@@ -4041,7 +4041,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | reset_mbstring_encoding | wp-includes/functions.php | not started |  |
 | function | send_frame_options_header | wp-includes/functions.php | verified | src/login.rs serve; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | send_nosniff_header | wp-includes/functions.php | not started |  |
-| function | size_format | wp-includes/functions.php | not started |  |
+| function | size_format | wp-includes/functions.php | verified | wprs-formatting::numbers::size_format; suite:size_format |
 | function | smilies_init | wp-includes/functions.php | verified | wprs-formatting::smilies (lazy per request); suite:convert_smilies |
 | function | status_header | wp-includes/functions.php | not started |  |
 | function | validate_file | wp-includes/functions.php | verified | wprs-php::functions_php::validate_file; suite:validate_file |
