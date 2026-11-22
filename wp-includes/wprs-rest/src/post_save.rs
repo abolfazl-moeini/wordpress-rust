@@ -92,8 +92,12 @@ fn int_arg(args: &PhpArray, name: &str) -> Result<Option<i64>, RestError> {
     }
 }
 
-/// The sanitized `categories`/`tags` list: an array of integer IDs.
+/// The sanitized `categories`/`tags` list: an array of integer IDs (or a
+/// single integer for `menus` on `nav_menu_item`).
 fn term_ids(args: &PhpArray, base: &str) -> Result<Option<Vec<i64>>, RestError> {
+    if base == "menus" {
+        return Ok(int_arg(args, base)?.map(|id| vec![id]));
+    }
     match param(args, base) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::Array(items)) => {

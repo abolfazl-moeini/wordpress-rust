@@ -88,6 +88,7 @@ impl<C> Handler<C> {
     }
 
     /// A handler ported for logged-out requests only.
+    #[allow(dead_code)]
     pub(crate) fn logged_out(
         route: &'static str,
         methods: &'static [&'static str],

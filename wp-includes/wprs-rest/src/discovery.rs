@@ -1,11 +1,10 @@
 //! WP_REST_Post_Types_Controller, WP_REST_Taxonomies_Controller and
-//! WP_REST_Post_Statuses_Controller reads in the view and embed contexts
-//! for a logged-out request.
+//! WP_REST_Post_Statuses_Controller reads.
 //!
 //! The REST-visible registration facts below are those of the core
 //! registrations in post.php (create_initial_post_types), taxonomy.php
 //! (create_initial_taxonomies) and post.php (register_post_status calls).
-use crate::url::rest_url;
+use crate::url::{add_query_arg, rest_url};
 use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
     assoc, embed_view, for_collection, list, require_unhooked, text,
@@ -521,7 +520,7 @@ pub(crate) fn get_taxonomy<C: RestContext>(
     }
 }
 
-const STATUS_EMBED: &[(&str, &[&str])] = &[("name", &[]), ("slug", &[]), ("date_floating", &[])];
+const STATUS_EMBED: &[(&str, &[&str])] = &[("name", &[]), ("slug", &[])];
 
 /// The label of a registered status (register_post_status calls in post.php).
 fn status_label(name: &[u8]) -> Option<&'static str> {
@@ -542,52 +541,138 @@ fn status_label(name: &[u8]) -> Option<&'static str> {
     })
 }
 
+/// Whether `register_post_status` sets `date_floating = true` for `name`.
+fn status_date_floating(name: &str) -> bool {
+    matches!(name, "draft" | "pending" | "auto-draft")
+}
+
+/// `$request['status']`: query parameter overrides the URL regex parameter.
+fn requested_status(matched: &Matched, q: &crate::params::Query) -> Vec<u8> {
+    q.string("status")
+        .map_or_else(|| bad_param(matched, "status"), <[u8]>::to_vec)
+}
+
+/// WP_REST_Post_Statuses_Controller::check_read_permission.
+fn can_read_status<C: RestContext>(
+    ctx: &mut C,
+    status: &wprs_model::registry::PostStatus,
+) -> Result<bool, RestError> {
+    if status.public {
+        return Ok(true);
+    }
+    if !status.internal || status.name == "trash" {
+        for ty in TYPES {
+            if can_edit_type(ctx, ty)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// WP_REST_Post_Statuses_Controller::get_items_permissions_check.
+pub(crate) fn statuses_permission<C: RestContext>(
+    ctx: &mut C,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    if q.edit {
+        for ty in TYPES {
+            if can_edit_type(ctx, ty)? {
+                return Ok(Ok(()));
+            }
+        }
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_view",
+            message: "Sorry, you are not allowed to manage post statuses.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
+    Ok(Ok(()))
+}
+
 fn prepare_status<C: RestContext>(
     ctx: &mut C,
-    name: &str,
-    embed: bool,
+    status: &wprs_model::registry::PostStatus,
+    q: &crate::params::Query,
 ) -> Result<RestResponse, RestError> {
+    let (embed, edit) = (q.embed, q.edit);
+    let requested = crate::params::requested_fields(&q.raw)?;
+    let wanted = |name: &str| {
+        requested
+            .as_ref()
+            .is_none_or(|f| f.iter().any(|f| f == name.as_bytes()))
+    };
     require_unhooked(ctx, "rest_prepare_status")?;
-    if name != "publish" {
-        return crate::unsupported("non-public post statuses for logged-out users");
+    let label = status_label(status.name.as_bytes()).expect("core post status label");
+    let mut fields = vec![("name", text(label.as_bytes()))];
+    if edit {
+        fields.push(("private", Value::Bool(status.private)));
+        fields.push(("protected", Value::Bool(status.protected)));
     }
-    let data = assoc(vec![
-        ("name", text(b"Published")),
-        ("public", Value::Bool(true)),
-        ("queryable", Value::Bool(true)),
-        ("slug", text(b"publish")),
-        ("date_floating", Value::Bool(false)),
-    ]);
+    fields.push(("public", Value::Bool(status.public)));
+    fields.push(("queryable", Value::Bool(status.public)));
+    if edit {
+        fields.push(("show_in_list", Value::Bool(status.show_in_admin_all_list)));
+    }
+    fields.push(("slug", text(status.name.as_bytes())));
+    fields.push((
+        "date_floating",
+        Value::Bool(status_date_floating(status.name)),
+    ));
+    fields.retain(|(name, _)| wanted(name));
+    let data = assoc(fields);
     let mut links = Links::new();
-    let href = rest_url(ctx, b"/wp/v2/posts")?;
+    let rest_url = rest_url(ctx, b"/wp/v2/posts")?;
+    let href = if status.name == "publish" {
+        rest_url
+    } else {
+        add_query_arg(
+            ctx,
+            &[(b"status".to_vec(), text(status.name.as_bytes()))],
+            &rest_url,
+        )?
+    };
     add_link(&mut links, "archives", href, Vec::new());
     finish(ctx, data, links, embed, STATUS_EMBED)
 }
 
-/// get_items: only public statuses pass check_read_permission logged out.
+/// WP_REST_Post_Statuses_Controller::get_items.
 pub(crate) fn get_statuses<C: RestContext>(ctx: &mut C, q: &crate::params::Query) -> Outcome {
-    let response = prepare_status(ctx, "publish", q.embed)?;
-    let item = for_collection(ctx, response)?;
-    Ok(Ok(RestResponse::new(keyed(vec![("publish", item)]))))
+    let mut items = Vec::new();
+    for status in wprs_model::registry::POST_STATUSES
+        .iter()
+        .filter(|s| !s.internal || s.name == "trash")
+    {
+        if !can_read_status(ctx, status)? {
+            continue;
+        }
+        let response = prepare_status(ctx, status, q)?;
+        items.push((status.name, for_collection(ctx, response)?));
+    }
+    Ok(Ok(RestResponse::new(keyed(items))))
 }
 
-pub(crate) fn status_permission(matched: &Matched) -> Result<(), RestErrorResponse> {
-    let name = bad_param(matched, "status");
-    if status_label(&name).is_none() {
-        return Err(RestErrorResponse {
+pub(crate) fn status_permission<C: RestContext>(
+    ctx: &mut C,
+    matched: &Matched,
+    q: &crate::params::Query,
+) -> Result<Result<(), RestErrorResponse>, RestError> {
+    let name = requested_status(matched, q);
+    let Some(status) = wprs_model::registry::post_status(&name) else {
+        return Ok(Err(RestErrorResponse {
             code: "rest_status_invalid",
             message: "Invalid status.",
             status: 404,
-        });
-    }
-    if name != b"publish" {
-        return Err(RestErrorResponse {
+        }));
+    };
+    if !can_read_status(ctx, status)? {
+        return Ok(Err(RestErrorResponse {
             code: "rest_cannot_read_status",
             message: "Cannot view status.",
-            status: crate::UNAUTHORIZED,
-        });
+            status: crate::auth_required_code(ctx),
+        }));
     }
-    Ok(())
+    Ok(Ok(()))
 }
 
 pub(crate) fn get_status<C: RestContext>(
@@ -595,11 +680,15 @@ pub(crate) fn get_status<C: RestContext>(
     matched: &Matched,
     q: &crate::params::Query,
 ) -> Outcome {
-    let name = bad_param(matched, "status");
-    if name != b"publish" {
-        return crate::unsupported("non-public post statuses for logged-out users");
-    }
-    Ok(Ok(prepare_status(ctx, "publish", q.embed)?))
+    let name = requested_status(matched, q);
+    let Some(status) = wprs_model::registry::post_status(&name) else {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_status_invalid",
+            message: "Invalid status.",
+            status: 404,
+        }));
+    };
+    Ok(Ok(prepare_status(ctx, status, q)?))
 }
 
 /// get_post_types( array( 'show_in_rest' => true ) ) names, in registration order.
@@ -669,10 +758,10 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
             READABLE,
             |ctx, c| crate::discovery::get_taxonomy(ctx, c.matched, c.query),
         ),
-        Handler::logged_out("/wp/v2/statuses", READABLE, |ctx, c| {
+        Handler::new("/wp/v2/statuses", READABLE, |ctx, c| {
             crate::discovery::get_statuses(ctx, c.query)
         }),
-        Handler::logged_out(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |ctx, c| {
+        Handler::new(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |ctx, c| {
             crate::discovery::get_status(ctx, c.matched, c.query)
         }),
     ]
@@ -696,9 +785,11 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
             READABLE,
             |ctx, c| taxonomy_permission(ctx, c.matched, c.query),
         ),
-        Permission::new("/wp/v2/statuses", READABLE, |_, _| Ok(Ok(()))),
-        Permission::new(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |_, c| {
-            Ok(status_permission(c.matched))
+        Permission::new("/wp/v2/statuses", READABLE, |ctx, c| {
+            statuses_permission(ctx, c.query)
+        }),
+        Permission::new(r"/wp/v2/statuses/(?P<status>[\w-]+)", READABLE, |ctx, c| {
+            status_permission(ctx, c.matched, c.query)
         }),
     ]
 }
