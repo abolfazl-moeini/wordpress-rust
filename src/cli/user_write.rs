@@ -402,3 +402,135 @@ pub(super) fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<()
         Err(Halt(status))
     }
 }
+
+/// User_Command::reset_password: wp_update_user() with
+/// wp_generate_password( 24 ) for each user.
+pub(super) fn reset_password(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let porcelain = flag_set(assoc, "porcelain");
+    let skip_email = flag_set(assoc, "skip-email");
+    let show_password = flag_set(assoc, "show-password");
+    let ids = get_many(cli, args)?;
+    for &id in &ids {
+        let old = user_row(cli, id)?;
+        let stored_pass = row_text(&old, "user_pass").to_vec();
+        let stored_email = row_text(&old, "user_email").to_vec();
+        let password = wprs_auth::pluggable::generate_password_special(24)
+            .map_err(|_| super::error("wprs: could not generate a password."))?;
+        // The generated characters carry no quote or backslash, so the
+        // slashed and raw passwords agree.
+        let slashed = addslashes(&password);
+        let update = UserUpdate {
+            password: Some(&slashed),
+            ..UserUpdate::default()
+        };
+        wprs_model::user::update_user(&mut cli.ctx, id as u64, &update)
+            .map_err(|e| model_error(cli, e))?;
+        // add_filter( 'send_password_change_email', '__return_false' ).
+        if !skip_email {
+            send_notices(cli, &old, &update, &stored_pass, &stored_email)?;
+        }
+        if porcelain {
+            cli.line(password.as_bytes());
+        } else {
+            let login = String::from_utf8_lossy(row_text(&old, "user_login")).into_owned();
+            cli.log(format!("Reset password for {login}.").as_bytes());
+            if show_password {
+                cli.line(format!("Password: {password}").as_bytes());
+            }
+        }
+    }
+    if !porcelain {
+        match ids.len() {
+            0 => return Err(cli.error("No user found to reset password.")),
+            1 => cli.success("Password reset for 1 user."),
+            n => cli.success(&format!("Passwords reset for {n} users.")),
+        }
+    }
+    Ok(())
+}
+
+/// User_Command::generate, single site (`$blog_id` is 1).
+pub(super) fn generate(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let count = match assoc.get("count") {
+        None => 100,
+        Some(value) => {
+            let text = arg_string(value);
+            match text.trim().parse::<i64>() {
+                Ok(n) if text.trim() == text => n,
+                _ => return Err(unsupported(format!("wp user generate --count={text}"))),
+            }
+        }
+    };
+    let role = match assoc.get("role") {
+        Some(value) => arg_string(value),
+        None => {
+            match wprs_options::get(&mut cli.ctx, "default_role", None)
+                .map_err(|e| super::error(&format!("wprs: could not read default_role: {e}")))?
+            {
+                Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+                _ => return Err(unsupported("wp user generate without a default_role")),
+            }
+        }
+    };
+    // validate_role( $role ).
+    if truthy(&role) && !role_exists(&role, cli)? {
+        return Err(cli.error(&format!("Role doesn't exist: {role}")));
+    }
+    // count_users()['total_users']: users with a capabilities row.
+    crate::admin::require_unhooked(&mut cli.ctx, "pre_count_users").map_err(unsupported)?;
+    let prefix = cli.ctx.table_prefix();
+    let total = wprs_query::QueryContext::query_rows(
+        &mut cli.ctx,
+        &format!(
+            "SELECT COUNT(*) AS n FROM {prefix}usermeta INNER JOIN {prefix}users ON user_id = ID WHERE meta_key = '{prefix}capabilities'"
+        ),
+    )
+    .map_err(|e| super::error(&format!("wprs: could not count the users: {e}")))?
+    .first()
+    .map(|row| super::post::row_int(row, "n"))
+    .unwrap_or_default();
+    let limit = count + total;
+    // Any other format than `progress` and `ids` prints nothing; the
+    // progress bar is a no-op when output is piped.
+    let format = match assoc.get("format") {
+        None => "progress".to_owned(),
+        Some(value) => arg_string(value),
+    };
+    if format == "progress" && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        return Err(unsupported("wp user generate's progress bar on a terminal"));
+    }
+    let mut ids = Vec::new();
+    for index in total..limit {
+        let login = format!("user_1_{index}");
+        let name = format!("User {index}");
+        let id = wprs_model::user::insert_new_user(
+            &mut cli.ctx,
+            &NewUser {
+                login: login.as_bytes(),
+                password: login.as_bytes(),
+                email: b"",
+                nickname: Some(name.as_bytes()),
+                display_name: Some(name.as_bytes()),
+                role: Some(role.as_bytes()),
+                ..NewUser::default()
+            },
+        )
+        .map_err(|e| model_error(cli, e))?;
+        // user_register: WP_Internal_Pointers::dismiss_pointers_for_new_users.
+        wprs_model::meta::add(
+            &mut cli.ctx,
+            wprs_model::meta::MetaType::User,
+            id,
+            b"dismissed_wp_pointers",
+            Value::String(Vec::new()),
+            false,
+        )
+        .map_err(|e| model_error(cli, e))?;
+        ids.push(id.to_string());
+    }
+    if format == "ids" {
+        use std::io::Write as _;
+        let _ = std::io::stdout().lock().write_all(ids.join(" ").as_bytes());
+    }
+    Ok(())
+}

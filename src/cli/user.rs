@@ -61,8 +61,13 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "user generate",
         alias: None,
         synopsis: "[--count=<number>] [--role=<role>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[Param {
+            name: "format",
+            desc: "Render output in a particular format.",
+            options: &["progress", "ids"],
+            default: Some("progress"),
+        }],
+        run: Some(super::user_write::generate),
     },
     Command {
         path: "user get",
@@ -141,7 +146,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user>... [--skip-email] [--show-password] [--porcelain]",
         params: &[],
-        run: None,
+        run: Some(super::user_write::reset_password),
     },
     Command {
         path: "user session",

@@ -6037,6 +6037,18 @@
       "cli:user:delete"
     ]
   },
+  "cli-command:WP-CLI:wp user generate": {
+    "rust": "src/cli/user_write.rs (User_Command::generate over wp_insert_user, single site)",
+    "cases": [
+      "cli:user:generate"
+    ]
+  },
+  "cli-command:WP-CLI:wp user reset-password": {
+    "rust": "src/cli/user_write.rs (User_Command::reset_password over wp_update_user)",
+    "cases": [
+      "cli:user:reset-password"
+    ]
+  },
   "cli-command:WP-CLI:wp user update": {
     "rust": "src/cli/user_write.rs (User_Command::update over wp_update_user)",
     "cases": [
