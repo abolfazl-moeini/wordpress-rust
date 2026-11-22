@@ -1092,11 +1092,10 @@ pub(crate) fn atom_enclosure<C: FeedContext>(
             return unsupported(format!("{hook} callbacks"));
         }
     }
-    if ctx.current_user_id() != 0 {
-        return unsupported("atom enclosures for logged-in users");
-    }
-    // get_allowed_mime_types() for a visitor without unfiltered_html.
-    let mimes = wprs_media::mime::allowed_mime_types(false);
+    // get_allowed_mime_types() for the current user: htm|html and js need
+    // unfiltered_html.
+    let unfiltered_html = ctx.query_can("unfiltered_html", &[])?;
+    let mimes = wprs_media::mime::allowed_mime_types(unfiltered_html);
     let mut out = Vec::new();
     for value in values {
         let parts: Vec<&[u8]> = value.split(|c| *c == b'\n').collect();

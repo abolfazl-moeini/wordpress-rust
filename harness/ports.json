@@ -1708,9 +1708,15 @@
     ]
   },
   "function:wp-includes/feed.php:rss_enclosure": {
-    "rust": "wprs-feeds::rss2 (absent enclosures only)",
+    "rust": "wprs-feeds::rss2 (refuses when rss_enclosure is hooked)",
     "cases": [
-      "http:feed"
+      "http:feed",
+      "http:feed-atom",
+      "http:feed-logged-in",
+      "http:feed-logged-in-atom",
+      "http:feed-atom-logged-in-editor",
+      "http:feed-atom-logged-in-author",
+      "http:feed-atom-logged-in-subscriber"
     ]
   },
   "function:wp-includes/post-template.php:get_the_password_form": {
@@ -17385,6 +17391,42 @@
       "http:date",
       "http:page-two",
       "http:search"
+    ]
+  },
+  "function:wp-includes/feed.php:atom_enclosure": {
+    "rust": "wprs-feeds::rss2 (refuses when atom_enclosure, mime_types or upload_mimes are hooked)",
+    "cases": [
+      "http:feed",
+      "http:feed-atom",
+      "http:feed-logged-in",
+      "http:feed-logged-in-atom",
+      "http:feed-atom-logged-in-editor",
+      "http:feed-atom-logged-in-author",
+      "http:feed-atom-logged-in-subscriber"
+    ]
+  },
+  "hook:wp-includes/feed.php:rss_enclosure": {
+    "rust": "wprs-feeds::rss2::rss_enclosure (refuses when hooked)",
+    "cases": [
+      "http:feed",
+      "http:feed-atom",
+      "http:feed-logged-in",
+      "http:feed-logged-in-atom",
+      "http:feed-atom-logged-in-editor",
+      "http:feed-atom-logged-in-author",
+      "http:feed-atom-logged-in-subscriber"
+    ]
+  },
+  "hook:wp-includes/feed.php:atom_enclosure": {
+    "rust": "wprs-feeds::rss2::atom_enclosure (refuses when hooked)",
+    "cases": [
+      "http:feed",
+      "http:feed-atom",
+      "http:feed-logged-in",
+      "http:feed-logged-in-atom",
+      "http:feed-atom-logged-in-editor",
+      "http:feed-atom-logged-in-author",
+      "http:feed-atom-logged-in-subscriber"
     ]
   }
 }

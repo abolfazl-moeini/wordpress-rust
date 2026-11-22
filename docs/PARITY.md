@@ -3781,7 +3781,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_paused_themes | wp-includes/error-protection.php | not started |  |
 | function | wp_recovery_mode | wp-includes/error-protection.php | not started |  |
 | function | wp_register_fatal_error_handler | wp-includes/error-protection.php | not started |  |
-| function | atom_enclosure | wp-includes/feed.php | not started |  |
+| function | atom_enclosure | wp-includes/feed.php | verified | wprs-feeds::rss2 (refuses when atom_enclosure, mime_types or upload_mimes are hooked); http:feed, http:feed-atom, http:feed-logged-in, http:feed-logged-in-atom, http:feed-atom-logged-in-editor, http:feed-atom-logged-in-author, http:feed-atom-logged-in-subscriber |
 | function | atom_site_icon | wp-includes/feed.php | verified | wprs-feeds::formats::atom; http:feed-atom, http:feed-atom-category, http:feed-author-atom, http:feed-search-atom |
 | function | bloginfo_rss | wp-includes/feed.php | verified | wprs-feeds::rss2; http:feed |
 | function | comment_author_rss | wp-includes/feed.php | verified | wprs-theme::comment_feed::item; http:comments-feed, http:comments-feed-site, http:comments-feed-category |
@@ -3804,7 +3804,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | html_type_rss | wp-includes/feed.php | verified | wprs-feeds::formats::html_type_rss; http:feed-atom, http:feed-atom-category, http:feed-author-atom, http:feed-search-atom |
 | function | prep_atom_text_construct | wp-includes/feed.php | not started |  |
 | function | rss2_site_icon | wp-includes/feed.php | verified | wprs-feeds::rss2; http:feed |
-| function | rss_enclosure | wp-includes/feed.php | verified | wprs-feeds::rss2 (absent enclosures only); http:feed |
+| function | rss_enclosure | wp-includes/feed.php | verified | wprs-feeds::rss2 (refuses when rss_enclosure is hooked); http:feed, http:feed-atom, http:feed-logged-in, http:feed-logged-in-atom, http:feed-atom-logged-in-editor, http:feed-atom-logged-in-author, http:feed-atom-logged-in-subscriber |
 | function | self_link | wp-includes/feed.php | verified | wprs-feeds::rss2::self_link; http:feed, http:feed-atom |
 | function | the_category_rss | wp-includes/feed.php | verified | wprs-feeds::rss2; http:feed, http:feed-tag |
 | function | the_content_feed | wp-includes/feed.php | verified | wprs-feeds::content::get_the_content_feed; http:feed, http:feed-atom |
@@ -7704,7 +7704,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | rss_tag_pre | wp-includes/feed-rss2.php | verified | wprs-feeds::rss2::rss2; http:feed, http:feed-tag, http:feed-author, http:feed-date |
 | hook | rss_update_frequency | wp-includes/feed-rss2.php | verified | wprs-feeds::rss2::rss2; http:feed, http:feed-tag, http:feed-author, http:feed-date |
 | hook | rss_update_period | wp-includes/feed-rss2.php | verified | wprs-feeds::rss2::rss2; http:feed, http:feed-tag, http:feed-author, http:feed-date |
-| hook | atom_enclosure | wp-includes/feed.php | not started |  |
+| hook | atom_enclosure | wp-includes/feed.php | verified | wprs-feeds::rss2::atom_enclosure (refuses when hooked); http:feed, http:feed-atom, http:feed-logged-in, http:feed-logged-in-atom, http:feed-atom-logged-in-editor, http:feed-atom-logged-in-author, http:feed-atom-logged-in-subscriber |
 | hook | bloginfo_rss | wp-includes/feed.php | verified | wprs-feeds::rss2::bloginfo_rss; http:feed, http:feed-tag, http:feed-author, http:feed-date, http:feed-atom, http:feed-atom-category, http:feed-author-atom, http:feed-search-atom |
 | hook | comment_author_rss | wp-includes/feed.php | verified | wprs-theme::comment_feed::item; http:comments-feed, http:comments-feed-site, http:comments-feed-category |
 | hook | comment_link | wp-includes/feed.php | verified | wprs-theme::comment_feed::item; http:comments-feed, http:comments-feed-site, http:comments-feed-category |
@@ -7715,7 +7715,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_bloginfo_rss | wp-includes/feed.php | verified | wprs-feeds::rss2::get_bloginfo_rss; http:feed, http:feed-tag, http:feed-author, http:feed-date, http:feed-atom, http:feed-atom-category, http:feed-author-atom, http:feed-search-atom |
 | hook | get_feed_build_date | wp-includes/feed.php | verified | wprs-feeds::rss2::get_feed_build_date; http:feed, http:feed-atom, http:comments-feed |
 | hook | get_wp_title_rss | wp-includes/feed.php | verified | wprs-feeds::formats::wp_title_rss; http:feed, http:feed-tag, http:feed-author, http:feed-date, http:feed-atom, http:feed-atom-category, http:feed-author-atom, http:feed-search-atom, http:feed-rdf-author, http:feed-304-rdf, http:feed-rss092, http:feed-304-rss |
-| hook | rss_enclosure | wp-includes/feed.php | not started |  |
+| hook | rss_enclosure | wp-includes/feed.php | verified | wprs-feeds::rss2::rss_enclosure (refuses when hooked); http:feed, http:feed-atom, http:feed-logged-in, http:feed-logged-in-atom, http:feed-atom-logged-in-editor, http:feed-atom-logged-in-author, http:feed-atom-logged-in-subscriber |
 | hook | self_link | wp-includes/feed.php | verified | wprs-feeds::rss2::self_link; http:feed, http:feed-atom |
 | hook | the_category_rss | wp-includes/feed.php | verified | wprs-feeds::rss2; http:feed, http:feed-tag |
 | hook | the_content | wp-includes/feed.php | verified | wprs-feeds::content::get_the_content_feed; http:feed, http:feed-atom |

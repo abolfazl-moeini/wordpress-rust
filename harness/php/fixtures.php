@@ -42,6 +42,18 @@ foreach (['published', 'second', 'third', 'private', 'draft', 'future', 'passwor
     $ids[$kind] = $ensure_post('wprs-' . $kind, $data);
 }
 stick_post($ids['published']);
+// Feed enclosures (rss_enclosure, atom_enclosure): well formed, padded with an
+// extra mime word, a one line value, and a swapped length/type pair whose
+// text/html type is only allowed with unfiltered_html.
+delete_post_meta($ids['second'], 'enclosure');
+foreach ([
+    "http://example.org/wprs/a.mp3\n12345\naudio/mpeg\n",
+    "https://example.org/b.mp4\n 99 \nvideo/mp4 codecs=x\n",
+    "https://example.org/one-line.ogg",
+    "https://example.org/c.html?x=1&y=2\ntext/html\n77\n",
+] as $enclosure) {
+    add_post_meta($ids['second'], 'enclosure', $enclosure);
+}
 $ids['page'] = $ensure_post('wprs-page', ['post_type' => 'page']);
 $category = term_exists('wprs-category', 'category');
 if (!$category) { $category = wp_insert_term('Harness category', 'category', ['slug' => 'wprs-category']); }
