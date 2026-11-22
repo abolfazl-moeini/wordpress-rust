@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 117 |
 | function | 4383 | 402 |
 | hook | 3110 | 0 |
-| method | 7528 | 276 |
+| method | 7528 | 284 |
 | rest-route | 257 | 40 |
 | xmlrpc-method | 77 | 0 |
 
@@ -16642,24 +16642,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Media_Audio::__construct | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
 | method | WP_Widget_Media_Audio::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
 | method | WP_Widget_Media_Audio::enqueue_preview_scripts | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
-| method | WP_Widget_Media_Audio::get_instance_schema | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
+| method | WP_Widget_Media_Audio::get_instance_schema | wp-includes/widgets/class-wp-widget-media-audio.php | verified | wprs-theme::classic::media_widgets::schema (media_audio); editor:administrator:widget-media-audio-get, editor:administrator:widget-media-audio-update, editor:administrator:widget-media-audio-update-valid |
 | method | WP_Widget_Media_Audio::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
 | method | WP_Widget_Media_Audio::render_media | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
 | method | WP_Widget_Media_Gallery::__construct | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
 | method | WP_Widget_Media_Gallery::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
-| method | WP_Widget_Media_Gallery::get_instance_schema | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
-| method | WP_Widget_Media_Gallery::has_content | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
+| method | WP_Widget_Media_Gallery::get_instance_schema | wp-includes/widgets/class-wp-widget-media-gallery.php | verified | wprs-theme::classic::media_widgets::schema (media_gallery); editor:administrator:widget-media-gallery-get, editor:administrator:widget-media-gallery-update, editor:administrator:widget-media-gallery-update-columns, editor:administrator:widget-type-encode-media-gallery |
+| method | WP_Widget_Media_Gallery::has_content | wp-includes/widgets/class-wp-widget-media-gallery.php | verified | wprs-theme::classic::media_widgets::widget (gallery ids; content present refuses); editor:administrator:widget-media-gallery-get |
 | method | WP_Widget_Media_Gallery::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
 | method | WP_Widget_Media_Gallery::render_media | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
 | method | WP_Widget_Media_Image::__construct | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
 | method | WP_Widget_Media_Image::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
-| method | WP_Widget_Media_Image::get_instance_schema | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
+| method | WP_Widget_Media_Image::get_instance_schema | wp-includes/widgets/class-wp-widget-media-image.php | verified | wprs-theme::classic::media_widgets::schema (media_image); editor:administrator:widget-media-image-get, editor:administrator:widget-media-image-update, editor:administrator:widget-media-image-update-invalid |
 | method | WP_Widget_Media_Image::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
 | method | WP_Widget_Media_Image::render_media | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
 | method | WP_Widget_Media_Video::__construct | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
 | method | WP_Widget_Media_Video::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
 | method | WP_Widget_Media_Video::enqueue_preview_scripts | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
-| method | WP_Widget_Media_Video::get_instance_schema | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
+| method | WP_Widget_Media_Video::get_instance_schema | wp-includes/widgets/class-wp-widget-media-video.php | verified | wprs-theme::classic::media_widgets::schema (media_video); editor:administrator:widget-media-video-get, editor:administrator:widget-media-video-update |
 | method | WP_Widget_Media_Video::inject_video_max_width_style | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
 | method | WP_Widget_Media_Video::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
 | method | WP_Widget_Media_Video::render_media | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
@@ -16668,9 +16668,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Media::display_media_state | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::enqueue_preview_scripts | wp-includes/widgets/class-wp-widget-media.php | not started |  |
-| method | WP_Widget_Media::form | wp-includes/widgets/class-wp-widget-media.php | not started |  |
+| method | WP_Widget_Media::form | wp-includes/widgets/class-wp-widget-media.php | verified | wprs-theme::classic::media_widgets::form; editor:administrator:widget-media-audio-get, editor:administrator:widget-media-image-get, editor:administrator:widget-media-video-get, editor:administrator:widget-media-gallery-get, editor:administrator:widget-type-encode-media-audio, editor:administrator:widget-type-encode-media-gallery, editor:administrator:widget-media-form-data |
 | method | WP_Widget_Media::get_default_description | wp-includes/widgets/class-wp-widget-media.php | not started |  |
-| method | WP_Widget_Media::get_instance_schema | wp-includes/widgets/class-wp-widget-media.php | not started |  |
+| method | WP_Widget_Media::get_instance_schema | wp-includes/widgets/class-wp-widget-media.php | verified | wprs-theme::classic::media_widgets::schema; editor:administrator:widget-media-audio-get, editor:administrator:widget-media-image-get, editor:administrator:widget-media-video-get, editor:administrator:widget-media-gallery-get, editor:administrator:widget-media-audio-update, editor:administrator:widget-media-audio-update-valid, editor:administrator:widget-media-video-update, editor:administrator:widget-media-image-update, editor:administrator:widget-media-image-update-invalid, editor:administrator:widget-media-gallery-update, editor:administrator:widget-media-gallery-update-columns, editor:administrator:widget-media-create, editor:administrator:widget-media-form-data |
 | method | WP_Widget_Media::get_l10n_defaults | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::has_content | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::is_attachment_with_mime_type | wp-includes/widgets/class-wp-widget-media.php | not started |  |
@@ -16678,7 +16678,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Media::render_media | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::reset_default_labels | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::sanitize_token_list | wp-includes/widgets/class-wp-widget-media.php | not started |  |
-| method | WP_Widget_Media::update | wp-includes/widgets/class-wp-widget-media.php | not started |  |
+| method | WP_Widget_Media::update | wp-includes/widgets/class-wp-widget-media.php | verified | wprs-rest::widget_media::update; editor:administrator:widget-media-audio-update, editor:administrator:widget-media-audio-update-valid, editor:administrator:widget-media-video-update, editor:administrator:widget-media-image-update, editor:administrator:widget-media-image-update-invalid, editor:administrator:widget-media-gallery-update, editor:administrator:widget-media-gallery-update-columns, editor:administrator:widget-media-create, editor:administrator:widget-media-form-data, editor:administrator:widget-type-encode-media-audio, editor:administrator:widget-type-encode-media-gallery |
 | method | WP_Widget_Media::widget | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Meta::__construct | wp-includes/widgets/class-wp-widget-meta.php | not started |  |
 | method | WP_Widget_Meta::form | wp-includes/widgets/class-wp-widget-meta.php | not started |  |

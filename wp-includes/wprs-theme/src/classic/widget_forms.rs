@@ -413,6 +413,9 @@ pub(crate) fn form<C: ThemeContext>(
             ));
         }
         "text" => text_form(ctx, &fields, instance, &title, &mut out)?,
+        base if super::media_widgets::is_media(base) => {
+            return super::media_widgets::form(ctx, base, number, instance);
+        }
         _ => return unsupported(format!("the {id_base} widget form")),
     }
     Ok(out.into_bytes())

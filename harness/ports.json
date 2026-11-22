@@ -6119,5 +6119,89 @@
     "cases": [
       "cli:menu:crud"
     ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::form": {
+    "rust": "wprs-theme::classic::media_widgets::form",
+    "cases": [
+      "editor:administrator:widget-media-audio-get",
+      "editor:administrator:widget-media-image-get",
+      "editor:administrator:widget-media-video-get",
+      "editor:administrator:widget-media-gallery-get",
+      "editor:administrator:widget-type-encode-media-audio",
+      "editor:administrator:widget-type-encode-media-gallery",
+      "editor:administrator:widget-media-form-data"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::update": {
+    "rust": "wprs-rest::widget_media::update",
+    "cases": [
+      "editor:administrator:widget-media-audio-update",
+      "editor:administrator:widget-media-audio-update-valid",
+      "editor:administrator:widget-media-video-update",
+      "editor:administrator:widget-media-image-update",
+      "editor:administrator:widget-media-image-update-invalid",
+      "editor:administrator:widget-media-gallery-update",
+      "editor:administrator:widget-media-gallery-update-columns",
+      "editor:administrator:widget-media-create",
+      "editor:administrator:widget-media-form-data",
+      "editor:administrator:widget-type-encode-media-audio",
+      "editor:administrator:widget-type-encode-media-gallery"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema",
+    "cases": [
+      "editor:administrator:widget-media-audio-get",
+      "editor:administrator:widget-media-image-get",
+      "editor:administrator:widget-media-video-get",
+      "editor:administrator:widget-media-gallery-get",
+      "editor:administrator:widget-media-audio-update",
+      "editor:administrator:widget-media-audio-update-valid",
+      "editor:administrator:widget-media-video-update",
+      "editor:administrator:widget-media-image-update",
+      "editor:administrator:widget-media-image-update-invalid",
+      "editor:administrator:widget-media-gallery-update",
+      "editor:administrator:widget-media-gallery-update-columns",
+      "editor:administrator:widget-media-create",
+      "editor:administrator:widget-media-form-data"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema (media_audio)",
+    "cases": [
+      "editor:administrator:widget-media-audio-get",
+      "editor:administrator:widget-media-audio-update",
+      "editor:administrator:widget-media-audio-update-valid"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema (media_video)",
+    "cases": [
+      "editor:administrator:widget-media-video-get",
+      "editor:administrator:widget-media-video-update"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-image.php:WP_Widget_Media_Image::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema (media_image)",
+    "cases": [
+      "editor:administrator:widget-media-image-get",
+      "editor:administrator:widget-media-image-update",
+      "editor:administrator:widget-media-image-update-invalid"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema (media_gallery)",
+    "cases": [
+      "editor:administrator:widget-media-gallery-get",
+      "editor:administrator:widget-media-gallery-update",
+      "editor:administrator:widget-media-gallery-update-columns",
+      "editor:administrator:widget-type-encode-media-gallery"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::has_content": {
+    "rust": "wprs-theme::classic::media_widgets::widget (gallery ids; content present refuses)",
+    "cases": [
+      "editor:administrator:widget-media-gallery-get"
+    ]
   }
 }

@@ -25,6 +25,10 @@ pub(crate) fn ported(id_base: &[u8]) -> bool {
             | b"tag_cloud"
             | b"nav_menu"
             | b"text"
+            | b"media_audio"
+            | b"media_image"
+            | b"media_video"
+            | b"media_gallery"
     )
 }
 
@@ -75,6 +79,11 @@ pub(crate) fn update<C: RestContext>(
     }
     if id_base == b"text" {
         return text(ctx, new_instance, old_instance);
+    }
+    if let Ok(base) = std::str::from_utf8(id_base)
+        && wprs_theme::classic::media_widgets::is_media(base)
+    {
+        return crate::widget_media::update(ctx, base, new_instance, old_instance);
     }
     for (_, value) in new_instance.iter() {
         if matches!(

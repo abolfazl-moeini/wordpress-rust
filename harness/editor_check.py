@@ -956,6 +956,55 @@ def requests(data):
     out.append(('administrator:widget-type-encode-text', 'administrator', 'POST',
                 '/?rest_route=/wp/v2/widget-types/text/encode',
                 {'form_data': 'widget-text[2][title]=Hi&widget-text[2][text]=A+b&widget-text[2][filter]=on'}))
+    # WP_Widget_Media_{Audio,Video,Image,Gallery} form() and update(): instances
+    # without media, so the widget renders empty.
+    ma = seed_widget('media_audio', "array('title' => 'Au\"d', 'preload' => 'auto', 'loop' => true, 'mp3' => '')")
+    mi = seed_widget('media_image', "array('title' => 'Im', 'size' => 'large', 'width' => 20, 'alt' => 'a\"lt', 'link_type' => 'none')")
+    mv = seed_widget('media_video', "array('title' => 'Vi', 'content' => '<b>c</b>')")
+    mg = seed_widget('media_gallery', "array('title' => 'Ga', 'ids' => array(900001, 900002), 'columns' => 4)")
+    out.append(('administrator:widget-media-audio-get', 'administrator', 'GET', widget + 'media_audio-2&context=edit',
+                None, None, None, ma))
+    out.append(('administrator:widget-media-image-get', 'administrator', 'GET', widget + 'media_image-2&context=edit',
+                None, None, None, mi))
+    out.append(('administrator:widget-media-video-get', 'administrator', 'GET', widget + 'media_video-2&context=edit',
+                None, None, None, mv))
+    out.append(('administrator:widget-media-gallery-get', 'administrator', 'GET', widget + 'media_gallery-2&context=edit',
+                None, None, None, mg))
+    out.append(('administrator:widget-media-audio-update', 'administrator', 'PUT', widget + 'media_audio-2',
+                {'instance': {'raw': {'title': ' <i>T</i> ', 'preload': 'bogus', 'loop': '', 'attachment_id': '-3',
+                                      'ogg': 'javascript:x', 'extra': 'y'}}}, None, None, ma))
+    out.append(('administrator:widget-media-audio-update-valid', 'administrator', 'PUT', widget + 'media_audio-2',
+                {'instance': {'raw': {'preload': 'metadata', 'loop': 'false', 'attachment_id': '0', 'wav': ''}}},
+                None, None, ma))
+    out.append(('administrator:widget-media-video-update', 'administrator', 'PUT', widget + 'media_video-2',
+                {'instance': {'raw': {'content': '<script>a()</script><b onclick="x">y</b>', 'title': 'N', 'loop': True,
+                                      'preload': 'none'}}}, None, None, mv))
+    out.append(('administrator:widget-media-image-update', 'administrator', 'PUT', widget + 'media_image-2',
+                {'instance': {'raw': {'size': 'bogus', 'width': '12', 'height': 5, 'caption': '<script>x</script><b>c</b>',
+                                      'alt': ' <i>al</i> ', 'link_type': 'file', 'link_url': 'http://example.com/a b',
+                                      'image_classes': 'a  b %20c 0 d!', 'link_rel': ' noopener  noreferrer ',
+                                      'link_target_blank': True, 'image_title': ' <b>t</b> '}}}, None, None, mi))
+    out.append(('administrator:widget-media-image-update-invalid', 'administrator', 'PUT', widget + 'media_image-2',
+                {'instance': {'raw': {'width': -4, 'height': 'abc', 'size': 'full', 'link_target_blank': 'maybe'}}},
+                None, None, mi))
+    out.append(('administrator:widget-media-gallery-update', 'administrator', 'PUT', widget + 'media_gallery-2',
+                {'instance': {'raw': {'ids': [900005, 900005, '900006'], 'columns': 12, 'link_type': 'file',
+                                      'orderby_random': 1, 'size': 'thumbnail'}}}, None, None, mg))
+    out.append(('administrator:widget-media-gallery-update-columns', 'administrator', 'PUT', widget + 'media_gallery-2',
+                {'instance': {'raw': {'ids': '900007, 900008', 'columns': '5', 'title': ' <u>G</u> '}}},
+                None, None, mg))
+    out.append(('administrator:widget-media-create', 'administrator', 'POST', '/?rest_route=/wp/v2/widgets',
+                {'id_base': 'media_gallery', 'sidebar': 'wp_inactive_widgets',
+                 'instance': {'raw': {'title': 'New', 'ids': [900009], 'columns': 2}}}, None, None, mg))
+    out.append(('administrator:widget-media-form-data', 'administrator', 'PUT', widget + 'media_image-2',
+                {'form_data': 'widget-media_image[2][title]=Posted&widget-media_image[2][alt]=Alt&widget-media_image[2][width]=30&widget-media_image[2][link_target_blank]=1'},
+                None, None, mi))
+    out.append(('administrator:widget-type-encode-media-audio', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/media_audio/encode',
+                {'form_data': 'widget-media_audio[2][title]=Hi&widget-media_audio[2][preload]=none&widget-media_audio[2][loop]=1'}))
+    out.append(('administrator:widget-type-encode-media-gallery', 'administrator', 'POST',
+                '/?rest_route=/wp/v2/widget-types/media_gallery/encode',
+                {'form_data': 'widget-media_gallery[2][ids]=900001,900002&widget-media_gallery[2][columns]=3'}))
     # WP_REST_Widget_Types_Controller::encode_form_data().
     encode = '/?rest_route=/wp/v2/widget-types/'
     for name, id, body in [
