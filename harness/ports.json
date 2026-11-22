@@ -13828,5 +13828,76 @@
     "cases": [
       "editor:administrator:comment-date-iso-z-ms"
     ]
+  },
+  "admin-entry:wp-admin/comment.php:wp-admin/comment.php": {
+    "rust": "admin::comment::handle (editcomment, editedcomment, the Moderate Comment confirmation screen with cdc/mac/dt aliases and its redirects, and GET/POST moderation actions including deletecomment submit override)",
+    "cases": [
+      "admin:comment-moderation",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:comment_footer_die": {
+    "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
+    "cases": [
+      "admin:comment-moderation",
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/authorize-application.php:wp-admin/authorize-application.php": {
+    "rust": "admin::authorize_application::handle (request validation, Basic Auth check, plain-HTTP unavailability with Go Back link, and POST reject redirects; POST approve refuses)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_password_request_valid": {
+    "rust": "admin::authorize_application::validate_request",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_redirect_url_valid": {
+    "rust": "admin::authorize_application::validate_redirect_url",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/load.php:wp_is_site_protected_by_basic_auth": {
+    "rust": "admin::authorize_application::is_site_protected_by_basic_auth",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/admin-post.php:wp-admin/admin-post.php": {
+    "rust": "admin::misc::admin_post (logged-in admin_post* and logged-out admin_post_nopriv* GET/POST/OPTIONS dispatch, send_origin_headers, and sanitize_text_field on $_REQUEST['action'])",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:get_http_origin": {
+    "rust": "admin::misc::get_http_origin",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:get_allowed_http_origins": {
+    "rust": "admin::misc::get_allowed_http_origins",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:is_allowed_http_origin": {
+    "rust": "admin::misc::is_allowed_http_origin",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/http.php:send_origin_headers": {
+    "rust": "admin::misc::send_origin_headers (allowed/disallowed Origin headers and OPTIONS preflight responses)",
+    "cases": [
+      "admin:core-writes"
+    ]
   }
 }
