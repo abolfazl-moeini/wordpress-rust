@@ -166,6 +166,395 @@ pub fn add_query_arg<C: HookContext>(
     Ok(replace_all(&ret, b"?#", b"#"))
 }
 
+fn value_as_query_string(v: &Value) -> Vec<u8> {
+    match v {
+        Value::Null | Value::Bool(false) => Vec::new(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Float(f) => format!("{f}").into_bytes(),
+        Value::String(s) => s.clone(),
+        Value::Array(_) => b"Array".to_vec(),
+        Value::Object { .. } => Vec::new(),
+    }
+}
+
+/// functions.php::_http_build_query( $data, $prefix = null, $sep = null, $key = '', $urlencode = true ).
+pub fn _http_build_query(
+    data: &Value,
+    prefix: Option<&[u8]>,
+    sep: Option<&[u8]>,
+    key: &[u8],
+    do_urlencode: bool,
+) -> Vec<u8> {
+    let entries: Vec<(Key, Value)> = match data {
+        Value::Array(arr) => arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Value::Object { properties, .. } => properties
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        Value::Null => Vec::new(),
+        other => vec![(Key::Int(0), other.clone())],
+    };
+    let sep_bytes = sep.unwrap_or(b"&");
+    let key_non_empty = !key.is_empty() && key != b"0";
+    let mut ret: Vec<Vec<u8>> = Vec::new();
+    for (k, v) in entries {
+        let mut k_bytes = match &k {
+            Key::Int(n) => n.to_string().into_bytes(),
+            Key::String(s) => s.clone(),
+        };
+        let k_is_int = matches!(k, Key::Int(_)) && !do_urlencode;
+        if do_urlencode {
+            k_bytes = urlencode(&k_bytes);
+        }
+        if k_is_int && let Some(pref) = prefix {
+            let mut prefixed = pref.to_vec();
+            prefixed.extend_from_slice(&k_bytes);
+            k_bytes = prefixed;
+        }
+        if key_non_empty {
+            k_bytes = [key, b"%5B", &k_bytes, b"%5D"].concat();
+        }
+        match v {
+            Value::Null => continue,
+            Value::Bool(false) => {
+                let mut piece = k_bytes;
+                piece.extend_from_slice(b"=0");
+                ret.push(piece);
+            }
+            Value::Array(_) | Value::Object { .. } => {
+                ret.push(_http_build_query(
+                    &v,
+                    Some(b""),
+                    Some(sep_bytes),
+                    &k_bytes,
+                    do_urlencode,
+                ));
+            }
+            other => {
+                let raw = value_as_query_string(&other);
+                let val = if do_urlencode { urlencode(&raw) } else { raw };
+                ret.push([k_bytes.as_slice(), b"=", &val].concat());
+            }
+        }
+    }
+    ret.join(sep_bytes)
+}
+
+/// functions.php::remove_query_arg( $key, $query = false ) with an explicit URL.
+pub fn remove_query_arg<C: HookContext>(
+    ctx: &mut C,
+    key: &Value,
+    query: &[u8],
+) -> Result<Vec<u8>, QueryArgError> {
+    match key {
+        Value::Array(keys) => {
+            let mut current = query.to_vec();
+            for (_, k) in keys.iter() {
+                let kb = value_as_query_string(k);
+                current = add_query_arg(ctx, &[(kb, Value::Bool(false))], &current)?;
+            }
+            Ok(current)
+        }
+        other => {
+            let kb = value_as_query_string(other);
+            add_query_arg(ctx, &[(kb, Value::Bool(false))], query)
+        }
+    }
+}
+
+/// PHP array_merge( $a, $b ): string keys overwrite, integer keys reindex from 0.
+pub fn php_array_merge(a: &PhpArray, b: &PhpArray) -> PhpArray {
+    let mut out = PhpArray::new();
+    let mut next_int: i64 = 0;
+    for arr in [a, b] {
+        for (k, v) in arr.iter() {
+            match k {
+                Key::Int(_) => {
+                    out.insert(Key::Int(next_int), v.clone());
+                    next_int += 1;
+                }
+                Key::String(_) => {
+                    out.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// functions.php::wp_parse_args( $args, $defaults = array() ).
+pub fn wp_parse_args<C: HookContext>(ctx: &mut C, args: &Value, defaults: &Value) -> PhpArray {
+    let parsed = match args {
+        Value::Object { properties, .. } => properties.clone(),
+        Value::Array(arr) => arr.clone(),
+        other => match wp_parse_str(ctx, &value_as_query_string(other)) {
+            Value::Array(arr) => arr,
+            _ => PhpArray::new(),
+        },
+    };
+    if let Value::Array(def) = defaults
+        && !def.is_empty()
+    {
+        return php_array_merge(def, &parsed);
+    }
+    parsed
+}
+
+/// functions.php::wp_get_update_php_annotation().
+pub fn wp_get_update_php_annotation<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    env_url: Option<&[u8]>,
+) -> Result<Vec<u8>, crate::protocols::ProtocolError> {
+    let update_url = wprs_hooks::wp_get_update_php_url(ctx, env_url);
+    let default_url = wprs_php::functions_php::wp_get_default_update_php_url().as_bytes();
+    if matches!(&update_url, Value::String(s) if s.as_slice() == default_url) {
+        return Ok(Vec::new());
+    }
+    let escaped = crate::url::esc_url(
+        ctx,
+        Value::String(default_url.to_vec()),
+        Value::Null,
+        Value::String(b"display".to_vec()),
+    )?;
+    let escaped_bytes = value_as_query_string(&escaped);
+    let mut out = b"This resource is provided by your web host, and is specific to your site. For more information, <a href=\"".to_vec();
+    out.extend_from_slice(&escaped_bytes);
+    out.extend_from_slice(b"\" target=\"_blank\">see the official WordPress documentation</a>.");
+    Ok(out)
+}
+
+/// functions.php::wp_update_php_annotation( $before, $after, $display ).
+/// Returns `(return_value, echoed_bytes)`.
+pub fn wp_update_php_annotation<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    before: &[u8],
+    after: &[u8],
+    display: bool,
+    env_url: Option<&[u8]>,
+) -> Result<(Option<Vec<u8>>, Vec<u8>), crate::protocols::ProtocolError> {
+    let annotation = wp_get_update_php_annotation(ctx, env_url)?;
+    if !annotation.is_empty() {
+        let mut full = Vec::with_capacity(before.len() + annotation.len() + after.len());
+        full.extend_from_slice(before);
+        full.extend_from_slice(&annotation);
+        full.extend_from_slice(after);
+        if display {
+            return Ok((None, full));
+        }
+        return Ok((Some(full), Vec::new()));
+    }
+    Ok((None, Vec::new()))
+}
+
+/// functions.php::wp_direct_php_update_button().
+pub fn wp_direct_php_update_button<C: crate::url::UrlContext>(
+    ctx: &mut C,
+    env_url: Option<&[u8]>,
+) -> Result<Vec<u8>, crate::protocols::ProtocolError> {
+    let direct = wprs_hooks::wp_get_direct_php_update_url(ctx, env_url);
+    if !direct.to_bool() {
+        return Ok(Vec::new());
+    }
+    let url_bytes = value_as_query_string(&direct);
+    let escaped = crate::url::esc_url(
+        ctx,
+        Value::String(url_bytes),
+        Value::Null,
+        Value::String(b"display".to_vec()),
+    )?;
+    let escaped_bytes = value_as_query_string(&escaped);
+    let mut out =
+        b"<p class=\"button-container\"><a class=\"button button-primary\" href=\"".to_vec();
+    out.extend_from_slice(&escaped_bytes);
+    out.extend_from_slice(b"\" target=\"_blank\">Update PHP<span class=\"screen-reader-text\"> (opens in a new tab)</span><span aria-hidden=\"true\" class=\"dashicons dashicons-external\"></span></a></p>");
+    Ok(out)
+}
+
+/// functions.php::wp_get_admin_notice( $message, $args = array() ).
+pub fn wp_get_admin_notice<C: crate::escaping::EscapeContext>(
+    ctx: &mut C,
+    message: &[u8],
+    args: &Value,
+    wp_debug: bool,
+) -> Result<Vec<u8>, crate::escaping::EscapeError<C::Error>> {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::from_bytes(b"type".to_vec()), Value::String(Vec::new()));
+    defaults.insert(Key::from_bytes(b"dismissible".to_vec()), Value::Bool(false));
+    defaults.insert(Key::from_bytes(b"id".to_vec()), Value::String(Vec::new()));
+    defaults.insert(
+        Key::from_bytes(b"additional_classes".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"attributes".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+    defaults.insert(
+        Key::from_bytes(b"paragraph_wrap".to_vec()),
+        Value::Bool(true),
+    );
+    let parsed = wp_parse_args(ctx, args, &Value::Array(defaults));
+    let filtered_args = wprs_hooks::apply_filters(
+        ctx,
+        "wp_admin_notice_args",
+        Value::Array(parsed),
+        &[Value::String(message.to_vec())],
+    );
+    let args_arr = match &filtered_args {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut id = Vec::new();
+    if let Some(Value::String(id_val)) = args_arr.get_bytes(b"id") {
+        let trimmed = wprs_php::functions::trim_default(id_val);
+        if !trimmed.is_empty() {
+            id.extend_from_slice(b"id=\"");
+            id.extend_from_slice(trimmed);
+            id.extend_from_slice(b"\" ");
+        }
+    }
+    let mut classes = b"notice".to_vec();
+    if let Some(Value::String(type_val)) = args_arr.get_bytes(b"type") {
+        let trimmed = wprs_php::functions::trim_default(type_val);
+        if trimmed.contains(&b' ') {
+            wprs_hooks::doing_it_wrong(
+                ctx,
+                b"wp_get_admin_notice",
+                b"The <code>type</code> key must be a string without spaces.",
+                b"6.4.0",
+                wp_debug,
+            );
+        }
+        if !trimmed.is_empty() {
+            classes.extend_from_slice(b" notice-");
+            classes.extend_from_slice(trimmed);
+        }
+    }
+    if matches!(args_arr.get_bytes(b"dismissible"), Some(Value::Bool(true))) {
+        classes.extend_from_slice(b" is-dismissible");
+    }
+    if let Some(Value::Array(extra_classes)) = args_arr.get_bytes(b"additional_classes")
+        && !extra_classes.is_empty()
+    {
+        classes.push(b' ');
+        let parts: Vec<Vec<u8>> = extra_classes
+            .iter()
+            .map(|(_, v)| value_as_query_string(v))
+            .collect();
+        classes.extend_from_slice(&parts.join(&b' '));
+    }
+    let mut attributes = Vec::new();
+    if let Some(Value::Array(attrs)) = args_arr.get_bytes(b"attributes")
+        && !attrs.is_empty()
+    {
+        for (attr, val) in attrs.iter() {
+            if let Value::Bool(b) = val {
+                if *b {
+                    attributes.push(b' ');
+                    match attr {
+                        Key::Int(i) => attributes.extend_from_slice(i.to_string().as_bytes()),
+                        Key::String(s) => attributes.extend_from_slice(s),
+                    }
+                }
+            } else if matches!(attr, Key::Int(_)) {
+                let raw = value_as_query_string(val);
+                let trimmed = wprs_php::functions::trim_default(&raw);
+                let esc = crate::escaping::esc_attr(ctx, trimmed)?;
+                attributes.push(b' ');
+                attributes.extend_from_slice(&value_as_query_string(&esc));
+            } else if val.to_bool() {
+                let raw = value_as_query_string(val);
+                let trimmed = wprs_php::functions::trim_default(&raw);
+                let esc = crate::escaping::esc_attr(ctx, trimmed)?;
+                attributes.push(b' ');
+                if let Key::String(s) = attr {
+                    attributes.extend_from_slice(s);
+                }
+                attributes.extend_from_slice(b"=\"");
+                attributes.extend_from_slice(&value_as_query_string(&esc));
+                attributes.push(b'"');
+            }
+        }
+    }
+    let wrapped_msg = if !matches!(
+        args_arr.get_bytes(b"paragraph_wrap"),
+        Some(Value::Bool(false))
+    ) {
+        [b"<p>".as_slice(), message, b"</p>"].concat()
+    } else {
+        message.to_vec()
+    };
+    let mut markup = Vec::new();
+    markup.extend_from_slice(b"<div ");
+    markup.extend_from_slice(&id);
+    markup.extend_from_slice(b"class=\"");
+    markup.extend_from_slice(&classes);
+    markup.push(b'"');
+    markup.extend_from_slice(&attributes);
+    markup.push(b'>');
+    markup.extend_from_slice(&wrapped_msg);
+    markup.extend_from_slice(b"</div>");
+    let final_val = wprs_hooks::apply_filters(
+        ctx,
+        "wp_admin_notice_markup",
+        Value::String(markup),
+        &[Value::String(wrapped_msg), filtered_args],
+    );
+    Ok(value_as_query_string(&final_val))
+}
+
+/// functions.php::wp_admin_notice( $message, $args = array() ).
+pub fn wp_admin_notice<C: crate::kses::KsesContext>(
+    ctx: &mut C,
+    message: &[u8],
+    args: &Value,
+    wp_debug: bool,
+) -> Result<Vec<u8>, crate::escaping::EscapeError<C::Error>> {
+    wprs_hooks::do_action(
+        ctx,
+        "wp_admin_notice",
+        &[Value::String(message.to_vec()), args.clone()],
+    );
+    let markup = wp_get_admin_notice(ctx, message, args, wp_debug)?;
+    crate::kses::kses_post(ctx, &markup)
+}
+
+/// functions.php::wp_extract_urls( $content ).
+pub fn wp_extract_urls(content: &[u8]) -> Vec<Vec<u8>> {
+    // Exact regex from wp-includes/functions.php::wp_extract_urls (WordPress 7.1.4).
+    const PATTERN: &[u8] = concat!(
+        r#"#(["']?)("#,
+        r#"(?:([\w-]+:)?//?)"#,
+        r#"[^\s()<>]+"#,
+        r#"[.]"#,
+        r#"(?:"#,
+        r#"\([\w\d]+\)|"#,
+        r#"(?:"#,
+        r#"[^`!()\[\]{}:'".,<>«»“”‘’\s]|"#,
+        r#"(?:[:]\d+)?/?"#,
+        r#")+"#,
+        r#")"#,
+        r#")\1#"#
+    )
+    .as_bytes();
+    let Ok(matches) = wprs_php::pcre::preg_match_all(PATTERN, content) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for groups in matches {
+        let Some((s, e)) = groups.get(2).copied().flatten() else {
+            continue;
+        };
+        let decoded = crate::html401::html_entity_decode_quotes(&content[s..e]);
+        let cleaned: Vec<u8> = decoded.into_iter().filter(|&b| b != b';').collect();
+        if !out.contains(&cleaned) {
+            out.push(cleaned);
+        }
+    }
+    out
+}
+
 fn trim_byte(bytes: &[u8], byte: u8) -> &[u8] {
     let start = bytes.iter().position(|c| *c != byte).unwrap_or(bytes.len());
     let end = bytes

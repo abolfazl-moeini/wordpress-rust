@@ -1155,3 +1155,143 @@ fn dispatch<C: HookContext>(
     }
     value
 }
+
+/// wp-includes/functions.php::wp_removable_query_args().
+pub fn wp_removable_query_args<C: HookContext>(ctx: &mut C) -> Value {
+    const ARGS: &[&[u8]] = &[
+        b"activate",
+        b"activated",
+        b"admin_email_remind_later",
+        b"approved",
+        b"core-major-auto-updates-saved",
+        b"deactivate",
+        b"delete_count",
+        b"deleted",
+        b"disabled",
+        b"doing_wp_cron",
+        b"enabled",
+        b"error",
+        b"hotkeys_highlight_first",
+        b"hotkeys_highlight_last",
+        b"ids",
+        b"locked",
+        b"message",
+        b"same",
+        b"saved",
+        b"settings-updated",
+        b"skipped",
+        b"spammed",
+        b"trashed",
+        b"unspammed",
+        b"untrashed",
+        b"update",
+        b"updated",
+        b"wp-post-new-reload",
+    ];
+    let mut arr = wprs_php::PhpArray::new();
+    for (idx, item) in ARGS.iter().enumerate() {
+        arr.insert(wprs_php::Key::Int(idx as i64), Value::String(item.to_vec()));
+    }
+    apply_filters(ctx, "removable_query_args", Value::Array(arr), &[])
+}
+
+/// wp-includes/functions.php::_wp_json_prepare_data( $value ).
+pub fn wp_json_prepare_data<C: HookContext>(ctx: &mut C, value: Value, wp_debug: bool) -> Value {
+    deprecated_function(ctx, b"_wp_json_prepare_data", b"5.3.0", b"", wp_debug);
+    value
+}
+
+/// PHP gettype( $value ) name.
+fn php_gettype(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NULL",
+        Value::Bool(_) => "boolean",
+        Value::Int(_) => "integer",
+        Value::Float(_) => "double",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object { .. } => "object",
+    }
+}
+
+/// wp-includes/functions.php::_validate_cache_id( $object_id ).
+pub fn validate_cache_id<C: HookContext>(ctx: &mut C, object_id: &Value, wp_debug: bool) -> bool {
+    match object_id {
+        Value::Int(_) => return true,
+        Value::String(s) if object_id.to_int().to_string().as_bytes() == s.as_slice() => {
+            return true;
+        }
+        _ => {}
+    }
+    let message = format!(
+        "Object ID must be an integer, {} given.",
+        php_gettype(object_id)
+    );
+    doing_it_wrong(
+        ctx,
+        b"_get_non_cached_ids",
+        message.as_bytes(),
+        b"6.3.0",
+        wp_debug,
+    );
+    false
+}
+
+/// wp-includes/functions.php::wp_get_update_php_url().
+pub fn wp_get_update_php_url<C: HookContext>(ctx: &mut C, env_url: Option<&[u8]>) -> Value {
+    let default_url = wprs_php::functions_php::wp_get_default_update_php_url().as_bytes();
+    let initial = env_url.unwrap_or(default_url);
+    let filtered = apply_filters(
+        ctx,
+        "wp_update_php_url",
+        Value::String(initial.to_vec()),
+        &[],
+    );
+    if !filtered.to_bool() {
+        Value::String(default_url.to_vec())
+    } else {
+        filtered
+    }
+}
+
+/// wp-includes/functions.php::wp_get_update_https_url().
+pub fn wp_get_update_https_url<C: HookContext>(ctx: &mut C, env_url: Option<&[u8]>) -> Value {
+    let default_url = wprs_php::functions_php::wp_get_default_update_https_url().as_bytes();
+    let initial = env_url.unwrap_or(default_url);
+    let filtered = apply_filters(
+        ctx,
+        "wp_update_https_url",
+        Value::String(initial.to_vec()),
+        &[],
+    );
+    if !filtered.to_bool() {
+        Value::String(default_url.to_vec())
+    } else {
+        filtered
+    }
+}
+
+/// wp-includes/functions.php::wp_get_direct_php_update_url().
+pub fn wp_get_direct_php_update_url<C: HookContext>(ctx: &mut C, env_url: Option<&[u8]>) -> Value {
+    let initial = env_url.unwrap_or(b"");
+    apply_filters(
+        ctx,
+        "wp_direct_php_update_url",
+        Value::String(initial.to_vec()),
+        &[],
+    )
+}
+
+/// wp-includes/functions.php::wp_get_direct_update_https_url().
+pub fn wp_get_direct_update_https_url<C: HookContext>(
+    ctx: &mut C,
+    env_url: Option<&[u8]>,
+) -> Value {
+    let initial = env_url.unwrap_or(b"");
+    apply_filters(
+        ctx,
+        "wp_direct_update_https_url",
+        Value::String(initial.to_vec()),
+        &[],
+    )
+}

@@ -10,11 +10,44 @@ use wprs_php::functions_php as f;
 #[derive(Default)]
 struct Context {
     hooks: wprs_hooks::Hooks<Self>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+    kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
+    tables: wprs_formatting::entities::EntityTables,
+    utf8: Option<bool>,
     calls: Vec<Json>,
 }
 impl wprs_hooks::HookContext for Context {
     fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
         &mut self.hooks
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = std::convert::Infallible;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+impl wprs_formatting::kses::KsesContext for Context {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+        &mut self.kses
     }
 }
 
@@ -715,6 +748,450 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         | "_wp_call_all_hook"
         | "apply_filters_deprecated"
         | "do_action_deprecated" => replay_plugin_hook_fn(function, &program)?,
+        "_http_build_query" => {
+            let data = value_in(&program["data"])?;
+            let prefix = if program["prefix"].is_null() {
+                None
+            } else {
+                Some(hex(&program["prefix"])?)
+            };
+            let sep = if program["sep"].is_null() {
+                None
+            } else {
+                Some(hex(&program["sep"])?)
+            };
+            let key = hex(&program["key"])?;
+            let urlencode = program["urlencode"].as_bool().unwrap_or(true);
+            bytes(wprs_formatting::query_arg::_http_build_query(
+                &data,
+                prefix.as_deref(),
+                sep.as_deref(),
+                &key,
+                urlencode,
+            ))
+        }
+        "remove_query_arg" => {
+            let mut ctx = Context::default();
+            let key = value_in(&program["key"])?;
+            let query = hex(&program["query"])?;
+            let res = wprs_formatting::query_arg::remove_query_arg(&mut ctx, &key, &query)
+                .map_err(|e| e.to_string())?;
+            bytes(res)
+        }
+        "wp_removable_query_args" => {
+            let mut ctx = Context::default();
+            let extra = if program["extra"].is_null() {
+                None
+            } else {
+                Some(hex(&program["extra"])?)
+            };
+            ctx.hooks.add(
+                "removable_query_args",
+                "obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        ctx.calls.push(transport(&args[0]));
+                        let mut out = args[0].clone();
+                        if let (Some(e), Value::Array(arr)) = (&extra, &mut out) {
+                            let next = arr
+                                .iter()
+                                .filter_map(|(k, _)| match k {
+                                    wprs_php::Key::Int(i) => Some(*i + 1),
+                                    _ => None,
+                                })
+                                .max()
+                                .unwrap_or(0);
+                            arr.insert(wprs_php::Key::Int(next), Value::String(e.clone()));
+                        }
+                        out
+                    }),
+                },
+            );
+            let res = wprs_hooks::wp_removable_query_args(&mut ctx);
+            json!({"result": transport(&res), "calls": ctx.calls})
+        }
+        "add_magic_quotes" => {
+            let arr = array_in(&program["array"])?;
+            transport(&Value::Array(f::add_magic_quotes(&arr)))
+        }
+        "wp_parse_args" => {
+            let mut ctx = Context::default();
+            let args = value_in(&program["args"])?;
+            let defaults = value_in(&program["defaults"])?;
+            transport(&Value::Array(wprs_formatting::query_arg::wp_parse_args(
+                &mut ctx, &args, &defaults,
+            )))
+        }
+        "wp_recursive_ksort" => {
+            let mut arr = array_in(&program["array"])?;
+            f::wp_recursive_ksort(&mut arr);
+            transport(&Value::Array(arr))
+        }
+        "wp_list_sort" => {
+            let list = value_in(&program["list"])?;
+            let orderby = value_in(&program["orderby"])?;
+            let order = hex(&program["order"])?;
+            let preserve_keys = program["preserve_keys"].as_bool().unwrap_or(false);
+            transport(&Value::Array(f::wp_list_sort(
+                &list,
+                &orderby,
+                &order,
+                preserve_keys,
+            )))
+        }
+        "wp_extract_urls" => {
+            let urls = wprs_formatting::query_arg::wp_extract_urls(&text()?);
+            let mut arr = wprs_php::PhpArray::new();
+            for (i, u) in urls.into_iter().enumerate() {
+                arr.insert(wprs_php::Key::Int(i as i64), Value::String(u));
+            }
+            transport(&Value::Array(arr))
+        }
+        "_wp_json_prepare_data" => {
+            let mut ctx = Context::default();
+            observe_action(&mut ctx, "deprecated_function_run", 3);
+            let val = value_in(&program["value"])?;
+            let res = wprs_hooks::wp_json_prepare_data(&mut ctx, val, false);
+            json!({"result": transport(&res), "calls": ctx.calls})
+        }
+        "wp_check_jsonp_callback" => {
+            json!(f::wp_check_jsonp_callback(&value_in(&program["value"])?))
+        }
+        "wp_json_encode" => {
+            let val = value_in(&program["value"])?;
+            let flags = program["flags"].as_i64().unwrap_or(0);
+            let depth = program["depth"].as_i64().unwrap_or(512);
+            match f::wp_json_encode(&val, flags, depth) {
+                Some(out) => bytes(out),
+                None => json!(false),
+            }
+        }
+        "force_ssl_admin" => {
+            let mut forced = false;
+            let ops = program["ops"].as_array().ok_or("Missing ops")?;
+            let out: Vec<bool> = ops
+                .iter()
+                .map(|op| {
+                    let arg = if op.is_null() {
+                        None
+                    } else {
+                        Some(op.as_bool().unwrap_or(false))
+                    };
+                    f::force_ssl_admin(&mut forced, arg)
+                })
+                .collect();
+            json!(out)
+        }
+        "wp_suspend_cache_invalidation" => {
+            let mut suspended = false;
+            let ops = program["ops"].as_array().ok_or("Missing ops")?;
+            let out: Vec<bool> = ops
+                .iter()
+                .map(|op| {
+                    f::wp_suspend_cache_invalidation(&mut suspended, op.as_bool().unwrap_or(true))
+                })
+                .collect();
+            json!(out)
+        }
+        "_wp_timezone_choice_usort_callback" => {
+            let a = array_in(&program["a"])?;
+            let b = array_in(&program["b"])?;
+            let r = f::_wp_timezone_choice_usort_callback(&a, &b);
+            json!(r.signum())
+        }
+        "wp_find_hierarchy_loop_tortoise_hare" => {
+            let parents = array_in(&program["parents"])?;
+            let start = value_in(&program["start"])?;
+            let override_map = array_in(&program["override"])?;
+            let return_loop = program["return_loop"].as_bool().unwrap_or(false);
+            let mut cb = |id: &Value, _: &[Value]| -> Value {
+                let k = match id {
+                    Value::Int(i) => wprs_php::Key::Int(*i),
+                    Value::String(s) => wprs_php::Key::from_bytes(s.clone()),
+                    _ => wprs_php::Key::Int(id.to_int()),
+                };
+                parents.get(&k).cloned().unwrap_or(Value::Int(0))
+            };
+            transport(&f::wp_find_hierarchy_loop_tortoise_hare(
+                &mut cb,
+                &start,
+                &override_map,
+                &[],
+                return_loop,
+            ))
+        }
+        "wp_find_hierarchy_loop" => {
+            let parents = array_in(&program["parents"])?;
+            let start = value_in(&program["start"])?;
+            let start_parent = value_in(&program["start_parent"])?;
+            let mut cb = |id: &Value, _: &[Value]| -> Value {
+                let k = match id {
+                    Value::Int(i) => wprs_php::Key::Int(*i),
+                    Value::String(s) => wprs_php::Key::from_bytes(s.clone()),
+                    _ => wprs_php::Key::Int(id.to_int()),
+                };
+                parents.get(&k).cloned().unwrap_or(Value::Int(0))
+            };
+            transport(&Value::Array(f::wp_find_hierarchy_loop(
+                &mut cb,
+                &start,
+                Some(&start_parent),
+                &[],
+            )))
+        }
+        "_validate_cache_id" => {
+            let mut ctx = Context::default();
+            observe_action(&mut ctx, "doing_it_wrong_run", 3);
+            let val = value_in(&program["value"])?;
+            let ok = wprs_hooks::validate_cache_id(&mut ctx, &val, false);
+            json!({"result": ok, "calls": ctx.calls})
+        }
+        "xmlrpc_getposttitle" => {
+            let default_title = hex(&program["default"])?;
+            bytes(f::xmlrpc_getposttitle(&text()?, &default_title))
+        }
+        "xmlrpc_getpostcategory" => {
+            let default_cat = value_in(&program["default"])?;
+            transport(&f::xmlrpc_getpostcategory(&text()?, &default_cat))
+        }
+        "xmlrpc_removepostdata" => bytes(f::xmlrpc_removepostdata(&text()?)),
+        "wp_get_wp_version" => json!(f::wp_get_wp_version()),
+        "is_wp_version_compatible" => {
+            let req = value_in(&program["required"])?;
+            json!(f::is_wp_version_compatible(&req, f::wp_get_wp_version()))
+        }
+        "is_php_version_compatible" => {
+            let req = value_in(&program["required"])?;
+            json!(f::is_php_version_compatible(&req, "8.3.31"))
+        }
+        "wp_get_default_update_php_url" => json!(f::wp_get_default_update_php_url()),
+        "wp_get_default_update_https_url" => json!(f::wp_get_default_update_https_url()),
+        "wp_get_update_php_url"
+        | "wp_get_update_https_url"
+        | "wp_get_direct_php_update_url"
+        | "wp_get_direct_update_https_url" => {
+            let mut ctx = Context::default();
+            let env = if program["env"].is_null() {
+                None
+            } else {
+                Some(hex(&program["env"])?)
+            };
+            let filter = if program["filter"].is_null() {
+                None
+            } else {
+                Some(hex(&program["filter"])?)
+            };
+            let hook = match function {
+                "wp_get_update_php_url" => "wp_update_php_url",
+                "wp_get_update_https_url" => "wp_update_https_url",
+                "wp_get_direct_php_update_url" => "wp_direct_php_update_url",
+                _ => "wp_direct_update_https_url",
+            };
+            ctx.hooks.add(
+                hook,
+                "obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        ctx.calls.push(transport(&args[0]));
+                        filter
+                            .as_ref()
+                            .map_or_else(|| args[0].clone(), |f| Value::String(f.clone()))
+                    }),
+                },
+            );
+            let res = match function {
+                "wp_get_update_php_url" => {
+                    wprs_hooks::wp_get_update_php_url(&mut ctx, env.as_deref())
+                }
+                "wp_get_update_https_url" => {
+                    wprs_hooks::wp_get_update_https_url(&mut ctx, env.as_deref())
+                }
+                "wp_get_direct_php_update_url" => {
+                    wprs_hooks::wp_get_direct_php_update_url(&mut ctx, env.as_deref())
+                }
+                _ => wprs_hooks::wp_get_direct_update_https_url(&mut ctx, env.as_deref()),
+            };
+            json!({"result": transport(&res), "calls": ctx.calls})
+        }
+        "wp_get_update_php_annotation" | "wp_update_php_annotation" => {
+            let mut ctx = Context::default();
+            let env = if program["env"].is_null() {
+                None
+            } else {
+                Some(hex(&program["env"])?)
+            };
+            let filter = if program["filter"].is_null() {
+                None
+            } else {
+                Some(hex(&program["filter"])?)
+            };
+            ctx.hooks.add(
+                "wp_update_php_url",
+                "obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |_: &mut Context, args| {
+                        filter
+                            .as_ref()
+                            .map_or_else(|| args[0].clone(), |f| Value::String(f.clone()))
+                    }),
+                },
+            );
+            if function == "wp_get_update_php_annotation" {
+                let res = wprs_formatting::query_arg::wp_get_update_php_annotation(
+                    &mut ctx,
+                    env.as_deref(),
+                )
+                .map_err(|e| e.to_string())?;
+                bytes(res)
+            } else {
+                let before = hex(&program["before"])?;
+                let after = hex(&program["after"])?;
+                let display = program["display"].as_bool().unwrap_or(true);
+                let (ret, echoed) = wprs_formatting::query_arg::wp_update_php_annotation(
+                    &mut ctx,
+                    &before,
+                    &after,
+                    display,
+                    env.as_deref(),
+                )
+                .map_err(|e| e.to_string())?;
+                json!({
+                    "return": ret.map_or(json!(null), bytes),
+                    "echoed": bytes(echoed),
+                })
+            }
+        }
+        "wp_direct_php_update_button" => {
+            let mut ctx = Context::default();
+            let env = if program["env"].is_null() {
+                None
+            } else {
+                Some(hex(&program["env"])?)
+            };
+            let filter = if program["filter"].is_null() {
+                None
+            } else {
+                Some(hex(&program["filter"])?)
+            };
+            ctx.hooks.add(
+                "wp_direct_php_update_url",
+                "obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |_: &mut Context, args| {
+                        filter
+                            .as_ref()
+                            .map_or_else(|| args[0].clone(), |f| Value::String(f.clone()))
+                    }),
+                },
+            );
+            let res =
+                wprs_formatting::query_arg::wp_direct_php_update_button(&mut ctx, env.as_deref())
+                    .map_err(|e| e.to_string())?;
+            bytes(res)
+        }
+        "wp_get_admin_notice" | "wp_admin_notice" => {
+            let mut ctx = Context::default();
+            let filter_type = if program["filter_type"].is_null() {
+                None
+            } else {
+                Some(hex(&program["filter_type"])?)
+            };
+            let filter_markup = if program["filter_markup"].is_null() {
+                None
+            } else {
+                Some(hex(&program["filter_markup"])?)
+            };
+            ctx.hooks.add(
+                "doing_it_wrong_run",
+                "diw",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                        ctx.calls.push(json!([
+                            "diw",
+                            args.iter().map(transport).collect::<Vec<_>>()
+                        ]));
+                        Value::Null
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "wp_admin_notice_args",
+                "args_obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        ctx.calls
+                            .push(json!(["args", transport(&args[0]), transport(&args[1])]));
+                        let mut out = args[0].clone();
+                        if let (Some(ft), Value::Array(arr)) = (&filter_type, &mut out) {
+                            arr.insert(
+                                wprs_php::Key::from_bytes(b"type".to_vec()),
+                                Value::String(ft.clone()),
+                            );
+                        }
+                        out
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "wp_admin_notice_markup",
+                "markup_obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        ctx.calls.push(json!(["markup", transport(&args[0])]));
+                        filter_markup
+                            .as_ref()
+                            .map_or_else(|| args[0].clone(), |m| Value::String(m.clone()))
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "wp_admin_notice",
+                "act_obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                        ctx.calls
+                            .push(json!(["action", transport(&args[0]), transport(&args[1])]));
+                        Value::Null
+                    }),
+                },
+            );
+            let msg = hex(&program["message"])?;
+            let args = value_in(&program["args"])?;
+            let res = if function == "wp_get_admin_notice" {
+                wprs_formatting::query_arg::wp_get_admin_notice(&mut ctx, &msg, &args, false)
+                    .map_err(|e| e.to_string())?
+            } else {
+                wprs_formatting::query_arg::wp_admin_notice(&mut ctx, &msg, &args, false)
+                    .map_err(|e| e.to_string())?
+            };
+            json!({"result": bytes(res), "calls": ctx.calls})
+        }
+        "wp_fast_hash" => bytes(wprs_auth::fast_hash::wp_fast_hash(&text()?)),
+        "wp_verify_fast_hash" => {
+            let msg = text()?;
+            let hash = if program["match"].as_bool().unwrap_or(false) {
+                wprs_auth::fast_hash::wp_fast_hash(&msg)
+            } else {
+                hex(&program["hash"])?
+            };
+            json!(wprs_auth::fast_hash::wp_verify_fast_hash(&msg, &hash).unwrap_or(false))
+        }
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
 }

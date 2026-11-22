@@ -526,6 +526,313 @@ foreach ($inputs['cases'] as $case) {
         'current_action', 'doing_action', 'apply_filters_ref_array',
         'do_action_ref_array', '_wp_call_all_hook',
         'apply_filters_deprecated', 'do_action_deprecated' => wprs_replay_plugin_hook_fn($function, $in),
+        '_http_build_query' => wprs_url_transport(_http_build_query(
+            wprs_value_in($in['data']),
+            null === $in['prefix'] ? null : hex2bin($in['prefix']),
+            null === $in['sep'] ? null : hex2bin($in['sep']),
+            hex2bin($in['key']),
+            $in['urlencode']
+        )),
+        'remove_query_arg' => wprs_url_transport(remove_query_arg(
+            wprs_value_in($in['key']),
+            hex2bin($in['query'])
+        )),
+        'wp_removable_query_args' => (static function () use ($in) {
+            $calls = [];
+            $extra = $in['extra'];
+            $cb = static function ($args) use (&$calls, $extra) {
+                $calls[] = wprs_url_transport($args);
+                if (null !== $extra) {
+                    $args[] = hex2bin($extra);
+                }
+                return $args;
+            };
+            add_filter('removable_query_args', $cb, 10, 1);
+            try {
+                return ['result' => wprs_url_transport(wp_removable_query_args()), 'calls' => $calls];
+            } finally {
+                remove_filter('removable_query_args', $cb, 10);
+            }
+        })(),
+        'add_magic_quotes' => wprs_url_transport(add_magic_quotes(wprs_value_in($in['array']))),
+        'wp_parse_args' => wprs_url_transport(wp_parse_args(
+            wprs_value_in($in['args']),
+            wprs_value_in($in['defaults'])
+        )),
+        'wp_recursive_ksort' => (static function () use ($in) {
+            $arr = wprs_value_in($in['array']);
+            wp_recursive_ksort($arr);
+            return wprs_url_transport($arr);
+        })(),
+        'wp_list_sort' => wprs_url_transport(wp_list_sort(
+            wprs_value_in($in['list']),
+            wprs_value_in($in['orderby']),
+            hex2bin($in['order']),
+            $in['preserve_keys']
+        )),
+        'wp_extract_urls' => wprs_url_transport(wp_extract_urls($text)),
+        '_wp_json_prepare_data' => (static function () use ($in) {
+            $calls = [];
+            $cb = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            add_action('deprecated_function_run', $cb, 10, 3);
+            add_filter('deprecated_function_trigger_error', '__return_false', 999);
+            try {
+                $res = _wp_json_prepare_data(wprs_value_in($in['value']));
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_action('deprecated_function_run', $cb, 10);
+                remove_filter('deprecated_function_trigger_error', '__return_false', 999);
+            }
+        })(),
+        'wp_check_jsonp_callback' => wp_check_jsonp_callback(wprs_value_in($in['value'])),
+        'wp_json_encode' => wprs_url_transport(wp_json_encode(
+            wprs_value_in($in['value']),
+            $in['flags'],
+            $in['depth']
+        )),
+        'force_ssl_admin' => (static function () use ($in) {
+            $saved = force_ssl_admin();
+            force_ssl_admin(false);
+            try {
+                $out = [];
+                foreach ($in['ops'] as $op) {
+                    $out[] = force_ssl_admin($op);
+                }
+                return $out;
+            } finally {
+                force_ssl_admin($saved);
+            }
+        })(),
+        'wp_suspend_cache_invalidation' => (static function () use ($in) {
+            global $_wp_suspend_cache_invalidation;
+            $saved = $_wp_suspend_cache_invalidation;
+            $_wp_suspend_cache_invalidation = false;
+            try {
+                $out = [];
+                foreach ($in['ops'] as $op) {
+                    $out[] = wp_suspend_cache_invalidation($op);
+                }
+                return $out;
+            } finally {
+                $_wp_suspend_cache_invalidation = $saved;
+            }
+        })(),
+        '_wp_timezone_choice_usort_callback' => (static function () use ($in) {
+            $a = wprs_value_in($in['a']);
+            $b = wprs_value_in($in['b']);
+            $r = _wp_timezone_choice_usort_callback($a, $b);
+            return $r < 0 ? -1 : ($r > 0 ? 1 : 0);
+        })(),
+        'wp_find_hierarchy_loop_tortoise_hare' => (static function () use ($in) {
+            $parents = wprs_value_in($in['parents']);
+            $cb = static function ($id) use ($parents) {
+                return $parents[$id] ?? 0;
+            };
+            return wprs_url_transport(wp_find_hierarchy_loop_tortoise_hare(
+                $cb,
+                wprs_value_in($in['start']),
+                wprs_value_in($in['override']),
+                [],
+                $in['return_loop']
+            ));
+        })(),
+        'wp_find_hierarchy_loop' => (static function () use ($in) {
+            $parents = wprs_value_in($in['parents']);
+            $cb = static function ($id) use ($parents) {
+                return $parents[$id] ?? 0;
+            };
+            return wprs_url_transport(wp_find_hierarchy_loop(
+                $cb,
+                wprs_value_in($in['start']),
+                wprs_value_in($in['start_parent']),
+                []
+            ));
+        })(),
+        '_validate_cache_id' => (static function () use ($in) {
+            $calls = [];
+            $cb = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            add_action('doing_it_wrong_run', $cb, 10, 3);
+            add_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+            try {
+                $ok = _validate_cache_id(wprs_value_in($in['value']));
+                return ['result' => $ok, 'calls' => $calls];
+            } finally {
+                remove_action('doing_it_wrong_run', $cb, 10);
+                remove_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+            }
+        })(),
+        'xmlrpc_getposttitle' => (static function () use ($text, $in) {
+            global $post_default_title;
+            $saved = $post_default_title;
+            $post_default_title = hex2bin($in['default']);
+            try {
+                return wprs_url_transport(xmlrpc_getposttitle($text));
+            } finally {
+                $post_default_title = $saved;
+            }
+        })(),
+        'xmlrpc_getpostcategory' => (static function () use ($text, $in) {
+            global $post_default_category;
+            $saved = $post_default_category;
+            $post_default_category = wprs_value_in($in['default']);
+            try {
+                return wprs_url_transport(xmlrpc_getpostcategory($text));
+            } finally {
+                $post_default_category = $saved;
+            }
+        })(),
+        'xmlrpc_removepostdata' => wprs_url_transport(xmlrpc_removepostdata($text)),
+        'wp_get_wp_version' => wp_get_wp_version(),
+        'is_wp_version_compatible' => is_wp_version_compatible(wprs_value_in($in['required'])),
+        'is_php_version_compatible' => is_php_version_compatible(wprs_value_in($in['required'])),
+        'wp_get_default_update_php_url' => wp_get_default_update_php_url(),
+        'wp_get_default_update_https_url' => wp_get_default_update_https_url(),
+        'wp_get_update_php_url', 'wp_get_update_https_url',
+        'wp_get_direct_php_update_url', 'wp_get_direct_update_https_url' => (static function () use ($function, $in) {
+            $env_map = [
+                'wp_get_update_php_url' => ['WP_UPDATE_PHP_URL', 'wp_update_php_url'],
+                'wp_get_update_https_url' => ['WP_UPDATE_HTTPS_URL', 'wp_update_https_url'],
+                'wp_get_direct_php_update_url' => ['WP_DIRECT_UPDATE_PHP_URL', 'wp_direct_php_update_url'],
+                'wp_get_direct_update_https_url' => ['WP_DIRECT_UPDATE_HTTPS_URL', 'wp_direct_update_https_url'],
+            ];
+            [$env_var, $hook] = $env_map[$function];
+            $prev = getenv($env_var);
+            if (null === $in['env']) {
+                putenv($env_var);
+            } else {
+                putenv($env_var . '=' . hex2bin($in['env']));
+            }
+            $calls = [];
+            $filter = $in['filter'];
+            $cb = static function ($url) use (&$calls, $filter) {
+                $calls[] = wprs_url_transport($url);
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter($hook, $cb, 10, 1);
+            try {
+                return ['result' => wprs_url_transport($function()), 'calls' => $calls];
+            } finally {
+                remove_filter($hook, $cb, 10);
+                if (false === $prev) {
+                    putenv($env_var);
+                } else {
+                    putenv($env_var . '=' . $prev);
+                }
+            }
+        })(),
+        'wp_get_update_php_annotation', 'wp_update_php_annotation' => (static function () use ($function, $in) {
+            $prev = getenv('WP_UPDATE_PHP_URL');
+            if (null === $in['env']) {
+                putenv('WP_UPDATE_PHP_URL');
+            } else {
+                putenv('WP_UPDATE_PHP_URL=' . hex2bin($in['env']));
+            }
+            $filter = $in['filter'];
+            $cb = static function ($url) use ($filter) {
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter('wp_update_php_url', $cb, 10, 1);
+            try {
+                if ('wp_get_update_php_annotation' === $function) {
+                    return wprs_url_transport(wp_get_update_php_annotation());
+                }
+                ob_start();
+                $ret = wp_update_php_annotation(
+                    hex2bin($in['before']),
+                    hex2bin($in['after']),
+                    $in['display']
+                );
+                $echoed = ob_get_clean();
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'echoed' => wprs_url_transport($echoed),
+                ];
+            } finally {
+                remove_filter('wp_update_php_url', $cb, 10);
+                if (false === $prev) {
+                    putenv('WP_UPDATE_PHP_URL');
+                } else {
+                    putenv('WP_UPDATE_PHP_URL=' . $prev);
+                }
+            }
+        })(),
+        'wp_direct_php_update_button' => (static function () use ($in) {
+            $prev = getenv('WP_DIRECT_UPDATE_PHP_URL');
+            if (null === $in['env']) {
+                putenv('WP_DIRECT_UPDATE_PHP_URL');
+            } else {
+                putenv('WP_DIRECT_UPDATE_PHP_URL=' . hex2bin($in['env']));
+            }
+            $filter = $in['filter'];
+            $cb = static function ($url) use ($filter) {
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter('wp_direct_php_update_url', $cb, 10, 1);
+            try {
+                ob_start();
+                wp_direct_php_update_button();
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                remove_filter('wp_direct_php_update_url', $cb, 10);
+                if (false === $prev) {
+                    putenv('WP_DIRECT_UPDATE_PHP_URL');
+                } else {
+                    putenv('WP_DIRECT_UPDATE_PHP_URL=' . $prev);
+                }
+            }
+        })(),
+        'wp_get_admin_notice', 'wp_admin_notice' => (static function () use ($function, $in) {
+            $calls = [];
+            $diw = static function (...$a) use (&$calls) {
+                $calls[] = ['diw', array_map('wprs_url_transport', $a)];
+            };
+            $args_cb = static function ($args, $msg) use (&$calls, $in) {
+                $calls[] = ['args', wprs_url_transport($args), wprs_url_transport($msg)];
+                if (null !== $in['filter_type']) {
+                    $args['type'] = hex2bin($in['filter_type']);
+                }
+                return $args;
+            };
+            $markup_cb = static function ($markup, $msg, $args) use (&$calls, $in) {
+                $calls[] = ['markup', wprs_url_transport($markup)];
+                return null === $in['filter_markup'] ? $markup : hex2bin($in['filter_markup']);
+            };
+            $action_cb = static function ($msg, $args) use (&$calls) {
+                $calls[] = ['action', wprs_url_transport($msg), wprs_url_transport($args)];
+            };
+            add_action('doing_it_wrong_run', $diw, 10, 3);
+            add_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+            add_filter('wp_admin_notice_args', $args_cb, 10, 2);
+            add_filter('wp_admin_notice_markup', $markup_cb, 10, 3);
+            add_action('wp_admin_notice', $action_cb, 10, 2);
+            try {
+                $msg = hex2bin($in['message']);
+                $args = wprs_value_in($in['args']);
+                if ('wp_get_admin_notice' === $function) {
+                    $res = wp_get_admin_notice($msg, $args);
+                } else {
+                    ob_start();
+                    wp_admin_notice($msg, $args);
+                    $res = ob_get_clean();
+                }
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_action('doing_it_wrong_run', $diw, 10);
+                remove_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+                remove_filter('wp_admin_notice_args', $args_cb, 10);
+                remove_filter('wp_admin_notice_markup', $markup_cb, 10);
+                remove_action('wp_admin_notice', $action_cb, 10);
+            }
+        })(),
+        'wp_fast_hash' => wprs_url_transport(wp_fast_hash($text)),
+        'wp_verify_fast_hash' => (static function () use ($text, $in) {
+            $hash = $in['match'] ? wp_fast_hash($text) : hex2bin($in['hash']);
+            return wp_verify_fast_hash($text, $hash);
+        })(),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

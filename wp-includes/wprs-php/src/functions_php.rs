@@ -985,6 +985,889 @@ pub fn wp_unique_id_from_values(data: &PhpArray, prefix: &[u8]) -> Option<(Vec<u
     Some((out, is_empty))
 }
 
+/// PHP addslashes( $str ): backslash-escapes `'`, `"`, `\`, and NUL (`\0`).
+pub fn php_addslashes(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    for &b in bytes {
+        match b {
+            b'\'' | b'"' | b'\\' => {
+                out.push(b'\\');
+                out.push(b);
+            }
+            0 => {
+                out.push(b'\\');
+                out.push(b'0');
+            }
+            _ => out.push(b),
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::add_magic_quotes( $input_array ).
+pub fn add_magic_quotes(input: &PhpArray) -> PhpArray {
+    let mut out = PhpArray::new();
+    for (k, v) in input.iter() {
+        let mapped = match v {
+            Value::Array(inner) => Value::Array(add_magic_quotes(inner)),
+            Value::String(s) => Value::String(php_addslashes(s)),
+            other => other.clone(),
+        };
+        out.insert(k.clone(), mapped);
+    }
+    out
+}
+
+fn compare_numeric(a: &Value, b: &Value) -> std::cmp::Ordering {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => x.cmp(y),
+        (Value::Int(x), Value::Float(y)) => (*x as f64)
+            .partial_cmp(y)
+            .unwrap_or(std::cmp::Ordering::Equal),
+        (Value::Float(x), Value::Int(y)) => x
+            .partial_cmp(&(*y as f64))
+            .unwrap_or(std::cmp::Ordering::Equal),
+        (Value::Float(x), Value::Float(y)) => x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
+        _ => std::cmp::Ordering::Equal,
+    }
+}
+
+fn php_key_cmp_regular(a: &Key, b: &Key) -> std::cmp::Ordering {
+    match (a, b) {
+        (Key::Int(x), Key::Int(y)) => x.cmp(y),
+        (Key::Int(x), Key::String(y)) => {
+            if let Some(ny) = Value::String(y.clone()).numeric_value() {
+                compare_numeric(&Value::Int(*x), &ny)
+            } else {
+                x.to_string().as_bytes().cmp(y.as_slice())
+            }
+        }
+        (Key::String(x), Key::Int(y)) => {
+            if let Some(nx) = Value::String(x.clone()).numeric_value() {
+                compare_numeric(&nx, &Value::Int(*y))
+            } else {
+                x.as_slice().cmp(y.to_string().as_bytes())
+            }
+        }
+        (Key::String(x), Key::String(y)) => {
+            if let (Some(nx), Some(ny)) = (
+                Value::String(x.clone()).numeric_value(),
+                Value::String(y.clone()).numeric_value(),
+            ) {
+                compare_numeric(&nx, &ny)
+            } else {
+                x.cmp(y)
+            }
+        }
+    }
+}
+
+/// wp-includes/functions.php::wp_recursive_ksort( &$input_array ).
+pub fn wp_recursive_ksort(input: &mut PhpArray) {
+    let mut entries: Vec<(Key, Value)> = input
+        .iter()
+        .map(|(k, v)| {
+            let mut val = v.clone();
+            if let Value::Array(ref mut inner) = val {
+                wp_recursive_ksort(inner);
+            }
+            (k.clone(), val)
+        })
+        .collect();
+    entries.sort_by(|(ka, _), (kb, _)| php_key_cmp_regular(ka, kb));
+    let mut sorted = PhpArray::new();
+    for (k, v) in entries {
+        sorted.insert(k, v);
+    }
+    *input = sorted;
+}
+
+fn value_to_php_string_bytes(v: &Value) -> Vec<u8> {
+    match v {
+        Value::Null | Value::Bool(false) => Vec::new(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Int(i) => i.to_string().into_bytes(),
+        Value::Float(f) => format_php_float(*f).into_bytes(),
+        Value::String(s) => s.clone(),
+        Value::Array(_) => b"Array".to_vec(),
+        Value::Object { .. } => Vec::new(),
+    }
+}
+
+fn format_php_float(f: f64) -> String {
+    if f.is_nan() {
+        return "NAN".into();
+    }
+    if f.is_infinite() {
+        return if f.is_sign_negative() { "-INF" } else { "INF" }.into();
+    }
+    if f == 0.0 {
+        return if f.is_sign_negative() { "-0" } else { "0" }.into();
+    }
+    let s = format!("{f}");
+    s
+}
+
+fn value_as_array_for_list(v: &Value) -> PhpArray {
+    match v {
+        Value::Array(a) => a.clone(),
+        Value::Object { properties, .. } => properties.clone(),
+        Value::Null => PhpArray::new(),
+        other => {
+            let mut a = PhpArray::new();
+            a.insert(Key::Int(0), other.clone());
+            a
+        }
+    }
+}
+
+fn value_is_numeric(v: &Value) -> bool {
+    match v {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::String(_) => v.numeric_value().is_some(),
+        _ => false,
+    }
+}
+
+/// wp-includes/functions.php::wp_list_sort( $input_list, $orderby, $order, $preserve_keys )
+/// (backed by WP_List_Util::sort / WP_List_Util::sort_callback).
+pub fn wp_list_sort(
+    input_list: &Value,
+    orderby: &Value,
+    order: &[u8],
+    preserve_keys: bool,
+) -> PhpArray {
+    let Value::Array(list) = input_list else {
+        return PhpArray::new();
+    };
+    if !orderby.to_bool() {
+        return list.clone();
+    }
+    let mut clauses: Vec<(Key, bool)> = Vec::new();
+    match orderby {
+        Value::String(s) => {
+            let is_desc = order.eq_ignore_ascii_case(b"DESC");
+            clauses.push((Key::from_bytes(s.clone()), is_desc));
+        }
+        Value::Array(arr) => {
+            for (k, v) in arr.iter() {
+                let dir_bytes = value_to_php_string_bytes(v);
+                let is_desc = dir_bytes.eq_ignore_ascii_case(b"DESC");
+                clauses.push((k.clone(), is_desc));
+            }
+        }
+        _ => return list.clone(),
+    }
+    if clauses.is_empty() {
+        return list.clone();
+    }
+
+    let mut items: Vec<(Key, Value, PhpArray)> = list
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone(), value_as_array_for_list(v)))
+        .collect();
+
+    items.sort_by(|(_, _, a), (_, _, b)| {
+        for (field, is_desc) in &clauses {
+            let (Some(va), Some(vb)) = (a.get(field), b.get(field)) else {
+                continue;
+            };
+            if matches!(va, Value::Null) || matches!(vb, Value::Null) {
+                continue;
+            }
+            if va.loose_eq(vb) {
+                continue;
+            }
+            let lt = if value_is_numeric(va) && value_is_numeric(vb) {
+                let na = va.numeric_value().unwrap_or(Value::Int(0));
+                let nb = vb.numeric_value().unwrap_or(Value::Int(0));
+                compare_numeric(&na, &nb) == std::cmp::Ordering::Less
+            } else {
+                value_to_php_string_bytes(va) < value_to_php_string_bytes(vb)
+            };
+            return match (lt, *is_desc) {
+                (true, false) | (false, true) => std::cmp::Ordering::Less,
+                (false, false) | (true, true) => std::cmp::Ordering::Greater,
+            };
+        }
+        std::cmp::Ordering::Equal
+    });
+
+    let mut out = PhpArray::new();
+    if preserve_keys {
+        for (k, v, _) in items {
+            out.insert(k, v);
+        }
+    } else {
+        for (i, (_, v, _)) in items.into_iter().enumerate() {
+            out.insert(Key::Int(i as i64), v);
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::wp_check_jsonp_callback( $callback ).
+pub fn wp_check_jsonp_callback(callback: &Value) -> bool {
+    let Value::String(bytes) = callback else {
+        return false;
+    };
+    bytes
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'.'))
+}
+
+const JSON_HEX_TAG: i64 = 1;
+const JSON_HEX_AMP: i64 = 2;
+const JSON_HEX_APOS: i64 = 4;
+const JSON_HEX_QUOT: i64 = 8;
+const JSON_FORCE_OBJECT: i64 = 16;
+const JSON_NUMERIC_CHECK: i64 = 32;
+const JSON_UNESCAPED_SLASHES: i64 = 64;
+const JSON_PRETTY_PRINT: i64 = 128;
+const JSON_UNESCAPED_UNICODE: i64 = 256;
+const JSON_PRESERVE_ZERO_FRACTION: i64 = 1024;
+
+fn json_write_string(s: &str, flags: i64, out: &mut String) {
+    let hex_tag = (flags & JSON_HEX_TAG) != 0;
+    let hex_amp = (flags & JSON_HEX_AMP) != 0;
+    let hex_apos = (flags & JSON_HEX_APOS) != 0;
+    let hex_quot = (flags & JSON_HEX_QUOT) != 0;
+    let unescaped_slashes = (flags & JSON_UNESCAPED_SLASHES) != 0;
+    let unescaped_unicode = (flags & JSON_UNESCAPED_UNICODE) != 0;
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str(if hex_quot { "\\u0022" } else { "\\\"" }),
+            '\\' => out.push_str("\\\\"),
+            '/' => out.push_str(if unescaped_slashes { "/" } else { "\\/" }),
+            '<' if hex_tag => out.push_str("\\u003C"),
+            '>' if hex_tag => out.push_str("\\u003E"),
+            '&' if hex_amp => out.push_str("\\u0026"),
+            '\'' if hex_apos => out.push_str("\\u0027"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if c.is_ascii() => out.push(c),
+            c if unescaped_unicode => out.push(c),
+            c => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
+fn json_write_float(f: f64, flags: i64, out: &mut String) -> Option<()> {
+    if !f.is_finite() {
+        return None;
+    }
+    let preserve = (flags & JSON_PRESERVE_ZERO_FRACTION) != 0;
+    if f == 0.0 {
+        if f.is_sign_negative() {
+            out.push_str(if preserve { "-0.0" } else { "-0" });
+        } else {
+            out.push_str(if preserve { "0.0" } else { "0" });
+        }
+        return Some(());
+    }
+    if f.fract() == 0.0 && f >= (i64::MIN as f64) && f < (i64::MAX as f64) {
+        let i = f as i64;
+        out.push_str(&i.to_string());
+        if preserve {
+            out.push_str(".0");
+        }
+        return Some(());
+    }
+    let s = serde_json::Number::from_f64(f)?.to_string();
+    out.push_str(&s);
+    Some(())
+}
+
+fn php_json_encode_inner(
+    value: &Value,
+    flags: i64,
+    max_depth: i64,
+    cur_depth: i64,
+    out: &mut String,
+) -> Option<()> {
+    if max_depth < 0 {
+        return None;
+    }
+    let pretty = (flags & JSON_PRETTY_PRINT) != 0;
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Int(i) => out.push_str(&i.to_string()),
+        Value::Float(f) => json_write_float(*f, flags, out)?,
+        Value::String(bytes) => {
+            if (flags & JSON_NUMERIC_CHECK) != 0
+                && let Some(num) = value.numeric_value()
+            {
+                return php_json_encode_inner(&num, flags, max_depth, cur_depth, out);
+            }
+            let s = std::str::from_utf8(bytes).ok()?;
+            json_write_string(s, flags, out);
+        }
+        Value::Array(arr) => {
+            if cur_depth >= max_depth {
+                return None;
+            }
+            let force_obj = (flags & JSON_FORCE_OBJECT) != 0;
+            let is_list = !force_obj
+                && arr
+                    .iter()
+                    .enumerate()
+                    .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if arr.is_empty() {
+                out.push_str(if is_list { "[]" } else { "{}" });
+                return Some(());
+            }
+            let indent = "    ".repeat((cur_depth + 1) as usize);
+            let close_indent = "    ".repeat(cur_depth as usize);
+            out.push(if is_list { '[' } else { '{' });
+            if pretty {
+                out.push('\n');
+            }
+            for (idx, (k, v)) in arr.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                    if pretty {
+                        out.push('\n');
+                    }
+                }
+                if pretty {
+                    out.push_str(&indent);
+                }
+                if !is_list {
+                    let ks = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => std::str::from_utf8(s).ok()?.to_owned(),
+                    };
+                    json_write_string(&ks, flags, out);
+                    out.push_str(if pretty { ": " } else { ":" });
+                }
+                php_json_encode_inner(v, flags, max_depth, cur_depth + 1, out)?;
+            }
+            if pretty {
+                out.push('\n');
+                out.push_str(&close_indent);
+            }
+            out.push(if is_list { ']' } else { '}' });
+        }
+        Value::Object { properties, .. } => {
+            if cur_depth >= max_depth {
+                return None;
+            }
+            if properties.is_empty() {
+                out.push_str("{}");
+                return Some(());
+            }
+            let indent = "    ".repeat((cur_depth + 1) as usize);
+            let close_indent = "    ".repeat(cur_depth as usize);
+            out.push('{');
+            if pretty {
+                out.push('\n');
+            }
+            for (idx, (k, v)) in properties.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                    if pretty {
+                        out.push('\n');
+                    }
+                }
+                if pretty {
+                    out.push_str(&indent);
+                }
+                let ks = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => std::str::from_utf8(s).ok()?.to_owned(),
+                };
+                json_write_string(&ks, flags, out);
+                out.push_str(if pretty { ": " } else { ":" });
+                php_json_encode_inner(v, flags, max_depth, cur_depth + 1, out)?;
+            }
+            if pretty {
+                out.push('\n');
+                out.push_str(&close_indent);
+            }
+            out.push('}');
+        }
+    }
+    Some(())
+}
+
+/// wp-includes/functions.php::wp_json_encode( $value, $flags = 0, $depth = 512 ).
+pub fn wp_json_encode(value: &Value, flags: i64, depth: i64) -> Option<Vec<u8>> {
+    let mut out = String::new();
+    if php_json_encode_inner(value, flags, depth, 0, &mut out).is_some() {
+        return Some(out.into_bytes());
+    }
+    let sanitized = _wp_json_sanity_check(value, depth).ok()?;
+    let mut out = String::new();
+    php_json_encode_inner(&sanitized, flags, depth, 0, &mut out)?;
+    Some(out.into_bytes())
+}
+
+/// wp-includes/functions.php::force_ssl_admin( $force = null ).
+pub fn force_ssl_admin(forced: &mut bool, force: Option<bool>) -> bool {
+    if let Some(new_val) = force {
+        let old = *forced;
+        *forced = new_val;
+        old
+    } else {
+        *forced
+    }
+}
+
+/// wp-includes/functions.php::wp_suspend_cache_invalidation( $suspend = true ).
+pub fn wp_suspend_cache_invalidation(suspended: &mut bool, suspend: bool) -> bool {
+    let current = *suspended;
+    *suspended = suspend;
+    current
+}
+
+/// PHP strnatcasecmp( $string1, $string2 ) (Zend/ext/standard/strnatcmp.c).
+pub fn php_strnatcasecmp(a: &[u8], b: &[u8]) -> i32 {
+    fn compare_right(a: &[u8], mut ai: usize, b: &[u8], mut bi: usize) -> i32 {
+        let mut bias = 0;
+        loop {
+            let ca = a.get(ai).copied().unwrap_or(0);
+            let cb = b.get(bi).copied().unwrap_or(0);
+            let da = ca.is_ascii_digit();
+            let db = cb.is_ascii_digit();
+            if !da && !db {
+                return bias;
+            }
+            if !da {
+                return -1;
+            }
+            if !db {
+                return 1;
+            }
+            if ca < cb {
+                if bias == 0 {
+                    bias = -1;
+                }
+            } else if ca > cb && bias == 0 {
+                bias = 1;
+            }
+            ai += 1;
+            bi += 1;
+        }
+    }
+    fn compare_left(a: &[u8], mut ai: usize, b: &[u8], mut bi: usize) -> i32 {
+        loop {
+            let ca = a.get(ai).copied().unwrap_or(0);
+            let cb = b.get(bi).copied().unwrap_or(0);
+            let da = ca.is_ascii_digit();
+            let db = cb.is_ascii_digit();
+            if !da && !db {
+                return 0;
+            }
+            if !da {
+                return -1;
+            }
+            if !db {
+                return 1;
+            }
+            if ca < cb {
+                return -1;
+            }
+            if ca > cb {
+                return 1;
+            }
+            ai += 1;
+            bi += 1;
+        }
+    }
+    let (mut ai, mut bi) = (0usize, 0usize);
+    loop {
+        while ai < a.len() && a[ai].is_ascii_whitespace() {
+            ai += 1;
+        }
+        while bi < b.len() && b[bi].is_ascii_whitespace() {
+            bi += 1;
+        }
+        if ai >= a.len() && bi >= b.len() {
+            return 0;
+        }
+        if ai >= a.len() {
+            return -1;
+        }
+        if bi >= b.len() {
+            return 1;
+        }
+        let ca = a[ai];
+        let cb = b[bi];
+        if ca.is_ascii_digit() && cb.is_ascii_digit() {
+            let fractional = ca == b'0' || cb == b'0';
+            let res = if fractional {
+                compare_left(a, ai, b, bi)
+            } else {
+                compare_right(a, ai, b, bi)
+            };
+            if res != 0 {
+                return res;
+            }
+            while ai < a.len() && a[ai].is_ascii_digit() {
+                ai += 1;
+            }
+            while bi < b.len() && b[bi].is_ascii_digit() {
+                bi += 1;
+            }
+            continue;
+        }
+        let la = ca.to_ascii_lowercase();
+        let lb = cb.to_ascii_lowercase();
+        if la < lb {
+            return -1;
+        }
+        if la > lb {
+            return 1;
+        }
+        ai += 1;
+        bi += 1;
+    }
+}
+
+/// wp-includes/functions.php::_wp_timezone_choice_usort_callback( $a, $b ).
+pub fn _wp_timezone_choice_usort_callback(a: &PhpArray, b: &PhpArray) -> i32 {
+    let field = |arr: &PhpArray, name: &[u8]| -> Vec<u8> {
+        arr.get_bytes(name)
+            .map(value_to_php_string_bytes)
+            .unwrap_or_default()
+    };
+    let a_cont = field(a, b"continent");
+    let b_cont = field(b, b"continent");
+    if a_cont == b"Etc" && b_cont == b"Etc" {
+        let a_city = field(a, b"city");
+        let b_city = field(b, b"city");
+        if a_city.starts_with(b"GMT+") && b_city.starts_with(b"GMT+") {
+            return -php_strnatcasecmp(&a_city, &b_city);
+        }
+        if a_city == b"UTC" {
+            return if b_city.starts_with(b"GMT+") { 1 } else { -1 };
+        }
+        if b_city == b"UTC" {
+            return if a_city.starts_with(b"GMT+") { -1 } else { 1 };
+        }
+        return php_strnatcasecmp(&a_city, &b_city);
+    }
+    let a_tc = field(a, b"t_continent");
+    let b_tc = field(b, b"t_continent");
+    if a_tc == b_tc {
+        let a_tcity = field(a, b"t_city");
+        let b_tcity = field(b, b"t_city");
+        if a_tcity == b_tcity {
+            let a_tsub = field(a, b"t_subcity");
+            let b_tsub = field(b, b"t_subcity");
+            return php_strnatcasecmp(&a_tsub, &b_tsub);
+        }
+        return php_strnatcasecmp(&a_tcity, &b_tcity);
+    }
+    if a_cont == b"Etc" {
+        return 1;
+    }
+    if b_cont == b"Etc" {
+        return -1;
+    }
+    php_strnatcasecmp(&a_tc, &b_tc)
+}
+
+fn value_to_key(v: &Value) -> Key {
+    match v {
+        Value::Int(i) => Key::Int(*i),
+        Value::String(s) => Key::from_bytes(s.clone()),
+        Value::Bool(b) => Key::Int(i64::from(*b)),
+        Value::Float(f) => Key::Int(*f as i64),
+        Value::Null => Key::String(Vec::new()),
+        _ => Key::Int(0),
+    }
+}
+
+/// wp-includes/functions.php::wp_find_hierarchy_loop_tortoise_hare.
+pub fn wp_find_hierarchy_loop_tortoise_hare<F>(
+    callback: &mut F,
+    start: &Value,
+    override_map: &PhpArray,
+    callback_args: &[Value],
+    return_loop: bool,
+) -> Value
+where
+    F: FnMut(&Value, &[Value]) -> Value,
+{
+    let mut tortoise = start.clone();
+    let mut hare = start.clone();
+    let mut ret = PhpArray::new();
+    let mut step = |node: &Value| -> Value {
+        let k = value_to_key(node);
+        if let Some(v) = override_map.get(&k)
+            && !matches!(v, Value::Null)
+        {
+            return v.clone();
+        }
+        callback(node, callback_args)
+    };
+    while tortoise.to_bool() {
+        let evanescent_hare = step(&hare);
+        if !evanescent_hare.to_bool() {
+            break;
+        }
+        hare = step(&evanescent_hare);
+        if !hare.to_bool() {
+            break;
+        }
+        if return_loop {
+            ret.insert(value_to_key(&tortoise), Value::Bool(true));
+            ret.insert(value_to_key(&evanescent_hare), Value::Bool(true));
+            ret.insert(value_to_key(&hare), Value::Bool(true));
+        }
+        if tortoise == evanescent_hare || tortoise == hare {
+            return if return_loop {
+                Value::Array(ret)
+            } else {
+                tortoise
+            };
+        }
+        tortoise = step(&tortoise);
+    }
+    Value::Bool(false)
+}
+
+/// wp-includes/functions.php::wp_find_hierarchy_loop.
+pub fn wp_find_hierarchy_loop<F>(
+    callback: &mut F,
+    start: &Value,
+    start_parent: Option<&Value>,
+    callback_args: &[Value],
+) -> PhpArray
+where
+    F: FnMut(&Value, &[Value]) -> Value,
+{
+    let mut override_map = PhpArray::new();
+    if let Some(parent) = start_parent
+        && !matches!(parent, Value::Null)
+    {
+        override_map.insert(value_to_key(start), parent.clone());
+    }
+    let arbitrary =
+        wp_find_hierarchy_loop_tortoise_hare(callback, start, &override_map, callback_args, false);
+    if !arbitrary.to_bool() {
+        return PhpArray::new();
+    }
+    match wp_find_hierarchy_loop_tortoise_hare(
+        callback,
+        &arbitrary,
+        &override_map,
+        callback_args,
+        true,
+    ) {
+        Value::Array(arr) => arr,
+        _ => PhpArray::new(),
+    }
+}
+
+/// wp-includes/functions.php::xmlrpc_getposttitle( $content ).
+pub fn xmlrpc_getposttitle(content: &[u8], post_default_title: &[u8]) -> Vec<u8> {
+    if let Ok(Some(groups)) = crate::pcre::preg_match(br"/<title>(.+?)<\/title>/is", content)
+        && let Some((s, e)) = groups.get(1).copied().flatten()
+    {
+        return content[s..e].to_vec();
+    }
+    post_default_title.to_vec()
+}
+
+/// wp-includes/functions.php::xmlrpc_getpostcategory( $content ).
+pub fn xmlrpc_getpostcategory(content: &[u8], post_default_category: &Value) -> Value {
+    if let Ok(Some(groups)) = crate::pcre::preg_match(br"/<category>(.+?)<\/category>/is", content)
+        && let Some((s, e)) = groups.get(1).copied().flatten()
+    {
+        let inner = &content[s..e];
+        let start = inner.iter().position(|&b| b != b',').unwrap_or(inner.len());
+        let end = inner
+            .iter()
+            .rposition(|&b| b != b',')
+            .map_or(start, |i| i + 1);
+        let trimmed = &inner[start..end];
+        let mut arr = PhpArray::new();
+        for (idx, part) in trimmed.split(|&b| b == b',').enumerate() {
+            arr.insert(Key::Int(idx as i64), Value::String(part.to_vec()));
+        }
+        return Value::Array(arr);
+    }
+    post_default_category.clone()
+}
+
+/// wp-includes/functions.php::xmlrpc_removepostdata( $content ).
+pub fn xmlrpc_removepostdata(content: &[u8]) -> Vec<u8> {
+    let step1 = crate::pcre::preg_replace(br"/<title>(.+?)<\/title>/si", b"", content, None)
+        .map_or_else(|_| content.to_vec(), |(out, _)| out);
+    let step2 = crate::pcre::preg_replace(br"/<category>(.+?)<\/category>/si", b"", &step1, None)
+        .map_or_else(|_| step1, |(out, _)| out);
+    trim_default(&step2).to_vec()
+}
+
+/// wp-includes/functions.php::wp_get_wp_version().
+pub fn wp_get_wp_version() -> &'static str {
+    "7.1.4"
+}
+
+fn canonicalize_php_version(v: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(v.len() * 2);
+    for &b in v {
+        if !b.is_ascii_alphanumeric() {
+            if out.last() != Some(&b'.') {
+                out.push(b'.');
+            }
+        } else {
+            if let Some(&prev) = out.last()
+                && prev != b'.'
+                && (prev.is_ascii_digit() != b.is_ascii_digit())
+            {
+                out.push(b'.');
+            }
+            out.push(b);
+        }
+    }
+    out
+}
+
+fn php_special_version_rank(s: &[u8]) -> i32 {
+    if s.starts_with(b"dev") {
+        0
+    } else if s.starts_with(b"alpha") || s.starts_with(b"a") {
+        1
+    } else if s.starts_with(b"beta") || s.starts_with(b"b") {
+        2
+    } else if s.starts_with(b"RC") || s.starts_with(b"rc") {
+        3
+    } else if s == b"#" {
+        4
+    } else if s.starts_with(b"pl") || s.starts_with(b"p") {
+        5
+    } else {
+        -1
+    }
+}
+
+/// PHP version_compare( $v1, $v2 ) returning Ordering.
+pub fn php_version_compare(v1: &[u8], v2: &[u8]) -> std::cmp::Ordering {
+    let c1 = canonicalize_php_version(v1);
+    let c2 = canonicalize_php_version(v2);
+    let p1: Vec<&[u8]> = c1.split(|&b| b == b'.').filter(|s| !s.is_empty()).collect();
+    let p2: Vec<&[u8]> = c2.split(|&b| b == b'.').filter(|s| !s.is_empty()).collect();
+    let len = p1.len().max(p2.len());
+    for i in 0..len {
+        let a = p1.get(i).copied().unwrap_or(b"#");
+        let b = p2.get(i).copied().unwrap_or(b"#");
+        let a_num = !a.is_empty() && a[0].is_ascii_digit();
+        let b_num = !b.is_empty() && b[0].is_ascii_digit();
+        let ord = if a_num && b_num {
+            let na: i128 = std::str::from_utf8(a)
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let nb: i128 = std::str::from_utf8(b)
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            na.cmp(&nb)
+        } else if !a_num && !b_num {
+            let ra = php_special_version_rank(a);
+            let rb = php_special_version_rank(b);
+            if ra >= 0 && rb >= 0 {
+                ra.cmp(&rb)
+            } else if ra >= 0 {
+                std::cmp::Ordering::Greater
+            } else if rb >= 0 {
+                std::cmp::Ordering::Less
+            } else {
+                a.cmp(b)
+            }
+        } else if a_num {
+            // Numeric part vs special/non-numeric part:
+            // Compare as if numeric is '#' (rank 4) when b is special, wait:
+            // In PHP: compare_special_version_forms('#', b) when a is numeric and b is not!
+            // If a == 0 and b == '#', they are equal? No: in PHP, when p1 is exhausted,
+            // remaining p2 parts are compared against '#' (if non-num) or '0' (if num).
+            if b == b"#" {
+                let na: i128 = std::str::from_utf8(a)
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                na.cmp(&0)
+            } else {
+                let rb = php_special_version_rank(b);
+                if rb >= 0 {
+                    4i32.cmp(&rb)
+                } else {
+                    std::cmp::Ordering::Greater
+                }
+            }
+        } else if a == b"#" {
+            let nb: i128 = std::str::from_utf8(b)
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            0i128.cmp(&nb)
+        } else {
+            let ra = php_special_version_rank(a);
+            if ra >= 0 {
+                ra.cmp(&4i32)
+            } else {
+                std::cmp::Ordering::Less
+            }
+        };
+        if ord != std::cmp::Ordering::Equal {
+            return ord;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+/// wp-includes/functions.php::is_wp_version_compatible( $required ).
+pub fn is_wp_version_compatible(required: &Value, wp_version: &str) -> bool {
+    let version = wp_version.split('-').next().unwrap_or(wp_version);
+    let mut req_val = required.clone();
+    if let Value::String(ref s) = req_val {
+        let trimmed = trim_default(s);
+        let dots = trimmed.iter().filter(|&&b| b == b'.').count();
+        if dots > 1 && trimmed.ends_with(b".0") {
+            req_val = Value::String(trimmed[..trimmed.len() - 2].to_vec());
+        }
+    }
+    if !req_val.to_bool() {
+        return true;
+    }
+    let req_bytes = value_to_php_string_bytes(&req_val);
+    php_version_compare(version.as_bytes(), &req_bytes) != std::cmp::Ordering::Less
+}
+
+/// wp-includes/functions.php::is_php_version_compatible( $required ).
+pub fn is_php_version_compatible(required: &Value, php_version: &str) -> bool {
+    if !required.to_bool() {
+        return true;
+    }
+    let req_bytes = value_to_php_string_bytes(required);
+    php_version_compare(php_version.as_bytes(), &req_bytes) != std::cmp::Ordering::Less
+}
+
+/// wp-includes/functions.php::wp_get_default_update_php_url().
+pub fn wp_get_default_update_php_url() -> &'static str {
+    "https://wordpress.org/support/update-php/"
+}
+
+/// wp-includes/functions.php::wp_get_default_update_https_url().
+pub fn wp_get_default_update_https_url() -> &'static str {
+    "https://developer.wordpress.org/advanced-administration/security/https/"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

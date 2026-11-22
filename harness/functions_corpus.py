@@ -33,6 +33,21 @@ COUNTS = {
     'apply_filters_ref_array': 128, 'do_action_ref_array': 128, '_wp_call_all_hook': 128,
     'apply_filters_deprecated': 128, 'do_action_deprecated': 128,
     '_wp_json_convert_string': 256, '_wp_json_sanity_check': 256,
+    '_http_build_query': 256, 'remove_query_arg': 256, 'wp_removable_query_args': 32,
+    'add_magic_quotes': 256, 'wp_parse_args': 256, 'wp_recursive_ksort': 256,
+    'wp_list_sort': 256, 'wp_extract_urls': 256, '_wp_json_prepare_data': 128,
+    'wp_check_jsonp_callback': 256, 'wp_json_encode': 256, 'force_ssl_admin': 64,
+    'wp_suspend_cache_invalidation': 64, '_wp_timezone_choice_usort_callback': 256,
+    'wp_find_hierarchy_loop_tortoise_hare': 256, 'wp_find_hierarchy_loop': 256,
+    '_validate_cache_id': 256, 'xmlrpc_getposttitle': 128, 'xmlrpc_getpostcategory': 128,
+    'xmlrpc_removepostdata': 128, 'wp_get_wp_version': 1, 'is_wp_version_compatible': 256,
+    'is_php_version_compatible': 256, 'wp_get_default_update_php_url': 1,
+    'wp_get_default_update_https_url': 1, 'wp_get_update_php_url': 64,
+    'wp_get_update_https_url': 64, 'wp_get_direct_php_update_url': 64,
+    'wp_get_direct_update_https_url': 64, 'wp_get_update_php_annotation': 64,
+    'wp_update_php_annotation': 64, 'wp_direct_php_update_button': 64,
+    'wp_get_admin_notice': 256, 'wp_admin_notice': 256,
+    'wp_fast_hash': 128, 'wp_verify_fast_hash': 128,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -689,6 +704,233 @@ def programs(function):
             }
         elif function == '_wp_json_sanity_check':
             item = {'value': php_value(rng), 'depth': rng.choice([512, 10, 3, 2, 1, 0, -1])}
+        elif function == '_http_build_query':
+            p_val = rng.choice([None, '', 'p_', 'item'])
+            s_val = rng.choice([None, '&', '&amp;', ';'])
+            item = {
+                'data': php_array(rng, 0, 4),
+                'prefix': None if p_val is None else p_val.encode().hex(),
+                'sep': None if s_val is None else s_val.encode().hex(),
+                'key': rng.choice(['', '0', 'root', 'a b']).encode().hex(),
+                'urlencode': rng.choice([True, False]),
+            }
+        elif function == 'remove_query_arg':
+            urls = [
+                'http://example.com/?a=1&b=2&c=3',
+                'https://example.com/path?foo=bar&baz=1#frag',
+                '/wp-admin/edit.php?post_type=page&paged=2&deleted=1',
+                'a=1&b=2',
+                'http://example.com/',
+                'http://example.com/?a=1&a=2#top',
+            ]
+            keys = ['a', 'b', 'foo', 'deleted', 'missing', 'post_type']
+            if rng.random() < .5:
+                k = {'hex': rng.choice(keys).encode().hex()}
+            else:
+                picked = rng.sample(keys, rng.randrange(0, 4))
+                k = {'array': [[i, {'hex': s.encode().hex()}] for i, s in enumerate(picked)]}
+            item = {'key': k, 'query': rng.choice(urls).encode().hex()}
+        elif function == 'wp_removable_query_args':
+            extras = [None, 'custom_arg', 'my-notice', '0', '']
+            e = extras[len(out) % len(extras)] if len(out) < len(extras) else rng.choice(extras)
+            item = {'extra': None if e is None else e.encode().hex()}
+        elif function == 'add_magic_quotes':
+            s_pool = ["it's", 'say "hi"', 'a\\b', "x\x00y", 'plain', "'''\"\"\"\\\\\\"]
+            entries = []
+            for i in range(rng.randrange(0, 5)):
+                k = key(rng)
+                r = rng.random()
+                if r < .5:
+                    v = {'hex': rng.choice(s_pool).encode().hex()}
+                elif r < .7:
+                    v = {'array': [[0, {'hex': rng.choice(s_pool).encode().hex()}], [1, 42]]}
+                else:
+                    v = scalar_value(rng)
+                entries.append([k, v])
+            item = {'array': {'array': entries}}
+        elif function == 'wp_parse_args':
+            str_args = ['', 'a=1&b=two', 'x=hello+world&y[]=1&y[]=2', 'flag=0&empty=']
+            if rng.random() < .5:
+                args = {'hex': rng.choice(str_args).encode().hex()}
+            else:
+                args = php_array(rng, 0, 4)
+            defaults = php_array(rng, 0, 4) if rng.random() < .8 else {'array': []}
+            item = {'args': args, 'defaults': defaults}
+        elif function == 'wp_recursive_ksort':
+            item = {'array': php_array(rng, 0, 5)}
+        elif function == 'wp_list_sort':
+            fields = ['name', 'age', 'score']
+            list_entries = []
+            for i in range(rng.randrange(0, 6)):
+                k = i if rng.random() < .5 else {'hex': f'k{i}'.encode().hex()}
+                row = [
+                    [{'hex': b'name'.hex()}, {'hex': rng.choice(['alice', 'Bob', 'charlie', 'alice', '10', '2']).encode().hex()}],
+                    [{'hex': b'age'.hex()}, rng.choice([1, 2, 10, 20, None, '5', '15'])],
+                    [{'hex': b'score'.hex()}, rng.choice([0, 1.5, 2.5, 10, -3])],
+                ]
+                list_entries.append([k, {'array': row}])
+            if rng.random() < .4:
+                orderby = {'hex': rng.choice(fields + ['']).encode().hex()}
+            else:
+                picked = rng.sample(fields, rng.randrange(0, 3))
+                orderby = {'array': [[{'hex': f.encode().hex()}, {'hex': rng.choice(['ASC', 'DESC', 'asc', 'desc', 'other']).encode().hex()}] for f in picked]}
+            item = {
+                'list': {'array': list_entries},
+                'orderby': orderby,
+                'order': rng.choice(['ASC', 'DESC', 'asc', 'desc', '']).encode().hex(),
+                'preserve_keys': rng.choice([True, False]),
+            }
+        elif function == 'wp_extract_urls':
+            snippets = [
+                'Visit https://example.com/a?x=1&amp;y=2 and http://foo.org/bar.',
+                'Link: "https://a.example/one" \'http://b.example/two\' //cdn.example.com/x.js',
+                'Dup https://example.com/a and https://example.com/a; trailing.',
+                'Parens https://en.wikipedia.org/wiki/Foo_(bar) and (https://example.com/baz).',
+                'Entities http://example.com/?a=1&#039;b&quot;c; end',
+                'No urls here just plain text 123',
+                'ftp://files.example.org:21/dir/file.tar.gz',
+            ]
+            s = snippets[len(out) % len(snippets)] if len(out) < len(snippets) else ' '.join(rng.choices(snippets, k=rng.randrange(1, 3)))
+            item = {'hex': s.encode().hex()}
+        elif function == '_wp_json_prepare_data':
+            item = {'value': php_value(rng)}
+        elif function == 'wp_check_jsonp_callback':
+            vals = [
+                {'hex': b'myCallback'.hex()}, {'hex': b'foo.bar_123'.hex()}, {'hex': b''.hex()},
+                {'hex': b'alert(1)'.hex()}, {'hex': b'a-b'.hex()}, {'hex': b'a b'.hex()},
+                {'hex': b'foo;bar'.hex()}, {'hex': 'café'.encode().hex()}, 123, True, None, {'array': []},
+            ]
+            item = {'value': vals[len(out) % len(vals)] if len(out) < len(vals) else rng.choice(vals)}
+        elif function == 'wp_json_encode':
+            flags_pool = [0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 1024, 64 | 256, 1 | 2 | 4 | 8]
+            val = php_value(rng) if rng.random() < .8 else {'hex': (b'bad\xff\xfe' + b'/<>&\'"').hex()}
+            item = {
+                'value': val,
+                'flags': rng.choice(flags_pool),
+                'depth': rng.choice([512, 4, 2, 1, 0]),
+            }
+        elif function in ('force_ssl_admin', 'wp_suspend_cache_invalidation'):
+            choices = [None, True, False] if function == 'force_ssl_admin' else [True, False]
+            item = {'ops': [rng.choice(choices) for _ in range(rng.randrange(1, 6))]}
+        elif function == '_wp_timezone_choice_usort_callback':
+            entries = [
+                ('Etc', 'UTC', 'Etc', 'UTC', ''),
+                ('Etc', 'GMT+1', 'Etc', 'GMT+1', ''),
+                ('Etc', 'GMT+10', 'Etc', 'GMT+10', ''),
+                ('Etc', 'GMT-2', 'Etc', 'GMT-2', ''),
+                ('Etc', 'GMT-12', 'Etc', 'GMT-12', ''),
+                ('America', 'New_York', 'America', 'New York', ''),
+                ('America', 'Argentina', 'America', 'Argentina', 'Buenos Aires'),
+                ('America', 'Argentina', 'America', 'Argentina', 'Cordoba'),
+                ('Europe', 'London', 'Europe', 'London', ''),
+                ('Asia', 'Tokyo', 'Asia', 'Tokyo', ''),
+            ]
+            def tz_obj(t):
+                return {'array': [
+                    [{'hex': b'continent'.hex()}, {'hex': t[0].encode().hex()}],
+                    [{'hex': b'city'.hex()}, {'hex': t[1].encode().hex()}],
+                    [{'hex': b't_continent'.hex()}, {'hex': t[2].encode().hex()}],
+                    [{'hex': b't_city'.hex()}, {'hex': t[3].encode().hex()}],
+                    [{'hex': b't_subcity'.hex()}, {'hex': t[4].encode().hex()}],
+                ]}
+            item = {'a': tz_obj(rng.choice(entries)), 'b': tz_obj(rng.choice(entries))}
+        elif function in ('wp_find_hierarchy_loop_tortoise_hare', 'wp_find_hierarchy_loop'):
+            n = rng.randrange(2, 7)
+            parents = [[i, rng.choice([0, 0] + list(range(1, n + 1)))] for i in range(1, n + 1)]
+            start = rng.randrange(0, n + 1)
+            if function == 'wp_find_hierarchy_loop_tortoise_hare':
+                ov = [[rng.randrange(1, n + 1), rng.randrange(0, n + 1)]] if rng.random() < .5 else []
+                item = {
+                    'parents': {'array': parents},
+                    'start': start,
+                    'override': {'array': ov},
+                    'return_loop': False,
+                }
+            else:
+                sp = rng.choice([None, 0, rng.randrange(1, n + 1)])
+                item = {'parents': {'array': parents}, 'start': start, 'start_parent': sp}
+        elif function == '_validate_cache_id':
+            vals = [0, 1, -5, 42, {'hex': b'0'.hex()}, {'hex': b'16'.hex()}, {'hex': b'-3'.hex()},
+                    {'hex': b'16.3'.hex()}, {'hex': b'016'.hex()}, {'hex': b' 16'.hex()},
+                    {'hex': b'16a'.hex()}, {'hex': b''.hex()}, 16.3, True, False, None, {'array': []}]
+            item = {'value': vals[len(out) % len(vals)] if len(out) < len(vals) else rng.choice(vals)}
+        elif function in ('xmlrpc_getposttitle', 'xmlrpc_getpostcategory', 'xmlrpc_removepostdata'):
+            samples = [
+                '<title>Hello World</title><category>news,tech</category>Body text',
+                '<TITLE>Multi\nLine</TITLE>  <CATEGORY>,a,b,c,</CATEGORY>  ',
+                '<title></title><category></category>Only empty tags',
+                'No tags at all',
+                '  <title>One</title> middle <category>cat1</category>  ',
+            ]
+            s = samples[len(out) % len(samples)] if len(out) < len(samples) else rng.choice(samples)
+            item = {'hex': s.encode().hex()}
+            if function == 'xmlrpc_getposttitle':
+                item['default'] = rng.choice(['Untitled', 'Default Title', '']).encode().hex()
+            elif function == 'xmlrpc_getpostcategory':
+                item['default'] = {'hex': rng.choice(['1', 'Uncategorized']).encode().hex()}
+        elif function in ('wp_get_wp_version', 'wp_get_default_update_php_url', 'wp_get_default_update_https_url'):
+            item = {}
+        elif function in ('is_wp_version_compatible', 'is_php_version_compatible'):
+            vers = [
+                '', '0', '5.0', '6.0.0', '7.0', '7.1', '7.1.0', '7.1.4', '7.1.4.0', '7.1.5',
+                '7.2', '7.2.0', '8.0', '8.4', '8.4.21', '8.4.22', '8.5', '9.0',
+                '7.1.4-alpha', '7.1.4-beta1', '7.1.4-RC1', '7.1.4-pl1', ' 7.1.0 ',
+                None, False,
+            ]
+            v = vers[len(out) % len(vers)] if len(out) < len(vers) else rng.choice(vers)
+            item = {'required': {'hex': v.encode().hex()} if isinstance(v, str) else v}
+        elif function in ('wp_get_update_php_url', 'wp_get_update_https_url',
+                          'wp_get_direct_php_update_url', 'wp_get_direct_update_https_url',
+                          'wp_get_update_php_annotation', 'wp_update_php_annotation',
+                          'wp_direct_php_update_button'):
+            envs = [None, '', 'https://host.example/update-php', 'https://wordpress.org/support/update-php/']
+            filters = [None, '', 'https://filtered.example/upgrade', 'https://wordpress.org/support/update-php/']
+            item = {
+                'env': None if (e := rng.choice(envs)) is None else e.encode().hex(),
+                'filter': None if (fl := rng.choice(filters)) is None else fl.encode().hex(),
+            }
+            if function == 'wp_update_php_annotation':
+                item['before'] = rng.choice(['<p class="description">', '<div>', '']).encode().hex()
+                item['after'] = rng.choice(['</p>', '</div>', '']).encode().hex()
+                item['display'] = rng.choice([True, False])
+        elif function in ('wp_get_admin_notice', 'wp_admin_notice'):
+            msgs = ['Saved!', '<b>Bold</b> <script>x</script>', '', 'Line 1 & 2']
+            types = ['', 'error', 'success', 'warning', 'info', 'error warning', '  info  ']
+            ids = ['', 'my-notice', '  id-1  ']
+            extra_cls = [[], ['custom'], ['one', 'two']]
+            attrs = [
+                [],
+                [[{'hex': b'data-x'.hex()}, {'hex': b'val"1'.hex()}]],
+                [[{'hex': b'hidden'.hex()}, True], [{'hex': b'disabled'.hex()}, False]],
+                [[0, {'hex': b'data-bare'.hex()}], [{'hex': b'role'.hex()}, {'hex': b'alert'.hex()}]],
+            ]
+            args_entries = [
+                [{'hex': b'type'.hex()}, {'hex': rng.choice(types).encode().hex()}],
+                [{'hex': b'dismissible'.hex()}, rng.choice([True, False])],
+                [{'hex': b'id'.hex()}, {'hex': rng.choice(ids).encode().hex()}],
+                [{'hex': b'additional_classes'.hex()}, {'array': [[i, {'hex': c.encode().hex()}] for i, c in enumerate(rng.choice(extra_cls))]}],
+                [{'hex': b'attributes'.hex()}, {'array': rng.choice(attrs)}],
+                [{'hex': b'paragraph_wrap'.hex()}, rng.choice([True, False])],
+            ]
+            item = {
+                'message': rng.choice(msgs).encode().hex(),
+                'args': {'array': args_entries},
+                'filter_type': None if rng.random() < .7 else rng.choice(['warning', 'bad type']).encode().hex(),
+                'filter_markup': None if rng.random() < .8 else '<div class="notice"><p>Overridden</p></div>'.encode().hex(),
+            }
+        elif function == 'wp_fast_hash':
+            msgs = ['', 'abc', 'hello world', '0' * 128, 'a' * 300, 'émoji 🚀', '\x00\x01\xff']
+            s = msgs[len(out) % len(msgs)] if len(out) < len(msgs) else ''.join(rng.choices('abcXYZ0123_-! ', k=rng.randrange(0, 64)))
+            item = {'hex': s.encode('latin-1' if '\xff' in s else 'utf-8').hex()}
+        elif function == 'wp_verify_fast_hash':
+            msgs = ['', 'abc', 'secret-token-123456', 'a' * 200]
+            s = msgs[len(out) % len(msgs)] if len(out) < len(msgs) else ''.join(rng.choices('abcXYZ0123_-', k=rng.randrange(0, 48)))
+            match = rng.choice([True, False])
+            item = {
+                'hex': s.encode().hex(),
+                'match': match,
+                'hash': b'$generic$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'.hex(),
+            }
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:
