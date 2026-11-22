@@ -305,14 +305,14 @@ fn sort_columns(orderby: &[u8]) -> String {
     }
 }
 
-fn field<'a>(row: &'a Row, name: &str) -> &'a [u8] {
+pub(super) fn field<'a>(row: &'a Row, name: &str) -> &'a [u8] {
     row.iter()
         .find(|(key, _)| key == name)
         .and_then(|(_, value)| value.as_deref())
         .unwrap_or_default()
 }
 
-fn id(row: &Row, name: &str) -> i64 {
+pub(super) fn id(row: &Row, name: &str) -> i64 {
     lossy(field(row, name)).parse().unwrap_or(0)
 }
 
@@ -575,7 +575,7 @@ fn display_text(ctx: &mut Ctx, hook: &str, raw: &[u8]) -> Result<Vec<u8>> {
 }
 
 /// esc_js() for the confirmation inside the delete action's onclick attribute.
-fn confirm_delete(ctx: &mut Ctx, name: &str) -> Result<String> {
+pub(super) fn confirm_delete(ctx: &mut Ctx, name: &str) -> Result<String> {
     require_unhooked(ctx, "js_escape")?;
     let question =
         format!("You are about to delete this link '{name}'\n  'Cancel' to stop, 'OK' to delete.");

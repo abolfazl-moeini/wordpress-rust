@@ -662,6 +662,17 @@ def link_list_fixture(native, users=None):
               "'link_category' => [get_option('default_link_category')]]);")
 
 
+def link_form_layout_fixture(native, users):
+    link_fixture(native)
+    uid = user_id(users, 'administrator')
+    native.wp('eval',
+              f"update_user_option({uid}, 'screen_layout_link', 1, true); "
+              f"update_user_option({uid}, 'closedpostboxes_link', ['linkcategorydiv'], true); "
+              f"update_user_option({uid}, 'metaboxhidden_link', ['linktargetdiv'], true); "
+              f"update_user_option({uid}, 'meta-box-order_link', ['side' => 'linkadvanceddiv,linksubmitdiv', "
+              "'normal' => 'linkxfndiv,linkcategorydiv,linktargetdiv'], true);")
+
+
 PROGRAMS = [
     ('closed-postboxes', 'administrator', 'POST', AJAX,
      ajax('closed-postboxes', 'administrator', [('closed', 'dashboard_activity,,0,dashboard_right_now'),
@@ -1558,6 +1569,17 @@ PROGRAMS = [
     ('link-actions-author', 'author', 'GET', LINK, None, link_fixture),
     ('link-actions-empty', 'administrator', 'GET', LINK, None, link_fixture),
     ('link-edit-missing', 'administrator', 'GET', LINK + '?action=edit&link_id=999999', None, link_fixture),
+    ('link-add-form', 'administrator', 'GET', '/wp-admin/link-add.php', None, link_fixture),
+    ('link-add-form-prefilled', 'administrator', 'GET',
+     '/wp-admin/link-add.php?added=true&linkurl=example.com%2Fpath%3Fx%3D1%26y%3D2&name=Owner%27s%20Link',
+     None, link_fixture),
+    ('link-add-form-enabled-author', 'author', 'GET', '/wp-admin/link-add.php', None, link_fixture),
+    ('link-edit-form', 'administrator', 'GET', LINK + '?action=edit&link_id=90210&cat_id=1',
+     None, link_fixture),
+    ('link-edit-form-private', 'administrator', 'GET', LINK + '?action=edit&link_id=90211',
+     None, link_list_fixture),
+    ('link-edit-form-layout', 'administrator', 'GET', LINK + '?action=edit&link_id=90210',
+     None, {'setup': link_form_layout_fixture, 'headers': {'Sec-CH-UA-Mobile': '?1'}}),
     ('link-add', 'administrator', 'POST', LINK,
      [('action', 'add'), ('_wpnonce', '{nonce:addbookmark}'),
       ('_wp_http_referer', '/wp-admin/link-add.php?from=test'),

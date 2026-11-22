@@ -7,12 +7,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | Kind | Total | Verified |
 | --- | ---: | ---: |
 | admin-ajax | 96 | 0 |
-| admin-entry | 135 | 1 |
+| admin-entry | 135 | 5 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 1 |
 | cli-command | 415 | 134 |
-| function | 4383 | 408 |
+| function | 4383 | 419 |
 | hook | 3110 | 0 |
 | method | 7528 | 287 |
 | rest-route | 257 | 40 |
@@ -135,7 +135,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/edit-form-advanced.php | wp-admin/edit-form-advanced.php | not started |  |
 | admin-entry | wp-admin/edit-form-blocks.php | wp-admin/edit-form-blocks.php | not started |  |
 | admin-entry | wp-admin/edit-form-comment.php | wp-admin/edit-form-comment.php | not started |  |
-| admin-entry | wp-admin/edit-link-form.php | wp-admin/edit-link-form.php | not started |  |
+| admin-entry | wp-admin/edit-link-form.php | wp-admin/edit-link-form.php | verified | admin::links::form::screen (shared Add/Edit Link form and meta boxes); admin:core-writes |
 | admin-entry | wp-admin/edit-tag-form.php | wp-admin/edit-tag-form.php | not started |  |
 | admin-entry | wp-admin/edit-tags.php | wp-admin/edit-tags.php | not started |  |
 | admin-entry | wp-admin/edit.php | wp-admin/edit.php | not started |  |
@@ -148,10 +148,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/index.php | wp-admin/index.php | not started |  |
 | admin-entry | wp-admin/install-helper.php | wp-admin/install-helper.php | not started |  |
 | admin-entry | wp-admin/install.php | wp-admin/install.php | not started |  |
-| admin-entry | wp-admin/link-add.php | wp-admin/link-add.php | not started |  |
+| admin-entry | wp-admin/link-add.php | wp-admin/link-add.php | verified | admin::links::form::add (Add Link, prefill, added notice and access checks); admin:core, admin:core-writes |
 | admin-entry | wp-admin/link-manager.php | wp-admin/link-manager.php | verified | admin::links::manager::handle (enabled screen, search, sort, category filter, role denial and bulk delete; disabled responses via misc); admin:core, admin:core-writes |
 | admin-entry | wp-admin/link-parse-opml.php | wp-admin/link-parse-opml.php | not started |  |
-| admin-entry | wp-admin/link.php | wp-admin/link.php | verified | Add, save, delete, bulk delete, legacy Move redirect, disabled responses and missing-link error (admin:core-writes). Rendering an existing link's Edit Link form remains unsupported. |
+| admin-entry | wp-admin/link.php | wp-admin/link.php | verified | admin::links::handle (Add, save, delete and bulk actions, Edit Link form and missing-link error); admin:core-writes |
 | admin-entry | wp-admin/load-scripts.php | wp-admin/load-scripts.php | not started |  |
 | admin-entry | wp-admin/load-styles.php | wp-admin/load-styles.php | not started |  |
 | admin-entry | wp-admin/media-new.php | wp-admin/media-new.php | not started |  |
@@ -1803,10 +1803,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_wp_remove_post_lock | wp-admin/includes/ajax-actions.php | not started |  |
 | function | add_link | wp-admin/includes/bookmark.php | not started |  |
 | function | edit_link | wp-admin/includes/bookmark.php | not started |  |
-| function | get_default_link_to_edit | wp-admin/includes/bookmark.php | not started |  |
-| function | get_link_to_edit | wp-admin/includes/bookmark.php | not started |  |
+| function | get_default_link_to_edit | wp-admin/includes/bookmark.php | verified | admin::links::form::add (GET prefill and default visibility); admin:core-writes |
+| function | get_link_to_edit | wp-admin/includes/bookmark.php | verified | admin::links::form::edit (stored bookmark in edit context); admin:core-writes |
 | function | wp_delete_link | wp-admin/includes/bookmark.php | not started |  |
-| function | wp_get_link_cats | wp-admin/includes/bookmark.php | verified | admin::links::manager::LinksTable::load (batched category IDs and names for the visible rows); admin:core-writes |
+| function | wp_get_link_cats | wp-admin/includes/bookmark.php | verified | admin::links::manager::LinksTable::load (batched category IDs and names for the visible rows); admin::links::form::categories (stored IDs for the checked category list); admin:core-writes |
 | function | wp_insert_link | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_link_manager_disabled_message | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_set_link_cats | wp-admin/includes/bookmark.php | not started |  |
@@ -2064,11 +2064,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sort_menu | wp-admin/includes/menu.php | not started |  |
 | function | attachment_id3_data_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
 | function | attachment_submit_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
-| function | link_advanced_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
-| function | link_categories_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
-| function | link_submit_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
-| function | link_target_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
-| function | link_xfn_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
+| function | link_advanced_meta_box | wp-admin/includes/meta-boxes.php | verified | admin::links::form::advanced (image, RSS, notes and rating); admin:core-writes |
+| function | link_categories_meta_box | wp-admin/includes/meta-boxes.php | verified | admin::links::form::categories (All categories, Most Used and AJAX nonce); admin:core-writes |
+| function | link_submit_meta_box | wp-admin/includes/meta-boxes.php | verified | admin::links::form::submit (Add/Edit Link Save box); admin:core-writes |
+| function | link_target_meta_box | wp-admin/includes/meta-boxes.php | verified | admin::links::form::target (stored and default link targets); admin:core-writes |
+| function | link_xfn_meta_box | wp-admin/includes/meta-boxes.php | verified | admin::links::form::xfn (XFN fields); admin:core-writes |
 | function | page_attributes_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
 | function | post_author_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
 | function | post_categories_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
@@ -2085,7 +2085,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | post_thumbnail_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
 | function | post_trackback_meta_box | wp-admin/includes/meta-boxes.php | not started |  |
 | function | register_and_do_post_meta_boxes | wp-admin/includes/meta-boxes.php | not started |  |
-| function | xfn_check | wp-admin/includes/meta-boxes.php | not started |  |
+| function | xfn_check | wp-admin/includes/meta-boxes.php | verified | admin::links::form::xfn (checked relationships and none selections); admin:core-writes |
 | function | _customizer_mobile_viewport_meta | wp-admin/includes/misc.php | not started |  |
 | function | _wp_privacy_settings_filter_draft_page_titles | wp-admin/includes/misc.php | not started |  |
 | function | admin_color_scheme_picker | wp-admin/includes/misc.php | not started |  |
@@ -2392,8 +2392,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_comment_trashnotice | wp-admin/includes/template.php | not started |  |
 | function | wp_dropdown_roles | wp-admin/includes/template.php | not started |  |
 | function | wp_import_upload_form | wp-admin/includes/template.php | not started |  |
-| function | wp_link_category_checklist | wp-admin/includes/template.php | not started |  |
-| function | wp_popular_terms_checklist | wp-admin/includes/template.php | not started |  |
+| function | wp_link_category_checklist | wp-admin/includes/template.php | verified | admin::links::form::categories (all link categories and stored or default selection); admin:core-writes |
+| function | wp_popular_terms_checklist | wp-admin/includes/template.php | verified | admin::links::form::categories (Most Used link categories); admin:core-writes |
 | function | wp_star_rating | wp-admin/includes/template.php | not started |  |
 | function | wp_terms_checklist | wp-admin/includes/template.php | not started |  |
 | function | display_theme | wp-admin/includes/theme-install.php | not started |  |
@@ -3144,11 +3144,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _walk_bookmarks | wp-includes/bookmark-template.php | not started |  |
 | function | wp_list_bookmarks | wp-includes/bookmark-template.php | not started |  |
 | function | clean_bookmark_cache | wp-includes/bookmark.php | not started |  |
-| function | get_bookmark | wp-includes/bookmark.php | not started |  |
+| function | get_bookmark | wp-includes/bookmark.php | verified | admin::links::form::edit (lookup by ID for Edit Link); admin:core-writes |
 | function | get_bookmark_field | wp-includes/bookmark.php | not started |  |
 | function | get_bookmarks | wp-includes/bookmark.php | verified | admin::links::manager::LinksTable::load (Links screen query, including hidden bookmarks, category, search and ordering); admin:core-writes |
-| function | sanitize_bookmark | wp-includes/bookmark.php | verified | admin::links::manager::render_row (core bookmark display fields on the Links screen); admin:core-writes |
-| function | sanitize_bookmark_field | wp-includes/bookmark.php | verified | admin::links::manager::display_text and render_row (core display filters used by the Links screen); admin:core-writes |
+| function | sanitize_bookmark | wp-includes/bookmark.php | verified | admin::links::manager::render_row (core bookmark display fields on the Links screen); admin::links::form::edit (object fields for Edit Link); admin:core-writes |
+| function | sanitize_bookmark_field | wp-includes/bookmark.php | verified | admin::links::manager::display_text and render_row (core display filters used by the Links screen); admin::links::form::edit (edit context); admin:core-writes |
 | function | wp_font_library_wp_admin_enqueue_scripts | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
 | function | wp_font_library_wp_admin_preload_data | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |
 | function | wp_font_library_wp_admin_render_page | wp-includes/build/pages/font-library/page-wp-admin.php | not started |  |

@@ -27,7 +27,6 @@ pub(crate) fn moderation(ctx: &mut Ctx) -> Result<Response> {
 /// The screens this module serves.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen::get("press-this.php", |ctx, _, query| press_this(ctx, query)),
-    Screen::get("link-add.php", |ctx, pagenow, _| link_screen(ctx, pagenow)),
     Screen::get("plugin-editor.php", |ctx, _, _| plugin_editor(ctx)),
 ];
 

@@ -14,12 +14,14 @@ use wprs_model::{Field, RowContext as _};
 use wprs_php::{PhpArray, Value};
 use wprs_query::QueryContext as _;
 
+mod form;
 mod manager;
 
 use super::routes::Screen;
 
 pub(crate) const SCREENS: &[Screen] = &[
     Screen::get_post("link.php", handle),
+    Screen::get_post("link-add.php", form::add),
     Screen::get_post("link-manager.php", manager::handle),
 ];
 
@@ -67,11 +69,7 @@ fn handle(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response>
         b"deletebookmarks" | b"move" => ("bulk-bookmarks".into(), 0),
         b"edit" => {
             let id = value(&request.get, "link_id").to_int();
-            return if !link_exists(ctx, id, false)? {
-                super::screens::die(ctx, &admin, "Link not found.", None, 500)
-            } else {
-                unsupported("the Edit Link screen")
-            };
+            return form::edit(ctx, &mut admin, &request, id);
         }
         _ => return empty_response(ctx, &admin),
     };
