@@ -44,6 +44,7 @@ foreach ($programs as $program) {
         switch ($c['fn']) {
             case 'get_permalink':
             case 'get_the_permalink':
+            case 'get_post_permalink':
             case 'get_page_link':
             case '_get_page_link':
             case 'get_attachment_link':
@@ -369,6 +370,10 @@ foreach ($programs as $program) {
                 $GLOBALS['wp_query'] = $q;
                 $GLOBALS['wp_the_query'] = $q;
                 $r = wp_get_canonical_url($post_obj);
+                break;
+            case 'get_boundary_post':
+                $res = get_boundary_post($c['same'], $c['excluded'] ?? '', $c['start'], $c['taxonomy'] ?? 'category');
+                $r = array_map(static fn($p) => $p->ID, $res ?: []);
                 break;
             default:
                 $r = ['error' => 'unknown fn'];

@@ -12,7 +12,7 @@ STRUCTURES = ['', '/%postname%/', '/%year%/%monthnum%/%day%/%postname%/', '/arch
 def calls():
     out = []
     for pid in list(range(1, 81)) + [99999]:
-        for fn in ('get_permalink', 'get_the_permalink', 'get_page_link', '_get_page_link',
+        for fn in ('get_permalink', 'get_post_permalink', 'get_the_permalink', 'get_page_link', '_get_page_link',
                    'get_attachment_link', 'get_post_comments_feed_link', 'get_preview_post_link'):
             out.append({'fn': fn, 'id': pid})
     for year in ('2020', '1999', '0001', '2038'):
@@ -142,6 +142,10 @@ def adjacent_calls():
                 env = {**base, 'same': same, 'excluded': excluded, 'taxonomy': tax}
                 for fn in ('get_next_post', 'get_previous_post'):
                     out.append({'fn': fn, **env})
+                # Logged-in boundary queries order by post_date alone, so equal dates tie
+                # arbitrarily between databases; only the anonymous view is compared.
+                for start in (True, False) if user == 0 else ():
+                    out.append({'fn': 'get_boundary_post', 'start': start, **env})
                 if user != 1 and (same or excluded):
                     continue
                 for fn in ('get_next_post_link', 'get_previous_post_link', 'next_post_link', 'previous_post_link'):

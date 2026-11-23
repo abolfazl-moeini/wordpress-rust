@@ -6,7 +6,7 @@
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::content;
 use wprs_hooks::apply_filters;
-use wprs_php::Value;
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 use wprs_query::wp_query::post_id;
 
@@ -486,4 +486,97 @@ pub fn get_the_post_navigation<C: ThemeContext>(
         );
     }
     Ok(Vec::new())
+}
+
+fn var(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn list(values: impl IntoIterator<Item = Value>) -> Value {
+    let mut array = PhpArray::new();
+    for (index, value) in values.into_iter().enumerate() {
+        array.insert(Key::Int(index as i64), value);
+    }
+    Value::Array(array)
+}
+
+/// get_boundary_post( $in_same_term, $excluded_terms, $start, $taxonomy ): the
+/// get_posts() result for the global post (empty when there is none).
+pub fn get_boundary_post<C: ThemeContext>(
+    ctx: &mut C,
+    in_same_term: bool,
+    excluded_terms: &str,
+    start: bool,
+    taxonomy: &str,
+) -> Result<Vec<Row>, ThemeError> {
+    let main = crate::classic::conditional::main_query(ctx)?;
+    let Some(post) = global_post(ctx) else {
+        return Ok(Vec::new());
+    };
+    if !main.flags.is_single
+        || main.flags.is_attachment
+        || wprs_model::registry::taxonomy(taxonomy.as_bytes()).is_none()
+    {
+        return Ok(Vec::new());
+    }
+    let mut vars = PhpArray::new();
+    let mut set = |name: &str, value: Value| vars.insert(var(name), value);
+    set("posts_per_page", Value::Int(1));
+    set(
+        "order",
+        Value::String(if start {
+            b"ASC".to_vec()
+        } else {
+            b"DESC".to_vec()
+        }),
+    );
+    set("update_post_term_cache", Value::Bool(false));
+    set("update_post_meta_cache", Value::Bool(false));
+    let excluded = parse_excluded(excluded_terms);
+    if in_same_term || !excluded.is_empty() {
+        let mut terms: Vec<i64> = Vec::new();
+        if in_same_term {
+            let p = ctx.table_prefix();
+            terms = ctx
+                .query_column(&format!(
+                    "SELECT t.term_id FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ({}) AND tr.object_id IN ({}) ORDER BY t.name ASC",
+                    quote(taxonomy.as_bytes())?,
+                    post_id(&post)
+                ))?
+                .into_iter()
+                .map(|id| Value::String(id).to_int())
+                .collect();
+        }
+        let inverse: Vec<i64> = excluded
+            .iter()
+            .filter(|id| !terms.contains(id))
+            .map(|id| id * -1)
+            .collect();
+        let merged: Vec<Value> = terms
+            .iter()
+            .chain(&inverse)
+            .map(|id| Value::Int(*id))
+            .collect();
+        let mut clause = PhpArray::new();
+        clause.insert(var("taxonomy"), Value::String(taxonomy.as_bytes().to_vec()));
+        clause.insert(var("terms"), list(merged));
+        set("tax_query", list([Value::Array(clause)]));
+    }
+    // get_posts() defaults, then WP_Query::query().
+    set("numberposts", Value::Int(5));
+    set("category", Value::Int(0));
+    set("orderby", Value::String(b"date".to_vec()));
+    set("include", list([]));
+    set("exclude", list([]));
+    set("meta_key", Value::String(Vec::new()));
+    set("meta_value", Value::String(Vec::new()));
+    set("post_type", Value::String(b"post".to_vec()));
+    set("suppress_filters", Value::Bool(true));
+    set("ignore_sticky_posts", Value::Bool(true));
+    set("no_found_rows", Value::Bool(true));
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query
+        .query(ctx, vars)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    Ok(query.posts)
 }

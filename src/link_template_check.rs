@@ -231,6 +231,20 @@ fn adjacent_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
         Err(e) => json!({"error": e.to_string()}),
     };
     match name {
+        "get_boundary_post" => match a::get_boundary_post(
+            ctx,
+            same,
+            excluded,
+            call["start"].as_bool().unwrap_or(true),
+            taxonomy,
+        ) {
+            Ok(rows) => json!(
+                rows.iter()
+                    .map(wprs_query::wp_query::post_id)
+                    .collect::<Vec<_>>()
+            ),
+            Err(e) => json!({"error": e.to_string()}),
+        },
         "get_next_post" => post_json(a::get_next_post(ctx, same, excluded, taxonomy)),
         "get_previous_post" => post_json(a::get_previous_post(ctx, same, excluded, taxonomy)),
         "get_next_post_link" | "next_post_link" => bytes(a::get_next_post_link(
@@ -389,6 +403,7 @@ const ECHO_FNS: &[&str] = &[
 ];
 
 const ADJACENT_FNS: &[&str] = &[
+    "get_boundary_post",
     "get_next_post",
     "get_previous_post",
     "get_next_post_link",
@@ -474,6 +489,7 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
     let s = |name: &str| call[name].as_str().unwrap_or("").to_string();
     match call["fn"].as_str() {
         Some("get_permalink" | "get_the_permalink") => with_post(ctx, call, p::get_permalink),
+        Some("get_post_permalink") => with_post(ctx, call, p::get_post_permalink),
         Some("get_page_link") => with_post(ctx, call, p::get_page_link),
         Some("_get_page_link") => with_post(ctx, call, p::_get_page_link),
         Some("get_attachment_link") => with_post(ctx, call, p::get_attachment_link),

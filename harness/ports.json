@@ -28390,5 +28390,17 @@
     "cases": [
       "link-template:canonical"
     ]
+  },
+  "function:wp-includes/link-template.php:get_post_permalink": {
+    "rust": "wprs-feeds::permalinks::get_post_permalink",
+    "cases": [
+      "link-template:urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_boundary_post": {
+    "rust": "wprs-theme::adjacent_posts::get_boundary_post",
+    "cases": [
+      "link-template:adjacent"
+    ]
   }
 }

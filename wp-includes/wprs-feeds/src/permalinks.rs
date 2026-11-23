@@ -1278,3 +1278,37 @@ pub fn get_edit_tag_link<C: FeedContext>(
         None => Ok(None),
     }
 }
+
+/// get_post_permalink( $post ) for the built-in post types, none of which
+/// registers an extra permastruct.
+pub fn get_post_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let force_plain = force_plain(ctx, post)?;
+    let post_type = s(post, "post_type");
+    // An unregistered type reads null properties: not hierarchical, no query var.
+    let object = wprs_model::registry::post_type(&post_type);
+    let slug = if object.is_some_and(|o| o.hierarchical) {
+        get_page_uri(ctx, post)?
+    } else {
+        s(post, "post_name")
+    };
+    let args: Vec<(Vec<u8>, Value)> = match object.and_then(|o| o.query_var) {
+        Some(var) if !force_plain => vec![(var.as_bytes().to_vec(), Value::String(slug))],
+        _ => vec![
+            (b"post_type".to_vec(), Value::String(post_type)),
+            (b"p".to_vec(), Value::Int(post_id(post))),
+        ],
+    };
+    let query = wprs_formatting::query_arg::add_query_arg(ctx, &args, b"")
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    let link = home(ctx, &query)?;
+    filter(
+        ctx,
+        "post_type_link",
+        link,
+        &[
+            crate::content::post_value(post),
+            Value::Bool(false),
+            Value::Bool(false),
+        ],
+    )
+}
