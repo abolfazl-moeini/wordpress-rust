@@ -16,11 +16,11 @@ fn flag(assoc: &Assoc, key: &str) -> Option<String> {
     assoc.get(key).map(arg_string)
 }
 
-fn flag_set(assoc: &Assoc, key: &str) -> bool {
+pub(super) fn flag_set(assoc: &Assoc, key: &str) -> bool {
     flag(assoc, key).is_some_and(|v| truthy(&v))
 }
 
-fn model_error(cli: &mut Cli, error: ModelError) -> Halt {
+pub(super) fn model_error(cli: &mut Cli, error: ModelError) -> Halt {
     match error {
         ModelError::Unsupported(part) => unsupported(part),
         ModelError::Invalid(_, message) => cli.error(message),
@@ -45,7 +45,7 @@ fn addslashes(value: &str) -> Vec<u8> {
 }
 
 /// get_role( $role ) !== null.
-fn role_exists(role: &str, cli: &mut Cli) -> Result<bool, Halt> {
+pub(super) fn role_exists(role: &str, cli: &mut Cli) -> Result<bool, Halt> {
     Ok(
         wprs_auth::roles::capabilities(&mut cli.ctx, role.as_bytes())
             .map_err(|e| super::error(&format!("wprs: could not read the roles: {e}")))?
@@ -53,7 +53,7 @@ fn role_exists(role: &str, cli: &mut Cli) -> Result<bool, Halt> {
     )
 }
 
-fn default_role(cli: &mut Cli) -> Result<String, Halt> {
+pub(super) fn default_role(cli: &mut Cli) -> Result<String, Halt> {
     match wprs_options::get(&mut cli.ctx, "default_role", None)
         .map_err(|e| super::error(&format!("wprs: could not read default_role: {e}")))?
     {
@@ -65,7 +65,7 @@ fn default_role(cli: &mut Cli) -> Result<String, Halt> {
 
 /// Quotes and backslashes reach wp_insert_user() slashed in fields wprs
 /// stores without the slash round trip.
-fn refuse_slashes(name: &str, value: &str) -> Result<(), Halt> {
+pub(super) fn refuse_slashes(name: &str, value: &str) -> Result<(), Halt> {
     if value.bytes().any(|b| matches!(b, b'\\' | b'\'' | b'"' | 0)) {
         return Err(unsupported(format!(
             "quotes or backslashes in wp user {name}"
@@ -162,7 +162,7 @@ pub(super) fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<()
 
 /// Keys wp_insert_user() reads that `wp user update` does not port yet;
 /// every other unknown key is ignored, as wp_insert_user() ignores it.
-const UNPORTED_UPDATE_KEYS: &[&str] = &[
+pub(super) const UNPORTED_UPDATE_KEYS: &[&str] = &[
     "syntax_highlighting",
     "comment_shortcuts",
     "admin_color",

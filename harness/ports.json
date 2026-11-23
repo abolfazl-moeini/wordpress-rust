@@ -26848,5 +26848,11 @@
     "cases": [
       "media:content-tags"
     ]
+  },
+  "cli-command:WP-CLI:wp user import-csv": {
+    "rust": "src/cli/user_import.rs (User_Command::import_csv over WP_CLI\\Iterators\\CSV, wp_insert_user and wp_update_user, single site; remote files and role none stay Unsupported)",
+    "cases": [
+      "cli:user:import-csv"
+    ]
   }
 }
