@@ -352,6 +352,24 @@ foreach ($programs as $program) {
                 }
                 $r = ob_get_clean();
                 break;
+            case 'wp_get_canonical_url':
+                $post_obj = get_post($c['post']);
+                if (!$post_obj) {
+                    $r = null;
+                    break;
+                }
+                $GLOBALS['post'] = $post_obj;
+                $q = new WP_Query();
+                $q->query_vars['page'] = $c['page'];
+                $q->query_vars['cpage'] = $c['cpage'];
+                if ($c['queried']) {
+                    $q->queried_object = $post_obj;
+                    $q->queried_object_id = $post_obj->ID;
+                }
+                $GLOBALS['wp_query'] = $q;
+                $GLOBALS['wp_the_query'] = $q;
+                $r = wp_get_canonical_url($post_obj);
+                break;
             default:
                 $r = ['error' => 'unknown fn'];
         }

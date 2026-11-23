@@ -194,6 +194,16 @@ def echo_calls():
     return out
 
 
+def canonical_calls():
+    out = []
+    for post in list(range(1, 60)) + [99999]:
+        for queried in (False, True):
+            for page, cpage in ((0, 0), (2, 0), (3, 0), (0, 2), (2, 3), (0, 1)):
+                out.append({'fn': 'wp_get_canonical_url', 'post': post, 'queried': queried,
+                            'page': page, 'cpage': cpage})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
@@ -207,6 +217,8 @@ def cases(native, root, local, binary, config, selected):
                         [{'permalink_structure': s, 'calls': adjacent_calls()} for s in STRUCTURES[:2]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:echo',
                         [{'permalink_structure': s, 'calls': echo_calls()} for s in STRUCTURES[:2]])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:canonical',
+                        [{'permalink_structure': s, 'calls': canonical_calls()} for s in STRUCTURES[:2]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
                         [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
 

@@ -349,6 +349,34 @@ fn echo_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
     }
 }
 
+/// wp_get_canonical_url() for the global post with an optional queried object.
+fn canonical_call(ctx: &mut Ctx, call: &Json) -> Json {
+    ctx.current_user = 0;
+    let post = match p::post_row(ctx, call["post"].as_i64().unwrap_or(0)) {
+        Ok(Some(post)) => post,
+        Ok(None) => return Json::Null,
+        Err(e) => return json!({"error": e.to_string()}),
+    };
+    let mut main = wprs_query::wp_query::WpQuery::default();
+    for name in ["page", "cpage"] {
+        main.vars.insert(
+            wprs_php::Key::from_bytes(name.as_bytes().to_vec()),
+            Value::Int(call[name].as_i64().unwrap_or(0)),
+        );
+    }
+    if call["queried"].as_bool().unwrap_or(false) {
+        main.queried_post = Some(post.clone());
+        main.queried_object_id = Some(wprs_query::wp_query::post_id(&post));
+    }
+    ctx.theme.main = Some(main);
+    ctx.feed.post = Some(post.clone());
+    match wprs_theme::link_echo::wp_get_canonical_url(ctx, &post) {
+        Ok(Some(b)) => text(b),
+        Ok(None) => json!(false),
+        Err(e) => json!({"error": e.to_string()}),
+    }
+}
+
 const ECHO_FNS: &[&str] = &[
     "the_permalink",
     "permalink_anchor",
@@ -380,6 +408,9 @@ const ADJACENT_FNS: &[&str] = &[
 ];
 
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
+    if call["fn"].as_str() == Some("wp_get_canonical_url") {
+        return canonical_call(ctx, call);
+    }
     if let Some(name) = call["fn"].as_str().filter(|n| ECHO_FNS.contains(n)) {
         return echo_call(ctx, name, call);
     }

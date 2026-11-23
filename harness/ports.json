@@ -28384,5 +28384,11 @@
     "cases": [
       "link-template:site-urls"
     ]
+  },
+  "function:wp-includes/link-template.php:wp_get_canonical_url": {
+    "rust": "wprs-theme::link_echo::wp_get_canonical_url",
+    "cases": [
+      "link-template:canonical"
+    ]
   }
 }

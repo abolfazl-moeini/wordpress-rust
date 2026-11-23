@@ -223,3 +223,50 @@ pub fn edit_tag_link<C: ThemeContext>(
     echo(ctx, [before.as_bytes(), &inner, after.as_bytes()].concat());
     Ok(())
 }
+
+/// wp_get_canonical_url( $post ): false (None) for unpublished posts.
+pub fn wp_get_canonical_url<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    crate::comments::require_unhooked(ctx, &["get_canonical_url"])?;
+    if permalinks::get_post_status(ctx, post)? != b"publish" {
+        return Ok(None);
+    }
+    let mut canonical = content::get_permalink(ctx, post)?;
+    let main = crate::classic::conditional::main_query(ctx)?;
+    let (_, queried_id) = wprs_query::wp_query::get_queried_object(ctx, &main)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    if queried_id == post_id(post) {
+        let var = |name: &str| {
+            main.vars
+                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .cloned()
+                .unwrap_or(Value::Int(0))
+        };
+        let page = var("page").to_int();
+        if page >= 2 {
+            if crate::page::option(ctx, "permalink_structure")?.is_empty() {
+                canonical = wprs_formatting::query_arg::add_query_arg(
+                    ctx,
+                    &[(b"page".to_vec(), Value::Int(page))],
+                    &canonical,
+                )
+                .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+            } else {
+                let tail = permalinks::user_trailingslashit(
+                    ctx,
+                    page.to_string().into_bytes(),
+                    "single_paged",
+                )?;
+                canonical = permalinks::trailingslashit(canonical);
+                canonical.extend(tail);
+            }
+        }
+        let cpage = var("cpage");
+        if cpage.to_bool() {
+            canonical = crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
+        }
+    }
+    Ok(Some(canonical))
+}
