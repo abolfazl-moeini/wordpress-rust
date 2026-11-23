@@ -1,0 +1,143 @@
+//! Development replay for the wp-includes/deprecated.php wrappers in
+//! `wprs_formatting::deprecated`.
+use crate::url_vectors::transport;
+use serde_json::{Value as Json, json};
+use wprs_formatting::deprecated as d;
+use wprs_php::Value;
+
+#[derive(Default)]
+struct Context {
+    hooks: wprs_hooks::Hooks<Self>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+    tables: wprs_formatting::entities::EntityTables,
+    utf8: Option<bool>,
+    calls: Vec<Json>,
+}
+impl wprs_hooks::HookContext for Context {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+impl wprs_formatting::protocols::ProtocolContext for Context {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+impl wprs_formatting::url::UrlContext for Context {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+impl wprs_formatting::utf8::Utf8Context for Context {
+    type Error = std::convert::Infallible;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+impl wprs_formatting::escaping::EscapeContext for Context {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.tables
+    }
+}
+
+fn hex(value: &Json) -> Result<Vec<u8>, String> {
+    let input = value.as_str().ok_or("Missing hex input")?;
+    if !input.is_ascii() || input.len() % 2 != 0 {
+        return Err("Invalid hex input".into());
+    }
+    (0..input.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&input[i..i + 2], 16).map_err(|_| "Invalid hex input".into()))
+        .collect()
+}
+
+fn value_in(value: &Json) -> Result<Value, String> {
+    Ok(match value {
+        Json::Object(map) if map.contains_key("array") => {
+            let mut array = wprs_php::PhpArray::new();
+            for entry in map["array"].as_array().ok_or("Bad array")? {
+                let key = match value_in(&entry[0])? {
+                    Value::Int(n) => wprs_php::Key::Int(n),
+                    Value::String(s) => wprs_php::Key::from_bytes(s),
+                    _ => return Err("Bad array key".into()),
+                };
+                array.insert(key, value_in(&entry[1])?);
+            }
+            Value::Array(array)
+        }
+        Json::Object(_) => Value::String(hex(&value["hex"])?),
+        other => Value::from_json(other.clone()),
+    })
+}
+
+pub fn replay(function: &str, program: Json) -> Result<Json, String> {
+    let mut ctx = Context::default();
+    ctx.hooks.add(
+        "deprecated_function_run",
+        "observer",
+        10,
+        wprs_hooks::Callback {
+            accepted_args: 3,
+            function: std::sync::Arc::new(|ctx: &mut Context, args| {
+                ctx.calls
+                    .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                Value::Null
+            }),
+        },
+    );
+    let text = || hex(&program["hex"]);
+    let result = match function {
+        "addslashes_gpc" => d::addslashes_gpc(&mut ctx, value_in(&program["value"])?, false),
+        "format_to_post" => d::format_to_post(&mut ctx, value_in(&program["value"])?, false),
+        "wp_slash_strings_only" => d::wp_slash_strings_only(value_in(&program["value"])?),
+        "addslashes_strings_only" => d::addslashes_strings_only(value_in(&program["value"])?),
+        "attribute_escape" => d::attribute_escape(&mut ctx, &text()?, false)?,
+        "js_escape" => d::js_escape(&mut ctx, &text()?, false)?,
+        "like_escape" => Value::String(d::like_escape(&mut ctx, &text()?, false)),
+        "wp_kses_js_entities" => Value::String(d::wp_kses_js_entities(&mut ctx, &text()?, false)),
+        "clean_url" => d::clean_url(
+            &mut ctx,
+            Value::String(text()?),
+            Value::from_json(program["protocols"].clone()),
+            Value::from_json(program["context"].clone()),
+            false,
+        )?,
+        "wp_specialchars" => {
+            let args = &program["args"];
+            let (quote, charset);
+            let extra = if args.is_null() {
+                None
+            } else {
+                quote = Value::from_json(args["quote"].clone());
+                charset = Value::from_json(args["charset"].clone());
+                Some(d::SpecialcharsArgs {
+                    quote_style: &quote,
+                    charset: &charset,
+                    double_encode: args["double"].as_bool().ok_or("Missing double")?,
+                })
+            };
+            d::wp_specialchars(&mut ctx, &text()?, extra, false)?
+        }
+        "clean_pre" => {
+            let out = if program.get("text").is_some() {
+                d::clean_pre(&mut ctx, d::CleanPre::Text(&hex(&program["text"])?), false)
+            } else {
+                let (m1, m2) = (hex(&program["m1"])?, hex(&program["m2"])?);
+                d::clean_pre(&mut ctx, d::CleanPre::Matches(&m1, &m2), false)
+            };
+            Value::String(out)
+        }
+        "funky_javascript_fix" => Value::String(d::funky_javascript_fix(
+            &mut ctx,
+            &text()?,
+            program["ie"].as_bool().ok_or("Missing ie")?,
+            false,
+        )),
+        "funky_javascript_callback" => Value::String(d::funky_javascript_callback(&text()?)),
+        other => return Err(format!("Unknown deprecated.php function {other}")),
+    };
+    Ok(json!({"result": transport(&result), "calls": ctx.calls}))
+}

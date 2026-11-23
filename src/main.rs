@@ -12,6 +12,7 @@ mod comment_post;
 pub mod config;
 mod cron;
 mod ctx;
+mod deprecated_vectors;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;

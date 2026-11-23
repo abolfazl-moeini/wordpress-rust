@@ -27784,5 +27784,83 @@
     "cases": [
       "link-template:urls"
     ]
+  },
+  "function:wp-includes/deprecated.php:addslashes_gpc": {
+    "rust": "wprs-formatting::deprecated::addslashes_gpc",
+    "cases": [
+      "suite:addslashes_gpc"
+    ]
+  },
+  "function:wp-includes/deprecated.php:attribute_escape": {
+    "rust": "wprs-formatting::deprecated::attribute_escape",
+    "cases": [
+      "suite:attribute_escape"
+    ]
+  },
+  "function:wp-includes/deprecated.php:js_escape": {
+    "rust": "wprs-formatting::deprecated::js_escape",
+    "cases": [
+      "suite:js_escape"
+    ]
+  },
+  "function:wp-includes/deprecated.php:clean_url": {
+    "rust": "wprs-formatting::deprecated::clean_url",
+    "cases": [
+      "suite:clean_url"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_specialchars": {
+    "rust": "wprs-formatting::deprecated::wp_specialchars",
+    "cases": [
+      "suite:wp_specialchars"
+    ]
+  },
+  "function:wp-includes/deprecated.php:like_escape": {
+    "rust": "wprs-formatting::deprecated::like_escape",
+    "cases": [
+      "suite:like_escape"
+    ]
+  },
+  "function:wp-includes/deprecated.php:format_to_post": {
+    "rust": "wprs-formatting::deprecated::format_to_post",
+    "cases": [
+      "suite:format_to_post"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_kses_js_entities": {
+    "rust": "wprs-formatting::deprecated::wp_kses_js_entities",
+    "cases": [
+      "suite:wp_kses_js_entities"
+    ]
+  },
+  "function:wp-includes/deprecated.php:clean_pre": {
+    "rust": "wprs-formatting::deprecated::clean_pre",
+    "cases": [
+      "suite:clean_pre"
+    ]
+  },
+  "function:wp-includes/deprecated.php:funky_javascript_fix": {
+    "rust": "wprs-formatting::deprecated::funky_javascript_fix",
+    "cases": [
+      "suite:funky_javascript_fix"
+    ]
+  },
+  "function:wp-includes/deprecated.php:funky_javascript_callback": {
+    "rust": "wprs-formatting::deprecated::funky_javascript_callback",
+    "cases": [
+      "suite:funky_javascript_callback"
+    ]
+  },
+  "function:wp-includes/deprecated.php:addslashes_strings_only": {
+    "rust": "wprs-formatting::deprecated::addslashes_strings_only",
+    "cases": [
+      "suite:addslashes_strings_only"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_slash_strings_only": {
+    "rust": "wprs-formatting::deprecated::wp_slash_strings_only",
+    "cases": [
+      "suite:wp_slash_strings_only"
+    ]
   }
 }
