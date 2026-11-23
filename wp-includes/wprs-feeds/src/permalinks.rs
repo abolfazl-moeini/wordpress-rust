@@ -196,7 +196,7 @@ fn get_post_status_depth<C: FeedContext>(
     }
 }
 
-fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
+pub fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
     // wp_force_plain_post_permalink reads get_post_status().
     let status = get_post_status(ctx, post)?;
     let Some(st) = wprs_model::registry::post_status(&status) else {

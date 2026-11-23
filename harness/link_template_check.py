@@ -36,12 +36,52 @@ def calls():
     return out
 
 
+def site_calls():
+    out = []
+    paths = ['', '0', '/', 'a', '/a/b?c=d#e', '//x', ' sp ', '../x', 'ünï/\u2603', 'wp-login.php']
+    schemes = [None, '', '0', 'http', 'https', 'relative', 'admin', 'login', 'login_post', 'rpc', 'rest', 'bogus']
+    for fn in ('site_url', 'get_site_url', 'network_site_url', 'home_url', 'get_home_url', 'network_home_url',
+               'admin_url', 'get_admin_url', 'network_admin_url', 'user_admin_url', 'self_admin_url',
+               'includes_url'):
+        for path in paths:
+            for scheme in schemes:
+                out.append({'fn': fn, 'path': path, 'scheme': scheme})
+    for path in paths:
+        out.append({'fn': 'content_url', 'path': path})
+    urls = ['http://example.org/a', 'https://example.org', '//example.org/p', 'example.org/p', '/rel/x',
+            '', '  http://example.org/ q ', 'ftp://example.org/f', 'HTTP://EXAMPLE.ORG/', '_a1://h/p?q',
+            'http://h', 'http://h//a//b', 'https:///x', '\x0cx', 'http://h/ \n a']
+    for url in urls:
+        for scheme in schemes:
+            out.append({'fn': 'set_url_scheme', 'url': url, 'scheme': scheme})
+    return out
+
+
+def misc_calls():
+    out = []
+    for pid in list(range(1, 81)) + [99999]:
+        out.append({'fn': 'wp_force_plain_post_permalink', 'id': pid})
+        out.append({'fn': 'get_privacy_policy_url', 'page': pid})
+        out.append({'fn': 'get_the_privacy_policy_link', 'page': pid, 'before': '<p>', 'after': '</p>'})
+        out.append({'fn': 'the_privacy_policy_link', 'page': pid, 'before': '[', 'after': ']'})
+    out.append({'fn': 'get_privacy_policy_url', 'page': 0})
+    out.append({'fn': 'get_the_privacy_policy_link', 'page': 0, 'before': 'b', 'after': 'a'})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
-    suite = 'link-template:urls'
+    return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
+                      [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:site-urls',
+                        [{'permalink_structure': '', 'calls': site_calls()}])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
+                        [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
+
+
+def run_suite(native, root, local, binary, config, selected, suite, corpus):
     if selected is not None and selected != suite:
         return []
-    shared = calls()
-    corpus = [{'permalink_structure': s, 'calls': shared} for s in STRUCTURES]
+    shared = corpus[0]['calls']
     inputs = local / f'link-template-{os.getpid()}.json'
     inputs.write_text(json.dumps(corpus))
     original = native.wp('option', 'get', 'permalink_structure', check_missing=True) or ''
@@ -72,4 +112,5 @@ def cases(native, root, local, binary, config, selected):
     if len(expected) != len(actual):
         differences.append({'count': [len(expected), len(actual)]})
     return [{'id': suite, 'kind': 'link-template', 'passed': not differences,
-             'programs': len(corpus) * len(shared), 'differences': differences[:3000]}]
+             'programs': len(corpus) * len(shared),
+             'nonempty_reference': sum(1 for w in expected for x in w if x not in ('', False)), 'differences': differences[:3000]}]

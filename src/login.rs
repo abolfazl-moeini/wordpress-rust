@@ -138,13 +138,38 @@ fn charset(ctx: &mut Ctx) -> Result<Vec<u8>> {
 
 /// set_url_scheme for a plain-HTTP request: is_ssl() and force_ssl_admin()
 /// are false (HTTPS site URLs and FORCE_SSL_ADMIN are refused up front).
+const PHP_WS: &[u8] = b" \t\n\r\0\x0B";
+
+/// trim() with PHP's default character list (no form feed).
+fn php_trim(bytes: &[u8]) -> &[u8] {
+    let bytes = php_ltrim(bytes);
+    let end = bytes
+        .iter()
+        .rposition(|b| !PHP_WS.contains(b))
+        .map_or(0, |i| i + 1);
+    &bytes[..end]
+}
+
+fn php_ltrim(bytes: &[u8]) -> &[u8] {
+    let start = bytes
+        .iter()
+        .position(|b| !PHP_WS.contains(b))
+        .unwrap_or(bytes.len());
+    &bytes[start..]
+}
+
+/// `$path && is_string( $path )`: the empty string and "0" add nothing.
+fn has_path(path: &str) -> bool {
+    !path.is_empty() && path != "0"
+}
+
 pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) -> Result<Vec<u8>> {
     let effective = match scheme {
         Some("relative") => "relative",
         Some("https") => "https",
         _ => "http",
     };
-    let mut url = url.trim_ascii().to_vec();
+    let mut url = php_trim(url).to_vec();
     if url.starts_with(b"//") {
         url = [b"http:".as_slice(), &url].concat();
     }
@@ -153,10 +178,16 @@ pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) ->
         .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
         .filter(|at| *at > 0 && url[*at..].starts_with(b"://"));
     let url = match (effective, scheme_end) {
-        ("relative", Some(at)) => {
-            let rest = &url[at + 3..];
-            let path_at = rest.iter().position(|b| *b == b'/').unwrap_or(rest.len());
-            let path = rest[path_at..].trim_ascii_start();
+        ("relative", at) => {
+            // ltrim( preg_replace( '#^\w+://[^/]*#', '', $url ) )
+            let rest = match at {
+                Some(at) => {
+                    let rest = &url[at + 3..];
+                    &rest[rest.iter().position(|b| *b == b'/').unwrap_or(rest.len())..]
+                }
+                None => &url[..],
+            };
+            let path = php_ltrim(rest);
             if path.first() == Some(&b'/') {
                 let trimmed = path
                     .iter()
@@ -167,7 +198,6 @@ pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) ->
                 path.to_vec()
             }
         }
-        ("relative", None) => return unsupported("relative URLs without a scheme"),
         (_, Some(at)) => [effective.as_bytes(), &url[at..]].concat(),
         (_, None) => url,
     };
@@ -179,7 +209,7 @@ pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) ->
 pub(crate) fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
     let configured = option_bytes(ctx, "siteurl")?;
     let mut url = set_url_scheme(ctx, &configured, scheme)?;
-    if !path.is_empty() {
+    if has_path(path) {
         url.push(b'/');
         url.extend(path.trim_start_matches('/').as_bytes());
     }
@@ -190,7 +220,7 @@ pub(crate) fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Resul
 /// get_admin_url( null, $path, $scheme ).
 pub(crate) fn admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u8>> {
     let mut url = site_url(ctx, "wp-admin/", Some(scheme))?;
-    if !path.is_empty() {
+    if has_path(path) {
         url.extend(path.trim_start_matches('/').as_bytes());
     }
     filter(ctx, "admin_url", &url, &[s(path), Value::Null, s(scheme)])
@@ -198,11 +228,89 @@ pub(crate) fn admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u
 
 /// includes_url( $path ).
 pub(crate) fn includes_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
-    let mut url = site_url(ctx, "/wp-includes/", None)?;
-    if !path.is_empty() {
+    includes_url_scheme(ctx, path, None)
+}
+
+/// includes_url( $path, $scheme ).
+pub(crate) fn includes_url_scheme(
+    ctx: &mut Ctx,
+    path: &str,
+    scheme: Option<&str>,
+) -> Result<Vec<u8>> {
+    let mut url = site_url(ctx, "/wp-includes/", scheme)?;
+    if has_path(path) {
         url.extend(path.trim_start_matches('/').as_bytes());
     }
-    filter(ctx, "includes_url", &url, &[s(path), Value::Null])
+    filter(
+        ctx,
+        "includes_url",
+        &url,
+        &[s(path), scheme.map_or(Value::Null, s)],
+    )
+}
+
+/// content_url( $path ); WP_CONTENT_URL is the siteurl option plus /wp-content.
+pub(crate) fn content_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
+    let mut base = option_bytes(ctx, "siteurl")?;
+    base.extend_from_slice(b"/wp-content");
+    let mut url = set_url_scheme(ctx, &base, None)?;
+    if has_path(path) {
+        url.push(b'/');
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    filter(ctx, "content_url", &url, &[s(path)])
+}
+
+/// network_site_url( $path, $scheme ) on a single site.
+pub(crate) fn network_site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
+    site_url(ctx, path, scheme)
+}
+
+/// network_home_url( $path, $scheme ) on a single site.
+pub(crate) fn network_home_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
+    get_home_url(ctx, path, scheme)
+}
+
+/// user_admin_url( $path, $scheme ) on a single site.
+pub(crate) fn user_admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u8>> {
+    let mut url = network_site_url(ctx, "wp-admin/user/", Some(scheme))?;
+    if has_path(path) {
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    filter(ctx, "user_admin_url", &url, &[s(path), s(scheme)])
+}
+
+/// self_admin_url( $path, $scheme ) outside the network and user admins.
+pub(crate) fn self_admin_url(ctx: &mut Ctx, path: &str, scheme: &str) -> Result<Vec<u8>> {
+    let url = admin_url(ctx, path, scheme)?;
+    filter(ctx, "self_admin_url", &url, &[s(path), s(scheme)])
+}
+
+/// get_home_url( null, $path, $scheme ) for a plain-HTTP request.
+pub(crate) fn get_home_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
+    let configured = option_bytes(ctx, "home")?;
+    let effective = match scheme {
+        Some(listed @ ("http" | "https" | "relative")) => listed.to_string(),
+        _ => {
+            let parsed = wprs_formatting::url_parse::wp_parse_url(&configured, 0);
+            match parsed {
+                Value::String(scheme) if scheme == b"https" => "https".to_string(),
+                Value::String(scheme) if scheme == b"http" => "http".to_string(),
+                _ => return unsupported("configured home URL scheme"),
+            }
+        }
+    };
+    let mut url = set_url_scheme(ctx, &configured, Some(&effective))?;
+    if has_path(path) {
+        url.push(b'/');
+        url.extend(path.trim_start_matches('/').as_bytes());
+    }
+    filter(
+        ctx,
+        "home_url",
+        &url,
+        &[s(path), scheme.map_or(Value::Null, s), Value::Null],
+    )
 }
 
 pub(crate) fn home_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
