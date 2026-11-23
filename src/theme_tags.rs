@@ -173,6 +173,38 @@ fn call(
             datetime::the_weekday(ctx)?;
             Json::Null
         }
+        "wp_registration_url" => text_json(classic::site::wp_registration_url(ctx)?),
+        "wp_register" => optional(classic::site::wp_register(
+            ctx,
+            arg_str(args, 0, "<li>").as_bytes(),
+            arg_str(args, 1, "</li>").as_bytes(),
+            arg_bool(args, 2, true),
+        )?),
+        "get_the_generator" => classic::site::get_the_generator(ctx, &arg_str(args, 0, ""))?
+            .map_or(Json::Null, text_json),
+        "the_generator" => {
+            classic::site::the_generator(ctx, &arg_str(args, 0, ""))?;
+            Json::Null
+        }
+        "has_site_icon" => json!(classic::site::has_site_icon(ctx)?),
+        "site_icon_url" => {
+            classic::site::site_icon_url(ctx, args.first().and_then(Json::as_i64).unwrap_or(512))?;
+            Json::Null
+        }
+        "get_search_form" => {
+            let mut array = wprs_php::PhpArray::new();
+            if let Some(Json::Object(map)) = args.first() {
+                for (key, value) in map {
+                    let value = match value {
+                        Json::Bool(b) => wprs_php::Value::Bool(*b),
+                        Json::String(s) => wprs_php::Value::String(s.as_bytes().to_vec()),
+                        _ => continue,
+                    };
+                    array.insert(wprs_php::Key::from_bytes(key.as_bytes().to_vec()), value);
+                }
+            }
+            optional(general::get_search_form_value(ctx, array)?)
+        }
         other => return Err(wprs_theme::ThemeError::Unsupported(format!("tag {other}"))),
     })
 }

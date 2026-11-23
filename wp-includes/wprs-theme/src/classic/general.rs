@@ -181,6 +181,13 @@ pub fn get_search_query<C: ThemeContext>(
     page::search_query(ctx, &main, escaped)
 }
 
+/// The `login` URL scheme of site_url(): the request scheme unless
+/// force_ssl_admin() (not ported, refused when hooked or set).
+pub fn require_login_scheme<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    crate::comments::require_unhooked(ctx, &["force_ssl_admin", "set_url_scheme"])?;
+    Ok(())
+}
+
 /// the_search_query().
 pub fn the_search_query<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let query = get_search_query(ctx, false)?;
@@ -195,6 +202,33 @@ pub fn the_search_query<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> 
 /// get_search_form( $args ) with `echo` true: the theme's searchform.php,
 /// which reads `$args`.
 pub fn get_search_form<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    args: PhpArray,
+) -> Result<(), ThemeError> {
+    get_search_form_echo(ctx, args)
+}
+
+/// get_search_form( $args ): the markup when `echo` is false (the unhooked
+/// builtin form is captured from its echo), None after echoing it.
+pub fn get_search_form_value<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    args: PhpArray,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let key = Key::from_bytes(b"echo".to_vec());
+    if args.get(&key).is_none_or(Value::to_bool) {
+        get_search_form_echo(ctx, args)?;
+        return Ok(None);
+    }
+    let mut forced = args;
+    forced.insert(key, Value::Bool(true));
+    super::ob_start(ctx);
+    let result = get_search_form_echo(ctx, forced);
+    let out = super::ob_get_clean(ctx).unwrap_or_default();
+    result?;
+    Ok(Some(out))
+}
+
+fn get_search_form_echo<C: ThemeContext + 'static>(
     ctx: &mut C,
     args: PhpArray,
 ) -> Result<(), ThemeError> {

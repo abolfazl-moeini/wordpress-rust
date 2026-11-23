@@ -66,6 +66,16 @@ SUITES = {
         _op('the_modified_date'), _op('the_modified_date', 'Y', '<p>', '</p>'), _op('the_modified_date', 'Y', '[', ']', False),
         _op('the_date_xml'), _op('the_weekday'),
     ], False),
+    'theme:tags-site': ([
+        _op('wp_registration_url'), _op('wp_register'), _op('wp_register', '<p>', '</p>', False),
+        _op('get_the_generator'), _op('get_the_generator', 'html'), _op('get_the_generator', 'xhtml'),
+        _op('get_the_generator', 'atom'), _op('get_the_generator', 'rss2'), _op('get_the_generator', 'rdf'),
+        _op('get_the_generator', 'comment'), _op('the_generator', 'html'), _op('the_generator', 'comment'),
+        _op('has_site_icon'), _op('site_icon_url'), _op('site_icon_url', 32),
+        _op('get_search_form'), _op('get_search_form', {'echo': False}),
+        _op('get_search_form', {'echo': True, 'aria_label': 'Site <search>'}),
+        _op('get_search_form', {'echo': False, 'aria_label': 'Find'}),
+    ], False),
 }
 
 

@@ -24,6 +24,7 @@ pub mod mods;
 pub mod nav_menu;
 pub mod pages;
 pub mod post;
+pub mod site;
 pub mod supports;
 pub mod tags;
 pub mod widget_forms;
