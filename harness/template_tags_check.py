@@ -1,0 +1,85 @@
+"""general-template.php template tags against the pinned PHP oracle.
+
+Each suite replays {fn, args} calls on a simulated main query: PHP through
+harness/php/theme-tags-check.php, Rust through `wprs query-check --tags`.
+Return values and echoed output must match exactly. To cover more functions,
+add ops to a suite (or a new suite) below.
+"""
+import json
+import os
+import subprocess
+
+PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402', '/?m=2024',
+         '/?m=20240229', '/?s=Harness', '/?s=%3Cb%3Eq%22x%26y%3C%2Fb%3E', '/?s=', '/?author=1',
+         '/?p=999999999', '/?paged=2', '/?feed=rss2', '/?year=2024&monthnum=2', '/?m=2024022',
+         '/?m=20241']
+
+
+def _op(fn, *args):
+    return {'fn': fn, 'args': list(args)}
+
+
+SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_url', 'atom_url',
+         'comments_atom_url', 'comments_rss2_url', 'pingback_url', 'admin_email', 'charset',
+         'html_type', 'version', 'language', 'text_direction', 'home', 'siteurl', 'bogus']
+
+SUITES = {
+    'theme:tags-bloginfo': ([
+        *[_op('get_bloginfo', show) for show in SHOWS],
+        *[_op('get_bloginfo', show, 'display') for show in SHOWS],
+        *[_op('bloginfo', show) for show in SHOWS],
+    ], False),
+    'theme:tags-language': ([
+        _op('get_language_attributes'), _op('get_language_attributes', 'html'),
+        _op('get_language_attributes', 'xhtml'), _op('get_language_attributes', 'other'),
+        _op('language_attributes'), _op('language_attributes', 'xhtml'),
+    ], False),
+    'theme:tags-search': ([
+        _op('get_search_query'), _op('get_search_query', False), _op('get_search_query', True),
+        _op('the_search_query'),
+    ], False),
+    'theme:tags-titles': ([
+        _op('single_post_title'), _op('single_post_title', '[', False), _op('single_post_title', '>> ', True),
+        _op('single_term_title'), _op('single_term_title', 'T: ', False), _op('single_cat_title', 'C: ', False),
+        _op('single_tag_title', '', False), _op('single_cat_title', '<i>'),
+        _op('single_month_title'), _op('single_month_title', ' ', False), _op('single_month_title', '-', True),
+        _op('get_the_archive_title'), _op('the_archive_title'), _op('the_archive_title', '<h1>', '</h1>'),
+        _op('get_the_archive_description'), _op('the_archive_description'),
+        _op('the_archive_description', '<div>', '</div>'),
+    ], False),
+}
+
+
+def cases(native, root, local, binary, config, selected):
+    out = []
+    for suite, (ops, the_post) in SUITES.items():
+        if selected is not None and selected != suite:
+            continue
+        out.append(_run(native, root, local, binary, config, suite, ops, the_post))
+    return out
+
+
+def _run(native, root, local, binary, config, suite, ops, the_post):
+    items = [{'path': path, 'ops': ops, 'the_post': the_post} for path in PATHS]
+    inputs = local / f'theme-tags-{os.getpid()}-{suite.split(":")[1]}.json'
+    inputs.write_text(json.dumps(items))
+    try:
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-tags-check.php'), str(inputs)))
+        result = subprocess.run([str(binary), 'query-check', '--tags', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=120)
+    finally:
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError('Template tag probe failed: ' + result.stderr)
+    actual = json.loads(result.stdout)
+    differences = []
+    for want, got in zip(expected, actual):
+        if 'rows' not in got or len(want['rows']) != len(got['rows']):
+            differences.append({'path': want['path'], 'reference': want, 'wprs': got})
+            continue
+        for op, w, g in zip(ops, want['rows'], got['rows']):
+            if w != g:
+                differences.append({'path': want['path'], 'op': op, 'reference': w, 'wprs': g})
+    return {'id': suite, 'kind': 'theme',
+            'passed': len(actual) == len(expected) == len(items) and not differences,
+            'programs': len(items) * len(ops), 'differences': differences[:20]}
