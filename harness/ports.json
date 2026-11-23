@@ -25768,5 +25768,345 @@
     "cases": [
       "theme:style-engine"
     ]
+  },
+  "method:wp-includes/class-wp-image-editor.php:WP_Image_Editor::make_image": {
+    "rust": "wprs-media::editor::Editor::make_image",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD": {
+    "rust": "wprs-media::editor::Editor",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::__destruct": {
+    "rust": "wprs-media::editor::Editor (RAII Drop)",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::_resize": {
+    "rust": "wprs-media::editor::Editor::resize_image",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::_save": {
+    "rust": "wprs-media::editor::Editor::save_with_format",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::crop": {
+    "rust": "wprs-media::editor::Editor::crop",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::flip": {
+    "rust": "wprs-media::editor::Editor::flip",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::load": {
+    "rust": "wprs-media::editor::Editor::load",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::make_image": {
+    "rust": "wprs-media::editor::Editor::make_image",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::make_subsize": {
+    "rust": "wprs-media::editor::Editor::make_subsize",
+    "cases": [
+      "media:content-tags",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::multi_resize": {
+    "rust": "wprs-media::editor::Editor::multi_resize",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::resize": {
+    "rust": "wprs-media::editor::Editor::resize",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::rotate": {
+    "rust": "wprs-media::editor::Editor::rotate",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::save": {
+    "rust": "wprs-media::editor::Editor::save_with_format",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::set_quality": {
+    "rust": "wprs-media::editor::Editor::set_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::stream": {
+    "rust": "wprs-media::editor::Editor::stream",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::supports_mime_type": {
+    "rust": "wprs-media::editor::supports_mime_type",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::test": {
+    "rust": "wprs-media::editor::Editor::test",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::update_size": {
+    "rust": "wprs-media::editor::Editor::update_size",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick": {
+    "rust": "wprs-media::editor::Editor",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::__destruct": {
+    "rust": "wprs-media::editor::Editor (RAII Drop)",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::_save": {
+    "rust": "wprs-media::editor::Editor::save_with_format",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::crop": {
+    "rust": "wprs-media::editor::Editor::crop",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::flip": {
+    "rust": "wprs-media::editor::Editor::flip",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::load": {
+    "rust": "wprs-media::editor::Editor::load",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::make_subsize": {
+    "rust": "wprs-media::editor::Editor::make_subsize",
+    "cases": [
+      "media:content-tags",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::maybe_exif_rotate": {
+    "rust": "wprs-media::editor::Editor::exif_rotated",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::multi_resize": {
+    "rust": "wprs-media::editor::Editor::multi_resize",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::resize": {
+    "rust": "wprs-media::editor::Editor::resize",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::rotate": {
+    "rust": "wprs-media::editor::Editor::rotate",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::save": {
+    "rust": "wprs-media::editor::Editor::save_with_format",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::set_quality": {
+    "rust": "wprs-media::editor::Editor::set_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::stream": {
+    "rust": "wprs-media::editor::Editor::stream",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::supports_mime_type": {
+    "rust": "wprs-media::editor::supports_mime_type",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::test": {
+    "rust": "wprs-media::editor::Editor::test",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::update_size": {
+    "rust": "wprs-media::editor::Editor::update_size",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::write_image": {
+    "rust": "wprs-media::editor::Editor::make_image",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_maybe_generate_attachment_metadata": {
+    "rust": "wprs-rest::media_writes::wp_maybe_generate_attachment_metadata",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_max_upload_size": {
+    "rust": "wprs-theme::attachment::wp_max_upload_size",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_get_audio_extensions": {
+    "rust": "wprs-theme::attachment::wp_get_audio_extensions",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_get_video_extensions": {
+    "rust": "wprs-theme::attachment::wp_get_video_extensions",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:wp_get_attachment_id3_keys": {
+    "rust": "wprs-theme::attachment::wp_get_attachment_id3_keys",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_attached_media": {
+    "rust": "wprs-theme::attachment::get_attached_media",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_attachment_taxonomies": {
+    "rust": "wprs-theme::attachment::get_attachment_taxonomies",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_adjacent_image_link": {
+    "rust": "wprs-theme::attachment::get_adjacent_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:adjacent_image_link": {
+    "rust": "wprs-theme::attachment::adjacent_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_previous_image_link": {
+    "rust": "wprs-theme::attachment::get_previous_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:previous_image_link": {
+    "rust": "wprs-theme::attachment::previous_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_next_image_link": {
+    "rust": "wprs-theme::attachment::get_next_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:next_image_link": {
+    "rust": "wprs-theme::attachment::next_image_link",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/media.php:get_media_embedded_in_content": {
+    "rust": "wprs-theme::attachment::get_media_embedded_in_content",
+    "cases": [
+      "media:content-tags"
+    ]
   }
 }

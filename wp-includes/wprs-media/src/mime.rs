@@ -260,6 +260,83 @@ pub fn ext2type(ext: &[u8]) -> Option<&'static str> {
         .map(|(group, _)| *group)
 }
 
+/// wp_get_audio_extensions() default list without the `wp_audio_extensions` filter.
+pub const AUDIO_EXTENSIONS: &[&str] = &["mp3", "ogg", "flac", "m4a", "wav"];
+
+/// wp_get_audio_extensions() without filters.
+pub fn audio_extensions() -> &'static [&'static str] {
+    AUDIO_EXTENSIONS
+}
+
+/// wp_get_video_extensions() default list without the `wp_video_extensions` filter.
+pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "webm", "ogv", "flv"];
+
+/// wp_get_video_extensions() without filters.
+pub fn video_extensions() -> &'static [&'static str] {
+    VIDEO_EXTENSIONS
+}
+
+/// wp_convert_hr_to_bytes( $value ) from wp-includes/load.php.
+pub fn convert_hr_to_bytes(value: &str) -> i64 {
+    let value = value.trim().to_ascii_lowercase();
+    let mut digits = value.as_str();
+    let negative = if let Some(rest) = digits.strip_prefix('-') {
+        digits = rest;
+        true
+    } else if let Some(rest) = digits.strip_prefix('+') {
+        digits = rest;
+        false
+    } else {
+        false
+    };
+    let end = digits.bytes().take_while(|b| b.is_ascii_digit()).count();
+    let mut bytes: i128 = if end == 0 {
+        0
+    } else {
+        digits[..end].parse::<i128>().unwrap_or(i64::MAX as i128)
+    };
+    if negative {
+        bytes = -bytes;
+    }
+    if value.contains('g') {
+        bytes = bytes.saturating_mul(1 << 30);
+    } else if value.contains('m') {
+        bytes = bytes.saturating_mul(1 << 20);
+    } else if value.contains('k') {
+        bytes = bytes.saturating_mul(1 << 10);
+    }
+    bytes.min(i64::MAX as i128) as i64
+}
+
+/// Default wp_max_upload_size(): min(2M, 8M) matching the reference PHP defaults.
+pub const DEFAULT_MAX_UPLOAD_SIZE: i64 = 2 * 1024 * 1024;
+
+/// wp_max_upload_size() from upload_max_filesize and post_max_size ini strings.
+pub fn max_upload_size(upload_max_filesize: &str, post_max_size: &str) -> i64 {
+    convert_hr_to_bytes(upload_max_filesize).min(convert_hr_to_bytes(post_max_size))
+}
+
+/// Object type keys queried by wp-includes/media.php::get_attachment_taxonomies.
+pub fn attachment_taxonomy_object_types(file: &str, mime_type: &str) -> Vec<String> {
+    let mut objects = vec!["attachment".to_string()];
+    let trimmed = file.trim_end_matches('/');
+    let filename = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    if let Some(dot) = filename.rfind('.') {
+        objects.push(format!("attachment:{}", &filename[dot + 1..]));
+    }
+    if !mime_type.is_empty() && mime_type != "0" {
+        objects.push(format!("attachment:{mime_type}"));
+        if mime_type.contains('/') {
+            for token in mime_type.split('/') {
+                if !token.is_empty() && token != "0" {
+                    objects.push(format!("attachment:{token}"));
+                }
+            }
+        }
+    }
+    objects
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -275,5 +352,33 @@ mod tests {
         assert_eq!(check_filetype(b"noext", &all), None);
         assert!(check_filetype(b"a.exe", &all).is_none());
         assert!(check_filetype(b"a.html", &allowed_mime_types(false)).is_none());
+    }
+
+    #[test]
+    fn extensions_and_upload_size() {
+        assert_eq!(audio_extensions(), &["mp3", "ogg", "flac", "m4a", "wav"]);
+        assert_eq!(video_extensions(), &["mp4", "m4v", "webm", "ogv", "flv"]);
+        assert_eq!(convert_hr_to_bytes("2M"), 2 * 1024 * 1024);
+        assert_eq!(convert_hr_to_bytes("8M"), 8 * 1024 * 1024);
+        assert_eq!(convert_hr_to_bytes("1G"), 1 << 30);
+        assert_eq!(convert_hr_to_bytes("512k"), 512 * 1024);
+        assert_eq!(convert_hr_to_bytes("1234"), 1234);
+        assert_eq!(max_upload_size("2M", "8M"), DEFAULT_MAX_UPLOAD_SIZE);
+        assert_eq!(max_upload_size("16M", "8M"), 8 * 1024 * 1024);
+    }
+
+    #[test]
+    fn attachment_taxonomy_objects() {
+        assert_eq!(
+            attachment_taxonomy_object_types("/uploads/2020/01/photo.jpg", "image/jpeg"),
+            vec![
+                "attachment",
+                "attachment:jpg",
+                "attachment:image/jpeg",
+                "attachment:image",
+                "attachment:jpeg",
+            ]
+        );
+        assert_eq!(attachment_taxonomy_object_types("", ""), vec!["attachment"]);
     }
 }

@@ -1781,6 +1781,62 @@ pub fn update_attachment_metadata<C: RestContext>(
     update_meta(ctx, id, "_wp_attachment_metadata", &Value::Array(meta))
 }
 
+/// wp-includes/media.php::wp_maybe_generate_attachment_metadata( $attachment ).
+/// Returns `true` when metadata was generated and saved.
+pub fn wp_maybe_generate_attachment_metadata<
+    C: RestContext + wprs_options::transients::TransientContext,
+>(
+    ctx: &mut C,
+    attachment_id: i64,
+) -> Result<bool, RestError> {
+    if attachment_id <= 0 {
+        return Ok(false);
+    }
+    let Some(file) = get_attached_file(ctx, attachment_id)? else {
+        return Ok(false);
+    };
+    // Check both wp_get_attachment_metadata and array_key_exists('_wp_attachment_metadata', get_post_meta($id)).
+    // If any `_wp_attachment_metadata` row exists (even empty), WordPress skips regeneration.
+    let existing_meta = meta_rows(ctx, attachment_id, "_wp_attachment_metadata")?;
+    if !existing_meta.is_empty() || !file.exists() {
+        return Ok(false);
+    }
+    let lock = format!("wp_generating_att_{attachment_id}");
+    if wprs_options::transients::get(ctx, &lock)?.to_bool() {
+        return Ok(false);
+    }
+    let file_str = file.to_string_lossy().into_owned();
+    wprs_options::transients::set(
+        ctx,
+        &lock,
+        Value::String(file_str.into_bytes()),
+        &Value::Int(0),
+    )?;
+    let prefix = ctx.table_prefix();
+    let mime = ctx
+        .query_column(&format!(
+            "SELECT post_mime_type FROM {prefix}posts WHERE ID = {attachment_id} LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let Some(basedir) = ctx.uploads_basedir() else {
+        let _ = wprs_options::transients::delete(ctx, &lock);
+        return unsupported("uploads without a configured content directory");
+    };
+    let generated = generate_attachment_metadata(ctx, attachment_id, &file, &mime, &basedir);
+    let result = match generated {
+        Ok(meta) => {
+            update_attachment_metadata(ctx, attachment_id, meta)?;
+            Ok(true)
+        }
+        Err(e) => Err(e),
+    };
+    let _ = wprs_options::transients::delete(ctx, &lock);
+    result
+}
+
 fn error(code: &'static str, message: &'static str, status: u16) -> Outcome {
     Ok(Err(RestErrorResponse {
         code,
