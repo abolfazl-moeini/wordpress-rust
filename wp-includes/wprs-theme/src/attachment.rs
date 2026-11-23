@@ -1680,3 +1680,237 @@ pub fn image_get_intermediate_size_file<C: ThemeContext>(
         }
     }
 }
+
+/// wp-includes/media.php::wp_get_audio_extensions().
+pub fn wp_get_audio_extensions<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<&'static str>, ThemeError> {
+    require_unhooked(ctx, &["wp_audio_extensions"])?;
+    Ok(wprs_media::mime::audio_extensions().to_vec())
+}
+
+/// wp-includes/media.php::wp_get_video_extensions().
+pub fn wp_get_video_extensions<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Vec<&'static str>, ThemeError> {
+    require_unhooked(ctx, &["wp_video_extensions"])?;
+    Ok(wprs_media::mime::video_extensions().to_vec())
+}
+
+/// wp-includes/media.php::wp_max_upload_size().
+pub fn wp_max_upload_size<C: ThemeContext>(ctx: &mut C) -> Result<i64, ThemeError> {
+    require_unhooked(ctx, &["upload_size_limit"])?;
+    Ok(wprs_media::mime::DEFAULT_MAX_UPLOAD_SIZE)
+}
+
+/// wp-includes/media.php::wp_get_attachment_id3_keys( $attachment, $context ).
+pub fn wp_get_attachment_id3_keys<C: ThemeContext>(
+    ctx: &mut C,
+    context: &str,
+) -> Result<Vec<(&'static str, &'static str)>, ThemeError> {
+    require_unhooked(ctx, &["wp_get_attachment_id3_keys"])?;
+    Ok(wprs_media::id3::attachment_id3_keys(context))
+}
+
+/// wp-includes/media.php::get_attached_media( $type, $post = 0 ).
+pub fn get_attached_media<C: ThemeContext>(
+    ctx: &mut C,
+    media_type: &str,
+    post_id: i64,
+) -> Result<Vec<Row>, ThemeError> {
+    require_unhooked(ctx, &["get_attached_media_args", "get_attached_media"])?;
+    if post_id <= 0 {
+        return Ok(Vec::new());
+    }
+    let Some(post) = crate::comments::get_post(ctx, post_id)? else {
+        return Ok(Vec::new());
+    };
+    let parent_id = wprs_query::wp_query::post_id(&post);
+    let mut vars = PhpArray::new();
+    vars.insert(key("post_parent"), Value::Int(parent_id));
+    vars.insert(key("post_type"), text(b"attachment"));
+    vars.insert(key("post_status"), text(b"any"));
+    vars.insert(key("post_mime_type"), text(media_type.as_bytes()));
+    vars.insert(key("posts_per_page"), Value::Int(-1));
+    vars.insert(key("orderby"), text(b"menu_order"));
+    vars.insert(key("order"), text(b"ASC"));
+    vars.insert(key("suppress_filters"), Value::Bool(true));
+    vars.insert(key("ignore_sticky_posts"), Value::Bool(true));
+    vars.insert(key("no_found_rows"), Value::Bool(true));
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query
+        .query(ctx, vars)
+        .map_err(|e| ThemeError::Unsupported(format!("get_attached_media query: {e}")))?;
+    Ok(query.posts)
+}
+
+/// wp-includes/media.php::get_attachment_taxonomies( $attachment, $output = 'names' ).
+///
+/// `extra_taxonomies` holds any runtime-registered `(taxonomy_name, object_types)`
+/// pairs in addition to core's static `wprs_model::registry::TAXONOMIES`.
+pub fn get_attachment_taxonomies<C: ThemeContext>(
+    ctx: &mut C,
+    attachment_id: i64,
+    mime_override: Option<&str>,
+    extra_taxonomies: &[(&str, &[&str])],
+) -> Result<Vec<String>, ThemeError> {
+    let (id, mime) = if let Some(m) = mime_override {
+        (attachment_id, m.to_string())
+    } else {
+        if attachment_id <= 0 {
+            return Ok(Vec::new());
+        }
+        let Some(post) = crate::comments::get_post(ctx, attachment_id)? else {
+            return Ok(Vec::new());
+        };
+        let mime = String::from_utf8_lossy(&content::field(&post, "post_mime_type")).into_owned();
+        (wprs_query::wp_query::post_id(&post), mime)
+    };
+    let file = if id > 0 {
+        post_meta(ctx, id, "_wp_attached_file")?
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let objects = wprs_media::mime::attachment_taxonomy_object_types(&file, &mime);
+    let mut out = Vec::new();
+    for obj in &objects {
+        for tax in wprs_model::registry::object_taxonomies(obj) {
+            if !out.iter().any(|existing: &String| existing == tax) {
+                out.push(tax.to_string());
+            }
+        }
+        for (name, obj_types) in extra_taxonomies {
+            if obj_types.contains(&obj.as_str())
+                && !out.iter().any(|existing: &String| existing == *name)
+            {
+                out.push((*name).to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// wp-includes/media.php::get_media_embedded_in_content( $content, $types = null ).
+pub fn get_media_embedded_in_content<C: ThemeContext>(
+    ctx: &mut C,
+    content: &[u8],
+    types: Option<&[&str]>,
+) -> Result<Vec<Vec<u8>>, ThemeError> {
+    require_unhooked(ctx, &["media_embedded_in_content_allowed_types"])?;
+    Ok(wprs_media::embed::get_media_embedded_in_content(
+        content, types,
+    ))
+}
+
+/// wp-includes/media.php::get_adjacent_image_link( $prev = true, $size = 'thumbnail', $text = false ).
+pub fn get_adjacent_image_link<C: ThemeContext>(
+    ctx: &mut C,
+    prev: bool,
+    size: &Value,
+    link_text: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    let filter_name = if prev {
+        "previous_image_link"
+    } else {
+        "next_image_link"
+    };
+    require_unhooked(ctx, &[filter_name])?;
+    let Some(post) = ctx.feed_state().post.clone() else {
+        return Ok(Vec::new());
+    };
+    let current_id = wprs_query::wp_query::post_id(&post);
+    let post_parent = Value::String(content::field(&post, "post_parent")).to_int();
+
+    let mut vars = PhpArray::new();
+    vars.insert(key("post_parent"), Value::Int(post_parent));
+    vars.insert(key("post_status"), text(b"inherit"));
+    vars.insert(key("post_type"), text(b"attachment"));
+    vars.insert(key("post_mime_type"), text(b"image"));
+    vars.insert(key("posts_per_page"), Value::Int(-1));
+    vars.insert(key("order"), text(b"ASC"));
+    vars.insert(key("orderby"), text(b"menu_order ID"));
+    vars.insert(key("suppress_filters"), Value::Bool(true));
+    vars.insert(key("ignore_sticky_posts"), Value::Bool(true));
+    vars.insert(key("no_found_rows"), Value::Bool(true));
+
+    let mut query = wprs_query::wp_query::WpQuery::default();
+    query
+        .query(ctx, vars)
+        .map_err(|e| ThemeError::Unsupported(format!("get_adjacent_image_link query: {e}")))?;
+    let attachments = query.posts;
+    if attachments.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut k: isize = 0;
+    for (idx, attachment) in attachments.iter().enumerate() {
+        k = idx as isize;
+        if wprs_query::wp_query::post_id(attachment) == current_id {
+            break;
+        }
+    }
+    let target = if prev { k - 1 } else { k + 1 };
+    if target < 0 || (target as usize) >= attachments.len() {
+        return Ok(Vec::new());
+    }
+    let target_att = &attachments[target as usize];
+    let alt = crate::classic::post::get_the_title_of(ctx, target_att)?;
+    crate::gallery_shortcode::attachment_link_with_text(
+        ctx,
+        target_att,
+        size,
+        true,
+        link_text,
+        &[(b"alt".to_vec(), Value::String(alt))],
+    )
+}
+
+/// wp-includes/media.php::adjacent_image_link( $prev = true, $size = 'thumbnail', $text = false ).
+pub fn adjacent_image_link<C: ThemeContext>(
+    ctx: &mut C,
+    prev: bool,
+    size: &Value,
+    link_text: &Value,
+) -> Result<(), ThemeError> {
+    let out = get_adjacent_image_link(ctx, prev, size, link_text)?;
+    crate::classic::echo(ctx, out);
+    Ok(())
+}
+
+/// wp-includes/media.php::get_previous_image_link( $size = 'thumbnail', $text = false ).
+pub fn get_previous_image_link<C: ThemeContext>(
+    ctx: &mut C,
+    size: &Value,
+    link_text: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    get_adjacent_image_link(ctx, true, size, link_text)
+}
+
+/// wp-includes/media.php::previous_image_link( $size = 'thumbnail', $text = false ).
+pub fn previous_image_link<C: ThemeContext>(
+    ctx: &mut C,
+    size: &Value,
+    link_text: &Value,
+) -> Result<(), ThemeError> {
+    adjacent_image_link(ctx, true, size, link_text)
+}
+
+/// wp-includes/media.php::get_next_image_link( $size = 'thumbnail', $text = false ).
+pub fn get_next_image_link<C: ThemeContext>(
+    ctx: &mut C,
+    size: &Value,
+    link_text: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    get_adjacent_image_link(ctx, false, size, link_text)
+}
+
+/// wp-includes/media.php::next_image_link( $size = 'thumbnail', $text = false ).
+pub fn next_image_link<C: ThemeContext>(
+    ctx: &mut C,
+    size: &Value,
+    link_text: &Value,
+) -> Result<(), ThemeError> {
+    adjacent_image_link(ctx, false, size, link_text)
+}

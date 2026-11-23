@@ -58,6 +58,7 @@ pub(crate) mod query_loop;
 mod read_more;
 mod redirect;
 mod reusable_block;
+mod rss;
 pub mod script_modules;
 mod search;
 mod site_logo;

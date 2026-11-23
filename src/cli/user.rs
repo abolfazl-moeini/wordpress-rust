@@ -86,7 +86,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<file> [--send-email] [--skip-update]",
         params: &[],
-        run: None,
+        run: Some(super::user_import::import_csv),
     },
     Command {
         path: "user list",

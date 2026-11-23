@@ -141,6 +141,7 @@ switch ($state) {
     case 'spacing-scale-styles':
     case 'spacing-scale-string-styles':
     case 'preset-names-styles':
+    case 'unsafe-css-styles':
     case 'other-theme-template':
     case 'site-editor':
         wp_set_current_user(1);
@@ -185,6 +186,14 @@ switch ($state) {
                     'color' => ['palette' => [['slug' => 'wprs-cal', 'color' => '#112233', 'name' => 'Cal']]],
                     'typography' => ['fontSizes' => [['slug' => 'Klein', 'size' => '11px', 'name' => 'Klein']]]]]],
                 'styles' => ['color' => ['background' => 'var:preset|color|item-1st']]],
+            'unsafe-css-styles' => ['version' => 3, 'isGlobalStylesUserThemeJSON' => true, 'settings' => [
+                'layout' => ['contentSize' => 'expression(alert(1))', 'wideSize' => '1280px']],
+                'styles' => [
+                    'spacing' => ['blockGap' => 'expression(alert(1))'],
+                    'blocks' => ['core/group' => [
+                        'spacing' => ['blockGap' => 'expression(alert(1))'],
+                        ':invalid' => ['color' => ['text' => '#111111']],
+                        '-invalid' => ['color' => ['text' => '#222222']]]]]],
         ];
         if (isset($contents[$state])) {
             $updated = $wpdb->update($wpdb->posts, ['post_content' => wp_json_encode($contents[$state])], ['ID' => $id]);
