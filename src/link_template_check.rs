@@ -37,6 +37,35 @@ fn search_arg(query: &str) -> Vec<u8> {
     }
 }
 
+fn site_url_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
+    use crate::login as l;
+    let path = call["path"].as_str().unwrap_or("");
+    let scheme = call["scheme"].as_str();
+    // admin_url()-style functions default to the 'admin' scheme.
+    let admin_scheme = scheme.unwrap_or("admin");
+    let r = match name {
+        "set_url_scheme" => {
+            l::set_url_scheme(ctx, call["url"].as_str().unwrap_or("").as_bytes(), scheme)
+        }
+        "site_url" | "get_site_url" => l::site_url(ctx, path, scheme),
+        "network_site_url" => l::network_site_url(ctx, path, scheme),
+        "home_url" if scheme.is_none() => l::home_url(ctx, path),
+        "home_url" | "get_home_url" => l::get_home_url(ctx, path, scheme),
+        "network_home_url" => l::network_home_url(ctx, path, scheme),
+        "admin_url" | "get_admin_url" | "network_admin_url" => {
+            l::admin_url(ctx, path, admin_scheme)
+        }
+        "user_admin_url" => l::user_admin_url(ctx, path, admin_scheme),
+        "self_admin_url" => l::self_admin_url(ctx, path, admin_scheme),
+        "includes_url" => l::includes_url_scheme(ctx, path, scheme),
+        _ => l::content_url(ctx, path),
+    };
+    match r {
+        Ok(b) => text(b),
+        Err(e) => json!({"error": e}),
+    }
+}
+
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
     let s = |name: &str| call[name].as_str().unwrap_or("").to_string();
     match call["fn"].as_str() {
@@ -79,6 +108,12 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
             s("url").into_bytes(),
             &s("type"),
         )),
+        Some(
+            name @ ("set_url_scheme" | "site_url" | "get_site_url" | "network_site_url"
+            | "home_url" | "get_home_url" | "network_home_url" | "admin_url"
+            | "get_admin_url" | "network_admin_url" | "user_admin_url" | "self_admin_url"
+            | "includes_url" | "content_url"),
+        ) => site_url_call(ctx, name, call),
         other => json!({"error": format!("unknown fn {other:?}")}),
     }
 }

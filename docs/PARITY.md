@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1485 |
+| function | 4383 | 1499 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -4448,8 +4448,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | adjacent_post_link | wp-includes/link-template.php | not started |  |
 | function | adjacent_posts_rel_link | wp-includes/link-template.php | not started |  |
 | function | adjacent_posts_rel_link_wp_head | wp-includes/link-template.php | not started |  |
-| function | admin_url | wp-includes/link-template.php | not started |  |
-| function | content_url | wp-includes/link-template.php | not started |  |
+| function | admin_url | wp-includes/link-template.php | verified | src/login.rs::admin_url; link-template:site-urls |
+| function | content_url | wp-includes/link-template.php | verified | src/login.rs::content_url; link-template:site-urls |
 | function | edit_bookmark_link | wp-includes/link-template.php | not started |  |
 | function | edit_comment_link | wp-includes/link-template.php | not started |  |
 | function | edit_post_link | wp-includes/link-template.php | not started |  |
@@ -4458,7 +4458,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_adjacent_post | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post (anonymous, no terms); wprs-theme::post_navigation::adjacent_post (single-site post/page adjacency, published and capability-visible private statuses); theme:dynamic-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | get_adjacent_post_link | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post_link; theme:dynamic-blocks |
 | function | get_adjacent_post_rel_link | wp-includes/link-template.php | not started |  |
-| function | get_admin_url | wp-includes/link-template.php | not started |  |
+| function | get_admin_url | wp-includes/link-template.php | verified | src/login.rs::admin_url; link-template:site-urls |
 | function | get_attachment_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_attachment_link; link-template:urls |
 | function | get_author_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_author_feed_link; link-template:urls |
 | function | get_avatar_data | wp-includes/link-template.php | verified | wprs-rest::users::avatar_url (WP_User input; initials default unsupported); http:rest-users |
@@ -4477,7 +4477,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_edit_term_link | wp-includes/link-template.php | verified | src/admin/terms.rs::edit_term_link; admin:edit-tags, admin:term-writes |
 | function | get_edit_user_link | wp-includes/link-template.php | not started |  |
 | function | get_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_feed_link; link-template:urls |
-| function | get_home_url | wp-includes/link-template.php | not started |  |
+| function | get_home_url | wp-includes/link-template.php | verified | src/login.rs::get_home_url; link-template:site-urls |
 | function | get_month_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_month_link; link-template:urls |
 | function | get_next_comments_link | wp-includes/link-template.php | verified | wprs-theme::comments::next; theme:comment-blocks |
 | function | get_next_post | wp-includes/link-template.php | not started |  |
@@ -4504,7 +4504,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_search_comments_feed_link | wp-includes/link-template.php | not started |  |
 | function | get_search_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_feed_link; link-template:urls |
 | function | get_search_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_link; link-template:urls |
-| function | get_site_url | wp-includes/link-template.php | not started |  |
+| function | get_site_url | wp-includes/link-template.php | verified | src/login.rs::site_url; link-template:site-urls |
 | function | get_tag_feed_link | wp-includes/link-template.php | not started |  |
 | function | get_term_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_term_feed_link; link-template:urls |
 | function | get_the_comments_navigation | wp-includes/link-template.php | not started |  |
@@ -4517,12 +4517,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_theme_file_path | wp-includes/link-template.php | not started |  |
 | function | get_theme_file_uri | wp-includes/link-template.php | not started |  |
 | function | get_year_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_year_link; link-template:urls |
-| function | home_url | wp-includes/link-template.php | not started |  |
-| function | includes_url | wp-includes/link-template.php | not started |  |
+| function | home_url | wp-includes/link-template.php | verified | wprs-feeds::links::home_url; link-template:site-urls |
+| function | includes_url | wp-includes/link-template.php | verified | src/login.rs::includes_url_scheme; link-template:site-urls |
 | function | is_avatar_comment_type | wp-includes/link-template.php | verified | wprs-theme::comments::avatar_data; theme:comment-blocks |
-| function | network_admin_url | wp-includes/link-template.php | not started |  |
-| function | network_home_url | wp-includes/link-template.php | not started |  |
-| function | network_site_url | wp-includes/link-template.php | not started |  |
+| function | network_admin_url | wp-includes/link-template.php | verified | src/login.rs::admin_url; link-template:site-urls |
+| function | network_home_url | wp-includes/link-template.php | verified | src/login.rs::network_home_url; link-template:site-urls |
+| function | network_site_url | wp-includes/link-template.php | verified | src/login.rs::network_site_url; link-template:site-urls |
 | function | next_comments_link | wp-includes/link-template.php | not started |  |
 | function | next_post_link | wp-includes/link-template.php | not started |  |
 | function | next_post_rel_link | wp-includes/link-template.php | not started |  |
@@ -4539,9 +4539,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | previous_posts | wp-includes/link-template.php | not started |  |
 | function | previous_posts_link | wp-includes/link-template.php | not started |  |
 | function | rel_canonical | wp-includes/link-template.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
-| function | self_admin_url | wp-includes/link-template.php | not started |  |
-| function | set_url_scheme | wp-includes/link-template.php | not started |  |
-| function | site_url | wp-includes/link-template.php | not started |  |
+| function | self_admin_url | wp-includes/link-template.php | verified | src/login.rs::self_admin_url; link-template:site-urls |
+| function | set_url_scheme | wp-includes/link-template.php | verified | src/login.rs::set_url_scheme; link-template:site-urls |
+| function | site_url | wp-includes/link-template.php | verified | src/login.rs::site_url; link-template:site-urls |
 | function | the_comments_navigation | wp-includes/link-template.php | not started |  |
 | function | the_comments_pagination | wp-includes/link-template.php | not started |  |
 | function | the_feed_link | wp-includes/link-template.php | not started |  |
@@ -4551,7 +4551,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | the_posts_pagination | wp-includes/link-template.php | not started |  |
 | function | the_privacy_policy_link | wp-includes/link-template.php | not started |  |
 | function | the_shortlink | wp-includes/link-template.php | not started |  |
-| function | user_admin_url | wp-includes/link-template.php | not started |  |
+| function | user_admin_url | wp-includes/link-template.php | verified | src/login.rs::user_admin_url; link-template:site-urls |
 | function | user_trailingslashit | wp-includes/link-template.php | verified | wprs-feeds::permalinks::user_trailingslashit; link-template:urls |
 | function | wp_force_plain_post_permalink | wp-includes/link-template.php | not started |  |
 | function | wp_get_canonical_url | wp-includes/link-template.php | not started |  |

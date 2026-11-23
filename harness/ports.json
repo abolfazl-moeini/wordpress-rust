@@ -27784,5 +27784,89 @@
     "cases": [
       "link-template:urls"
     ]
+  },
+  "function:wp-includes/link-template.php:set_url_scheme": {
+    "rust": "src/login.rs::set_url_scheme",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:site_url": {
+    "rust": "src/login.rs::site_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_site_url": {
+    "rust": "src/login.rs::site_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:network_site_url": {
+    "rust": "src/login.rs::network_site_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:home_url": {
+    "rust": "wprs-feeds::links::home_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_home_url": {
+    "rust": "src/login.rs::get_home_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:network_home_url": {
+    "rust": "src/login.rs::network_home_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:admin_url": {
+    "rust": "src/login.rs::admin_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_admin_url": {
+    "rust": "src/login.rs::admin_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:network_admin_url": {
+    "rust": "src/login.rs::admin_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:user_admin_url": {
+    "rust": "src/login.rs::user_admin_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:self_admin_url": {
+    "rust": "src/login.rs::self_admin_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:includes_url": {
+    "rust": "src/login.rs::includes_url_scheme",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:content_url": {
+    "rust": "src/login.rs::content_url",
+    "cases": [
+      "link-template:site-urls"
+    ]
   }
 }
