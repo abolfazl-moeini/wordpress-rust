@@ -1,0 +1,52 @@
+<?php
+require_once __DIR__ . "/golden-output.php";
+// Test oracle only. Calls the real pinned wp-includes/deprecated.php functions and
+// records the deprecated_function_run action alongside each result.
+$inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+$function = $inputs['function'];
+add_filter('deprecated_function_trigger_error', '__return_false');
+add_filter('deprecated_argument_trigger_error', '__return_false');
+set_error_handler(static fn() => true, E_WARNING | E_DEPRECATED | E_NOTICE);
+
+function wprs_value_in($v) {
+    if (!is_array($v)) { return $v; }
+    if (isset($v['hex'])) { return hex2bin($v['hex']); }
+    $array = [];
+    foreach ($v['array'] as [$key, $item]) { $array[wprs_value_in($key)] = wprs_value_in($item); }
+    return $array;
+}
+function wprs_observe(callable $fn): array {
+    $calls = [];
+    $obs = static function (...$args) use (&$calls) { $calls[] = array_map('wprs_url_transport', $args); };
+    add_action('deprecated_function_run', $obs, 10, 3);
+    try { $res = $fn(); } finally { remove_action('deprecated_function_run', $obs, 10); }
+    return ['result' => wprs_url_transport($res), 'calls' => $calls];
+}
+
+$output = [];
+foreach ($inputs['cases'] as $case) {
+    $in = $case['input'];
+    $text = isset($in['hex']) ? hex2bin($in['hex']) : null;
+    $value = match ($function) {
+        'addslashes_gpc', 'format_to_post', 'addslashes_strings_only', 'wp_slash_strings_only' => wprs_observe(
+            static fn() => $function(wprs_value_in($in['value']))),
+        'attribute_escape', 'js_escape', 'like_escape', 'wp_kses_js_entities' => wprs_observe(
+            static fn() => $function($text)),
+        'clean_url' => wprs_observe(static fn() => clean_url($text, $in['protocols'], $in['context'])),
+        'wp_specialchars' => wprs_observe(static fn() => null === $in['args']
+            ? wp_specialchars($text)
+            : wp_specialchars($text, $in['args']['quote'], $in['args']['charset'], $in['args']['double'])),
+        'clean_pre' => wprs_observe(static fn() => isset($in['text'])
+            ? clean_pre(hex2bin($in['text']))
+            : clean_pre([0 => '', 1 => hex2bin($in['m1']), 2 => hex2bin($in['m2'])])),
+        'funky_javascript_fix' => wprs_observe(static function () use ($in, $text) {
+            $GLOBALS['is_winIE'] = $in['ie'];
+            $GLOBALS['is_macIE'] = false;
+            try { return funky_javascript_fix($text); } finally { $GLOBALS['is_winIE'] = false; }
+        }),
+        'funky_javascript_callback' => ['result' => wprs_url_transport(funky_javascript_callback([0 => '', 1 => $text])), 'calls' => []],
+    };
+    $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+}
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
+    'reference' => 'wp-includes/deprecated.php::' . $function, 'cases' => $output]);
