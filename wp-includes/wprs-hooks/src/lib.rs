@@ -2153,3 +2153,329 @@ pub fn recurse_dirsize<C: HookContext>(
     directory_cache.insert(dir_key, size.clone());
     size
 }
+
+/// wp-includes/functions.php::get_dirsize( $directory, $max_execution_time = null ).
+pub fn get_dirsize<C: HookContext>(
+    ctx: &mut C,
+    directory: &[u8],
+    max_execution_time: i64,
+    is_multisite: bool,
+    is_main_site: bool,
+    directory_cache: &mut wprs_php::PhpArray,
+) -> Value {
+    let exclude = if is_multisite && is_main_site {
+        let mut sites = directory.to_vec();
+        sites.extend_from_slice(b"/sites");
+        Value::String(sites)
+    } else {
+        Value::Null
+    };
+    recurse_dirsize(
+        ctx,
+        directory,
+        &exclude,
+        max_execution_time,
+        directory_cache,
+    )
+}
+
+/// wp-includes/functions.php::clean_dirsize_cache( $path ).
+/// Returns `Some(error_message)` when `$path` is not a non-empty string (matching `wp_trigger_error`),
+/// or `None` after removing `$path` and its parent directories from `directory_cache`.
+pub fn clean_dirsize_cache(
+    path: &Value,
+    directory_cache: &mut Option<wprs_php::PhpArray>,
+) -> Option<Vec<u8>> {
+    let path_bytes = match path {
+        Value::String(s) if !s.is_empty() && s.as_slice() != b"0" => s.as_slice(),
+        _ => {
+            let php_type = match path {
+                Value::Null => "NULL",
+                Value::Bool(_) => "boolean",
+                Value::Int(_) => "integer",
+                Value::Float(_) => "double",
+                Value::String(_) => "string",
+                Value::Array(_) => "array",
+                Value::Object { .. } => "object",
+            };
+            return Some(
+                format!(
+                    "<code>clean_dirsize_cache()</code> only accepts a non-empty path string, received <code>{php_type}</code>."
+                )
+                .into_bytes(),
+            );
+        }
+    };
+    let cache = directory_cache.as_mut()?;
+    if cache.is_empty() {
+        return None;
+    }
+    if !path_bytes.contains(&b'/') && !path_bytes.contains(&b'\\') {
+        cache.remove(&wprs_php::Key::from_bytes(path_bytes.to_vec()));
+        return None;
+    }
+    let mut last_path: Option<Vec<u8>> = None;
+    let mut cur = wprs_php::functions_php::untrailingslashit_pub(path_bytes);
+    cache.remove(&wprs_php::Key::from_bytes(cur.clone()));
+    while last_path.as_deref() != Some(cur.as_slice())
+        && cur.as_slice() != b"/"
+        && cur.as_slice() != b"."
+        && cur.as_slice() != b".."
+    {
+        last_path = Some(cur.clone());
+        cur = php_dirname(&cur);
+        cache.remove(&wprs_php::Key::from_bytes(cur.clone()));
+    }
+    None
+}
+
+/// wp-includes/functions.php::status_header( $code, $description = '' ).
+/// Dispatches the `status_header` filter and returns `Some((header_line, code_int))`
+/// when a header would be sent (non-empty description and `!headers_sent`), else `None`.
+pub fn status_header<C: HookContext>(
+    ctx: &mut C,
+    code: &Value,
+    description: &[u8],
+    protocol: &str,
+    headers_sent: bool,
+) -> Option<(Vec<u8>, i64)> {
+    let desc: Vec<u8> = if description.is_empty() || description == b"0" {
+        wprs_php::functions_php::get_status_header_desc(code)
+            .as_bytes()
+            .to_vec()
+    } else {
+        description.to_vec()
+    };
+    if desc.is_empty() || desc.as_slice() == b"0" {
+        return None;
+    }
+    let code_str = code.to_string_bytes();
+    let mut header_line = Vec::with_capacity(protocol.len() + code_str.len() + desc.len() + 2);
+    header_line.extend_from_slice(protocol.as_bytes());
+    header_line.push(b' ');
+    header_line.extend_from_slice(&code_str);
+    header_line.push(b' ');
+    header_line.extend_from_slice(&desc);
+
+    let filtered = apply_filters(
+        ctx,
+        "status_header",
+        Value::String(header_line),
+        &[
+            code.clone(),
+            Value::String(desc),
+            Value::String(protocol.as_bytes().to_vec()),
+        ],
+    );
+    if headers_sent {
+        None
+    } else {
+        Some((filtered.to_string_bytes(), code.to_int()))
+    }
+}
+
+/// wp-includes/functions.php::wp_get_nocache_headers().
+/// Dispatches the `nocache_headers` filter and forces `Last-Modified => false`.
+pub fn wp_get_nocache_headers<C: HookContext>(ctx: &mut C) -> wprs_php::PhpArray {
+    let mut headers = wprs_php::PhpArray::new();
+    headers.insert(
+        wprs_php::Key::from_bytes(b"Expires".to_vec()),
+        Value::String(b"Wed, 11 Jan 1984 05:00:00 GMT".to_vec()),
+    );
+    headers.insert(
+        wprs_php::Key::from_bytes(b"Cache-Control".to_vec()),
+        Value::String(b"no-cache, must-revalidate, max-age=0, no-store, private".to_vec()),
+    );
+    let filtered = apply_filters(ctx, "nocache_headers", Value::Array(headers), &[]);
+    let mut out = match filtered {
+        Value::Array(a) => a,
+        Value::Null => wprs_php::PhpArray::new(),
+        other => {
+            let mut a = wprs_php::PhpArray::new();
+            a.insert(wprs_php::Key::Int(0), other);
+            a
+        }
+    };
+    out.insert(
+        wprs_php::Key::from_bytes(b"Last-Modified".to_vec()),
+        Value::Bool(false),
+    );
+    out
+}
+
+/// wp-includes/functions.php::wp_raise_memory_limit( $context = 'admin' ).
+/// Dispatches `admin_memory_limit`, `image_memory_limit`, `cron_memory_limit`, or `{$context}_memory_limit`.
+pub fn wp_raise_memory_limit<C: HookContext>(
+    ctx: &mut C,
+    context: &[u8],
+    changeable: bool,
+    current_limit: &[u8],
+    wp_max_limit: &[u8],
+    ini_set_ok: bool,
+) -> Value {
+    if !changeable {
+        return Value::Bool(false);
+    }
+    let current_limit_int = wprs_php::functions_php::wp_convert_hr_to_bytes(current_limit);
+    if current_limit_int == -1 {
+        return Value::Bool(false);
+    }
+    let wp_max_limit_val = Value::String(wp_max_limit.to_vec());
+    let wp_max_limit_int = wprs_php::functions_php::wp_convert_hr_to_bytes(wp_max_limit);
+    let filtered_limit = match context {
+        b"admin" => apply_filters(ctx, "admin_memory_limit", wp_max_limit_val.clone(), &[]),
+        b"image" => apply_filters(ctx, "image_memory_limit", wp_max_limit_val.clone(), &[]),
+        b"cron" => apply_filters(ctx, "cron_memory_limit", wp_max_limit_val.clone(), &[]),
+        other => {
+            let hook = format!("{}_memory_limit", String::from_utf8_lossy(other));
+            apply_filters(ctx, &hook, wp_max_limit_val.clone(), &[])
+        }
+    };
+    let filtered_limit_int =
+        wprs_php::functions_php::wp_convert_hr_to_bytes(&filtered_limit.to_string_bytes());
+    if filtered_limit_int == -1
+        || (filtered_limit_int > wp_max_limit_int && filtered_limit_int > current_limit_int)
+    {
+        if ini_set_ok {
+            filtered_limit
+        } else {
+            Value::Bool(false)
+        }
+    } else if wp_max_limit_int == -1 || wp_max_limit_int > current_limit_int {
+        if ini_set_ok {
+            wp_max_limit_val
+        } else {
+            Value::Bool(false)
+        }
+    } else {
+        Value::Bool(false)
+    }
+}
+
+/// wp-includes/functions.php::wp_auth_check_load().
+/// Dispatches `wp_auth_check_load` and registers `wp_auth_check_html` at priority 5
+/// on `admin_print_footer_scripts` and `wp_print_footer_scripts` when enabled.
+/// Returns `true` if `wp-auth-check` style and script should be enqueued.
+pub fn wp_auth_check_load<C: HookContext + 'static>(
+    ctx: &mut C,
+    is_admin: bool,
+    is_user_logged_in: bool,
+    iframe_request: bool,
+    screen_id: &[u8],
+    screen: &Value,
+) -> bool {
+    if !is_admin && !is_user_logged_in {
+        return false;
+    }
+    if iframe_request {
+        return false;
+    }
+    let hidden: &[&[u8]] = &[
+        b"update",
+        b"update-network",
+        b"update-core",
+        b"update-core-network",
+        b"upgrade",
+        b"upgrade-network",
+        b"network",
+    ];
+    let show = !hidden.contains(&screen_id);
+    let filtered = apply_filters(
+        ctx,
+        "wp_auth_check_load",
+        Value::Bool(show),
+        std::slice::from_ref(screen),
+    );
+    if filtered.to_bool() {
+        let cb = Callback {
+            accepted_args: 1,
+            function: Arc::new(|_, _| Value::Null),
+        };
+        ctx.hooks().add_action(
+            "admin_print_footer_scripts",
+            "wp_auth_check_html",
+            5,
+            cb.clone(),
+        );
+        ctx.hooks()
+            .add_action("wp_print_footer_scripts", "wp_auth_check_html", 5, cb);
+        true
+    } else {
+        false
+    }
+}
+
+/// wp-includes/functions.php::wp_auth_check_html().
+/// Dispatches `wp_auth_check_same_domain` and returns the rendered dialog HTML.
+pub fn wp_auth_check_html<C: HookContext>(
+    ctx: &mut C,
+    login_url: &[u8],
+    current_domain: &[u8],
+    user_locale: &[u8],
+    add_query_arg_fn: impl Fn(&[u8], &[u8]) -> Vec<u8>,
+    esc_url_fn: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let same_domain = login_url.starts_with(current_domain);
+    let same_domain = apply_filters(
+        ctx,
+        "wp_auth_check_same_domain",
+        Value::Bool(same_domain),
+        &[],
+    )
+    .to_bool();
+    let wrap_class = if same_domain {
+        b"hidden".as_slice()
+    } else {
+        b"hidden fallback".as_slice()
+    };
+    let mut out = Vec::with_capacity(512);
+    out.extend_from_slice(b"\t<div id=\"wp-auth-check-wrap\" class=\"");
+    out.extend_from_slice(wrap_class);
+    out.extend_from_slice(b"\">\n");
+    out.extend_from_slice(b"\t<div id=\"wp-auth-check-bg\"></div>\n");
+    out.extend_from_slice(b"\t<div id=\"wp-auth-check\">\n");
+    out.extend_from_slice(
+        b"\t<button type=\"button\" class=\"wp-auth-check-close button-link\"><span class=\"screen-reader-text\">\n",
+    );
+    out.extend_from_slice(b"\t\tClose dialog\t</span></button>\n\t");
+    if same_domain {
+        let login_src = add_query_arg_fn(login_url, user_locale);
+        let esc_src = esc_url_fn(&login_src);
+        out.extend_from_slice(b"\t\t<div id=\"wp-auth-check-form\" class=\"loading\" data-src=\"");
+        out.extend_from_slice(&esc_src);
+        out.extend_from_slice(b"\"></div>\n\t\t");
+    }
+    let esc_login = esc_url_fn(login_url);
+    out.extend_from_slice(b"\t<div class=\"wp-auth-fallback\">\n");
+    out.extend_from_slice(
+        b"\t\t<p><b class=\"wp-auth-fallback-expired\" tabindex=\"0\">Session expired</b></p>\n",
+    );
+    out.extend_from_slice(b"\t\t<p><a href=\"");
+    out.extend_from_slice(&esc_login);
+    out.extend_from_slice(b"\" target=\"_blank\">Please log in again.</a>\n");
+    out.extend_from_slice(
+        b"\t\tThe login page will open in a new tab. After logging in you can close it and return to this page.</p>\n",
+    );
+    out.extend_from_slice(b"\t</div>\n");
+    out.extend_from_slice(b"\t</div>\n");
+    out.extend_from_slice(b"\t</div>\n\t");
+    out
+}
+
+/// wp-includes/functions.php::wp_maybe_load_widgets().
+/// Dispatches `load_default_widgets` and hooks `wp_widgets_add_menu` on `_admin_menu`.
+pub fn wp_maybe_load_widgets<C: HookContext + 'static>(ctx: &mut C) -> bool {
+    if !apply_filters(ctx, "load_default_widgets", Value::Bool(true), &[]).to_bool() {
+        return false;
+    }
+    ctx.hooks().add_action(
+        "_admin_menu",
+        "wp_widgets_add_menu",
+        10,
+        Callback {
+            accepted_args: 1,
+            function: Arc::new(|_, _| Value::Null),
+        },
+    );
+    true
+}

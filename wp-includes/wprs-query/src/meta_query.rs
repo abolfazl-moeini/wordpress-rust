@@ -909,3 +909,22 @@ struct Tables {
     primary_table: String,
     primary_id_column: String,
 }
+
+/// `wp-includes/meta.php::get_meta_sql`.
+///
+/// Generates `JOIN` and `WHERE` SQL clauses for a meta query, or returns
+/// `Ok(None)` when no meta table exists for `meta_type` (matching PHP `false`).
+pub fn get_meta_sql<C: QueryContext>(
+    ctx: &mut C,
+    meta_query: &Value,
+    meta_type: &str,
+    primary_table: &str,
+    primary_id_column: &str,
+) -> Result<Option<Sql>, QueryError> {
+    if !matches!(meta_type, "post" | "user" | "comment" | "term") {
+        return Ok(None);
+    }
+    let mut mq = MetaQuery::new(meta_query)?;
+    mq.get_sql(ctx, meta_type, primary_table, primary_id_column)
+        .map(Some)
+}

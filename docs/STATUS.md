@@ -86,12 +86,23 @@ capabilities) and M5 (REST reads).
   `wp_getimagesize`, `wp_get_webp_info`, `wp_get_avif_info` (`Avifinfo`),
   `file_is_valid_image`, `file_is_displayable_image`, `wp_exif_frac2dec`,
   `wp_exif_date2ts`, `wp_get_image_alttext` XMP, `wp_read_image_metadata`,
-  `WP_Image_Editor` quality/format/suffix/size helpers,
+  `WP_Image_Editor` / `WP_Image_Editor_GD` / `WP_Image_Editor_Imagick`
+  quality/format/suffix/size/make_image/save/stream/transform methods,
   `wp_get_image_encode_quality`, `wp_get_image_editor_output_format`,
-  `_copy_image_file`, `_load_image_to_edit_path`, `load_image_to_edit`;
-  `media:content-tags`, 748 programs) and `image_make_intermediate_size` are
-  complete and verified. Local-URL oEmbeds, other ID3 frames, VBR media and
-  YouTube/Vimeo refuse.
+  `_copy_image_file`, `_load_image_to_edit_path`, `load_image_to_edit`,
+  `wp_maybe_generate_attachment_metadata`, `wp_max_upload_size`,
+  `wp_get_audio_extensions`, `wp_get_video_extensions`,
+  `wp_get_attachment_id3_keys`, `get_attached_media`,
+  `get_attachment_taxonomies`, `get_adjacent_image_link`/`adjacent_image_link`,
+  `get_previous_image_link`/`previous_image_link`,
+  `get_next_image_link`/`next_image_link`, `get_media_embedded_in_content`,
+  `get_post_galleries`/`get_post_gallery`/`get_post_galleries_images`/
+  `get_post_gallery_images`, `gallery_shortcode`, `img_caption_shortcode`,
+  `wp_mediaelement_fallback`, `wp_audio_shortcode`, `wp_video_shortcode`,
+  `wp_playlist_shortcode`, `wp_playlist_scripts`,
+  `wp_underscore_playlist_templates`; `media:content-tags`, 756 programs) and
+  `image_make_intermediate_size` are complete and verified. Local-URL oEmbeds,
+  other ID3 frames, VBR media and YouTube/Vimeo refuse.
   builders and canonical redirects, pretty comment links and speculative-loading
   scripts. Front-end HTTP parity, 2026-11-21 (main + this branch): unit family,
   full corpus (`WPRS_CORPUS_LIMIT=0`, 12 variants x 1875 requests incl. classic

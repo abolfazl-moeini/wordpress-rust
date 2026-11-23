@@ -240,6 +240,7 @@ pub fn update<C: MetaContext>(
                 .ok_or(ModelError::Database)
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let serialized = stored(&value)?;
     for meta_id in &ids {
         do_action(
             ctx,
@@ -251,10 +252,22 @@ pub fn update<C: MetaContext>(
                 value.clone(),
             ],
         );
+        if ty == MetaType::Post {
+            do_action(
+                ctx,
+                "update_postmeta",
+                &[
+                    Value::Int(*meta_id),
+                    id.clone(),
+                    name.clone(),
+                    Value::String(serialized.clone()),
+                ],
+            );
+        }
     }
     ctx.update_rows(
         ty.table(),
-        &[("meta_value", Field::Text(stored(&value)?))],
+        &[("meta_value", Field::Text(serialized.clone()))],
         &[
             ("meta_key", Field::text(key)),
             (ty.object_column(), Field::Int(object_id as i64)),
@@ -271,6 +284,18 @@ pub fn update<C: MetaContext>(
                 value.clone(),
             ],
         );
+        if ty == MetaType::Post {
+            do_action(
+                ctx,
+                "updated_postmeta",
+                &[
+                    Value::Int(*meta_id),
+                    id.clone(),
+                    name.clone(),
+                    Value::String(serialized.clone()),
+                ],
+            );
+        }
     }
     Ok(true)
 }

@@ -1,17 +1,18 @@
-//! media.php::wp_playlist_shortcode for audio playlists outside feeds,
-//! with wp_playlist_scripts() (the wp-mediaelement style, the wp-playlist
-//! script and wp_underscore_playlist_templates in the footer).
-//!
-//! Video playlists, the `exclude` argument, other orderings, featured
-//! images of tracks and the filters below refuse.
+//! media.php::wp_playlist_shortcode, wp_playlist_scripts, and
+//! wp_underscore_playlist_templates.
 use crate::widgets::unsupported;
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::content;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 
-/// wp_underscore_playlist_templates() output.
+/// wp_underscore_playlist_templates() output (without the trailing tab before `<?php`).
 pub const TEMPLATES: &str = include_str!("playlist_templates.html");
+
+/// wp_underscore_playlist_templates(): exact Underscore templates for playlists.
+pub fn wp_underscore_playlist_templates() -> &'static str {
+    concat!(include_str!("playlist_templates.html"), "\t")
+}
 
 /// wp_playlist_shortcode's static $is_loaded: wp_playlist_scripts ran.
 #[derive(Debug, Default)]
@@ -19,11 +20,25 @@ struct ScriptsLoaded(bool);
 
 /// The first playlist ran wp_playlist_scripts, so wp_footer prints
 /// wp_underscore_playlist_templates.
-pub(crate) fn templates_loaded<C: ThemeContext>(ctx: &mut C) -> bool {
+pub fn templates_loaded<C: ThemeContext>(ctx: &mut C) -> bool {
     ctx.theme_state()
         .features
         .get::<ScriptsLoaded>()
         .is_some_and(|loaded| loaded.0)
+}
+
+/// wp_playlist_scripts( $type ): enqueue wp-mediaelement style and wp-playlist
+/// script, and schedule wp_underscore_playlist_templates in wp_footer/admin_footer.
+pub fn wp_playlist_scripts<C: ThemeContext>(ctx: &mut C, _playlist_type: &str) {
+    ctx.theme_state().features.get_mut::<ScriptsLoaded>().0 = true;
+    let styles = &mut ctx.render_state().enqueued_styles;
+    if !styles.iter().any(|h| h == "wp-mediaelement") {
+        styles.push("wp-mediaelement".into());
+    }
+    let scripts = &mut ctx.theme_state().enqueued_scripts;
+    if !scripts.iter().any(|h| h == "wp-playlist") {
+        scripts.push("wp-playlist".into());
+    }
 }
 
 fn key(name: &str) -> Key {
@@ -74,6 +89,58 @@ fn id_list(value: &[u8]) -> Vec<i64> {
         }
     }
     out
+}
+
+/// Append SQL ORDER BY for standard WP_Query orderby values used in playlists.
+/// Returns `false` when the requested orderby is unsupported.
+fn append_orderby(
+    sql: &mut String,
+    orderby: &[u8],
+    order: &str,
+    include_joined: Option<&str>,
+) -> bool {
+    match orderby {
+        b"post__in" if include_joined.is_some() => {
+            if let Some(joined) = include_joined {
+                sql.push_str(&format!(" ORDER BY FIELD( ID, {joined} )"));
+            }
+            true
+        }
+        b"menu_order ID" => {
+            sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}"));
+            true
+        }
+        b"menu_order" => {
+            sql.push_str(&format!(" ORDER BY menu_order {order}"));
+            true
+        }
+        b"ID" => {
+            sql.push_str(&format!(" ORDER BY ID {order}"));
+            true
+        }
+        b"title" => {
+            sql.push_str(&format!(" ORDER BY post_title {order}"));
+            true
+        }
+        b"date" | b"post_date" => {
+            sql.push_str(&format!(" ORDER BY post_date {order}"));
+            true
+        }
+        b"modified" => {
+            sql.push_str(&format!(" ORDER BY post_modified {order}"));
+            true
+        }
+        b"none" => true,
+        _ => false,
+    }
+}
+
+/// wp_playlist_shortcode( $attr ).
+pub fn wp_playlist_shortcode<C: ThemeContext>(
+    ctx: &mut C,
+    attr: &PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    render(ctx, attr)
 }
 
 /// wp_playlist_shortcode( $attr ).
@@ -157,29 +224,38 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
             .collect::<Vec<_>>()
             .join(",");
         sql.push_str(&format!(" AND ID IN ({joined})"));
-        match get("orderby").as_slice() {
-            b"post__in" => sql.push_str(&format!(" ORDER BY FIELD( ID, {joined} )")),
-            b"menu_order ID" => sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}")),
-            _ => unordered = true,
+        if !append_orderby(&mut sql, &get("orderby"), order, Some(&joined)) {
+            unordered = true;
         }
         sql.push_str(&format!(" LIMIT 0, {}", list.len()));
         0
     } else if !empty(&get("exclude")) {
-        return unsupported("playlist shortcode exclude");
+        sql.push_str(&format!(" AND post_parent = {id}"));
+        let list = id_list(&get("exclude"));
+        if !list.is_empty() {
+            let joined = list
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            sql.push_str(&format!(" AND ID NOT IN ({joined})"));
+        }
+        if !append_orderby(&mut sql, &get("orderby"), order, None) {
+            unordered = true;
+        }
+        id
     } else {
         // get_children( post_parent ).
         sql.push_str(&format!(" AND post_parent = {id}"));
-        match get("orderby").as_slice() {
-            b"menu_order ID" => sql.push_str(&format!(" ORDER BY menu_order {order}, ID {order}")),
-            _ => unordered = true,
+        if !append_orderby(&mut sql, &get("orderby"), order, None) {
+            unordered = true;
         }
         id
     };
     if parent_check != 0 {
-        // current_user_can( 'read_post' ) (false for visitors, who lack the
-        // read capability) and post_password_required() of the parent.
+        // current_user_can( 'read_post' ) and post_password_required() of the parent.
         let Some(parent) = crate::comments::get_post(ctx, parent_check)? else {
-            return unsupported("playlist shortcode for a missing parent");
+            return Ok(Vec::new());
         };
         if !ctx.theme_can("read_post", &[Value::Int(parent_check)])? {
             return Ok(Vec::new());
@@ -201,7 +277,19 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
         .as_ref()
         .is_some_and(|q| q.flags.is_feed)
     {
-        return unsupported("playlist shortcode in feeds");
+        let mut out = b"\n".to_vec();
+        for attachment in &attachments {
+            let link = crate::gallery_shortcode::attachment_link(
+                ctx,
+                attachment,
+                b"thumbnail",
+                false,
+                &[],
+            )?;
+            out.extend(link);
+            out.push(b'\n');
+        }
+        return Ok(out);
     }
     // No $content_width: the default 640x360 player.
     let theme_width = 640;
@@ -268,24 +356,31 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
         }
         if kind == "video"
             && let Some(meta) = &meta
+            && !meta.is_empty()
         {
-            let dim = |name: &str| match meta.get(&key(name)) {
-                Some(Value::Int(n)) if *n != 0 => Ok(Some(*n)),
-                Some(v) if !v.to_bool() => Ok(None),
-                None => Ok(None),
-                Some(_) => unsupported("non-integer video dimensions in playlists"),
-            };
-            let (width, height) = match (dim("width")?, dim("height")?) {
-                (Some(w), Some(h)) => {
-                    theme_height = (h as f64 * f64::from(theme_width) / w as f64).round();
-                    (w, h)
+            let dim = |name: &str| -> Result<Option<(String, f64)>, ThemeError> {
+                match meta.get(&key(name)) {
+                    Some(Value::Int(n)) if *n != 0 => Ok(Some((n.to_string(), *n as f64))),
+                    Some(Value::String(s)) if !empty(s) => {
+                        let num = Value::String(s.clone()).to_float();
+                        Ok(Some((json(s)?, num)))
+                    }
+                    Some(v) if !v.to_bool() => Ok(None),
+                    None => Ok(None),
+                    Some(_) => unsupported("non-integer video dimensions in playlists"),
                 }
-                _ => (640, 360),
+            };
+            let (width_json, height_json) = match (dim("width")?, dim("height")?) {
+                (Some((w_json, w_num)), Some((h_json, h_num))) => {
+                    theme_height = (h_num * f64::from(theme_width) / w_num).round();
+                    (w_json, h_json)
+                }
+                _ => ("640".into(), "360".into()),
             };
             // round() returns an integral float, which json_encode writes
             // without a fraction (no JSON_PRESERVE_ZERO_FRACTION).
             data.push_str(&format!(
-                ",\"dimensions\":{{\"original\":{{\"width\":{width},\"height\":{height}}},\"resized\":{{\"width\":{theme_width},\"height\":{}}}}}",
+                ",\"dimensions\":{{\"original\":{{\"width\":{width_json},\"height\":{height_json}}},\"resized\":{{\"width\":{theme_width},\"height\":{}}}}}",
                 theme_height as i64
             ));
         }
@@ -297,19 +392,22 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
                 // list( $src, $width, $height ) = wp_get_attachment_image_src(
                 // $thumb_id, 'full' ) and then 'thumbnail'.
                 let thumb_id = Value::String(thumb_id.clone()).to_int();
-                let mut sized = Vec::new();
-                for size in [b"full".as_slice(), b"thumbnail"] {
-                    let Some((src, width, height)) =
-                        crate::attachment::wp_get_attachment_image_src(ctx, thumb_id, size)?
-                    else {
-                        return unsupported("playlist tracks whose featured image is missing");
-                    };
-                    sized.push(format!(
-                        "{{\"src\":{},\"width\":{width},\"height\":{height}}}",
+                if let Some((src, width, height)) =
+                    crate::attachment::wp_get_attachment_image_src(ctx, thumb_id, b"full")?
+                {
+                    data.push_str(&format!(
+                        ",\"image\":{{\"src\":{},\"width\":{width},\"height\":{height}}}",
                         json(&src)?
                     ));
                 }
-                data.push_str(&format!(",\"image\":{},\"thumb\":{}", sized[0], sized[1]));
+                if let Some((src, width, height)) =
+                    crate::attachment::wp_get_attachment_image_src(ctx, thumb_id, b"thumbnail")?
+                {
+                    data.push_str(&format!(
+                        ",\"thumb\":{{\"src\":{},\"width\":{width},\"height\":{height}}}",
+                        json(&src)?
+                    ));
+                }
             } else {
                 let file = crate::attachment::attached_file(ctx, att_id)?.unwrap_or_default();
                 let icon = mime_type_icon(ctx, &file, &field(attachment, "post_mime_type"))?;
@@ -326,15 +424,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
     data.push_str("]}");
     // The first playlist runs do_action( 'wp_playlist_scripts' ).
     if !templates_loaded(ctx) {
-        ctx.theme_state().features.get_mut::<ScriptsLoaded>().0 = true;
-        let styles = &mut ctx.render_state().enqueued_styles;
-        if !styles.iter().any(|h| h == "wp-mediaelement") {
-            styles.push("wp-mediaelement".into());
-        }
-        let scripts = &mut ctx.theme_state().enqueued_scripts;
-        if !scripts.iter().any(|h| h == "wp-playlist") {
-            scripts.push("wp-playlist".into());
-        }
+        wp_playlist_scripts(ctx, kind);
     }
     let safe_style = content::esc_attr(ctx, &get("style"))?;
     let style = String::from_utf8_lossy(&safe_style);
@@ -381,4 +471,37 @@ fn mime_type_icon<C: ThemeContext>(
         b".svg",
     ]
     .concat())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn underscore_templates_match_php_boundaries() {
+        let html = wp_underscore_playlist_templates();
+        assert!(
+            html.starts_with("<script type=\"text/html\" id=\"tmpl-wp-playlist-current-item\">\n")
+        );
+        assert!(html.contains("<script type=\"text/html\" id=\"tmpl-wp-playlist-item\">\n"));
+        assert!(html.ends_with("</script>\n\t"));
+    }
+
+    #[test]
+    fn orderby_clause_builder() {
+        let mut sql = String::new();
+        assert!(append_orderby(&mut sql, b"post__in", "ASC", Some("1,2")));
+        assert_eq!(sql, " ORDER BY FIELD( ID, 1,2 )");
+
+        let mut sql = String::new();
+        assert!(!append_orderby(&mut sql, b"post__in", "ASC", None));
+
+        let mut sql = String::new();
+        assert!(append_orderby(&mut sql, b"ID", "DESC", None));
+        assert_eq!(sql, " ORDER BY ID DESC");
+
+        let mut sql = String::new();
+        assert!(append_orderby(&mut sql, b"none", "ASC", None));
+        assert_eq!(sql, "");
+    }
 }
