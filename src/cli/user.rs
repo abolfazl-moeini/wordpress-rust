@@ -34,7 +34,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user> <user_pass> [--escape-chars]",
         params: &[],
-        run: None,
+        run: Some(check_password),
     },
     Command {
         path: "user create",
@@ -61,8 +61,13 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "user generate",
         alias: None,
         synopsis: "[--count=<number>] [--role=<role>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[Param {
+            name: "format",
+            desc: "Render output in a particular format.",
+            options: &["progress", "ids"],
+            default: Some("progress"),
+        }],
+        run: Some(super::user_write::generate),
     },
     Command {
         path: "user get",
@@ -81,7 +86,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<file> [--send-email] [--skip-update]",
         params: &[],
-        run: None,
+        run: Some(super::user_import::import_csv),
     },
     Command {
         path: "user list",
@@ -141,7 +146,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user>... [--skip-email] [--show-password] [--porcelain]",
         params: &[],
-        run: None,
+        run: Some(super::user_write::reset_password),
     },
     Command {
         path: "user session",
@@ -288,6 +293,36 @@ pub(super) fn fetch_check(cli: &mut Cli, arg: &str) -> Result<i64, Halt> {
 fn exists(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
     if fetch(cli, &args[0])?.is_some() {
         cli.success(&format!("User with ID {} exists.", args[0]));
+        Ok(())
+    } else {
+        Err(Halt(1))
+    }
+}
+
+/// User_Command::check_password: exit status 0 when wp_check_password()
+/// accepts the password, 1 otherwise.
+fn check_password(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    use wprs_formatting::comment::{addslashes, stripslashes};
+    let escape = assoc
+        .get("escape-chars")
+        .is_some_and(|a| super::format::truthy(&super::format::arg_string(a)));
+    let pass = args[1].as_bytes();
+    if !escape && addslashes(&stripslashes(pass)) != pass {
+        cli.warning("Password contains characters that need to be escaped. Please escape them manually or use the `--escape-chars` option.");
+    }
+    let id = fetch_check(cli, &args[0])?;
+    let row = user_row(cli, id)?;
+    let pass = if escape {
+        addslashes(pass)
+    } else {
+        pass.to_vec()
+    };
+    let hash = super::post::row_text(&row, "user_pass");
+    // Only bcrypt hashes are ported (phpass and MD5 hashes are not).
+    if !hash.is_empty() && !hash.starts_with(b"$wp$2y$") && !hash.starts_with(b"$2y$") {
+        return Err(unsupported("wp_check_password() for non-bcrypt hashes"));
+    }
+    if wprs_auth::pluggable::check_password(&pass, hash) {
         Ok(())
     } else {
         Err(Halt(1))

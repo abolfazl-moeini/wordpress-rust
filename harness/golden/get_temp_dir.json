@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","function":"get_temp_dir","reference":"wp-includes/functions.php::get_temp_dir",
+"cases":[
+{"id":"golden:get_temp_dir:0000","input":[],"expected":{"ends_with_slash":true,"is_dir":true,"is_writable":true}}
+]}

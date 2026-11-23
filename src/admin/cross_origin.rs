@@ -23,16 +23,78 @@ pub(crate) fn chromium_major_version(ctx: &Ctx) -> Option<i64> {
     if ua.is_empty() {
         return None;
     }
-    let at = ua.find("Chrome/")?;
-    let digits: String = ua[at + 7..]
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    if digits.is_empty() {
-        return None;
+    let mut rest = ua.as_str();
+    while let Some(at) = rest.find("Chrome/") {
+        let after = &rest[at + 7..];
+        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+        if !digits.is_empty() {
+            // (int) of a digit run that overflows saturates, as PHP's does.
+            return Some(digits.parse::<i64>().unwrap_or(i64::MAX));
+        }
+        rest = after;
     }
-    // (int) of a digit run that overflows saturates, as PHP's does.
-    Some(digits.parse::<i64>().unwrap_or(i64::MAX))
+    None
+}
+
+/// wp_set_client_side_media_processing_flag().
+pub(crate) fn set_client_side_media_processing_flag(
+    ctx: &Ctx,
+    scripts: &mut wprs_scripts::Dependencies,
+) {
+    if !enabled(ctx) {
+        return;
+    }
+    scripts.add_inline_script(
+        "wp-block-editor",
+        "window.__clientSideMediaProcessing = true;",
+        false,
+    );
+    if chromium_major_version(ctx).is_some_and(|v| v >= 137) {
+        scripts.add_inline_script(
+            "wp-block-editor",
+            "window.__documentIsolationPolicy = true;",
+            false,
+        );
+    }
+}
+
+pub(crate) const DOCUMENT_ISOLATION_POLICY_HEADER: (&str, &str) =
+    ("Document-Isolation-Policy", "isolate-and-credentialless");
+
+/// wp_start_cross_origin_isolation_output_buffer(): whether Chromium >= 137
+/// installs the output buffer callback.
+pub(crate) fn should_start_cross_origin_isolation_output_buffer(ctx: &Ctx) -> bool {
+    chromium_major_version(ctx).is_some_and(|v| v >= 137)
+}
+
+/// Output buffer callback installed by
+/// wp_start_cross_origin_isolation_output_buffer().
+pub(crate) fn apply_cross_origin_isolation_output_buffer(
+    ctx: &Ctx,
+    site_url: &[u8],
+    html: &[u8],
+) -> (Option<(&'static str, &'static str)>, Vec<u8>) {
+    if !should_start_cross_origin_isolation_output_buffer(ctx) {
+        return (None, html.to_vec());
+    }
+    (
+        Some(DOCUMENT_ISOLATION_POLICY_HEADER),
+        add_crossorigin_attributes(site_url, html),
+    )
+}
+
+/// wpview_media_sandbox_styles() (`wp-includes/media.php`).
+pub(crate) fn wpview_media_sandbox_styles(ctx: &mut Ctx) -> Result<Vec<String>, String> {
+    let version = "ver=7.1.4";
+    let mediaelement = crate::login::includes_url(
+        ctx,
+        &format!("js/mediaelement/mediaelementplayer-legacy.min.css?{version}"),
+    )?;
+    let wpmediaelement = crate::login::includes_url(
+        ctx,
+        &format!("js/mediaelement/wp-mediaelement.css?{version}"),
+    )?;
+    Ok(vec![lossy(&mediaelement), lossy(&wpmediaelement)])
 }
 
 /// wp_add_crossorigin_attributes( $html ).

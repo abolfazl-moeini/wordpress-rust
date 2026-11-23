@@ -525,6 +525,20 @@ pub(crate) fn insert_term<C: RestContext>(
     description: &[u8],
     parent: i64,
 ) -> Result<Result<i64, TermError>, RestError> {
+    insert_term_cleaning(ctx, tax, name, slug, description, parent, true)
+}
+
+/// wp_insert_term(), with clean_term_cache() skipped when `clean` is false
+/// (under wp_suspend_cache_invalidation( true )).
+fn insert_term_cleaning<C: RestContext>(
+    ctx: &mut C,
+    tax: &Taxonomy,
+    name: &[u8],
+    slug: &[u8],
+    description: &[u8],
+    parent: i64,
+    clean: bool,
+) -> Result<Result<i64, TermError>, RestError> {
     require_term_write_hooks(ctx, tax)?;
     if php_trim(&addslashes(name)).is_empty() {
         return Ok(Err(term_error(
@@ -637,7 +651,9 @@ pub(crate) fn insert_term<C: RestContext>(
     if !duplicate.is_empty() {
         return unsupported("wp_insert_term duplicate-term rollback");
     }
-    clean_taxonomy_cache(ctx, tax)?;
+    if clean {
+        clean_taxonomy_cache(ctx, tax)?;
+    }
     Ok(Ok(term_id))
 }
 
@@ -1139,6 +1155,26 @@ pub fn wp_insert_term<C: RestContext>(
 ) -> Result<Result<i64, TermError>, RestError> {
     let tax = core_taxonomy(taxonomy)?;
     insert_term(ctx, tax, name, slug, description, parent)
+}
+
+/// wp_insert_term() under wp_suspend_cache_invalidation( true ): no
+/// clean_term_cache() per term. Pair it with [`clean_term_cache`].
+pub fn wp_insert_term_suspended<C: RestContext>(
+    ctx: &mut C,
+    taxonomy: &str,
+    name: &[u8],
+    slug: &[u8],
+    parent: i64,
+) -> Result<Result<i64, TermError>, RestError> {
+    let tax = core_taxonomy(taxonomy)?;
+    insert_term_cleaning(ctx, tax, name, slug, b"", parent, false)
+}
+
+/// clean_term_cache( $ids, $taxonomy ) for a core taxonomy: its
+/// clean_taxonomy_cache(), whatever the IDs.
+pub fn clean_term_cache<C: RestContext>(ctx: &mut C, taxonomy: &str) -> Result<(), RestError> {
+    let tax = core_taxonomy(taxonomy)?;
+    clean_taxonomy_cache(ctx, tax)
 }
 
 /// wp_update_term() for categories and tags, from unslashed values.

@@ -13,8 +13,11 @@ mod comment_meta;
 mod comment_write;
 mod core;
 mod cron;
+mod db;
+mod export;
 mod format;
 mod init;
+mod maintenance_mode;
 mod media;
 mod media_regenerate;
 mod menu;
@@ -37,8 +40,11 @@ mod theme;
 mod theme_info;
 mod transient;
 mod user;
+mod user_application_password;
 mod user_caps;
+mod user_import;
 mod user_meta;
+mod user_session;
 mod user_write;
 mod widget;
 
@@ -54,6 +60,9 @@ static TABLES: &[&[Command]] = &[
     comment_meta::COMMANDS,
     core::COMMANDS,
     cron::COMMANDS,
+    db::COMMANDS,
+    export::COMMANDS,
+    maintenance_mode::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,
     menu_item::COMMANDS,
@@ -74,6 +83,8 @@ static TABLES: &[&[Command]] = &[
     transient::COMMANDS,
     user::COMMANDS,
     user_meta::COMMANDS,
+    user_application_password::COMMANDS,
+    user_session::COMMANDS,
     widget::COMMANDS,
 ];
 

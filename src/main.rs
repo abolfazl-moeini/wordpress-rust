@@ -12,17 +12,22 @@ mod comment_post;
 pub mod config;
 mod cron;
 mod ctx;
+mod deprecated_vectors;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
+mod link_template_check;
 mod login;
 mod login_post;
+mod meta_api_vectors;
 mod opml;
+mod option_api_vectors;
 mod option_vectors;
 mod parity;
+mod post_api_vectors;
 mod render_vectors;
 mod sanitize_option_vectors;
 mod setup_config;
@@ -137,6 +142,13 @@ enum Command {
         /// JSON object with `setup` SQL statements and `cases`.
         input: PathBuf,
     },
+    /// Run link-template.php URL builder programs (test tooling).
+    LinkTemplateCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of programs: `permalink_structure` plus `calls`.
+        programs: PathBuf,
+    },
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -199,8 +211,8 @@ enum Command {
         inventory: PathBuf,
         #[arg(long, default_value = "harness/ports.json")]
         ports: PathBuf,
-        #[arg(long, default_value = "harness/.local/report.json")]
-        report: PathBuf,
+        #[arg(long)]
+        report: Vec<PathBuf>,
         #[arg(long, default_value = "docs/PARITY.md")]
         output: PathBuf,
     },
@@ -965,6 +977,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
         }
+        Command::LinkTemplateCheck { config, programs } => {
+            tooling::link_template_check(&config, &programs)?
+        }
         Command::ContentTagsCheck { config, programs } => {
             tooling::content_tags_check(&config, &programs)?
         }
@@ -1001,7 +1016,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             report,
             output,
         } => {
-            parity::generate(&inventory, &ports, &report, &output)?;
+            let reports = if report.is_empty() {
+                vec![PathBuf::from("harness/.local/report.json")]
+            } else {
+                report
+            };
+            parity::generate(&inventory, &ports, &reports, &output)?;
         }
     }
     Ok(())
@@ -1445,8 +1465,8 @@ impl wprs_rest::RestContext for Ctx {
         }
         comment_notify::new_comment_notify_postauthor(self, comment_id)
     }
-    fn rest_insert_comment(&mut self, comment_id: i64, _creating: bool) -> Result<(), String> {
-        comment_notify::rest_insert_comment(self, comment_id)
+    fn rest_insert_comment(&mut self, comment_id: i64, creating: bool) -> Result<(), String> {
+        comment_notify::rest_insert_comment(self, comment_id, creating)
     }
 }
 

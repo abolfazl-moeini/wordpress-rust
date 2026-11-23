@@ -140,16 +140,78 @@ pub fn normalize_entities(content: &[u8], context: &[u8], tables: &EntityTables)
             return None;
         }
         let name = &input[..end];
-        let decoded = tables.html.get(name);
-        let output = if context == b"xml" && tables.xml.contains(name) {
-            [b"&".as_slice(), name, b";"].concat()
-        } else if context == b"xml" && decoded.is_some() {
-            decoded.unwrap().clone()
-        } else if context != b"xml" && decoded.is_some() {
-            [b"&".as_slice(), name, b";"].concat()
+        let output = if context == b"xml" {
+            xml_named_entities(name, tables)
         } else {
-            [b"&amp;".as_slice(), name, b";"].concat()
+            named_entities(name, tables)
         };
         Some((end + 1, output))
     })
+}
+
+/// kses.php::wp_kses_named_entities( $matches ) for `$matches[1]`.
+pub fn named_entities(name: &[u8], tables: &EntityTables) -> Vec<u8> {
+    if name.is_empty() || name == b"0" {
+        return Vec::new();
+    }
+    if tables.html.contains_key(name) {
+        [b"&".as_slice(), name, b";"].concat()
+    } else {
+        [b"&amp;".as_slice(), name, b";"].concat()
+    }
+}
+
+/// kses.php::wp_kses_xml_named_entities( $matches ) for `$matches[1]`.
+pub fn xml_named_entities(name: &[u8], tables: &EntityTables) -> Vec<u8> {
+    if name.is_empty() || name == b"0" {
+        return Vec::new();
+    }
+    if tables.xml.contains(name) {
+        [b"&".as_slice(), name, b";"].concat()
+    } else if let Some(decoded) = tables.html.get(name) {
+        decoded.clone()
+    } else {
+        [b"&amp;".as_slice(), name, b";"].concat()
+    }
+}
+
+/// kses.php::wp_kses_normalize_entities2( $matches ) for `$matches[1]`.
+pub fn normalize_entities2(digits: &[u8]) -> Vec<u8> {
+    if digits.is_empty() || digits == b"0" {
+        return Vec::new();
+    }
+    let number = Value::String(digits.to_vec()).to_int();
+    if allowed_codepoint(number) {
+        let stripped = digits
+            .iter()
+            .position(|b| *b != b'0')
+            .map_or(&b""[..], |i| &digits[i..]);
+        let mut padded = vec![b'0'; 3_usize.saturating_sub(stripped.len())];
+        padded.extend_from_slice(stripped);
+        [b"&#".as_slice(), &padded, b";"].concat()
+    } else {
+        [b"&amp;#".as_slice(), digits, b";"].concat()
+    }
+}
+
+/// kses.php::wp_kses_normalize_entities3( $matches ) for `$matches[1]`.
+pub fn normalize_entities3(hexchars: &[u8]) -> Vec<u8> {
+    if hexchars.is_empty() || hexchars == b"0" {
+        return Vec::new();
+    }
+    let mut number = 0_i64;
+    for &b in hexchars {
+        if let Some(d) = (b as char).to_digit(16) {
+            number = number.saturating_mul(16).saturating_add(i64::from(d));
+        }
+    }
+    if allowed_codepoint(number) {
+        let stripped = hexchars
+            .iter()
+            .position(|b| *b != b'0')
+            .map_or(&b""[..], |i| &hexchars[i..]);
+        [b"&#x".as_slice(), stripped, b";"].concat()
+    } else {
+        [b"&amp;#x".as_slice(), hexchars, b";"].concat()
+    }
 }

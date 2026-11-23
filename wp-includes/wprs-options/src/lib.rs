@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 //! Owned option reads and autoload policy from pinned wp-includes/option.php.
+pub mod settings;
 pub mod site;
 pub mod site_transients;
 pub mod transients;
+pub mod user_settings;
 
 use std::{borrow::Cow, error::Error, fmt};
 use wprs_cache::ObjectCache;
@@ -489,14 +491,36 @@ pub trait OptionsWriteContext:
     fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, OptionError>;
 }
 
-/// wp-includes/option.php::wp_protect_special_option guard. Rendering wp_die and
-/// translated/escaped output remains a future HTTP diagnostic adapter.
+/// wp-includes/option.php::wp_protect_special_option guard.
 pub fn protect_special(name: &str) -> Result<(), OptionError> {
     if matches!(name, "alloptions" | "notoptions") {
         Err(OptionError::ProtectedOption)
     } else {
         Ok(())
     }
+}
+
+/// wp-includes/option.php::wp_protect_special_option with its die message.
+pub fn wp_protect_special_option_message(name: &str) -> Option<String> {
+    if matches!(name, "alloptions" | "notoptions") {
+        Some(format!(
+            "{name} is a protected WP option and may not be modified"
+        ))
+    } else {
+        None
+    }
+}
+
+/// wp-includes/option.php::form_option: `esc_attr( get_option( $option ) )`.
+pub fn form_option<C>(ctx: &mut C, option: &str) -> Result<Value, OptionError>
+where
+    C: OptionsContext + wprs_formatting::escaping::EscapeContext<Error = OptionError>,
+{
+    let value = get(ctx, option, None)?;
+    wprs_formatting::escaping::esc_attr_value(ctx, value).map_err(|err| match err {
+        wprs_formatting::escaping::EscapeError::Context(e) => e,
+        _ => OptionError::Storage,
+    })
 }
 
 /// wp-includes/option.php::delete_option, string-name API and request cache.
@@ -876,4 +900,61 @@ pub fn set_option_autoload<C: OptionsWriteContext>(
         .iter()
         .next()
         .is_some_and(|(_, value)| value.to_bool()))
+}
+
+/// wp-includes/functions.php::_delete_option_fresh_site().
+pub fn delete_option_fresh_site<C: OptionsWriteContext>(ctx: &mut C) -> Result<bool, OptionError> {
+    update(
+        ctx,
+        "fresh_site",
+        Value::String(b"0".to_vec()),
+        &Value::Bool(false),
+    )
+}
+
+/// wp-includes/functions.php::is_blog_installed().
+/// Returns `Ok(Some(true))` if installed (or `WP_REPAIRING`), `Ok(Some(false))` if
+/// clean installation is allowed (no WP tables exist), or `Ok(None)` when one or more
+/// WP tables exist without `siteurl` (where PHP calls `wp_die()` suggesting repair).
+pub fn is_blog_installed<C: OptionsContext>(
+    ctx: &mut C,
+    wp_repairing: bool,
+    any_table_exists: bool,
+) -> Result<Option<bool>, OptionError> {
+    if ctx
+        .cache()
+        .get(&string(b"is_blog_installed"), b"default", false)
+        .expect("internal nonempty cache key")
+        .value
+        .to_bool()
+    {
+        return Ok(Some(true));
+    }
+    let installed_val = if !ctx.option_flags().installing {
+        let all = load_all(ctx, false)?;
+        if let Some(v) = lookup(&all, b"siteurl") {
+            Some(v)
+        } else {
+            ctx.option_value(b"siteurl")?.map(Value::String)
+        }
+    } else {
+        ctx.option_value(b"siteurl")?.map(Value::String)
+    };
+    let installed = installed_val.is_some_and(|v| v.to_bool());
+    ctx.cache()
+        .set(
+            &string(b"is_blog_installed"),
+            Value::Bool(installed),
+            b"default",
+            0,
+        )
+        .expect("internal nonempty cache key");
+    if installed || wp_repairing {
+        return Ok(Some(true));
+    }
+    if any_table_exists {
+        Ok(None)
+    } else {
+        Ok(Some(false))
+    }
 }

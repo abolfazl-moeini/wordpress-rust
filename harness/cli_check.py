@@ -16,13 +16,34 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixed_clock  # noqa: E402
 
 # A 21x15 PNG in this checkout, read in place by both programs.
+# A scratch directory for wp export's files, shared by both programs.
+EXPORT_DIR = tempfile.mkdtemp(prefix='wprs-cli-export-')
+
 SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
+
+# CSV files for wp user import-csv, read by both programs.
+IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))
+(IMPORT_DIR / 'users.csv').write_text(
+    'user_login,user_email,display_name,role,first_name,last_name\n'
+    'harness_csv_a,csv-a@example.test,CSV <b>A</b>,author,Ann,Able\n'
+    'harness_csv_b,csv-b@example.test,,editor,Bob,Baker\r\n'
+    '\n'
+    'harness_csv_c,csv-c@example.test,C,nope,,\n'
+    '"harness_csv_q","csv-q@example.test","Quoted, ""Name""",subscriber,,\n')
+(IMPORT_DIR / 'more.csv').write_text(
+    'user_login,user_email,roles,user_pass,user_url,nickname,description\n'
+    'harness_csv_d,csv-d@example.test,"author, contributor",Secret-9,http://d.test,Dee,Bio <b>x</b>\n'
+    'harness_csv_e,csv-a@example.test,subscriber,x,,,\n'
+    'harness_csv_f,csv-f@example.test,"author,bogus",x,,,\n'
+    ',csv-g@example.test,,x,,,\n'
+    'harness_csv_b,csv-b2@example.test,0,y,http://b.test,,\n')
 
 # (case name, [invocation]); an invocation is an argv list or
 # {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
@@ -446,6 +467,24 @@ CASES = [
                     ['term', 'delete', 'nope', '5'],
                     ['term', 'delete', 'category', 'cli-fruit', 'cli-apple-x', '--by=slug'],
                     ['term', 'list', 'category', '--format=ids']]),
+    ('post:url-to-id', [['post', 'url-to-id'], ['post', 'url-to-id', '/?p=1'],
+                        ['post', 'url-to-id', '/?page_id=2', '--format=json'],
+                        ['post', 'url-to-id', 'https://elsewhere.example/?p=1'],
+                        ['post', 'url-to-id', '/?p=999'], ['post', 'url-to-id', '/hello-world/'],
+                        ['post', 'url-to-id', '/?attachment_id=abc&p=1'],
+                        ['post', 'url-to-id', '/sample-page/'],
+                        ['rewrite', 'structure', '/%postname%/'],
+                        ['post', 'url-to-id', '/hello-world/'], ['post', 'url-to-id', '/sample-page/'],
+                        ['post', 'url-to-id', '/no-such-post/'], ['post', 'url-to-id', '/?p=1'],
+                        ['rewrite', 'structure', '']]),
+    ('term:recount', [['term', 'recount'],
+                      {'argv': ['post', 'update', '1', '--post_status=draft'], 'clock': True},
+                      ['term', 'list', 'category', 'post_tag', 'nav_menu', '--fields=term_id,taxonomy,count', '--format=csv'],
+                      ['term', 'recount', 'category', 'nope', 'post_tag', 'nav_menu'],
+                      ['term', 'list', 'category', 'post_tag', 'nav_menu', '--fields=term_id,taxonomy,count', '--format=csv'],
+                      {'argv': ['post', 'update', '1', '--post_status=publish'], 'clock': True},
+                      ['term', 'recount', 'category'],
+                      ['term', 'list', 'category', 'post_tag', 'nav_menu', '--fields=term_id,taxonomy,count', '--format=csv']]),
     ('term:meta', [['term', 'meta'], ['term', 'meta', 'list', '1', '--format=json'],
                    ['term', 'meta', 'add', '1', 'harness_cli_tmeta', 'first'],
                    ['term', 'meta', 'add', '1', 'harness_cli_tmeta', 'second'],
@@ -1271,6 +1310,257 @@ CASES = [
         ['media', 'regenerate', '35', '28', '--skip-delete'],
         ['media', 'regenerate', '35', '35', '--image_size=medium', '--only-missing'],
     ]),
+    # wp export: the WXR on stdout, the argument checks and the split-file
+    # writer's log lines (files land in a scratch directory both share).
+    ('export', [
+        ['export', '--stdout', '--dir=/tmp'],
+        {'argv': ['export', '--stdout'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type=page'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type=post,wp_block', '--max_num_posts=4'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post__in=1 2', '--skip_comments'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post__in=1', '--with_attachments'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type=post', '--category=wprs-category',
+                  '--author=wprs_admin'], 'clock': True},
+        {'argv': ['export', '--stdout', '--start_date=2020-01-01', '--end_date=2030-12-31',
+                  '--post_status=publish', '--start_id=3'], 'clock': True},
+        {'argv': ['export', '--stdout', '--post_type__not_in=attachment,revision,page,post,customize_changeset,oembed_cache,user_request'], 'clock': True},
+        ['export', '--stdout', '--post_type=bogus', '--max_num_posts=0', '--author=nobody',
+         '--category=nope', '--post_status=x', '--post__in=a', '--start_id=-1',
+         '--skip_comments=2', '--max_file_size=x', '--include_once=foo',
+         '--allow_orphan_terms=5', '--start_date=2020-13-01'],
+        ['export', '--stdout', '--post_type__not_in=bogus'],
+        ['export', '--dir=/nonexistent-wprs-export-dir'],
+        {'argv': ['export', f'--dir={EXPORT_DIR}', '--post__in=1,2', '--filename_format=one.{n}.xml'],
+         'clock': True},
+        {'argv': ['export', f'--dir={EXPORT_DIR}', '--post_type=page', '--max_file_size=0',
+                  '--include_once=categories,tags', '--filename_format=split.{n}.xml'], 'clock': True},
+    ]),
+    # Sessions: the fixture gives user 1 one unexpired session; wprs_editor
+    # gets an expired one and two live ones through user meta.
+    ('user:session', [
+        ['user', 'session'], ['user', 'session', 'list'], ['user', 'session', 'list', 'nobody'],
+        ['user', 'session', 'destroy'], ['user', 'session', 'bogus'],
+        ['user', 'session', 'list', '1'], ['user', 'session', 'list', '1', '--format=csv'],
+        ['user', 'session', 'list', '1', '--format=json'], ['user', 'session', 'list', '1', '--format=yaml'],
+        ['user', 'session', 'list', '1', '--format=count'], ['user', 'session', 'list', '1', '--format=ids'],
+        ['user', 'session', 'list', '1', '--fields=token,ip,login'], ['user', 'session', 'list', '1', '--field=ua'],
+        ['user', 'session', 'list', '1', '--format=xml'],
+        ['user', 'meta', 'update', 'wprs_editor', 'session_tokens',
+         '{"' + 'a' * 64 + '":{"expiration":2000000000,"ip":"10.0.0.1","ua":"First","login":1600000000},'
+         '"' + 'b' * 64 + '":{"expiration":1000,"ip":"10.0.0.2","ua":"Expired","login":900},'
+         '"' + 'c' * 64 + '":{"expiration":2100000000,"ua":"Third","login":1700000001}}', '--format=json'],
+        ['user', 'session', 'list', 'wprs_editor', '--format=json'],
+        ['user', 'session', 'list', 'wprs_editor', '--format=ids'],
+        ['user', 'session', 'destroy', 'wprs_editor', 'b' * 64],
+        ['user', 'session', 'destroy', 'wprs_editor', 'nope'],
+        ['user', 'session', 'destroy', 'wprs_editor', 'nope', '--all'],
+        ['user', 'session', 'destroy', 'wprs_editor'],
+        ['user', 'meta', 'get', 'wprs_editor', 'session_tokens', '--format=json'],
+        ['user', 'session', 'destroy', 'wprs_editor', 'a' * 64],
+        ['user', 'meta', 'list', 'wprs_editor', '--keys=session_tokens', '--format=count'],
+        ['user', 'session', 'list', 'wprs_editor'], ['user', 'session', 'list', 'wprs_editor', '--format=count'],
+        ['user', 'session', 'list', 'wprs_editor', '--format=json'],
+        ['user', 'session', 'destroy', 'wprs_editor', '--all'],
+        ['user', 'session', 'destroy', '1', '--all', '--quiet'],
+        ['user', 'session', 'list', '1', '--format=ids'],
+    ]),
+    ('user:check-password', [
+        ['user', 'check-password'], ['user', 'check-password', '1'],
+        ['user', 'check-password', 'nobody', 'x'],
+        {'argv': ['user', 'create', 'harness_cli_pw', 'harness-pw@example.test', '--user_pass=Se\'cret"1\\'],
+         'clock': True},
+        ['user', 'check-password', 'harness_cli_pw', 'Se\'cret"1\\'],
+        ['user', 'check-password', 'harness_cli_pw', 'Se\'cret"1\\', '--escape-chars'],
+        ['user', 'check-password', 'harness-pw@example.test', 'wrong'],
+        ['user', 'check-password', 'harness_cli_pw', 'wrong', '--escape-chars'],
+        ['user', 'check-password', 'wprs_editor', ''],
+        ['user', 'check-password', 'harness_cli_pw', 'x', 'y'],
+        ['user', 'delete', 'harness_cli_pw', '--yes'],
+    ]),
+    # Application passwords: wprs_editor gets three stored through user meta
+    # (create's password and UUID are random, so only its errors are run).
+    ('user:application-password', [
+        ['user', 'application-password'], ['user', 'application-password', 'list'],
+        ['user', 'application-password', 'list', 'nobody'],
+        ['user', 'application-password', 'list', '1'],
+        ['user', 'application-password', 'list', '1', '--format=json'],
+        ['user', 'application-password', 'list', '1', '--format=ids'],
+        ['user', 'meta', 'update', 'wprs_editor', '_application_passwords', '[{"uuid":"11111111-1111-4111-8111-111111111111","app_id":"","name":"Alpha","password":"$generic$abc","created":1700000000,"last_used":null,"last_ip":null},{"uuid":"22222222-2222-4222-8222-222222222222","app_id":"44444444-4444-4444-8444-444444444444","name":"beta","password":"$generic$def","created":1600000000,"last_used":2000000000,"last_ip":"10.0.0.1"},{"uuid":"33333333-3333-4333-8333-333333333333","app_id":"","name":"Gamma","password":"$generic$ghi","created":1700000000,"last_used":1500000000,"last_ip":"10.0.0.2"}]', '--format=json'],
+        ['user', 'application-password', 'list', 'wprs_editor'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=csv'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=json'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=yaml'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=count'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=xml'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--orderby=name', '--order=asc', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--orderby=last_used', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--orderby=last_ip', '--order=asc', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--orderby=created', '--order=asc', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--orderby=bogus'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--name=beta', '--format=json'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--app-id=', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--last-ip=10.0.0.2', '--format=ids'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--created=1600000000', '--format=count'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--fields=name,created'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--field=name'],
+        ['user', 'application-password', 'get', 'wprs_editor'],
+        ['user', 'application-password', 'get', 'wprs_editor', '22222222-2222-4222-8222-222222222222'],
+        ['user', 'application-password', 'get', 'wprs_editor', '22222222-2222-4222-8222-222222222222', '--format=json'],
+        ['user', 'application-password', 'get', 'wprs_editor', '11111111-1111-4111-8111-111111111111', '--format=yaml', '--fields=name,last_ip'],
+        ['user', 'application-password', 'get', 'wprs_editor', '11111111-1111-4111-8111-111111111111', '--field=created'],
+        ['user', 'application-password', 'get', 'wprs_editor', '11111111-1111-4111-8111-111111111111', '--format=count'],
+        ['user', 'application-password', 'get', 'wprs_editor', 'nope'],
+        ['user', 'application-password', 'exists', 'wprs_editor', 'BETA'],
+        ['user', 'application-password', 'exists', 'wprs_editor', 'delta'],
+        ['user', 'application-password', 'exists', '1', 'beta'],
+        ['user', 'application-password', 'exists', 'wprs_editor'],
+        ['user', 'application-password', 'update', 'wprs_editor', '11111111-1111-4111-8111-111111111111', '--name=New <b>Name</b> '],
+        ['user', 'application-password', 'update', 'wprs_editor', '11111111-1111-4111-8111-111111111111', '--name=New Name'],
+        ['user', 'application-password', 'update', 'wprs_editor', '33333333-3333-4333-8333-333333333333', '--app_id=x'],
+        ['user', 'application-password', 'update', 'wprs_editor', 'nope', '--name=x'],
+        ['user', 'application-password', 'record-usage', 'wprs_editor', '22222222-2222-4222-8222-222222222222'],
+        ['user', 'application-password', 'record-usage', 'wprs_editor', 'nope'],
+        ['user', 'application-password', 'create', 'wprs_editor', ''],
+        ['user', 'application-password', 'create', 'wprs_editor', '<b></b>', '--porcelain'],
+        ['user', 'application-password', 'create', 'nobody', 'x'],
+        ['user', 'application-password', 'create', 'wprs_editor'],
+        ['user', 'meta', 'get', 'wprs_editor', '_application_passwords', '--format=json'],
+        ['user', 'application-password', 'delete', 'wprs_editor'],
+        ['user', 'application-password', 'delete', 'wprs_editor', '11111111-1111-4111-8111-111111111111', '--all'],
+        ['user', 'application-password', 'delete', 'wprs_editor', '--all=1'],
+        ['user', 'application-password', 'delete', 'wprs_editor', '11111111-1111-4111-8111-111111111111', 'nope'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=json'],
+        ['user', 'application-password', 'delete', 'wprs_editor', '33333333-3333-4333-8333-333333333333'],
+        ['user', 'application-password', 'delete', 'wprs_editor', '--all'],
+        ['user', 'application-password', 'list', 'wprs_editor', '--format=count'],
+        ['user', 'application-password', 'delete', '1', '--all'],
+        ['user', 'meta', 'get', 'wprs_editor', '_application_passwords', '--format=json'],
+        ['user', 'meta', 'delete', 'wprs_editor', '_application_passwords'],
+    ]),
+    # Writes ABSPATH/.maintenance (the reference site and this checkout) and
+    # ends with it removed; every step on the fixed clock, which stamps it.
+    ('maintenance-mode', [{'argv': argv, 'clock': True} for argv in [
+        ['maintenance-mode'], ['maintenance-mode', 'status'], ['maintenance-mode', 'is-active'],
+        ['maintenance-mode', 'deactivate'], ['maintenance-mode', 'activate', '--quiet', '--bogus'],
+        ['maintenance-mode', 'activate'], ['maintenance-mode', 'status'], ['maintenance-mode', 'is-active'],
+        ['maintenance-mode', 'activate'], ['maintenance-mode', 'activate', '--force'],
+        ['maintenance-mode', 'activate', '--force=0'], ['maintenance-mode', 'status', 'extra'],
+        ['maintenance-mode', 'deactivate', '--quiet'], ['maintenance-mode', 'status'],
+        ['maintenance-mode', 'is-active'], ['maintenance-mode', 'deactivate'],
+        ['maintenance-mode', 'activate', '--quiet'], ['maintenance-mode', 'deactivate'],
+    ]]),
+    # reset-password's passwords are random: only its messages and the
+    # notices' exit status are compared.
+    ('user:reset-password', [
+        ['user', 'reset-password'],
+        {'argv': ['user', 'create', 'harness_cli_rp', 'rp@example.test', '--user_pass=a', '--porcelain'], 'clock': True},
+        {'argv': ['user', 'create', 'harness_cli_rp2', 'rp2@example.test', '--user_pass=a', '--porcelain'], 'clock': True},
+        {'argv': ['user', 'reset-password', 'harness_cli_rp', '--skip-email'], 'clock': True},
+        {'argv': ['user', 'reset-password', 'harness_cli_rp', 'nobody', 'rp2@example.test', '--skip-email'], 'clock': True},
+        {'argv': ['user', 'reset-password', 'nobody', '--skip-email'], 'clock': True},
+        {'argv': ['user', 'reset-password', 'harness_cli_rp2'], 'clock': True},
+        {'argv': ['user', 'reset-password', 'harness_cli_rp', '--skip-email', '--quiet'], 'clock': True},
+        ['user', 'check-password', 'harness_cli_rp', 'a'],
+        ['user', 'delete', 'harness_cli_rp', 'harness_cli_rp2', '--yes'],
+    ]),
+    ('user:generate', [
+        ['user', 'list', '--format=count'],
+        {'argv': ['user', 'generate', '--role=nope'], 'clock': True},
+        {'argv': ['user', 'generate', '--count=2'], 'clock': True},
+        {'argv': ['user', 'generate', '--count=2', '--role=author', '--format=ids'], 'clock': True},
+        {'argv': ['user', 'generate', '--count=1', '--role=', '--format=json'], 'clock': True},
+        {'argv': ['user', 'generate', '--count=0', '--format=ids'], 'clock': True},
+        ['user', 'list', '--role=author', '--fields=user_login,display_name,user_email,user_nicename,roles',
+         '--format=json'],
+        ['user', 'list', '--format=count'],
+        ['user', 'list', '--field=user_login', '--orderby=ID', '--order=desc', '--number=5'],
+        ['user', 'list', '--role=author', '--fields=ID,user_url,user_registered,user_activation_key,user_status',
+         '--format=json'],
+        ['user', 'check-password', 'user_1_10', 'user_1_10'],
+        ['user', 'meta', 'list', 'user_1_14', '--format=csv'],
+        ['user', 'delete', 'user_1_10', 'user_1_11', 'user_1_12', 'user_1_13', 'user_1_14', '--yes'],
+    ]),
+    ('db:read', [
+        ['db'], ['db', 'prefix'], ['db', 'prefix', 'extra', '--quiet'], ['db', 'tables'],
+        ['db', 'tables', '--scope=blog'], ['db', 'tables', '--scope=global', '--format=csv'],
+        ['db', 'tables', '--scope=bogus'], ['db', 'tables', '--scope=old'],
+        ['db', 'tables', '--scope=ms_global'], ['db', 'tables', '--scope'],
+        ['db', 'tables', '--network', '--format=csv'],
+        ['db', 'tables', '--all-tables', '--format=csv'],
+        ['db', 'tables', '--all-tables-with-prefix', '--format=csv'],
+        ['db', 'tables', 'wp_post*', 'wp_users'], ['db', 'tables', 'wp_?sers', '--scope=blog'],
+        ['db', 'tables', 'nope', 'wp_nope*'], ['db', 'tables', '--format=json'],
+        ['db', 'columns'], ['db', 'columns', 'wp_term_taxonomy'],
+        ['db', 'columns', 'wp_term_taxonomy', '--format=json'],
+        ['db', 'columns', 'wp_users', '--format=csv'], ['db', 'columns', 'wp_posts', '--format=yaml'],
+        ['db', 'columns', 'wp_options', '--format'],
+        ['db', 'columns', 'wp_options', '--no-format'], ['db', 'columns', 'wp_options', '--fields=Field'],
+        ['db', 'columns', 'nope'], ['db', 'columns', 'WP_OPTIONS'], ['db', 'nope'],
+    ]),
+    ('term:generate', [
+        ['term', 'generate'], ['term', 'generate', 'nope'],
+        {'argv': ['term', 'generate', 'category', '--count=3'], 'clock': True},
+        {'argv': ['term', 'generate', 'post_tag', '--count=2', '--format=ids'], 'clock': True},
+        {'argv': ['term', 'generate', 'link_category', '--count=1', '--format=json'], 'clock': True},
+        {'argv': ['term', 'generate', 'category', '--count=0', '--format=ids'], 'clock': True},
+        ['term', 'list', 'category', '--fields=term_id,name,slug,parent,count', '--format=csv'],
+        ['term', 'list', 'post_tag', '--fields=name,slug,description', '--format=csv'],
+        ['term', 'list', 'link_category', '--fields=name,slug', '--format=csv'],
+        ['option', 'get', 'category_children', '--format=json'],
+    ]),
+    ('comment:generate', [
+        ['comment', 'count'],
+        {'argv': ['comment', 'generate', '--count=2'], 'clock': True},
+        {'argv': ['comment', 'generate', '--count=2', '--post_id=1', '--format=ids'], 'clock': True},
+        {'argv': ['comment', 'generate', '--count=1', '--format=json'], 'clock': True},
+        {'argv': ['comment', 'generate', '--count=0', '--format=ids'], 'clock': True},
+        ['comment', 'count'], ['comment', 'count', '1'],
+        ['comment', 'list', '--fields=comment_post_ID,comment_content,comment_approved,comment_type,comment_date',
+         '--orderby=comment_ID', '--order=desc', '--number=5', '--format=csv'],
+        ['post', 'get', '1', '--field=comment_count'],
+    ]),
+    ('post:generate', [
+        ['post', 'generate', '--post_type=nope'],
+        ['post', 'generate', '--post_author=nobody'],
+        {'argv': ['post', 'generate', '--count=2'], 'clock': True},
+        {'argv': ['post', 'generate', '--count=2', '--post_type=page', '--post_status=draft', '--format=ids'],
+         'clock': True},
+        {'argv': ['post', 'generate', '--count=2', '--post_title=Hello World', '--post_author=1',
+                  '--post_date=2024-03-05', '--format=ids'], 'clock': True},
+        {'argv': ['post', 'generate', '--count=1', '--post_date=2024-03-05-10:20:30', '--post_content',
+                  '--format=ids'], 'stdin': 'Generated <b>body</b>\n', 'clock': True},
+        {'argv': ['post', 'generate', '--count=0', '--format=ids'], 'clock': True},
+        ['post', 'list', '--post_type=post,page', '--post_status=any',
+         '--fields=post_title,post_name,post_status,post_author,post_date,post_date_gmt,post_parent,post_type',
+         '--orderby=ID', '--order=desc', '--posts_per_page=7', '--format=csv'],
+        ['post', 'list', '--post_type=post', '--orderby=ID', '--order=desc', '--posts_per_page=1',
+         '--field=post_content'],
+    ]),
+    ('user:import-csv', [
+        ['user', 'import-csv'], ['user', 'import-csv', '/nonexistent/wprs-users.csv'],
+        {'argv': ['user', 'import-csv', str(IMPORT_DIR / 'users.csv')], 'clock': True},
+        ['user', 'get', 'harness_csv_a', '--fields=user_login,display_name,user_email,user_nicename,roles',
+         '--format=json'],
+        ['user', 'get', 'harness_csv_b', '--fields=display_name,roles', '--format=json'],
+        ['user', 'get', 'harness_csv_q', '--fields=display_name,roles', '--format=json'],
+        ['user', 'meta', 'list', 'harness_csv_a', '--format=csv'],
+        {'argv': ['user', 'import-csv', str(IMPORT_DIR / 'users.csv'), '--skip-update'], 'clock': True},
+        {'argv': ['user', 'import-csv', str(IMPORT_DIR / 'more.csv')], 'clock': True},
+        ['user', 'check-password', 'harness_csv_d', 'Secret-9'],
+        ['user', 'get', 'harness_csv_d', '--fields=display_name,user_url,roles', '--format=json'],
+        ['user', 'meta', 'list', 'harness_csv_d', '--format=csv'],
+        ['user', 'get', 'harness_csv_a', '--fields=user_login,display_name,user_registered,roles', '--format=json'],
+        ['user', 'meta', 'get', 'harness_csv_a', 'first_name'],
+        ['user', 'get', 'harness_csv_b', '--fields=display_name,user_email,user_url,roles', '--format=json'],
+        ['user', 'check-password', 'harness_csv_b', 'y'],
+        {'argv': ['user', 'import-csv', '-'], 'clock': True,
+         'stdin': 'user_login,user_email,role\nharness_csv_s,csv-s@example.test,author\n0,csv-z@example.test,author\n'
+                  'harness_csv_t,csv-t@example.test,contributor\n'},
+        ['user', 'list', '--field=user_login', '--orderby=ID', '--order=desc', '--number=6'],
+        ['user', 'delete', 'harness_csv_a', 'harness_csv_b', 'harness_csv_q', 'harness_csv_d', 'harness_csv_s',
+         'harness_csv_t', '--yes'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1285,7 +1575,8 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate'}
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate',
+                 'post:generate'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):

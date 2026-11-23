@@ -278,7 +278,6 @@ pub(super) fn prepare(
 
 /// user.php::reset_password.
 fn reset_password(ctx: &mut Ctx, user: &wprs_query::Row, password: &[u8]) -> Result<()> {
-    require_unhooked(ctx, "wp_password_change_notification_email")?;
     let id = Value::String(field(user, "ID")).to_int();
     let hash = wprs_auth::pluggable::hash_password(password).map_err(|e| e.to_string())?;
     ctx.query_rows("START TRANSACTION")
@@ -366,24 +365,49 @@ fn wp_password_change_notification(ctx: &mut Ctx, user: &wprs_query::Row) -> Res
     if !admin_locale.is_empty() && admin_locale != b"en_US" {
         return unsupported("notification emails in an administrator locale");
     }
+    let user_login = field(user, "user_login");
+    let user_email = field(user, "user_email");
+    let user_id = Value::String(field(user, "ID")).to_int().max(0) as u64;
     let message = [
         b"Password changed for user: ".as_slice(),
-        &field(user, "user_login"),
+        &user_login,
         b"\r\n",
     ]
     .concat();
     let blogname = option_bytes(ctx, "blogname")?;
     let blogname =
         wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
-    let subject = [b"[".as_slice(), &blogname, b"] Password Changed"].concat();
+    let defaults = wprs_mail::notify::email_array(
+        admin_email.clone(),
+        b"[%s] Password Changed".to_vec(),
+        message.clone(),
+        Vec::new(),
+    );
+    let user_obj = wprs_mail::notify::wp_user_object(user_id, &user_login, &user_email);
+    let filtered = apply_filters(
+        ctx,
+        "wp_password_change_notification_email",
+        Value::Array(defaults),
+        &[user_obj, Value::String(blogname.clone())],
+    );
+    let to = wprs_mail::notify::email_field_value(&filtered, "to", Value::String(admin_email));
+    let subject_tpl = wprs_mail::notify::email_field_bytes(
+        &filtered,
+        "subject",
+        b"[%s] Password Changed".to_vec(),
+    );
+    let subject = wprs_mail::notify::sprintf_one(&subject_tpl, &blogname);
     let subject =
         wprs_mail::notify::wp_specialchars_decode(&subject, wprs_mail::notify::Quotes::None);
+    let message = wprs_mail::notify::email_field_bytes(&filtered, "message", message);
+    let headers =
+        wprs_mail::notify::email_field_value(&filtered, "headers", Value::String(Vec::new()));
     wprs_mail::wp_mail(
         ctx,
-        Value::String(admin_email),
+        to,
         Value::String(subject),
         Value::String(message),
-        Value::String(Vec::new()),
+        headers,
         Value::Array(PhpArray::new()),
     )
     .map_err(|e| e.to_string())?;

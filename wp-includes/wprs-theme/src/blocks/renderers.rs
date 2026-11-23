@@ -57,6 +57,7 @@ fn all<C: ThemeContext>() -> Vec<Renderer<C>> {
         crate::query_loop::renderers(),
         crate::read_more::renderers(),
         crate::reusable_block::renderers(),
+        crate::rss::renderers(),
         crate::search::renderers(),
         crate::site_logo::renderers(),
         crate::tabs::renderers(),
