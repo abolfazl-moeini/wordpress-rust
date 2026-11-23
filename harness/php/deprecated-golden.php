@@ -44,6 +44,19 @@ foreach ($inputs['cases'] as $case) {
             $GLOBALS['is_macIE'] = false;
             try { return funky_javascript_fix($text); } finally { $GLOBALS['is_winIE'] = false; }
         }),
+        'wp_timezone_supported', 'gzip_compression', 'global_terms_enabled', 'is_comments_popup' => wprs_observe(
+            static fn() => $function()),
+        'is_plugin_page' => wprs_observe(static function () use ($in) {
+            if ($in['set']) { $GLOBALS['plugin_page'] = 'x'; } else { unset($GLOBALS['plugin_page']); }
+            try { return is_plugin_page(); } finally { unset($GLOBALS['plugin_page']); }
+        }),
+        'debug_fopen' => wprs_observe(static fn() => debug_fopen($text, 'r')),
+        'debug_fclose' => wprs_observe(static fn() => debug_fclose($text)),
+        'debug_fwrite' => wprs_observe(static fn() => debug_fwrite($text, $text)),
+        'default_topic_count_text' => ['result' => wprs_url_transport(default_topic_count_text(wprs_value_in($in['value']))), 'calls' => []],
+        'popuplinks' => wprs_observe(static fn() => popuplinks($text)),
+        'wp_skip_border_serialization', 'wp_skip_spacing_serialization', 'wp_skip_dimensions_serialization' => wprs_observe(
+            static fn() => $function((object) ['supports' => wprs_value_in($in['supports'])])),
         'funky_javascript_callback' => ['result' => wprs_url_transport(funky_javascript_callback([0 => '', 1 => $text])), 'calls' => []],
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

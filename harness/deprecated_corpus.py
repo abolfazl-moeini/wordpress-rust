@@ -7,10 +7,16 @@ COUNTS = {
     'wp_specialchars': 192, 'like_escape': 128, 'format_to_post': 64, 'wp_kses_js_entities': 192,
     'clean_pre': 128, 'funky_javascript_fix': 128, 'funky_javascript_callback': 64,
     'addslashes_strings_only': 96, 'wp_slash_strings_only': 96,
+    'wp_timezone_supported': 2, 'gzip_compression': 2, 'global_terms_enabled': 2, 'is_comments_popup': 2,
+    'is_plugin_page': 4, 'debug_fopen': 16, 'debug_fclose': 16, 'debug_fwrite': 16,
+    'default_topic_count_text': 32, 'popuplinks': 128,
+    'wp_skip_border_serialization': 64, 'wp_skip_spacing_serialization': 64,
+    'wp_skip_dimensions_serialization': 64,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
 TEXTS = [
+    '<a href="x">y</a>', '<A HREF=x>', '<a >z>', '<a href="a\nb">', '<a x', '<a  >', '<a>', 'a<a href=1>b<a href=2>c',
     '', 'plain', "it's", 'say "hi"', "a'b\"c", 'a & b', 'a &amp; b', '<b>bold</b>', 'x < y > z',
     '100% sure_thing', '%_%_', 'back\\slash', "tab\there\nnewline\r\nend", 'é ü 日本語 😀',
     '\xff\xfe', 'ok\x00nul', "line1\nline2", "O'Reilly & \"Sons\" <ltd>", '&#39; &#x27; &quot;',
@@ -49,6 +55,25 @@ def value(rng, depth=0):
     return {'array': items}
 
 
+SKIP = b'__experimentalSkipSerialization'
+SUPPORT_KEYS = [b'__experimentalBorder', b'spacing', b'__experimentalDimensions', b'color', b'other']
+
+
+def supports_value(rng):
+    if rng.random() < .15:
+        return rng.choice([None, False, 0, {'array': []}])
+    items = []
+    for key in rng.sample(SUPPORT_KEYS, rng.randrange(0, 4)):
+        inner = rng.choice([
+            False, True, 1, 0, None, {'hex': b'x'.hex()}, {'array': []},
+            {'array': [[{'hex': SKIP.hex()}, rng.choice([True, False, 1, 0, None, {'hex': b'0'.hex()}, {'hex': b'a'.hex()}, {'array': []}])]]},
+            {'array': [[{'hex': b'other'.hex()}, True]]},
+            {'array': [[{'hex': SKIP.hex()}, True], [{'hex': b'o'.hex()}, False]]},
+        ])
+        items.append([{'hex': key.hex()}, inner])
+    return {'array': items}
+
+
 def programs(function):
     rng = random.Random(20261201 + list(COUNTS).index(function))
     out = []
@@ -73,6 +98,17 @@ def programs(function):
                 item = {'text': raw.hex()}
             else:
                 item = {'m1': raw.hex(), 'm2': rng.choice(TEXTS).encode().hex()}
+        elif function in ('wp_skip_border_serialization', 'wp_skip_spacing_serialization',
+                          'wp_skip_dimensions_serialization'):
+            item = {'supports': supports_value(rng)}
+        elif function == 'is_plugin_page':
+            item = {'set': n % 2 == 0}
+        elif function == 'debug_fwrite':
+            item = {'hex': raw.hex(), 'debug': False}
+        elif function == 'default_topic_count_text':
+            item = {'value': scalar(rng)}
+        elif function in ('wp_timezone_supported', 'gzip_compression', 'global_terms_enabled', 'is_comments_popup'):
+            item = {}
         elif function == 'funky_javascript_fix':
             item['ie'] = rng.random() < .6
         elif function == 'funky_javascript_callback':

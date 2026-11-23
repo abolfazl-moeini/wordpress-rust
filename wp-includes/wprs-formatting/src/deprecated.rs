@@ -244,3 +244,159 @@ pub fn addslashes_strings_only(value: Value) -> Value {
 pub fn wp_slash_strings_only(value: Value) -> Value {
     crate::deep::map_deep(value, &mut addslashes_strings_only)
 }
+
+/// deprecated.php::wp_timezone_supported
+pub fn wp_timezone_supported<C: HookContext>(ctx: &mut C, wp_debug: bool) -> bool {
+    notice(ctx, b"wp_timezone_supported", b"3.2.0", b"", wp_debug);
+    true
+}
+
+/// deprecated.php::gzip_compression
+pub fn gzip_compression<C: HookContext>(ctx: &mut C, wp_debug: bool) -> bool {
+    notice(ctx, b"gzip_compression", b"2.5.0", b"", wp_debug);
+    false
+}
+
+/// deprecated.php::global_terms_enabled
+pub fn global_terms_enabled<C: HookContext>(ctx: &mut C, wp_debug: bool) -> bool {
+    notice(ctx, b"global_terms_enabled", b"6.1.0", b"", wp_debug);
+    false
+}
+
+/// deprecated.php::is_comments_popup
+pub fn is_comments_popup<C: HookContext>(ctx: &mut C, wp_debug: bool) -> bool {
+    notice(ctx, b"is_comments_popup", b"4.5.0", b"", wp_debug);
+    false
+}
+
+/// deprecated.php::is_plugin_page. `plugin_page_set` is `isset( $plugin_page )`.
+pub fn is_plugin_page<C: HookContext>(ctx: &mut C, plugin_page_set: bool, wp_debug: bool) -> bool {
+    notice(ctx, b"is_plugin_page", b"3.1.0", b"", wp_debug);
+    plugin_page_set
+}
+
+/// deprecated.php::debug_fopen
+pub fn debug_fopen<C: HookContext>(ctx: &mut C, wp_debug: bool) -> bool {
+    notice(ctx, b"debug_fopen", b"3.4.0", b"error_log()", wp_debug);
+    false
+}
+
+/// deprecated.php::debug_fclose
+pub fn debug_fclose<C: HookContext>(ctx: &mut C, wp_debug: bool) {
+    notice(ctx, b"debug_fclose", b"3.4.0", b"error_log()", wp_debug);
+}
+
+/// deprecated.php::debug_fwrite. Returns the message `error_log()` would get:
+/// only when `$GLOBALS['debug']` is truthy.
+pub fn debug_fwrite<C: HookContext>(
+    ctx: &mut C,
+    message: &[u8],
+    debug_global: bool,
+    wp_debug: bool,
+) -> Option<Vec<u8>> {
+    notice(ctx, b"debug_fwrite", b"3.4.0", b"error_log()", wp_debug);
+    debug_global.then(|| message.to_vec())
+}
+
+/// deprecated.php::default_topic_count_text (no deprecation notice).
+pub fn default_topic_count_text(count: Value) -> Value {
+    count
+}
+
+/// deprecated.php::popuplinks: `/<a (.+?)>/i` becomes
+/// `<a $1 target='_blank' rel='external'>`.
+pub fn popuplinks<C: HookContext>(ctx: &mut C, text: &[u8], wp_debug: bool) -> Vec<u8> {
+    notice(ctx, b"popuplinks", b"4.5.0", b"", wp_debug);
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        if text[i..].len() >= 3
+            && text[i] == b'<'
+            && text[i + 1].eq_ignore_ascii_case(&b'a')
+            && text[i + 2] == b' '
+        {
+            // `.+?` needs one non-newline byte, then the first `>` with no newline before it.
+            let mut k = i + 3;
+            let mut found = None;
+            while k < text.len() && text[k] != b'\n' {
+                if k > i + 3 && text[k] == b'>' {
+                    found = Some(k);
+                    break;
+                }
+                k += 1;
+            }
+            if let Some(end) = found {
+                out.extend_from_slice(b"<a ");
+                out.extend_from_slice(&text[i + 3..end]);
+                out.extend_from_slice(b" target='_blank' rel='external'>");
+                i = end + 1;
+                continue;
+            }
+        }
+        out.push(text[i]);
+        i += 1;
+    }
+    out
+}
+
+fn skip_serialization(supports: &Value, key: &[u8]) -> bool {
+    let Value::Array(supports) = supports else {
+        return false;
+    };
+    let Some(Value::Array(support)) = supports.get(&wprs_php::Key::from_bytes(key.to_vec())) else {
+        return false;
+    };
+    support
+        .get(&wprs_php::Key::from_bytes(
+            b"__experimentalSkipSerialization".to_vec(),
+        ))
+        .is_some_and(Value::to_bool)
+}
+
+/// deprecated.php::wp_skip_border_serialization; `supports` is `$block_type->supports`.
+pub fn wp_skip_border_serialization<C: HookContext>(
+    ctx: &mut C,
+    supports: &Value,
+    wp_debug: bool,
+) -> bool {
+    notice(
+        ctx,
+        b"wp_skip_border_serialization",
+        b"6.0.0",
+        b"wp_should_skip_block_supports_serialization()",
+        wp_debug,
+    );
+    skip_serialization(supports, b"__experimentalBorder")
+}
+
+/// deprecated.php::wp_skip_spacing_serialization
+pub fn wp_skip_spacing_serialization<C: HookContext>(
+    ctx: &mut C,
+    supports: &Value,
+    wp_debug: bool,
+) -> bool {
+    notice(
+        ctx,
+        b"wp_skip_spacing_serialization",
+        b"6.0.0",
+        b"wp_should_skip_block_supports_serialization()",
+        wp_debug,
+    );
+    skip_serialization(supports, b"spacing")
+}
+
+/// deprecated.php::wp_skip_dimensions_serialization
+pub fn wp_skip_dimensions_serialization<C: HookContext>(
+    ctx: &mut C,
+    supports: &Value,
+    wp_debug: bool,
+) -> bool {
+    notice(
+        ctx,
+        b"wp_skip_dimensions_serialization",
+        b"6.0.0",
+        b"wp_should_skip_block_supports_serialization()",
+        wp_debug,
+    );
+    skip_serialization(supports, b"__experimentalDimensions")
+}

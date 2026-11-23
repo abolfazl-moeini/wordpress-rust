@@ -137,6 +137,44 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             false,
         )),
         "funky_javascript_callback" => Value::String(d::funky_javascript_callback(&text()?)),
+        "wp_timezone_supported" => Value::Bool(d::wp_timezone_supported(&mut ctx, false)),
+        "gzip_compression" => Value::Bool(d::gzip_compression(&mut ctx, false)),
+        "global_terms_enabled" => Value::Bool(d::global_terms_enabled(&mut ctx, false)),
+        "is_comments_popup" => Value::Bool(d::is_comments_popup(&mut ctx, false)),
+        "is_plugin_page" => Value::Bool(d::is_plugin_page(
+            &mut ctx,
+            program["set"].as_bool().ok_or("Missing set")?,
+            false,
+        )),
+        "debug_fopen" => Value::Bool(d::debug_fopen(&mut ctx, false)),
+        "debug_fclose" => {
+            d::debug_fclose(&mut ctx, false);
+            Value::Null
+        }
+        "debug_fwrite" => d::debug_fwrite(
+            &mut ctx,
+            &text()?,
+            program["debug"].as_bool().ok_or("Missing debug")?,
+            false,
+        )
+        .map_or(Value::Null, Value::String),
+        "default_topic_count_text" => d::default_topic_count_text(value_in(&program["value"])?),
+        "popuplinks" => Value::String(d::popuplinks(&mut ctx, &text()?, false)),
+        "wp_skip_border_serialization" => Value::Bool(d::wp_skip_border_serialization(
+            &mut ctx,
+            &value_in(&program["supports"])?,
+            false,
+        )),
+        "wp_skip_spacing_serialization" => Value::Bool(d::wp_skip_spacing_serialization(
+            &mut ctx,
+            &value_in(&program["supports"])?,
+            false,
+        )),
+        "wp_skip_dimensions_serialization" => Value::Bool(d::wp_skip_dimensions_serialization(
+            &mut ctx,
+            &value_in(&program["supports"])?,
+            false,
+        )),
         other => return Err(format!("Unknown deprecated.php function {other}")),
     };
     Ok(json!({"result": transport(&result), "calls": ctx.calls}))
