@@ -253,6 +253,43 @@ pub fn theme_directory_pattern_slugs<C: ThemeContext>(ctx: &mut C) -> Result<Val
     Ok(crate::theme_json::get_patterns(&raw))
 }
 
+/// `WP_Theme_JSON_Resolver::get_user_global_styles_post_id()` (read-only lookup of
+/// the published `wp_global_styles` CPT for the active theme).
+pub fn get_user_global_styles_post_id<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Option<i64>, ThemeError> {
+    let stylesheet = match crate::classic::loaded(ctx) {
+        Some((stylesheet, _)) => stylesheet,
+        None => crate::bundled::active(ctx)?.stylesheet,
+    };
+    let p = ctx.table_prefix();
+    let rows = ctx.query_column(&format!(
+        "SELECT p.ID FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ORDER BY p.post_date DESC LIMIT 1"
+    ))?;
+    Ok(rows
+        .first()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(|s| s.parse::<i64>().ok()))
+}
+
+/// `WP_Theme_JSON_Resolver::get_user_data_from_wp_global_styles()` (read-only lookup of
+/// the published `wp_global_styles` post content for the active theme).
+pub fn get_user_data_from_wp_global_styles<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Option<String>, ThemeError> {
+    let stylesheet = match crate::classic::loaded(ctx) {
+        Some((stylesheet, _)) => stylesheet,
+        None => crate::bundled::active(ctx)?.stylesheet,
+    };
+    let p = ctx.table_prefix();
+    let rows = ctx.query_column(&format!(
+        "SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ORDER BY p.post_date DESC LIMIT 1"
+    ))?;
+    Ok(rows
+        .first()
+        .map(|bytes| String::from_utf8_lossy(bytes).into_owned()))
+}
+
 /// `wp_clean_theme_json_cache()` and `WP_Theme_JSON_Resolver::clean_cached_data()`.
 pub fn clean_theme_json_cache<C: ThemeContext>(ctx: &mut C) {
     let state = ctx.theme_state();
