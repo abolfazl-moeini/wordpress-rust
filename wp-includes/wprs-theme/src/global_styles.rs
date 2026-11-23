@@ -300,3 +300,37 @@ pub fn clean_theme_json_cache<C: ThemeContext>(ctx: &mut C) {
     resolved.data = None;
     resolved.merged = None;
 }
+
+/// `wp_enqueue_global_styles_css_custom_properties()` (`wp-includes/script-loader.php`).
+/// Registers `'global-styles-css-custom-properties'`, attaches the `variables`
+/// global stylesheet as inline CSS, and enqueues it.
+pub fn enqueue_global_styles_css_custom_properties<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<(bool, String), ThemeError> {
+    let data = merged(ctx)?;
+    enqueue_global_styles_css_custom_properties_for_data(&data)
+}
+
+/// Pure helper returning `(enqueued, inline_css)` for
+/// `wp_enqueue_global_styles_css_custom_properties()` on already-merged data.
+pub fn enqueue_global_styles_css_custom_properties_for_data(
+    merged_data: &Value,
+) -> Result<(bool, String), ThemeError> {
+    let css = crate::stylesheet::variables(merged_data)?;
+    let mut styles = crate::styles::Styles::default();
+    let mut style = crate::styles::Styles::inline_only("global-styles-css-custom-properties");
+    if !css.is_empty() {
+        style.after.push(css);
+    }
+    styles.register(style);
+    styles.enqueue("global-styles-css-custom-properties");
+    let enqueued = styles
+        .queue
+        .iter()
+        .any(|h| h == "global-styles-css-custom-properties");
+    let inline = styles
+        .get("global-styles-css-custom-properties")
+        .map(|s| s.after.join("\n"))
+        .unwrap_or_default();
+    Ok((enqueued, inline))
+}
