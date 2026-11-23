@@ -886,6 +886,69 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "time_updated": time_updated,
             }))
         }
+        "_delete_option_fresh_site" => {
+            let mut ctx = OptCtx::default();
+            if let Some(init) = input["initial"].as_str() {
+                let bytes = decode_hex(init)?;
+                let autoload = input["initial_autoload"]
+                    .as_str()
+                    .unwrap_or("on")
+                    .as_bytes()
+                    .to_vec();
+                ctx.rows.push((b"fresh_site".to_vec(), bytes, autoload));
+            }
+            let _ = wprs_options::delete_option_fresh_site(&mut ctx);
+            let val = wprs_options::get(&mut ctx, "fresh_site", Some(Value::Bool(false)))
+                .unwrap_or(Value::Bool(false));
+            let autoload = ctx
+                .rows
+                .iter()
+                .find(|(k, _, _)| k == b"fresh_site")
+                .map(|(_, _, a)| String::from_utf8_lossy(a).into_owned());
+            Ok(json!({
+                "value": transport(&val),
+                "autoload": autoload,
+            }))
+        }
+        "is_blog_installed" => {
+            let mut ctx = OptCtx::default();
+            if input["cached"].as_bool().unwrap_or(false) {
+                let _ = ctx.cache.set(
+                    &Value::String(b"is_blog_installed".to_vec()),
+                    Value::Bool(true),
+                    b"default",
+                    0,
+                );
+            }
+            if input["has_siteurl"].as_bool().unwrap_or(true) {
+                let autoload = if input["siteurl_autoload"].as_bool().unwrap_or(true) {
+                    b"on".to_vec()
+                } else {
+                    b"off".to_vec()
+                };
+                ctx.rows.push((
+                    b"siteurl".to_vec(),
+                    b"http://example.com".to_vec(),
+                    autoload,
+                ));
+            }
+            let res = wprs_options::is_blog_installed(&mut ctx, false, true)
+                .unwrap_or(None)
+                .unwrap_or(false);
+            let cached_after = ctx
+                .cache
+                .get(
+                    &Value::String(b"is_blog_installed".to_vec()),
+                    b"default",
+                    false,
+                )
+                .map(|r| r.value)
+                .unwrap_or(Value::Bool(false));
+            Ok(json!({
+                "result": res,
+                "cached_after": transport(&cached_after),
+            }))
+        }
         _ => Err(format!("unknown option_api vector: {function}")),
     }
 }

@@ -81,7 +81,8 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(die(headers, &charset, 400, b"0"));
     };
     // send_nosniff_header(), nocache_headers().
-    headers.push(("X-Content-Type-Options".into(), "nosniff".into()));
+    let (nosniff_name, nosniff_val) = wprs_php::functions_php::send_nosniff_header();
+    headers.push((nosniff_name.into(), nosniff_val.into()));
     nocache(&mut headers);
     // admin_init.
     require_unhooked(ctx, "admin_init")?;

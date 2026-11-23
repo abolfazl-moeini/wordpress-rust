@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"is_blog_installed","reference":"wp-includes/functions.php::is_blog_installed",
+"cases":[
+{"id":"golden:is_blog_installed:0000","input":{"cached":false,"has_siteurl":true,"siteurl_autoload":true},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0001","input":{"cached":true,"has_siteurl":true,"siteurl_autoload":false},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0002","input":{"cached":false,"has_siteurl":true,"siteurl_autoload":true},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0003","input":{"cached":false,"has_siteurl":true,"siteurl_autoload":false},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0004","input":{"cached":false,"has_siteurl":true,"siteurl_autoload":false},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0005","input":{"cached":true,"has_siteurl":true,"siteurl_autoload":false},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0006","input":{"cached":true,"has_siteurl":true,"siteurl_autoload":true},"expected":{"result":true,"cached_after":true}},
+{"id":"golden:is_blog_installed:0007","input":{"cached":true,"has_siteurl":true,"siteurl_autoload":true},"expected":{"result":true,"cached_after":true}}
+]}

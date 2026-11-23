@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"_delete_option_fresh_site","reference":"wp-includes/functions.php::_delete_option_fresh_site",
+"cases":[
+{"id":"golden:_delete_option_fresh_site:0000","input":{"initial":"30","initial_autoload":"off"},"expected":{"value":{"bytes":"30"},"autoload":"off"}},
+{"id":"golden:_delete_option_fresh_site:0001","input":{"initial":"30","initial_autoload":"off"},"expected":{"value":{"bytes":"30"},"autoload":"off"}},
+{"id":"golden:_delete_option_fresh_site:0002","input":{"initial":"31","initial_autoload":"on"},"expected":{"value":{"bytes":"30"},"autoload":"off"}},
+{"id":"golden:_delete_option_fresh_site:0003","input":{"initial":"30","initial_autoload":"on"},"expected":{"value":{"bytes":"30"},"autoload":"on"}},
+{"id":"golden:_delete_option_fresh_site:0004","input":{"initial":null,"initial_autoload":"on"},"expected":{"value":{"bytes":"30"},"autoload":"off"}},
+{"id":"golden:_delete_option_fresh_site:0005","input":{"initial":null,"initial_autoload":"on"},"expected":{"value":{"bytes":"30"},"autoload":"off"}},
+{"id":"golden:_delete_option_fresh_site:0006","input":{"initial":"31","initial_autoload":"off"},"expected":{"value":{"bytes":"30"},"autoload":"off"}},
+{"id":"golden:_delete_option_fresh_site:0007","input":{"initial":"30","initial_autoload":"off"},"expected":{"value":{"bytes":"30"},"autoload":"off"}}
+]}

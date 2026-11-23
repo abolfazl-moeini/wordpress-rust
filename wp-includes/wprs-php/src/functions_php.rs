@@ -2956,6 +2956,361 @@ pub fn trailingslashit_pub(s: &[u8]) -> Vec<u8> {
     trailingslashit_bytes(s)
 }
 
+/// wp-includes/load.php::wp_get_server_protocol().
+pub fn wp_get_server_protocol(server_protocol: Option<&[u8]>) -> &'static str {
+    match server_protocol {
+        Some(b"HTTP/1.1") => "HTTP/1.1",
+        Some(b"HTTP/2") => "HTTP/2",
+        Some(b"HTTP/2.0") => "HTTP/2.0",
+        Some(b"HTTP/3") => "HTTP/3",
+        _ => "HTTP/1.0",
+    }
+}
+
+/// wp-includes/load.php::wp_convert_hr_to_bytes( $value ).
+pub fn wp_convert_hr_to_bytes(value: &[u8]) -> i64 {
+    let trimmed = php_trim(value);
+    let lower: Vec<u8> = trimmed.iter().map(|b| b.to_ascii_lowercase()).collect();
+    let bytes = php_intval_str(&lower) as i128;
+    let scaled = if lower.contains(&b'g') {
+        bytes.saturating_mul(1024 * 1024 * 1024)
+    } else if lower.contains(&b'm') {
+        bytes.saturating_mul(1024 * 1024)
+    } else if lower.contains(&b'k') {
+        bytes.saturating_mul(1024)
+    } else {
+        bytes
+    };
+    if scaled >= i64::MAX as i128 {
+        i64::MAX
+    } else if scaled <= i64::MIN as i128 {
+        i64::MIN
+    } else {
+        scaled as i64
+    }
+}
+
+fn php_trim(s: &[u8]) -> &[u8] {
+    let is_ws = |b: u8| matches!(b, b' ' | b'\n' | b'\r' | b'\t' | 0x0b | 0x00);
+    let start = s.iter().position(|&b| !is_ws(b)).unwrap_or(s.len());
+    let end = s
+        .iter()
+        .rposition(|&b| !is_ws(b))
+        .map(|i| i + 1)
+        .unwrap_or(start);
+    &s[start..end]
+}
+
+fn php_intval_str(s: &[u8]) -> i64 {
+    let mut i = 0;
+    while i < s.len() && matches!(s[i], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c) {
+        i += 1;
+    }
+    let neg = if i < s.len() && s[i] == b'-' {
+        i += 1;
+        true
+    } else {
+        if i < s.len() && s[i] == b'+' {
+            i += 1;
+        }
+        false
+    };
+    let start = i;
+    while i < s.len() && s[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == start {
+        return 0;
+    }
+    let digits = &s[start..i];
+    let mut acc: u64 = 0;
+    for &b in digits {
+        let d = (b - b'0') as u64;
+        acc = acc.saturating_mul(10).saturating_add(d);
+    }
+    if neg {
+        if acc > i64::MAX as u64 {
+            i64::MIN
+        } else {
+            -(acc as i64)
+        }
+    } else if acc >= i64::MAX as u64 {
+        i64::MAX
+    } else {
+        acc as i64
+    }
+}
+
+/// wp-includes/load.php::wp_is_ini_value_changeable( $setting ).
+/// INI_USER = 1, INI_ALL = 7.
+pub fn wp_is_ini_value_changeable(setting: &[u8], ini_all: Option<&[(Vec<u8>, i64)]>) -> bool {
+    let Some(entries) = ini_all else {
+        return true;
+    };
+    for (k, access) in entries {
+        if k.as_slice() == setting && (*access == 7 || *access == 1) {
+            return true;
+        }
+    }
+    false
+}
+
+/// wp-includes/functions.php::send_nosniff_header().
+pub fn send_nosniff_header() -> (&'static str, &'static str) {
+    ("X-Content-Type-Options", "nosniff")
+}
+
+/// A single call frame matching PHP's `debug_backtrace( false )` shape.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BacktraceFrame {
+    pub class: Option<Vec<u8>>,
+    pub call_type: Vec<u8>,
+    pub function: Vec<u8>,
+    pub arg0: Option<Vec<u8>>,
+}
+
+/// wp-includes/functions.php::wp_debug_backtrace_summary( $ignore_class = null, $skip_frames = 0, $pretty = true ).
+pub fn wp_debug_backtrace_summary(
+    trace: &[BacktraceFrame],
+    ignore_class: Option<&[u8]>,
+    skip_frames: i64,
+    pretty: bool,
+    wp_content_dir: &[u8],
+    abspath: &[u8],
+) -> Value {
+    let mut skip = skip_frames + 1; // Skip wp_debug_backtrace_summary itself.
+    let norm_content = wp_normalize_path(wp_content_dir);
+    let norm_abspath = wp_normalize_path(abspath);
+    let mut caller: Vec<Vec<u8>> = Vec::new();
+    for call in trace {
+        if skip > 0 {
+            skip -= 1;
+            continue;
+        }
+        if let Some(class) = &call.class {
+            if let Some(ignore) = ignore_class
+                && ignore == class.as_slice()
+            {
+                continue;
+            }
+            let mut s =
+                Vec::with_capacity(class.len() + call.call_type.len() + call.function.len());
+            s.extend_from_slice(class);
+            s.extend_from_slice(&call.call_type);
+            s.extend_from_slice(&call.function);
+            caller.push(s);
+        } else {
+            let func = call.function.as_slice();
+            if matches!(
+                func,
+                b"do_action"
+                    | b"apply_filters"
+                    | b"do_action_ref_array"
+                    | b"apply_filters_ref_array"
+            ) {
+                let arg0 = call.arg0.as_deref().unwrap_or(b"");
+                let mut s = Vec::with_capacity(func.len() + arg0.len() + 4);
+                s.extend_from_slice(func);
+                s.extend_from_slice(b"('");
+                s.extend_from_slice(arg0);
+                s.extend_from_slice(b"')");
+                caller.push(s);
+            } else if matches!(
+                func,
+                b"include" | b"include_once" | b"require" | b"require_once"
+            ) {
+                let filename = call.arg0.as_deref().unwrap_or(b"");
+                let mut norm = wp_normalize_path(filename);
+                if !norm_content.is_empty() {
+                    norm = bytes_replace(&norm, &norm_content, b"");
+                }
+                if !norm_abspath.is_empty() {
+                    norm = bytes_replace(&norm, &norm_abspath, b"");
+                }
+                let mut s = Vec::with_capacity(func.len() + norm.len() + 4);
+                s.extend_from_slice(func);
+                s.extend_from_slice(b"('");
+                s.extend_from_slice(&norm);
+                s.extend_from_slice(b"')");
+                caller.push(s);
+            } else {
+                caller.push(call.function.clone());
+            }
+        }
+    }
+    if pretty {
+        caller.reverse();
+        let mut out = Vec::new();
+        for (i, item) in caller.iter().enumerate() {
+            if i > 0 {
+                out.extend_from_slice(b", ");
+            }
+            out.extend_from_slice(item);
+        }
+        Value::String(out)
+    } else {
+        let mut arr = PhpArray::new();
+        for (i, item) in caller.into_iter().enumerate() {
+            arr.insert(Key::Int(i as i64), Value::String(item));
+        }
+        Value::Array(arr)
+    }
+}
+
+fn bytes_replace(haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {
+    if needle.is_empty() {
+        return haystack.to_vec();
+    }
+    let mut out = Vec::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < haystack.len() {
+        if haystack[i..].starts_with(needle) {
+            out.extend_from_slice(replacement);
+            i += needle.len();
+        } else {
+            out.push(haystack[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// wp-includes/functions.php::wp_widgets_add_menu().
+pub fn wp_widgets_add_menu(submenu: &mut PhpArray, supports_widgets: bool, is_block_theme: bool) {
+    if !supports_widgets {
+        return;
+    }
+    let mut entry = PhpArray::new();
+    entry.insert(Key::Int(0), Value::String(b"Widgets".to_vec()));
+    entry.insert(Key::Int(1), Value::String(b"edit_theme_options".to_vec()));
+    entry.insert(Key::Int(2), Value::String(b"widgets.php".to_vec()));
+
+    let themes_key = Key::from_bytes(b"themes.php".to_vec());
+    let mut themes = match submenu.get(&themes_key) {
+        Some(Value::Array(a)) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    if is_block_theme {
+        let next_key = themes
+            .iter()
+            .filter_map(|(k, _)| match k {
+                Key::Int(i) if *i >= 0 => Some(*i + 1),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        themes.insert(Key::Int(next_key), Value::Array(entry));
+    } else {
+        themes.insert(Key::Int(8), Value::Array(entry));
+    }
+    // ksort( $submenu['themes.php'], SORT_NUMERIC )
+    let mut pairs: Vec<(Key, Value)> = themes.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    pairs.sort_by(|(a, _), (b, _)| {
+        let an = key_as_f64(a);
+        let bn = key_as_f64(b);
+        an.total_cmp(&bn)
+    });
+    let mut sorted = PhpArray::new();
+    for (k, v) in pairs {
+        sorted.insert(k, v);
+    }
+    submenu.insert(themes_key, Value::Array(sorted));
+}
+
+fn key_as_f64(k: &Key) -> f64 {
+    match k {
+        Key::Int(i) => *i as f64,
+        Key::String(b) => Value::String(b.clone()).to_float(),
+    }
+}
+
+fn cron_has_hook(cron: &PhpArray, hook: &[u8]) -> bool {
+    for (ts_key, hooks_val) in cron.iter() {
+        if matches!(ts_key, Key::String(s) if s == b"version") {
+            continue;
+        }
+        if let Value::Array(hooks) = hooks_val
+            && let Some(Value::Array(events)) = hooks.get(&Key::from_bytes(hook.to_vec()))
+            && !events.is_empty()
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn schedule_recurring_cron(
+    installing: bool,
+    now: i64,
+    recurrence: &[u8],
+    interval: i64,
+    hook: &[u8],
+    cron: &mut PhpArray,
+) -> bool {
+    if installing || cron_has_hook(cron, hook) {
+        return false;
+    }
+    // md5( serialize( array() ) ) == md5("a:0:{}") == "40cd750bba9870f18aada2478b24840a"
+    let sig_key = Key::from_bytes(b"40cd750bba9870f18aada2478b24840a".to_vec());
+    let mut event = PhpArray::new();
+    event.insert(
+        Key::from_bytes(b"schedule".to_vec()),
+        Value::String(recurrence.to_vec()),
+    );
+    event.insert(
+        Key::from_bytes(b"args".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+    event.insert(Key::from_bytes(b"interval".to_vec()), Value::Int(interval));
+
+    let ts_key = Key::Int(now);
+    let mut at_ts = match cron.get(&ts_key) {
+        Some(Value::Array(a)) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let hook_key = Key::from_bytes(hook.to_vec());
+    let mut by_hook = match at_ts.get(&hook_key) {
+        Some(Value::Array(a)) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    by_hook.insert(sig_key, Value::Array(event));
+    at_ts.insert(hook_key, Value::Array(by_hook));
+    cron.insert(ts_key, Value::Array(at_ts));
+    true
+}
+
+/// wp-includes/functions.php::wp_schedule_delete_old_privacy_export_files().
+pub fn wp_schedule_delete_old_privacy_export_files(
+    installing: bool,
+    now: i64,
+    cron: &mut PhpArray,
+) -> bool {
+    schedule_recurring_cron(
+        installing,
+        now,
+        b"hourly",
+        3600,
+        b"wp_privacy_delete_old_export_files",
+        cron,
+    )
+}
+
+/// wp-includes/functions.php::wp_schedule_personal_data_cleanup_requests().
+pub fn wp_schedule_personal_data_cleanup_requests(
+    installing: bool,
+    now: i64,
+    cron: &mut PhpArray,
+) -> bool {
+    schedule_recurring_cron(
+        installing,
+        now,
+        b"daily",
+        86400,
+        b"wp_privacy_personal_data_cleanup_requests",
+        cron,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
