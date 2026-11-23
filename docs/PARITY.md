@@ -11,7 +11,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 66 |
 | block | 115 | 115 |
 | class | 824 | 165 |
-| cli-command | 415 | 220 |
+| cli-command | 415 | 221 |
 | function | 4383 | 1423 |
 | hook | 3110 | 348 |
 | method | 7528 | 1043 |
@@ -1662,7 +1662,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp user exists | WP-CLI 2.11.0 | verified | src/cli/user.rs (User_Command::exists, Fetchers\User); cli:user:read |
 | cli-command | wp user generate | WP-CLI 2.11.0 | verified | src/cli/user_write.rs (User_Command::generate over wp_insert_user, single site); cli:user:generate |
 | cli-command | wp user get | WP-CLI 2.11.0 | verified | src/cli/user.rs (User_Command::get over WP_User::to_array and WP_User::$roles); cli:user:read |
-| cli-command | wp user import-csv | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp user import-csv | WP-CLI 2.11.0 | verified | src/cli/user_import.rs (User_Command::import_csv over WP_CLI\Iterators\CSV, wp_insert_user and wp_update_user, single site; remote files and role none stay Unsupported); cli:user:import-csv |
 | cli-command | wp user list | WP-CLI 2.11.0 | verified | src/cli/user.rs (User_Command::list_ over wprs_query::user_query and wp_get_users_with_no_role); cli:user:read |
 | cli-command | wp user list-caps | WP-CLI 2.11.0 | verified | src/cli/user_caps.rs (User_Command::list_caps over WP_User::get_role_caps); cli:user:roles |
 | cli-command | wp user meta | WP-CLI 2.11.0 | verified | src/cli/user_meta.rs (User_Meta_Command table; src/cli/user.rs Fetchers\User); cli:user:meta |
