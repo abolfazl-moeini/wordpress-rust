@@ -205,3 +205,127 @@ pub fn posts_nav_link<C: ThemeContext>(
     crate::classic::echo(ctx, link);
     Ok(())
 }
+
+/// Arguments of get_the_posts_navigation() and get_the_posts_pagination();
+/// `None` keeps the default.
+#[derive(Default)]
+pub struct PostsNavigationArgs<'a> {
+    pub prev_text: Option<&'a str>,
+    pub next_text: Option<&'a str>,
+    pub screen_reader_text: Option<&'a str>,
+    pub aria_label: Option<&'a str>,
+    pub class: Option<&'a str>,
+    pub mid_size: Option<i64>,
+    pub before_page_number: Option<&'a str>,
+    pub after_page_number: Option<&'a str>,
+}
+
+fn filled(s: Option<&str>) -> Option<&str> {
+    s.filter(|s| !s.is_empty() && *s != "0")
+}
+
+/// The aria label after wp_parse_args: given, else the screen reader text,
+/// else `default`.
+fn aria<'a>(args: &PostsNavigationArgs<'a>, default: &'a str) -> &'a str {
+    match filled(args.aria_label) {
+        Some(label) => label,
+        None if filled(args.screen_reader_text).is_some() => {
+            args.screen_reader_text.unwrap_or_default()
+        }
+        None => args.aria_label.unwrap_or(default),
+    }
+}
+
+/// get_the_posts_navigation( $args ).
+pub fn get_the_posts_navigation<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PostsNavigationArgs,
+) -> Result<Vec<u8>, ThemeError> {
+    let main = crate::classic::conditional::main_query(ctx)?;
+    if main.max_num_pages <= 1 {
+        return Ok(Vec::new());
+    }
+    let next_link = get_previous_posts_link(ctx, Some(args.next_text.unwrap_or("Newer posts")))?;
+    let prev_link = get_next_posts_link(ctx, Some(args.prev_text.unwrap_or("Older posts")), 0)?;
+    let mut navigation = Vec::new();
+    let truthy = |b: &Option<Vec<u8>>| b.as_ref().is_some_and(|b| !b.is_empty() && b != b"0");
+    if truthy(&prev_link) {
+        navigation.extend_from_slice(b"<div class=\"nav-previous\">");
+        navigation.extend(prev_link.unwrap_or_default());
+        navigation.extend_from_slice(b"</div>");
+    }
+    if truthy(&next_link) {
+        navigation.extend_from_slice(b"<div class=\"nav-next\">");
+        navigation.extend(next_link.unwrap_or_default());
+        navigation.extend_from_slice(b"</div>");
+    }
+    crate::adjacent_posts::navigation_markup(
+        ctx,
+        &navigation,
+        args.class.unwrap_or("posts-navigation"),
+        filled(args.screen_reader_text).unwrap_or("Posts navigation"),
+        aria(args, "Posts"),
+    )
+}
+
+/// get_the_posts_pagination( $args ) for the plain list type.
+pub fn get_the_posts_pagination<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PostsNavigationArgs,
+) -> Result<Vec<u8>, ThemeError> {
+    let main = crate::classic::conditional::main_query(ctx)?;
+    if main.max_num_pages <= 1 {
+        return Ok(Vec::new());
+    }
+    crate::comments::require_unhooked(ctx, &["the_posts_pagination_args"])?;
+    let current = paged(ctx)?;
+    let current = if current != 0 { current } else { 1 };
+    let (base, format) = crate::query_loop::default_base_format(ctx)?;
+    let prev = args.prev_text.unwrap_or("Previous");
+    let next = args.next_text.unwrap_or("Next");
+    let links = crate::query_loop::paginate_links(
+        ctx,
+        &base,
+        &format,
+        main.max_num_pages,
+        current,
+        Some(args.mid_size.unwrap_or(1)),
+        Vec::new(),
+        &crate::query_loop::Paginate {
+            prev_next: Some((prev.as_bytes(), next.as_bytes())),
+            before_page_number: args.before_page_number.unwrap_or("").as_bytes(),
+            after_page_number: args.after_page_number.unwrap_or("").as_bytes(),
+            add_fragment: b"",
+        },
+    )?;
+    let Some(links) = links.filter(|l| !l.is_empty() && l != b"0") else {
+        return Ok(Vec::new());
+    };
+    crate::adjacent_posts::navigation_markup(
+        ctx,
+        &links,
+        args.class.unwrap_or("pagination"),
+        filled(args.screen_reader_text).unwrap_or("Posts pagination"),
+        aria(args, "Posts pagination"),
+    )
+}
+
+/// the_posts_navigation().
+pub fn the_posts_navigation<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PostsNavigationArgs,
+) -> Result<(), ThemeError> {
+    let out = get_the_posts_navigation(ctx, args)?;
+    crate::classic::echo(ctx, out);
+    Ok(())
+}
+
+/// the_posts_pagination().
+pub fn the_posts_pagination<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PostsNavigationArgs,
+) -> Result<(), ThemeError> {
+    let out = get_the_posts_pagination(ctx, args)?;
+    crate::classic::echo(ctx, out);
+    Ok(())
+}

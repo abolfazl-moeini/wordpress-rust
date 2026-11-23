@@ -186,6 +186,29 @@ foreach ($programs as $program) {
                 }
                 $r = ob_get_clean();
                 break;
+            case 'get_the_posts_navigation':
+            case 'get_the_posts_pagination':
+            case 'the_posts_navigation':
+            case 'the_posts_pagination':
+                $args = [];
+                foreach (['prev_text', 'next_text', 'class', 'mid_size'] as $k) {
+                    if (isset($c[$k])) {
+                        $args[$k] = $c[$k];
+                    }
+                }
+                foreach (['screen' => 'screen_reader_text', 'aria' => 'aria_label', 'before' => 'before_page_number', 'after' => 'after_page_number'] as $from => $to) {
+                    if (isset($c[$from])) {
+                        $args[$to] = $c[$from];
+                    }
+                }
+                if (str_starts_with($c['fn'], 'get_')) {
+                    $r = ($c['fn'])($args);
+                } else {
+                    ob_start();
+                    ($c['fn'])($args);
+                    $r = ob_get_clean();
+                }
+                break;
             case 'get_posts_nav_link':
                 $args = [];
                 foreach (['sep', 'prelabel', 'nxtlabel'] as $k) {

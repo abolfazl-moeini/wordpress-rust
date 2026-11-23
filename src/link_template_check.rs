@@ -136,11 +136,21 @@ fn posts_links_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
     ctx.request_uri = call["uri"].as_str().unwrap_or("/").as_bytes().to_vec();
     let max = call["max_page"].as_i64().unwrap_or(0);
     let label = call["label"].as_str();
+    let nav_args = wprs_theme::posts_links::PostsNavigationArgs {
+        prev_text: call["prev_text"].as_str(),
+        next_text: call["next_text"].as_str(),
+        screen_reader_text: call["screen"].as_str(),
+        aria_label: call["aria"].as_str(),
+        class: call["class"].as_str(),
+        mid_size: call["mid_size"].as_i64(),
+        before_page_number: call["before"].as_str(),
+        after_page_number: call["after"].as_str(),
+    };
     let echoed = |ctx: &mut Ctx, r: Result<(), wprs_theme::ThemeError>| {
         let out = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
         r.map(|()| out)
     };
-    if name.ends_with("_link") && !name.starts_with("get_") {
+    if name.ends_with("_link") && !name.starts_with("get_") || name.starts_with("the_posts_") {
         wprs_theme::classic::ob_start(ctx);
     }
     let r = match name {
@@ -158,6 +168,16 @@ fn posts_links_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
             let r = l::previous_posts_link(ctx, label);
             echoed(ctx, r).map(Some)
         }
+        "get_the_posts_navigation" => l::get_the_posts_navigation(ctx, &nav_args).map(Some),
+        "get_the_posts_pagination" => l::get_the_posts_pagination(ctx, &nav_args).map(Some),
+        "the_posts_navigation" => {
+            let r = l::the_posts_navigation(ctx, &nav_args);
+            echoed(ctx, r).map(Some)
+        }
+        "the_posts_pagination" => {
+            let r = l::the_posts_pagination(ctx, &nav_args);
+            echoed(ctx, r).map(Some)
+        }
         "get_posts_nav_link" => l::get_posts_nav_link(
             ctx,
             call["sep"].as_str(),
@@ -166,7 +186,6 @@ fn posts_links_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
         )
         .map(Some),
         _ => {
-            wprs_theme::classic::ob_start(ctx);
             let r = l::posts_nav_link(
                 ctx,
                 call["sep"].as_str().unwrap_or(""),
@@ -375,7 +394,11 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
         | "next_posts_link"
         | "previous_posts_link"
         | "get_posts_nav_link"
-        | "posts_nav_link"),
+        | "posts_nav_link"
+        | "get_the_posts_navigation"
+        | "get_the_posts_pagination"
+        | "the_posts_navigation"
+        | "the_posts_pagination"),
     ) = call["fn"].as_str()
     {
         return posts_links_call(ctx, name, call);

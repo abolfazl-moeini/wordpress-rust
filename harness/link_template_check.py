@@ -105,7 +105,7 @@ def nav_calls():
     labels = [None, 'Older', 'A & B', '&laquo; Back', 'x &amp; y', '&#8212;', 'caf\u00e9 &foo']
     for uri in uris:
         for paged in (0, 1, 2, 3, 5):
-            for max_ in (0, 1, 3, 6):
+            for max_ in (0, 1, 3, 6, 12):
                 for single in (False, True):
                     env = {'uri': uri, 'paged': paged, 'max': max_, 'single': single, 'singular': single}
                     for fn in ('get_previous_posts_page_link', 'previous_posts'):
@@ -118,6 +118,11 @@ def nav_calls():
                         out.append({'fn': 'previous_posts_link', 'label': label, **env})
                         out.append({'fn': 'get_next_posts_link', 'label': label, 'max_page': 0, **env})
                         out.append({'fn': 'next_posts_link', 'label': label, 'max_page': 3, **env})
+                    for nav in ({}, {'prev_text': 'Back', 'next_text': 'Fwd', 'screen': 'Nav & x', 'aria': '', 'class': 'c1 c2'},
+                                {'mid_size': 0, 'before': '<i>', 'after': '</i>', 'aria': 'Lbl'}, {'mid_size': 3}):
+                        for fn in ('get_the_posts_navigation', 'the_posts_navigation', 'get_the_posts_pagination',
+                                   'the_posts_pagination'):
+                            out.append({'fn': fn, **nav, **env})
                     for sep in ({}, {'sep': ' | '}, {'sep': 'a & b', 'prelabel': 'P', 'nxtlabel': 'N'}):
                         out.append({'fn': 'get_posts_nav_link', **sep, **env})
                         out.append({'fn': 'posts_nav_link', **sep, **env})
