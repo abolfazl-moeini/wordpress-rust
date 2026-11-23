@@ -1,0 +1,75 @@
+"""link-template.php URL builders: permalinks, archive/feed/search links and
+user_trailingslashit, compared with the pinned PHP under several permalink
+structures. Suite id `link-template:urls`."""
+import json
+import os
+import subprocess
+
+STRUCTURES = ['', '/%postname%/', '/%year%/%monthnum%/%day%/%postname%/', '/archives/%post_id%',
+              '/%category%/%postname%', '/index.php/%postname%/']
+
+
+def calls():
+    out = []
+    for pid in list(range(1, 81)) + [99999]:
+        for fn in ('get_permalink', 'get_the_permalink', 'get_page_link', '_get_page_link',
+                   'get_attachment_link', 'get_post_comments_feed_link'):
+            out.append({'fn': fn, 'id': pid})
+    for year in ('2020', '1999', '0001', '2038'):
+        out.append({'fn': 'get_year_link', 'year': year})
+        for month in (1, 9, 12):
+            out.append({'fn': 'get_month_link', 'year': year, 'month': month})
+            out.append({'fn': 'get_day_link', 'year': year, 'month': month, 'day': 5})
+    for feed in ('', 'rss2', 'atom', 'rdf', 'rss', 'comments_rss2', 'comments_atom', 'bogus'):
+        out.append({'fn': 'get_feed_link', 'feed': feed})
+    for query in ('hello', 'a b', 'café ☃', 'x/y?z=1&w', '0', '%20', '<b>', 'a\\\\b', '1', '  '):
+        out.append({'fn': 'get_search_link', 'query': query})
+        out.append({'fn': 'get_search_feed_link', 'query': query})
+    for uid in (1, 2, 3, 4, 5, 6, 7, 8, 99999):
+        out.append({'fn': 'get_author_feed_link', 'id': uid})
+    for tax in ('category', 'post_tag', 'nav_menu', 'bogus'):
+        for tid in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 99999):
+            out.append({'fn': 'get_term_feed_link', 'id': tid, 'taxonomy': tax})
+    for url in ('', 'http://example.org', 'http://example.org/', 'http://example.org/a//', '/x', 'a b'):
+        for kind in ('', 'single', 'category', 'feed'):
+            out.append({'fn': 'user_trailingslashit', 'url': url, 'type': kind})
+    return out
+
+
+def cases(native, root, local, binary, config, selected):
+    suite = 'link-template:urls'
+    if selected is not None and selected != suite:
+        return []
+    shared = calls()
+    corpus = [{'permalink_structure': s, 'calls': shared} for s in STRUCTURES]
+    inputs = local / f'link-template-{os.getpid()}.json'
+    inputs.write_text(json.dumps(corpus))
+    original = native.wp('option', 'get', 'permalink_structure', check_missing=True) or ''
+    try:
+        expected = []
+        for program in corpus:
+            native.wp('option', 'update', 'permalink_structure', program['permalink_structure'])
+            one = local / f'link-template-one-{os.getpid()}.json'
+            one.write_text(json.dumps([program]))
+            try:
+                expected.extend(json.loads(native.wp('eval-file', str(root / 'harness/php/link-template-check.php'), str(one))))
+            finally:
+                one.unlink(missing_ok=True)
+        native.wp('option', 'update', 'permalink_structure', original)
+        result = subprocess.run([str(binary), 'link-template-check', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=300)
+    finally:
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError('Link template probe failed: ' + result.stderr)
+    actual = json.loads(result.stdout)
+    differences = []
+    for program, want, got in zip(corpus, expected, actual):
+        for step, a, b in zip(program['calls'], want, got):
+            if a != b:
+                differences.append({'structure': program['permalink_structure'], 'call': step,
+                                    'reference': a, 'wprs': b})
+    if len(expected) != len(actual):
+        differences.append({'count': [len(expected), len(actual)]})
+    return [{'id': suite, 'kind': 'link-template', 'passed': not differences,
+             'programs': len(corpus) * len(shared), 'differences': differences[:3000]}]
