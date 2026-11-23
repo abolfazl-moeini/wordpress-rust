@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 //! Owned option reads and autoload policy from pinned wp-includes/option.php.
+pub mod settings;
 pub mod site;
 pub mod site_transients;
 pub mod transients;
+pub mod user_settings;
 
 use std::{borrow::Cow, error::Error, fmt};
 use wprs_cache::ObjectCache;
@@ -489,14 +491,36 @@ pub trait OptionsWriteContext:
     fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, OptionError>;
 }
 
-/// wp-includes/option.php::wp_protect_special_option guard. Rendering wp_die and
-/// translated/escaped output remains a future HTTP diagnostic adapter.
+/// wp-includes/option.php::wp_protect_special_option guard.
 pub fn protect_special(name: &str) -> Result<(), OptionError> {
     if matches!(name, "alloptions" | "notoptions") {
         Err(OptionError::ProtectedOption)
     } else {
         Ok(())
     }
+}
+
+/// wp-includes/option.php::wp_protect_special_option with its die message.
+pub fn wp_protect_special_option_message(name: &str) -> Option<String> {
+    if matches!(name, "alloptions" | "notoptions") {
+        Some(format!(
+            "{name} is a protected WP option and may not be modified"
+        ))
+    } else {
+        None
+    }
+}
+
+/// wp-includes/option.php::form_option: `esc_attr( get_option( $option ) )`.
+pub fn form_option<C>(ctx: &mut C, option: &str) -> Result<Value, OptionError>
+where
+    C: OptionsContext + wprs_formatting::escaping::EscapeContext<Error = OptionError>,
+{
+    let value = get(ctx, option, None)?;
+    wprs_formatting::escaping::esc_attr_value(ctx, value).map_err(|err| match err {
+        wprs_formatting::escaping::EscapeError::Context(e) => e,
+        _ => OptionError::Storage,
+    })
 }
 
 /// wp-includes/option.php::delete_option, string-name API and request cache.
