@@ -12,6 +12,33 @@ type Replay = fn(&str, Json) -> Result<Json>;
 
 /// Every replayable function, by the name the oracle script passes.
 const VECTORS: &[(&str, Replay)] = &[
+    // wp-includes/deprecated.php
+    ("wp_timezone_supported", deprecated),
+    ("gzip_compression", deprecated),
+    ("global_terms_enabled", deprecated),
+    ("is_comments_popup", deprecated),
+    ("is_plugin_page", deprecated),
+    ("debug_fopen", deprecated),
+    ("debug_fclose", deprecated),
+    ("debug_fwrite", deprecated),
+    ("default_topic_count_text", deprecated),
+    ("popuplinks", deprecated),
+    ("wp_skip_border_serialization", deprecated),
+    ("wp_skip_spacing_serialization", deprecated),
+    ("wp_skip_dimensions_serialization", deprecated),
+    ("addslashes_gpc", deprecated),
+    ("attribute_escape", deprecated),
+    ("js_escape", deprecated),
+    ("clean_url", deprecated),
+    ("wp_specialchars", deprecated),
+    ("like_escape", deprecated),
+    ("format_to_post", deprecated),
+    ("wp_kses_js_entities", deprecated),
+    ("clean_pre", deprecated),
+    ("funky_javascript_fix", deprecated),
+    ("funky_javascript_callback", deprecated),
+    ("addslashes_strings_only", deprecated),
+    ("wp_slash_strings_only", deprecated),
     // Theme JSON and global styles.
     ("theme-css-front", theme_css_front),
     ("theme-css-styles", theme_css_styles),
@@ -623,6 +650,10 @@ fn texturize(function: &str, input: Json) -> Result<Json> {
 
 fn shortcodes(function: &str, input: Json) -> Result<Json> {
     Ok(crate::shortcodes_vectors::replay(function, input)?)
+}
+
+fn deprecated(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::deprecated_vectors::replay(function, input)?)
 }
 
 fn functions_php(function: &str, input: Json) -> Result<Json> {

@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","function":"is_comments_popup","reference":"wp-includes/deprecated.php::is_comments_popup",
+"cases":[
+{"id":"golden:is_comments_popup:0000","input":[],"expected":{"result":false,"calls":[[{"bytes":"69735f636f6d6d656e74735f706f707570"},{"bytes":""},{"bytes":"342e352e30"}]]}},
+{"id":"golden:is_comments_popup:0001","input":[],"expected":{"result":false,"calls":[[{"bytes":"69735f636f6d6d656e74735f706f707570"},{"bytes":""},{"bytes":"342e352e30"}]]}}
+]}

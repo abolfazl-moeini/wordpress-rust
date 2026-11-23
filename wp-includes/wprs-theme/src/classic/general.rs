@@ -328,13 +328,13 @@ fn builtin_search_form<C: ThemeContext + 'static>(
     Ok(())
 }
 
-/// get_privacy_policy_url().
-fn privacy_policy_url<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, i64), ThemeError> {
+/// get_privacy_policy_url(), with the policy page ID.
+pub fn privacy_policy_url<C: ThemeContext>(ctx: &mut C) -> Result<(Vec<u8>, i64), ThemeError> {
     let id = Value::String(page::option(ctx, "wp_page_for_privacy_policy")?).to_int();
     let mut url = Vec::new();
     if id != 0
         && let Some(post) = crate::comments::get_post(ctx, id)?
-        && wprs_feeds::content::field(&post, "post_status") == b"publish"
+        && wprs_feeds::permalinks::get_post_status(ctx, &post)? == b"publish"
     {
         url = wprs_feeds::content::get_permalink(ctx, &post)?;
     }
@@ -354,6 +354,17 @@ pub fn the_privacy_policy_link<C: ThemeContext>(
     before: &str,
     after: &str,
 ) -> Result<(), ThemeError> {
+    let link = get_the_privacy_policy_link(ctx, before, after)?;
+    echo(ctx, link);
+    Ok(())
+}
+
+/// get_the_privacy_policy_link( $before, $after ).
+pub fn get_the_privacy_policy_link<C: ThemeContext>(
+    ctx: &mut C,
+    before: &str,
+    after: &str,
+) -> Result<Vec<u8>, ThemeError> {
     let (url, id) = privacy_policy_url(ctx)?;
     let title = if id != 0 {
         match crate::comments::get_post(ctx, id)? {
@@ -384,10 +395,11 @@ pub fn the_privacy_policy_link<C: ThemeContext>(
     );
     take_hook_error(ctx)?;
     let link = string(filtered, "the_privacy_policy_link")?;
-    if !link.is_empty() {
-        echo(ctx, [before.as_bytes(), &link, after.as_bytes()].concat());
-    }
-    Ok(())
+    Ok(if link.is_empty() {
+        Vec::new()
+    } else {
+        [before.as_bytes(), &link, after.as_bytes()].concat()
+    })
 }
 
 /// body_class( $css_class ) with no extra classes.

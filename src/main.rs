@@ -12,12 +12,14 @@ mod comment_post;
 pub mod config;
 mod cron;
 mod ctx;
+mod deprecated_vectors;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
+mod link_template_check;
 mod login;
 mod login_post;
 mod meta_api_vectors;
@@ -143,6 +145,13 @@ enum Command {
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `cases`.
         input: PathBuf,
+    },
+    /// Run link-template.php URL builder programs (test tooling).
+    LinkTemplateCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of programs: `permalink_structure` plus `calls`.
+        programs: PathBuf,
     },
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
@@ -979,6 +988,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
+        }
+        Command::LinkTemplateCheck { config, programs } => {
+            tooling::link_template_check(&config, &programs)?
         }
         Command::ContentTagsCheck { config, programs } => {
             tooling::content_tags_check(&config, &programs)?

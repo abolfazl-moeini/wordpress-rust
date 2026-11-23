@@ -1,0 +1,106 @@
+<?php
+// link-template.php URL builder oracle, compared with `wprs link-template-check`.
+// The harness stores the permalink structure before each run so that the
+// rewrite and taxonomy registrations see it at boot. Missing posts and terms give false.
+$programs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+// WP-CLI installs priority-0 closures on site_url and home_url that force the
+// scheme of its --url; pinned WordPress has none, so remove them.
+remove_all_filters('site_url');
+remove_all_filters('home_url');
+$out = [];
+$privacy_original = get_option('wp_page_for_privacy_policy');
+foreach ($programs as $program) {
+    $results = [];
+    foreach ($program['calls'] as $c) {
+        $id = $c['id'] ?? 0;
+        switch ($c['fn']) {
+            case 'get_permalink':
+            case 'get_the_permalink':
+            case 'get_page_link':
+            case '_get_page_link':
+            case 'get_attachment_link':
+            case 'get_post_comments_feed_link':
+                $fn = $c['fn'];
+                // The Rust side models an absent post as false (get_post() null).
+                $r = get_post($id) ? $fn($id) : false;
+                break;
+            case 'get_year_link':
+                $r = get_year_link($c['year']);
+                break;
+            case 'get_month_link':
+                $r = get_month_link($c['year'], $c['month']);
+                break;
+            case 'get_day_link':
+                $r = get_day_link($c['year'], $c['month'], $c['day']);
+                break;
+            case 'get_feed_link':
+                $r = get_feed_link($c['feed']);
+                break;
+            case 'get_search_link':
+                $r = get_search_link($c['query']);
+                break;
+            case 'get_search_feed_link':
+                $r = get_search_feed_link($c['query']);
+                break;
+            case 'get_author_feed_link':
+                $r = get_author_feed_link($id);
+                break;
+            case 'get_term_feed_link':
+                $r = get_term_feed_link($id, $c['taxonomy']);
+                break;
+            case 'user_trailingslashit':
+                $r = user_trailingslashit($c['url'], $c['type']);
+                break;
+            case 'set_url_scheme':
+                $r = set_url_scheme($c['url'], $c['scheme'] ?? null);
+                break;
+            case 'site_url':
+            case 'network_site_url':
+            case 'home_url':
+            case 'network_home_url':
+            case 'includes_url':
+                $r = ($c['fn'])($c['path'], $c['scheme'] ?? null);
+                break;
+            case 'get_site_url':
+            case 'get_home_url':
+                $r = ($c['fn'])(null, $c['path'], $c['scheme'] ?? null);
+                break;
+            case 'admin_url':
+            case 'network_admin_url':
+            case 'user_admin_url':
+            case 'self_admin_url':
+                $r = array_key_exists('scheme', $c) && null !== $c['scheme'] ? ($c['fn'])($c['path'], $c['scheme']) : ($c['fn'])($c['path']);
+                break;
+            case 'get_admin_url':
+                $r = array_key_exists('scheme', $c) && null !== $c['scheme'] ? get_admin_url(null, $c['path'], $c['scheme']) : get_admin_url(null, $c['path']);
+                break;
+            case 'content_url':
+                $r = content_url($c['path']);
+                break;
+            case 'wp_force_plain_post_permalink':
+                $r = wp_force_plain_post_permalink($id);
+                break;
+            case 'get_privacy_policy_url':
+            case 'get_the_privacy_policy_link':
+            case 'the_privacy_policy_link':
+                update_option('wp_page_for_privacy_policy', $c['page']);
+                $fn = $c['fn'];
+                if ('get_privacy_policy_url' === $fn) {
+                    $r = get_privacy_policy_url();
+                } elseif ('get_the_privacy_policy_link' === $fn) {
+                    $r = get_the_privacy_policy_link($c['before'], $c['after']);
+                } else {
+                    ob_start();
+                    the_privacy_policy_link($c['before'], $c['after']);
+                    $r = ob_get_clean();
+                }
+                break;
+            default:
+                $r = ['error' => 'unknown fn'];
+        }
+        $results[] = $r;
+    }
+    $out[] = $results;
+}
+update_option('wp_page_for_privacy_policy', $privacy_original);
+echo wp_json_encode($out);
