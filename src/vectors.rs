@@ -442,6 +442,34 @@ const VECTORS: &[(&str, Replay)] = &[
     ("update_meta_cache", meta_api),
     ("get_meta_sql", meta_api),
     ("wp_metadata_lazyloader", meta_api),
+    // Core Post API (wp-includes/post.php).
+    ("post_type_exists", post_api),
+    ("is_post_type_hierarchical", post_api),
+    ("get_post_type_object", post_api),
+    ("add_post_type_support", post_api),
+    ("remove_post_type_support", post_api),
+    ("get_all_post_type_supports", post_api),
+    ("get_post_types_by_support", post_api),
+    ("register_post_status", post_api),
+    ("get_post_status_object", post_api),
+    ("get_post_stati", post_api),
+    ("get_post_statuses", post_api),
+    ("get_page_statuses", post_api),
+    ("is_post_status_viewable", post_api),
+    ("register_post_meta", post_api),
+    ("unregister_post_meta", post_api),
+    ("_count_posts_cache_key", post_api),
+    ("get_post_mime_types", post_api),
+    ("wp_match_mime_types", post_api),
+    ("wp_post_mime_type_where", post_api),
+    ("get_extended", post_api),
+    ("_wp_relative_upload_path", post_api),
+    ("_truncate_post_slug", post_api),
+    ("get_page_children", post_api),
+    ("get_page_hierarchy", post_api),
+    ("_page_traverse_name", post_api),
+    ("wp_resolve_post_date", post_api),
+    ("wp_cache_set_posts_last_changed", post_api),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),
@@ -597,6 +625,10 @@ fn option_api(function: &str, input: Json) -> Result<Json> {
 
 fn meta_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::meta_api_vectors::replay(function, &input)?)
+}
+
+fn post_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::post_api_vectors::replay(function, &input)?)
 }
 
 fn strings(function: &str, input: Json) -> Result<Json> {

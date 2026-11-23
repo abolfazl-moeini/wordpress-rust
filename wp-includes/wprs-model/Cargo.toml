@@ -12,3 +12,4 @@ wprs-options = { path = "../wprs-options" }
 wprs-formatting = { path = "../wprs-formatting" }
 wprs-auth = { path = "../wprs-auth" }
 wprs-db = { path = "../wprs-db" }
+wprs-media = { path = "../wprs-media" }
