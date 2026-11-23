@@ -98,6 +98,32 @@ def user_calls():
     return out
 
 
+def nav_calls():
+    out = []
+    uris = ['/', '/?paged=2', '/?s=x&paged=3', '/page/2/', '/category/uncategorized/page/3/',
+            '/index.php/page/2/', '/?cat=1', '/2020/05/', '/?p=1', '/a%20b/page/4', '/?x=1&paged=9#f']
+    labels = [None, 'Older', 'A & B', '&laquo; Back', 'x &amp; y', '&#8212;', 'caf\u00e9 &foo']
+    for uri in uris:
+        for paged in (0, 1, 2, 3, 5):
+            for max_ in (0, 1, 3, 6):
+                for single in (False, True):
+                    env = {'uri': uri, 'paged': paged, 'max': max_, 'single': single, 'singular': single}
+                    for fn in ('get_previous_posts_page_link', 'previous_posts'):
+                        out.append({'fn': fn, **env})
+                    for max_page in (0, 2, 4):
+                        for fn in ('get_next_posts_page_link', 'next_posts'):
+                            out.append({'fn': fn, 'max_page': max_page, **env})
+                    for label in labels:
+                        out.append({'fn': 'get_previous_posts_link', 'label': label, **env})
+                        out.append({'fn': 'previous_posts_link', 'label': label, **env})
+                        out.append({'fn': 'get_next_posts_link', 'label': label, 'max_page': 0, **env})
+                        out.append({'fn': 'next_posts_link', 'label': label, 'max_page': 3, **env})
+                    for sep in ({}, {'sep': ' | '}, {'sep': 'a & b', 'prelabel': 'P', 'nxtlabel': 'N'}):
+                        out.append({'fn': 'get_posts_nav_link', **sep, **env})
+                        out.append({'fn': 'posts_nav_link', **sep, **env})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
@@ -105,6 +131,8 @@ def cases(native, root, local, binary, config, selected):
                         [{'permalink_structure': '', 'calls': site_calls()}])
             + run_suite(native, root, local, binary, config, selected, 'link-template:users',
                         [{'permalink_structure': '', 'calls': user_calls()}])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:posts-nav',
+                        [{'permalink_structure': s, 'calls': nav_calls()} for s in STRUCTURES[:2] + STRUCTURES[5:]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
                         [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
 

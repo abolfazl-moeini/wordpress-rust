@@ -54,6 +54,7 @@ mod post_author;
 mod post_featured_image;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
+pub mod posts_links;
 pub(crate) mod query_loop;
 mod read_more;
 mod redirect;

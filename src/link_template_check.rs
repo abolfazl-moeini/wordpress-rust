@@ -120,7 +120,81 @@ fn optn<E: std::fmt::Display>(r: Result<Option<Vec<u8>>, E>) -> Json {
     }
 }
 
+/// The posts-page links: a main query with the call's `paged`, `max` and
+/// single/singular flags, and `REQUEST_URI` set to the call's URI.
+fn posts_links_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
+    use wprs_theme::posts_links as l;
+    let mut main = wprs_query::wp_query::WpQuery::default();
+    main.vars.insert(
+        wprs_php::Key::from_bytes(b"paged".to_vec()),
+        Value::Int(call["paged"].as_i64().unwrap_or(0)),
+    );
+    main.max_num_pages = call["max"].as_i64().unwrap_or(0);
+    main.flags.is_single = call["single"].as_bool().unwrap_or(false);
+    main.flags.is_singular = call["singular"].as_bool().unwrap_or(false);
+    ctx.theme.main = Some(main);
+    ctx.request_uri = call["uri"].as_str().unwrap_or("/").as_bytes().to_vec();
+    let max = call["max_page"].as_i64().unwrap_or(0);
+    let label = call["label"].as_str();
+    let echoed = |ctx: &mut Ctx, r: Result<(), wprs_theme::ThemeError>| {
+        let out = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+        r.map(|()| out)
+    };
+    if name.ends_with("_link") && !name.starts_with("get_") {
+        wprs_theme::classic::ob_start(ctx);
+    }
+    let r = match name {
+        "get_next_posts_page_link" => l::get_next_posts_page_link(ctx, max),
+        "get_previous_posts_page_link" => l::get_previous_posts_page_link(ctx),
+        "next_posts" => l::next_posts(ctx, max).map(Some),
+        "previous_posts" => l::previous_posts(ctx).map(Some),
+        "get_next_posts_link" => l::get_next_posts_link(ctx, label, max),
+        "get_previous_posts_link" => l::get_previous_posts_link(ctx, label),
+        "next_posts_link" => {
+            let r = l::next_posts_link(ctx, label, max);
+            echoed(ctx, r).map(Some)
+        }
+        "previous_posts_link" => {
+            let r = l::previous_posts_link(ctx, label);
+            echoed(ctx, r).map(Some)
+        }
+        "get_posts_nav_link" => l::get_posts_nav_link(
+            ctx,
+            call["sep"].as_str(),
+            call["prelabel"].as_str(),
+            call["nxtlabel"].as_str(),
+        )
+        .map(Some),
+        _ => {
+            wprs_theme::classic::ob_start(ctx);
+            let r = l::posts_nav_link(
+                ctx,
+                call["sep"].as_str().unwrap_or(""),
+                call["prelabel"].as_str().unwrap_or(""),
+                call["nxtlabel"].as_str().unwrap_or(""),
+            );
+            echoed(ctx, r).map(Some)
+        }
+    };
+    optn(r)
+}
+
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
+    if let Some(
+        name @ ("get_next_posts_page_link"
+        | "get_previous_posts_page_link"
+        | "next_posts"
+        | "previous_posts"
+        | "get_next_posts_link"
+        | "get_previous_posts_link"
+        | "next_posts_link"
+        | "previous_posts_link"
+        | "get_posts_nav_link"
+        | "posts_nav_link"),
+    ) = call["fn"].as_str()
+    {
+        return posts_links_call(ctx, name, call);
+    }
     ctx.current_user = call["user"].as_u64().unwrap_or(0);
     let id = call["id"].as_i64().unwrap_or(0);
     match call["fn"].as_str() {

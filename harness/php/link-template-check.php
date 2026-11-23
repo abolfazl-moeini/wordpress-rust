@@ -12,6 +12,17 @@ $privacy_original = get_option('wp_page_for_privacy_policy');
 foreach ($programs as $program) {
     $results = [];
     foreach ($program['calls'] as $c) {
+        if (isset($c['uri'])) {
+            $_SERVER['REQUEST_URI'] = $c['uri'];
+            $q = new WP_Query();
+            $q->max_num_pages = $c['max'];
+            $q->query_vars['paged'] = $c['paged'];
+            $q->is_single = $c['single'];
+            $q->is_singular = $c['singular'];
+            $GLOBALS['wp_query'] = $q;
+            $GLOBALS['wp_the_query'] = $q;
+            $GLOBALS['paged'] = $c['paged'];
+        }
         $id = $c['id'] ?? 0;
         wp_set_current_user($c['user'] ?? 0);
         switch ($c['fn']) {
@@ -127,6 +138,46 @@ foreach ($programs as $program) {
                 break;
             case 'get_edit_tag_link':
                 $r = get_edit_tag_link($id, $c['taxonomy']);
+                break;
+            case 'get_next_posts_page_link':
+                $r = get_next_posts_page_link($c['max_page']);
+                break;
+            case 'get_previous_posts_page_link':
+                $r = get_previous_posts_page_link();
+                break;
+            case 'next_posts':
+                $r = next_posts($c['max_page'], false);
+                break;
+            case 'previous_posts':
+                $r = previous_posts(false);
+                break;
+            case 'get_next_posts_link':
+                $r = get_next_posts_link($c['label'], $c['max_page']);
+                break;
+            case 'get_previous_posts_link':
+                $r = get_previous_posts_link($c['label']);
+                break;
+            case 'next_posts_link':
+            case 'previous_posts_link':
+            case 'posts_nav_link':
+                ob_start();
+                if ('next_posts_link' === $c['fn']) {
+                    next_posts_link($c['label'], $c['max_page']);
+                } elseif ('previous_posts_link' === $c['fn']) {
+                    previous_posts_link($c['label']);
+                } else {
+                    posts_nav_link($c['sep'] ?? '', $c['prelabel'] ?? '', $c['nxtlabel'] ?? '');
+                }
+                $r = ob_get_clean();
+                break;
+            case 'get_posts_nav_link':
+                $args = [];
+                foreach (['sep', 'prelabel', 'nxtlabel'] as $k) {
+                    if (isset($c[$k])) {
+                        $args[$k] = $c[$k];
+                    }
+                }
+                $r = get_posts_nav_link($args);
                 break;
             default:
                 $r = ['error' => 'unknown fn'];

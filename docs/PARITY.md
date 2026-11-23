@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1540 |
+| function | 4383 | 1548 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -4483,7 +4483,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_next_post | wp-includes/link-template.php | not started |  |
 | function | get_next_post_link | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post_link; theme:dynamic-blocks |
 | function | get_next_posts_link | wp-includes/link-template.php | verified | wprs-theme::query_loop::pagination_link; theme:dynamic-blocks |
-| function | get_next_posts_page_link | wp-includes/link-template.php | not started |  |
+| function | get_next_posts_page_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_next_posts_page_link; link-template:posts-nav |
 | function | get_page_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_page_link; link-template:urls |
 | function | get_pagenum_link | wp-includes/link-template.php | verified | wprs-theme::query_loop::pagenum_link (plain permalinks, paged-only requests); theme:dynamic-blocks |
 | function | get_parent_theme_file_path | wp-includes/link-template.php | not started |  |
@@ -4493,13 +4493,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_post_permalink | wp-includes/link-template.php | not started |  |
 | function | get_post_type_archive_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_post_type_archive_feed_link; link-template:urls |
 | function | get_post_type_archive_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_post_type_archive_link; link-template:urls |
-| function | get_posts_nav_link | wp-includes/link-template.php | not started |  |
+| function | get_posts_nav_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_posts_nav_link; link-template:posts-nav |
 | function | get_preview_post_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_preview_post_link; link-template:urls |
 | function | get_previous_comments_link | wp-includes/link-template.php | verified | wprs-theme::comments::previous; theme:comment-blocks |
 | function | get_previous_post | wp-includes/link-template.php | not started |  |
 | function | get_previous_post_link | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post_link; theme:dynamic-blocks |
 | function | get_previous_posts_link | wp-includes/link-template.php | verified | wprs-theme::query_loop::pagination_link; theme:dynamic-blocks |
-| function | get_previous_posts_page_link | wp-includes/link-template.php | not started |  |
+| function | get_previous_posts_page_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_previous_posts_page_link; link-template:posts-nav |
 | function | get_privacy_policy_url | wp-includes/link-template.php | verified | wprs-theme::classic::general::privacy_policy_url; link-template:misc |
 | function | get_search_comments_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_comments_feed_link; link-template:urls |
 | function | get_search_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_feed_link; link-template:urls |
@@ -4526,18 +4526,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | next_comments_link | wp-includes/link-template.php | not started |  |
 | function | next_post_link | wp-includes/link-template.php | not started |  |
 | function | next_post_rel_link | wp-includes/link-template.php | not started |  |
-| function | next_posts | wp-includes/link-template.php | not started |  |
-| function | next_posts_link | wp-includes/link-template.php | not started |  |
+| function | next_posts | wp-includes/link-template.php | verified | wprs-theme::posts_links::next_posts; link-template:posts-nav |
+| function | next_posts_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::next_posts_link; link-template:posts-nav |
 | function | paginate_comments_links | wp-includes/link-template.php | verified | wprs-theme::comments::numbers; theme:comment-blocks |
 | function | permalink_anchor | wp-includes/link-template.php | not started |  |
 | function | plugins_url | wp-includes/link-template.php | verified | wprs-hooks::plugins_url; suite:plugins_url |
 | function | post_comments_feed_link | wp-includes/link-template.php | not started |  |
-| function | posts_nav_link | wp-includes/link-template.php | not started |  |
+| function | posts_nav_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::posts_nav_link; link-template:posts-nav |
 | function | prev_post_rel_link | wp-includes/link-template.php | not started |  |
 | function | previous_comments_link | wp-includes/link-template.php | not started |  |
 | function | previous_post_link | wp-includes/link-template.php | not started |  |
-| function | previous_posts | wp-includes/link-template.php | not started |  |
-| function | previous_posts_link | wp-includes/link-template.php | not started |  |
+| function | previous_posts | wp-includes/link-template.php | verified | wprs-theme::posts_links::previous_posts; link-template:posts-nav |
+| function | previous_posts_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::previous_posts_link; link-template:posts-nav |
 | function | rel_canonical | wp-includes/link-template.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | self_admin_url | wp-includes/link-template.php | verified | src/login.rs::self_admin_url; link-template:site-urls |
 | function | set_url_scheme | wp-includes/link-template.php | verified | src/login.rs::set_url_scheme; link-template:site-urls |
