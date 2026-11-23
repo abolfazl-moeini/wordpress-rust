@@ -48,6 +48,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("theme-json-resolver", theme_json_resolver),
     ("theme-json-methods", theme_json_methods),
     ("duotone-methods", duotone_methods),
+    ("block-template-api", block_template_api),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -2243,6 +2244,410 @@ fn duotone_methods(_: &str, input: Json) -> Result<Json> {
             })
         }
         other => return Err(format!("unknown duotone-methods op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
+}
+
+fn block_template_to_json(t: &wprs_theme::block_templates::BlockTemplate) -> Json {
+    serde_json::json!({
+        "id": t.id,
+        "theme": t.theme,
+        "slug": t.slug,
+        "type": t.kind,
+        "source": t.source,
+        "origin": t.origin,
+        "content": t.content,
+        "title": t.title,
+        "description": t.description,
+        "status": t.status,
+        "wp_id": t.wp_id,
+        "has_theme_file": t.has_theme_file,
+        "is_custom": t.is_custom,
+        "author": t.author,
+        "plugin": t.plugin,
+        "post_types": t.post_types,
+        "area": t.area,
+        "modified": t.modified,
+        "date": t.date,
+    })
+}
+
+fn block_template_from_json(v: &Json) -> wprs_theme::block_templates::BlockTemplate {
+    let mut t = wprs_theme::block_templates::BlockTemplate::default();
+    if let Some(s) = v.get("id").and_then(Json::as_str) {
+        t.id = s.to_string();
+    }
+    if let Some(s) = v.get("theme").and_then(Json::as_str) {
+        t.theme = s.to_string();
+    }
+    if let Some(s) = v.get("slug").and_then(Json::as_str) {
+        t.slug = s.to_string();
+    }
+    if let Some(s) = v.get("type").and_then(Json::as_str) {
+        t.kind = s.to_string();
+    }
+    if let Some(s) = v.get("source").and_then(Json::as_str) {
+        t.source = s.to_string();
+    }
+    if let Some(s) = v.get("origin").and_then(Json::as_str) {
+        t.origin = Some(s.to_string());
+    }
+    if let Some(s) = v.get("content").and_then(Json::as_str) {
+        t.content = s.to_string();
+    }
+    if let Some(s) = v.get("title").and_then(Json::as_str) {
+        t.title = s.to_string();
+    }
+    if let Some(s) = v.get("description").and_then(Json::as_str) {
+        t.description = s.to_string();
+    }
+    if let Some(s) = v.get("status").and_then(Json::as_str) {
+        t.status = s.to_string();
+    }
+    t.wp_id = v.get("wp_id").and_then(Json::as_i64);
+    t.has_theme_file = v
+        .get("has_theme_file")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    if let Some(b) = v.get("is_custom").and_then(Json::as_bool) {
+        t.is_custom = b;
+    }
+    t.author = v.get("author").and_then(Json::as_i64);
+    t.plugin = v
+        .get("plugin")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t.post_types = v.get("post_types").and_then(Json::as_array).map(|arr| {
+        arr.iter()
+            .filter_map(Json::as_str)
+            .map(ToString::to_string)
+            .collect()
+    });
+    t.area = v
+        .get("area")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t.modified = v
+        .get("modified")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t.date = v
+        .get("date")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t
+}
+
+fn block_template_api(_: &str, input: Json) -> Result<Json> {
+    use serde_json::json;
+    use wprs_theme::block_templates as bt;
+    let op = input.get("op").and_then(Json::as_str).unwrap_or("");
+    let out = match op {
+        "default_template" => {
+            let t = bt::BlockTemplate::default();
+            json!({
+                "title": t.title,
+                "content": t.content,
+                "description": t.description,
+                "source": t.source,
+                "is_custom": t.is_custom,
+                "plugin": t.plugin,
+                "origin": t.origin,
+                "wp_id": t.wp_id,
+                "author": t.author,
+                "post_types": t.post_types,
+                "area": t.area,
+                "modified": t.modified,
+                "date": t.date,
+            })
+        }
+        "registry_scenario" => {
+            let theme_name = input
+                .get("theme")
+                .and_then(Json::as_str)
+                .unwrap_or("twentytwentyfive");
+            let mut reg = bt::BlockTemplatesRegistry::new();
+            let mut results = Vec::new();
+            for step in input
+                .get("steps")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let action = step.get("action").and_then(Json::as_str).unwrap_or("");
+                let r = match action {
+                    "register" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        let args_val = step.get("args");
+                        let args = bt::RegisterTemplateArgs {
+                            title: args_val
+                                .and_then(|a| a.get("title"))
+                                .and_then(Json::as_str)
+                                .map(ToString::to_string),
+                            description: args_val
+                                .and_then(|a| a.get("description"))
+                                .and_then(Json::as_str)
+                                .map(ToString::to_string),
+                            content: args_val
+                                .and_then(|a| a.get("content"))
+                                .and_then(Json::as_str)
+                                .map(ToString::to_string),
+                            post_types: args_val
+                                .and_then(|a| a.get("post_types"))
+                                .and_then(Json::as_array)
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(Json::as_str)
+                                        .map(ToString::to_string)
+                                        .collect()
+                                }),
+                        };
+                        match bt::register_block_template(&mut reg, name, args, theme_name) {
+                            Ok(t) => json!({"ok": true, "template": block_template_to_json(&t)}),
+                            Err(e) => json!({"ok": false, "code": e.code, "message": e.message}),
+                        }
+                    }
+                    "unregister" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        match bt::unregister_block_template(&mut reg, name) {
+                            Ok(t) => json!({"ok": true, "template": block_template_to_json(&t)}),
+                            Err(e) => json!({"ok": false, "code": e.code, "message": e.message}),
+                        }
+                    }
+                    "is_registered" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        json!(reg.is_registered(name))
+                    }
+                    "get_registered" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        match reg.get_registered(name) {
+                            Some(t) => block_template_to_json(t),
+                            None => Json::Null,
+                        }
+                    }
+                    "get_by_slug" => {
+                        let slug = step.get("slug").and_then(Json::as_str).unwrap_or("");
+                        match reg.get_by_slug(slug) {
+                            Some(t) => block_template_to_json(t),
+                            None => Json::Null,
+                        }
+                    }
+                    "get_all_registered" => {
+                        let mut map = serde_json::Map::new();
+                        for (k, t) in reg.get_all_registered() {
+                            map.insert(k.clone(), block_template_to_json(t));
+                        }
+                        Json::Object(map)
+                    }
+                    "get_by_query" => {
+                        let qv = step.get("query");
+                        let q = bt::RegistryQuery {
+                            slug_in: qv
+                                .and_then(|q| q.get("slug__in"))
+                                .and_then(Json::as_array)
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(Json::as_str)
+                                        .map(ToString::to_string)
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                            slug_not_in: qv
+                                .and_then(|q| q.get("slug__not_in"))
+                                .and_then(Json::as_array)
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(Json::as_str)
+                                        .map(ToString::to_string)
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                            post_type: qv
+                                .and_then(|q| q.get("post_type"))
+                                .and_then(Json::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                        };
+                        let mut map = serde_json::Map::new();
+                        for (k, t) in reg.get_by_query(&q) {
+                            map.insert(k, block_template_to_json(&t));
+                        }
+                        Json::Object(map)
+                    }
+                    other => return Err(format!("unknown registry step: {other}").into()),
+                };
+                results.push(r);
+            }
+            Json::Array(results)
+        }
+        "strip_suffix" => {
+            let file = input.get("file").and_then(Json::as_str).unwrap_or("");
+            json!(bt::strip_template_file_suffix(file))
+        }
+        "viewport_meta_tag" => json!(bt::block_template_viewport_meta_tag()),
+        "render_title_tag" => {
+            let title = input.get("title").and_then(Json::as_str).unwrap_or("");
+            json!(bt::block_template_render_title_tag(title))
+        }
+        "empty_warning" => {
+            let t = bt::BlockTemplate {
+                title: input
+                    .get("title")
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                ..Default::default()
+            };
+            let edit_link = input.get("edit_link").and_then(Json::as_str).unwrap_or("");
+            json!(bt::render_empty_block_template_warning(&t, edit_link))
+        }
+        "add_loader_filters" => {
+            let has_find = input
+                .get("has_find_template")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let supports = input
+                .get("supports_block_templates")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            json!(bt::add_template_loader_filters(has_find, supports))
+        }
+        "resolve_new_post" => {
+            let is_main = input
+                .get("is_main_query")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let page_id = input.get("page_id").and_then(Json::as_i64);
+            let p = input.get("p").and_then(Json::as_i64);
+            let post_status = input.get("post_status").and_then(Json::as_str);
+            let can_edit = input
+                .get("can_edit_post")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            json!(bt::resolve_template_for_new_post(
+                is_main,
+                page_id,
+                p,
+                post_status,
+                can_edit
+            ))
+        }
+        "resolve_block_template" => {
+            let template_type = input
+                .get("template_type")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let hierarchy: Vec<String> = input
+                .get("template_hierarchy")
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let fallback = input
+                .get("fallback_template")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let stylesheet_dir = input
+                .get("stylesheet_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let template_dir = input
+                .get("template_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let parent_theme = input
+                .get("parent_theme")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let candidates: Vec<bt::BlockTemplate> = input
+                .get("candidates")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().map(block_template_from_json).collect())
+                .unwrap_or_default();
+            let res = bt::resolve_block_template_from_candidates(
+                template_type,
+                &hierarchy,
+                fallback,
+                stylesheet_dir,
+                template_dir,
+                parent_theme,
+                candidates,
+                |_| None,
+            );
+            match res {
+                Some(t) => json!(t.slug),
+                None => Json::Null,
+            }
+        }
+        "locate_block_template" => {
+            let template = input.get("template").and_then(Json::as_str).unwrap_or("");
+            let template_type = input.get("type").and_then(Json::as_str).unwrap_or("");
+            let templates: Vec<String> = input
+                .get("templates")
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let supports = input
+                .get("supports_block_templates")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let logged_in = input
+                .get("is_user_logged_in")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let stylesheet_dir = input
+                .get("stylesheet_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let template_dir = input
+                .get("template_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let canvas_path = input
+                .get("canvas_path")
+                .and_then(Json::as_str)
+                .unwrap_or("template-canvas.php");
+            let candidates: Vec<bt::BlockTemplate> = input
+                .get("candidates")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().map(block_template_from_json).collect())
+                .unwrap_or_default();
+            let res = bt::locate_block_template_with(
+                template,
+                template_type,
+                &templates,
+                supports,
+                logged_in,
+                false,
+                stylesheet_dir,
+                template_dir,
+                "",
+                canvas_path,
+                candidates,
+                |_| None,
+                |_| None,
+                |_| String::new(),
+            );
+            json!({
+                "returned_path": res.returned_path,
+                "current_template_id": res.current_template_id,
+                "current_template_content": res.current_template_content,
+            })
+        }
+        "add_skip_link" => {
+            let html = input.get("html").and_then(Json::as_str).unwrap_or("");
+            json!(bt::block_template_add_skip_link(html))
+        }
+        other => return Err(format!("unknown block-template-api op: {other}").into()),
     };
     Ok(crate::php_json(&wprs_php::Value::from_json(out)))
 }

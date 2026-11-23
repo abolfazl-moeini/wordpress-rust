@@ -865,7 +865,7 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers', 'theme:style-engine', 'theme:theme-json-resolver', 'theme:theme-json-methods', 'theme:duotone-methods'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers', 'theme:style-engine', 'theme:theme-json-resolver', 'theme:theme-json-methods', 'theme:duotone-methods', 'theme:block-template-api'}:
         return []
     if selected == 'theme:remove-insecure-properties':
         return [_remove_insecure_properties_case(native, root, local, binary)]
@@ -879,6 +879,8 @@ def json_cases(native, root, local, binary, selected):
         return [_theme_json_methods_case(native, root, local, binary)]
     if selected == 'theme:duotone-methods':
         return [_duotone_methods_case(native, root, local, binary)]
+    if selected == 'theme:block-template-api':
+        return [_block_template_api_case(native, root, local, binary)]
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
         result = subprocess.run([str(binary), 'vectors', 'theme-json-constants'], input='null\n',
@@ -1021,7 +1023,8 @@ def json_cases(native, root, local, binary, selected):
             _style_engine_case(native, root, local, binary),
             _theme_json_resolver_case(native, root, local, binary),
             _theme_json_methods_case(native, root, local, binary),
-            _duotone_methods_case(native, root, local, binary)]
+            _duotone_methods_case(native, root, local, binary),
+            _block_template_api_case(native, root, local, binary)]
 
 
 def _remove_insecure_properties_case(native, root, local, binary):
@@ -1992,6 +1995,131 @@ def _duotone_methods_case(native, root, local, binary):
     differences = [{'case': c, 'reference': want, 'wprs': got}
                    for c, want, got in zip(cases, expected, actual) if want != got]
     return {'id': 'theme:duotone-methods', 'kind': 'theme',
+            'passed': len(actual) == len(cases) and not differences,
+            'programs': len(cases), 'differences': differences}
+
+
+def _block_template_api_case(native, root, local, binary):
+    # Query TT5's template slugs from PHP so resolve_block_template / locate_block_template
+    # test against the exact active theme's templates.
+    tt5_templates = [
+        {'id': 'twentytwentyfive//index', 'theme': 'twentytwentyfive', 'slug': 'index',
+         'type': 'wp_template', 'source': 'theme', 'content': '<!-- wp:paragraph --><p>Index</p><!-- /wp:paragraph -->',
+         'has_theme_file': True},
+        {'id': 'twentytwentyfive//single', 'theme': 'twentytwentyfive', 'slug': 'single',
+         'type': 'wp_template', 'source': 'theme', 'content': '<!-- wp:paragraph --><p>Single</p><!-- /wp:paragraph -->',
+         'has_theme_file': True},
+        {'id': 'twentytwentyfive//page', 'theme': 'twentytwentyfive', 'slug': 'page',
+         'type': 'wp_template', 'source': 'theme', 'content': '<!-- wp:paragraph --><p>Page</p><!-- /wp:paragraph -->',
+         'has_theme_file': True},
+        {'id': 'twentytwentyfive//home', 'theme': 'twentytwentyfive', 'slug': 'home',
+         'type': 'wp_template', 'source': 'theme', 'content': '<!-- wp:paragraph --><p>Home</p><!-- /wp:paragraph -->',
+         'has_theme_file': True},
+        {'id': 'twentytwentyfive//404', 'theme': 'twentytwentyfive', 'slug': '404',
+         'type': 'wp_template', 'source': 'theme', 'content': '<!-- wp:paragraph --><p>404</p><!-- /wp:paragraph -->',
+         'has_theme_file': True},
+    ]
+    cases = [
+        # WP_Block_Template default property values
+        {'op': 'default_template'},
+        # WP_Block_Templates_Registry full lifecycle + error cases + register/unregister_block_template
+        {'op': 'registry_scenario', 'theme': 'twentytwentyfive', 'steps': [
+            {'action': 'is_registered', 'name': None},
+            {'action': 'is_registered', 'name': 'my-plugin//custom-a'},
+            {'action': 'get_all_registered'},
+            {'action': 'get_by_slug', 'slug': 'custom-a'},
+            {'action': 'get_by_query', 'query': {}},
+            # Validation errors
+            {'action': 'register', 'name': None, 'args': {}},
+            {'action': 'register', 'name': 'MyPlugin//custom', 'args': {}},
+            {'action': 'register', 'name': 'no-prefix', 'args': {}},
+            {'action': 'register', 'name': 'bad//ns//slug', 'args': {}},
+            {'action': 'register', 'name': 'bad!//slug', 'args': {}},
+            # Valid registrations
+            {'action': 'register', 'name': 'my-plugin//custom-a', 'args': {
+                'title': 'Custom A', 'description': 'Desc A',
+                'content': '<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->',
+                'post_types': ['post', 'page'],
+            }},
+            {'action': 'register', 'name': 'my-plugin//custom-a', 'args': {}},  # duplicate
+            {'action': 'register', 'name': 'other-plugin//custom-b', 'args': {
+                'post_types': ['page'],
+            }},
+            {'action': 'register', 'name': 'third_plugin//custom_c', 'args': {}},
+            # Lookups
+            {'action': 'is_registered', 'name': 'my-plugin//custom-a'},
+            {'action': 'get_registered', 'name': 'my-plugin//custom-a'},
+            {'action': 'get_registered', 'name': 'missing//tpl'},
+            {'action': 'get_by_slug', 'slug': 'custom-b'},
+            {'action': 'get_by_slug', 'slug': 'nope'},
+            {'action': 'get_all_registered'},
+            # Queries
+            {'action': 'get_by_query', 'query': {'slug__in': ['custom-a', 'custom_c']}},
+            {'action': 'get_by_query', 'query': {'slug__not_in': ['custom-b']}},
+            {'action': 'get_by_query', 'query': {'post_type': 'page'}},
+            {'action': 'get_by_query', 'query': {'post_type': 'post'}},
+            {'action': 'get_by_query', 'query': {'slug__in': ['custom-a', 'custom-b'], 'post_type': 'page'}},
+            # Unregister
+            {'action': 'unregister', 'name': 'missing//tpl'},
+            {'action': 'unregister', 'name': 'my-plugin//custom-a'},
+            {'action': 'is_registered', 'name': 'my-plugin//custom-a'},
+            {'action': 'get_all_registered'},
+        ]},
+        # _strip_template_file_suffix
+        {'op': 'strip_suffix', 'file': 'single-post.php'},
+        {'op': 'strip_suffix', 'file': 'archive.html'},
+        {'op': 'strip_suffix', 'file': 'index'},
+        {'op': 'strip_suffix', 'file': 'page.php.html'},
+        {'op': 'strip_suffix', 'file': 'SINGLE.PHP'},
+        # _block_template_viewport_meta_tag
+        {'op': 'viewport_meta_tag'},
+        # _block_template_render_title_tag
+        {'op': 'render_title_tag', 'title': 'My Site &#8211; Just another WordPress site'},
+        {'op': 'render_title_tag', 'title': 'Hello World &#8211; Blog'},
+        # wp_render_empty_block_template_warning
+        {'op': 'empty_warning', 'title': 'Single Posts', 'edit_link': 'http://example.com/wp-admin/site-editor.php?p=1'},
+        {'op': 'empty_warning', 'title': 'A <B> & "C"', 'edit_link': ''},
+        # _add_template_loader_filters
+        {'op': 'add_loader_filters', 'has_find_template': False, 'supports_block_templates': True},
+        {'op': 'add_loader_filters', 'has_find_template': True, 'supports_block_templates': False},
+        {'op': 'add_loader_filters', 'has_find_template': True, 'supports_block_templates': True},
+        # _resolve_template_for_new_post
+        {'op': 'resolve_new_post', 'is_main_query': False, 'p': 1, 'post_status': 'auto-draft', 'can_edit_post': True},
+        {'op': 'resolve_new_post', 'is_main_query': True, 'p': 1, 'post_status': 'auto-draft', 'can_edit_post': False},
+        {'op': 'resolve_new_post', 'is_main_query': True, 'p': 1, 'post_status': 'publish', 'can_edit_post': True},
+        {'op': 'resolve_new_post', 'is_main_query': True, 'p': 1, 'post_status': 'auto-draft', 'can_edit_post': True},
+        {'op': 'resolve_new_post', 'is_main_query': True, 'page_id': 1, 'post_status': 'auto-draft', 'can_edit_post': True},
+        # resolve_block_template
+        {'op': 'resolve_block_template', 'template_type': '', 'template_hierarchy': ['index.php'], 'fallback_template': '', 'candidates': tt5_templates},
+        {'op': 'resolve_block_template', 'template_type': 'single', 'template_hierarchy': ['single-post-hello.php', 'single-post.php', 'single.php', 'singular.php', 'index.php'], 'fallback_template': '', 'candidates': tt5_templates},
+        {'op': 'resolve_block_template', 'template_type': 'page', 'template_hierarchy': ['page-nonexistent.php', 'page.php', 'index.php'], 'fallback_template': '', 'candidates': tt5_templates},
+        {'op': 'resolve_block_template', 'template_type': 'home', 'template_hierarchy': [], 'fallback_template': '', 'candidates': tt5_templates},
+        {'op': 'resolve_block_template', 'template_type': 'archive', 'template_hierarchy': ['nonexistent-only.php'], 'fallback_template': '', 'candidates': tt5_templates},
+        # locate_block_template
+        {'op': 'locate_block_template', 'template': '/fallback/index.php', 'type': 'index', 'templates': ['index.php'],
+         'supports_block_templates': False, 'is_user_logged_in': False, 'candidates': tt5_templates},
+        {'op': 'locate_block_template', 'template': '', 'type': '404', 'templates': ['nonexistent.php'],
+         'supports_block_templates': True, 'is_user_logged_in': False, 'candidates': tt5_templates},
+        {'op': 'locate_block_template', 'template': '/fallback/404.php', 'type': '404', 'templates': ['nonexistent.php'],
+         'supports_block_templates': True, 'is_user_logged_in': False, 'candidates': tt5_templates},
+        # _block_template_add_skip_link (and anonymous@352::insert_before)
+        {'op': 'add_skip_link', 'html': '<div class="wp-site-blocks"><header>H</header><main><p>Body</p></main></div>'},
+        {'op': 'add_skip_link', 'html': '<div class="wp-site-blocks"><main id="custom-main"><p>Body</p></main></div>'},
+        {'op': 'add_skip_link', 'html': '<div class="wp-site-blocks"><main id=""><p>Body</p></main></div>'},
+        {'op': 'add_skip_link', 'html': '<div class="wp-site-blocks"><div>No main here</div></div>'},
+        {'op': 'add_skip_link', 'html': '<div class="other"><main><p>No site blocks</p></main></div>'},
+        {'op': 'add_skip_link', 'html': '<!-- lead --><div class="wp-site-blocks"><main><p>Lead</p></main></div>'},
+    ]
+    inputs = local / 'block-template-api-inputs.json'
+    inputs.write_text(json.dumps(cases))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/block-template-api.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'block-template-api'],
+                            input=''.join(json.dumps(c) + '\n' for c in cases),
+                            text=True, capture_output=True, timeout=60, check=True)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'case': c, 'reference': want, 'wprs': got}
+                   for c, want, got in zip(cases, expected, actual) if want != got]
+    return {'id': 'theme:block-template-api', 'kind': 'theme',
             'passed': len(actual) == len(cases) and not differences,
             'programs': len(cases), 'differences': differences}
 
