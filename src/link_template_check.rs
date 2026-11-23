@@ -66,6 +66,35 @@ fn site_url_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
     }
 }
 
+fn privacy_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
+    use wprs_theme::classic::general as g;
+    let page = call["page"].as_i64().unwrap_or(0);
+    let _ = wprs_options::update(
+        ctx,
+        "wp_page_for_privacy_policy",
+        Value::Int(page),
+        &Value::Null,
+    );
+    let (before, after) = (
+        call["before"].as_str().unwrap_or(""),
+        call["after"].as_str().unwrap_or(""),
+    );
+    let r = match name {
+        "get_privacy_policy_url" => g::privacy_policy_url(ctx).map(|(url, _)| url),
+        "get_the_privacy_policy_link" => g::get_the_privacy_policy_link(ctx, before, after),
+        _ => {
+            wprs_theme::classic::ob_start(ctx);
+            let r = g::the_privacy_policy_link(ctx, before, after);
+            let out = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            r.map(|()| out)
+        }
+    };
+    match r {
+        Ok(b) => text(b),
+        Err(e) => json!({"error": e.to_string()}),
+    }
+}
+
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
     let s = |name: &str| call[name].as_str().unwrap_or("").to_string();
     match call["fn"].as_str() {
@@ -114,6 +143,21 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
             | "get_admin_url" | "network_admin_url" | "user_admin_url" | "self_admin_url"
             | "includes_url" | "content_url"),
         ) => site_url_call(ctx, name, call),
+        Some("wp_force_plain_post_permalink") => {
+            match p::post_row(ctx, call["id"].as_i64().unwrap_or(0)) {
+                Ok(Some(post)) => p::force_plain(ctx, &post)
+                    .map(|plain| json!(plain))
+                    .unwrap_or_else(|e| json!({"error": e.to_string()})),
+                // A missing post is forced plain.
+                Ok(None) => json!(true),
+                Err(e) => json!({"error": e.to_string()}),
+            }
+        }
+        Some(
+            name @ ("get_privacy_policy_url"
+            | "get_the_privacy_policy_link"
+            | "the_privacy_policy_link"),
+        ) => privacy_call(ctx, name, call),
         other => json!({"error": format!("unknown fn {other:?}")}),
     }
 }
@@ -122,6 +166,7 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
 /// restore the stored option.
 pub fn run(ctx: &mut Ctx, programs: &[Json]) -> Json {
     let original = wprs_options::get(ctx, "permalink_structure", None).unwrap_or(Value::Null);
+    let privacy = wprs_options::get(ctx, "wp_page_for_privacy_policy", None).unwrap_or(Value::Null);
     let mut out = Vec::new();
     for program in programs {
         let structure = program["permalink_structure"].as_str().unwrap_or("");
@@ -135,5 +180,6 @@ pub fn run(ctx: &mut Ctx, programs: &[Json]) -> Json {
         out.push(Json::Array(calls.iter().map(|c| call(ctx, c)).collect()));
     }
     let _ = wprs_options::update(ctx, "permalink_structure", original, &Value::Null);
+    let _ = wprs_options::update(ctx, "wp_page_for_privacy_policy", privacy, &Value::Null);
     Json::Array(out)
 }

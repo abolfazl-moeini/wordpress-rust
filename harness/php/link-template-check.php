@@ -8,6 +8,7 @@ $programs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ER
 remove_all_filters('site_url');
 remove_all_filters('home_url');
 $out = [];
+$privacy_original = get_option('wp_page_for_privacy_policy');
 foreach ($programs as $program) {
     $results = [];
     foreach ($program['calls'] as $c) {
@@ -76,6 +77,24 @@ foreach ($programs as $program) {
             case 'content_url':
                 $r = content_url($c['path']);
                 break;
+            case 'wp_force_plain_post_permalink':
+                $r = wp_force_plain_post_permalink($id);
+                break;
+            case 'get_privacy_policy_url':
+            case 'get_the_privacy_policy_link':
+            case 'the_privacy_policy_link':
+                update_option('wp_page_for_privacy_policy', $c['page']);
+                $fn = $c['fn'];
+                if ('get_privacy_policy_url' === $fn) {
+                    $r = get_privacy_policy_url();
+                } elseif ('get_the_privacy_policy_link' === $fn) {
+                    $r = get_the_privacy_policy_link($c['before'], $c['after']);
+                } else {
+                    ob_start();
+                    the_privacy_policy_link($c['before'], $c['after']);
+                    $r = ob_get_clean();
+                }
+                break;
             default:
                 $r = ['error' => 'unknown fn'];
         }
@@ -83,4 +102,5 @@ foreach ($programs as $program) {
     }
     $out[] = $results;
 }
+update_option('wp_page_for_privacy_policy', $privacy_original);
 echo wp_json_encode($out);

@@ -27868,5 +27868,29 @@
     "cases": [
       "link-template:site-urls"
     ]
+  },
+  "function:wp-includes/link-template.php:get_privacy_policy_url": {
+    "rust": "wprs-theme::classic::general::privacy_policy_url",
+    "cases": [
+      "link-template:misc"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_the_privacy_policy_link": {
+    "rust": "wprs-theme::classic::general::get_the_privacy_policy_link",
+    "cases": [
+      "link-template:misc"
+    ]
+  },
+  "function:wp-includes/link-template.php:the_privacy_policy_link": {
+    "rust": "wprs-theme::classic::general::the_privacy_policy_link",
+    "cases": [
+      "link-template:misc"
+    ]
+  },
+  "function:wp-includes/link-template.php:wp_force_plain_post_permalink": {
+    "rust": "wprs-feeds::permalinks::force_plain",
+    "cases": [
+      "link-template:misc"
+    ]
   }
 }

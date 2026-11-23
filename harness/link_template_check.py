@@ -57,11 +57,25 @@ def site_calls():
     return out
 
 
+def misc_calls():
+    out = []
+    for pid in list(range(1, 81)) + [99999]:
+        out.append({'fn': 'wp_force_plain_post_permalink', 'id': pid})
+        out.append({'fn': 'get_privacy_policy_url', 'page': pid})
+        out.append({'fn': 'get_the_privacy_policy_link', 'page': pid, 'before': '<p>', 'after': '</p>'})
+        out.append({'fn': 'the_privacy_policy_link', 'page': pid, 'before': '[', 'after': ']'})
+    out.append({'fn': 'get_privacy_policy_url', 'page': 0})
+    out.append({'fn': 'get_the_privacy_policy_link', 'page': 0, 'before': 'b', 'after': 'a'})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
             + run_suite(native, root, local, binary, config, selected, 'link-template:site-urls',
-                        [{'permalink_structure': '', 'calls': site_calls()}]))
+                        [{'permalink_structure': '', 'calls': site_calls()}])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
+                        [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
 
 
 def run_suite(native, root, local, binary, config, selected, suite, corpus):
@@ -98,4 +112,5 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus):
     if len(expected) != len(actual):
         differences.append({'count': [len(expected), len(actual)]})
     return [{'id': suite, 'kind': 'link-template', 'passed': not differences,
-             'programs': len(corpus) * len(shared), 'differences': differences[:3000]}]
+             'programs': len(corpus) * len(shared),
+             'nonempty_reference': sum(1 for w in expected for x in w if x not in ('', False)), 'differences': differences[:3000]}]
