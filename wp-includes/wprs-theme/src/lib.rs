@@ -41,6 +41,7 @@ mod latest_posts;
 pub mod layout;
 mod legacy_widget;
 pub mod lightbox;
+pub mod link_echo;
 mod loginout;
 mod media_text;
 mod navigation;

@@ -33,6 +33,12 @@ foreach ($programs as $program) {
             $GLOBALS['wp_query'] = $q;
             $GLOBALS['wp_the_query'] = $q;
         }
+        if (isset($c['echo'])) {
+            $post_obj = get_post($c['post']);
+            $GLOBALS['post'] = $post_obj ?: null;
+            $GLOBALS['wp_query'] = new WP_Query();
+            $GLOBALS['wp_the_query'] = $GLOBALS['wp_query'];
+        }
         $id = $c['id'] ?? 0;
         wp_set_current_user($c['user'] ?? 0);
         switch ($c['fn']) {
@@ -268,6 +274,56 @@ foreach ($programs as $program) {
                     the_post_navigation($args);
                     $r = ob_get_clean();
                 }
+                break;
+            case 'get_delete_post_link':
+                try {
+                    $r = get_post($c['post']) ? get_delete_post_link($c['post'], '', $c['force']) : null;
+                } catch (ArgumentCountError $e) {
+                    // Upstream sprintf() fatal for post types whose _edit_link has extra placeholders.
+                    $r = '__skip__';
+                }
+                break;
+            case 'the_permalink':
+            case 'permalink_anchor':
+            case 'the_shortlink':
+                if (!get_post($c['post'])) {
+                    // PHP only warns on a missing global post; not a defined behaviour.
+                    $r = '__skip__';
+                    break;
+                }
+                // no break
+            case 'post_comments_feed_link':
+            case 'the_feed_link':
+            case 'edit_term_link':
+            case 'edit_tag_link':
+            case 'edit_post_link':
+                ob_start();
+                switch ($c['fn']) {
+                    case 'the_permalink':
+                        the_permalink();
+                        break;
+                    case 'permalink_anchor':
+                        permalink_anchor($c['mode']);
+                        break;
+                    case 'the_shortlink':
+                        the_shortlink($c['text'], '', $c['before'], $c['after']);
+                        break;
+                    case 'post_comments_feed_link':
+                        post_comments_feed_link($c['text'], $id, $c['feed']);
+                        break;
+                    case 'the_feed_link':
+                        the_feed_link($c['text'], $c['feed']);
+                        break;
+                    case 'edit_term_link':
+                        edit_term_link($c['text'], $c['before'], $c['after'], $id);
+                        break;
+                    case 'edit_tag_link':
+                        edit_tag_link($c['text'], $c['before'], $c['after'], $id);
+                        break;
+                    default:
+                        edit_post_link($c['text'] ?: null, $c['before'], $c['after']);
+                }
+                $r = ob_get_clean();
                 break;
             default:
                 $r = ['error' => 'unknown fn'];

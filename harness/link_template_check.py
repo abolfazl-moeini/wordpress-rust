@@ -163,6 +163,30 @@ def adjacent_calls():
     return out
 
 
+def echo_calls():
+    out = []
+    for user in (0, 1, 2):
+        for post in list(range(1, 81)) + [99999]:
+            env = {'echo': True, 'post': post, 'user': user, 'id': 0}
+            out.append({'fn': 'the_permalink', **env})
+            for mode in ('id', 'TITLE', 'bogus'):
+                out.append({'fn': 'permalink_anchor', 'mode': mode, **env})
+            out.append({'fn': 'the_shortlink', 'text': '', 'before': '<p>', 'after': '</p>', **env})
+            out.append({'fn': 'the_shortlink', 'text': 'Short', 'before': '', 'after': '', **env})
+            for feed in ('', 'atom'):
+                for text in ('', 'Feed'):
+                    out.append({'fn': 'post_comments_feed_link', 'text': text, 'feed': feed, **env, 'id': post})
+        for feed in ('', 'rss2', 'atom'):
+            out.append({'fn': 'the_feed_link', 'text': 'A & B', 'feed': feed, 'echo': True, 'post': 1, 'user': user})
+        for tid in list(range(1, 13)) + [99999]:
+            for text in ('', 'Edit'):
+                out.append({'fn': 'edit_term_link', 'text': text, 'before': '[', 'after': ']', 'id': tid,
+                            'echo': True, 'post': 1, 'user': user})
+                out.append({'fn': 'edit_tag_link', 'text': text, 'before': '<b>', 'after': '</b>', 'id': tid,
+                            'echo': True, 'post': 1, 'user': user})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
@@ -174,6 +198,8 @@ def cases(native, root, local, binary, config, selected):
                         [{'permalink_structure': s, 'calls': nav_calls()} for s in STRUCTURES[:2] + STRUCTURES[5:]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:adjacent',
                         [{'permalink_structure': s, 'calls': adjacent_calls()} for s in STRUCTURES[:2]])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:echo',
+                        [{'permalink_structure': s, 'calls': echo_calls()} for s in STRUCTURES[:2]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
                         [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
 
@@ -204,8 +230,12 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus):
         raise RuntimeError('Link template probe failed: ' + result.stderr)
     actual = json.loads(result.stdout)
     differences = []
+    skipped = 0
     for program, want, got in zip(corpus, expected, actual):
         for step, a, b in zip(program['calls'], want, got):
+            if a == '__skip__':
+                skipped += 1
+                continue
             if a != b:
                 differences.append({'structure': program['permalink_structure'], 'call': step,
                                     'reference': a, 'wprs': b})
@@ -213,4 +243,5 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus):
         differences.append({'count': [len(expected), len(actual)]})
     return [{'id': suite, 'kind': 'link-template', 'passed': not differences,
              'programs': len(corpus) * len(shared),
+             'skipped_undefined': skipped,
              'nonempty_reference': sum(1 for w in expected for x in w if x not in ('', False)), 'differences': differences[:3000]}]

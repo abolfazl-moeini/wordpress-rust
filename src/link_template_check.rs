@@ -289,6 +289,56 @@ fn adjacent_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
     }
 }
 
+/// Echoing link helpers for the global post and for terms.
+fn echo_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
+    use wprs_theme::{classic, link_echo as e};
+    ctx.current_user = call["user"].as_u64().unwrap_or(0);
+    let id = call["id"].as_i64().unwrap_or(0);
+    let post = match p::post_row(ctx, call["post"].as_i64().unwrap_or(0)) {
+        Ok(post) => post,
+        Err(error) => return json!({"error": error.to_string()}),
+    };
+    ctx.theme.main = Some(wprs_query::wp_query::WpQuery::default());
+    ctx.feed.post = post;
+    let s = |n: &str| call[n].as_str().unwrap_or("");
+    classic::ob_start(ctx);
+    let r = match name {
+        "the_permalink" => classic::post::the_permalink(ctx),
+        "permalink_anchor" => e::permalink_anchor(ctx, s("mode")),
+        "the_shortlink" => e::the_shortlink(ctx, s("text"), s("before"), s("after")),
+        "post_comments_feed_link" => e::post_comments_feed_link(ctx, s("text"), id, s("feed")),
+        "the_feed_link" => e::the_feed_link(ctx, s("text"), s("feed")),
+        "edit_term_link" => e::echo_edit_term_link(ctx, s("text"), s("before"), s("after"), id),
+        "edit_tag_link" => e::edit_tag_link(ctx, s("text"), s("before"), s("after"), id),
+        _ => classic::post::edit_post_link(
+            ctx,
+            if s("text").is_empty() {
+                b"Edit This"
+            } else {
+                s("text").as_bytes()
+            },
+            s("before").as_bytes(),
+            s("after").as_bytes(),
+        ),
+    };
+    let out = classic::ob_get_clean(ctx).unwrap_or_default();
+    match r {
+        Ok(()) => text(out),
+        Err(error) => json!({"error": error.to_string()}),
+    }
+}
+
+const ECHO_FNS: &[&str] = &[
+    "the_permalink",
+    "permalink_anchor",
+    "the_shortlink",
+    "post_comments_feed_link",
+    "the_feed_link",
+    "edit_term_link",
+    "edit_tag_link",
+    "edit_post_link",
+];
+
 const ADJACENT_FNS: &[&str] = &[
     "get_next_post",
     "get_previous_post",
@@ -309,6 +359,9 @@ const ADJACENT_FNS: &[&str] = &[
 ];
 
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
+    if let Some(name) = call["fn"].as_str().filter(|n| ECHO_FNS.contains(n)) {
+        return echo_call(ctx, name, call);
+    }
     if let Some(name) = call["fn"].as_str().filter(|n| ADJACENT_FNS.contains(n)) {
         return adjacent_call(ctx, name, call);
     }

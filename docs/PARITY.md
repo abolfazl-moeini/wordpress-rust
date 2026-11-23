@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1561 |
+| function | 4383 | 1568 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -4453,8 +4453,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | edit_bookmark_link | wp-includes/link-template.php | not started |  |
 | function | edit_comment_link | wp-includes/link-template.php | not started |  |
 | function | edit_post_link | wp-includes/link-template.php | not started |  |
-| function | edit_tag_link | wp-includes/link-template.php | not started |  |
-| function | edit_term_link | wp-includes/link-template.php | not started |  |
+| function | edit_tag_link | wp-includes/link-template.php | verified | wprs-theme::link_echo::edit_tag_link; link-template:echo |
+| function | edit_term_link | wp-includes/link-template.php | verified | wprs-theme::link_echo::edit_term_link; link-template:echo |
 | function | get_adjacent_post | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post (anonymous, no terms); wprs-theme::post_navigation::adjacent_post (single-site post/page adjacency, published and capability-visible private statuses); theme:dynamic-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | get_adjacent_post_link | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post_link; theme:dynamic-blocks |
 | function | get_adjacent_post_rel_link | wp-includes/link-template.php | verified | wprs-theme::adjacent_posts::get_adjacent_post_rel_link; link-template:adjacent |
@@ -4529,9 +4529,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | next_posts | wp-includes/link-template.php | verified | wprs-theme::posts_links::next_posts; link-template:posts-nav |
 | function | next_posts_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::next_posts_link; link-template:posts-nav |
 | function | paginate_comments_links | wp-includes/link-template.php | verified | wprs-theme::comments::numbers; theme:comment-blocks |
-| function | permalink_anchor | wp-includes/link-template.php | not started |  |
+| function | permalink_anchor | wp-includes/link-template.php | verified | wprs-theme::link_echo::permalink_anchor; link-template:echo |
 | function | plugins_url | wp-includes/link-template.php | verified | wprs-hooks::plugins_url; suite:plugins_url |
-| function | post_comments_feed_link | wp-includes/link-template.php | not started |  |
+| function | post_comments_feed_link | wp-includes/link-template.php | verified | wprs-theme::link_echo::post_comments_feed_link; link-template:echo |
 | function | posts_nav_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::posts_nav_link; link-template:posts-nav |
 | function | prev_post_rel_link | wp-includes/link-template.php | verified | wprs-theme::adjacent_posts::get_adjacent_post_rel_link; link-template:adjacent |
 | function | previous_comments_link | wp-includes/link-template.php | not started |  |
@@ -4544,13 +4544,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | site_url | wp-includes/link-template.php | verified | src/login.rs::site_url; link-template:site-urls |
 | function | the_comments_navigation | wp-includes/link-template.php | not started |  |
 | function | the_comments_pagination | wp-includes/link-template.php | not started |  |
-| function | the_feed_link | wp-includes/link-template.php | not started |  |
-| function | the_permalink | wp-includes/link-template.php | not started |  |
+| function | the_feed_link | wp-includes/link-template.php | verified | wprs-theme::link_echo::the_feed_link; link-template:echo |
+| function | the_permalink | wp-includes/link-template.php | verified | wprs-theme::classic::post::the_permalink; link-template:echo |
 | function | the_post_navigation | wp-includes/link-template.php | verified | wprs-theme::adjacent_posts::get_the_post_navigation; link-template:adjacent |
 | function | the_posts_navigation | wp-includes/link-template.php | not started |  |
 | function | the_posts_pagination | wp-includes/link-template.php | not started |  |
 | function | the_privacy_policy_link | wp-includes/link-template.php | verified | wprs-theme::classic::general::the_privacy_policy_link; link-template:misc |
-| function | the_shortlink | wp-includes/link-template.php | not started |  |
+| function | the_shortlink | wp-includes/link-template.php | verified | wprs-theme::link_echo::the_shortlink; link-template:echo |
 | function | user_admin_url | wp-includes/link-template.php | verified | src/login.rs::user_admin_url; link-template:site-urls |
 | function | user_trailingslashit | wp-includes/link-template.php | verified | wprs-feeds::permalinks::user_trailingslashit; link-template:urls |
 | function | wp_force_plain_post_permalink | wp-includes/link-template.php | verified | wprs-feeds::permalinks::force_plain; link-template:misc |
