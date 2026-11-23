@@ -1661,7 +1661,18 @@ fn send_attachment_to_editor(ctx: &mut Ctx, request: &Request) -> Result<Respons
         } else {
             raw_caption
         };
-        get_image_send_to_editor(ctx, id, &caption, &align, &url, rel, &size, &alt)?
+        let size_val = Value::String(size);
+        super::media::get_image_send_to_editor(
+            ctx,
+            id,
+            &lossy(&caption),
+            "",
+            &lossy(&align),
+            &lossy(&url),
+            &Value::Bool(rel),
+            &size_val,
+            &lossy(&alt),
+        )?
     } else if wp_attachment_is(ctx, id, &mime, b"video")?
         || wp_attachment_is(ctx, id, &mime, b"audio")?
     {
@@ -1682,89 +1693,6 @@ fn send_attachment_to_editor(ctx: &mut Ctx, request: &Request) -> Result<Respons
     };
     require_unhooked(ctx, "media_send_to_editor")?;
     send_json_data(ctx, true, Json::String(html))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn get_image_send_to_editor(
-    ctx: &mut Ctx,
-    id: i64,
-    caption: &[u8],
-    align: &[u8],
-    url: &[u8],
-    rel: bool,
-    size: &[u8],
-    alt: &[u8],
-) -> Result<String> {
-    for hook in [
-        "get_image_tag_class",
-        "get_image_tag",
-        "image_send_to_editor",
-        "image_add_caption_text",
-        "disable_captions",
-        "image_add_caption_shortcode",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let (width, mut html) = {
-        let size_val = Value::String(size.to_vec());
-        let width = wprs_theme::attachment::wp_get_attachment_image_src(ctx, id, size)
-            .map_err(|e| e.to_string())?
-            .map_or(0, |(_, w, _)| w);
-        let tag = wprs_theme::attachment::get_image_tag(ctx, id, alt, b"", align, &size_val)
-            .map_err(|e| e.to_string())?;
-        (width, lossy(&tag))
-    };
-    let rel_attr = if rel {
-        format!(" rel=\"attachment wp-att-{id}\"")
-    } else {
-        String::new()
-    };
-    if !url.is_empty() {
-        html = format!("<a href=\"{}\"{rel_attr}>{html}</a>", esc_url(ctx, url)?);
-    }
-    // Default image_send_to_editor filter: image_add_caption().
-    if !caption.is_empty() && width > 0 {
-        let mut cap = lossy(caption).replace("\r\n", "\n").replace('\r', "\n");
-        let mut out_cap = String::new();
-        let mut first = true;
-        for line in cap.split('\n') {
-            if !first {
-                out_cap.push_str("<br />");
-            }
-            out_cap.push_str(line.trim_matches(|c| c == ' ' || c == '\t'));
-            first = false;
-        }
-        cap = out_cap;
-        for a in [
-            "alignnone ",
-            "alignleft ",
-            "alignright ",
-            "aligncenter ",
-            "alignnone",
-            "alignleft",
-            "alignright",
-            "aligncenter",
-        ] {
-            if let Some(pos) = html.find(a) {
-                html.replace_range(pos..pos + a.len(), "");
-                break;
-            }
-        }
-        let align_val = if align.is_empty() {
-            "none".to_string()
-        } else {
-            lossy(align)
-        };
-        let cap_id = if id > 0 {
-            format!("attachment_{id}")
-        } else {
-            String::new()
-        };
-        html = format!(
-            "[caption id=\"{cap_id}\" align=\"align{align_val}\" width=\"{width}\"]{html} {cap}[/caption]"
-        );
-    }
-    Ok(html)
 }
 
 /// wp_ajax_send_link_to_editor().

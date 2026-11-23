@@ -1354,6 +1354,47 @@ foreach ($programs as $program) {
                     } elseif ($fn === 'wp_read_video_metadata') {
                         require_once ABSPATH . 'wp-admin/includes/media.php';
                         $probe_out[] = wp_read_video_metadata((string) ($op['path'] ?? ''));
+                    } elseif ($fn === '_cleanup_image_add_caption') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $probe_out[] = _cleanup_image_add_caption([(string) ($op['text'] ?? '')]);
+                    } elseif ($fn === 'image_add_caption') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $probe_out[] = image_add_caption(
+                            (string) ($op['html'] ?? ''),
+                            (int) ($op['id'] ?? 0),
+                            (string) ($op['caption'] ?? ''),
+                            (string) ($op['title'] ?? ''),
+                            (string) ($op['align'] ?? ''),
+                            (string) ($op['url'] ?? ''),
+                            $op['size'] ?? 'medium',
+                            (string) ($op['alt'] ?? '')
+                        );
+                    } elseif ($fn === 'get_image_send_to_editor') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $probe_out[] = get_image_send_to_editor(
+                            (int) ($op['id'] ?? 0),
+                            (string) ($op['caption'] ?? ''),
+                            (string) ($op['title'] ?? ''),
+                            (string) ($op['align'] ?? ''),
+                            (string) ($op['url'] ?? ''),
+                            $op['rel'] ?? false,
+                            $op['size'] ?? 'medium',
+                            (string) ($op['alt'] ?? '')
+                        );
+                    } elseif ($fn === 'image_media_send_to_editor') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $probe_out[] = image_media_send_to_editor(
+                            (string) ($op['html'] ?? ''),
+                            (int) ($op['id'] ?? 0),
+                            is_array($op['attachment'] ?? null) ? $op['attachment'] : []
+                        );
+                    } elseif ($fn === 'media_send_to_editor') {
+                        $script = 'define("ABSPATH", ' . var_export(ABSPATH, true) . ');'
+                            . 'require_once ABSPATH . "wp-load.php";'
+                            . 'require_once ABSPATH . "wp-admin/includes/media.php";'
+                            . 'media_send_to_editor(' . var_export((string) ($op['html'] ?? ''), true) . ');';
+                        $cmd = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script);
+                        $probe_out[] = (string) shell_exec($cmd);
                     } else {
                         $probe_out[] = null;
                     }

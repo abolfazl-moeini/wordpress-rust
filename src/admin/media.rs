@@ -971,6 +971,331 @@ pub(crate) fn wp_read_video_metadata(
     Ok(Some(meta))
 }
 
+/// `_cleanup_image_add_caption( $matches )` (`wp-admin/includes/media.php`).
+///
+/// Replaces any run of `\r`, `\n`, or `\t` with a single space.
+pub(crate) fn _cleanup_image_add_caption(matched: &str) -> String {
+    let mut out = String::with_capacity(matched.len());
+    let mut in_ws = false;
+    for ch in matched.chars() {
+        if matches!(ch, '\r' | '\n' | '\t') {
+            if !in_ws {
+                out.push(' ');
+                in_ws = true;
+            }
+        } else {
+            in_ws = false;
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Matches `/width=["']([0-9]+)/` and returns the captured digits.
+fn extract_width_attr(html: &str) -> Option<&str> {
+    let bytes = html.as_bytes();
+    let needle = b"width=";
+    let mut i = 0;
+    while i + needle.len() + 2 <= bytes.len() {
+        if &bytes[i..i + needle.len()] == needle && matches!(bytes[i + needle.len()], b'"' | b'\'')
+        {
+            let digits_start = i + needle.len() + 1;
+            let mut digits_end = digits_start;
+            while digits_end < bytes.len() && bytes[digits_end].is_ascii_digit() {
+                digits_end += 1;
+            }
+            if digits_end > digits_start {
+                return Some(&html[digits_start..digits_end]);
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Applies `preg_replace_callback('/<[a-zA-Z0-9]+(?: [^<>]+>)*/', '_cleanup_image_add_caption', $caption)`.
+fn cleanup_caption_tags(caption: &str) -> String {
+    let bytes = caption.as_bytes();
+    let mut out = String::with_capacity(caption.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'<' && i + 1 < bytes.len() && bytes[i + 1].is_ascii_alphanumeric() {
+            let start = i;
+            let mut end = i + 1;
+            while end < bytes.len() && bytes[end].is_ascii_alphanumeric() {
+                end += 1;
+            }
+            loop {
+                if end < bytes.len() && bytes[end] == b' ' {
+                    let mut j = end + 1;
+                    while j < bytes.len() && bytes[j] != b'<' && bytes[j] != b'>' {
+                        j += 1;
+                    }
+                    if j > end + 1 && j < bytes.len() && bytes[j] == b'>' {
+                        end = j + 1;
+                        continue;
+                    }
+                }
+                break;
+            }
+            out.push_str(&_cleanup_image_add_caption(&caption[start..end]));
+            i = end;
+        } else {
+            let ch = caption[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// Applies `preg_replace('/[ \n\t]*\n[ \t]*/', '<br />', $caption)`.
+fn replace_caption_newlines(caption: &str) -> String {
+    let bytes = caption.as_bytes();
+    let mut out = String::with_capacity(caption.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if matches!(bytes[i], b' ' | b'\n' | b'\t') {
+            let start = i;
+            let mut has_newline = false;
+            while i < bytes.len() && matches!(bytes[i], b' ' | b'\n' | b'\t') {
+                if bytes[i] == b'\n' {
+                    has_newline = true;
+                }
+                i += 1;
+            }
+            if has_newline {
+                out.push_str("<br />");
+            } else {
+                out.push_str(&caption[start..i]);
+            }
+        } else {
+            let ch = caption[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+/// Applies `preg_replace('/(class=["\'][^\'"]*)align(none|left|right|center)\s?/', '$1', $html)`.
+fn strip_align_class(html: &str) -> String {
+    let bytes = html.as_bytes();
+    let mut out = String::with_capacity(html.len());
+    let mut i = 0;
+    let aligns: [&[u8]; 4] = [b"alignnone", b"alignleft", b"alignright", b"aligncenter"];
+    while i < bytes.len() {
+        if i + 7 <= bytes.len()
+            && &bytes[i..i + 6] == b"class="
+            && matches!(bytes[i + 6], b'"' | b'\'')
+        {
+            let span_start = i + 7;
+            let mut span_end = span_start;
+            while span_end < bytes.len() && !matches!(bytes[span_end], b'"' | b'\'') {
+                span_end += 1;
+            }
+            // Greedy `[^'"]*` matches the rightmost `align(none|left|right|center)` in the span.
+            let mut found: Option<(usize, usize)> = None;
+            let mut pos = span_start;
+            while pos < span_end {
+                for tok in aligns {
+                    if pos + tok.len() <= span_end && &bytes[pos..pos + tok.len()] == tok {
+                        let mut tok_end = pos + tok.len();
+                        if tok_end < bytes.len()
+                            && matches!(bytes[tok_end], b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
+                        {
+                            tok_end += 1;
+                        }
+                        found = Some((pos, tok_end));
+                    }
+                }
+                pos += 1;
+            }
+            if let Some((del_start, del_end)) = found {
+                out.push_str(&html[i..del_start]);
+                i = del_end;
+                continue;
+            }
+        }
+        let ch = html[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// `image_add_caption( $html, $id, $caption, $title, $align, $url, $size, $alt = '' )`
+/// (`wp-admin/includes/media.php`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn image_add_caption(
+    ctx: &mut Ctx,
+    html: &str,
+    id: i64,
+    caption: &str,
+    _title: &str,
+    align: &str,
+    _url: &str,
+    _size: &wprs_php::Value,
+    _alt: &str,
+) -> Result<String> {
+    for hook in [
+        "image_add_caption_text",
+        "disable_captions",
+        "image_add_caption_shortcode",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if caption.is_empty() || caption == "0" {
+        return Ok(html.to_string());
+    }
+    let id_attr = if id > 0 {
+        format!("attachment_{id}")
+    } else {
+        String::new()
+    };
+    let Some(width) = extract_width_attr(html) else {
+        return Ok(html.to_string());
+    };
+    let caption = caption.replace("\r\n", "\n").replace('\r', "\n");
+    let caption = cleanup_caption_tags(&caption);
+    let caption = replace_caption_newlines(&caption);
+    let html = strip_align_class(html);
+    let align = if align.is_empty() || align == "0" {
+        "none"
+    } else {
+        align
+    };
+    Ok(format!(
+        "[caption id=\"{id_attr}\" align=\"align{align}\" width=\"{width}\"]{html} {caption}[/caption]"
+    ))
+}
+
+/// `get_image_send_to_editor( $id, $caption, $title, $align, $url = '', $rel = false, $size = 'medium', $alt = '' )`
+/// (`wp-admin/includes/media.php`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn get_image_send_to_editor(
+    ctx: &mut Ctx,
+    id: i64,
+    caption: &str,
+    title: &str,
+    align: &str,
+    url: &str,
+    rel: &wprs_php::Value,
+    size: &wprs_php::Value,
+    alt: &str,
+) -> Result<String> {
+    for hook in [
+        "get_image_tag_class",
+        "get_image_tag",
+        "image_send_to_editor",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut html = lossy(
+        &wprs_theme::attachment::get_image_tag(
+            ctx,
+            id,
+            alt.as_bytes(),
+            b"",
+            align.as_bytes(),
+            size,
+        )
+        .map_err(|e| e.to_string())?,
+    );
+    let rel_attr = if rel.to_bool() {
+        if let wprs_php::Value::String(bytes) = rel {
+            format!(" rel=\"{}\"", page::esc_attr(ctx, bytes)?)
+        } else {
+            format!(" rel=\"attachment wp-att-{id}\"")
+        }
+    } else {
+        String::new()
+    };
+    if !url.is_empty() && url != "0" {
+        html = format!(
+            "<a href=\"{}\"{rel_attr}>{html}</a>",
+            page::esc_url(ctx, url.as_bytes())?
+        );
+    }
+    // Default `image_send_to_editor` filter (priority 20): `image_add_caption`.
+    image_add_caption(ctx, &html, id, caption, title, align, url, size, alt)
+}
+
+/// `image_media_send_to_editor( $html, $attachment_id, $attachment )`
+/// (`wp-admin/includes/media.php`).
+pub(crate) fn image_media_send_to_editor(
+    ctx: &mut Ctx,
+    html: &str,
+    attachment_id: i64,
+    attachment: &wprs_php::PhpArray,
+) -> Result<String> {
+    use wprs_php::Value;
+    let Some(post) =
+        wprs_theme::comments::get_post(ctx, attachment_id).map_err(|e| e.to_string())?
+    else {
+        return Ok(html.to_string());
+    };
+    let mime = post
+        .iter()
+        .find(|(k, _)| k == "post_mime_type")
+        .and_then(|(_, v)| v.as_deref())
+        .unwrap_or_default();
+    if !mime.starts_with(b"image") {
+        return Ok(html.to_string());
+    }
+    let url_val = attachment
+        .get_bytes(b"url")
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    let align_val = attachment
+        .get_bytes(b"align")
+        .filter(|v| v.to_bool())
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_else(|| "none".to_string());
+    let size_val = attachment
+        .get_bytes(b"image-size")
+        .filter(|v| v.to_bool())
+        .cloned()
+        .unwrap_or_else(|| Value::String(b"medium".to_vec()));
+    let alt_val = attachment
+        .get_bytes(b"image_alt")
+        .filter(|v| v.to_bool())
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    let att_link =
+        wprs_feeds::permalinks::get_attachment_link(ctx, &post).map_err(|e| e.to_string())?;
+    let rel = url_val.contains("attachment_id") || att_link == url_val.as_bytes();
+    let caption = attachment
+        .get_bytes(b"post_excerpt")
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    let title = attachment
+        .get_bytes(b"post_title")
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    get_image_send_to_editor(
+        ctx,
+        attachment_id,
+        &caption,
+        &title,
+        &align_val,
+        &url_val,
+        &Value::Bool(rel),
+        &size_val,
+        &alt_val,
+    )
+}
+
+/// `media_send_to_editor( $html )` (`wp-admin/includes/media.php`).
+///
+/// Returns the `<script>` markup that PHP echoes before calling `exit;`.
+pub(crate) fn media_send_to_editor(html: &str) -> String {
+    let encoded = php_json(&serde_json::Value::String(html.to_string()));
+    format!(
+        "\t<script>\n\tvar win = window.dialogArguments || opener || parent || top;\n\twin.send_to_editor( {encoded} );\n\t</script>\n\t"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use wprs_php::Value;
@@ -979,6 +1304,34 @@ mod tests {
     fn sizes() {
         assert_eq!(super::size_format(2 * 1024 * 1024), "2 MB");
         assert_eq!(super::size_format(1536), "1.5 KB");
+    }
+
+    #[test]
+    fn cleanup_and_caption_helpers() {
+        assert_eq!(
+            super::_cleanup_image_add_caption("<a\n\thref=\"x\"\r\nclass=\"y\">"),
+            "<a href=\"x\" class=\"y\">"
+        );
+        assert_eq!(
+            super::extract_width_attr("<img src=\"a.jpg\" width=\"300\" height=\"200\" />"),
+            Some("300")
+        );
+        assert_eq!(
+            super::extract_width_attr("<img width='auto' width='120' />"),
+            Some("120")
+        );
+        assert_eq!(
+            super::strip_align_class("<img class=\"alignleft size-medium wp-image-1\" />"),
+            "<img class=\"size-medium wp-image-1\" />"
+        );
+        assert_eq!(
+            super::replace_caption_newlines("Line 1 \n\t Line 2\n\nLine 3"),
+            "Line 1<br />Line 2<br />Line 3"
+        );
+        assert_eq!(
+            super::media_send_to_editor("<img src=\"/a.jpg\" />"),
+            "\t<script>\n\tvar win = window.dialogArguments || opener || parent || top;\n\twin.send_to_editor( \"\\u003Cimg src=\\\"/a.jpg\\\" /\\u003E\" );\n\t</script>\n\t"
+        );
     }
 
     #[test]

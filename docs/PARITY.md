@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 165 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1426 |
+| function | 4383 | 1431 |
 | hook | 3110 | 348 |
 | method | 7528 | 1004 |
 | rest-route | 257 | 255 |
@@ -2011,26 +2011,26 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _get_list_table | wp-admin/includes/list-table.php | not started |  |
 | function | print_column_headers | wp-admin/includes/list-table.php | verified | src/admin/edit.rs::column_headers; admin:screen:administrator:/wp-admin/edit.php |
 | function | register_column_headers | wp-admin/includes/list-table.php | not started |  |
-| function | _cleanup_image_add_caption | wp-admin/includes/media.php | not started |  |
+| function | _cleanup_image_add_caption | wp-admin/includes/media.php | verified | src/admin/media.rs::_cleanup_image_add_caption; media:content-tags |
 | function | attachment_submitbox_metadata | wp-admin/includes/media.php | not started |  |
 | function | edit_form_image_editor | wp-admin/includes/media.php | not started |  |
 | function | get_attachment_fields_to_edit | wp-admin/includes/media.php | not started |  |
 | function | get_compat_media_markup | wp-admin/includes/media.php | not started |  |
-| function | get_image_send_to_editor | wp-admin/includes/media.php | not started |  |
+| function | get_image_send_to_editor | wp-admin/includes/media.php | verified | src/admin/media.rs::get_image_send_to_editor; media:content-tags |
 | function | get_media_item | wp-admin/includes/media.php | not started |  |
 | function | get_media_items | wp-admin/includes/media.php | not started |  |
 | function | get_upload_iframe_src | wp-admin/includes/media.php | not started |  |
-| function | image_add_caption | wp-admin/includes/media.php | not started |  |
+| function | image_add_caption | wp-admin/includes/media.php | verified | src/admin/media.rs::image_add_caption; media:content-tags |
 | function | image_align_input_fields | wp-admin/includes/media.php | not started |  |
 | function | image_attachment_fields_to_edit | wp-admin/includes/media.php | not started |  |
 | function | image_link_input_fields | wp-admin/includes/media.php | not started |  |
-| function | image_media_send_to_editor | wp-admin/includes/media.php | not started |  |
+| function | image_media_send_to_editor | wp-admin/includes/media.php | verified | src/admin/media.rs::image_media_send_to_editor; media:content-tags |
 | function | image_size_input_fields | wp-admin/includes/media.php | not started |  |
 | function | media_buttons | wp-admin/includes/media.php | not started |  |
 | function | media_handle_sideload | wp-admin/includes/media.php | not started |  |
 | function | media_handle_upload | wp-admin/includes/media.php | verified | src/admin/media.rs::media_handle_upload (async-upload.php upload handling with image EXIF/IPTC and MP3/WAV audio metadata); media:upload |
 | function | media_post_single_attachment_fields_to_edit | wp-admin/includes/media.php | not started |  |
-| function | media_send_to_editor | wp-admin/includes/media.php | not started |  |
+| function | media_send_to_editor | wp-admin/includes/media.php | verified | src/admin/media.rs::media_send_to_editor; media:content-tags |
 | function | media_sideload_image | wp-admin/includes/media.php | not started |  |
 | function | media_single_attachment_fields_to_edit | wp-admin/includes/media.php | not started |  |
 | function | media_upload_flash_bypass | wp-admin/includes/media.php | not started |  |
