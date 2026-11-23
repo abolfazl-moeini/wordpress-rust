@@ -2364,6 +2364,7 @@ dependencies = [
  "wprs-db",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-media",
  "wprs-options",
  "wprs-php",
 ]

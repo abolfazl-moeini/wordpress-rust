@@ -25,6 +25,7 @@ mod opml;
 mod option_api_vectors;
 mod option_vectors;
 mod parity;
+mod post_api_vectors;
 mod render_vectors;
 mod sanitize_option_vectors;
 mod setup_config;

@@ -3269,6 +3269,224 @@ foreach ($inputs['cases'] as $case) {
                 if (false === $saved) { wp_cache_delete('is_blog_installed'); } else { wp_cache_set('is_blog_installed', $saved); }
             }
         })(),
+        'post_type_exists' => post_type_exists(wprs_value_in($in['post_type'])),
+        'is_post_type_hierarchical' => is_post_type_hierarchical(wprs_value_in($in['post_type'])),
+        'get_post_type_object' => (function () use ($in) {
+            $obj = get_post_type_object(wprs_value_in($in['post_type']));
+            if (null === $obj) { return null; }
+            return [
+                'name' => $obj->name,
+                'public' => (bool) $obj->public,
+                'publicly_queryable' => (bool) $obj->publicly_queryable,
+                'exclude_from_search' => (bool) $obj->exclude_from_search,
+                'hierarchical' => (bool) $obj->hierarchical,
+                'query_var' => $obj->query_var,
+                'has_archive' => (bool) $obj->has_archive,
+                '_builtin' => (bool) $obj->_builtin,
+            ];
+        })(),
+        'add_post_type_support' => (function () use ($in) {
+            global $_wp_post_type_features;
+            $saved = $_wp_post_type_features;
+            try {
+                $pt = hex2bin($in['post_type']);
+                $feat = wprs_value_in($in['feature']);
+                $args = array_map('wprs_value_in', $in['args']);
+                add_post_type_support($pt, $feat, ...$args);
+                return wprs_url_transport(get_all_post_type_supports($pt));
+            } finally {
+                $_wp_post_type_features = $saved;
+            }
+        })(),
+        'remove_post_type_support' => (function () use ($in) {
+            global $_wp_post_type_features;
+            $saved = $_wp_post_type_features;
+            try {
+                $pt = hex2bin($in['post_type']);
+                remove_post_type_support($pt, hex2bin($in['feature']));
+                return wprs_url_transport(get_all_post_type_supports($pt));
+            } finally {
+                $_wp_post_type_features = $saved;
+            }
+        })(),
+        'get_all_post_type_supports' => wprs_url_transport(get_all_post_type_supports(hex2bin($in['post_type']))),
+        'get_post_types_by_support' => wprs_url_transport(get_post_types_by_support(wprs_value_in($in['feature']), hex2bin($in['operator']))),
+        'register_post_status' => (function () use ($in) {
+            global $wp_post_statuses;
+            $saved = $wp_post_statuses;
+            try {
+                $res = register_post_status(hex2bin($in['status']), wprs_value_in($in['args']));
+                return wprs_url_transport((array) $res);
+            } finally {
+                $wp_post_statuses = $saved;
+            }
+        })(),
+        'get_post_status_object' => (function () use ($in) {
+            $res = get_post_status_object(wprs_value_in($in['status']));
+            return null === $res ? null : wprs_url_transport((array) $res);
+        })(),
+        'get_post_stati' => (function () use ($in) {
+            $output = hex2bin($in['output']);
+            $res = get_post_stati(wprs_value_in($in['args']), $output, hex2bin($in['operator']));
+            if ('objects' === $output) {
+                $mapped = [];
+                foreach ($res as $k => $v) { $mapped[$k] = (array) $v; }
+                return wprs_url_transport($mapped);
+            }
+            return wprs_url_transport($res);
+        })(),
+        'get_post_statuses' => wprs_url_transport(get_post_statuses()),
+        'get_page_statuses' => wprs_url_transport(get_page_statuses()),
+        'is_post_status_viewable' => (function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                if (null !== $in['filter_val']) {
+                    $fv = wprs_value_in($in['filter_val']);
+                    add_filter('is_post_status_viewable', fn() => $fv, 10, 2);
+                }
+                return is_post_status_viewable(wprs_value_in($in['status']));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'register_post_meta' => (function () use ($in) {
+            global $wp_meta_keys;
+            $saved_keys = $wp_meta_keys;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $pt = hex2bin($in['post_type']);
+                $mk = hex2bin($in['meta_key']);
+                $args = wprs_value_in($in['args']);
+                $ok = register_post_meta($pt, $mk, is_array($args) ? $args : []);
+                return ['ok' => $ok, 'registered' => registered_meta_key_exists('post', $mk, $pt)];
+            } finally {
+                $wp_meta_keys = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'unregister_post_meta' => (function () use ($in) {
+            global $wp_meta_keys;
+            $saved_keys = $wp_meta_keys;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $pt = hex2bin($in['post_type']);
+                $mk = hex2bin($in['meta_key']);
+                if ($in['pre_register']) { register_post_meta($pt, $mk, []); }
+                $ok = unregister_post_meta($pt, $mk);
+                return ['ok' => $ok, 'still_registered' => registered_meta_key_exists('post', $mk, $pt)];
+            } finally {
+                $wp_meta_keys = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        '_count_posts_cache_key' => (function () use ($in) {
+            $saved_uid = get_current_user_id();
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                wp_set_current_user((int) $in['user_id']);
+                if ((int) $in['user_id'] > 0 && !$in['can_read_private']) {
+                    add_filter('user_has_cap', function ($allcaps) {
+                        $allcaps['read_private_posts'] = false;
+                        $allcaps['read_private_pages'] = false;
+                        return $allcaps;
+                    }, 10, 1);
+                }
+                return bin2hex(_count_posts_cache_key(hex2bin($in['type']), hex2bin($in['perm'])));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                wp_set_current_user($saved_uid);
+            }
+        })(),
+        'get_post_mime_types' => (function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                if ($in['add_custom']) {
+                    add_filter('post_mime_types', function ($mimes) {
+                        $mimes['custom/x'] = ['Custom', 'Manage Custom'];
+                        return $mimes;
+                    });
+                }
+                return wprs_url_transport(get_post_mime_types());
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_match_mime_types' => wprs_url_transport(wp_match_mime_types(wprs_value_in($in['wild']), wprs_value_in($in['real']))),
+        'wp_post_mime_type_where' => bin2hex(wp_post_mime_type_where(wprs_value_in($in['mimes']), hex2bin($in['alias']))),
+        'get_extended' => wprs_url_transport(get_extended(hex2bin($in['post']))),
+        '_wp_relative_upload_path' => (function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                add_filter('upload_dir', function ($u) {
+                    $u['basedir'] = '/var/www/uploads';
+                    return $u;
+                });
+                if (null !== $in['filter_prefix']) {
+                    $pfx = hex2bin($in['filter_prefix']);
+                    add_filter('_wp_relative_upload_path', fn($new_path) => $pfx . $new_path, 10, 2);
+                }
+                return wprs_url_transport(_wp_relative_upload_path(hex2bin($in['path'])));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        '_truncate_post_slug' => bin2hex(_truncate_post_slug(hex2bin($in['slug']), (int) $in['length'])),
+        'get_page_children' => (function () use ($in) {
+            $pages = array_map(fn($p) => (object) ['ID' => (int) $p['id'], 'post_parent' => (int) $p['parent'], 'post_name' => hex2bin($p['name'])], $in['pages']);
+            return array_map(fn($p) => (int) $p->ID, get_page_children((int) $in['page_id'], $pages));
+        })(),
+        'get_page_hierarchy' => (function () use ($in) {
+            $pages = array_map(fn($p) => (object) ['ID' => (int) $p['id'], 'post_parent' => (int) $p['parent'], 'post_name' => hex2bin($p['name'])], $in['pages']);
+            return wprs_url_transport(get_page_hierarchy($pages, (int) $in['page_id']));
+        })(),
+        '_page_traverse_name' => (function () use ($in) {
+            $children = [];
+            foreach ($in['pages'] as $p) {
+                $children[(int) $p['parent']][] = (object) ['ID' => (int) $p['id'], 'post_parent' => (int) $p['parent'], 'post_name' => hex2bin($p['name'])];
+            }
+            $result = [];
+            _page_traverse_name((int) $in['page_id'], $children, $result);
+            return wprs_url_transport($result);
+        })(),
+        'wp_resolve_post_date' => (function () use ($in) {
+            $saved_tz = get_option('timezone_string');
+            $saved_off = get_option('gmt_offset');
+            try {
+                update_option('timezone_string', hex2bin($in['tz']));
+                update_option('gmt_offset', 0);
+                return wprs_url_transport(wp_resolve_post_date(hex2bin($in['post_date']), hex2bin($in['post_date_gmt'])));
+            } finally {
+                update_option('timezone_string', $saved_tz);
+                update_option('gmt_offset', $saved_off);
+            }
+        })(),
+        'wp_cache_set_posts_last_changed' => (function () use ($in) {
+            $saved_prev = wp_cache_get('last_changed', 'posts');
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                if (null === $in['prev']) { wp_cache_delete('last_changed', 'posts'); }
+                else { wp_cache_set('last_changed', hex2bin($in['prev']), 'posts'); }
+                $cap_group = '';
+                $cap_time = '';
+                $cap_prev = null;
+                add_action('wp_cache_set_last_changed', function ($g, $t, $p) use (&$cap_group, &$cap_time, &$cap_prev) {
+                    $cap_group = $g;
+                    $cap_time = $t;
+                    $cap_prev = $p;
+                }, 10, 3);
+                wp_cache_set_posts_last_changed();
+                $stored = wp_cache_get('last_changed', 'posts');
+                return [
+                    'stored_matches' => ($stored === $cap_time && $cap_time !== ''),
+                    'group' => bin2hex($cap_group),
+                    'prev' => wprs_url_transport($cap_prev),
+                ];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (false === $saved_prev) { wp_cache_delete('last_changed', 'posts'); }
+                else { wp_cache_set('last_changed', $saved_prev, 'posts'); }
+            }
+        })(),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -3315,13 +3533,25 @@ $meta_fns = [
     'get_meta_sql', 'wp_metadata_lazyloader',
 ];
 $load_fns = ['wp_get_server_protocol', 'wp_convert_hr_to_bytes', 'wp_is_ini_value_changeable'];
+$post_fns = [
+    'post_type_exists', 'is_post_type_hierarchical', 'get_post_type_object',
+    'add_post_type_support', 'remove_post_type_support', 'get_all_post_type_supports',
+    'get_post_types_by_support', 'register_post_status', 'get_post_status_object',
+    'get_post_stati', 'get_post_statuses', 'get_page_statuses',
+    'is_post_status_viewable', 'register_post_meta', 'unregister_post_meta',
+    '_count_posts_cache_key', 'get_post_mime_types', 'wp_match_mime_types',
+    'wp_post_mime_type_where', 'get_extended', '_wp_relative_upload_path',
+    '_truncate_post_slug', 'get_page_children', 'get_page_hierarchy',
+    '_page_traverse_name', 'wp_resolve_post_date', 'wp_cache_set_posts_last_changed',
+];
 $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
     : (in_array($function, $compat_utf8_fns, true) ? 'wp-includes/compat-utf8.php::'
     : (in_array($function, $option_fns, true) ? 'wp-includes/option.php::'
     : (in_array($function, $meta_fns, true) ? 'wp-includes/meta.php::'
     : (in_array($function, $load_fns, true) ? 'wp-includes/load.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))))));
+    : (in_array($function, $post_fns, true) ? 'wp-includes/post.php::'
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);
