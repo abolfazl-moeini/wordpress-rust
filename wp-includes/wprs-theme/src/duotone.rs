@@ -1,13 +1,690 @@
-//! class-wp-duotone.php::render_duotone_support for blocks with a
-//! `style.color.duotone` attribute: custom color pairs (an SVG filter in the
-//! footer plus block-supports CSS) and plain CSS values such as `unset`.
-//!
-//! Preset references (`var:preset|duotone|…`) and global-styles block duotone
-//! presets resolve through the merged settings' duotone presets. Non-hex
-//! colors refuse.
+//! class-wp-duotone.php: `WP_Duotone` color parsing (`colord_*`), preset and
+//! custom duotone filter rendering, CSS/SVG generation, block support
+//! registration/migration, and classic-theme image outer container restoration.
 use crate::{ThemeContext, ThemeError};
-use wprs_html::tag_processor::TagProcessor;
+use wprs_html::tag_processor::{Query, TagProcessor};
 use wprs_php::{Key, Value};
+
+/// RGBA color value produced by `WP_Duotone::colord_*`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rgba {
+    pub r: f64,
+    pub g: f64,
+    pub b: f64,
+    pub a: f64,
+}
+
+/// HSLA color value used by `WP_Duotone::colord_*`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hsla {
+    pub h: f64,
+    pub s: f64,
+    pub l: f64,
+    pub a: f64,
+}
+
+/// HSVA color value used by `WP_Duotone::colord_*`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hsva {
+    pub h: f64,
+    pub s: f64,
+    pub v: f64,
+    pub a: f64,
+}
+
+/// `WP_Duotone::colord_clamp( $number, $min = 0, $max = 1 )`.
+pub fn colord_clamp(number: f64, min: f64, max: f64) -> f64 {
+    if number > max {
+        max
+    } else if number > min {
+        number
+    } else {
+        min
+    }
+}
+
+/// `WP_Duotone::colord_clamp_hue( $degrees )`.
+///
+/// Mirrors PHP's `$degrees % 360` integer truncation before modulo, and the
+/// `$degrees > 0 ? $degrees : $degrees + 360` range adjustment (so `0` yields `360`).
+pub fn colord_clamp_hue(degrees: f64) -> f64 {
+    let degrees = if degrees.is_finite() {
+        (degrees as i64) % 360
+    } else {
+        0
+    };
+    if degrees > 0 {
+        degrees as f64
+    } else {
+        (degrees + 360) as f64
+    }
+}
+
+/// `WP_Duotone::colord_parse_hue( $value, $unit = 'deg' )`.
+pub fn colord_parse_hue(value: f64, unit: &str) -> f64 {
+    let factor = match unit {
+        "grad" => 360.0 / 400.0,
+        "turn" => 360.0,
+        "rad" => 360.0 / (std::f64::consts::PI * 2.0),
+        _ => 1.0,
+    };
+    value * factor
+}
+
+/// `WP_Duotone::colord_parse_hex( $hex )`.
+pub fn colord_parse_hex(hex: &str) -> Option<Rgba> {
+    let groups = wprs_php::pcre::preg_match(b"/^#([0-9a-f]{3,8})$/i", hex.as_bytes()).ok()??;
+    let (start, end) = groups.get(1).copied().flatten()?;
+    let hex = &hex.as_bytes()[start..end];
+    let byte = |pair: &[u8]| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok();
+    let (r, g, b, a) = if hex.len() <= 4 {
+        let double = |c: u8| byte(&[c, c]);
+        (
+            double(hex[0])?,
+            double(hex[1])?,
+            double(hex[2])?,
+            if hex.len() == 4 {
+                Some(double(hex[3])?)
+            } else {
+                None
+            },
+        )
+    } else if hex.len() == 6 || hex.len() == 8 {
+        (
+            byte(&hex[0..2])?,
+            byte(&hex[2..4])?,
+            byte(&hex[4..6])?,
+            if hex.len() == 8 {
+                Some(byte(&hex[6..8])?)
+            } else {
+                None
+            },
+        )
+    } else {
+        return None;
+    };
+    Some(Rgba {
+        r: f64::from(r),
+        g: f64::from(g),
+        b: f64::from(b),
+        a: match a {
+            None => 1.0,
+            Some(a) => php_round2(f64::from(a) / 255.0),
+        },
+    })
+}
+
+/// `WP_Duotone::colord_clamp_rgba( $rgba )`.
+pub fn colord_clamp_rgba(rgba: Rgba) -> Rgba {
+    Rgba {
+        r: colord_clamp(rgba.r, 0.0, 255.0),
+        g: colord_clamp(rgba.g, 0.0, 255.0),
+        b: colord_clamp(rgba.b, 0.0, 255.0),
+        a: colord_clamp(rgba.a, 0.0, 1.0),
+    }
+}
+
+/// `WP_Duotone::colord_parse_rgba_string( $input )`.
+pub fn colord_parse_rgba_string(input: &str) -> Option<Rgba> {
+    let bytes = input.as_bytes();
+    let groups = wprs_php::pcre::preg_match(
+        br"/^rgba?\(\s*([+-]?\d*\.?\d+)(%)?\s*,\s*([+-]?\d*\.?\d+)(%)?\s*,\s*([+-]?\d*\.?\d+)(%)?\s*(?:,\s*([+-]?\d*\.?\d+)(%)?\s*)?\)$/i",
+        bytes,
+    )
+    .ok()
+    .flatten()
+    .or_else(|| {
+        wprs_php::pcre::preg_match(
+            br"/^rgba?\(\s*([+-]?\d*\.?\d+)(%)?\s+([+-]?\d*\.?\d+)(%)?\s+([+-]?\d*\.?\d+)(%)?\s*(?:\/\s*([+-]?\d*\.?\d+)(%)?\s*)?\)$/i",
+            bytes,
+        )
+        .ok()
+        .flatten()
+    })?;
+
+    let part = |idx: usize| -> &str {
+        groups
+            .get(idx)
+            .copied()
+            .flatten()
+            .and_then(|(s, e)| std::str::from_utf8(&bytes[s..e]).ok())
+            .unwrap_or("")
+    };
+    let m1 = part(1);
+    let m2 = part(2);
+    let m3 = part(3);
+    let m4 = part(4);
+    let m5 = part(5);
+    let m6 = part(6);
+    let m7 = part(7);
+    let m8 = part(8);
+
+    if m2 != m4 || m4 != m6 {
+        return None;
+    }
+
+    let parse_f = |s: &str| s.parse::<f64>().unwrap_or(0.0);
+    Some(colord_clamp_rgba(Rgba {
+        r: parse_f(m1) / if !m2.is_empty() { 100.0 / 255.0 } else { 1.0 },
+        g: parse_f(m3) / if !m4.is_empty() { 100.0 / 255.0 } else { 1.0 },
+        b: parse_f(m5) / if !m6.is_empty() { 100.0 / 255.0 } else { 1.0 },
+        a: if m7.is_empty() {
+            1.0
+        } else {
+            parse_f(m7) / if !m8.is_empty() { 100.0 } else { 1.0 }
+        },
+    }))
+}
+
+/// `WP_Duotone::colord_clamp_hsla( $hsla )`.
+pub fn colord_clamp_hsla(hsla: Hsla) -> Hsla {
+    Hsla {
+        h: colord_clamp_hue(hsla.h),
+        s: colord_clamp(hsla.s, 0.0, 100.0),
+        l: colord_clamp(hsla.l, 0.0, 100.0),
+        a: colord_clamp(hsla.a, 0.0, 1.0),
+    }
+}
+
+/// `WP_Duotone::colord_hsva_to_rgba( $hsva )`.
+pub fn colord_hsva_to_rgba(hsva: Hsva) -> Rgba {
+    let h = (hsva.h / 360.0) * 6.0;
+    let s = hsva.s / 100.0;
+    let v = hsva.v / 100.0;
+    let a = hsva.a;
+
+    let hh = h.floor();
+    let b = v * (1.0 - s);
+    let c = v * (1.0 - (h - hh) * s);
+    let d = v * (1.0 - (1.0 - h + hh) * s);
+    let module = ((hh as i64).rem_euclid(6)) as usize;
+
+    let r = [v, c, b, b, d, v][module] * 255.0;
+    let g = [d, v, v, c, b, b][module] * 255.0;
+    let bl = [b, b, d, v, v, c][module] * 255.0;
+    Rgba { r, g, b: bl, a }
+}
+
+/// `WP_Duotone::colord_hsla_to_hsva( $hsla )`.
+pub fn colord_hsla_to_hsva(hsla: Hsla) -> Hsva {
+    let h = hsla.h;
+    let mut s = hsla.s;
+    let l = hsla.l;
+    let a = hsla.a;
+
+    s *= (if l < 50.0 { l } else { 100.0 - l }) / 100.0;
+
+    Hsva {
+        h,
+        s: if s > 0.0 {
+            ((2.0 * s) / (l + s)) * 100.0
+        } else {
+            0.0
+        },
+        v: l + s,
+        a,
+    }
+}
+
+/// `WP_Duotone::colord_hsla_to_rgba( $hsla )`.
+pub fn colord_hsla_to_rgba(hsla: Hsla) -> Rgba {
+    colord_hsva_to_rgba(colord_hsla_to_hsva(hsla))
+}
+
+/// `WP_Duotone::colord_parse_hsla_string( $input )`.
+pub fn colord_parse_hsla_string(input: &str) -> Option<Rgba> {
+    let bytes = input.as_bytes();
+    let groups = wprs_php::pcre::preg_match(
+        br"/^hsla?\(\s*([+-]?\d*\.?\d+)(deg|rad|grad|turn)?\s*,\s*([+-]?\d*\.?\d+)%\s*,\s*([+-]?\d*\.?\d+)%\s*(?:,\s*([+-]?\d*\.?\d+)(%)?\s*)?\)$/i",
+        bytes,
+    )
+    .ok()
+    .flatten()
+    .or_else(|| {
+        wprs_php::pcre::preg_match(
+            br"/^hsla?\(\s*([+-]?\d*\.?\d+)(deg|rad|grad|turn)?\s+([+-]?\d*\.?\d+)%\s+([+-]?\d*\.?\d+)%\s*(?:\/\s*([+-]?\d*\.?\d+)(%)?\s*)?\)$/i",
+            bytes,
+        )
+        .ok()
+        .flatten()
+    })?;
+
+    let part = |idx: usize| -> &str {
+        groups
+            .get(idx)
+            .copied()
+            .flatten()
+            .and_then(|(s, e)| std::str::from_utf8(&bytes[s..e]).ok())
+            .unwrap_or("")
+    };
+    let m1 = part(1);
+    let m2 = part(2);
+    let m3 = part(3);
+    let m4 = part(4);
+    let m5 = part(5);
+    let m6 = part(6);
+
+    let parse_f = |s: &str| s.parse::<f64>().unwrap_or(0.0);
+    let hsla = colord_clamp_hsla(Hsla {
+        h: colord_parse_hue(parse_f(m1), m2),
+        s: parse_f(m3),
+        l: parse_f(m4),
+        a: if m5.is_empty() {
+            1.0
+        } else {
+            parse_f(m5) / if !m6.is_empty() { 100.0 } else { 1.0 }
+        },
+    });
+    Some(colord_hsla_to_rgba(hsla))
+}
+
+/// `WP_Duotone::colord_parse( $input )`.
+pub fn colord_parse(input: &str) -> Option<Rgba> {
+    colord_parse_hex(input)
+        .or_else(|| colord_parse_rgba_string(input))
+        .or_else(|| colord_parse_hsla_string(input))
+}
+
+/// `WP_Duotone::get_slug_from_attribute( $duotone_attr )`.
+pub fn get_slug_from_attribute(duotone_attr: &serde_json::Value) -> Result<String, ThemeError> {
+    let Some(s) = duotone_attr.as_str() else {
+        return Ok(String::new());
+    };
+    let slug = slug_from_attribute(s.as_bytes())?;
+    Ok(String::from_utf8_lossy(&slug).into_owned())
+}
+
+/// `WP_Duotone::get_css_custom_property_name( $slug )`.
+pub fn get_css_custom_property_name(slug: &str) -> String {
+    format!("--wp--preset--duotone--{slug}")
+}
+
+/// `WP_Duotone::get_filter_id( $slug )`.
+pub fn get_filter_id(slug: &str) -> String {
+    format!("wp-duotone-{slug}")
+}
+
+/// `WP_Duotone::get_css_var( $slug )`.
+pub fn get_css_var(slug: &str) -> String {
+    let name = get_css_custom_property_name(slug);
+    format!("var({name})")
+}
+
+/// `WP_Duotone::get_filter_url( $filter_id )`.
+pub fn get_filter_url(filter_id: &str) -> String {
+    format!("url(#{filter_id})")
+}
+
+/// `WP_Duotone::is_preset( $duotone_attr )` against a map of global styles presets.
+pub fn is_preset_in(
+    duotone_attr: &serde_json::Value,
+    presets: &serde_json::Map<String, serde_json::Value>,
+) -> Result<bool, ThemeError> {
+    if !duotone_attr.is_string() {
+        return Ok(false);
+    }
+    let slug = get_slug_from_attribute(duotone_attr)?;
+    let filter_id = get_filter_id(&slug);
+    Ok(presets.contains_key(&filter_id))
+}
+
+/// `WP_Duotone::get_all_global_styles_presets()` from resolved global settings data.
+pub fn get_all_global_styles_presets_from_data(
+    data: &serde_json::Value,
+) -> Result<serde_json::Map<String, serde_json::Value>, ThemeError> {
+    let mut presets = serde_json::Map::new();
+    if let Some(origins) = data["settings"]["color"]["duotone"].as_object() {
+        for list in origins.values() {
+            for preset in list.as_array().into_iter().flatten() {
+                if let Some(slug) = preset["slug"].as_str() {
+                    let filter_id = get_filter_id(&crate::stylesheet::kebab_case(slug)?);
+                    presets.insert(filter_id, preset.clone());
+                }
+            }
+        }
+    }
+    Ok(presets)
+}
+
+/// `WP_Duotone::get_all_global_style_block_names()` for a bundled theme without user overrides.
+pub fn get_all_global_style_block_names_for_theme(
+    theme: &'static crate::bundled::Bundled,
+) -> Result<serde_json::Map<String, serde_json::Value>, ThemeError> {
+    let resolved = crate::theme_json::resolve_merged_data(theme, serde_json::Value::Null)?;
+    let mut map = serde_json::Map::new();
+    for (k, v) in resolved.duotone_block_names()?.iter() {
+        map.insert(k.clone(), serde_json::Value::String(v.clone()));
+    }
+    Ok(map)
+}
+
+/// `WP_Duotone::get_filter_css_property_value_from_preset( $preset )`.
+pub fn get_filter_css_property_value_from_preset(preset: &serde_json::Value) -> String {
+    if let Some(colors) = preset.get("colors").and_then(serde_json::Value::as_str) {
+        return colors.to_owned();
+    }
+    let filter_id = get_filter_id_from_preset(preset);
+    format!("url(#{filter_id})")
+}
+
+/// `WP_Duotone::get_svg_definitions( $sources )` (pure, SCRIPT_DEBUG off).
+pub fn get_svg_definitions(sources: &serde_json::Map<String, serde_json::Value>) -> String {
+    let mut svgs = String::new();
+    for (filter_id, filter_data) in sources {
+        let colors: Vec<String> = filter_data
+            .get("colors")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        svgs.push_str(&get_filter_svg(filter_id, &colors));
+    }
+    svgs
+}
+
+/// `WP_Duotone::get_global_styles_presets( $sources )`.
+pub fn get_global_styles_presets(sources: &serde_json::Map<String, serde_json::Value>) -> String {
+    let mut css = String::from(":root{");
+    for (filter_id, filter_data) in sources {
+        let slug = filter_data
+            .get("slug")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        let css_property_name = get_css_custom_property_name(slug);
+        let declaration_value = match filter_data
+            .get("colors")
+            .and_then(serde_json::Value::as_str)
+        {
+            Some(s) => s.to_owned(),
+            None => get_filter_url(filter_id),
+        };
+        css.push_str(&format!("{css_property_name}:{declaration_value};"));
+    }
+    css.push('}');
+    css
+}
+
+/// `WP_Duotone::register_duotone_support( $block_type )`.
+pub fn register_duotone_support(block_type: &mut serde_json::Value) {
+    let has_support = block_type
+        .get("supports")
+        .and_then(|s| s.get("filter"))
+        .and_then(|f| f.get("duotone"))
+        .is_some_and(json_truthy);
+    if !has_support {
+        return;
+    }
+    let Some(obj) = block_type.as_object_mut() else {
+        return;
+    };
+    let needs_init = !obj
+        .get("attributes")
+        .is_some_and(serde_json::Value::is_object);
+    if needs_init {
+        obj.insert("attributes".into(), serde_json::json!({}));
+    }
+    if let Some(attrs) = obj
+        .get_mut("attributes")
+        .and_then(serde_json::Value::as_object_mut)
+        && !attrs.contains_key("style")
+    {
+        attrs.insert("style".into(), serde_json::json!({"type": "object"}));
+    }
+}
+
+/// `WP_Duotone::migrate_experimental_duotone_support_flag( $settings, $metadata )`.
+pub fn migrate_experimental_duotone_support_flag(
+    mut settings: serde_json::Value,
+    metadata: &serde_json::Value,
+) -> serde_json::Value {
+    let duotone_support = metadata
+        .get("supports")
+        .and_then(|s| s.get("color"))
+        .and_then(|c| c.get("__experimentalDuotone"));
+    let already_set = settings
+        .get("supports")
+        .and_then(|s| s.get("filter"))
+        .and_then(|f| f.get("duotone"))
+        .is_some_and(|v| !v.is_null());
+    if !already_set
+        && let Some(val) = duotone_support
+        && !val.is_null()
+    {
+        let flag = serde_json::Value::Bool(json_truthy(val));
+        set_nested_json(&mut settings, &["supports", "filter", "duotone"], flag);
+    }
+    settings
+}
+
+/// `WP_Duotone::get_selector( $block_type )`.
+pub fn get_selector(block_type: &serde_json::Value) -> Option<String> {
+    if !block_type.is_object() {
+        return None;
+    }
+    let duotone_support = block_type
+        .get("supports")
+        .and_then(|s| s.get("filter"))
+        .and_then(|f| f.get("duotone"))
+        .is_some_and(json_truthy);
+    if !duotone_support {
+        return None;
+    }
+    let root_selector = block_css_selector(block_type, None, false)?;
+    if let Some(exp) = block_type
+        .get("supports")
+        .and_then(|s| s.get("color"))
+        .and_then(|c| c.get("__experimentalDuotone"))
+        && json_truthy(exp)
+    {
+        return Some(match exp.as_str() {
+            Some(sel) => crate::stylesheet::scope_selector(&root_selector, sel),
+            None => root_selector,
+        });
+    }
+    block_css_selector(block_type, Some(&["filter", "duotone"]), true)
+}
+
+/// `WP_Duotone::restore_image_outer_container( $block_content )`.
+pub fn restore_image_outer_container(block_content: &[u8], has_theme_json: bool) -> Vec<u8> {
+    if has_theme_json {
+        return block_content.to_vec();
+    }
+    let mut tags = TagProcessor::new(block_content);
+    let wrapper_query = Query {
+        tag_name: Some(b"div".to_vec()),
+        class_name: Some(b"wp-block-image".to_vec()),
+        match_offset: 1,
+        visit_closers: false,
+    };
+    if !tags.next_tag(Some(&wrapper_query)) {
+        return block_content.to_vec();
+    }
+    tags.set_bookmark(b"wrapper-div");
+    tags.next_tag(None);
+    for classname in tags.class_list() {
+        if classname.starts_with(b"wp-duotone") {
+            tags.remove_class(&classname);
+            tags.seek(b"wrapper-div");
+            tags.add_class(&classname);
+            break;
+        }
+    }
+    tags.get_updated_html()
+}
+
+/// `WP_Duotone::add_editor_settings( $settings )` given the resolved global styles presets.
+pub fn add_editor_settings(
+    mut settings: serde_json::Value,
+    global_styles_presets: &serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Value {
+    if global_styles_presets.is_empty() {
+        return settings;
+    }
+    let Some(obj) = settings.as_object_mut() else {
+        return settings;
+    };
+    if !obj.get("styles").is_some_and(serde_json::Value::is_array) {
+        obj.insert("styles".into(), serde_json::json!([]));
+    }
+    if let Some(styles) = obj
+        .get_mut("styles")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        styles.push(serde_json::json!({
+            "assets": get_svg_definitions(global_styles_presets),
+            "__unstableType": "svgs",
+            "isGlobalStyles": false,
+        }));
+        styles.push(serde_json::json!({
+            "css": get_global_styles_presets(global_styles_presets),
+            "__unstableType": "presets",
+            "isGlobalStyles": false,
+        }));
+    }
+    settings
+}
+
+fn json_truthy(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Null => false,
+        serde_json::Value::Bool(b) => *b,
+        serde_json::Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
+        serde_json::Value::String(s) => !s.is_empty() && s != "0",
+        serde_json::Value::Array(a) => !a.is_empty(),
+        serde_json::Value::Object(m) => !m.is_empty(),
+    }
+}
+
+fn set_nested_json(root: &mut serde_json::Value, path: &[&str], value: serde_json::Value) {
+    let Some((&first, rest)) = path.split_first() else {
+        return;
+    };
+    if !root.is_object() {
+        *root = serde_json::json!({});
+    }
+    let obj = root.as_object_mut().expect("object");
+    if rest.is_empty() {
+        obj.insert(first.to_owned(), value);
+    } else {
+        let entry = obj
+            .entry(first.to_owned())
+            .or_insert_with(|| serde_json::json!({}));
+        set_nested_json(entry, rest, value);
+    }
+}
+
+fn block_default_classname(name: &str) -> String {
+    let mut class = format!("wp-block-{}", name.replace('/', "-"));
+    if let Some(stripped) = class.strip_prefix("wp-block-core-") {
+        class = format!("wp-block-{stripped}");
+    }
+    class
+}
+
+fn block_css_selector(
+    block_type: &serde_json::Value,
+    target: Option<&[&str]>,
+    fallback: bool,
+) -> Option<String> {
+    let root_selector = block_type
+        .get("selectors")
+        .and_then(|s| s.get("root"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| {
+            block_type
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .map(|n| format!(".{}", block_default_classname(n)))
+        });
+    let Some(path) = target else {
+        return root_selector;
+    };
+    if let Some(selectors) = block_type.get("selectors") {
+        // Check exact path first.
+        let mut cur = selectors;
+        let mut found = true;
+        for seg in path {
+            if let Some(next) = cur.get(*seg) {
+                cur = next;
+            } else {
+                found = false;
+                break;
+            }
+        }
+        if found {
+            if let Some(s) = cur.as_str() {
+                return Some(s.to_owned());
+            }
+            if let Some(s) = cur.get("root").and_then(serde_json::Value::as_str) {
+                return Some(s.to_owned());
+            }
+        }
+        // Fallback to parent feature selector if requested.
+        if fallback
+            && path.len() > 1
+            && let Some(parent) = selectors.get(path[0])
+        {
+            if let Some(s) = parent.as_str() {
+                return Some(s.to_owned());
+            }
+            if let Some(s) = parent.get("root").and_then(serde_json::Value::as_str) {
+                return Some(s.to_owned());
+            }
+        }
+    }
+    if fallback { root_selector } else { None }
+}
+
+/// Format a duotone channel float (`0.0..=1.0`) matching PHP's scalar string cast.
+fn format_channel(value: f64) -> String {
+    if value == 0.0 {
+        "0".to_owned()
+    } else if value == 1.0 {
+        "1".to_owned()
+    } else {
+        wprs_php::storage::php_float_string(value)
+    }
+}
+
+/// `WP_Duotone::get_filter_svg( $filter_id, $colors )` (pure, SCRIPT_DEBUG off).
+pub fn get_filter_svg(filter_id: &str, colors: &[String]) -> String {
+    let mut channels: [Vec<String>; 4] = Default::default();
+    for color in colors {
+        if let Some(rgba) = colord_parse(color) {
+            channels[0].push(format_channel(rgba.r / 255.0));
+            channels[1].push(format_channel(rgba.g / 255.0));
+            channels[2].push(format_channel(rgba.b / 255.0));
+            channels[3].push(format_channel(rgba.a));
+        }
+    }
+    let id = esc_attr_simple(filter_id);
+    let t0 = esc_attr_simple(&channels[0].join(" "));
+    let t1 = esc_attr_simple(&channels[1].join(" "));
+    let t2 = esc_attr_simple(&channels[2].join(" "));
+    let t3 = esc_attr_simple(&channels[3].join(" "));
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 0 0\" width=\"0\" height=\"0\" focusable=\"false\" role=\"none\" style=\"visibility: hidden; position: absolute; left: -9999px; overflow: hidden;\" ><defs><filter id=\"{id}\"><feColorMatrix color-interpolation-filters=\"sRGB\" type=\"matrix\" values=\" .299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 \" /><feComponentTransfer color-interpolation-filters=\"sRGB\" ><feFuncR type=\"table\" tableValues=\"{t0}\" /><feFuncG type=\"table\" tableValues=\"{t1}\" /><feFuncB type=\"table\" tableValues=\"{t2}\" /><feFuncA type=\"table\" tableValues=\"{t3}\" /></feComponentTransfer><feComposite in2=\"SourceGraphic\" operator=\"in\" /></filter></defs></svg>"
+    )
+}
+
+/// Format a scoped duotone block CSS declaration (shared by `enqueue_block_css`).
+pub fn scope_block_css_selector(filter_id: &str, duotone_selector: &str) -> String {
+    duotone_selector
+        .split(',')
+        .map(|part| {
+            format!(
+                ".{filter_id}{}",
+                part.trim_matches(|c| " \t\n\r\0\x0b".contains(c))
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 /// WP_Duotone's static request state.
 #[derive(Debug, Default)]
@@ -203,72 +880,12 @@ fn get<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
     Some(current)
 }
 
-/// WP_Duotone::get_selector: every core block with filter.duotone support
-/// declares a selectors.filter.duotone selector.
+/// WP_Duotone::get_selector: delegates to `get_selector` on block metadata.
 fn selector(name: &str) -> Result<Option<String>, ThemeError> {
     let Some(metadata) = wprs_blocks::registry::metadata(name) else {
         return Ok(None);
     };
-    let support = &metadata["supports"]["filter"]["duotone"];
-    if support.is_null() || support == &serde_json::Value::Bool(false) {
-        return Ok(None);
-    }
-    if !metadata["supports"]["color"]["__experimentalDuotone"].is_null() {
-        return unsupported("__experimentalDuotone selectors");
-    }
-    match metadata["selectors"]["filter"]["duotone"].as_str() {
-        Some(selector) => Ok(Some(selector.to_owned())),
-        None => unsupported("duotone selectors without the selectors API"),
-    }
-}
-
-/// WP_Duotone::colord_parse_hex for `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`.
-fn parse_hex(input: &[u8]) -> Option<[String; 4]> {
-    let hex = input.strip_prefix(b"#")?;
-    if !(3..=8).contains(&hex.len()) || !hex.iter().all(u8::is_ascii_hexdigit) {
-        return None;
-    }
-    let byte = |pair: &[u8]| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok();
-    let (r, g, b, a) = if hex.len() <= 4 {
-        let double = |c: u8| byte(&[c, c]);
-        (
-            double(hex[0])?,
-            double(hex[1])?,
-            double(hex[2])?,
-            if hex.len() == 4 {
-                Some(double(hex[3])?)
-            } else {
-                None
-            },
-        )
-    } else if hex.len() == 6 || hex.len() == 8 {
-        (
-            byte(&hex[0..2])?,
-            byte(&hex[2..4])?,
-            byte(&hex[4..6])?,
-            if hex.len() == 8 {
-                Some(byte(&hex[6..8])?)
-            } else {
-                None
-            },
-        )
-    } else {
-        return None;
-    };
-    // $color['r'] / 255: an int when evenly divisible, else a float.
-    let channel = |v: u8| {
-        if v.is_multiple_of(255) {
-            (v / 255).to_string()
-        } else {
-            wprs_php::storage::php_float_string(f64::from(v) / 255.0)
-        }
-    };
-    // round( $a / 255, 2 ), or the int 1.
-    let alpha = match a {
-        None => "1".to_owned(),
-        Some(a) => wprs_php::storage::php_float_string(php_round2(f64::from(a) / 255.0)),
-    };
-    Some([channel(r), channel(g), channel(b), alpha])
+    Ok(get_selector(metadata))
 }
 
 /// PHP round( $value, 2 ) (pre-rounding to 15 significant digits).
@@ -287,11 +904,26 @@ fn filter_svg<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     let mut channels: [Vec<String>; 4] = Default::default();
     for color in colors {
-        let Some(parsed) = parse_hex(color) else {
-            return unsupported("duotone colors other than hex strings");
-        };
-        for (list, value) in channels.iter_mut().zip(parsed) {
-            list.push(value);
+        let color_str = String::from_utf8_lossy(color);
+        if let Some(rgba) = colord_parse(&color_str) {
+            channels[0].push(format_channel(rgba.r / 255.0));
+            channels[1].push(format_channel(rgba.g / 255.0));
+            channels[2].push(format_channel(rgba.b / 255.0));
+            channels[3].push(format_channel(rgba.a));
+        } else {
+            let message = format!(
+                "\"{color_str}\" in theme.json settings.color.duotone is not a hex or rgb string."
+            );
+            wprs_hooks::do_action(
+                ctx,
+                "doing_it_wrong_run",
+                &[
+                    Value::String(b"WP_Duotone::get_filter_svg".to_vec()),
+                    Value::String(message.into_bytes()),
+                    Value::String(b"6.3.0".to_vec()),
+                ],
+            );
+            crate::classic::take_hook_error(ctx)?;
         }
     }
     let esc = |ctx: &mut C, value: &str| crate::blocks::escaped(ctx, value.as_bytes());
@@ -510,29 +1142,15 @@ fn esc_attr_simple(value: &str) -> String {
 /// `WP_Duotone::get_filter_svg_from_preset( $preset )` (pure, with SCRIPT_DEBUG off).
 pub fn get_filter_svg_from_preset(preset: &serde_json::Value) -> Result<String, ThemeError> {
     let filter_id = get_filter_id_from_preset(preset);
-    let colors = preset
+    let colors: Vec<String> = preset
         .get("colors")
         .and_then(serde_json::Value::as_array)
-        .map(Vec::as_slice)
-        .unwrap_or(&[]);
-    let mut channels: [Vec<String>; 4] = Default::default();
-    for color in colors {
-        let Some(text) = color.as_str() else {
-            return unsupported("duotone colors other than hex strings");
-        };
-        let Some(parsed) = parse_hex(text.as_bytes()) else {
-            return unsupported("duotone colors other than hex strings");
-        };
-        for (list, value) in channels.iter_mut().zip(parsed) {
-            list.push(value);
-        }
-    }
-    let id = esc_attr_simple(&filter_id);
-    let t0 = esc_attr_simple(&channels[0].join(" "));
-    let t1 = esc_attr_simple(&channels[1].join(" "));
-    let t2 = esc_attr_simple(&channels[2].join(" "));
-    let t3 = esc_attr_simple(&channels[3].join(" "));
-    Ok(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 0 0\" width=\"0\" height=\"0\" focusable=\"false\" role=\"none\" style=\"visibility: hidden; position: absolute; left: -9999px; overflow: hidden;\" ><defs><filter id=\"{id}\"><feColorMatrix color-interpolation-filters=\"sRGB\" type=\"matrix\" values=\" .299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 \" /><feComponentTransfer color-interpolation-filters=\"sRGB\" ><feFuncR type=\"table\" tableValues=\"{t0}\" /><feFuncG type=\"table\" tableValues=\"{t1}\" /><feFuncB type=\"table\" tableValues=\"{t2}\" /><feFuncA type=\"table\" tableValues=\"{t3}\" /></feComponentTransfer><feComposite in2=\"SourceGraphic\" operator=\"in\" /></filter></defs></svg>"
-    ))
+        .map(|arr| {
+            arr.iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(get_filter_svg(&filter_id, &colors))
 }

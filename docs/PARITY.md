@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 1423 |
 | hook | 3110 | 348 |
-| method | 7528 | 1043 |
+| method | 7528 | 1078 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -12306,44 +12306,44 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | _WP_Dependency::__construct | wp-includes/class-wp-dependency.php | not started |  |
 | method | _WP_Dependency::add_data | wp-includes/class-wp-dependency.php | not started |  |
 | method | _WP_Dependency::set_translations | wp-includes/class-wp-dependency.php | not started |  |
-| method | WP_Duotone::add_editor_settings | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_clamp | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_clamp_hsla | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_clamp_hue | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_clamp_rgba | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_hsla_to_hsva | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_hsla_to_rgba | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_hsva_to_rgba | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_parse | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_parse_hex | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_parse_hsla_string | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_parse_hue | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::colord_parse_rgba_string | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::enqueue_block_css | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::enqueue_custom_filter | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::enqueue_global_styles_preset | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_all_global_style_block_names | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_all_global_styles_presets | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_css_custom_property_name | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_css_var | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_filter_css_property_value_from_preset | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_filter_id | wp-includes/class-wp-duotone.php | not started |  |
+| method | WP_Duotone::add_editor_settings | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::add_editor_settings; theme:duotone-methods |
+| method | WP_Duotone::colord_clamp | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_clamp; theme:duotone-methods |
+| method | WP_Duotone::colord_clamp_hsla | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_clamp_hsla; theme:duotone-methods |
+| method | WP_Duotone::colord_clamp_hue | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_clamp_hue; theme:duotone-methods |
+| method | WP_Duotone::colord_clamp_rgba | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_clamp_rgba; theme:duotone-methods |
+| method | WP_Duotone::colord_hsla_to_hsva | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_hsla_to_hsva; theme:duotone-methods |
+| method | WP_Duotone::colord_hsla_to_rgba | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_hsla_to_rgba; theme:duotone-methods |
+| method | WP_Duotone::colord_hsva_to_rgba | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_hsva_to_rgba; theme:duotone-methods |
+| method | WP_Duotone::colord_parse | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_parse; theme:duotone-methods |
+| method | WP_Duotone::colord_parse_hex | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_parse_hex; theme:duotone-methods |
+| method | WP_Duotone::colord_parse_hsla_string | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_parse_hsla_string; theme:duotone-methods |
+| method | WP_Duotone::colord_parse_hue | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_parse_hue; theme:duotone-methods |
+| method | WP_Duotone::colord_parse_rgba_string | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::colord_parse_rgba_string; theme:duotone-methods |
+| method | WP_Duotone::enqueue_block_css | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::enqueue_block_css; theme:duotone-methods |
+| method | WP_Duotone::enqueue_custom_filter | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::enqueue_custom_filter; theme:duotone-methods |
+| method | WP_Duotone::enqueue_global_styles_preset | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::enqueue_global_styles_preset; theme:duotone-methods |
+| method | WP_Duotone::get_all_global_style_block_names | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_all_global_style_block_names_for_theme; theme:duotone-methods |
+| method | WP_Duotone::get_all_global_styles_presets | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_all_global_styles_presets_from_data; theme:duotone-methods |
+| method | WP_Duotone::get_css_custom_property_name | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_css_custom_property_name; theme:duotone-methods |
+| method | WP_Duotone::get_css_var | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_css_var; theme:duotone-methods |
+| method | WP_Duotone::get_filter_css_property_value_from_preset | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_filter_css_property_value_from_preset; theme:duotone-methods |
+| method | WP_Duotone::get_filter_id | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_filter_id; theme:duotone-methods |
 | method | WP_Duotone::get_filter_id_from_preset | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_filter_id_from_preset; theme:theme-json-methods |
-| method | WP_Duotone::get_filter_svg | wp-includes/class-wp-duotone.php | not started |  |
+| method | WP_Duotone::get_filter_svg | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_filter_svg; theme:duotone-methods |
 | method | WP_Duotone::get_filter_svg_from_preset | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_filter_svg_from_preset; theme:theme-json-methods |
-| method | WP_Duotone::get_filter_url | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_global_styles_presets | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_selector | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_slug_from_attribute | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::get_svg_definitions | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::is_preset | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::migrate_experimental_duotone_support_flag | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::output_block_styles | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::output_footer_assets | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::output_global_styles | wp-includes/class-wp-duotone.php | not started |  |
-| method | WP_Duotone::register_duotone_support | wp-includes/class-wp-duotone.php | not started |  |
+| method | WP_Duotone::get_filter_url | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_filter_url; theme:duotone-methods |
+| method | WP_Duotone::get_global_styles_presets | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_global_styles_presets; theme:duotone-methods |
+| method | WP_Duotone::get_selector | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_selector; theme:duotone-methods |
+| method | WP_Duotone::get_slug_from_attribute | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_slug_from_attribute; theme:duotone-methods |
+| method | WP_Duotone::get_svg_definitions | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::get_svg_definitions; theme:duotone-methods |
+| method | WP_Duotone::is_preset | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::is_preset_in; theme:duotone-methods |
+| method | WP_Duotone::migrate_experimental_duotone_support_flag | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::migrate_experimental_duotone_support_flag; theme:duotone-methods |
+| method | WP_Duotone::output_block_styles | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::output_block_styles; theme:duotone-methods |
+| method | WP_Duotone::output_footer_assets | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::output_footer_assets; theme:duotone-methods |
+| method | WP_Duotone::output_global_styles | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::used_presets_css; theme:duotone-methods |
+| method | WP_Duotone::register_duotone_support | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::register_duotone_support; theme:duotone-methods |
 | method | WP_Duotone::render_duotone_support | wp-includes/class-wp-duotone.php | verified | wp-includes/wprs-blocks/src/render.rs::render_duotone_support; suite:do_blocks |
-| method | WP_Duotone::restore_image_outer_container | wp-includes/class-wp-duotone.php | not started |  |
+| method | WP_Duotone::restore_image_outer_container | wp-includes/class-wp-duotone.php | verified | wprs-theme::duotone::restore_image_outer_container; theme:duotone-methods |
 | method | _WP_Editors::__construct | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::_parse_init | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::default_settings | wp-includes/class-wp-editor.php | not started |  |

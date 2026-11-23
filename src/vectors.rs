@@ -47,6 +47,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("theme-style-engine", theme_style_engine),
     ("theme-json-resolver", theme_json_resolver),
     ("theme-json-methods", theme_json_methods),
+    ("duotone-methods", duotone_methods),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -1992,6 +1993,224 @@ fn theme_json_methods(_: &str, input: Json) -> Result<Json> {
             })
         }
         other => return Err(format!("unknown theme-json-methods op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
+}
+
+fn duotone_methods(_: &str, input: Json) -> Result<Json> {
+    use wprs_theme::duotone;
+
+    let op = input["op"].as_str().unwrap_or("");
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let merged = wprs_theme::theme_json::theme_merged(theme);
+    let rgba_json = |c: Option<duotone::Rgba>| match c {
+        Some(c) => json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a }),
+        None => Json::Null,
+    };
+    let out: Json = match op {
+        "colord_clamp" => json!(duotone::colord_clamp(
+            input["number"].as_f64().unwrap_or(0.0),
+            input["min"].as_f64().unwrap_or(0.0),
+            input["max"].as_f64().unwrap_or(1.0),
+        )),
+        "colord_clamp_hue" => json!(duotone::colord_clamp_hue(
+            input["degrees"].as_f64().unwrap_or(0.0)
+        )),
+        "colord_parse_hue" => json!(duotone::colord_parse_hue(
+            input["value"].as_f64().unwrap_or(0.0),
+            input["unit"].as_str().unwrap_or("deg"),
+        )),
+        "colord_parse_hex" => rgba_json(duotone::colord_parse_hex(
+            input["hex"].as_str().unwrap_or(""),
+        )),
+        "colord_clamp_rgba" => {
+            let c = duotone::colord_clamp_rgba(duotone::Rgba {
+                r: input["rgba"]["r"].as_f64().unwrap_or(0.0),
+                g: input["rgba"]["g"].as_f64().unwrap_or(0.0),
+                b: input["rgba"]["b"].as_f64().unwrap_or(0.0),
+                a: input["rgba"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a })
+        }
+        "colord_parse_rgba_string" => rgba_json(duotone::colord_parse_rgba_string(
+            input["input"].as_str().unwrap_or(""),
+        )),
+        "colord_clamp_hsla" => {
+            let c = duotone::colord_clamp_hsla(duotone::Hsla {
+                h: input["hsla"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsla"]["s"].as_f64().unwrap_or(0.0),
+                l: input["hsla"]["l"].as_f64().unwrap_or(0.0),
+                a: input["hsla"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "h": c.h, "s": c.s, "l": c.l, "a": c.a })
+        }
+        "colord_hsva_to_rgba" => {
+            let c = duotone::colord_hsva_to_rgba(duotone::Hsva {
+                h: input["hsva"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsva"]["s"].as_f64().unwrap_or(0.0),
+                v: input["hsva"]["v"].as_f64().unwrap_or(0.0),
+                a: input["hsva"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a })
+        }
+        "colord_hsla_to_hsva" => {
+            let c = duotone::colord_hsla_to_hsva(duotone::Hsla {
+                h: input["hsla"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsla"]["s"].as_f64().unwrap_or(0.0),
+                l: input["hsla"]["l"].as_f64().unwrap_or(0.0),
+                a: input["hsla"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "h": c.h, "s": c.s, "v": c.v, "a": c.a })
+        }
+        "colord_hsla_to_rgba" => {
+            let c = duotone::colord_hsla_to_rgba(duotone::Hsla {
+                h: input["hsla"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsla"]["s"].as_f64().unwrap_or(0.0),
+                l: input["hsla"]["l"].as_f64().unwrap_or(0.0),
+                a: input["hsla"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a })
+        }
+        "colord_parse_hsla_string" => rgba_json(duotone::colord_parse_hsla_string(
+            input["input"].as_str().unwrap_or(""),
+        )),
+        "colord_parse" => rgba_json(duotone::colord_parse(input["input"].as_str().unwrap_or(""))),
+        "get_slug_from_attribute" => {
+            Json::String(duotone::get_slug_from_attribute(&input["attr"])?)
+        }
+        "is_preset" => {
+            let presets = duotone::get_all_global_styles_presets_from_data(merged)?;
+            Json::Bool(duotone::is_preset_in(&input["attr"], &presets)?)
+        }
+        "get_css_custom_property_name" => Json::String(duotone::get_css_custom_property_name(
+            input["slug"].as_str().unwrap_or(""),
+        )),
+        "get_filter_id" => {
+            Json::String(duotone::get_filter_id(input["slug"].as_str().unwrap_or("")))
+        }
+        "get_css_var" => Json::String(duotone::get_css_var(input["slug"].as_str().unwrap_or(""))),
+        "get_filter_url" => Json::String(duotone::get_filter_url(
+            input["filter_id"].as_str().unwrap_or(""),
+        )),
+        "get_filter_svg" => {
+            let colors: Vec<String> = input["colors"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            Json::String(duotone::get_filter_svg(
+                input["filter_id"].as_str().unwrap_or(""),
+                &colors,
+            ))
+        }
+        "get_filter_css_property_value_from_preset" => Json::String(
+            duotone::get_filter_css_property_value_from_preset(&input["preset"]),
+        ),
+        "get_svg_definitions" => {
+            let sources = input["sources"].as_object().cloned().unwrap_or_default();
+            Json::String(duotone::get_svg_definitions(&sources))
+        }
+        "get_global_styles_presets" => {
+            let sources = input["sources"].as_object().cloned().unwrap_or_default();
+            Json::String(duotone::get_global_styles_presets(&sources))
+        }
+        "get_all_global_styles_presets" => {
+            Json::Object(duotone::get_all_global_styles_presets_from_data(merged)?)
+        }
+        "get_all_global_style_block_names" => {
+            Json::Object(duotone::get_all_global_style_block_names_for_theme(theme)?)
+        }
+        "register_duotone_support" => {
+            let mut bt = input["block_type"].clone();
+            duotone::register_duotone_support(&mut bt);
+            bt
+        }
+        "migrate_experimental_duotone_support_flag" => {
+            duotone::migrate_experimental_duotone_support_flag(
+                input["settings"].clone(),
+                &input["metadata"],
+            )
+        }
+        "get_selector" => match duotone::get_selector(&input["block_type"]) {
+            Some(s) => Json::String(s),
+            None => Json::Null,
+        },
+        "restore_image_outer_container" => {
+            let out = duotone::restore_image_outer_container(
+                input["content"].as_str().unwrap_or("").as_bytes(),
+                input["has_theme_json"].as_bool().unwrap_or(false),
+            );
+            Json::String(String::from_utf8_lossy(&out).into_owned())
+        }
+        "add_editor_settings" => {
+            let presets = duotone::get_all_global_styles_presets_from_data(merged)?;
+            duotone::add_editor_settings(input["settings"].clone(), &presets)
+        }
+        "enqueue_and_output" => {
+            // Simulate enqueue_block_css, enqueue_custom_filter, enqueue_global_styles_preset,
+            // output_block_styles, output_global_styles, output_footer_assets.
+            let presets = duotone::get_all_global_styles_presets_from_data(merged)?;
+            let mut block_css: Vec<(String, String)> = Vec::new();
+            let mut used_svg = serde_json::Map::new();
+            let mut used_presets = serde_json::Map::new();
+            for step in input["steps"].as_array().into_iter().flatten() {
+                match step["kind"].as_str().unwrap_or("") {
+                    "block_css" => {
+                        let fid = step["filter_id"].as_str().unwrap_or("");
+                        let sel = step["selector"].as_str().unwrap_or("");
+                        let val = step["value"].as_str().unwrap_or("");
+                        block_css
+                            .push((duotone::scope_block_css_selector(fid, sel), val.to_owned()));
+                    }
+                    "custom" => {
+                        let fid = step["filter_id"].as_str().unwrap_or("");
+                        let sel = step["selector"].as_str().unwrap_or("");
+                        let val = step["value"].as_str().unwrap_or("");
+                        used_svg.insert(fid.to_owned(), step["filter_data"].clone());
+                        block_css
+                            .push((duotone::scope_block_css_selector(fid, sel), val.to_owned()));
+                    }
+                    "preset" => {
+                        let fid = step["filter_id"].as_str().unwrap_or("");
+                        let sel = step["selector"].as_str().unwrap_or("");
+                        let val = step["value"].as_str().unwrap_or("");
+                        if let Some(p) = presets.get(fid) {
+                            used_presets.insert(fid.to_owned(), p.clone());
+                            used_svg.insert(fid.to_owned(), p.clone());
+                            block_css.push((
+                                duotone::scope_block_css_selector(fid, sel),
+                                val.to_owned(),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let block_styles: String = block_css
+                .iter()
+                .map(|(s, v)| format!("{s}{{filter:{v};}}"))
+                .collect();
+            let global_styles = if used_presets.is_empty() {
+                String::new()
+            } else {
+                duotone::get_global_styles_presets(&used_presets)
+            };
+            let footer_svgs = if used_svg.is_empty() {
+                String::new()
+            } else {
+                duotone::get_svg_definitions(&used_svg)
+            };
+            json!({
+                "block_styles": block_styles,
+                "global_styles": global_styles,
+                "footer_svgs": footer_svgs,
+            })
+        }
+        other => return Err(format!("unknown duotone-methods op: {other}").into()),
     };
     Ok(crate::php_json(&wprs_php::Value::from_json(out)))
 }
