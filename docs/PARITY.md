@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1483 |
+| function | 4383 | 1496 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -3538,10 +3538,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | comments_rss_link | wp-includes/deprecated.php | not started |  |
 | function | create_user | wp-includes/deprecated.php | not started |  |
 | function | current_user_can_for_blog | wp-includes/deprecated.php | not started |  |
-| function | debug_fclose | wp-includes/deprecated.php | not started |  |
-| function | debug_fopen | wp-includes/deprecated.php | not started |  |
-| function | debug_fwrite | wp-includes/deprecated.php | not started |  |
-| function | default_topic_count_text | wp-includes/deprecated.php | not started |  |
+| function | debug_fclose | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::debug_fclose; suite:debug_fclose |
+| function | debug_fopen | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::debug_fopen; suite:debug_fopen |
+| function | debug_fwrite | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::debug_fwrite; suite:debug_fwrite |
+| function | default_topic_count_text | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::default_topic_count_text; suite:default_topic_count_text |
 | function | delete_usermeta | wp-includes/deprecated.php | not started |  |
 | function | dropdown_cats | wp-includes/deprecated.php | not started |  |
 | function | force_ssl_login | wp-includes/deprecated.php | not started |  |
@@ -3604,13 +3604,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_usermeta | wp-includes/deprecated.php | not started |  |
 | function | get_usernumposts | wp-includes/deprecated.php | not started |  |
 | function | get_users_of_blog | wp-includes/deprecated.php | not started |  |
-| function | global_terms_enabled | wp-includes/deprecated.php | not started |  |
-| function | gzip_compression | wp-includes/deprecated.php | not started |  |
+| function | global_terms_enabled | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::global_terms_enabled; suite:global_terms_enabled |
+| function | gzip_compression | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::gzip_compression; suite:gzip_compression |
 | function | image_resize | wp-includes/deprecated.php | not started |  |
 | function | index_rel_link | wp-includes/deprecated.php | not started |  |
 | function | is_blog_user | wp-includes/deprecated.php | not started |  |
-| function | is_comments_popup | wp-includes/deprecated.php | not started |  |
-| function | is_plugin_page | wp-includes/deprecated.php | not started |  |
+| function | is_comments_popup | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::is_comments_popup; suite:is_comments_popup |
+| function | is_plugin_page | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::is_plugin_page; suite:is_plugin_page |
 | function | is_taxonomy | wp-includes/deprecated.php | not started |  |
 | function | is_term | wp-includes/deprecated.php | not started |  |
 | function | js_escape | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::js_escape; suite:js_escape |
@@ -3625,7 +3625,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | parent_post_rel_link | wp-includes/deprecated.php | not started |  |
 | function | permalink_link | wp-includes/deprecated.php | not started |  |
 | function | permalink_single_rss | wp-includes/deprecated.php | not started |  |
-| function | popuplinks | wp-includes/deprecated.php | not started |  |
+| function | popuplinks | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::popuplinks; suite:popuplinks |
 | function | post_permalink | wp-includes/deprecated.php | not started |  |
 | function | preview_theme | wp-includes/deprecated.php | not started |  |
 | function | preview_theme_ob_filter | wp-includes/deprecated.php | not started |  |
@@ -3723,12 +3723,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_sanitize_script_attributes | wp-includes/deprecated.php | not started |  |
 | function | wp_sensitive_page_meta | wp-includes/deprecated.php | not started |  |
 | function | wp_set_post_cats | wp-includes/deprecated.php | not started |  |
-| function | wp_skip_border_serialization | wp-includes/deprecated.php | not started |  |
-| function | wp_skip_dimensions_serialization | wp-includes/deprecated.php | not started |  |
-| function | wp_skip_spacing_serialization | wp-includes/deprecated.php | not started |  |
+| function | wp_skip_border_serialization | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_skip_border_serialization; suite:wp_skip_border_serialization |
+| function | wp_skip_dimensions_serialization | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_skip_dimensions_serialization; suite:wp_skip_dimensions_serialization |
+| function | wp_skip_spacing_serialization | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_skip_spacing_serialization; suite:wp_skip_spacing_serialization |
 | function | wp_slash_strings_only | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_slash_strings_only; suite:wp_slash_strings_only |
 | function | wp_specialchars | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_specialchars; suite:wp_specialchars |
-| function | wp_timezone_supported | wp-includes/deprecated.php | not started |  |
+| function | wp_timezone_supported | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_timezone_supported; suite:wp_timezone_supported |
 | function | wp_tinycolor_bound01 | wp-includes/deprecated.php | not started |  |
 | function | wp_tinycolor_hsl_to_rgb | wp-includes/deprecated.php | not started |  |
 | function | wp_tinycolor_hue_to_rgb | wp-includes/deprecated.php | not started |  |

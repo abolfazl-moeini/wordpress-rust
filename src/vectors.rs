@@ -13,6 +13,19 @@ type Replay = fn(&str, Json) -> Result<Json>;
 /// Every replayable function, by the name the oracle script passes.
 const VECTORS: &[(&str, Replay)] = &[
     // wp-includes/deprecated.php
+    ("wp_timezone_supported", deprecated),
+    ("gzip_compression", deprecated),
+    ("global_terms_enabled", deprecated),
+    ("is_comments_popup", deprecated),
+    ("is_plugin_page", deprecated),
+    ("debug_fopen", deprecated),
+    ("debug_fclose", deprecated),
+    ("debug_fwrite", deprecated),
+    ("default_topic_count_text", deprecated),
+    ("popuplinks", deprecated),
+    ("wp_skip_border_serialization", deprecated),
+    ("wp_skip_spacing_serialization", deprecated),
+    ("wp_skip_dimensions_serialization", deprecated),
     ("addslashes_gpc", deprecated),
     ("attribute_escape", deprecated),
     ("js_escape", deprecated),

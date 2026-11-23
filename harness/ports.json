@@ -27772,5 +27772,83 @@
     "cases": [
       "suite:wp_slash_strings_only"
     ]
+  },
+  "function:wp-includes/deprecated.php:wp_timezone_supported": {
+    "rust": "wprs-formatting::deprecated::wp_timezone_supported",
+    "cases": [
+      "suite:wp_timezone_supported"
+    ]
+  },
+  "function:wp-includes/deprecated.php:gzip_compression": {
+    "rust": "wprs-formatting::deprecated::gzip_compression",
+    "cases": [
+      "suite:gzip_compression"
+    ]
+  },
+  "function:wp-includes/deprecated.php:global_terms_enabled": {
+    "rust": "wprs-formatting::deprecated::global_terms_enabled",
+    "cases": [
+      "suite:global_terms_enabled"
+    ]
+  },
+  "function:wp-includes/deprecated.php:is_comments_popup": {
+    "rust": "wprs-formatting::deprecated::is_comments_popup",
+    "cases": [
+      "suite:is_comments_popup"
+    ]
+  },
+  "function:wp-includes/deprecated.php:is_plugin_page": {
+    "rust": "wprs-formatting::deprecated::is_plugin_page",
+    "cases": [
+      "suite:is_plugin_page"
+    ]
+  },
+  "function:wp-includes/deprecated.php:debug_fopen": {
+    "rust": "wprs-formatting::deprecated::debug_fopen",
+    "cases": [
+      "suite:debug_fopen"
+    ]
+  },
+  "function:wp-includes/deprecated.php:debug_fclose": {
+    "rust": "wprs-formatting::deprecated::debug_fclose",
+    "cases": [
+      "suite:debug_fclose"
+    ]
+  },
+  "function:wp-includes/deprecated.php:debug_fwrite": {
+    "rust": "wprs-formatting::deprecated::debug_fwrite",
+    "cases": [
+      "suite:debug_fwrite"
+    ]
+  },
+  "function:wp-includes/deprecated.php:default_topic_count_text": {
+    "rust": "wprs-formatting::deprecated::default_topic_count_text",
+    "cases": [
+      "suite:default_topic_count_text"
+    ]
+  },
+  "function:wp-includes/deprecated.php:popuplinks": {
+    "rust": "wprs-formatting::deprecated::popuplinks",
+    "cases": [
+      "suite:popuplinks"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_skip_border_serialization": {
+    "rust": "wprs-formatting::deprecated::wp_skip_border_serialization",
+    "cases": [
+      "suite:wp_skip_border_serialization"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_skip_spacing_serialization": {
+    "rust": "wprs-formatting::deprecated::wp_skip_spacing_serialization",
+    "cases": [
+      "suite:wp_skip_spacing_serialization"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_skip_dimensions_serialization": {
+    "rust": "wprs-formatting::deprecated::wp_skip_dimensions_serialization",
+    "cases": [
+      "suite:wp_skip_dimensions_serialization"
+    ]
   }
 }
