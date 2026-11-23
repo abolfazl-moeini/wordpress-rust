@@ -95,6 +95,23 @@ fn privacy_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
     }
 }
 
+/// An empty feed means get_default_feed().
+fn feed_arg(feed: &str) -> String {
+    if feed.is_empty() {
+        "rss2".into()
+    } else {
+        feed.into()
+    }
+}
+
+fn opt<E: std::fmt::Display>(r: Result<Option<Vec<u8>>, E>) -> Json {
+    match r {
+        Ok(Some(b)) => text(b),
+        Ok(None) => json!(false),
+        Err(e) => json!({"error": e.to_string()}),
+    }
+}
+
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
     let s = |name: &str| call[name].as_str().unwrap_or("").to_string();
     match call["fn"].as_str() {
@@ -118,9 +135,32 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
         Some("get_feed_link") => finish(p::get_feed_link(ctx, &s("feed"))),
         // empty( $query ) falls back to get_search_query(), which is empty outside a search.
         Some("get_search_link") => finish(p::get_search_link(ctx, &search_arg(&s("query")))),
-        Some("get_search_feed_link") => {
-            finish(p::get_search_feed_link(ctx, &search_arg(&s("query"))))
+        Some("get_search_feed_link") => finish(p::get_search_feed_link_for(
+            ctx,
+            &search_arg(&s("query")),
+            &feed_arg(&s("feed")),
+        )),
+        Some("get_search_comments_feed_link") => finish(p::get_search_comments_feed_link(
+            ctx,
+            &search_arg(&s("query")),
+            &feed_arg(&s("feed")),
+        )),
+        Some("get_category_feed_link") => opt(p::get_category_feed_link(
+            ctx,
+            call["id"].as_i64().unwrap_or(0),
+        )),
+        Some("get_tag_feed_link") => {
+            opt(p::get_tag_feed_link(ctx, call["id"].as_i64().unwrap_or(0)))
         }
+        Some("get_post_type_archive_link") => {
+            opt(p::get_post_type_archive_link(ctx, &s("post_type")))
+        }
+        Some("get_post_type_archive_feed_link") => opt(p::get_post_type_archive_feed_link(
+            ctx,
+            &s("post_type"),
+            &feed_arg(&s("feed")),
+        )),
+        Some("get_preview_post_link") => with_post(ctx, call, p::get_preview_post_link),
         Some("get_author_feed_link") => finish(p::get_author_feed_link(
             ctx,
             call["id"].as_i64().unwrap_or(0),

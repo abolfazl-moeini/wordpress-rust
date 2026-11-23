@@ -40,7 +40,23 @@ foreach ($programs as $program) {
                 $r = get_search_link($c['query']);
                 break;
             case 'get_search_feed_link':
-                $r = get_search_feed_link($c['query']);
+                $r = get_search_feed_link($c['query'], $c['feed'] ?? '');
+                break;
+            case 'get_search_comments_feed_link':
+                $r = get_search_comments_feed_link($c['query'], $c['feed'] ?? '');
+                break;
+            case 'get_category_feed_link':
+            case 'get_tag_feed_link':
+                $r = ($c['fn'])($id);
+                break;
+            case 'get_post_type_archive_link':
+                $r = get_post_type_archive_link($c['post_type']);
+                break;
+            case 'get_post_type_archive_feed_link':
+                $r = get_post_type_archive_feed_link($c['post_type'], $c['feed']);
+                break;
+            case 'get_preview_post_link':
+                $r = get_post($id) ? get_preview_post_link($id) : false;
                 break;
             case 'get_author_feed_link':
                 $r = get_author_feed_link($id);

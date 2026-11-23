@@ -13,7 +13,7 @@ def calls():
     out = []
     for pid in list(range(1, 81)) + [99999]:
         for fn in ('get_permalink', 'get_the_permalink', 'get_page_link', '_get_page_link',
-                   'get_attachment_link', 'get_post_comments_feed_link'):
+                   'get_attachment_link', 'get_post_comments_feed_link', 'get_preview_post_link'):
             out.append({'fn': fn, 'id': pid})
     for year in ('2020', '1999', '0001', '2038'):
         out.append({'fn': 'get_year_link', 'year': year})
@@ -24,12 +24,23 @@ def calls():
         out.append({'fn': 'get_feed_link', 'feed': feed})
     for query in ('hello', 'a b', 'café ☃', 'x/y?z=1&w', '0', '%20', '<b>', 'a\\\\b', '1', '  '):
         out.append({'fn': 'get_search_link', 'query': query})
-        out.append({'fn': 'get_search_feed_link', 'query': query})
+        for feed in ('', 'atom', 'rss2'):
+            out.append({'fn': 'get_search_feed_link', 'query': query, 'feed': feed})
+            out.append({'fn': 'get_search_comments_feed_link', 'query': query, 'feed': feed})
     for uid in (1, 2, 3, 4, 5, 6, 7, 8, 99999):
         out.append({'fn': 'get_author_feed_link', 'id': uid})
     for tax in ('category', 'post_tag', 'nav_menu', 'bogus'):
         for tid in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 99999):
             out.append({'fn': 'get_term_feed_link', 'id': tid, 'taxonomy': tax})
+    for tid in range(1, 13):
+        out.append({'fn': 'get_category_feed_link', 'id': tid})
+        out.append({'fn': 'get_tag_feed_link', 'id': tid})
+    out.append({'fn': 'get_category_feed_link', 'id': 99999})
+    for pt in ('post', 'page', 'attachment', 'revision', 'bogus', 'wp_block'):
+        out.append({'fn': 'get_post_type_archive_link', 'post_type': pt})
+        for feed in ('', 'atom'):
+            out.append({'fn': 'get_post_type_archive_feed_link', 'post_type': pt, 'feed': feed})
+    out.append({'fn': 'get_preview_post_link', 'id': 99999})
     for url in ('', 'http://example.org', 'http://example.org/', 'http://example.org/a//', '/x', 'a b'):
         for kind in ('', 'single', 'category', 'feed'):
             out.append({'fn': 'user_trailingslashit', 'url': url, 'type': kind})
