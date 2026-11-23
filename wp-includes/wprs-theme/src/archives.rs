@@ -77,7 +77,37 @@ fn archives_link<C: ThemeContext>(
             ]
             .concat()
         }
-        _ => return unsupported("archives link format"),
+        "link" => {
+            let title = content::esc_attr(ctx, &text)?;
+            [
+                b"\t<link rel='archives' title='".as_slice(),
+                &title,
+                b"' href='",
+                &url,
+                b"' />\n",
+            ]
+            .concat()
+        }
+        _ => {
+            // Custom format: $before is empty here.
+            let aria: &[u8] = if selected {
+                b" aria-current=\"page\""
+            } else {
+                b""
+            };
+            [
+                b"\t<a href='".as_slice(),
+                &url,
+                b"'",
+                aria,
+                b">",
+                &text,
+                b"</a>",
+                after,
+                b"\n",
+            ]
+            .concat()
+        }
     };
     let args = [
         Value::String(url.clone()),
@@ -104,7 +134,7 @@ fn local_date<C: ThemeContext>(ctx: &mut C, mysql: &str) -> Result<Vec<u8>, Them
 
 /// wp_get_archives( array( 'type' => $type, 'format' => $format,
 /// 'show_post_count' => $show_post_count, 'echo' => 0 ) ).
-pub(crate) fn wp_get_archives<C: ThemeContext>(
+pub fn wp_get_archives<C: ThemeContext>(
     ctx: &mut C,
     kind: &[u8],
     format: &str,

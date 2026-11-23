@@ -205,6 +205,19 @@ fn call(
             }
             optional(general::get_search_form_value(ctx, array)?)
         }
+        "get_calendar" => text_json(wprs_theme::calendar::get_calendar_default(ctx)?),
+        "wp_get_archives" => {
+            let opt = |name: &str| args.first().and_then(|a| a.get(name));
+            let kind = opt("type").and_then(Json::as_str).unwrap_or("monthly");
+            let format = opt("format").and_then(Json::as_str).unwrap_or("html");
+            let count = opt("show_post_count").is_some_and(|v| v.as_i64() == Some(1));
+            text_json(wprs_theme::archives::wp_get_archives(
+                ctx,
+                kind.as_bytes(),
+                format,
+                count,
+            )?)
+        }
         other => return Err(wprs_theme::ThemeError::Unsupported(format!("tag {other}"))),
     })
 }

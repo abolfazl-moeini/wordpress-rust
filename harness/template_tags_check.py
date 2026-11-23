@@ -76,6 +76,13 @@ SUITES = {
         _op('get_search_form', {'echo': True, 'aria_label': 'Site <search>'}),
         _op('get_search_form', {'echo': False, 'aria_label': 'Find'}),
     ], False),
+    'theme:tags-archives': ([
+        _op('get_calendar', {'initial': True, 'display': False}),
+        *[_op('wp_get_archives', {'type': kind, 'format': fmt, 'show_post_count': count, 'echo': 0})
+          for kind in ('monthly', 'yearly', 'daily', 'weekly', 'postbypost')
+          for fmt in ('html', 'option', 'link', 'custom')
+          for count in (0, 1)],
+    ], False),
 }
 
 

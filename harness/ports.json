@@ -27884,5 +27884,23 @@
     "cases": [
       "theme:tags-site"
     ]
+  },
+  "function:wp-includes/general-template.php:wp_get_archives": {
+    "rust": "wprs-theme::archives::wp_get_archives (type/format/show_post_count)",
+    "cases": [
+      "theme:tags-archives"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_calendar": {
+    "rust": "wprs-theme::calendar::get_calendar_default (initial true, display false, post type post)",
+    "cases": [
+      "theme:tags-archives"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_archives_link": {
+    "rust": "wprs-theme::archives::archives_link (html/option/link/custom, empty $before)",
+    "cases": [
+      "theme:tags-archives"
+    ]
   }
 }
