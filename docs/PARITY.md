@@ -11,11 +11,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 66 |
 | block | 115 | 115 |
 | class | 824 | 156 |
-| cli-command | 415 | 219 |
-| function | 4383 | 1310 |
-| hook | 3110 | 331 |
-| method | 7528 | 879 |
-| rest-route | 257 | 254 |
+| cli-command | 415 | 220 |
+| function | 4383 | 1323 |
+| hook | 3110 | 333 |
+| method | 7528 | 880 |
+| rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -1513,7 +1513,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp post delete | WP-CLI 2.11.0 | verified | src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post); cli:post:delete |
 | cli-command | wp post edit | WP-CLI 2.11.0 | not started |  |
 | cli-command | wp post exists | WP-CLI 2.11.0 | verified | src/cli/post.rs (wp post exists, Fetchers\Post); cli:post:get |
-| cli-command | wp post generate | WP-CLI 2.11.0 | not started |  |
+| cli-command | wp post generate | WP-CLI 2.11.0 | verified | src/cli/post.rs (Post_Command::generate over wp_insert_post; --max_depth above 1 on pages and other post types stay Unsupported); cli:post:generate |
 | cli-command | wp post get | WP-CLI 2.11.0 | verified | src/cli/post.rs (wp post get, Formatter::display_item with the post prefix); cli:post:get |
 | cli-command | wp post list | WP-CLI 2.11.0 | verified | src/cli/post.rs (wp post list, WP_Query with Formatter::display_items); cli:post:list |
 | cli-command | wp post meta | WP-CLI 2.11.0 | verified | src/cli/mod.rs (nested composite dispatch and usage); cli:post:meta |
@@ -3859,7 +3859,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | format_for_editor | wp-includes/formatting.php | verified | wprs-formatting::escaping::format_for_editor; suite:format_for_editor |
 | function | format_to_edit | wp-includes/formatting.php | verified | wprs-formatting::escaping::format_to_edit; suite:format_to_edit |
 | function | get_date_from_gmt | wp-includes/formatting.php | verified | wprs-formatting::time::get_date_from_gmt; suite:get_date_from_gmt |
-| function | get_gmt_from_date | wp-includes/formatting.php | implemented | wprs-formatting::time::get_gmt_from_date; http:rest-create-draft, http:rest-publish-create, suite:get_gmt_from_date |
+| function | get_gmt_from_date | wp-includes/formatting.php | verified | wprs-formatting::time::get_gmt_from_date; http:rest-create-draft, http:rest-publish-create, suite:get_gmt_from_date |
 | function | get_html_split_regex | wp-includes/formatting.php | verified | wprs-formatting::autop; suite:wpautop |
 | function | get_url_in_content | wp-includes/formatting.php | verified | wprs-formatting::html_api::get_url_in_content; suite:get_url_in_content |
 | function | htmlentities2 | wp-includes/formatting.php | verified | wprs-formatting::html401::htmlentities2; suite:htmlentities2 |
@@ -5067,7 +5067,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_post_format_string | wp-includes/post-formats.php | not started |  |
 | function | get_post_format_strings | wp-includes/post-formats.php | verified | src/admin/export.rs::post_format_name; admin:core, admin:core-writes |
 | function | has_post_format | wp-includes/post-formats.php | not started |  |
-| function | set_post_format | wp-includes/post-formats.php | implemented | wp-includes/wprs-rest/src/post_save.rs::set_post_format; http:rest-create-draft, http:rest-publish-create |
+| function | set_post_format | wp-includes/post-formats.php | verified | wp-includes/wprs-rest/src/post_save.rs::set_post_format; http:rest-create-draft, http:rest-publish-create |
 | function | _wp_link_page | wp-includes/post-template.php | not started |  |
 | function | body_class | wp-includes/post-template.php | not started |  |
 | function | get_body_class | wp-includes/post-template.php | verified | wprs-theme::page::body_class; wprs-theme::page::body_class (logged-in/admin-bar/no-customize-support classes); http:home, http:category, http:tag, http:author, http:date, http:page-two, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
@@ -5132,9 +5132,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_privacy_statuses | wp-includes/post.php | verified | src/admin/privacy_requests.rs (request statuses); admin:privacy-requests |
 | function | _wp_relative_upload_path | wp-includes/post.php | not started |  |
 | function | add_ping | wp-includes/post.php | not started |  |
-| function | add_post_meta | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::add_post_meta; http:rest-create-draft, http:rest-publish-create |
+| function | add_post_meta | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::add_post_meta; http:rest-create-draft, http:rest-publish-create |
 | function | add_post_type_support | wp-includes/post.php | not started |  |
-| function | check_and_publish_future_post | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::check_and_publish_future_post; http:rest-create-draft, http:rest-publish-create |
+| function | check_and_publish_future_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::check_and_publish_future_post; http:rest-create-draft, http:rest-publish-create |
 | function | clean_attachment_cache | wp-includes/post.php | not started |  |
 | function | clean_post_cache | wp-includes/post.php | not started |  |
 | function | create_initial_post_types | wp-includes/post.php | not started |  |
@@ -5207,7 +5207,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | update_post_author_caches | wp-includes/post.php | not started |  |
 | function | update_post_cache | wp-includes/post.php | not started |  |
 | function | update_post_caches | wp-includes/post.php | not started |  |
-| function | update_post_meta | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::update_post_meta; http:rest-create-draft, http:rest-publish-create |
+| function | update_post_meta | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::update_post_meta; http:rest-create-draft, http:rest-publish-create |
 | function | update_post_parent_caches | wp-includes/post.php | not started |  |
 | function | update_postmeta_cache | wp-includes/post.php | not started |  |
 | function | use_block_editor_for_post | wp-includes/post.php | not started |  |
@@ -5215,7 +5215,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_add_post_tags | wp-includes/post.php | not started |  |
 | function | wp_add_trashed_suffix_to_post_name_for_post | wp-includes/post.php | not started |  |
 | function | wp_add_trashed_suffix_to_post_name_for_trashed_posts | wp-includes/post.php | not started |  |
-| function | wp_after_insert_post | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::after_insert_revision; http:rest-create-draft, http:rest-publish-create |
+| function | wp_after_insert_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::after_insert_revision; http:rest-create-draft, http:rest-publish-create |
 | function | wp_attachment_is | wp-includes/post.php | not started |  |
 | function | wp_attachment_is_image | wp-includes/post.php | verified | wprs-theme::attachment::wp_attachment_is_image; media:upload |
 | function | wp_cache_set_posts_last_changed | wp-includes/post.php | not started |  |
@@ -5235,17 +5235,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_attachment_url | wp-includes/post.php | not started |  |
 | function | wp_get_original_image_path | wp-includes/post.php | verified | wprs-rest::media_writes::update_image_subsizes (original_image resolution); media:upload |
 | function | wp_get_original_image_url | wp-includes/post.php | not started |  |
-| function | wp_get_post_categories | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::post_categories; http:rest-create-draft, http:rest-publish-create |
+| function | wp_get_post_categories | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::post_categories; http:rest-create-draft, http:rest-publish-create |
 | function | wp_get_post_parent_id | wp-includes/post.php | not started |  |
 | function | wp_get_post_tags | wp-includes/post.php | not started |  |
 | function | wp_get_post_terms | wp-includes/post.php | not started |  |
 | function | wp_get_recent_posts | wp-includes/post.php | not started |  |
 | function | wp_insert_attachment | wp-includes/post.php | not started |  |
-| function | wp_insert_post | wp-includes/post.php | implemented | wprs-rest::post_writes::create (scoped draft/pending insert, default category relationship and GUID, exact write-state comparisons); http:rest-create-draft, http:rest-create-draft-date, http:rest-create-pending, http:rest-create-page |
+| function | wp_insert_post | wp-includes/post.php | verified | wprs-rest::post_writes::create (scoped draft/pending insert, default category relationship and GUID, exact write-state comparisons); http:rest-create-draft, http:rest-create-draft-date, http:rest-create-pending, http:rest-create-page |
 | function | wp_match_mime_types | wp-includes/post.php | not started |  |
 | function | wp_mime_type_icon | wp-includes/post.php | not started |  |
 | function | wp_post_mime_type_where | wp-includes/post.php | not started |  |
-| function | wp_publish_post | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::publish_post; http:rest-create-draft, http:rest-publish-create |
+| function | wp_publish_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::publish_post; http:rest-create-draft, http:rest-publish-create |
 | function | wp_queue_posts_for_term_meta_lazyload | wp-includes/post.php | not started |  |
 | function | wp_resolve_post_date | wp-includes/post.php | not started |  |
 | function | wp_set_post_categories | wp-includes/post.php | not started |  |
@@ -5254,7 +5254,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_transition_post_status | wp-includes/post.php | not started |  |
 | function | wp_trash_post | wp-includes/post.php | not started |  |
 | function | wp_trash_post_comments | wp-includes/post.php | not started |  |
-| function | wp_unique_post_slug | wp-includes/post.php | implemented | wp-includes/wprs-rest/src/post_save.rs::wp_unique_post_slug; http:rest-create-draft, http:rest-publish-create |
+| function | wp_unique_post_slug | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::wp_unique_post_slug; http:rest-create-draft, http:rest-publish-create |
 | function | wp_untrash_post | wp-includes/post.php | not started |  |
 | function | wp_untrash_post_comments | wp-includes/post.php | not started |  |
 | function | wp_untrash_post_set_previous_status | wp-includes/post.php | not started |  |
@@ -5341,7 +5341,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_get_avatar_urls | wp-includes/rest-api.php | verified | wprs-rest::users::avatar_urls (default sizes); http:rest-users |
 | function | rest_get_best_type_for_value | wp-includes/rest-api.php | not started |  |
 | function | rest_get_combining_operation_error | wp-includes/rest-api.php | not started |  |
-| function | rest_get_date_with_gmt | wp-includes/rest-api.php | implemented | wp-includes/wprs-rest/src/post_save.rs::rest_date; http:rest-create-draft, http:rest-publish-create |
+| function | rest_get_date_with_gmt | wp-includes/rest-api.php | verified | wp-includes/wprs-rest/src/post_save.rs::rest_date; http:rest-create-draft, http:rest-publish-create |
 | function | rest_get_endpoint_args_for_schema | wp-includes/rest-api.php | not started |  |
 | function | rest_get_queried_resource_route | wp-includes/rest-api.php | verified | wprs-theme::page::resource_route; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | rest_get_route_for_post | wp-includes/rest-api.php | not started |  |
@@ -5762,7 +5762,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_term | wp-includes/taxonomy.php | not started |  |
 | function | sanitize_term_field | wp-includes/taxonomy.php | not started |  |
 | function | taxonomy_exists | wp-includes/taxonomy.php | not started |  |
-| function | term_exists | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/object_terms.rs (term_exists); http:rest-create-draft, http:rest-publish-create, cli:post-term:manage |
+| function | term_exists | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (term_exists); http:rest-create-draft, http:rest-publish-create, cli:post-term:manage |
 | function | term_is_ancestor_of | wp-includes/taxonomy.php | not started |  |
 | function | the_taxonomies | wp-includes/taxonomy.php | not started |  |
 | function | unregister_taxonomy | wp-includes/taxonomy.php | not started |  |
@@ -5788,7 +5788,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_insert_term | wp-includes/taxonomy.php | verified | src/admin/terms.rs::form_text; admin:edit-tags, admin:term-writes |
 | function | wp_lazyload_term_meta | wp-includes/taxonomy.php | not started |  |
 | function | wp_remove_object_terms | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update); media:upload, cli:post-term:manage |
-| function | wp_set_object_terms | wp-includes/taxonomy.php | implemented | wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed); http:rest-create-draft, http:rest-publish-create, cli:post-term:manage |
+| function | wp_set_object_terms | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed); http:rest-create-draft, http:rest-publish-create, cli:post-term:manage |
 | function | wp_term_is_shared | wp-includes/taxonomy.php | not started |  |
 | function | wp_unique_term_slug | wp-includes/taxonomy.php | not started |  |
 | function | wp_update_term | wp-includes/taxonomy.php | verified | src/admin/terms.rs::form_text; admin:edit-tags, admin:term-writes |
@@ -8163,8 +8163,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_video_shortcode_class | wp-includes/media.php | not started |  |
 | hook | wp_video_shortcode_library | wp-includes/media.php | not started |  |
 | hook | wp_video_shortcode_override | wp-includes/media.php | not started |  |
-| hook | delete_postmeta | wp-includes/meta.php | implemented | wp-includes/wprs-model/src/meta.rs (dispatches delete_postmeta); http:rest-create-draft, http:rest-update-draft-post |
-| hook | deleted_postmeta | wp-includes/meta.php | implemented | wp-includes/wprs-model/src/meta.rs (dispatches deleted_postmeta); http:rest-create-draft, http:rest-update-draft-post |
+| hook | delete_postmeta | wp-includes/meta.php | verified | wp-includes/wprs-model/src/meta.rs (dispatches delete_postmeta); http:rest-create-draft, http:rest-update-draft-post |
+| hook | deleted_postmeta | wp-includes/meta.php | verified | wp-includes/wprs-model/src/meta.rs (dispatches deleted_postmeta); http:rest-create-draft, http:rest-update-draft-post |
 | hook | dynamic: "add_{$meta_type}_meta", $object_id, $meta_key, $_meta_value ); $result = $wpdb->insert( $table, array( $column => $object_id | wp-includes/meta.php | not started |  |
 | hook | dynamic: "add_{$meta_type}_metadata", null, $object_id, $meta_key, $meta_value, $unique ); if ( null !== $check ) { return $check; } if ( $unique && $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE meta_key = %s AND $column = %d", $meta_key, $object_id ) | wp-includes/meta.php | not started |  |
 | hook | dynamic: "added_{$meta_type}_meta", $mid, $object_id, $meta_key, $_meta_value ); return $mid; } /** * Updates metadata for the specified object. If no value already exists for the specified object * ID and metadata key, the metadata will be added. * * For historical reasons both the meta key and the meta value are expected to be "slashed" (slashes escaped) on input. * * @since 2.9.0 * * @global wpdb $wpdb WordPress database abstraction object. * * @param string $meta_type Type of object metadata is for. Accepts 'blog', 'post', 'comment', 'term', * 'user', or any other object type with an associated meta table. * @param int $object_id ID of the object metadata is for. * @param string $meta_key Metadata key. * @param mixed $meta_value Metadata value. Must be serializable if non-scalar. * @param mixed $prev_value Optional. Previous value to check before updating. * If specified, only update existing metadata entries with * this value. Otherwise, update all entries. Default empty string. * @return int\|bool The new meta field ID if a field with the given key didn't exist * and was therefore added, true on successful update, * false on failure or if the value passed to the function * is the same as the one that is already in the database. */ function update_metadata( $meta_type, $object_id, $meta_key, $meta_value, $prev_value = '' ) { global $wpdb; if ( ! $meta_type \|\| ! $meta_key \|\| ! is_numeric( $object_id | wp-includes/meta.php | not started |  |
@@ -15424,7 +15424,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Posts_Controller::check_status | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::check_template | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | not started |  |
 | method | WP_REST_Posts_Controller::check_update_permission | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::write_permission; http:rest-admin-post, http:rest-admin-draft, http:rest-subscriber-draft |
-| method | WP_REST_Posts_Controller::create_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | implemented | wprs-rest::post_writes::create (JSON/query draft/pending posts and root pages; unfiltered_html content; no author/terms/meta/template/sticky/media arguments); http:rest-create-draft, http:rest-create-draft-date, http:rest-create-pending, http:rest-create-page, http:rest-create-empty, http:rest-create-subscriber, http:rest-create-page-subscriber |
+| method | WP_REST_Posts_Controller::create_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::post_writes::create (JSON/query draft/pending posts and root pages; unfiltered_html content; no author/terms/meta/template/sticky/media arguments); http:rest-create-draft, http:rest-create-draft-date, http:rest-create-pending, http:rest-create-page, http:rest-create-empty, http:rest-create-subscriber, http:rest-create-page-subscriber |
 | method | WP_REST_Posts_Controller::create_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::create_permission (no id/author/sticky/terms); http:rest-posts, http:rest-pages |
 | method | WP_REST_Posts_Controller::delete_item | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::post_deletes::delete (DELETE trash/force-delete for draft/pending/trash posts and pages without comments, children, menu items or site-setting roles); http:rest-trash-draft, http:rest-trash-draft-page, http:rest-force-draft, http:rest-force-draft-page, http:rest-trash-already, http:rest-force-trashed, http:rest-delete-subscriber, http:rest-delete-missing |
 | method | WP_REST_Posts_Controller::delete_item_permissions_check | wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php | verified | wprs-rest::posts::write_permission; http:rest-admin-post, http:rest-admin-draft, http:rest-subscriber-draft |
@@ -16932,7 +16932,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | POST /wp/v2/pages/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with PAGE (WP_REST_Autosaves_Controller); editor:administrator:page-autosave-create |
 | rest-route | POST /wp/v2/plugins | wp-includes/rest-api/ | verified | wprs-rest::plugins::create_item; http:rest-plugins-context-create-ignored, http:rest-plugins-install-invalid-args, http:rest-plugins-install-missing-slug, http:rest-plugins-install-null-status, http:rest-plugins-install-offline, editor:administrator:plugins-create |
 | rest-route | POST /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::update_item; http:rest-plugins-update-index, editor:administrator:plugin-post |
-| rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | implemented | wprs-rest::post_save::create_item; http:rest-create-draft, http:rest-create-draft-date, http:rest-create-empty, http:rest-create-pending, http:rest-create-save-filters, http:rest-create-subscriber, http:rest-publish-author-other-author, http:rest-publish-author-sticky, http:rest-publish-contributor-private, http:rest-publish-contributor-publish, editor:administrator:post-create |
+| rest-route | POST /wp/v2/posts | wp-includes/rest-api/ | verified | wprs-rest::post_save::create_item; http:rest-create-draft, http:rest-create-draft-date, http:rest-create-empty, http:rest-create-pending, http:rest-create-save-filters, http:rest-create-subscriber, http:rest-publish-author-other-author, http:rest-publish-author-sticky, http:rest-publish-contributor-private, http:rest-publish-contributor-publish, editor:administrator:post-create |
 | rest-route | POST /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_save::update_item; http:rest-publish-author-unstick, http:rest-publish-author-update-others, http:rest-publish-editor-update-other, http:rest-publish-update-draft, http:rest-publish-update-future-publish, http:rest-publish-update-password-sticky, http:rest-publish-update-private, http:rest-publish-update-reschedule, http:rest-publish-update-stick, http:rest-publish-update-sticky-password, editor:administrator:post-post-update |
 | rest-route | POST /wp/v2/posts/(?P<id>[\d]+)/autosaves | wp-includes/rest-api/ | verified | wprs-rest::revisions::create_autosave with POST (WP_REST_Autosaves_Controller); editor:administrator:flow-autosave-draft, editor:administrator:autosave-published, editor:editor:autosave-others-published, editor:contributor:autosave-denied, editor:administrator:flow-autosave-meta, editor:administrator:flow-autosave-draft-meta, editor:administrator:autosave-missing |
 | rest-route | POST /wp/v2/settings | wp-includes/rest-api/ | verified | wprs-rest::settings (WP_REST_Settings_Controller::update_item); http:rest-settings-update-editor, http:rest-settings-update-empty, http:rest-settings-update-formats, http:rest-settings-update-same, http:rest-settings-update-subscriber, http:rest-settings-update-timezone, http:rest-settings-update-timezone-invalid, http:rest-settings-update-timezone-link, http:rest-settings-update-title, editor:administrator:settings-update, editor:administrator:settings-update-fields, editor:administrator:settings-update-invalid-email, editor:administrator:settings-update-invalid-enum, editor:administrator:settings-update-invalid-types, editor:administrator:settings-update-null, editor:administrator:settings-update-null-unset, editor:anonymous:settings-update, editor:editor:settings-update |
