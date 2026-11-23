@@ -59,6 +59,8 @@ def site_calls():
                 out.append({'fn': fn, 'path': path, 'scheme': scheme})
     for path in paths:
         out.append({'fn': 'content_url', 'path': path})
+        out.append({'fn': 'get_theme_file_uri', 'path': path})
+        out.append({'fn': 'get_parent_theme_file_uri', 'path': path})
     urls = ['http://example.org/a', 'https://example.org', '//example.org/p', 'example.org/p', '/rel/x',
             '', '  http://example.org/ q ', 'ftp://example.org/f', 'HTTP://EXAMPLE.ORG/', '_a1://h/p?q',
             'http://h', 'http://h//a//b', 'https:///x', '\x0cx', 'http://h/ \n a']

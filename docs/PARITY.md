@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1572 |
+| function | 4383 | 1574 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -4487,7 +4487,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_page_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_page_link; link-template:urls |
 | function | get_pagenum_link | wp-includes/link-template.php | verified | wprs-theme::query_loop::pagenum_link (plain permalinks, paged-only requests); theme:dynamic-blocks |
 | function | get_parent_theme_file_path | wp-includes/link-template.php | not started |  |
-| function | get_parent_theme_file_uri | wp-includes/link-template.php | not started |  |
+| function | get_parent_theme_file_uri | wp-includes/link-template.php | verified | src/login.rs::get_parent_theme_file_uri; link-template:site-urls |
 | function | get_permalink | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_permalink_leavename; link-template:urls |
 | function | get_post_comments_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_post_comments_feed_link_for; link-template:urls |
 | function | get_post_permalink | wp-includes/link-template.php | not started |  |
@@ -4515,7 +4515,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_the_posts_pagination | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_the_posts_pagination; link-template:posts-nav |
 | function | get_the_privacy_policy_link | wp-includes/link-template.php | verified | wprs-theme::classic::general::get_the_privacy_policy_link; link-template:misc |
 | function | get_theme_file_path | wp-includes/link-template.php | not started |  |
-| function | get_theme_file_uri | wp-includes/link-template.php | not started |  |
+| function | get_theme_file_uri | wp-includes/link-template.php | verified | src/login.rs::get_theme_file_uri; link-template:site-urls |
 | function | get_year_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_year_link; link-template:urls |
 | function | home_url | wp-includes/link-template.php | verified | wprs-feeds::links::home_url; link-template:site-urls |
 | function | includes_url | wp-includes/link-template.php | verified | src/login.rs::includes_url_scheme; link-template:site-urls |

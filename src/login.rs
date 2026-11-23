@@ -261,6 +261,62 @@ pub(crate) fn content_url(ctx: &mut Ctx, path: &str) -> Result<Vec<u8>> {
     filter(ctx, "content_url", &url, &[s(path)])
 }
 
+/// get_template_directory_uri(): the default theme root under wp-content.
+fn template_directory_uri(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let stored = option_bytes(ctx, "template")?;
+    let template = filter(ctx, "template", &stored, &[])?;
+    let encoded = wprs_formatting::query_arg::rawurlencode(&template);
+    let encoded = String::from_utf8_lossy(&encoded).replace("%2F", "/");
+    let root = content_url(ctx, "themes")?;
+    let siteurl = option_bytes(ctx, "siteurl")?;
+    let root = filter(
+        ctx,
+        "theme_root_uri",
+        &root,
+        &[
+            Value::String(siteurl),
+            Value::String(encoded.clone().into_bytes()),
+        ],
+    )?;
+    let uri = [root.as_slice(), b"/", encoded.as_bytes()].concat();
+    filter(
+        ctx,
+        "template_directory_uri",
+        &uri,
+        &[s(&encoded), Value::String(root)],
+    )
+}
+
+/// get_parent_theme_file_uri( $file ).
+pub(crate) fn get_parent_theme_file_uri(ctx: &mut Ctx, file: &str) -> Result<Vec<u8>> {
+    let file = file.trim_start_matches('/');
+    let mut url = template_directory_uri(ctx)?;
+    if !file.is_empty() && file != "0" {
+        url.push(b'/');
+        url.extend_from_slice(file.as_bytes());
+    }
+    filter(ctx, "parent_theme_file_uri", &url, &[s(file)])
+}
+
+/// get_theme_file_uri( $file ) for a theme without a child (stylesheet and
+/// template are the same, so no file_exists() lookup applies).
+pub(crate) fn get_theme_file_uri(ctx: &mut Ctx, file: &str) -> Result<Vec<u8>> {
+    let (template, stylesheet) = (
+        option_bytes(ctx, "template")?,
+        option_bytes(ctx, "stylesheet")?,
+    );
+    if template != stylesheet {
+        return unsupported("child theme file URIs");
+    }
+    let file = file.trim_start_matches('/');
+    let mut url = template_directory_uri(ctx)?;
+    if !file.is_empty() && file != "0" {
+        url.push(b'/');
+        url.extend_from_slice(file.as_bytes());
+    }
+    filter(ctx, "theme_file_uri", &url, &[s(file)])
+}
+
 /// network_site_url( $path, $scheme ) on a single site.
 pub(crate) fn network_site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
     site_url(ctx, path, scheme)

@@ -58,6 +58,8 @@ fn site_url_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
         "user_admin_url" => l::user_admin_url(ctx, path, admin_scheme),
         "self_admin_url" => l::self_admin_url(ctx, path, admin_scheme),
         "includes_url" => l::includes_url_scheme(ctx, path, scheme),
+        "get_theme_file_uri" => l::get_theme_file_uri(ctx, path),
+        "get_parent_theme_file_uri" => l::get_parent_theme_file_uri(ctx, path),
         _ => l::content_url(ctx, path),
     };
     match r {
@@ -503,10 +505,22 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
             &s("type"),
         )),
         Some(
-            name @ ("set_url_scheme" | "site_url" | "get_site_url" | "network_site_url"
-            | "home_url" | "get_home_url" | "network_home_url" | "admin_url"
-            | "get_admin_url" | "network_admin_url" | "user_admin_url" | "self_admin_url"
-            | "includes_url" | "content_url"),
+            name @ ("set_url_scheme"
+            | "site_url"
+            | "get_site_url"
+            | "network_site_url"
+            | "home_url"
+            | "get_home_url"
+            | "network_home_url"
+            | "admin_url"
+            | "get_admin_url"
+            | "network_admin_url"
+            | "user_admin_url"
+            | "self_admin_url"
+            | "includes_url"
+            | "content_url"
+            | "get_theme_file_uri"
+            | "get_parent_theme_file_uri"),
         ) => site_url_call(ctx, name, call),
         Some("wp_force_plain_post_permalink") => {
             match p::post_row(ctx, call["id"].as_i64().unwrap_or(0)) {

@@ -118,6 +118,10 @@ foreach ($programs as $program) {
             case 'get_admin_url':
                 $r = array_key_exists('scheme', $c) && null !== $c['scheme'] ? get_admin_url(null, $c['path'], $c['scheme']) : get_admin_url(null, $c['path']);
                 break;
+            case 'get_theme_file_uri':
+            case 'get_parent_theme_file_uri':
+                $r = ($c['fn'])($c['path']);
+                break;
             case 'content_url':
                 $r = content_url($c['path']);
                 break;

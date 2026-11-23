@@ -28372,5 +28372,17 @@
     "cases": [
       "link-template:posts-nav"
     ]
+  },
+  "function:wp-includes/link-template.php:get_theme_file_uri": {
+    "rust": "src/login.rs::get_theme_file_uri",
+    "cases": [
+      "link-template:site-urls"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_parent_theme_file_uri": {
+    "rust": "src/login.rs::get_parent_theme_file_uri",
+    "cases": [
+      "link-template:site-urls"
+    ]
   }
 }
