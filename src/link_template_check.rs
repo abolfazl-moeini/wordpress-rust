@@ -179,7 +179,139 @@ fn posts_links_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
     optn(r)
 }
 
+/// Adjacent-post functions with the global post `post` and a single main query.
+fn adjacent_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
+    use wprs_theme::adjacent_posts as a;
+    ctx.current_user = call["user"].as_u64().unwrap_or(0);
+    let post = match p::post_row(ctx, call["post"].as_i64().unwrap_or(0)) {
+        Ok(post) => post,
+        Err(e) => return json!({"error": e.to_string()}),
+    };
+    let attachment = post
+        .as_ref()
+        .is_some_and(|r| wprs_feeds::content::field(r, "post_type") == b"attachment");
+    let mut main = wprs_query::wp_query::WpQuery::default();
+    main.flags.is_single = true;
+    main.flags.is_singular = true;
+    main.flags.is_attachment = attachment;
+    ctx.theme.main = Some(main);
+    ctx.feed.post = post;
+    let s = |n: &str| call[n].as_str();
+    let same = call["same"].as_bool().unwrap_or(false);
+    let excluded = s("excluded").unwrap_or("");
+    let taxonomy = s("taxonomy").unwrap_or("category");
+    let post_json = |r: Result<Option<wprs_query::Row>, wprs_theme::ThemeError>| match r {
+        Ok(Some(row)) => json!(wprs_query::wp_query::post_id(&row)),
+        Ok(None) => Json::Null,
+        Err(e) => json!({"error": e.to_string()}),
+    };
+    let bytes = |r: Result<Vec<u8>, wprs_theme::ThemeError>| match r {
+        Ok(b) => text(b),
+        Err(e) => json!({"error": e.to_string()}),
+    };
+    match name {
+        "get_next_post" => post_json(a::get_next_post(ctx, same, excluded, taxonomy)),
+        "get_previous_post" => post_json(a::get_previous_post(ctx, same, excluded, taxonomy)),
+        "get_next_post_link" | "next_post_link" => bytes(a::get_next_post_link(
+            ctx,
+            s("format"),
+            s("link"),
+            same,
+            excluded,
+            taxonomy,
+        )),
+        "get_previous_post_link" | "previous_post_link" => bytes(a::get_previous_post_link(
+            ctx,
+            s("format"),
+            s("link"),
+            same,
+            excluded,
+            taxonomy,
+        )),
+        "get_adjacent_post_link" | "adjacent_post_link" => bytes(a::get_adjacent_post_link(
+            ctx,
+            s("format").unwrap_or("").as_bytes(),
+            s("link").unwrap_or("").as_bytes(),
+            same,
+            excluded,
+            call["previous"].as_bool().unwrap_or(true),
+            taxonomy,
+        )),
+        "get_adjacent_post_rel_link" | "next_post_rel_link" | "prev_post_rel_link" => {
+            let previous = match name {
+                "next_post_rel_link" => false,
+                "prev_post_rel_link" => true,
+                _ => call["previous"].as_bool().unwrap_or(true),
+            };
+            match a::get_adjacent_post_rel_link(
+                ctx,
+                s("title").unwrap_or("%title"),
+                same,
+                excluded,
+                previous,
+                taxonomy,
+            ) {
+                Ok(Some(b)) => text(b),
+                // The echoing wrappers print nothing for a missing link.
+                Ok(None) if name == "get_adjacent_post_rel_link" => Json::Null,
+                Ok(None) => json!(""),
+                Err(e) => json!({"error": e.to_string()}),
+            }
+        }
+        "adjacent_posts_rel_link" => bytes(a::adjacent_posts_rel_link(
+            ctx,
+            s("title").unwrap_or("%title"),
+            same,
+            excluded,
+            taxonomy,
+        )),
+        "adjacent_posts_rel_link_wp_head" => bytes(a::adjacent_posts_rel_link_wp_head(ctx)),
+        "_navigation_markup" => bytes(a::navigation_markup(
+            ctx,
+            s("links").unwrap_or("").as_bytes(),
+            s("class").unwrap_or("posts-navigation"),
+            s("screen").unwrap_or(""),
+            s("aria").unwrap_or(""),
+        )),
+        _ => bytes(a::get_the_post_navigation(
+            ctx,
+            &a::NavigationArgs {
+                prev_text: s("prev_text"),
+                next_text: s("next_text"),
+                in_same_term: same,
+                excluded_terms: excluded,
+                taxonomy: s("taxonomy"),
+                screen_reader_text: s("screen"),
+                aria_label: s("aria"),
+                class: s("class"),
+            },
+        )),
+    }
+}
+
+const ADJACENT_FNS: &[&str] = &[
+    "get_next_post",
+    "get_previous_post",
+    "get_next_post_link",
+    "next_post_link",
+    "get_previous_post_link",
+    "previous_post_link",
+    "get_adjacent_post_link",
+    "adjacent_post_link",
+    "get_adjacent_post_rel_link",
+    "next_post_rel_link",
+    "prev_post_rel_link",
+    "adjacent_posts_rel_link",
+    "adjacent_posts_rel_link_wp_head",
+    "_navigation_markup",
+    "get_the_post_navigation",
+    "the_post_navigation",
+];
+
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
+    if let Some(name) = call["fn"].as_str().filter(|n| ADJACENT_FNS.contains(n)) {
+        return adjacent_call(ctx, name, call);
+    }
     if let Some(
         name @ ("get_next_posts_page_link"
         | "get_previous_posts_page_link"

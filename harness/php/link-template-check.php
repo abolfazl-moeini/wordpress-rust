@@ -23,6 +23,16 @@ foreach ($programs as $program) {
             $GLOBALS['wp_the_query'] = $q;
             $GLOBALS['paged'] = $c['paged'];
         }
+        if (isset($c['post'])) {
+            $post_obj = get_post($c['post']);
+            $GLOBALS['post'] = $post_obj ?: null;
+            $q = new WP_Query();
+            $q->is_single = true;
+            $q->is_singular = true;
+            $q->is_attachment = $post_obj && 'attachment' === $post_obj->post_type;
+            $GLOBALS['wp_query'] = $q;
+            $GLOBALS['wp_the_query'] = $q;
+        }
         $id = $c['id'] ?? 0;
         wp_set_current_user($c['user'] ?? 0);
         switch ($c['fn']) {
@@ -178,6 +188,86 @@ foreach ($programs as $program) {
                     }
                 }
                 $r = get_posts_nav_link($args);
+                break;
+            case 'get_next_post':
+            case 'get_previous_post':
+                $res = ($c['fn'])($c['same'], $c['excluded'] ?? '', $c['taxonomy'] ?? 'category');
+                $r = $res ? $res->ID : null;
+                break;
+            case 'get_next_post_link':
+            case 'get_previous_post_link':
+            case 'next_post_link':
+            case 'previous_post_link':
+                $args = [];
+                foreach (['format', 'link'] as $k) {
+                    if (isset($c[$k])) {
+                        $args[] = $c[$k];
+                    }
+                }
+                $f = str_replace('_link', '', $c['fn']);
+                $defaults = [
+                    'next' => ['%link &raquo;', '%title'],
+                    'previous' => ['&laquo; %link', '%title'],
+                ][str_contains($c['fn'], 'next') ? 'next' : 'previous'];
+                $format = $c['format'] ?? $defaults[0];
+                $link = $c['link'] ?? $defaults[1];
+                if (str_starts_with($c['fn'], 'get_')) {
+                    $r = ($c['fn'])($format, $link, $c['same'], $c['excluded'] ?? '', $c['taxonomy'] ?? 'category');
+                } else {
+                    ob_start();
+                    ($c['fn'])($format, $link, $c['same'], $c['excluded'] ?? '', $c['taxonomy'] ?? 'category');
+                    $r = ob_get_clean();
+                }
+                break;
+            case 'get_adjacent_post_link':
+            case 'adjacent_post_link':
+                if ('get_adjacent_post_link' === $c['fn']) {
+                    $r = get_adjacent_post_link($c['format'], $c['link'], $c['same'], $c['excluded'] ?? '', $c['previous'], $c['taxonomy'] ?? 'category');
+                } else {
+                    ob_start();
+                    adjacent_post_link($c['format'], $c['link'], $c['same'], $c['excluded'] ?? '', $c['previous'], $c['taxonomy'] ?? 'category');
+                    $r = ob_get_clean();
+                }
+                break;
+            case 'get_adjacent_post_rel_link':
+                $r = get_adjacent_post_rel_link($c['title'] ?? '%title', $c['same'], $c['excluded'] ?? '', $c['previous'], $c['taxonomy'] ?? 'category');
+                break;
+            case 'next_post_rel_link':
+            case 'prev_post_rel_link':
+            case 'adjacent_posts_rel_link':
+                ob_start();
+                ($c['fn'])($c['title'] ?? '%title', $c['same'], $c['excluded'] ?? '', $c['taxonomy'] ?? 'category');
+                $r = ob_get_clean();
+                break;
+            case 'adjacent_posts_rel_link_wp_head':
+                ob_start();
+                adjacent_posts_rel_link_wp_head();
+                $r = ob_get_clean();
+                break;
+            case '_navigation_markup':
+                $r = _navigation_markup($c['links'], $c['class'] ?? 'posts-navigation', $c['screen'] ?? '', $c['aria'] ?? '');
+                break;
+            case 'get_the_post_navigation':
+            case 'the_post_navigation':
+                $args = [];
+                foreach (['prev_text', 'next_text', 'taxonomy', 'class'] as $k) {
+                    if (isset($c[$k])) {
+                        $args[$k] = $c[$k];
+                    }
+                }
+                foreach (['screen' => 'screen_reader_text', 'aria' => 'aria_label', 'excluded' => 'excluded_terms'] as $from => $to) {
+                    if (isset($c[$from])) {
+                        $args[$to] = $c[$from];
+                    }
+                }
+                $args['in_same_term'] = $c['same'];
+                if ('get_the_post_navigation' === $c['fn']) {
+                    $r = get_the_post_navigation($args);
+                } else {
+                    ob_start();
+                    the_post_navigation($args);
+                    $r = ob_get_clean();
+                }
                 break;
             default:
                 $r = ['error' => 'unknown fn'];

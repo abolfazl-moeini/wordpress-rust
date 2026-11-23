@@ -5,6 +5,7 @@
 extern crate self as wprs_theme;
 
 mod accordion;
+pub mod adjacent_posts;
 pub mod admin_bar;
 mod archives;
 mod assets;

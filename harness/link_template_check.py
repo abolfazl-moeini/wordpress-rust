@@ -124,6 +124,45 @@ def nav_calls():
     return out
 
 
+def adjacent_calls():
+    out = []
+    taxes = ('category', 'post_tag', 'bogus')
+    for user in (0, 1, 2, 3):
+        for post in list(range(1, 81)) + [99999]:
+            base = {'post': post, 'user': user}
+            for same, excluded, tax in ((False, '', 'category'), (True, '', 'category'), (True, '1', 'category'),
+                                        (False, '2,3', 'category'), (True, '', 'post_tag'), (False, '', 'bogus')):
+                env = {**base, 'same': same, 'excluded': excluded, 'taxonomy': tax}
+                for fn in ('get_next_post', 'get_previous_post'):
+                    out.append({'fn': fn, **env})
+                if user != 1 and (same or excluded):
+                    continue
+                for fn in ('get_next_post_link', 'get_previous_post_link', 'next_post_link', 'previous_post_link'):
+                    out.append({'fn': fn, **env})
+                    out.append({'fn': fn, 'format': '<p>%link</p>', 'link': 'T:%title D:%date', **env})
+                for previous in (True, False):
+                    out.append({'fn': 'get_adjacent_post_link', 'format': '[%link]', 'link': '%title %date',
+                                'previous': previous, **env})
+                    out.append({'fn': 'adjacent_post_link', 'format': '[%link]', 'link': '%title',
+                                'previous': previous, **env})
+                    out.append({'fn': 'get_adjacent_post_rel_link', 'title': '%title (%date)',
+                                'previous': previous, **env})
+                out.append({'fn': 'next_post_rel_link', **env})
+                out.append({'fn': 'prev_post_rel_link', 'title': 'x %title', **env})
+                out.append({'fn': 'adjacent_posts_rel_link', **env})
+                out.append({'fn': 'get_the_post_navigation', **env})
+                out.append({'fn': 'the_post_navigation', 'prev_text': 'Prev: %title', 'next_text': 'Next: %title',
+                            'screen': 'Nav & more', 'aria': '', 'class': 'my class!', **env})
+            out.append({'fn': 'adjacent_posts_rel_link_wp_head', **base, 'same': False})
+    for links in ('', 'x', '<a href="#">y</a>'):
+        for screen in ('', 'Screen', 'A & B'):
+            for aria in ('', 'Aria "q"'):
+                for cls in ('posts-navigation', 'a b%20c!', '', 'x_y-9'):
+                    out.append({'fn': '_navigation_markup', 'links': links, 'screen': screen, 'aria': aria,
+                                'class': cls, 'post': 1, 'user': 0, 'same': False})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
@@ -133,6 +172,8 @@ def cases(native, root, local, binary, config, selected):
                         [{'permalink_structure': '', 'calls': user_calls()}])
             + run_suite(native, root, local, binary, config, selected, 'link-template:posts-nav',
                         [{'permalink_structure': s, 'calls': nav_calls()} for s in STRUCTURES[:2] + STRUCTURES[5:]])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:adjacent',
+                        [{'permalink_structure': s, 'calls': adjacent_calls()} for s in STRUCTURES[:2]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
                         [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
 
