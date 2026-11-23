@@ -27695,6 +27695,72 @@
     ],
     "rust": "wprs-theme::block_templates::render_empty_block_template_warning"
   },
+  "admin-entry:wp-admin/custom-background.php:wp-admin/custom-background.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); deprecated stub, direct access matches PHP",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/admin-functions.php:wp-admin/admin-functions.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); deprecated stub, direct access matches PHP",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "admin-entry:wp-admin/menu-header.php:wp-admin/menu-header.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); the menu markup itself is rendered by src/admin/menu.rs for every admin screen",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/edit-form-blocks.php:wp-admin/edit-form-blocks.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); the editor page is rendered by src/admin/edit_form_blocks.rs from post.php/post-new.php",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/edit-tag-form.php:wp-admin/edit-tag-form.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); the form is rendered by src/admin/terms.rs::edit_form",
+    "cases": [
+      "admin:core",
+      "admin:edit-tags",
+      "admin:term-writes"
+    ]
+  },
+  "admin-entry:wp-admin/widgets-form-blocks.php:wp-admin/widgets-form-blocks.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); rendered by src/admin/widgets_screen.rs for block themes",
+    "cases": [
+      "admin:core",
+      "admin:edit-tags"
+    ]
+  },
+  "admin-entry:wp-admin/admin.php:wp-admin/admin.php": {
+    "rust": "src/admin/mod.rs::serve (admin bootstrap for every wp-admin screen)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "admin-entry:wp-admin/async-upload.php:wp-admin/async-upload.php": {
+    "rust": "src/admin/media.rs (async_upload: plupload JSON, fetch=3 item markup, error paths)",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "admin-entry:wp-admin/load-scripts.php:wp-admin/load-scripts.php": {
+    "rust": "src/assets.rs::combined (load[], dir, c, ETag/304, Expires)",
+    "cases": [
+      "assets:public"
+    ]
+  },
+  "admin-entry:wp-admin/load-styles.php:wp-admin/load-styles.php": {
+    "rust": "src/assets.rs::combined (load[], dir=rtl, c, ETag/304, Expires)",
+    "cases": [
+      "assets:public"
+    ]
+  },
   "function:wp-includes/link-template.php:get_permalink": {
     "rust": "wprs-feeds::permalinks::get_permalink_leavename",
     "cases": [
