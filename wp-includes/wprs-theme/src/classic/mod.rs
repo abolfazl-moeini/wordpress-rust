@@ -12,6 +12,7 @@
 //! under ABSPATH; no file is read from them.
 pub mod comment_template;
 pub mod conditional;
+pub mod datetime;
 pub mod general;
 pub mod head;
 pub mod hierarchy;

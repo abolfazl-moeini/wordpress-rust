@@ -19909,7 +19909,8 @@
     "rust": "src/admin/export.rs::pub_date",
     "cases": [
       "admin:core",
-      "admin:core-writes"
+      "admin:core-writes",
+      "theme:tags-datetime"
     ]
   },
   "function:wp-includes/general-template.php:get_site_icon_url": {
@@ -19921,7 +19922,8 @@
   "function:wp-includes/general-template.php:get_the_date": {
     "rust": "wp-includes/wprs-theme/src/latest_posts.rs::get_the_date",
     "cases": [
-      "theme:dynamic-blocks"
+      "theme:dynamic-blocks",
+      "theme:tags-datetime"
     ]
   },
   "function:wp-includes/general-template.php:selected": {
@@ -27773,6 +27775,72 @@
     "rust": "wprs-theme::classic::general::single_month_title_with",
     "cases": [
       "theme:tags-titles"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_the_time": {
+    "rust": "wprs-theme::classic::datetime::get_the_time",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_the_modified_date": {
+    "rust": "wprs-theme::classic::datetime::get_the_modified_date",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_the_modified_time": {
+    "rust": "wprs-theme::classic::datetime::get_the_modified_time",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_post_modified_time": {
+    "rust": "wprs-theme::classic::datetime::get_post_time (modified)",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_post_timestamp": {
+    "rust": "wprs-theme::classic::datetime::get_post_timestamp",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_post_datetime": {
+    "rust": "wprs-theme::classic::datetime::get_post_datetime",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_time": {
+    "rust": "wprs-theme::classic::datetime::the_time",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_modified_time": {
+    "rust": "wprs-theme::classic::datetime::the_modified_time",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_modified_date": {
+    "rust": "wprs-theme::classic::datetime::the_modified_date",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_date_xml": {
+    "rust": "wprs-theme::classic::datetime::the_date_xml",
+    "cases": [
+      "theme:tags-datetime"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_weekday": {
+    "rust": "wprs-theme::classic::datetime::the_weekday",
+    "cases": [
+      "theme:tags-datetime"
     ]
   }
 }

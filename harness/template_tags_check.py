@@ -47,6 +47,25 @@ SUITES = {
         _op('get_the_archive_description'), _op('the_archive_description'),
         _op('the_archive_description', '<div>', '</div>'),
     ], False),
+    'theme:tags-datetime': ([
+        _op('get_the_date'), _op('get_the_date', 'Y-m-d'), _op('get_the_date', 'l, F jS, Y \\a\\t g:i a'),
+        _op('get_the_date', '0'), _op('get_the_date', '', 1), _op('get_the_date', 'c', 5), _op('get_the_date', 'Y', 999999),
+        _op('get_the_time'), _op('get_the_time', 'H:i:s'), _op('get_the_time', 'U'), _op('get_the_time', '', 5),
+        _op('get_the_modified_date'), _op('get_the_modified_date', 'Y-m-d H:i'), _op('get_the_modified_date', 'Y', 999999),
+        _op('get_the_modified_time'), _op('get_the_modified_time', 'g:i A', 5),
+        _op('get_post_time'), _op('get_post_time', 'Y-m-d'), _op('get_post_time', 'G'), _op('get_post_time', 'U', True),
+        _op('get_post_time', 'Y-m-d H:i:s', True), _op('get_post_time', 'D, d M Y', False, 5, True),
+        _op('get_post_time', 'U', False, 999999),
+        _op('get_post_modified_time'), _op('get_post_modified_time', 'U', True), _op('get_post_modified_time', 'Y-m-d H:i:s', True, 5),
+        _op('get_post_modified_time', 'G', False, 5),
+        _op('get_post_timestamp'), _op('get_post_timestamp', 5), _op('get_post_timestamp', 5, 'modified'),
+        _op('get_post_timestamp', 999999),
+        _op('get_post_datetime'), _op('get_post_datetime', 5), _op('get_post_datetime', 5, 'modified', 'gmt'),
+        _op('get_post_datetime', 5, 'date', 'gmt'), _op('get_post_datetime', 999999),
+        _op('the_time'), _op('the_time', 'H:i'), _op('the_modified_time'), _op('the_modified_time', 'g:i a'),
+        _op('the_modified_date'), _op('the_modified_date', 'Y', '<p>', '</p>'), _op('the_modified_date', 'Y', '[', ']', False),
+        _op('the_date_xml'), _op('the_weekday'),
+    ], False),
 }
 
 

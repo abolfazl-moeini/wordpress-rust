@@ -43,6 +43,7 @@ foreach ($items as $item) {
         ob_start();
         try {
             $ret = $fn(...$args_);
+            if ($ret instanceof DateTimeInterface) { $ret = $ret->format('Y-m-d H:i:s P'); }
             $row = ['ret' => $ret];
         } catch (Throwable $e) {
             $row = ['error' => get_class($e)];

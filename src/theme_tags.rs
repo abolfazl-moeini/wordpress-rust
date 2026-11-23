@@ -8,12 +8,25 @@ use crate::Ctx;
 use serde_json::{Value as Json, json};
 use std::path::Path;
 use std::sync::Arc;
-use wprs_theme::classic::{self, general};
+use wprs_theme::classic::{self, datetime, general};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn text_json(bytes: Vec<u8>) -> Json {
     json!(String::from_utf8_lossy(&bytes))
+}
+
+fn value_json(value: wprs_php::Value) -> Json {
+    match value {
+        wprs_php::Value::Bool(b) => json!(b),
+        wprs_php::Value::Int(n) => json!(n),
+        wprs_php::Value::Null => Json::Null,
+        other => text_json(other.to_string_bytes()),
+    }
+}
+
+fn post_arg(args: &[Json], index: usize) -> Option<i64> {
+    args.get(index).and_then(Json::as_i64)
 }
 
 fn optional(value: Option<Vec<u8>>) -> Json {
@@ -105,6 +118,61 @@ fn call(
             Some(None) => Json::Null,
             Some(Some(text)) => text_json(text),
         },
+        "get_the_date" | "get_the_time" | "get_the_modified_date" | "get_the_modified_time" => {
+            let (format, post) = (arg_str(args, 0, ""), post_arg(args, 1));
+            value_json(match name {
+                "get_the_date" => datetime::get_the_date(ctx, &format, post)?,
+                "get_the_time" => datetime::get_the_time(ctx, &format, post)?,
+                "get_the_modified_date" => datetime::get_the_modified_date(ctx, &format, post)?,
+                _ => datetime::get_the_modified_time(ctx, &format, post)?,
+            })
+        }
+        "get_post_time" | "get_post_modified_time" => value_json(datetime::get_post_time(
+            ctx,
+            name == "get_post_modified_time",
+            &arg_str(args, 0, "U"),
+            arg_bool(args, 1, false),
+            post_arg(args, 2),
+            arg_bool(args, 3, false),
+        )?),
+        "get_post_timestamp" => datetime::get_post_timestamp(
+            ctx,
+            post_arg(args, 0),
+            arg_str(args, 1, "date") == "modified",
+        )?
+        .map_or(json!(false), |t| json!(t)),
+        "get_post_datetime" => datetime::get_post_datetime(
+            ctx,
+            post_arg(args, 0),
+            arg_str(args, 1, "date") == "modified",
+            arg_str(args, 2, "local") == "gmt",
+        )?
+        .map_or(json!(false), |d| {
+            json!(d.format("%Y-%m-%d %H:%M:%S %:z").to_string())
+        }),
+        "the_time" => {
+            datetime::the_time(ctx, &arg_str(args, 0, ""))?;
+            Json::Null
+        }
+        "the_modified_time" => {
+            datetime::the_modified_time(ctx, &arg_str(args, 0, ""))?;
+            Json::Null
+        }
+        "the_modified_date" => optional(datetime::the_modified_date(
+            ctx,
+            &arg_str(args, 0, ""),
+            arg_str(args, 1, "").as_bytes(),
+            arg_str(args, 2, "").as_bytes(),
+            arg_bool(args, 3, true),
+        )?),
+        "the_date_xml" => {
+            datetime::the_date_xml(ctx)?;
+            Json::Null
+        }
+        "the_weekday" => {
+            datetime::the_weekday(ctx)?;
+            Json::Null
+        }
         other => return Err(wprs_theme::ThemeError::Unsupported(format!("tag {other}"))),
     })
 }
