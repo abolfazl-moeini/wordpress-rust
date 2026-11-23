@@ -94,7 +94,7 @@ struct PartialsRegistered(bool);
 /// WP_Theme_JSON_Resolver::get_theme_data() once the merged data loaded.
 /// Until then `new WP_Theme_JSON( $config, 'custom' )` drops their
 /// variations as unregistered.
-fn partials_registered<C: RestContext>(ctx: &mut C) -> bool {
+pub(crate) fn partials_registered<C: RestContext>(ctx: &mut C) -> bool {
     let state = ctx.theme_state();
     state.merged_data.is_some() || state.features.get_mut::<PartialsRegistered>().0
 }

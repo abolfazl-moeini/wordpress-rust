@@ -140,7 +140,7 @@ pub(crate) fn sanitize_saved<C: RestContext>(
         _ => return Ok(value),
     };
     let value = if name == "content" && global_styles_user_json(&value) {
-        filter_global_styles_post(&value)?
+        filter_global_styles_post(ctx, &value)?
     } else {
         value
     };
@@ -148,23 +148,64 @@ pub(crate) fn sanitize_saved<C: RestContext>(
         .map_err(|error| RestError::Unsupported(format!("post field kses: {error:?}")))
 }
 
-/// wp_filter_global_styles_post for a user global styles document that
-/// holds only its schema version (as get_user_data_from_wp_global_styles
-/// creates it): WP_Theme_JSON::remove_insecure_properties keeps the version,
-/// and wp_json_encode re-encodes it compactly with the flag last. Documents
-/// with settings or styles refuse.
-fn filter_global_styles_post(value: &[u8]) -> Result<Vec<u8>, RestError> {
-    let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(value)
+/// wp_filter_global_styles_post( $data ): runs
+/// `WP_Theme_JSON::remove_insecure_properties( $decoded_data, 'custom' )` on a
+/// user global styles JSON document, re-attaches `isGlobalStylesUserThemeJSON`,
+/// and encodes with `JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP`.
+fn filter_global_styles_post<C: RestContext>(
+    ctx: &mut C,
+    value: &[u8],
+) -> Result<Vec<u8>, RestError> {
+    let Ok(serde_json::Value::Object(mut map)) = serde_json::from_slice::<serde_json::Value>(value)
     else {
-        return unsupported("wp_filter_global_styles_post on saved post content");
+        return Ok(value.to_vec());
     };
-    let version = map.get("version").and_then(serde_json::Value::as_i64);
-    match version {
-        Some(version) if map.len() == 2 && map["isGlobalStylesUserThemeJSON"] == true => Ok(
-            format!("{{\"version\":{version},\"isGlobalStylesUserThemeJSON\":true}}").into_bytes(),
-        ),
-        _ => unsupported("wp_filter_global_styles_post on global styles with settings or styles"),
+    if !map
+        .get("isGlobalStylesUserThemeJSON")
+        .is_some_and(|flag| Value::from_json(flag.clone()).to_bool())
+    {
+        return Ok(value.to_vec());
     }
+    map.shift_remove("isGlobalStylesUserThemeJSON");
+    let can_edit_css = crate::can(ctx, b"edit_css", &[])?;
+    let (partials, global_settings) = match wprs_theme::bundled::current(ctx) {
+        Ok((_, Some(theme))) => {
+            let partials = if crate::global_styles::partials_registered(ctx) {
+                wprs_theme::theme_json::partials(theme)
+            } else {
+                Vec::new()
+            };
+            let settings = ctx
+                .theme_state()
+                .merged_data
+                .as_ref()
+                .map(|d| d["settings"].clone())
+                .unwrap_or_else(|| wprs_theme::theme_json::theme_merged(theme)["settings"].clone());
+            (partials, settings)
+        }
+        _ => (Vec::new(), serde_json::Value::Null),
+    };
+    let mut sanitized = wprs_theme::stylesheet::remove_insecure_properties(
+        serde_json::Value::Object(map),
+        "custom",
+        &partials,
+        &global_settings,
+        can_edit_css,
+    )?;
+    if let Some(out) = sanitized.as_object_mut() {
+        out.insert(
+            "isGlobalStylesUserThemeJSON".into(),
+            serde_json::Value::Bool(true),
+        );
+    }
+    crate::json::encode_with(
+        &Value::from_json(sanitized),
+        crate::json::Flags {
+            hex_tag: true,
+            unescaped_slashes: true,
+            hex_amp: true,
+        },
+    )
 }
 
 /// wp_filter_global_styles_post's test: a JSON object with a truthy

@@ -39,6 +39,12 @@ const VECTORS: &[(&str, Replay)] = &[
     ("theme-json-constants", |_, _| {
         Ok(wprs_theme::theme_json::constants().clone())
     }),
+    (
+        "theme-remove-insecure-properties",
+        theme_remove_insecure_properties,
+    ),
+    ("theme-global-helpers", theme_global_helpers),
+    ("theme-style-engine", theme_style_engine),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -649,6 +655,620 @@ fn wxr_parse_vector(_: &str, input: Json) -> Result<Json> {
             "code": err.code(),
         })),
     }
+}
+
+fn theme_remove_insecure_properties(_: &str, input: Json) -> Result<Json> {
+    let doc = input["doc"].clone();
+    let origin = input["origin"].as_str().unwrap_or("custom");
+    let edit_css = input["edit_css"].as_bool().unwrap_or(false);
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let partials = wprs_theme::theme_json::partials(theme);
+    let global_settings = &wprs_theme::theme_json::theme_merged(theme)["settings"];
+    let sanitized = wprs_theme::stylesheet::remove_insecure_properties(
+        doc,
+        origin,
+        &partials,
+        global_settings,
+        edit_css,
+    )?;
+    Ok(crate::php_json(&wprs_php::Value::from_json(sanitized)))
+}
+
+fn theme_global_helpers(_: &str, input: Json) -> Result<Json> {
+    let op = input["op"].as_str().unwrap_or("");
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let partials = wprs_theme::theme_json::partials(theme);
+    let out: Json = match op {
+        "wp_get_global_settings" => {
+            let path: Vec<&str> = input["path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            let block_name = input["context"]["block_name"].as_str();
+            let merged = wprs_theme::theme_json::theme_merged(theme);
+            wprs_theme::global_styles::get_global_settings_from_data(merged, &path, block_name)
+        }
+        "wp_get_global_styles" => {
+            let path: Vec<&str> = input["path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            let block_name = input["context"]["block_name"].as_str();
+            let resolve_vars = input["context"]["transforms"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|v| v == "resolve-variables"));
+            let merged = wprs_theme::theme_json::theme_merged(theme);
+            wprs_theme::global_styles::get_global_styles_from_data(
+                merged,
+                &path,
+                block_name,
+                resolve_vars,
+            )?
+        }
+        "resolve_variables" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::stylesheet::resolve_variables(&norm)?
+        }
+        "wp_get_block_css_selector" => {
+            let block_type = if let Some(name) = input["block_name"].as_str() {
+                let meta = wprs_blocks::registry::metadata(name)
+                    .cloned()
+                    .unwrap_or(Json::Null);
+                json!({
+                    "name": name,
+                    "selectors": meta.get("selectors").cloned().unwrap_or(Json::Null),
+                    "supports": meta.get("supports").cloned().unwrap_or(Json::Null),
+                })
+            } else {
+                input["block_type"].clone()
+            };
+            let target = &input["target"];
+            let fallback = input["fallback"].as_bool().unwrap_or(false);
+            match wprs_theme::stylesheet::get_block_css_selector(&block_type, target, fallback) {
+                Some(s) => Json::String(s),
+                None => Json::Null,
+            }
+        }
+        "wp_theme_has_theme_json" => Json::Bool(true),
+        "wp_get_theme_data_custom_templates" => {
+            let raw = wprs_theme::theme_json::theme_raw_data(theme)?;
+            wprs_theme::theme_json::get_custom_templates(&raw)
+        }
+        "wp_get_theme_data_template_parts" => {
+            let raw = wprs_theme::theme_json::theme_raw_data(theme)?;
+            wprs_theme::theme_json::get_template_parts(&raw)
+        }
+        "wp_get_theme_directory_pattern_slugs" => {
+            let raw = wprs_theme::theme_json::theme_raw_data(theme)?;
+            wprs_theme::theme_json::get_patterns(&raw)
+        }
+        "get_settings" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_settings(&norm)
+        }
+        "get_raw_data" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_raw_data(&norm)
+        }
+        "get_data" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_data(&norm)
+        }
+        "get_custom_css" => {
+            let origin = input["origin"].as_str().unwrap_or("theme");
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                origin,
+                &partials,
+            )?;
+            Json::String(wprs_theme::stylesheet::get_custom_css(&norm)?)
+        }
+        "get_custom_templates" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "theme",
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_custom_templates(&norm)
+        }
+        "get_template_parts" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "theme",
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_template_parts(&norm)
+        }
+        "get_patterns" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "theme",
+                &partials,
+            )?;
+            wprs_theme::theme_json::get_patterns(&norm)
+        }
+        "get_element_class_name" => Json::String(wprs_theme::stylesheet::get_element_class_name(
+            input["element"].as_str().unwrap_or(""),
+        )),
+        "get_from_editor_settings" => {
+            wprs_theme::theme_json::get_from_editor_settings(&input["settings"])
+        }
+        other => return Err(format!("unknown theme-global-helpers op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
+}
+
+#[derive(Default)]
+struct StyleEngineHookCtx {
+    hooks: wprs_hooks::Hooks<Self>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+}
+
+impl wprs_hooks::HookContext for StyleEngineHookCtx {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+
+impl wprs_formatting::protocols::ProtocolContext for StyleEngineHookCtx {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+
+fn json_to_raw_declarations(val: &Json) -> Vec<(Vec<u8>, wprs_php::Value)> {
+    let Some(obj) = val.as_object() else {
+        return Vec::new();
+    };
+    obj.iter()
+        .map(|(k, v)| (k.as_bytes().to_vec(), wprs_php::Value::from_json(v.clone())))
+        .collect()
+}
+
+fn build_css_declarations_obj(
+    ctx: &mut StyleEngineHookCtx,
+    spec: &Json,
+) -> Result<wprs_theme::style_engine::CssDeclarations> {
+    let init = json_to_raw_declarations(&spec["init"]);
+    let mut obj = wprs_theme::style_engine::CssDeclarations::new(ctx, &init)?;
+    if let Some(ops) = spec["ops"].as_array() {
+        for step in ops {
+            match step["action"].as_str().unwrap_or("") {
+                "add" => {
+                    let prop = step["property"].as_str().unwrap_or("").as_bytes();
+                    let val = wprs_php::Value::from_json(step["value"].clone());
+                    let important = step["options"]["important"].as_bool().unwrap_or(false);
+                    obj.add_declaration(
+                        ctx,
+                        prop,
+                        &val,
+                        wprs_theme::style_engine::DeclarationOptions { important },
+                    )?;
+                }
+                "add_many" => {
+                    let many = json_to_raw_declarations(&step["declarations"]);
+                    obj.add_declarations(ctx, &many)?;
+                }
+                "remove" => {
+                    let prop = step["property"].as_str().unwrap_or("").as_bytes();
+                    obj.remove_declaration(prop);
+                }
+                "remove_many" => {
+                    let props: Vec<Vec<u8>> = step["properties"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Json::as_str)
+                                .map(|s| s.as_bytes().to_vec())
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let refs: Vec<&[u8]> = props.iter().map(Vec::as_slice).collect();
+                    obj.remove_declarations(&refs);
+                }
+                other => return Err(format!("unknown declarations action: {other}").into()),
+            }
+        }
+    }
+    Ok(obj)
+}
+
+fn decls_to_json(decls: &[(Vec<u8>, Vec<u8>)]) -> Json {
+    if decls.is_empty() {
+        return Json::Array(Vec::new());
+    }
+    let mut map = serde_json::Map::new();
+    for (k, v) in decls {
+        map.insert(
+            String::from_utf8_lossy(k).into_owned(),
+            Json::String(String::from_utf8_lossy(v).into_owned()),
+        );
+    }
+    Json::Object(map)
+}
+
+fn decl_options_to_json(opts: &[(Vec<u8>, wprs_theme::style_engine::DeclarationOptions)]) -> Json {
+    if opts.is_empty() {
+        return Json::Array(Vec::new());
+    }
+    let mut map = serde_json::Map::new();
+    for (k, o) in opts {
+        if o.important {
+            map.insert(
+                String::from_utf8_lossy(k).into_owned(),
+                json!({"important": true}),
+            );
+        }
+    }
+    if map.is_empty() {
+        Json::Array(Vec::new())
+    } else {
+        Json::Object(map)
+    }
+}
+
+fn processor_options(val: &Json) -> wprs_theme::style_engine::ProcessorOptions {
+    wprs_theme::style_engine::ProcessorOptions {
+        optimize: val["optimize"].as_bool().unwrap_or(false),
+        prettify: val["prettify"].as_bool().unwrap_or(false),
+    }
+}
+
+fn theme_style_engine(_: &str, input: Json) -> Result<Json> {
+    use wprs_theme::style_engine as se;
+    let mut ctx = StyleEngineHookCtx::default();
+    let mut stores = se::StyleEngineStores::default();
+    let op = input["op"].as_str().unwrap_or("");
+    let out: Json = match op {
+        "declarations" => {
+            let obj = build_css_declarations_obj(&mut ctx, &input)?;
+            let prettify = input["prettify"].as_bool().unwrap_or(false);
+            let indent = input["indent"].as_u64().unwrap_or(0) as usize;
+            let css = obj.get_declarations_string(&mut ctx, prettify, indent)?;
+            json!({
+                "declarations": decls_to_json(obj.get_declarations()),
+                "options": decl_options_to_json(obj.get_declaration_options()),
+                "css": String::from_utf8_lossy(&css),
+            })
+        }
+        "css_rule" => {
+            let selector = input["selector"].as_str().unwrap_or("").as_bytes().to_vec();
+            let rules_group = input["rules_group"]
+                .as_str()
+                .unwrap_or("")
+                .as_bytes()
+                .to_vec();
+            let mut rule = if input.get("declarations_object").is_some() {
+                let obj = build_css_declarations_obj(&mut ctx, &input["declarations_object"])?;
+                se::CssRule::new(
+                    &mut ctx,
+                    selector,
+                    se::CssDeclarationsInput::Object(&obj),
+                    rules_group,
+                )?
+            } else {
+                let raw = json_to_raw_declarations(&input["declarations"]);
+                se::CssRule::new(
+                    &mut ctx,
+                    selector,
+                    se::CssDeclarationsInput::Raw(&raw),
+                    rules_group,
+                )?
+            };
+            if let Some(sel) = input["set_selector"].as_str() {
+                rule.set_selector(sel.as_bytes().to_vec());
+            }
+            if let Some(rg) = input["set_rules_group"].as_str() {
+                rule.set_rules_group(rg.as_bytes().to_vec());
+            }
+            if input.get("extra_declarations").is_some() {
+                let raw = json_to_raw_declarations(&input["extra_declarations"]);
+                rule.add_declarations(&mut ctx, se::CssDeclarationsInput::Raw(&raw))?;
+            }
+            if input.get("extra_declarations_object").is_some() {
+                let obj =
+                    build_css_declarations_obj(&mut ctx, &input["extra_declarations_object"])?;
+                rule.add_declarations(&mut ctx, se::CssDeclarationsInput::Object(&obj))?;
+            }
+            let prettify = input["prettify"].as_bool().unwrap_or(false);
+            let indent = input["indent"].as_u64().unwrap_or(0) as usize;
+            let css = rule.get_css(&mut ctx, prettify, indent)?;
+            json!({
+                "selector": String::from_utf8_lossy(rule.get_selector()),
+                "rules_group": String::from_utf8_lossy(rule.get_rules_group()),
+                "declarations": decls_to_json(rule.get_declarations().get_declarations()),
+                "options": decl_options_to_json(rule.get_declarations().get_declaration_options()),
+                "css": String::from_utf8_lossy(&css),
+            })
+        }
+        "store" => {
+            let store_name = input["store_name"].as_str().unwrap_or("default");
+            if stores.get_store(store_name).is_none() {
+                let store_keys: Vec<String> =
+                    stores.get_stores().iter().map(|(k, _)| k.clone()).collect();
+                json!({
+                    "store": Json::Null,
+                    "stores": store_keys,
+                })
+            } else {
+                let mut added_null: Vec<String> = Vec::new();
+                {
+                    let store = stores.get_store(store_name).unwrap();
+                    if let Some(rename) = input["rename"].as_str() {
+                        store.set_name(rename.to_string());
+                    }
+                    if let Some(rules) = input["rules"].as_array() {
+                        for r in rules {
+                            let sel = r["selector"].as_str().unwrap_or("");
+                            let rg = r["rules_group"].as_str().unwrap_or("");
+                            if let Some(rule) = store.add_rule(sel.as_bytes(), rg.as_bytes()) {
+                                let raw = json_to_raw_declarations(&r["declarations"]);
+                                rule.add_declarations(
+                                    &mut ctx,
+                                    se::CssDeclarationsInput::Raw(&raw),
+                                )?;
+                            } else {
+                                added_null.push(sel.to_string());
+                            }
+                        }
+                    }
+                    if let Some(removes) = input["remove"].as_array() {
+                        for sel in removes {
+                            if let Some(s) = sel.as_str() {
+                                store.remove_rule(s.as_bytes());
+                            }
+                        }
+                    }
+                }
+                let store_keys: Vec<String> =
+                    stores.get_stores().iter().map(|(k, _)| k.clone()).collect();
+                let store = stores.get_store(store_name).unwrap();
+                let name = store.get_name().to_string();
+                let rules_snapshot: Vec<(Vec<u8>, se::CssRule)> = store.get_all_rules().to_vec();
+                let rules_json = if rules_snapshot.is_empty() {
+                    Json::Array(Vec::new())
+                } else {
+                    let mut map = serde_json::Map::new();
+                    for (k, r) in &rules_snapshot {
+                        let css = r.get_css(&mut ctx, false, 0)?;
+                        map.insert(
+                            String::from_utf8_lossy(k).into_owned(),
+                            Json::String(String::from_utf8_lossy(&css).into_owned()),
+                        );
+                    }
+                    Json::Object(map)
+                };
+                json!({
+                    "name": name,
+                    "stores": store_keys,
+                    "added_null": added_null,
+                    "rules": rules_json,
+                })
+            }
+        }
+        "processor" => {
+            let mut processor = se::StyleEngineProcessor::default();
+            if let Some(store_specs) = input["stores"].as_array() {
+                for spec in store_specs {
+                    let name = spec["name"].as_str().unwrap_or("");
+                    if let Some(rules) = spec["rules"].as_array() {
+                        for r in rules {
+                            let sel = r["selector"].as_str().unwrap_or("").as_bytes();
+                            let rg = r["rules_group"].as_str().unwrap_or("").as_bytes();
+                            if r.get("declarations_object").is_some() {
+                                let obj = build_css_declarations_obj(
+                                    &mut ctx,
+                                    &r["declarations_object"],
+                                )?;
+                                se::store_css_rule(
+                                    &mut ctx,
+                                    &mut stores,
+                                    name,
+                                    sel,
+                                    se::CssDeclarationsInput::Object(&obj),
+                                    rg,
+                                )?;
+                            } else {
+                                let raw = json_to_raw_declarations(&r["declarations"]);
+                                se::store_css_rule(
+                                    &mut ctx,
+                                    &mut stores,
+                                    name,
+                                    sel,
+                                    se::CssDeclarationsInput::Raw(&raw),
+                                    rg,
+                                )?;
+                            }
+                        }
+                    }
+                    if let Some(store) = stores.get_store(name) {
+                        processor.add_store(store.clone());
+                    }
+                }
+            }
+            if let Some(rules) = input["rules"].as_array() {
+                let mut direct = Vec::new();
+                for r in rules {
+                    let sel = r["selector"].as_str().unwrap_or("").as_bytes().to_vec();
+                    let rg = r["rules_group"].as_str().unwrap_or("").as_bytes().to_vec();
+                    if r.get("declarations_object").is_some() {
+                        let obj = build_css_declarations_obj(&mut ctx, &r["declarations_object"])?;
+                        direct.push(se::CssRule::new(
+                            &mut ctx,
+                            sel,
+                            se::CssDeclarationsInput::Object(&obj),
+                            rg,
+                        )?);
+                    } else {
+                        let raw = json_to_raw_declarations(&r["declarations"]);
+                        direct.push(se::CssRule::new(
+                            &mut ctx,
+                            sel,
+                            se::CssDeclarationsInput::Raw(&raw),
+                            rg,
+                        )?);
+                    }
+                }
+                if !direct.is_empty() {
+                    processor.add_rules(&mut ctx, direct)?;
+                }
+            }
+            let css = processor.get_css(&mut ctx, processor_options(&input["options"]))?;
+            Json::String(String::from_utf8_lossy(&css).into_owned())
+        }
+        "get_styles" => {
+            let block_styles = wprs_php::Value::from_json(input["block_styles"].clone());
+            let opts_json = &input["options"];
+            let selector = opts_json["selector"].as_str().map(str::as_bytes);
+            let context = opts_json["context"].as_str();
+            let convert_vars = opts_json["convert_vars_to_classnames"]
+                .as_bool()
+                .unwrap_or(false);
+            let result = se::wp_style_engine_get_styles(
+                &mut ctx,
+                &mut stores,
+                &block_styles,
+                &se::GetStylesOptions {
+                    selector,
+                    context,
+                    convert_vars_to_classnames: convert_vars,
+                },
+            )?;
+            let mut styles_map = serde_json::Map::new();
+            if let Some(css) = result.css {
+                styles_map.insert(
+                    "css".into(),
+                    Json::String(String::from_utf8_lossy(&css).into_owned()),
+                );
+            }
+            if let Some(decls) = result.declarations {
+                let mut dmap = serde_json::Map::new();
+                for (k, v) in decls.0 {
+                    dmap.insert(
+                        String::from_utf8_lossy(&k).into_owned(),
+                        crate::php_json(&v),
+                    );
+                }
+                styles_map.insert("declarations".into(), Json::Object(dmap));
+            }
+            if let Some(classnames) = result.classnames {
+                styles_map.insert(
+                    "classnames".into(),
+                    Json::String(String::from_utf8_lossy(&classnames).into_owned()),
+                );
+            }
+            let styles_val = if styles_map.is_empty() {
+                Json::Array(Vec::new())
+            } else {
+                Json::Object(styles_map)
+            };
+            let mut res = serde_json::Map::new();
+            res.insert("styles".into(), styles_val);
+            if let Some(ctx_name) = context.filter(|c| !c.is_empty() && *c != "0") {
+                let ctx_css = se::wp_style_engine_get_stylesheet_from_context(
+                    &mut ctx,
+                    &mut stores,
+                    ctx_name,
+                    processor_options(&input["context_options"]),
+                )?;
+                res.insert(
+                    "context_css".into(),
+                    Json::String(String::from_utf8_lossy(&ctx_css).into_owned()),
+                );
+            }
+            Json::Object(res)
+        }
+        "stylesheet_from_rules" => {
+            enum OwnedDecls {
+                Raw(Vec<(Vec<u8>, wprs_php::Value)>),
+                Obj(se::CssDeclarations),
+            }
+            let mut owned: Vec<(Vec<u8>, OwnedDecls, Vec<u8>)> = Vec::new();
+            if let Some(rules) = input["css_rules"].as_array() {
+                for r in rules {
+                    let sel = r["selector"].as_str().unwrap_or("").as_bytes().to_vec();
+                    let rg = r["rules_group"].as_str().unwrap_or("").as_bytes().to_vec();
+                    let decls = if r.get("declarations_object").is_some() {
+                        OwnedDecls::Obj(build_css_declarations_obj(
+                            &mut ctx,
+                            &r["declarations_object"],
+                        )?)
+                    } else {
+                        OwnedDecls::Raw(json_to_raw_declarations(&r["declarations"]))
+                    };
+                    owned.push((sel, decls, rg));
+                }
+            }
+            let inputs: Vec<se::CssRuleInput<'_>> = owned
+                .iter()
+                .map(|(sel, decls, rg)| se::CssRuleInput {
+                    selector: sel,
+                    declarations: match decls {
+                        OwnedDecls::Raw(r) => se::CssDeclarationsInput::Raw(r),
+                        OwnedDecls::Obj(o) => se::CssDeclarationsInput::Object(o),
+                    },
+                    rules_group: rg,
+                })
+                .collect();
+            let opts_json = &input["options"];
+            let context = opts_json["context"].as_str();
+            let css = se::wp_style_engine_get_stylesheet_from_css_rules(
+                &mut ctx,
+                &mut stores,
+                &inputs,
+                &se::StylesheetOptions {
+                    context,
+                    processor: processor_options(opts_json),
+                },
+            )?;
+            let mut res = serde_json::Map::new();
+            res.insert(
+                "css".into(),
+                Json::String(String::from_utf8_lossy(&css).into_owned()),
+            );
+            if let Some(ctx_name) = context.filter(|c| !c.is_empty() && *c != "0") {
+                let ctx_css = se::wp_style_engine_get_stylesheet_from_context(
+                    &mut ctx,
+                    &mut stores,
+                    ctx_name,
+                    processor_options(&input["context_options"]),
+                )?;
+                res.insert(
+                    "context_css".into(),
+                    Json::String(String::from_utf8_lossy(&ctx_css).into_owned()),
+                );
+            }
+            Json::Object(res)
+        }
+        "compile_css" => {
+            let raw = json_to_raw_declarations(&input["declarations"]);
+            let selector = input["selector"].as_str().map(str::as_bytes);
+            let css = se::compile_css(&mut ctx, &raw, selector)?;
+            Json::String(String::from_utf8_lossy(&css).into_owned())
+        }
+        other => return Err(format!("unknown theme-style-engine op: {other}").into()),
+    };
+    Ok(out)
 }
 
 fn http_client(function: &str, input: Json) -> Result<Json> {
