@@ -28150,5 +28150,35 @@
     "cases": [
       "link-template:urls"
     ]
+  },
+  "function:wp-includes/link-template.php:get_dashboard_url": {
+    "rust": "wprs-feeds::permalinks::get_dashboard_url",
+    "cases": [
+      "link-template:users"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_edit_profile_url": {
+    "rust": "wprs-feeds::permalinks::get_edit_profile_url",
+    "cases": [
+      "link-template:users"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_edit_user_link": {
+    "rust": "wprs-feeds::permalinks::get_edit_user_link",
+    "cases": [
+      "link-template:users"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_edit_comment_link": {
+    "rust": "wprs-feeds::permalinks::get_edit_comment_link",
+    "cases": [
+      "link-template:users"
+    ]
+  },
+  "function:wp-includes/link-template.php:get_edit_tag_link": {
+    "rust": "wprs-feeds::permalinks::get_edit_tag_link",
+    "cases": [
+      "link-template:users"
+    ]
   }
 }

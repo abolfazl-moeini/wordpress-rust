@@ -80,11 +80,31 @@ def misc_calls():
     return out
 
 
+def user_calls():
+    out = []
+    for user in range(0, 11):
+        for uid in (0, 1, 2, 3, 5, 99999):
+            out.append({'fn': 'get_edit_user_link', 'id': uid, 'user': user})
+            out.append({'fn': 'get_edit_profile_url', 'id': uid, 'user': user})
+        for path in ('', 'profile.php', 'a/b?c'):
+            out.append({'fn': 'get_dashboard_url', 'id': user, 'path': path, 'user': user})
+        for cid in list(range(1, 25)) + [99999]:
+            for ctx_ in ('display', 'raw'):
+                out.append({'fn': 'get_edit_comment_link', 'id': cid, 'context': ctx_, 'user': user})
+        for tid in list(range(1, 13)) + [99999]:
+            for tax in ('', 'category', 'post_tag', 'nav_menu', 'link_category', 'bogus'):
+                out.append({'fn': 'get_edit_term_link', 'id': tid, 'taxonomy': tax, 'user': user})
+                out.append({'fn': 'get_edit_tag_link', 'id': tid, 'taxonomy': tax or 'post_tag', 'user': user})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
             + run_suite(native, root, local, binary, config, selected, 'link-template:site-urls',
                         [{'permalink_structure': '', 'calls': site_calls()}])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:users',
+                        [{'permalink_structure': '', 'calls': user_calls()}])
             + run_suite(native, root, local, binary, config, selected, 'link-template:misc',
                         [{'permalink_structure': s, 'calls': misc_calls()} for s in STRUCTURES[:2]]))
 

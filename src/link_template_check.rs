@@ -112,7 +112,50 @@ fn opt<E: std::fmt::Display>(r: Result<Option<Vec<u8>>, E>) -> Json {
     }
 }
 
+fn optn<E: std::fmt::Display>(r: Result<Option<Vec<u8>>, E>) -> Json {
+    match r {
+        Ok(Some(b)) => text(b),
+        Ok(None) => Json::Null,
+        Err(e) => json!({"error": e.to_string()}),
+    }
+}
+
 fn call(ctx: &mut Ctx, call: &Json) -> Json {
+    ctx.current_user = call["user"].as_u64().unwrap_or(0);
+    let id = call["id"].as_i64().unwrap_or(0);
+    match call["fn"].as_str() {
+        Some("get_dashboard_url") => {
+            return finish(p::get_dashboard_url(
+                ctx,
+                id,
+                call["path"].as_str().unwrap_or(""),
+            ));
+        }
+        Some("get_edit_profile_url") => return finish(p::get_edit_profile_url(ctx, id)),
+        Some("get_edit_user_link") => return finish(p::get_edit_user_link(ctx, id)),
+        Some("get_edit_comment_link") => {
+            return optn(p::get_edit_comment_link(
+                ctx,
+                id,
+                call["context"].as_str().unwrap_or("display"),
+            ));
+        }
+        Some("get_edit_term_link") => {
+            return optn(p::get_edit_term_link(
+                ctx,
+                id,
+                call["taxonomy"].as_str().unwrap_or(""),
+            ));
+        }
+        Some("get_edit_tag_link") => {
+            return optn(p::get_edit_tag_link(
+                ctx,
+                id,
+                call["taxonomy"].as_str().unwrap_or("post_tag"),
+            ));
+        }
+        _ => {}
+    }
     let s = |name: &str| call[name].as_str().unwrap_or("").to_string();
     match call["fn"].as_str() {
         Some("get_permalink" | "get_the_permalink") => with_post(ctx, call, p::get_permalink),

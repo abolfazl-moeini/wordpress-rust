@@ -1113,3 +1113,168 @@ pub fn get_preview_post_link<C: FeedContext>(
         &[crate::content::post_value(post)],
     )
 }
+
+fn admin(ctx: &mut impl FeedContext, path: &str) -> Result<Vec<u8>, FeedError> {
+    crate::links::admin_url(ctx, path.as_bytes())
+}
+
+fn current_user<C: FeedContext>(ctx: &C) -> i64 {
+    wprs_query::QueryContext::current_user_id(ctx) as i64
+}
+
+/// get_dashboard_url( $user_id, $path ) on a single site.
+pub fn get_dashboard_url<C: FeedContext>(
+    ctx: &mut C,
+    user_id: i64,
+    path: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let user_id = if user_id != 0 {
+        user_id
+    } else {
+        current_user(ctx)
+    };
+    let url = admin(ctx, path)?;
+    filter(
+        ctx,
+        "user_dashboard_url",
+        url,
+        &[Value::Int(user_id), text(path.as_bytes()), text(b"admin")],
+    )
+}
+
+/// get_edit_profile_url( $user_id ) outside the network and user admins.
+pub fn get_edit_profile_url<C: FeedContext>(
+    ctx: &mut C,
+    user_id: i64,
+) -> Result<Vec<u8>, FeedError> {
+    let user_id = if user_id != 0 {
+        user_id
+    } else {
+        current_user(ctx)
+    };
+    let url = get_dashboard_url(ctx, user_id, "profile.php")?;
+    filter(
+        ctx,
+        "edit_profile_url",
+        url,
+        &[Value::Int(user_id), text(b"admin")],
+    )
+}
+
+/// get_edit_user_link( $user_id ): the empty string when not permitted.
+pub fn get_edit_user_link<C: FeedContext>(ctx: &mut C, user_id: i64) -> Result<Vec<u8>, FeedError> {
+    let user_id = if user_id != 0 {
+        user_id
+    } else {
+        current_user(ctx)
+    };
+    if user_id == 0 || !ctx.query_can("edit_user", &[Value::Int(user_id)])? {
+        return Ok(Vec::new());
+    }
+    let exists = wprs_query::cache::get_user_field(ctx, user_id, "ID")
+        .map_err(|_| FeedError::Database)?
+        .is_some();
+    if !exists {
+        return Ok(Vec::new());
+    }
+    let link = if current_user(ctx) == user_id {
+        get_edit_profile_url(ctx, user_id)?
+    } else {
+        let base = admin(ctx, "user-edit.php")?;
+        wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"user_id".to_vec(), Value::Int(user_id))],
+            &base,
+        )
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?
+    };
+    filter(ctx, "get_edit_user_link", link, &[Value::Int(user_id)])
+}
+
+/// get_edit_comment_link( $comment_id, $context ): null when not permitted.
+pub fn get_edit_comment_link<C: FeedContext>(
+    ctx: &mut C,
+    comment_id: i64,
+    context: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let Some(comment) =
+        wprs_query::cache::get_comment(ctx, comment_id).map_err(|_| FeedError::Database)?
+    else {
+        return Ok(None);
+    };
+    let id = int_of(&s(&comment, "comment_ID"));
+    if !ctx.query_can("edit_comment", &[Value::Int(id)])? {
+        return Ok(None);
+    }
+    let action = if context == "display" {
+        "comment.php?action=editcomment&amp;c="
+    } else {
+        "comment.php?action=editcomment&c="
+    };
+    let mut location = admin(ctx, action)?;
+    location.extend_from_slice(id.to_string().as_bytes());
+    filter(
+        ctx,
+        "get_edit_comment_link",
+        location,
+        &[Value::Int(id), text(context.as_bytes())],
+    )
+    .map(Some)
+}
+
+/// get_edit_term_link( $term, $taxonomy ) for a term ID; null when the
+/// term is missing or the user cannot edit it. Core taxonomies with an
+/// admin UI are category, post_tag, link_category and wp_pattern_category.
+pub fn get_edit_term_link<C: FeedContext>(
+    ctx: &mut C,
+    term_id: i64,
+    taxonomy: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let Some(term) = term_row(ctx, term_id, taxonomy)? else {
+        return Ok(None);
+    };
+    let tax_name = String::from_utf8_lossy(&s(&term, "taxonomy")).into_owned();
+    let term_id = int_of(&s(&term, "term_id"));
+    let Some(tax) = wprs_model::registry::taxonomy(tax_name.as_bytes()) else {
+        return Ok(None);
+    };
+    if !ctx.query_can("edit_term", &[Value::Int(term_id)])? {
+        return Ok(None);
+    }
+    let location = if matches!(
+        tax.name,
+        "category" | "post_tag" | "link_category" | "wp_pattern_category"
+    ) {
+        let mut args = vec![
+            (b"taxonomy".to_vec(), text(tax.name.as_bytes())),
+            (b"tag_ID".to_vec(), Value::Int(term_id)),
+        ];
+        if let Some(post_type) = tax.object_type.first() {
+            args.push((b"post_type".to_vec(), text(post_type.as_bytes())));
+        }
+        let base = admin(ctx, "term.php")?;
+        wprs_formatting::query_arg::add_query_arg(ctx, &args, &base)
+            .map_err(|error| FeedError::Unsupported(error.to_string()))?
+    } else {
+        Vec::new()
+    };
+    filter(
+        ctx,
+        "get_edit_term_link",
+        location,
+        &[Value::Int(term_id), text(taxonomy.as_bytes()), text(b"")],
+    )
+    .map(Some)
+}
+
+/// get_edit_tag_link( $tag, $taxonomy ).
+pub fn get_edit_tag_link<C: FeedContext>(
+    ctx: &mut C,
+    term_id: i64,
+    taxonomy: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    match get_edit_term_link(ctx, term_id, taxonomy)? {
+        Some(link) => filter(ctx, "get_edit_tag_link", link, &[]).map(Some),
+        None => Ok(None),
+    }
+}

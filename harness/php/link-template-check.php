@@ -13,6 +13,7 @@ foreach ($programs as $program) {
     $results = [];
     foreach ($program['calls'] as $c) {
         $id = $c['id'] ?? 0;
+        wp_set_current_user($c['user'] ?? 0);
         switch ($c['fn']) {
             case 'get_permalink':
             case 'get_the_permalink':
@@ -110,6 +111,22 @@ foreach ($programs as $program) {
                     the_privacy_policy_link($c['before'], $c['after']);
                     $r = ob_get_clean();
                 }
+                break;
+            case 'get_dashboard_url':
+                $r = get_dashboard_url($id, $c['path']);
+                break;
+            case 'get_edit_profile_url':
+            case 'get_edit_user_link':
+                $r = ($c['fn'])($id);
+                break;
+            case 'get_edit_comment_link':
+                $r = get_edit_comment_link($id, $c['context']);
+                break;
+            case 'get_edit_term_link':
+                $r = get_edit_term_link($id, $c['taxonomy']);
+                break;
+            case 'get_edit_tag_link':
+                $r = get_edit_tag_link($id, $c['taxonomy']);
                 break;
             default:
                 $r = ['error' => 'unknown fn'];
