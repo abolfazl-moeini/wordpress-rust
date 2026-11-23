@@ -865,7 +865,7 @@ def pattern_cases(native, root, local, binary, selected):
 
 def json_cases(native, root, local, binary, selected):
     suite = 'theme:json-data'
-    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers', 'theme:style-engine', 'theme:theme-json-resolver'}:
+    if selected is not None and selected not in {suite, 'theme:json-constants', 'theme:css-variables', 'theme:css-presets', 'theme:css-root-layout', 'theme:css-body', 'theme:css-styles', 'theme:css-front', 'theme:remove-insecure-properties', 'theme:global-helpers', 'theme:style-engine', 'theme:theme-json-resolver', 'theme:theme-json-methods'}:
         return []
     if selected == 'theme:remove-insecure-properties':
         return [_remove_insecure_properties_case(native, root, local, binary)]
@@ -875,6 +875,8 @@ def json_cases(native, root, local, binary, selected):
         return [_style_engine_case(native, root, local, binary)]
     if selected == 'theme:theme-json-resolver':
         return [_theme_json_resolver_case(native, root, local, binary)]
+    if selected == 'theme:theme-json-methods':
+        return [_theme_json_methods_case(native, root, local, binary)]
     if selected == 'theme:json-constants':
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-constants.php')))
         result = subprocess.run([str(binary), 'vectors', 'theme-json-constants'], input='null\n',
@@ -1015,7 +1017,8 @@ def json_cases(native, root, local, binary, selected):
             _remove_insecure_properties_case(native, root, local, binary),
             _global_helpers_case(native, root, local, binary),
             _style_engine_case(native, root, local, binary),
-            _theme_json_resolver_case(native, root, local, binary)]
+            _theme_json_resolver_case(native, root, local, binary),
+            _theme_json_methods_case(native, root, local, binary)]
 
 
 def _remove_insecure_properties_case(native, root, local, binary):
@@ -1618,6 +1621,213 @@ def _theme_json_resolver_case(native, root, local, binary):
     differences = [{'case': c, 'reference': want, 'wprs': got}
                    for c, want, got in zip(cases, expected, actual) if want != got]
     return {'id': 'theme:theme-json-resolver', 'kind': 'theme',
+            'passed': len(actual) == len(cases) and not differences,
+            'programs': len(cases), 'differences': differences}
+
+
+def _theme_json_methods_case(native, root, local, binary):
+    cases = [
+        # convert_custom_properties
+        {'op': 'convert_custom_properties', 'input': 'var:preset|color|primary'},
+        {'op': 'convert_custom_properties', 'input': 'var:custom|spacing|small'},
+        {'op': 'convert_custom_properties', 'input': '#123456'},
+        # resolve_custom_css_format
+        {'op': 'resolve_custom_css_format', 'tree': {
+            'color': {'text': 'var:preset|color|contrast', 'background': '#fff'},
+            'nested': ['var:preset|spacing|40', 12],
+        }},
+        # maybe_opt_in_into_settings + do_opt_in_into_settings
+        {'op': 'maybe_opt_in_into_settings', 'theme_json': {
+            'version': 3,
+            'settings': {
+                'appearanceTools': True,
+                'border': {'color': False},
+                'blocks': {
+                    'core/group': {'appearanceTools': True},
+                    'core/paragraph': {'appearanceTools': False},
+                },
+            },
+        }},
+        # unwrap_shared_block_style_variations
+        {'op': 'unwrap_shared_block_style_variations',
+         'theme_json': {
+             'version': 3,
+             'styles': {
+                 'variations': {
+                     'section-1': {'color': {'text': '#111', 'background': '#eee'}},
+                 },
+                 'blocks': {
+                     'core/group': {
+                         'variations': {
+                             'section-1': {'color': {'text': '#222'}},
+                         },
+                     },
+                 },
+             },
+         },
+         'valid_variations': {'core/group': ['section-1'], 'core/columns': ['section-1']}},
+        # get_metadata_boolean
+        {'op': 'get_metadata_boolean', 'data': {}, 'path': True, 'default': False},
+        {'op': 'get_metadata_boolean', 'data': {'a': {'b': True}}, 'path': ['a', 'b'], 'default': False},
+        {'op': 'get_metadata_boolean', 'data': {'a': {}}, 'path': ['a', 'b'], 'default': True},
+        # should_override_preset
+        {'op': 'should_override_preset', 'theme_json': {}, 'path': ['settings'], 'override': True},
+        {'op': 'should_override_preset',
+         'theme_json': {'settings': {'color': {'defaultPalette': False}}},
+         'path': ['settings', 'blocks', 'core/paragraph'],
+         'override': ['color', 'defaultPalette']},
+        {'op': 'should_override_preset',
+         'theme_json': {'settings': {'color': {'defaultPalette': True}, 'blocks': {'core/paragraph': {'color': {'defaultPalette': False}}}}},
+         'path': ['settings', 'blocks', 'core/paragraph'],
+         'override': ['color', 'defaultPalette']},
+        {'op': 'should_override_preset', 'theme_json': {}, 'path': ['settings'], 'override': ['color', 'defaultPalette']},
+        # get_default_slugs
+        {'op': 'get_default_slugs',
+         'data': {'settings': {'color': {'palette': {'default': [{'slug': 'black', 'color': '#000'}, {'slug': 'white', 'color': '#fff'}]}}}},
+         'node_path': ['settings']},
+        # get_name_from_defaults
+        {'op': 'get_name_from_defaults',
+         'doc': {'version': 3, 'settings': {'color': {'palette': [{'slug': 'black', 'name': 'Black', 'color': '#000'}]}}},
+         'slug': 'black', 'base_path': ['settings', 'color', 'palette']},
+        {'op': 'get_name_from_defaults',
+         'doc': {'version': 3, 'settings': {'color': {'palette': [{'slug': 'black', 'name': 'Black', 'color': '#000'}]}}},
+         'slug': 'missing', 'base_path': ['settings', 'color', 'palette']},
+        # filter_slugs
+        {'op': 'filter_slugs',
+         'node': [{'slug': 'black', 'color': '#000'}, {'slug': 'brand', 'color': '#123'}],
+         'slugs': ['black']},
+        {'op': 'filter_slugs',
+         'node': [{'slug': 'brand', 'color': '#123'}],
+         'slugs': []},
+        # merge
+        {'op': 'merge',
+         'base': {
+             'version': 3,
+             'settings': {
+                 'color': {'defaultPalette': True, 'palette': [{'slug': 'black', 'name': 'Black', 'color': '#000'}]},
+                 'spacing': {'units': ['px', 'em']},
+             },
+             'styles': {'color': {'text': '#111'}},
+         },
+         'base_origin': 'default',
+         'incoming': {
+             'version': 3,
+             'settings': {
+                 'color': {'palette': [{'slug': 'black', 'color': '#010101'}, {'slug': 'brand', 'name': 'Brand', 'color': '#123456'}]},
+                 'spacing': {'units': ['rem']},
+             },
+             'styles': {'color': {'background': '#fff'}},
+         },
+         'incoming_origin': 'theme'},
+        # replace_slug_in_string
+        {'op': 'replace_slug_in_string', 'input': '--wp--preset--color--$slug', 'slug': 'primary'},
+        # flatten_tree
+        {'op': 'flatten_tree', 'tree': {'some/property': 'value', 'nestedProperty': {'sub-property': 'v2'}}, 'prefix': '--wp--', 'token': '--'},
+        {'op': 'flatten_tree', 'tree': {}, 'prefix': '', 'token': '--'},
+        # get_settings_values_by_slug & get_settings_slugs
+        {'op': 'get_settings_values_by_slug',
+         'settings': {'color': {'palette': {'default': [{'slug': 'black', 'color': '#000'}], 'theme': [{'slug': 'brandColor', 'color': '#123'}]}}},
+         'preset_metadata': {'path': ['color', 'palette'], 'value_key': 'color'},
+         'origins': ['default', 'theme']},
+        {'op': 'get_settings_slugs',
+         'settings': {'color': {'palette': {'default': [{'slug': 'black', 'color': '#000'}], 'theme': [{'slug': 'brandColor', 'color': '#123'}]}}},
+         'preset_metadata': {'path': ['color', 'palette']},
+         'origins': ['default', 'theme']},
+        # compute_preset_vars & compute_theme_vars
+        {'op': 'compute_preset_vars',
+         'settings': {
+             'color': {'palette': {'theme': [{'slug': 'brand', 'name': 'Brand', 'color': '#123456'}]}},
+             'typography': {'fontSizes': {'theme': [{'slug': 'large', 'name': 'Large', 'size': '2rem'}]}},
+         },
+         'origins': ['theme']},
+        {'op': 'compute_theme_vars',
+         'settings': {'custom': {'lineHeight': {'body': 1.5, 'heading': 1.2}}}},
+        # get_setting_nodes
+        {'op': 'get_setting_nodes',
+         'theme_json': {'settings': {'color': {}, 'blocks': {'core/paragraph': {'color': {}}}}},
+         'selectors': {'core/paragraph': {'selector': 'p', 'selectors': {'root': 'p'}}}},
+        {'op': 'get_setting_nodes', 'theme_json': {}, 'selectors': {}},
+        # get_blocks_metadata
+        {'op': 'get_blocks_metadata',
+         'blocks': ['core/paragraph', 'core/button', 'core/image', 'core/group', 'core/heading']},
+        # get_valid_block_style_variations
+        {'op': 'get_valid_block_style_variations',
+         'blocks': ['core/group', 'core/button', 'core/image']},
+        {'op': 'get_valid_block_style_variations',
+         'blocks_metadata': {'core/group': {'styleVariations': {'s1': '.a', 's2': '.b'}}, 'core/paragraph': {}}},
+        # get_block_nodes
+        {'op': 'get_block_nodes',
+         'theme_json': {
+             'styles': {
+                 'blocks': {
+                     'core/group': {
+                         'color': {'text': '#111'},
+                         '@mobile': {'color': {'text': '#222'}},
+                         'variations': {'section-1': {'color': {'background': '#eee'}}},
+                     },
+                     'core/button': {
+                         'color': {'text': '#fff'},
+                         ':hover': {'color': {'background': '#000'}},
+                     },
+                 },
+             },
+         },
+         'options': {'include_node_paths_only': True, 'include_block_style_variations': True}},
+        {'op': 'get_block_nodes',
+         'theme_json': {
+             'styles': {
+                 'blocks': {
+                     'core/group': {
+                         'color': {'text': '#111'},
+                         '@mobile': {'color': {'text': '#222'}},
+                     },
+                     'core/button': {
+                         'color': {'text': '#fff'},
+                         ':hover': {'color': {'background': '#000'}},
+                     },
+                 },
+             },
+         },
+         'options': {'include_node_paths_only': False, 'include_block_style_variations': False}},
+        # get_svg_filters
+        {'op': 'get_svg_filters',
+         'origin': 'theme',
+         'doc': {
+             'version': 3,
+             'settings': {
+                 'color': {
+                     'duotone': [
+                         {'slug': 'midnight', 'name': 'Midnight', 'colors': ['#000000', '#ffffff']},
+                     ],
+                 },
+             },
+         },
+         'origins': ['theme']},
+        # wp_filter_global_styles_post
+        {'op': 'wp_filter_global_styles_post',
+         'data': json.dumps({
+             'version': 3,
+             'isGlobalStylesUserThemeJSON': True,
+             'styles': {
+                 'color': {'text': '#112233', 'background': 'expression(alert(1))'},
+                 'css': 'body { color: red; }',
+             },
+         }).replace('"', '\\"')},
+        {'op': 'wp_filter_global_styles_post', 'data': 'not json at all'},
+        {'op': 'wp_filter_global_styles_post', 'data': json.dumps({'version': 3, 'styles': {'color': {'text': '#111'}}})},
+        # wp_enqueue_global_styles_css_custom_properties
+        {'op': 'wp_enqueue_global_styles_css_custom_properties'},
+    ]
+    inputs = local / 'theme-json-methods-inputs.json'
+    inputs.write_text(json.dumps(cases))
+    expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-json-methods.php'), str(inputs)))
+    result = subprocess.run([str(binary), 'vectors', 'theme-json-methods'],
+                            input=''.join(json.dumps(c) + '\n' for c in cases),
+                            text=True, capture_output=True, timeout=60, check=True)
+    actual = [json.loads(line) for line in result.stdout.splitlines()]
+    differences = [{'case': c, 'reference': want, 'wprs': got}
+                   for c, want, got in zip(cases, expected, actual) if want != got]
+    return {'id': 'theme:theme-json-methods', 'kind': 'theme',
             'passed': len(actual) == len(cases) and not differences,
             'programs': len(cases), 'differences': differences}
 

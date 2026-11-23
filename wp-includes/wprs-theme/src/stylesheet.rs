@@ -3047,6 +3047,573 @@ pub fn get_block_css_selector(
     None
 }
 
+/// `WP_Theme_JSON::replace_slug_in_string( $input, $slug )`.
+pub fn replace_slug_in_string(input: &str, slug: &str) -> String {
+    input.replace("$slug", slug)
+}
+
+/// `WP_Theme_JSON::flatten_tree( $tree, $prefix = '', $token = '--' )`.
+pub fn flatten_tree(tree: &Value, prefix: &str, token: &str) -> Result<Value, ThemeError> {
+    fn walk(
+        tree: &Value,
+        prefix: &str,
+        token: &str,
+        out: &mut serde_json::Map<String, Value>,
+    ) -> Result<(), ThemeError> {
+        let children: Vec<(String, &Value)> = match tree {
+            Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), v)).collect(),
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .map(|(i, v)| (i.to_string(), v))
+                .collect(),
+            _ => return Ok(()),
+        };
+        for (property, value) in children {
+            let new_key = format!(
+                "{prefix}{}",
+                kebab(&property)?.to_ascii_lowercase().replace('/', "-")
+            );
+            if value.is_object() || value.is_array() {
+                let new_prefix = format!("{new_key}{token}");
+                walk(value, &new_prefix, token, out)?;
+            } else {
+                out.insert(new_key, value.clone());
+            }
+        }
+        Ok(())
+    }
+    let mut out = serde_json::Map::new();
+    walk(tree, prefix, token, &mut out)?;
+    if out.is_empty() {
+        Ok(serde_json::json!([]))
+    } else {
+        Ok(Value::Object(out))
+    }
+}
+
+/// `WP_Theme_JSON::get_settings_values_by_slug( $settings, $preset_metadata, $origins )`.
+pub fn get_settings_values_by_slug(
+    settings: &Value,
+    preset_metadata: &Value,
+    origins: &[&str],
+) -> Result<Value, ThemeError> {
+    let path: Vec<&str> = preset_metadata["path"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let preset_per_origin = wp_array_get(settings, &path).unwrap_or(&Value::Null);
+    let value_key = preset_metadata.get("value_key").and_then(Value::as_str);
+    let value_func = preset_metadata.get("value_func").and_then(Value::as_str);
+
+    let mut result = serde_json::Map::new();
+    for origin in origins {
+        let Some(items) = preset_per_origin.get(*origin).and_then(Value::as_array) else {
+            continue;
+        };
+        for preset in items {
+            let Some(raw_slug) = preset.get("slug").and_then(Value::as_str) else {
+                continue;
+            };
+            let slug = kebab(raw_slug)?;
+            let value = if let Some(vk) = value_key
+                && let Some(v) = preset.get(vk)
+                && !v.is_null()
+            {
+                v.clone()
+            } else if value_func == Some("wp_get_typography_font_size_value") {
+                match crate::typography::font_size(preset, settings, settings) {
+                    Some(val) => Value::String(val),
+                    None => continue,
+                }
+            } else {
+                continue;
+            };
+            result.insert(slug, value);
+        }
+    }
+    if result.is_empty() {
+        Ok(serde_json::json!([]))
+    } else {
+        Ok(Value::Object(result))
+    }
+}
+
+/// `WP_Theme_JSON::get_settings_slugs( $settings, $preset_metadata, $origins = null )`.
+pub fn get_settings_slugs(
+    settings: &Value,
+    preset_metadata: &Value,
+    origins: Option<&[&str]>,
+) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let default_origins: Vec<&str> = c["VALID_ORIGINS"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let origins = origins.unwrap_or(&default_origins);
+    let path: Vec<&str> = preset_metadata["path"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let preset_per_origin = wp_array_get(settings, &path).unwrap_or(&Value::Null);
+    let mut result = serde_json::Map::new();
+    for origin in origins {
+        let Some(items) = preset_per_origin.get(*origin).and_then(Value::as_array) else {
+            continue;
+        };
+        for preset in items {
+            let Some(raw_slug) = preset.get("slug").and_then(Value::as_str) else {
+                continue;
+            };
+            let slug = kebab(raw_slug)?;
+            result.insert(slug.clone(), Value::String(slug));
+        }
+    }
+    if result.is_empty() {
+        Ok(serde_json::json!([]))
+    } else {
+        Ok(Value::Object(result))
+    }
+}
+
+/// `WP_Theme_JSON::compute_preset_vars( $settings, $origins )` returning the
+/// PHP list of `['name' => ..., 'value' => ...]` declarations.
+pub fn compute_preset_vars_list(settings: &Value, origins: &[&str]) -> Result<Value, ThemeError> {
+    let c = theme_json::constants();
+    let mut declarations = Vec::new();
+    for preset_metadata in c["PRESETS_METADATA"].as_array().unwrap() {
+        let Some(css_vars) = preset_metadata
+            .get("css_vars")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        let values_by_slug = get_settings_values_by_slug(settings, preset_metadata, origins)?;
+        if let Some(map) = values_by_slug.as_object() {
+            for (slug, value) in map {
+                declarations.push(serde_json::json!({
+                    "name": replace_slug_in_string(css_vars, slug),
+                    "value": value,
+                }));
+            }
+        }
+    }
+    Ok(Value::Array(declarations))
+}
+
+/// `WP_Theme_JSON::compute_theme_vars( $settings )`.
+pub fn compute_theme_vars(settings: &Value) -> Result<Value, ThemeError> {
+    let custom_values = settings.get("custom").unwrap_or(&Value::Null);
+    let css_vars = flatten_tree(custom_values, "", "--")?;
+    let mut declarations = Vec::new();
+    if let Some(map) = css_vars.as_object() {
+        for (key, value) in map {
+            declarations.push(serde_json::json!({
+                "name": format!("--wp--custom--{key}"),
+                "value": value,
+            }));
+        }
+    }
+    Ok(Value::Array(declarations))
+}
+
+/// `WP_Theme_JSON::get_setting_nodes( $theme_json, $selectors = array() )`.
+pub fn get_setting_nodes(theme_json: &Value, selectors: &Value) -> Value {
+    let Some(settings) = theme_json.get("settings") else {
+        return serde_json::json!([]);
+    };
+    if settings.is_null() {
+        return serde_json::json!([]);
+    }
+    let c = theme_json::constants();
+    let root_sel = c["ROOT_CSS_PROPERTIES_SELECTOR"]
+        .as_str()
+        .unwrap_or(":root");
+    let mut nodes = vec![serde_json::json!({
+        "path": ["settings"],
+        "selector": root_sel,
+    })];
+    if let Some(blocks) = settings.get("blocks").and_then(Value::as_object) {
+        for name in blocks.keys() {
+            let sel = selectors
+                .get(name)
+                .and_then(|b| b.get("selector"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let feature_sels = selectors
+                .get(name)
+                .and_then(|b| b.get("selectors"))
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!([]));
+            nodes.push(serde_json::json!({
+                "path": ["settings", "blocks", name],
+                "selector": sel,
+                "selectors": feature_sels,
+            }));
+        }
+    }
+    Value::Array(nodes)
+}
+
+/// `WP_Theme_JSON::get_blocks_metadata()` for all registered core blocks plus
+/// theme block style variation partials.
+pub fn get_blocks_metadata(partials: &[Value]) -> Value {
+    let mut out = serde_json::Map::new();
+    for block in registry::registration_order() {
+        let name = block.name;
+        let meta = block_meta(name);
+        let raw_meta = registry::metadata(name).unwrap_or(&Value::Null);
+        let mut entry = serde_json::Map::new();
+        entry.insert("selector".into(), Value::String(meta.selector.clone()));
+        entry.insert("selectors".into(), meta.selectors);
+        if !meta.elements.is_empty() {
+            entry.insert("elements".into(), Value::Object(meta.elements));
+        }
+        let duotone = duotone_selector(name, &meta.selector);
+        if !duotone.is_null() {
+            entry.insert("duotone".into(), duotone);
+        }
+        let mut style_selectors = serde_json::Map::new();
+        if let Some(styles) = raw_meta.get("styles").and_then(Value::as_array) {
+            for st in styles {
+                if let Some(sname) = st.get("name").and_then(Value::as_str) {
+                    style_selectors.insert(
+                        sname.to_owned(),
+                        Value::String(block_style_variation_selector(sname, &meta.selector)),
+                    );
+                }
+            }
+        }
+        for partial in partials {
+            let applies = partial
+                .get("blockTypes")
+                .and_then(Value::as_array)
+                .is_some_and(|bt| bt.iter().any(|v| v.as_str() == Some(name)));
+            if applies && let Some(slug) = partial.get("slug").and_then(Value::as_str) {
+                style_selectors.insert(
+                    slug.to_owned(),
+                    Value::String(block_style_variation_selector(slug, &meta.selector)),
+                );
+            }
+        }
+        if !style_selectors.is_empty() {
+            entry.insert("styleVariations".into(), Value::Object(style_selectors));
+        }
+        if let Some(states) = raw_meta
+            .pointer("/selectors/states")
+            .and_then(Value::as_object)
+            .filter(|m| !m.is_empty())
+        {
+            entry.insert("states".into(), Value::Object(states.clone()));
+        }
+        out.insert(name.to_owned(), Value::Object(entry));
+    }
+    Value::Object(out)
+}
+
+/// `WP_Theme_JSON::get_valid_block_style_variations( $blocks_metadata = array() )`.
+pub fn get_valid_block_style_variations(blocks_metadata: &Value, partials: &[Value]) -> Value {
+    let owned;
+    let meta = if json_empty(blocks_metadata) {
+        owned = get_blocks_metadata(partials);
+        &owned
+    } else {
+        blocks_metadata
+    };
+    let mut valid = serde_json::Map::new();
+    if let Some(map) = meta.as_object() {
+        for (block_name, block_meta) in map {
+            if let Some(vars) = block_meta.get("styleVariations").and_then(Value::as_object) {
+                let keys: Vec<Value> = vars.keys().cloned().map(Value::String).collect();
+                valid.insert(block_name.clone(), Value::Array(keys));
+            }
+        }
+    }
+    if valid.is_empty() {
+        serde_json::json!([])
+    } else {
+        Value::Object(valid)
+    }
+}
+
+/// `WP_Theme_JSON::get_block_nodes( $theme_json, $selectors = array(), $options = array() )`.
+pub fn get_block_nodes(
+    theme_json: &Value,
+    selectors: &Value,
+    include_variations: bool,
+    include_node_paths_only: bool,
+    partials: &[Value],
+) -> Value {
+    let Some(blocks) = theme_json
+        .get("styles")
+        .and_then(|s| s.get("blocks"))
+        .and_then(Value::as_object)
+    else {
+        return serde_json::json!([]);
+    };
+    let responsive_media_queries = theme_json::viewport_media_queries(
+        theme_json
+            .get("settings")
+            .and_then(|s| s.get("viewport"))
+            .unwrap_or(&Value::Null),
+        true,
+    );
+    let owned_selectors;
+    let selectors = if !include_node_paths_only && json_empty(selectors) {
+        owned_selectors = get_blocks_metadata(partials);
+        &owned_selectors
+    } else {
+        selectors
+    };
+    let c = theme_json::constants();
+    let mut nodes = Vec::new();
+    for (name, node) in blocks {
+        let node_path = serde_json::json!(["styles", "blocks", name]);
+        if include_node_paths_only {
+            let mut var_paths = Vec::new();
+            if include_variations
+                && let Some(vars) = node.get("variations").and_then(Value::as_object)
+            {
+                for variation in vars.keys() {
+                    var_paths.push(serde_json::json!({
+                        "path": ["styles", "blocks", name, "variations", variation],
+                    }));
+                }
+            }
+            let mut out = serde_json::json!({ "path": node_path });
+            if !var_paths.is_empty() {
+                out["variations"] = Value::Array(var_paths);
+            }
+            nodes.push(out);
+            continue;
+        }
+        let sel = selectors
+            .get(name)
+            .and_then(|b| b.get("selector"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let duotone_sel = selectors
+            .get(name)
+            .and_then(|b| b.get("duotone"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let feature_sels = selectors
+            .get(name)
+            .and_then(|b| b.get("selectors"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let elements = selectors
+            .get(name)
+            .and_then(|b| b.get("elements"))
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!([]));
+        let mut variation_selectors = Vec::new();
+        if include_variations && let Some(vars) = node.get("variations").and_then(Value::as_object)
+        {
+            for variation in vars.keys() {
+                let var_sel = selectors
+                    .get(name)
+                    .and_then(|b| b.get("styleVariations"))
+                    .and_then(|sv| sv.get(variation))
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                variation_selectors.push(serde_json::json!({
+                    "name": variation,
+                    "path": ["styles", "blocks", name, "variations", variation],
+                    "selector": var_sel,
+                }));
+            }
+        }
+        nodes.push(serde_json::json!({
+            "name": name,
+            "path": node_path,
+            "selector": sel,
+            "selectors": feature_sels,
+            "elements": elements,
+            "duotone": duotone_sel,
+            "variations": variation_selectors,
+            "css": sel,
+        }));
+        for (breakpoint, mq) in &responsive_media_queries {
+            if node.get(*breakpoint).is_some() {
+                nodes.push(serde_json::json!({
+                    "name": name,
+                    "path": ["styles", "blocks", name, breakpoint],
+                    "media_query": mq,
+                    "selector": sel,
+                    "selectors": feature_sels,
+                    "elements": elements,
+                    "variations": variation_selectors,
+                    "css": sel,
+                }));
+            }
+        }
+        if let Some(pseudos) = c["VALID_BLOCK_PSEUDO_SELECTORS"]
+            .get(name)
+            .and_then(Value::as_array)
+        {
+            for pseudo_val in pseudos {
+                let Some(pseudo) = pseudo_val.as_str() else {
+                    continue;
+                };
+                let has_pseudo = node.get(pseudo).is_some();
+                let has_resp_pseudo = responsive_media_queries
+                    .iter()
+                    .any(|(bp, _)| node.get(*bp).and_then(|b| b.get(pseudo)).is_some());
+                if !has_pseudo && !has_resp_pseudo {
+                    continue;
+                }
+                let pseudo_sel = sel
+                    .as_str()
+                    .map(|s| Value::String(append_to_selector(s, pseudo)))
+                    .unwrap_or(Value::Null);
+                let pseudo_features = if feature_sels.is_object() {
+                    pseudo_feature_selectors(&feature_sels, pseudo)
+                } else {
+                    feature_sels.clone()
+                };
+                if has_pseudo {
+                    nodes.push(serde_json::json!({
+                        "name": name,
+                        "path": ["styles", "blocks", name, pseudo],
+                        "selector": pseudo_sel,
+                        "selectors": pseudo_features,
+                        "elements": elements,
+                        "duotone": Value::Null,
+                        "variations": variation_selectors,
+                        "css": pseudo_sel,
+                    }));
+                }
+                for (breakpoint, mq) in &responsive_media_queries {
+                    if node.get(*breakpoint).and_then(|b| b.get(pseudo)).is_some() {
+                        nodes.push(serde_json::json!({
+                            "name": name,
+                            "path": ["styles", "blocks", name, breakpoint, pseudo],
+                            "media_query": mq,
+                            "selector": pseudo_sel,
+                            "selectors": pseudo_features,
+                            "elements": elements,
+                            "duotone": Value::Null,
+                            "variations": variation_selectors,
+                            "css": pseudo_sel,
+                        }));
+                    }
+                }
+            }
+        }
+    }
+    Value::Array(nodes)
+}
+
+/// `WP_Theme_JSON::get_svg_filters( $origins )`.
+pub fn get_svg_filters(theme_json: &Value, origins: &[&str]) -> Result<String, ThemeError> {
+    let mut filters = String::new();
+    for path in theme_json::setting_nodes(theme_json) {
+        let node = path_get(theme_json, &path);
+        let Some(duotone_presets) = node
+            .get("color")
+            .and_then(|c| c.get("duotone"))
+            .and_then(Value::as_object)
+        else {
+            continue;
+        };
+        for origin in origins {
+            let Some(presets) = duotone_presets.get(*origin).and_then(Value::as_array) else {
+                continue;
+            };
+            for preset in presets {
+                filters.push_str(&crate::duotone::get_filter_svg_from_preset(preset)?);
+            }
+        }
+    }
+    Ok(filters)
+}
+
+fn wp_unslash_str(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            match bytes[i + 1] {
+                b'\\' | b'\'' | b'"' => {
+                    out.push(bytes[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                b'0' => {
+                    out.push(0);
+                    i += 2;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn wp_slash_str(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' | '\'' | '"' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '\0' => out.push_str("\\0"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// `wp_filter_global_styles_post( $data )` (`wp-includes/kses.php`).
+pub fn filter_global_styles_post(
+    data: &str,
+    partials: &[Value],
+    global_settings: &Value,
+    edit_css: bool,
+) -> Result<String, ThemeError> {
+    let unslashed = wp_unslash_str(data);
+    let Ok(mut decoded) = serde_json::from_str::<Value>(&unslashed) else {
+        return Ok(data.to_owned());
+    };
+    let is_user_gs = decoded
+        .as_object()
+        .and_then(|m| m.get("isGlobalStylesUserThemeJSON"))
+        .is_some_and(|v| match v {
+            Value::Bool(b) => *b,
+            Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+            Value::String(s) => !s.is_empty() && s != "0",
+            Value::Array(a) => !a.is_empty(),
+            Value::Object(o) => !o.is_empty(),
+            Value::Null => false,
+        });
+    if !is_user_gs {
+        return Ok(data.to_owned());
+    }
+    if let Some(map) = decoded.as_object_mut() {
+        map.shift_remove("isGlobalStylesUserThemeJSON");
+    }
+    let mut sanitized =
+        remove_insecure_properties(decoded, "custom", partials, global_settings, edit_css)?;
+    if let Some(map) = sanitized.as_object_mut() {
+        map.insert("isGlobalStylesUserThemeJSON".into(), Value::Bool(true));
+    }
+    let encoded = serde_json::to_string(&sanitized)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?
+        .replace('<', "\\u003C")
+        .replace('>', "\\u003E")
+        .replace('&', "\\u0026");
+    Ok(wp_slash_str(&encoded))
+}
+
 #[cfg(test)]
 mod kebab_tests {
     /// Expected values from the pinned `_wp_to_kebab_case` under PHP 8.3.

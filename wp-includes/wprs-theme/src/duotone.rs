@@ -483,3 +483,56 @@ pub fn block_stylesheet<C: ThemeContext>(ctx: &mut C) -> String {
         })
         .collect()
 }
+
+/// `WP_Duotone::get_filter_id_from_preset( $preset )`.
+pub fn get_filter_id_from_preset(preset: &serde_json::Value) -> String {
+    match preset.get("slug").and_then(serde_json::Value::as_str) {
+        Some(slug) => format!("wp-duotone-{slug}"),
+        None => String::new(),
+    }
+}
+
+fn esc_attr_simple(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// `WP_Duotone::get_filter_svg_from_preset( $preset )` (pure, with SCRIPT_DEBUG off).
+pub fn get_filter_svg_from_preset(preset: &serde_json::Value) -> Result<String, ThemeError> {
+    let filter_id = get_filter_id_from_preset(preset);
+    let colors = preset
+        .get("colors")
+        .and_then(serde_json::Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let mut channels: [Vec<String>; 4] = Default::default();
+    for color in colors {
+        let Some(text) = color.as_str() else {
+            return unsupported("duotone colors other than hex strings");
+        };
+        let Some(parsed) = parse_hex(text.as_bytes()) else {
+            return unsupported("duotone colors other than hex strings");
+        };
+        for (list, value) in channels.iter_mut().zip(parsed) {
+            list.push(value);
+        }
+    }
+    let id = esc_attr_simple(&filter_id);
+    let t0 = esc_attr_simple(&channels[0].join(" "));
+    let t1 = esc_attr_simple(&channels[1].join(" "));
+    let t2 = esc_attr_simple(&channels[2].join(" "));
+    let t3 = esc_attr_simple(&channels[3].join(" "));
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 0 0\" width=\"0\" height=\"0\" focusable=\"false\" role=\"none\" style=\"visibility: hidden; position: absolute; left: -9999px; overflow: hidden;\" ><defs><filter id=\"{id}\"><feColorMatrix color-interpolation-filters=\"sRGB\" type=\"matrix\" values=\" .299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 .299 .587 .114 0 0 \" /><feComponentTransfer color-interpolation-filters=\"sRGB\" ><feFuncR type=\"table\" tableValues=\"{t0}\" /><feFuncG type=\"table\" tableValues=\"{t1}\" /><feFuncB type=\"table\" tableValues=\"{t2}\" /><feFuncA type=\"table\" tableValues=\"{t3}\" /></feComponentTransfer><feComposite in2=\"SourceGraphic\" operator=\"in\" /></filter></defs></svg>"
+    ))
+}

@@ -2344,6 +2344,249 @@ pub fn has_same_registered_blocks(cached_blocks: &[String]) -> bool {
     registry::registration_order().all(|b| cached_blocks.iter().any(|c| c == b.name))
 }
 
+/// `WP_Theme_JSON::convert_custom_properties( $value )`.
+pub fn convert_custom_properties(input: &str) -> String {
+    let prefix = "var:";
+    let prefix_len = prefix.len();
+    let token_in = "|";
+    let token_out = "--";
+    if let Some(rest) = input.strip_prefix(prefix) {
+        let _ = prefix_len;
+        format!("var(--wp--{})", rest.replace(token_in, token_out))
+    } else {
+        input.to_owned()
+    }
+}
+
+/// `WP_Theme_JSON::resolve_custom_css_format( $tree )`.
+pub fn resolve_custom_css_format(mut tree: Value) -> Value {
+    css_variables(&mut tree);
+    tree
+}
+
+/// `WP_Theme_JSON::do_opt_in_into_settings( &$context )`.
+pub fn do_opt_in_into_settings(context: &mut Value) {
+    let c = constants();
+    for opt in c["APPEARANCE_TOOLS_OPT_INS"].as_array().unwrap() {
+        let path: Vec<&str> = opt
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        if get_opt(context, &path).is_none() {
+            set(context, &path, Value::Bool(true));
+        }
+    }
+    if let Some(map) = context.as_object_mut() {
+        map.shift_remove("appearanceTools");
+    }
+}
+
+/// `WP_Theme_JSON::maybe_opt_in_into_settings( $theme_json )`.
+pub fn maybe_opt_in_into_settings(mut theme_json: Value) -> Value {
+    if theme_json
+        .pointer("/settings/appearanceTools")
+        .is_some_and(|v| *v == Value::Bool(true))
+        && let Some(settings) = theme_json.get_mut("settings")
+    {
+        do_opt_in_into_settings(settings);
+    }
+    if let Some(blocks) = theme_json
+        .get_mut("settings")
+        .and_then(|s| s.get_mut("blocks"))
+        .and_then(Value::as_object_mut)
+    {
+        for block in blocks.values_mut() {
+            if block.get("appearanceTools") == Some(&Value::Bool(true)) {
+                do_opt_in_into_settings(block);
+            }
+        }
+    }
+    theme_json
+}
+
+/// `WP_Theme_JSON::unwrap_shared_block_style_variations( $theme_json, $valid_variations )`.
+pub fn unwrap_shared_block_style_variations(
+    mut theme_json: Value,
+    valid_variations: &Value,
+) -> Value {
+    let Some(variations) = theme_json
+        .pointer("/styles/variations")
+        .and_then(Value::as_object)
+        .filter(|m| !m.is_empty())
+        .cloned()
+    else {
+        return theme_json;
+    };
+    let Some(valid_map) = valid_variations.as_object().filter(|m| !m.is_empty()) else {
+        return theme_json;
+    };
+
+    for (block_type, registered_variations) in valid_map {
+        let Some(names) = registered_variations.as_array() else {
+            continue;
+        };
+        for name_val in names {
+            let Some(variation_name) = name_val.as_str() else {
+                continue;
+            };
+            let top_level_data = variations
+                .get(variation_name)
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let block_level_data = theme_json
+                .get("styles")
+                .and_then(|s| s.get("blocks"))
+                .and_then(|b| b.get(block_type))
+                .and_then(|bt| bt.get("variations"))
+                .and_then(|v| v.get(variation_name))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            let mut merged = top_level_data;
+            if merged.is_array() && merged.as_array().is_some_and(Vec::is_empty) {
+                merged = json!({});
+            }
+            if !(block_level_data.is_array()
+                && block_level_data.as_array().is_some_and(Vec::is_empty))
+            {
+                replace(&mut merged, &block_level_data);
+            }
+            if !php_empty(&merged) {
+                set(
+                    &mut theme_json,
+                    &["styles", "blocks", block_type, "variations", variation_name],
+                    merged,
+                );
+            }
+        }
+    }
+    if let Some(styles) = theme_json.get_mut("styles").and_then(Value::as_object_mut) {
+        styles.shift_remove("variations");
+    }
+    theme_json
+}
+
+/// `WP_Theme_JSON::get_metadata_boolean( $data, $path, $default_value = false )`.
+pub fn get_metadata_boolean(data: &Value, path: &Value, default_value: bool) -> Value {
+    if let Value::Bool(b) = path {
+        return Value::Bool(*b);
+    }
+    if let Value::Array(segs) = path {
+        let keys: Vec<&str> = segs.iter().filter_map(Value::as_str).collect();
+        if keys.len() == segs.len()
+            && let Some(val) = get_opt(data, &keys)
+            && !val.is_null()
+        {
+            return val.clone();
+        }
+    }
+    Value::Bool(default_value)
+}
+
+/// `WP_Theme_JSON::should_override_preset( $theme_json, $path, $override )`.
+pub fn should_override_preset(theme_json: &Value, path: &[&str], override_val: &Value) -> Value {
+    if let Value::Bool(b) = override_val {
+        return Value::Bool(*b);
+    }
+    if let Value::Array(segs) = override_val {
+        let tail: Vec<&str> = segs.iter().filter_map(Value::as_str).collect();
+        let mut node_path = path.to_vec();
+        node_path.extend_from_slice(&tail);
+        if let Some(val) = get_opt(theme_json, &node_path)
+            && !val.is_null()
+        {
+            return Value::Bool(!php_truthy(val));
+        }
+        let mut root_path = vec!["settings"];
+        root_path.extend_from_slice(&tail);
+        if let Some(val) = get_opt(theme_json, &root_path)
+            && !val.is_null()
+        {
+            return Value::Bool(!php_truthy(val));
+        }
+        return Value::Bool(true);
+    }
+    Value::Null
+}
+
+/// `WP_Theme_JSON::get_default_slugs( $data, $node_path )`.
+pub fn get_default_slugs(data: &Value, node_path: &[&str]) -> Value {
+    let c = constants();
+    let mut slugs = json!({});
+    for metadata in c["PRESETS_METADATA"].as_array().unwrap() {
+        let tail: Vec<&str> = metadata["path"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let mut path = node_path.to_vec();
+        path.extend_from_slice(&tail);
+        path.push("default");
+        let Some(preset) = get_opt(data, &path).and_then(Value::as_array) else {
+            continue;
+        };
+        let list: Vec<Value> = preset
+            .iter()
+            .filter_map(|item| item.get("slug").cloned())
+            .collect();
+        set(&mut slugs, &tail, Value::Array(list));
+    }
+    if slugs.as_object().is_some_and(|m| m.is_empty()) {
+        json!([])
+    } else {
+        slugs
+    }
+}
+
+/// `WP_Theme_JSON::get_name_from_defaults( $slug, $base_path )`.
+pub fn get_name_from_defaults(
+    theme_json: &Value,
+    slug: &str,
+    base_path: &[&str],
+) -> Option<String> {
+    let mut path = base_path.to_vec();
+    path.push("default");
+    let default_content = get_opt(theme_json, &path)?.as_array()?;
+    if default_content.is_empty() {
+        return None;
+    }
+    for item in default_content {
+        if item.get("slug").and_then(Value::as_str) == Some(slug) {
+            return item.get("name").and_then(Value::as_str).map(str::to_owned);
+        }
+    }
+    None
+}
+
+/// `WP_Theme_JSON::filter_slugs( $node, $slugs )`.
+pub fn filter_slugs(node: &Value, slugs: &[String]) -> Value {
+    if slugs.is_empty() {
+        return node.clone();
+    }
+    let Some(items) = node.as_array() else {
+        return json!([]);
+    };
+    let filtered: Vec<Value> = items
+        .iter()
+        .filter(|value| {
+            value
+                .get("slug")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !slugs.iter().any(|blocked| blocked == s))
+        })
+        .cloned()
+        .collect();
+    Value::Array(filtered)
+}
+
+/// `WP_Theme_JSON::merge( $incoming )` on already-normalized theme.json raw data.
+pub fn merge_theme_json(mut base: Value, incoming: &Value) -> Result<Value, ThemeError> {
+    merge(&mut base, incoming, constants())?;
+    Ok(base)
+}
+
 #[cfg(test)]
 mod cache_tests {
     use super::*;
