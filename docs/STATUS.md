@@ -344,3 +344,5 @@ bench (c=10) measured home 84.15, single 65.21 and REST posts 244.64 req/s.
 - PHP 8.3.20 + OPcache (Herd), MySQL 8.0.40 on 127.0.0.1:3307, WordPress 7.1.4
   (db_version 61833); one harness instance per worktree and fixture family.
   Setup, checks and credentials handling: `harness/README.md`.
+
+- link-template.php: 8 differential suites (`link-template:*`, harness/link_template_check.py) verify all but 9 function rows; open: edit_comment_link, edit_bookmark_link, the_/get_the_comments_navigation/pagination, theme file paths, get_delete_post_link (salts in options). Details in the port/link-template handoff.
