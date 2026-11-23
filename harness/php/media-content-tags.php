@@ -1342,6 +1342,18 @@ foreach ($programs as $program) {
                         $probe_out[] = wp_show_heic_upload_error($op['settings'] ?? []);
                     } elseif ($fn === 'wpview_media_sandbox_styles') {
                         $probe_out[] = wpview_media_sandbox_styles();
+                    } elseif ($fn === 'wp_get_media_creation_timestamp') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $probe_out[] = wp_get_media_creation_timestamp($op['metadata'] ?? []);
+                    } elseif ($fn === 'wp_add_id3_tag_data') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $meta = is_array($op['metadata'] ?? null) ? $op['metadata'] : [];
+                        $data = is_array($op['data'] ?? null) ? $op['data'] : [];
+                        wp_add_id3_tag_data($meta, $data);
+                        $probe_out[] = $meta;
+                    } elseif ($fn === 'wp_read_video_metadata') {
+                        require_once ABSPATH . 'wp-admin/includes/media.php';
+                        $probe_out[] = wp_read_video_metadata((string) ($op['path'] ?? ''));
                     } else {
                         $probe_out[] = null;
                     }

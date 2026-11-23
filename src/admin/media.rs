@@ -692,11 +692,325 @@ fn upload_error_notice(ctx: &mut Ctx, name: &[u8], message: &str) -> Result<Vec<
     Ok([notice.into_bytes(), script.into_bytes()].concat())
 }
 
+/// Parses a creation time string from Matroska/WebM metadata using UTC,
+/// mirroring PHP `strtotime()` in WordPress (where UTC is the default timezone).
+fn parse_creation_time(raw: &[u8]) -> Option<i64> {
+    let text = std::str::from_utf8(raw).ok()?.trim();
+    if text.is_empty() {
+        return None;
+    }
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(text) {
+        return Some(dt.timestamp());
+    }
+    for fmt in [
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+    ] {
+        if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(text, fmt) {
+            return Some(dt.and_utc().timestamp());
+        }
+    }
+    if let Ok(date) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") {
+        return Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp());
+    }
+    None
+}
+
+/// Nested lookup into a PHP array by string/int keys, returning `Some` only
+/// when the target exists and is not `Value::Null` (matching PHP `isset()`).
+fn php_isset<'a>(
+    mut cur: &'a wprs_php::Value,
+    path: &[wprs_php::Key],
+) -> Option<&'a wprs_php::Value> {
+    for key in path {
+        let wprs_php::Value::Array(arr) = cur else {
+            return None;
+        };
+        cur = arr.get(key)?;
+    }
+    if matches!(cur, wprs_php::Value::Null) {
+        None
+    } else {
+        Some(cur)
+    }
+}
+
+/// `wp_get_media_creation_timestamp( $metadata )` (`wp-admin/includes/media.php`).
+///
+/// Returns `Some(unix_timestamp)` when a creation date can be determined, or
+/// `None` (PHP `false`) otherwise.
+pub(crate) fn wp_get_media_creation_timestamp(metadata: &wprs_php::Value) -> Option<i64> {
+    use wprs_php::{Key, Value};
+    let Value::Array(arr) = metadata else {
+        return None;
+    };
+    let fileformat = arr.get_bytes(b"fileformat")?;
+    if !fileformat.to_bool() {
+        return None;
+    }
+    let k = |s: &[u8]| Key::from_bytes(s.to_vec());
+    match fileformat.to_string_bytes().as_slice() {
+        b"asf" => php_isset(
+            metadata,
+            &[
+                k(b"asf"),
+                k(b"file_properties_object"),
+                k(b"creation_date_unix"),
+            ],
+        )
+        .map(Value::to_int),
+        b"matroska" | b"webm" => {
+            if let Some(v) = php_isset(
+                metadata,
+                &[
+                    k(b"matroska"),
+                    k(b"comments"),
+                    k(b"creation_time"),
+                    Key::Int(0),
+                ],
+            ) {
+                parse_creation_time(&v.to_string_bytes())
+            } else {
+                php_isset(
+                    metadata,
+                    &[k(b"matroska"), k(b"info"), Key::Int(0), k(b"DateUTC_unix")],
+                )
+                .map(Value::to_int)
+            }
+        }
+        b"quicktime" | b"mp4" => php_isset(
+            metadata,
+            &[
+                k(b"quicktime"),
+                k(b"moov"),
+                k(b"subatoms"),
+                Key::Int(0),
+                k(b"creation_time_unix"),
+            ],
+        )
+        .map(Value::to_int),
+        _ => None,
+    }
+}
+
+/// `wp_kses_post_deep( $data )` (`wp-includes/kses.php`): applies `wp_kses_post`
+/// recursively to strings inside PHP arrays, leaving other scalar types alone.
+fn wp_kses_post_deep(ctx: &mut Ctx, value: &wprs_php::Value) -> Result<wprs_php::Value> {
+    use wprs_php::{PhpArray, Value};
+    match value {
+        Value::String(bytes) => {
+            let cleaned =
+                wprs_formatting::kses::kses_context(ctx, bytes, &Value::String(b"post".to_vec()))
+                    .map_err(|e| format!("wp_kses_post: {e:?}"))?;
+            Ok(Value::String(cleaned))
+        }
+        Value::Array(arr) => {
+            let mut out = PhpArray::new();
+            for (k, v) in arr.iter() {
+                out.insert(k.clone(), wp_kses_post_deep(ctx, v)?);
+            }
+            Ok(Value::Array(out))
+        }
+        other => Ok(other.clone()),
+    }
+}
+
+/// `wp_add_id3_tag_data( &$metadata, $data )` (`wp-admin/includes/media.php`).
+pub(crate) fn wp_add_id3_tag_data(
+    ctx: &mut Ctx,
+    metadata: &mut wprs_php::PhpArray,
+    data: &wprs_php::Value,
+) -> Result<()> {
+    use wprs_php::{Key, PhpArray, Value};
+    let Value::Array(root) = data else {
+        return Ok(());
+    };
+    for version in [b"id3v2".as_slice(), b"id3v1".as_slice()] {
+        let Some(Value::Array(ver_arr)) = root.get_bytes(version) else {
+            continue;
+        };
+        let Some(Value::Array(comments)) = ver_arr.get_bytes(b"comments") else {
+            continue;
+        };
+        if comments.is_empty() {
+            continue;
+        }
+        for (key, list) in comments.iter() {
+            let is_length = matches!(key, Key::String(s) if s == b"length");
+            if is_length || !list.to_bool() {
+                continue;
+            }
+            let mut value = if let Value::Array(arr) = list {
+                let first = arr.iter().next().map(|(_, v)| v).unwrap_or(&Value::Null);
+                wp_kses_post_deep(ctx, first)?
+            } else {
+                let cleaned = wprs_formatting::kses::kses_context(
+                    ctx,
+                    &list.to_string_bytes(),
+                    &Value::String(b"post".to_vec()),
+                )
+                .map_err(|e| format!("wp_kses_post: {e:?}"))?;
+                Value::String(cleaned)
+            };
+            if matches!(key, Key::String(s) if s == b"terms_of_use")
+                && let Value::String(ref mut bytes) = value
+                && bytes.starts_with(b"yright notice.")
+            {
+                let mut fixed = Vec::with_capacity(3 + bytes.len());
+                fixed.extend_from_slice(b"Cop");
+                fixed.extend_from_slice(bytes);
+                *bytes = fixed;
+            }
+            metadata.insert(key.clone(), value);
+        }
+        break;
+    }
+
+    let apic = root
+        .get_bytes(b"id3v2")
+        .and_then(|v| match v {
+            Value::Array(a) => a.get_bytes(b"APIC"),
+            _ => None,
+        })
+        .filter(|v| v.to_bool());
+    if let Some(Value::Array(apic_arr)) = apic {
+        if let Some((_, Value::Array(image))) = apic_arr.iter().next()
+            && let Some(img_data) = image.get_bytes(b"data")
+            && img_data.to_bool()
+        {
+            let mut img = PhpArray::new();
+            img.insert(Key::from_bytes(b"data".to_vec()), img_data.clone());
+            img.insert(
+                Key::from_bytes(b"mime".to_vec()),
+                image
+                    .get_bytes(b"image_mime")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            img.insert(
+                Key::from_bytes(b"width".to_vec()),
+                image
+                    .get_bytes(b"image_width")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            img.insert(
+                Key::from_bytes(b"height".to_vec()),
+                image
+                    .get_bytes(b"image_height")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            metadata.insert(Key::from_bytes(b"image".to_vec()), Value::Array(img));
+        }
+    } else if let Some(Value::Array(comments)) = root.get_bytes(b"comments")
+        && let Some(Value::Array(pic_arr)) = comments.get_bytes(b"picture")
+        && !pic_arr.is_empty()
+        && let Some((_, Value::Array(image))) = pic_arr.iter().next()
+        && let Some(img_data) = image.get_bytes(b"data")
+        && img_data.to_bool()
+    {
+        let mut img = PhpArray::new();
+        img.insert(Key::from_bytes(b"data".to_vec()), img_data.clone());
+        img.insert(
+            Key::from_bytes(b"mime".to_vec()),
+            image
+                .get_bytes(b"image_mime")
+                .cloned()
+                .unwrap_or(Value::Null),
+        );
+        metadata.insert(Key::from_bytes(b"image".to_vec()), Value::Array(img));
+    }
+    Ok(())
+}
+
+fn audio_value_to_php(value: wprs_media::id3::AudioValue) -> wprs_php::Value {
+    use wprs_media::id3::AudioValue;
+    use wprs_php::{Key, PhpArray, Value};
+    match value {
+        AudioValue::Int(n) => Value::Int(n),
+        AudioValue::Float(f) => Value::Float(f),
+        AudioValue::Bool(b) => Value::Bool(b),
+        AudioValue::Text(t) => Value::String(t.into_bytes()),
+        AudioValue::Array(items) => {
+            let mut arr = PhpArray::new();
+            for (name, val) in items {
+                arr.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    audio_value_to_php(val),
+                );
+            }
+            Value::Array(arr)
+        }
+    }
+}
+
+/// `wp_read_video_metadata( $file )` (`wp-admin/includes/media.php`).
+///
+/// Returns `Ok(None)` when `$file` does not exist (PHP `false`).
+pub(crate) fn wp_read_video_metadata(
+    ctx: &mut Ctx,
+    file: &std::path::Path,
+) -> Result<Option<wprs_php::PhpArray>> {
+    if !file.exists() {
+        return Ok(None);
+    }
+    require_unhooked(ctx, "wp_read_video_metadata")?;
+    let data = std::fs::read(file).map_err(|e| format!("wp_read_video_metadata: {e}"))?;
+    let pairs = wprs_media::id3::read_video_metadata(&data)
+        .map_err(|e| format!("wp_read_video_metadata: {e}"))?;
+    let mut meta = wprs_php::PhpArray::new();
+    for (name, value) in pairs {
+        meta.insert(
+            wprs_php::Key::from_bytes(name.as_bytes().to_vec()),
+            audio_value_to_php(value),
+        );
+    }
+    Ok(Some(meta))
+}
+
 #[cfg(test)]
 mod tests {
+    use wprs_php::Value;
+
     #[test]
     fn sizes() {
         assert_eq!(super::size_format(2 * 1024 * 1024), "2 MB");
         assert_eq!(super::size_format(1536), "1.5 KB");
+    }
+
+    #[test]
+    fn media_creation_timestamp() {
+        let asf = Value::from_json(serde_json::json!({
+            "fileformat": "asf",
+            "asf": {"file_properties_object": {"creation_date_unix": 1700000000}}
+        }));
+        assert_eq!(
+            super::wp_get_media_creation_timestamp(&asf),
+            Some(1700000000)
+        );
+
+        let mkv = Value::from_json(serde_json::json!({
+            "fileformat": "matroska",
+            "matroska": {"comments": {"creation_time": ["2023-05-15T10:20:30Z"]}}
+        }));
+        assert_eq!(
+            super::wp_get_media_creation_timestamp(&mkv),
+            Some(1684146030)
+        );
+
+        let mp4 = Value::from_json(serde_json::json!({
+            "fileformat": "mp4",
+            "quicktime": {"moov": {"subatoms": [{"creation_time_unix": 1600000000}]}}
+        }));
+        assert_eq!(
+            super::wp_get_media_creation_timestamp(&mp4),
+            Some(1600000000)
+        );
+
+        let empty = Value::from_json(serde_json::json!({}));
+        assert_eq!(super::wp_get_media_creation_timestamp(&empty), None);
     }
 }

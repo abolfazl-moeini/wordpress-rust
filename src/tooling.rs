@@ -2182,6 +2182,29 @@ fn content_tags_media_misc_probe(
                 let styles = crate::admin::cross_origin::wpview_media_sandbox_styles(ctx)?;
                 json!(styles)
             }
+            "wp_get_media_creation_timestamp" => {
+                let meta = wprs_php::Value::from_json(op["metadata"].clone());
+                match crate::admin::media::wp_get_media_creation_timestamp(&meta) {
+                    Some(ts) => json!(ts),
+                    None => json!(false),
+                }
+            }
+            "wp_add_id3_tag_data" => {
+                let mut meta = match wprs_php::Value::from_json(op["metadata"].clone()) {
+                    wprs_php::Value::Array(arr) => arr,
+                    _ => wprs_php::PhpArray::new(),
+                };
+                let data = wprs_php::Value::from_json(op["data"].clone());
+                crate::admin::media::wp_add_id3_tag_data(ctx, &mut meta, &data)?;
+                php_value_to_json(&wprs_php::Value::Array(meta))
+            }
+            "wp_read_video_metadata" => {
+                let path = std::path::Path::new(op["path"].as_str().unwrap_or(""));
+                match crate::admin::media::wp_read_video_metadata(ctx, path)? {
+                    Some(meta) => php_value_to_json(&wprs_php::Value::Array(meta)),
+                    None => json!(false),
+                }
+            }
             _ => json!(null),
         };
         op_out.push(val);

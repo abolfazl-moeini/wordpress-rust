@@ -1240,6 +1240,140 @@ def programs():
                     'settings': [],
                 },
                 {'fn': 'wpview_media_sandbox_styles'},
+                # wp_get_media_creation_timestamp
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {}},
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {'fileformat': ''}},
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {'fileformat': 'mp3'}},
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'asf',
+                        'asf': {'file_properties_object': {'creation_date_unix': 1700000000}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'asf',
+                        'asf': {'file_properties_object': {'creation_date_unix': '1700000123'}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {'fileformat': 'asf', 'asf': {}},
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'matroska',
+                        'matroska': {'comments': {'creation_time': ['2023-05-15T10:20:30Z']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'webm',
+                        'matroska': {'comments': {'creation_time': ['2023-05-15 10:20:30']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'webm',
+                        'matroska': {'comments': {'creation_time': ['not-a-date']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'matroska',
+                        'matroska': {'info': [{'DateUTC_unix': 1650000000}]},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'quicktime',
+                        'quicktime': {'moov': {'subatoms': [{'creation_time_unix': 1600000000}]}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'mp4',
+                        'quicktime': {'moov': {'subatoms': [{'creation_time_unix': '1600000500'}]}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {'fileformat': 'mp4', 'quicktime': {}},
+                },
+                # wp_add_id3_tag_data
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {'existing': 'keep'},
+                    'data': {
+                        'id3v2': {
+                            'comments': {
+                                'title': ['<b>Song</b><script>alert(1)</script>'],
+                                'artist': ['Artist A', 'Ignored B'],
+                                'length': ['123'],
+                                'empty_field': [],
+                                'terms_of_use': ['yright notice. All rights reserved.'],
+                                'nested': [['<em>Inner</em><script>x</script>']],
+                            },
+                            'APIC': [
+                                {
+                                    'data': 'IMGDATA',
+                                    'image_mime': 'image/jpeg',
+                                    'image_width': 100,
+                                    'image_height': 80,
+                                }
+                            ],
+                        },
+                        'id3v1': {'comments': {'title': ['Should Not Overwrite']}},
+                    },
+                },
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {},
+                    'data': {
+                        'id3v2': {'comments': {}},
+                        'id3v1': {
+                            'comments': {
+                                'title': ['Fallback Title'],
+                                'terms_of_use': ['Already Copyright notice.'],
+                                'scalar_comment': '<i>Scalar</i><script>bad</script>',
+                            }
+                        },
+                        'comments': {
+                            'picture': [{'data': 'PNGDATA', 'image_mime': 'image/png'}]
+                        },
+                    },
+                },
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {},
+                    'data': {
+                        'id3v2': {'APIC': [{'data': ''}]},
+                        'comments': {
+                            'picture': [{'data': 'SHOULD_NOT_USE', 'image_mime': 'image/png'}]
+                        },
+                    },
+                },
+                # wp_read_video_metadata
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': '/nonexistent/wprs-missing-video.mp4',
+                },
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', '320x240.mp4'),
+                },
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', '64x48.mp4'),
+                },
             ],
         ),
     ])

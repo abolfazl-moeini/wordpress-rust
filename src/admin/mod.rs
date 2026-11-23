@@ -27,7 +27,7 @@ pub(crate) mod image_edit;
 mod importers;
 mod links;
 mod list_table;
-mod media;
+pub(crate) mod media;
 mod media_ajax;
 mod media_enqueue;
 mod media_list;
