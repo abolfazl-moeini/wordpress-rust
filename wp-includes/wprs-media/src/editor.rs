@@ -324,6 +324,16 @@ pub fn supports_mime_type(mime: &str) -> bool {
     )
 }
 
+/// `wp_show_heic_upload_error( $plupload_settings )` (`wp-includes/media.php`).
+///
+/// In WordPress 7.1.4 this checks `wp_image_editor_supports( array( 'mime_type' => 'image/heic' ) )`
+/// and assigns to an unused local `$plupload_init['heic_upload_error'] = true`,
+/// returning `$plupload_settings` unchanged.
+pub fn wp_show_heic_upload_error<T>(plupload_settings: T) -> T {
+    let _ = supports_mime_type("image/heic");
+    plupload_settings
+}
+
 /// `wp_get_image_editor( $path )`: reads the file, detects its MIME type,
 /// and loads an `Editor`.
 pub fn open(path: &Path) -> Result<Editor, MediaError> {

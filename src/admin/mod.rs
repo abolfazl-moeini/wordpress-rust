@@ -12,7 +12,7 @@ mod comment_ajax;
 mod comments_bulk;
 mod comments_list;
 pub(crate) mod cron;
-mod cross_origin;
+pub(crate) mod cross_origin;
 pub(crate) mod customize;
 mod customize_ajax;
 mod dashboard;

@@ -95,8 +95,12 @@ capabilities) and M5 (REST reads).
   `wp_get_attachment_id3_keys`, `get_attached_media`,
   `get_attachment_taxonomies`, `get_adjacent_image_link`/`adjacent_image_link`,
   `get_previous_image_link`/`previous_image_link`,
-  `get_next_image_link`/`next_image_link`, `get_media_embedded_in_content`;
-  `media:content-tags`, 753 programs) and
+  `get_next_image_link`/`next_image_link`, `get_media_embedded_in_content`,
+  `get_post_galleries`/`get_post_gallery`/`get_post_galleries_images`/
+  `get_post_gallery_images`, `gallery_shortcode`, `img_caption_shortcode`,
+  `wp_mediaelement_fallback`, `wp_audio_shortcode`, `wp_video_shortcode`,
+  `wp_playlist_shortcode`, `wp_playlist_scripts`,
+  `wp_underscore_playlist_templates`; `media:content-tags`, 756 programs) and
   `image_make_intermediate_size` are complete and verified. Local-URL oEmbeds,
   other ID3 frames, VBR media and YouTube/Vimeo refuse.
   builders and canonical redirects, pretty comment links and speculative-loading

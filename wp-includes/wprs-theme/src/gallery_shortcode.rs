@@ -459,11 +459,275 @@ pub(crate) fn attachment_link_with_text<C: ThemeContext>(
     Ok(out)
 }
 
+/// Extract `src="..."` / `src='...'` URLs matching `#src=([\'"])(.+?)\1#is`.
+fn extract_src_urls(html: &[u8]) -> Result<Vec<Vec<u8>>, ThemeError> {
+    let matches = wprs_php::pcre::preg_match_all(br#"#src=(['"])(.+?)\1#is"#, html)
+        .map_err(|e| ThemeError::Unsupported(format!("get_post_galleries regex: {e}")))?;
+    let mut srcs = Vec::new();
+    for g in matches {
+        if let Some((s, e)) = g.get(2).copied().flatten() {
+            srcs.push(html[s..e].to_vec());
+        }
+    }
+    Ok(srcs)
+}
+
+fn push_unique_src(srcs: &mut Vec<Vec<u8>>, url: Vec<u8>) {
+    if !srcs.contains(&url) {
+        srcs.push(url);
+    }
+}
+
+fn value_vec_to_php_array(items: Vec<Vec<u8>>) -> PhpArray {
+    let mut arr = PhpArray::new();
+    for (i, item) in items.into_iter().enumerate() {
+        arr.insert(Key::Int(i as i64), Value::String(item));
+    }
+    arr
+}
+
+fn pcre_group<'a>(subject: &'a [u8], g: &wprs_php::pcre::Groups, idx: usize) -> &'a [u8] {
+    g.get(idx)
+        .copied()
+        .flatten()
+        .map_or(b"", |(s, e)| &subject[s..e])
+}
+
+/// wp-includes/media.php::get_post_galleries( $post, $html = true ).
+pub fn get_post_galleries<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: i64,
+    html: bool,
+) -> Result<Vec<Value>, ThemeError> {
+    if ctx.hooks().has("get_post_galleries", None, None).to_bool() {
+        return unsupported("get_post_galleries callbacks");
+    }
+    let post = if post_id == 0 {
+        ctx.feed_state().post.clone()
+    } else {
+        crate::comments::get_post(ctx, post_id)?
+    };
+    let Some(post) = post else {
+        return Ok(Vec::new());
+    };
+    let pid = wprs_query::wp_query::post_id(&post);
+    let post_content = field(&post, "post_content");
+    let registered = ctx.feed_state().shortcodes.registry.names();
+    let has_sc =
+        wprs_feeds::content::shortcodes::has_shortcode(&post_content, b"gallery", &registered)
+            .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    let has_blk = crate::classic::post::has_block(b"gallery", &post_content);
+    if !has_sc && !has_blk {
+        return Ok(Vec::new());
+    }
+
+    let mut galleries: Vec<Value> = Vec::new();
+
+    if has_sc {
+        let pattern = [
+            b"/".as_slice(),
+            &wprs_feeds::content::shortcodes::get_shortcode_regex_source(&registered),
+            b"/s",
+        ]
+        .concat();
+        let matches = wprs_php::pcre::preg_match_all(&pattern, &post_content)
+            .map_err(|e| ThemeError::Unsupported(format!("get_post_galleries shortcode: {e}")))?;
+        for g in matches {
+            if pcre_group(&post_content, &g, 2) != b"gallery" {
+                continue;
+            }
+            let m0 = pcre_group(&post_content, &g, 0);
+            let m1 = pcre_group(&post_content, &g, 1);
+            let m3 = pcre_group(&post_content, &g, 3);
+            let m6 = pcre_group(&post_content, &g, 6);
+
+            let shortcode_attrs = wprs_feeds::content::shortcodes::shortcode_parse_atts(m3)
+                .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+
+            let gallery = if m1 == b"[" && m6 == b"]" {
+                m0[1..m0.len() - 1].to_vec()
+            } else {
+                let mut effective_m3 = m3.to_vec();
+                if shortcode_attrs.get(&key("id")).is_none() {
+                    effective_m3.extend_from_slice(format!(" id=\"{pid}\"").as_bytes());
+                }
+                let effective_atts =
+                    wprs_feeds::content::shortcodes::shortcode_parse_atts(&effective_m3)
+                        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+                ctx.feed_state().shortcodes.gallery_instance += 1;
+                let instance = ctx.feed_state().shortcodes.gallery_instance;
+                let rendered = render(ctx, &effective_atts, instance)?;
+                [m1, &rendered, m6].concat()
+            };
+
+            if html {
+                galleries.push(Value::String(gallery));
+            } else {
+                let mut srcs = Vec::new();
+                for s in extract_src_urls(&gallery)? {
+                    push_unique_src(&mut srcs, s);
+                }
+                let mut merged = shortcode_attrs;
+                merged.insert(key("src"), Value::Array(value_vec_to_php_array(srcs)));
+                galleries.push(Value::Array(merged));
+            }
+        }
+    }
+
+    if has_blk {
+        let blocks = wprs_blocks::parse_blocks(ctx, &post_content)
+            .map_err(|e| ThemeError::Unsupported(format!("parse_blocks: {e}")))?;
+        let mut queue = std::collections::VecDeque::from(blocks);
+        while let Some(mut block) = queue.pop_front() {
+            let has_inner_blocks = !block.inner_blocks.is_empty();
+            let Some(ref block_name) = block.name else {
+                continue;
+            };
+            if block_name != b"core/gallery" {
+                if has_inner_blocks {
+                    queue.extend(std::mem::take(&mut block.inner_blocks));
+                }
+                continue;
+            }
+            if has_inner_blocks && html {
+                let mut combined = b"<figure>".to_vec();
+                for (i, inner) in block.inner_blocks.iter().enumerate() {
+                    if i > 0 {
+                        combined.push(b' ');
+                    }
+                    combined.extend_from_slice(&inner.inner_html);
+                }
+                combined.extend_from_slice(b"</figure>");
+                galleries.push(Value::String(combined));
+                continue;
+            }
+
+            let mut srcs: Vec<Vec<u8>> = Vec::new();
+            if has_inner_blocks {
+                let mut ids_str: Vec<String> = Vec::new();
+                for inner in &block.inner_blocks {
+                    if let Value::Array(ref arr) = inner.attrs
+                        && let Some(id_val) = arr.get(&key("id"))
+                    {
+                        let id = id_val.to_int();
+                        ids_str.push(String::from_utf8_lossy(&bytes(Some(id_val))).into_owned());
+                        if let Some(url) = crate::attachment::wp_get_attachment_url(ctx, id)? {
+                            push_unique_src(&mut srcs, url);
+                        }
+                    }
+                }
+                let mut entry = PhpArray::new();
+                entry.insert(key("ids"), text(ids_str.join(",").as_bytes()));
+                entry.insert(key("src"), Value::Array(value_vec_to_php_array(srcs)));
+                galleries.push(Value::Array(entry));
+                continue;
+            }
+
+            if html {
+                galleries.push(Value::String(std::mem::take(&mut block.inner_html)));
+                continue;
+            }
+
+            let old_ids: Vec<Value> = match block.attrs {
+                Value::Array(ref arr) => match arr.get(&key("ids")) {
+                    Some(Value::Array(id_arr)) => id_arr.iter().map(|(_, v)| v.clone()).collect(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            if !old_ids.is_empty() {
+                let mut ids_str: Vec<String> = Vec::new();
+                for id_val in &old_ids {
+                    let id = id_val.to_int();
+                    ids_str.push(String::from_utf8_lossy(&bytes(Some(id_val))).into_owned());
+                    if let Some(url) = crate::attachment::wp_get_attachment_url(ctx, id)? {
+                        push_unique_src(&mut srcs, url);
+                    }
+                }
+                let mut entry = PhpArray::new();
+                entry.insert(key("ids"), text(ids_str.join(",").as_bytes()));
+                entry.insert(key("src"), Value::Array(value_vec_to_php_array(srcs)));
+                galleries.push(Value::Array(entry));
+                continue;
+            }
+
+            for s in extract_src_urls(&block.inner_html)? {
+                push_unique_src(&mut srcs, s);
+            }
+            let mut entry = PhpArray::new();
+            entry.insert(key("src"), Value::Array(value_vec_to_php_array(srcs)));
+            galleries.push(Value::Array(entry));
+        }
+    }
+
+    Ok(galleries)
+}
+
+/// wp-includes/media.php::get_post_gallery( $post = 0, $html = true ).
+pub fn get_post_gallery<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: i64,
+    html: bool,
+) -> Result<Value, ThemeError> {
+    if ctx.hooks().has("get_post_gallery", None, None).to_bool() {
+        return unsupported("get_post_gallery callbacks");
+    }
+    let galleries = get_post_galleries(ctx, post_id, html)?;
+    Ok(galleries.into_iter().next().unwrap_or(Value::Bool(false)))
+}
+
+/// wp-includes/media.php::get_post_galleries_images( $post = 0 ).
+pub fn get_post_galleries_images<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Vec<Vec<Vec<u8>>>, ThemeError> {
+    let galleries = get_post_galleries(ctx, post_id, false)?;
+    let mut out = Vec::with_capacity(galleries.len());
+    for g in galleries {
+        let mut srcs = Vec::new();
+        if let Value::Array(arr) = g
+            && let Some(Value::Array(src_arr)) = arr.get(&key("src"))
+        {
+            for (_, v) in src_arr.iter() {
+                srcs.push(bytes(Some(v)));
+            }
+        }
+        out.push(srcs);
+    }
+    Ok(out)
+}
+
+/// wp-includes/media.php::get_post_gallery_images( $post = 0 ).
+pub fn get_post_gallery_images<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Vec<Vec<u8>>, ThemeError> {
+    let gallery = get_post_gallery(ctx, post_id, false)?;
+    if let Value::Array(arr) = gallery
+        && let Some(Value::Array(src_arr)) = arr.get(&key("src"))
+    {
+        return Ok(src_arr.iter().map(|(_, v)| bytes(Some(v))).collect());
+    }
+    Ok(Vec::new())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::pathinfo_filename;
+    use super::{extract_src_urls, pathinfo_filename};
     use crate::attachment::implode_size;
     use wprs_php::{Key, PhpArray, Value};
+
+    #[test]
+    fn extract_src_urls_matches_php() {
+        let html = br#"<img src="http://example.com/a.jpg" /><img SRC='http://example.com/b.jpg' /><img src="" />"#;
+        assert_eq!(
+            extract_src_urls(html).unwrap(),
+            vec![
+                b"http://example.com/a.jpg".to_vec(),
+                b"http://example.com/b.jpg".to_vec(),
+            ]
+        );
+    }
 
     #[test]
     fn pathinfo_filename_matches_php() {
