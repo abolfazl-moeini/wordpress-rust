@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"wp_schedule_delete_old_privacy_export_files","reference":"wp-includes/functions.php::wp_schedule_delete_old_privacy_export_files",
+"cases":[
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0000","input":{"already_scheduled":false},"expected":{"scheduled":true,"added":true}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0001","input":{"already_scheduled":false},"expected":{"scheduled":true,"added":true}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0002","input":{"already_scheduled":true},"expected":{"scheduled":true,"added":false}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0003","input":{"already_scheduled":true},"expected":{"scheduled":true,"added":false}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0004","input":{"already_scheduled":true},"expected":{"scheduled":true,"added":false}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0005","input":{"already_scheduled":false},"expected":{"scheduled":true,"added":true}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0006","input":{"already_scheduled":false},"expected":{"scheduled":true,"added":true}},
+{"id":"golden:wp_schedule_delete_old_privacy_export_files:0007","input":{"already_scheduled":true},"expected":{"scheduled":true,"added":false}}
+]}

@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","function":"is_plugin_page","reference":"wp-includes/deprecated.php::is_plugin_page",
+"cases":[
+{"id":"golden:is_plugin_page:0000","input":{"set":true},"expected":{"result":true,"calls":[[{"bytes":"69735f706c7567696e5f70616765"},{"bytes":""},{"bytes":"332e312e30"}]]}},
+{"id":"golden:is_plugin_page:0001","input":{"set":false},"expected":{"result":false,"calls":[[{"bytes":"69735f706c7567696e5f70616765"},{"bytes":""},{"bytes":"332e312e30"}]]}},
+{"id":"golden:is_plugin_page:0002","input":{"set":true},"expected":{"result":true,"calls":[[{"bytes":"69735f706c7567696e5f70616765"},{"bytes":""},{"bytes":"332e312e30"}]]}},
+{"id":"golden:is_plugin_page:0003","input":{"set":false},"expected":{"result":false,"calls":[[{"bytes":"69735f706c7567696e5f70616765"},{"bytes":""},{"bytes":"332e312e30"}]]}}
+]}

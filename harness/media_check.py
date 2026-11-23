@@ -588,12 +588,40 @@ def programs():
             {'op': 'get_size'},
             {'op': 'get_suffix'},
         ]),
-        call('image_editor_probe', hex=jpeg_raw.hex(), ext='.jpg', ops=[
+        call('image_editor_probe', hex=jpeg_raw.hex(), ext='.jpg', tag='jpeg-quality', ops=[
             {'op': 'get_quality'},
             {'op': 'get_output_format', 'filename': None, 'mime': 'image/webp'},
             {'op': 'get_quality'},
             {'op': 'get_output_format', 'filename': None, 'mime': None},
             {'op': 'get_quality'},
+        ]),
+        # WP_Image_Editor_GD / WP_Image_Editor_Imagick / WP_Image_Editor::make_image:
+        # supports_mime_type, resize, crop, rotate, flip, make_subsize, multi_resize, save (with nested dir + conversion), stream.
+        call('image_editor_probe', hex=png_bytes(80, 60).hex(), ext='.png', tag='ops-save-stream', ops=[
+            {'op': 'supports_mime_type', 'mime': 'image/jpeg'},
+            {'op': 'supports_mime_type', 'mime': 'image/png'},
+            {'op': 'supports_mime_type', 'mime': 'image/gif'},
+            {'op': 'supports_mime_type', 'mime': 'image/webp'},
+            {'op': 'supports_mime_type', 'mime': 'application/x-not-an-image'},
+            {'op': 'make_subsize', 'width': 40, 'height': 30, 'crop': False},
+            {'op': 'make_subsize', 'width': 200, 'height': 200, 'crop': False},
+            {'op': 'multi_resize', 'sizes': {
+                'thumb': {'width': 30, 'height': 30, 'crop': True},
+                'half': {'width': 40, 'height': 0, 'crop': False},
+                'too_big': {'width': 400, 'height': 400, 'crop': False},
+            }},
+            {'op': 'rotate', 'angle': 90},
+            {'op': 'flip', 'horz': True, 'vert': False},
+            {'op': 'crop', 'src_x': 10, 'src_y': 10, 'src_w': 40, 'src_h': 50, 'src_abs': False},
+            {'op': 'crop', 'src_x': 5, 'src_y': 5, 'src_w': 35, 'src_h': 45, 'dst_w': 20, 'dst_h': 24, 'src_abs': True},
+            {'op': 'resize', 'width': 10, 'height': 12, 'crop': False},
+            {'op': 'resize', 'width': 10, 'height': 12, 'crop': False},
+            {'op': 'stream', 'mime': None},
+            {'op': 'stream', 'mime': 'image/jpeg'},
+            {'op': 'stream', 'mime': 'image/webp'},
+            {'op': 'stream', 'mime': 'image/x-nonexistent'},
+            {'op': 'save', 'dest': None, 'mime': None},
+            {'op': 'save', 'dest': '<TMP>/nested/sub/converted.png', 'mime': 'image/jpeg'},
         ]),
         call(
             'image_to_edit_probe',
@@ -654,6 +682,871 @@ def programs():
                 {'op': '_copy_image_file', 'id': 9101},
                 {'op': '_copy_image_file', 'id': 9105},
                 {'op': '_copy_image_file', 'id': 999999},
+            ],
+        ),
+        call(
+            'media_helpers_probe',
+            tag='helpers',
+            taxonomies=[
+                {'name': 'wprs_tax_all', 'objects': ['attachment']},
+                {'name': 'wprs_tax_img', 'objects': ['attachment:image']},
+                {'name': 'wprs_tax_jpeg', 'objects': ['attachment:jpeg']},
+                {'name': 'wprs_tax_mime', 'objects': ['attachment:image/jpeg']},
+                {'name': 'wprs_tax_ext', 'objects': ['attachment:jpg']},
+                {'name': 'wprs_tax_multi', 'objects': ['attachment:image', 'attachment:jpg']},
+            ],
+            attachments=[
+                {'id': 9151, 'file': '2020/01/photo.jpg', 'mime': 'image/jpeg'},
+                {'id': 9152, 'file': '2020/01/song.mp3', 'mime': 'audio/mpeg'},
+                {'id': 9153, 'file': 'noext', 'mime': 'image/png'},
+                {'id': 9154, 'file': '', 'mime': ''},
+            ],
+            parent_id=9200,
+            children=[
+                {'id': 9201, 'post_type': 'attachment', 'mime': 'image/jpeg', 'menu_order': 2},
+                {'id': 9202, 'post_type': 'attachment', 'mime': 'image/jpeg', 'menu_order': 1},
+                {'id': 9203, 'post_type': 'attachment', 'mime': 'audio/mpeg', 'menu_order': 0},
+                {'id': 9204, 'post_type': 'attachment', 'mime': 'application/pdf', 'menu_order': 3},
+                {'id': 9205, 'post_type': 'post', 'mime': '', 'menu_order': 0},
+            ],
+            ops=[
+                {'op': 'wp_get_audio_extensions'},
+                {'op': 'wp_get_video_extensions'},
+                {'op': 'wp_max_upload_size'},
+                {'op': 'wp_get_attachment_id3_keys', 'id': 9152, 'context': 'display'},
+                {'op': 'wp_get_attachment_id3_keys', 'id': 9152, 'context': 'edit'},
+                {'op': 'wp_get_attachment_id3_keys', 'id': 9152, 'context': 'js'},
+                {'op': 'wp_get_attachment_id3_keys', 'id': 9152, 'context': 'other'},
+                {'op': 'get_attachment_taxonomies', 'id': 9151},
+                {'op': 'get_attachment_taxonomies', 'id': 9152},
+                {'op': 'get_attachment_taxonomies', 'id': 9153},
+                {'op': 'get_attachment_taxonomies', 'id': 9154},
+                {'op': 'get_attachment_taxonomies', 'id': 999999},
+                {'op': 'get_attachment_taxonomies', 'id': 0},
+                {'op': 'get_attachment_taxonomies', 'array': {'ID': 9151, 'post_mime_type': 'image/jpeg'}},
+                {'op': 'get_attached_media', 'type': 'image', 'post': 9200},
+                {'op': 'get_attached_media', 'type': 'image/jpeg', 'post': 9200},
+                {'op': 'get_attached_media', 'type': 'audio', 'post': 9200},
+                {'op': 'get_attached_media', 'type': '', 'post': 9200},
+                {'op': 'get_attached_media', 'type': 'video', 'post': 9200},
+                {'op': 'get_attached_media', 'type': 'image', 'post': 999999},
+                {'op': 'get_attached_media', 'type': 'image', 'post': 0},
+            ],
+        ),
+        call(
+            'adjacent_image_links_probe',
+            tag='adj-links',
+            parent_id=9300,
+            children=[
+                {
+                    'id': 9301,
+                    'post_type': 'attachment',
+                    'title': 'First Photo',
+                    'mime': 'image/jpeg',
+                    'menu_order': 1,
+                    'file': '2020/01/first.jpg',
+                    'meta': {
+                        'width': 400,
+                        'height': 300,
+                        'file': '2020/01/first.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'first-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            },
+                            'medium': {
+                                'file': 'first-300x225.jpg',
+                                'width': 300,
+                                'height': 225,
+                                'mime-type': 'image/jpeg',
+                            },
+                        },
+                    },
+                },
+                {
+                    'id': 9302,
+                    'post_type': 'attachment',
+                    'title': 'Second Photo',
+                    'mime': 'image/jpeg',
+                    'menu_order': 2,
+                    'file': '2020/01/second.jpg',
+                    'meta': {
+                        'width': 600,
+                        'height': 400,
+                        'file': '2020/01/second.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'second-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            },
+                        },
+                    },
+                },
+                {
+                    'id': 9303,
+                    'post_type': 'attachment',
+                    'title': '',
+                    'mime': 'image/png',
+                    'menu_order': 2,
+                    'file': '2020/01/third-no-title.png',
+                },
+                {
+                    'id': 9304,
+                    'post_type': 'attachment',
+                    'title': 'Audio Track',
+                    'mime': 'audio/mpeg',
+                    'menu_order': 0,
+                    'file': '2020/01/track.mp3',
+                },
+                {
+                    'id': 9305,
+                    'post_type': 'post',
+                    'title': 'Child Post',
+                    'mime': '',
+                    'menu_order': 0,
+                },
+            ],
+            ops=[
+                # First image: no previous, next is 9302
+                {'op': 'get_previous_image_link', 'current': 9301},
+                {'op': 'previous_image_link', 'current': 9301},
+                {'op': 'get_next_image_link', 'current': 9301},
+                {'op': 'next_image_link', 'current': 9301},
+                # Middle image: previous is 9301, next is 9303
+                {'op': 'get_previous_image_link', 'current': 9302},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': 'medium'},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': [120, 80]},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': 'thumbnail', 'text': 'Prev Photo'},
+                {'op': 'get_previous_image_link', 'current': 9302, 'size': 'none', 'text': False},
+                {'op': 'previous_image_link', 'current': 9302, 'size': 'thumbnail', 'text': 'Go Back'},
+                {'op': 'get_next_image_link', 'current': 9302},
+                {'op': 'get_next_image_link', 'current': 9302, 'size': 'none', 'text': ''},
+                {'op': 'next_image_link', 'current': 9302, 'size': 'thumbnail', 'text': 'Forward'},
+                # Last image: previous is 9302, no next
+                {'op': 'get_adjacent_image_link', 'current': 9303, 'prev': True},
+                {'op': 'adjacent_image_link', 'current': 9303, 'prev': True, 'size': 'thumbnail', 'text': 'Earlier'},
+                {'op': 'get_adjacent_image_link', 'current': 9303, 'prev': False},
+                {'op': 'adjacent_image_link', 'current': 9303, 'prev': False},
+                # Non-image attachment (9304): PHP foreach ends at last index (2), prev -> 1 (9302), next -> empty
+                {'op': 'get_adjacent_image_link', 'current': 9304, 'prev': True},
+                {'op': 'get_adjacent_image_link', 'current': 9304, 'prev': False},
+            ],
+        ),
+        call(
+            'media_embedded_probe',
+            tag='embedded',
+            ops=[
+                {
+                    'content': '<p>Hello</p><audio src="a.mp3"></audio><video controls><source src="b.mp4" /></video><embed src="c.swf" /><iframe src="https://example.com">fallback</iframe><object data="d.pdf"></object><img src="e.jpg" />',
+                    'types': None,
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><video src="b.mp4"></video><iframe src="c"></iframe>',
+                    'types': 'video',
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><video src="b.mp4"></video><iframe src="c"></iframe>',
+                    'types': ['iframe', 'audio'],
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><embed src="x.swf"/>',
+                    'types': [],
+                },
+                {
+                    'content': '<audio src="unclosed"><IFRAME src="upper"></IFRAME><iframe src="ok">\nline2\n</iframe><img src="x.jpg" />',
+                    'types': None,
+                },
+                {
+                    'content': '<audio src="a.mp3"></audio><img src="x.jpg" />',
+                    'types': ['unknown'],
+                },
+                {
+                    'content': '<audio foo>bar /><video>ok</video>',
+                    'types': None,
+                },
+                {
+                    'content': '<p>Plain text only</p>',
+                    'types': None,
+                },
+            ],
+        ),
+        call(
+            'post_galleries_probe',
+            attachments=[
+                {
+                    'id': 9271,
+                    'parent': 9281,
+                    'title': 'Gal One',
+                    'file': '2020/01/gal1.jpg',
+                    'menu_order': 1,
+                    'meta': {
+                        'width': 800,
+                        'height': 600,
+                        'file': '2020/01/gal1.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'gal1-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            }
+                        },
+                    },
+                },
+                {
+                    'id': 9272,
+                    'parent': 9281,
+                    'title': 'Gal Two',
+                    'file': '2020/01/gal2.jpg',
+                    'menu_order': 2,
+                    'meta': {
+                        'width': 640,
+                        'height': 480,
+                        'file': '2020/01/gal2.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'gal2-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            }
+                        },
+                    },
+                },
+                {
+                    'id': 9273,
+                    'parent': 0,
+                    'title': 'Gal Three',
+                    'file': '2020/01/gal3.jpg',
+                    'menu_order': 3,
+                    'meta': {
+                        'width': 400,
+                        'height': 300,
+                        'file': '2020/01/gal3.jpg',
+                    },
+                },
+            ],
+            posts=[
+                {
+                    'id': 9280,
+                    'title': 'Shortcode Gallery Post',
+                    'content': '<p>Intro</p>[gallery ids="9271,9272" columns="2" link="file"]',
+                },
+                {
+                    'id': 9281,
+                    'title': 'Implicit Parent Gallery Post',
+                    'content': '[gallery]',
+                },
+                {
+                    'id': 9282,
+                    'title': 'New Block Gallery Post',
+                    'content': (
+                        '<!-- wp:gallery -->\n'
+                        '<figure class="wp-block-gallery">'
+                        '<!-- wp:image {"id":9271} -->\n'
+                        '<figure class="wp-block-image"><img src="http://example.com/a.jpg" alt=""/></figure>\n'
+                        '<!-- /wp:image -->'
+                        '<!-- wp:image {"id":9272} -->\n'
+                        '<figure class="wp-block-image"><img src="http://example.com/b.jpg" alt=""/></figure>\n'
+                        '<!-- /wp:image -->'
+                        '</figure>\n'
+                        '<!-- /wp:gallery -->'
+                    ),
+                },
+                {
+                    'id': 9283,
+                    'title': 'Old Block Gallery Post',
+                    'content': (
+                        '<!-- wp:gallery {"ids":[9271,9273]} -->\n'
+                        '<ul class="wp-block-gallery"><li><img src="http://example.com/x.jpg"/></li></ul>\n'
+                        '<!-- /wp:gallery -->\n'
+                        '<!-- wp:gallery -->\n'
+                        '<ul class="wp-block-gallery"><li><img src="http://example.com/old1.jpg"/><img src="http://example.com/old2.jpg"/></li></ul>\n'
+                        '<!-- /wp:gallery -->'
+                    ),
+                },
+                {
+                    'id': 9284,
+                    'title': 'Nested Group Gallery Post',
+                    'content': (
+                        '[gallery ids="9273"]\n'
+                        '<!-- wp:group --><div>'
+                        '<!-- wp:gallery {"ids":[9272]} -->\n'
+                        '<ul class="wp-block-gallery"><li><img src="http://example.com/n.jpg"/></li></ul>\n'
+                        '<!-- /wp:gallery -->'
+                        '</div><!-- /wp:group -->'
+                    ),
+                },
+                {
+                    'id': 9285,
+                    'title': 'No Gallery Post',
+                    'content': '<p>Just a paragraph</p>',
+                },
+            ],
+            ops=[
+                {'fn': 'get_post_galleries', 'post_id': 9280, 'html': True},
+                {'fn': 'get_post_galleries', 'post_id': 9280, 'html': False},
+                {'fn': 'get_post_gallery', 'post_id': 9280, 'html': True},
+                {'fn': 'get_post_gallery', 'post_id': 9280, 'html': False},
+                {'fn': 'get_post_galleries_images', 'post_id': 9280},
+                {'fn': 'get_post_gallery_images', 'post_id': 9280},
+                {'fn': 'get_post_galleries', 'post_id': 9281, 'html': False},
+                {'fn': 'get_post_gallery_images', 'post_id': 9281},
+                {'fn': 'get_post_galleries', 'post_id': 9282, 'html': True},
+                {'fn': 'get_post_galleries', 'post_id': 9282, 'html': False},
+                {'fn': 'get_post_gallery_images', 'post_id': 9282},
+                {'fn': 'get_post_galleries', 'post_id': 9283, 'html': True},
+                {'fn': 'get_post_galleries', 'post_id': 9283, 'html': False},
+                {'fn': 'get_post_galleries_images', 'post_id': 9283},
+                {'fn': 'get_post_galleries', 'post_id': 9284, 'html': False},
+                {'fn': 'get_post_galleries_images', 'post_id': 9284},
+                {'fn': 'get_post_galleries', 'post_id': 9285, 'html': True},
+                {'fn': 'get_post_gallery', 'post_id': 9285, 'html': False},
+                {'fn': 'get_post_gallery_images', 'post_id': 9285},
+                {'fn': 'get_post_galleries', 'post_id': 999999, 'html': True},
+                {'fn': 'gallery_shortcode', 'attr': {'ids': '9271,9272', 'columns': '2', 'size': 'thumbnail', 'link': 'file'}},
+                {'fn': 'gallery_shortcode', 'attr': {'ids': '9271', 'itemtag': 'div', 'icontag': 'span', 'captiontag': 'p'}},
+            ],
+        ),
+        call(
+            'media_shortcodes_probe',
+            ops=[
+                {'fn': 'wp_mediaelement_fallback', 'url': 'https://example.com/audio.mp3'},
+                {'fn': 'wp_mediaelement_fallback', 'url': 'https://example.com/video.mp4?a=1&b=2'},
+                {'fn': 'wp_mediaelement_fallback', 'url': ''},
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'id': 'attachment_42', 'align': 'aligncenter', 'width': '300', 'caption': 'A nice photo'},
+                    'content': '<img src="https://example.com/p.jpg" width="300" height="200" />',
+                },
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'id': 'attachment_42', 'align': 'alignleft', 'width': '200', 'class': 'extra'},
+                    'content': '<img src="https://example.com/p.jpg" width="200" height="100" /> Extracted caption',
+                },
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'width': '0', 'caption': 'Ignored'},
+                    'content': '<img src="https://example.com/p.jpg" />',
+                },
+                {
+                    'fn': 'img_caption_shortcode',
+                    'attr': {'caption_id': 'my_cap', 'width': '150', 'caption': 'Custom ID'},
+                    'content': '<img src="https://example.com/p.jpg" />',
+                },
+                {
+                    'fn': 'wp_audio_shortcode',
+                    'attr': {'src': 'https://example.com/track.mp3', 'loop': 'on', 'preload': 'metadata'},
+                },
+                {
+                    'fn': 'wp_audio_shortcode',
+                    'attr': {'src': ''},
+                },
+                {
+                    'fn': 'wp_video_shortcode',
+                    'attr': {'src': 'https://example.com/clip.mp4', 'width': '640', 'height': '360', 'poster': 'https://example.com/p.jpg'},
+                },
+                {
+                    'fn': 'wp_video_shortcode',
+                    'attr': {'src': ''},
+                },
+            ],
+        ),
+        call(
+            'playlist_probe',
+            posts=[
+                {'id': 9290, 'title': 'Playlist Parent', 'content': ''},
+            ],
+            attachments=[
+                {
+                    'id': 9291,
+                    'parent': 9290,
+                    'title': 'Alpha Song',
+                    'excerpt': 'Track one caption',
+                    'content': 'Track one description',
+                    'file': '2020/01/alpha.mp3',
+                    'mime': 'audio/mpeg',
+                    'menu_order': 1,
+                    'thumb_id': 9295,
+                    'meta': {
+                        'artist': 'The Testers',
+                        'album': 'Test Album',
+                        'genre': 'Rock',
+                        'year': '2020',
+                        'length_formatted': '3:21',
+                    },
+                },
+                {
+                    'id': 9292,
+                    'parent': 9290,
+                    'title': 'Beta Song <Live>',
+                    'excerpt': '',
+                    'content': '',
+                    'file': '2020/01/beta.mp3',
+                    'mime': 'audio/mpeg',
+                    'menu_order': 2,
+                    'meta': {
+                        'artist': 'Solo Artist',
+                        'length_formatted': '2:05',
+                    },
+                },
+                {
+                    'id': 9293,
+                    'parent': 9290,
+                    'title': 'Clip One',
+                    'excerpt': 'First video',
+                    'content': '',
+                    'file': '2020/01/clip1.mp4',
+                    'mime': 'video/mp4',
+                    'menu_order': 1,
+                    'meta': {
+                        'width': 1280,
+                        'height': 720,
+                        'length_formatted': '0:45',
+                    },
+                },
+                {
+                    'id': 9294,
+                    'parent': 9290,
+                    'title': 'Clip Two',
+                    'excerpt': '',
+                    'content': '',
+                    'file': '2020/01/clip2.mp4',
+                    'mime': 'video/mp4',
+                    'menu_order': 2,
+                    'meta': {
+                        'length_formatted': '1:10',
+                    },
+                },
+                {
+                    'id': 9295,
+                    'parent': 9290,
+                    'title': 'Cover Art',
+                    'file': '2020/01/cover.jpg',
+                    'mime': 'image/jpeg',
+                    'meta': {
+                        'width': 600,
+                        'height': 600,
+                        'file': '2020/01/cover.jpg',
+                        'sizes': {
+                            'thumbnail': {
+                                'file': 'cover-150x150.jpg',
+                                'width': 150,
+                                'height': 150,
+                                'mime-type': 'image/jpeg',
+                            },
+                        },
+                    },
+                },
+            ],
+            ops=[
+                {'fn': 'wp_underscore_playlist_templates'},
+                {'fn': 'wp_playlist_scripts', 'type': 'audio'},
+                {'fn': 'wp_playlist_scripts', 'type': 'video'},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'ids': '9291,9292'}},
+                {
+                    'fn': 'wp_playlist_shortcode',
+                    'attr': {
+                        'ids': '9292,9291',
+                        'style': 'dark',
+                        'tracklist': 'false',
+                        'tracknumbers': 'false',
+                        'images': 'false',
+                        'artists': 'false',
+                    },
+                },
+                {'fn': 'wp_playlist_shortcode', 'attr': {'id': '9290'}},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'id': '9290', 'exclude': '9291'}},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'id': '9290', 'orderby': 'ID', 'order': 'DESC'}},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'type': 'video', 'ids': '9293,9294'}},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'type': 'video', 'ids': '9294'}},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'ids': '999998'}},
+                {'fn': 'wp_playlist_shortcode', 'attr': {'ids': '9291,9292'}, 'is_feed': True},
+            ],
+        ),
+        call(
+            'maybe_generate_metadata_probe',
+            tag='maybe-gen',
+            png_hex=png_bytes(40, 30).hex(),
+        ),
+        call(
+            'media_misc_probe',
+            ops=[
+                {'fn': 'wp_get_chromium_major_version', 'ua': None},
+                {'fn': 'wp_get_chromium_major_version', 'ua': ''},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Safari/537.36'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Chrome/136.0.0.0 Safari/537.36'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Chrome/137.0.0.0 Safari/537.36'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Mozilla/5.0 Chrome/abc Chrome/140.1.2'},
+                {'fn': 'wp_get_chromium_major_version', 'ua': 'Chrome/0'},
+                {
+                    'fn': 'wp_add_crossorigin_attributes',
+                    'html': (
+                        '<script src="http://127.0.0.1:8081/a.js"></script>'
+                        '<script src="https://cdn.example/b.js"></script>'
+                        '<link rel="stylesheet" href="/local.css">'
+                        '<link rel="stylesheet" href="https://cdn.example/c.css">'
+                        '<video src="https://cdn.example/v.mp4"></video>'
+                        '<video poster="https://cdn.example/p.jpg" src="/local.mp4"></video>'
+                        '<audio><source src="https://cdn.example/a.mp3"></audio>'
+                        '<video><source src="/local.mp4"></video>'
+                        '<source src="https://cdn.example/orphan.mp3">'
+                        '<script crossorigin src="https://cdn.example/x.js"></script>'
+                        '<video crossorigin="use-credentials" src="https://cdn.example/u.mp4"></video>'
+                        '<img src="https://cdn.example/i.png">'
+                        '<script src></script>'
+                    ),
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': '127.0.0.1:8081',
+                    'ua': 'Mozilla/5.0 Chrome/137.0.0.0',
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': 'localhost:8081',
+                    'ua': 'Mozilla/5.0 Safari/537.36',
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': 'localhost:8081',
+                    'ua': 'Mozilla/5.0 Chrome/136.0.0.0',
+                },
+                {
+                    'fn': 'wp_set_client_side_media_processing_flag',
+                    'host': 'sub.localhost',
+                    'ua': 'Mozilla/5.0 Chrome/137.0.0.0',
+                },
+                {
+                    'fn': 'wp_start_cross_origin_isolation_output_buffer',
+                    'ua': 'Mozilla/5.0 Chrome/136.0.0.0',
+                    'html': '<script src="https://cdn.example/a.js"></script>',
+                },
+                {
+                    'fn': 'wp_start_cross_origin_isolation_output_buffer',
+                    'ua': 'Mozilla/5.0 Chrome/137.0.0.0',
+                    'html': '<script src="https://cdn.example/a.js"></script><link href="/local.css">',
+                },
+                {
+                    'fn': 'wp_show_heic_upload_error',
+                    'settings': {'runtimes': 'html5', 'url': '/wp-admin/async-upload.php'},
+                },
+                {
+                    'fn': 'wp_show_heic_upload_error',
+                    'settings': [],
+                },
+                {'fn': 'wpview_media_sandbox_styles'},
+                # wp_get_media_creation_timestamp
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {}},
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {'fileformat': ''}},
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {'fileformat': 'mp3'}},
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'asf',
+                        'asf': {'file_properties_object': {'creation_date_unix': 1700000000}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'asf',
+                        'asf': {'file_properties_object': {'creation_date_unix': '1700000123'}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {'fileformat': 'asf', 'asf': {}},
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'matroska',
+                        'matroska': {'comments': {'creation_time': ['2023-05-15T10:20:30Z']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'webm',
+                        'matroska': {'comments': {'creation_time': ['2023-05-15 10:20:30']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'webm',
+                        'matroska': {'comments': {'creation_time': ['not-a-date']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'matroska',
+                        'matroska': {'info': [{'DateUTC_unix': 1650000000}]},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'quicktime',
+                        'quicktime': {'moov': {'subatoms': [{'creation_time_unix': 1600000000}]}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'mp4',
+                        'quicktime': {'moov': {'subatoms': [{'creation_time_unix': '1600000500'}]}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {'fileformat': 'mp4', 'quicktime': {}},
+                },
+                # wp_add_id3_tag_data
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {'existing': 'keep'},
+                    'data': {
+                        'id3v2': {
+                            'comments': {
+                                'title': ['<b>Song</b><script>alert(1)</script>'],
+                                'artist': ['Artist A', 'Ignored B'],
+                                'length': ['123'],
+                                'empty_field': [],
+                                'terms_of_use': ['yright notice. All rights reserved.'],
+                                'nested': [['<em>Inner</em><script>x</script>']],
+                            },
+                            'APIC': [
+                                {
+                                    'data': 'IMGDATA',
+                                    'image_mime': 'image/jpeg',
+                                    'image_width': 100,
+                                    'image_height': 80,
+                                }
+                            ],
+                        },
+                        'id3v1': {'comments': {'title': ['Should Not Overwrite']}},
+                    },
+                },
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {},
+                    'data': {
+                        'id3v2': {'comments': {}},
+                        'id3v1': {
+                            'comments': {
+                                'title': ['Fallback Title'],
+                                'terms_of_use': ['Already Copyright notice.'],
+                                'scalar_comment': '<i>Scalar</i><script>bad</script>',
+                            }
+                        },
+                        'comments': {
+                            'picture': [{'data': 'PNGDATA', 'image_mime': 'image/png'}]
+                        },
+                    },
+                },
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {},
+                    'data': {
+                        'id3v2': {'APIC': [{'data': ''}]},
+                        'comments': {
+                            'picture': [{'data': 'SHOULD_NOT_USE', 'image_mime': 'image/png'}]
+                        },
+                    },
+                },
+                # wp_read_video_metadata
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': '/nonexistent/wprs-missing-video.mp4',
+                },
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', '320x240.mp4'),
+                },
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', '64x48.mp4'),
+                },
+            ],
+        ),
+    ])
+    # wp-admin/includes/media.php caption and editor HTML helpers:
+    # _cleanup_image_add_caption, image_add_caption, get_image_send_to_editor,
+    # image_media_send_to_editor, media_send_to_editor.
+    out.append([
+        seed_step,
+        call(
+            'media_helper_probe',
+            ops=[
+                # _cleanup_image_add_caption
+                {'fn': '_cleanup_image_add_caption', 'text': '<a\n\thref="https://example.test"\r\nclass="x">'},
+                {'fn': '_cleanup_image_add_caption', 'text': 'no\nnewlines\there\r\nend'},
+                {'fn': '_cleanup_image_add_caption', 'text': 'plain text'},
+                # image_add_caption
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="300" height="200" class="alignleft size-medium wp-image-42" />',
+                    'id': 42,
+                    'caption': 'Simple caption',
+                    'title': 'Title',
+                    'align': 'left',
+                    'url': '',
+                    'size': 'medium',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="300" class="aligncenter size-medium" />',
+                    'id': 0,
+                    'caption': '',
+                    'title': '',
+                    'align': 'center',
+                    'url': '',
+                    'size': 'medium',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" class="alignright" />',
+                    'id': 42,
+                    'caption': 'No width attribute',
+                    'title': '',
+                    'align': 'right',
+                    'url': '',
+                    'size': 'medium',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<a href="https://example.test"><img src="a.jpg" width=\'640\' class=\'size-large alignnone\' /></a>',
+                    'id': 99,
+                    'caption': "Line 1 \r\n\t <a href=\"https://example.test\"\n\ttitle=\"hello\">link</a>\n\nLine 3",
+                    'title': '',
+                    'align': '',
+                    'url': 'https://example.test',
+                    'size': 'large',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="auto" width="150" class="alignleft alignright" />',
+                    'id': -5,
+                    'caption': '0',
+                    'title': '',
+                    'align': 'left',
+                    'url': '',
+                    'size': 'thumbnail',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="150" class="alignleft alignright" />',
+                    'id': -5,
+                    'caption': '  Leading spaces  \n\tSecond line  ',
+                    'title': '',
+                    'align': '0',
+                    'url': '',
+                    'size': 'thumbnail',
+                    'alt': '',
+                },
+                # get_image_send_to_editor
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': '',
+                    'title': 'Ignored title',
+                    'align': 'none',
+                    'url': '',
+                    'rel': False,
+                    'size': 'medium',
+                    'alt': 'Alt text',
+                },
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': 'A caption\nwith newline',
+                    'title': 'Ignored',
+                    'align': 'left',
+                    'url': 'http://127.0.0.1:8081/?attachment_id=777001',
+                    'rel': True,
+                    'size': 'medium',
+                    'alt': 'Alt "quoted"',
+                },
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': 'Custom rel',
+                    'title': '',
+                    'align': 'right',
+                    'url': 'https://example.test/photo',
+                    'rel': 'noopener "nofollow"',
+                    'size': 'thumbnail',
+                    'alt': '',
+                },
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': '',
+                    'title': '',
+                    'align': 'center',
+                    'url': 'https://example.test/photo',
+                    'rel': '0',
+                    'size': [200, 150],
+                    'alt': 'Custom dims',
+                },
+                # image_media_send_to_editor
+                {
+                    'fn': 'image_media_send_to_editor',
+                    'html': '<a href="fallback">Fallback</a>',
+                    'id': 777001,
+                    'attachment': {
+                        'url': 'http://127.0.0.1:8081/?attachment_id=777001',
+                        'align': 'left',
+                        'image-size': 'medium',
+                        'image_alt': 'Photo alt',
+                        'post_excerpt': 'Photo caption',
+                        'post_title': 'Photo title',
+                    },
+                },
+                {
+                    'fn': 'image_media_send_to_editor',
+                    'html': '<a href="fallback">Fallback</a>',
+                    'id': 777001,
+                    'attachment': {
+                        'url': 'https://example.test/plain.jpg',
+                        'align': '',
+                        'image-size': '',
+                        'image_alt': '',
+                        'post_excerpt': '',
+                        'post_title': 'Plain title',
+                    },
+                },
+                {
+                    'fn': 'image_media_send_to_editor',
+                    'html': '<a href="notes.txt">Notes</a>',
+                    'id': 777005,
+                    'attachment': {
+                        'url': 'http://127.0.0.1:8081/wp-content/uploads/2020/01/notes.txt',
+                        'post_excerpt': '',
+                        'post_title': 'Notes',
+                    },
+                },
+                # media_send_to_editor
+                {
+                    'fn': 'media_send_to_editor',
+                    'html': '<img src="http://127.0.0.1:8081/a.jpg" alt="Hello" />',
+                },
+                {
+                    'fn': 'media_send_to_editor',
+                    'html': '</script><a href="/x">Café & "quotes"</a>\nLine 2',
+                },
             ],
         ),
     ])

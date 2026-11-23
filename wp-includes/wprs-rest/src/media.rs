@@ -75,7 +75,7 @@ fn prepend_attachment<C: RestContext>(
         }
         let mut attr = PhpArray::new();
         attr.insert(Key::from_bytes(b"src".to_vec()), Value::String(url));
-        wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr)?
+        wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr)?.unwrap_or_default()
     } else if mime.starts_with(b"video/") {
         // wp_attachment_is( 'video' ): the attached file's extension too.
         let id = post_id(&post);
@@ -109,7 +109,7 @@ fn prepend_attachment<C: RestContext>(
         {
             return unsupported("video attachments with a poster image");
         }
-        wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr)?
+        wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr)?.unwrap_or_default()
     } else if is_playable(&post)? {
         return unsupported("playable attachment content");
     } else {

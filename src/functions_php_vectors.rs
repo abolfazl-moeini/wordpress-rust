@@ -2455,6 +2455,430 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             transport(&Value::Array(f::wp_auth_check(resp, logged_in, grace)))
         }
         "get_num_queries" => json!(f::get_num_queries(program["n"].as_i64().unwrap_or(0))),
+        "wp_get_server_protocol" => {
+            let sp = match &program["server_protocol"] {
+                Json::Null => None,
+                v => Some(hex(v)?),
+            };
+            json!(f::wp_get_server_protocol(sp.as_deref()))
+        }
+        "wp_convert_hr_to_bytes" => {
+            let val = hex(&program["value"])?;
+            json!(f::wp_convert_hr_to_bytes(&val))
+        }
+        "wp_is_ini_value_changeable" => {
+            let setting = hex(&program["setting"])?;
+            let ini_all: Option<Vec<(Vec<u8>, i64)>> = match &program["ini_all"] {
+                Json::Array(arr) => {
+                    let mut entries = Vec::with_capacity(arr.len());
+                    for item in arr {
+                        let k = hex(&item["k"])?;
+                        let a = item["a"].as_i64().unwrap_or(0);
+                        entries.push((k, a));
+                    }
+                    Some(entries)
+                }
+                _ => None,
+            };
+            json!(f::wp_is_ini_value_changeable(&setting, ini_all.as_deref()))
+        }
+        "status_header" => {
+            let code = scalar(&program["code"])?;
+            let desc = hex(&program["description"])?;
+            let sp = match &program["server_protocol"] {
+                Json::Null => None,
+                v => Some(hex(v)?),
+            };
+            let protocol = f::wp_get_server_protocol(sp.as_deref());
+            let mut ctx = Context::default();
+            let suffix = match &program["filter_suffix"] {
+                Json::Null => None,
+                v => Some(hex(v)?),
+            };
+            let suffix_for_cb = suffix.clone();
+            ctx.hooks.add(
+                "status_header",
+                "obs",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                        let sh = args.first().cloned().unwrap_or(Value::Null);
+                        let c = args.get(1).cloned().unwrap_or(Value::Null);
+                        let d = args.get(2).cloned().unwrap_or(Value::Null);
+                        let p = args.get(3).cloned().unwrap_or(Value::Null);
+                        ctx.calls.push(json!({
+                            "status_header": transport(&sh),
+                            "code": transport(&c),
+                            "description": transport(&d),
+                            "protocol": transport(&p),
+                        }));
+                        if let Some(suf) = &suffix_for_cb {
+                            let mut bytes = sh.to_string_bytes();
+                            bytes.extend_from_slice(suf);
+                            Value::String(bytes)
+                        } else {
+                            sh
+                        }
+                    }),
+                },
+            );
+            let res = wprs_hooks::status_header(&mut ctx, &code, &desc, protocol, false);
+            json!({
+                "emitted": res.map(|(h, c)| json!({"header": transport(&Value::String(h)), "code": c})),
+                "calls": ctx.calls,
+            })
+        }
+        "wp_get_nocache_headers" => {
+            let mut ctx = Context::default();
+            let add_extra = program["add_extra"].as_bool().unwrap_or(false);
+            let override_lm = program["override_lm"].as_bool().unwrap_or(false);
+            if add_extra || override_lm {
+                ctx.hooks.add(
+                    "nocache_headers",
+                    "mod",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 1,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                            ctx.calls.push(json!("nocache_headers"));
+                            let mut arr = match args.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => wprs_php::PhpArray::new(),
+                            };
+                            if add_extra {
+                                arr.insert(
+                                    wprs_php::Key::from_bytes(b"X-Custom".to_vec()),
+                                    Value::String(b"1".to_vec()),
+                                );
+                            }
+                            if override_lm {
+                                arr.insert(
+                                    wprs_php::Key::from_bytes(b"Last-Modified".to_vec()),
+                                    Value::String(b"Mon, 01 Jan 2024 00:00:00 GMT".to_vec()),
+                                );
+                            }
+                            Value::Array(arr)
+                        }),
+                    },
+                );
+            }
+            let res = wprs_hooks::wp_get_nocache_headers(&mut ctx);
+            json!({"result": transport(&Value::Array(res)), "calls": ctx.calls})
+        }
+        "get_dirsize" => {
+            let tmp = make_temp_dir("get_dirsize")?;
+            let sub = tmp.join("sub");
+            let _ = std::fs::create_dir_all(&sub);
+            let _ = std::fs::write(tmp.join("a.txt"), b"12345");
+            let _ = std::fs::write(sub.join("b.txt"), b"1234567890");
+            let target = match program["target"].as_str().unwrap_or("root") {
+                "missing" => tmp.join("nope"),
+                "sub" => sub.clone(),
+                _ => tmp.clone(),
+            };
+            let mut ctx = Context::default();
+            let mut cache = wprs_php::PhpArray::new();
+            if let Some(cv) = program["cached"].as_i64() {
+                cache.insert(
+                    wprs_php::Key::from_bytes(target.to_string_lossy().into_owned().into_bytes()),
+                    Value::Int(cv),
+                );
+            }
+            let res = wprs_hooks::get_dirsize(
+                &mut ctx,
+                target.to_string_lossy().as_bytes(),
+                30,
+                false,
+                true,
+                &mut cache,
+            );
+            let cached_val = cache
+                .get(&wprs_php::Key::from_bytes(
+                    target.to_string_lossy().into_owned().into_bytes(),
+                ))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let _ = std::fs::remove_dir_all(&tmp);
+            json!({"result": transport(&res), "cached_after": transport(&cached_val)})
+        }
+        "clean_dirsize_cache" => {
+            let path_val = value_in(&program["path"])?;
+            let mut cache = match value_in(&program["cache"])? {
+                Value::Array(a) => Some(a),
+                _ => None,
+            };
+            let err = wprs_hooks::clean_dirsize_cache(&path_val, &mut cache);
+            let cache_out = match cache {
+                Some(a) => Value::Array(a),
+                None => Value::Bool(false),
+            };
+            json!({
+                "error": err.map(|e| transport(&Value::String(e))),
+                "cache": transport(&cache_out),
+            })
+        }
+        "wp_raise_memory_limit" => {
+            let context = hex(&program["context"])?;
+            let current = hex(&program["current_limit"])?;
+            let wp_max = hex(&program["wp_max_limit"])?;
+            let filter_override = match &program["filter_override"] {
+                Json::Null => None,
+                v => Some(hex(v)?),
+            };
+            let mut ctx = Context::default();
+            if let Some(ov) = filter_override {
+                let hook_name = match context.as_slice() {
+                    b"admin" => "admin_memory_limit".to_string(),
+                    b"image" => "image_memory_limit".to_string(),
+                    b"cron" => "cron_memory_limit".to_string(),
+                    other => format!("{}_memory_limit", String::from_utf8_lossy(other)),
+                };
+                let hook_log = hook_name.clone();
+                ctx.hooks.add(
+                    &hook_name,
+                    "ov",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 1,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, _| {
+                            ctx.calls.push(json!(hook_log));
+                            Value::String(ov.clone())
+                        }),
+                    },
+                );
+            }
+            let res = wprs_hooks::wp_raise_memory_limit(
+                &mut ctx, &context, true, &current, &wp_max, true,
+            );
+            json!({"result": transport(&res), "calls": ctx.calls})
+        }
+        "wp_debug_backtrace_summary" => {
+            let ignore_class = match &program["ignore_class"] {
+                Json::Null => None,
+                v => Some(hex(v)?),
+            };
+            let skip_frames = program["skip_frames"].as_i64().unwrap_or(0);
+            let pretty = program["pretty"].as_bool().unwrap_or(true);
+            let via_hook = program["via_hook"].as_bool().unwrap_or(false);
+            let mut trace = vec![
+                f::BacktraceFrame {
+                    class: None,
+                    call_type: Vec::new(),
+                    function: b"wp_debug_backtrace_summary".to_vec(),
+                    arg0: None,
+                },
+                f::BacktraceFrame {
+                    class: Some(b"WprsBtHelper".to_vec()),
+                    call_type: b"->".to_vec(),
+                    function: b"leaf".to_vec(),
+                    arg0: None,
+                },
+                f::BacktraceFrame {
+                    class: Some(b"WprsBtHelper".to_vec()),
+                    call_type: b"::".to_vec(),
+                    function: b"mid".to_vec(),
+                    arg0: None,
+                },
+            ];
+            if via_hook {
+                trace.push(f::BacktraceFrame {
+                    class: None,
+                    call_type: Vec::new(),
+                    function: b"{closure}".to_vec(),
+                    arg0: None,
+                });
+                trace.push(f::BacktraceFrame {
+                    class: Some(b"WP_Hook".to_vec()),
+                    call_type: b"->".to_vec(),
+                    function: b"apply_filters".to_vec(),
+                    arg0: None,
+                });
+                trace.push(f::BacktraceFrame {
+                    class: Some(b"WP_Hook".to_vec()),
+                    call_type: b"->".to_vec(),
+                    function: b"do_action".to_vec(),
+                    arg0: None,
+                });
+                trace.push(f::BacktraceFrame {
+                    class: None,
+                    call_type: Vec::new(),
+                    function: b"do_action".to_vec(),
+                    arg0: Some(b"wprs_bt_hook".to_vec()),
+                });
+            }
+            trace.push(f::BacktraceFrame {
+                class: None,
+                call_type: Vec::new(),
+                function: b"wprs_bt_entry".to_vec(),
+                arg0: None,
+            });
+            let res = f::wp_debug_backtrace_summary(
+                &trace,
+                ignore_class.as_deref(),
+                skip_frames,
+                pretty,
+                b"/wp-content",
+                b"/",
+            );
+            transport(&res)
+        }
+        "wp_auth_check_load" => {
+            let is_admin = program["is_admin"].as_bool().unwrap_or(false);
+            let logged_in = program["logged_in"].as_bool().unwrap_or(false);
+            let screen_id = hex(&program["screen_id"])?;
+            let filter_val = program["filter_val"].as_bool();
+            let mut ctx = Context::default();
+            if let Some(fv) = filter_val {
+                ctx.hooks.add(
+                    "wp_auth_check_load",
+                    "filt",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 2,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                            ctx.calls.push(json!({
+                                "hook": "wp_auth_check_load",
+                                "show": args.first().map(|v| v.to_bool()).unwrap_or(false),
+                            }));
+                            Value::Bool(fv)
+                        }),
+                    },
+                );
+            }
+            let enqueued = wprs_hooks::wp_auth_check_load(
+                &mut ctx,
+                is_admin,
+                logged_in,
+                false,
+                &screen_id,
+                &Value::Null,
+            );
+            let admin_prio = ctx.hooks.has_action(
+                "admin_print_footer_scripts",
+                Some("wp_auth_check_html"),
+                None,
+            );
+            let wp_prio =
+                ctx.hooks
+                    .has_action("wp_print_footer_scripts", Some("wp_auth_check_html"), None);
+            json!({
+                "enqueued": enqueued,
+                "admin_action": transport(&admin_prio),
+                "wp_action": transport(&wp_prio),
+                "calls": ctx.calls,
+            })
+        }
+        "wp_auth_check_html" => {
+            let login_url = hex(&program["login_url"])?;
+            let http_host = hex(&program["http_host"])?;
+            let is_ssl = program["is_ssl"].as_bool().unwrap_or(false);
+            let filter_same = program["filter_same"].as_bool();
+            let mut current_domain = if is_ssl {
+                b"https://".to_vec()
+            } else {
+                b"http://".to_vec()
+            };
+            current_domain.extend_from_slice(&http_host);
+            let mut ctx = Context::default();
+            if let Some(fs) = filter_same {
+                ctx.hooks.add(
+                    "wp_auth_check_same_domain",
+                    "filt",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 1,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                            ctx.calls.push(json!({
+                                "hook": "wp_auth_check_same_domain",
+                                "same": args.first().map(|v| v.to_bool()).unwrap_or(false),
+                            }));
+                            Value::Bool(fs)
+                        }),
+                    },
+                );
+            }
+            let html = wprs_hooks::wp_auth_check_html(
+                &mut ctx,
+                &login_url,
+                &current_domain,
+                b"en_US",
+                |url, locale| {
+                    let mut c = Context::default();
+                    let args = vec![
+                        (b"interim-login".to_vec(), Value::String(b"1".to_vec())),
+                        (b"wp_lang".to_vec(), Value::String(locale.to_vec())),
+                    ];
+                    wprs_formatting::query_arg::add_query_arg(&mut c, &args, url)
+                        .unwrap_or_else(|_| url.to_vec())
+                },
+                |url| {
+                    let mut c = Context::default();
+                    wprs_formatting::url::esc_url(
+                        &mut c,
+                        Value::String(url.to_vec()),
+                        Value::Null,
+                        Value::String(b"display".to_vec()),
+                    )
+                    .map(|v| v.to_string_bytes())
+                    .unwrap_or_else(|_| url.to_vec())
+                },
+            );
+            json!({"html": transport(&Value::String(html)), "calls": ctx.calls})
+        }
+        "wp_maybe_load_widgets" => {
+            let filter_val = program["filter_val"].as_bool();
+            let mut ctx = Context::default();
+            if let Some(fv) = filter_val {
+                ctx.hooks.add(
+                    "load_default_widgets",
+                    "filt",
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 1,
+                        function: std::sync::Arc::new(move |ctx: &mut Context, _| {
+                            ctx.calls.push(json!("load_default_widgets"));
+                            Value::Bool(fv)
+                        }),
+                    },
+                );
+            }
+            let _ = wprs_hooks::wp_maybe_load_widgets(&mut ctx);
+            let prio = ctx
+                .hooks
+                .has_action("_admin_menu", Some("wp_widgets_add_menu"), None);
+            json!({"has_action": transport(&prio), "calls": ctx.calls})
+        }
+        "wp_widgets_add_menu" => {
+            let supports = program["supports_widgets"].as_bool().unwrap_or(false);
+            let is_block = program["is_block_theme"].as_bool().unwrap_or(true);
+            let mut submenu = match value_in(&program["submenu"])? {
+                Value::Array(a) => a,
+                _ => wprs_php::PhpArray::new(),
+            };
+            f::wp_widgets_add_menu(&mut submenu, supports, is_block);
+            transport(&Value::Array(submenu))
+        }
+        "wp_schedule_delete_old_privacy_export_files" => {
+            let already = program["already_scheduled"].as_bool().unwrap_or(false);
+            let mut cron = wprs_php::PhpArray::new();
+            if already {
+                f::wp_schedule_delete_old_privacy_export_files(false, 1_700_000_000, &mut cron);
+            }
+            let added =
+                f::wp_schedule_delete_old_privacy_export_files(false, 1_700_000_100, &mut cron);
+            json!({"scheduled": true, "added": added})
+        }
+        "wp_schedule_personal_data_cleanup_requests" => {
+            let already = program["already_scheduled"].as_bool().unwrap_or(false);
+            let mut cron = wprs_php::PhpArray::new();
+            if already {
+                f::wp_schedule_personal_data_cleanup_requests(false, 1_700_000_000, &mut cron);
+            }
+            let added =
+                f::wp_schedule_personal_data_cleanup_requests(false, 1_700_000_100, &mut cron);
+            json!({"scheduled": true, "added": added})
+        }
         _ => return Err(format!("Unknown functions.php function {function}")),
     })
 }

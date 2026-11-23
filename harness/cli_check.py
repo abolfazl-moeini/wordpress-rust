@@ -28,6 +28,23 @@ EXPORT_DIR = tempfile.mkdtemp(prefix='wprs-cli-export-')
 
 SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
 
+# CSV files for wp user import-csv, read by both programs.
+IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))
+(IMPORT_DIR / 'users.csv').write_text(
+    'user_login,user_email,display_name,role,first_name,last_name\n'
+    'harness_csv_a,csv-a@example.test,CSV <b>A</b>,author,Ann,Able\n'
+    'harness_csv_b,csv-b@example.test,,editor,Bob,Baker\r\n'
+    '\n'
+    'harness_csv_c,csv-c@example.test,C,nope,,\n'
+    '"harness_csv_q","csv-q@example.test","Quoted, ""Name""",subscriber,,\n')
+(IMPORT_DIR / 'more.csv').write_text(
+    'user_login,user_email,roles,user_pass,user_url,nickname,description\n'
+    'harness_csv_d,csv-d@example.test,"author, contributor",Secret-9,http://d.test,Dee,Bio <b>x</b>\n'
+    'harness_csv_e,csv-a@example.test,subscriber,x,,,\n'
+    'harness_csv_f,csv-f@example.test,"author,bogus",x,,,\n'
+    ',csv-g@example.test,,x,,,\n'
+    'harness_csv_b,csv-b2@example.test,0,y,http://b.test,,\n')
+
 # (case name, [invocation]); an invocation is an argv list or
 # {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
 # on the harness's fixed clock, for invocations that write the time.
@@ -1503,6 +1520,47 @@ CASES = [
          '--orderby=comment_ID', '--order=desc', '--number=5', '--format=csv'],
         ['post', 'get', '1', '--field=comment_count'],
     ]),
+    ('post:generate', [
+        ['post', 'generate', '--post_type=nope'],
+        ['post', 'generate', '--post_author=nobody'],
+        {'argv': ['post', 'generate', '--count=2'], 'clock': True},
+        {'argv': ['post', 'generate', '--count=2', '--post_type=page', '--post_status=draft', '--format=ids'],
+         'clock': True},
+        {'argv': ['post', 'generate', '--count=2', '--post_title=Hello World', '--post_author=1',
+                  '--post_date=2024-03-05', '--format=ids'], 'clock': True},
+        {'argv': ['post', 'generate', '--count=1', '--post_date=2024-03-05-10:20:30', '--post_content',
+                  '--format=ids'], 'stdin': 'Generated <b>body</b>\n', 'clock': True},
+        {'argv': ['post', 'generate', '--count=0', '--format=ids'], 'clock': True},
+        ['post', 'list', '--post_type=post,page', '--post_status=any',
+         '--fields=post_title,post_name,post_status,post_author,post_date,post_date_gmt,post_parent,post_type',
+         '--orderby=ID', '--order=desc', '--posts_per_page=7', '--format=csv'],
+        ['post', 'list', '--post_type=post', '--orderby=ID', '--order=desc', '--posts_per_page=1',
+         '--field=post_content'],
+    ]),
+    ('user:import-csv', [
+        ['user', 'import-csv'], ['user', 'import-csv', '/nonexistent/wprs-users.csv'],
+        {'argv': ['user', 'import-csv', str(IMPORT_DIR / 'users.csv')], 'clock': True},
+        ['user', 'get', 'harness_csv_a', '--fields=user_login,display_name,user_email,user_nicename,roles',
+         '--format=json'],
+        ['user', 'get', 'harness_csv_b', '--fields=display_name,roles', '--format=json'],
+        ['user', 'get', 'harness_csv_q', '--fields=display_name,roles', '--format=json'],
+        ['user', 'meta', 'list', 'harness_csv_a', '--format=csv'],
+        {'argv': ['user', 'import-csv', str(IMPORT_DIR / 'users.csv'), '--skip-update'], 'clock': True},
+        {'argv': ['user', 'import-csv', str(IMPORT_DIR / 'more.csv')], 'clock': True},
+        ['user', 'check-password', 'harness_csv_d', 'Secret-9'],
+        ['user', 'get', 'harness_csv_d', '--fields=display_name,user_url,roles', '--format=json'],
+        ['user', 'meta', 'list', 'harness_csv_d', '--format=csv'],
+        ['user', 'get', 'harness_csv_a', '--fields=user_login,display_name,user_registered,roles', '--format=json'],
+        ['user', 'meta', 'get', 'harness_csv_a', 'first_name'],
+        ['user', 'get', 'harness_csv_b', '--fields=display_name,user_email,user_url,roles', '--format=json'],
+        ['user', 'check-password', 'harness_csv_b', 'y'],
+        {'argv': ['user', 'import-csv', '-'], 'clock': True,
+         'stdin': 'user_login,user_email,role\nharness_csv_s,csv-s@example.test,author\n0,csv-z@example.test,author\n'
+                  'harness_csv_t,csv-t@example.test,contributor\n'},
+        ['user', 'list', '--field=user_login', '--orderby=ID', '--order=desc', '--number=6'],
+        ['user', 'delete', 'harness_csv_a', 'harness_csv_b', 'harness_csv_q', 'harness_csv_d', 'harness_csv_s',
+         'harness_csv_t', '--yes'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1517,7 +1575,8 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate'}
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate',
+                 'post:generate'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):

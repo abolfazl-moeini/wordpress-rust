@@ -2360,9 +2360,11 @@ name = "wprs-model"
 version = "0.1.0"
 dependencies = [
  "wprs-auth",
+ "wprs-cache",
  "wprs-db",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-media",
  "wprs-options",
  "wprs-php",
 ]

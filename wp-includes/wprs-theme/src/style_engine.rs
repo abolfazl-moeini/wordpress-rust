@@ -3,6 +3,8 @@
 //! through WP_Style_Engine_CSS_Declarations (sanitize_key, wp_strip_all_tags
 //! and safecss_filter_attr).
 use crate::{ThemeContext, ThemeError};
+use std::collections::BTreeMap;
+use wprs_formatting::protocols::ProtocolContext;
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, Value, pcre};
 
@@ -455,8 +457,12 @@ fn empty(value: Option<&Value>) -> bool {
 }
 
 /// WP_Style_Engine::is_valid_style_value.
-fn is_valid(value: &Value) -> bool {
+pub fn is_valid_style_value(value: &Value) -> bool {
     matches!(value, Value::String(s) if s == b"0") || value.to_bool()
+}
+
+fn is_valid(value: &Value) -> bool {
+    is_valid_style_value(value)
 }
 
 /// PHP string conversion for scalar style values.
@@ -515,7 +521,10 @@ pub(crate) fn kebab_case(input: &[u8]) -> Result<Vec<u8>, ThemeError> {
 }
 
 /// WP_Style_Engine::get_slug_from_preset_value.
-fn slug_from_preset(value: &Value, property_key: &str) -> Result<Vec<u8>, ThemeError> {
+pub fn get_slug_from_preset_value(
+    value: &Value,
+    property_key: &str,
+) -> Result<Vec<u8>, ThemeError> {
     let Value::String(value) = value else {
         return Ok(Vec::new());
     };
@@ -531,15 +540,23 @@ fn slug_from_preset(value: &Value, property_key: &str) -> Result<Vec<u8>, ThemeE
 }
 
 /// WP_Style_Engine::get_css_var_value.
-fn css_var_value(value: &Value, css_vars: &[(&str, &str)]) -> Result<Vec<u8>, ThemeError> {
+pub fn get_css_var_value(value: &Value, css_vars: &[(&str, &str)]) -> Result<Vec<u8>, ThemeError> {
     for (property_key, pattern) in css_vars {
-        let slug = slug_from_preset(value, property_key)?;
-        if is_valid(&Value::String(slug.clone())) {
+        let slug = get_slug_from_preset_value(value, property_key)?;
+        if is_valid_style_value(&Value::String(slug.clone())) {
             let var = pattern.replace("$slug", &String::from_utf8_lossy(&slug));
             return Ok(format!("var({var})").into_bytes());
         }
     }
     Ok(Vec::new())
+}
+
+fn slug_from_preset(value: &Value, property_key: &str) -> Result<Vec<u8>, ThemeError> {
+    get_slug_from_preset_value(value, property_key)
+}
+
+fn css_var_value(value: &Value, css_vars: &[(&str, &str)]) -> Result<Vec<u8>, ThemeError> {
+    get_css_var_value(value, css_vars)
 }
 
 fn contains_var(value: &Value) -> bool {
@@ -740,7 +757,7 @@ fn definition_by_bytes(group: &str, key: &[u8]) -> Option<&'static Definition> {
 }
 
 /// formatting.php::sanitize_key.
-pub(crate) fn sanitize_key<C: ThemeContext>(
+pub(crate) fn sanitize_key<C: ProtocolContext>(
     ctx: &mut C,
     key: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
@@ -762,7 +779,7 @@ pub(crate) fn sanitize_key<C: ThemeContext>(
 
 /// WP_Style_Engine_CSS_Declarations::add_declarations: sanitized properties
 /// with trimmed, non-empty string values.
-pub fn declarations_object<C: ThemeContext>(
+pub fn declarations_object<C: ProtocolContext>(
     ctx: &mut C,
     declarations: &Declarations,
 ) -> Result<Vec<Declaration>, ThemeError> {
@@ -789,27 +806,21 @@ pub fn declarations_object<C: ThemeContext>(
 }
 
 /// WP_Style_Engine_CSS_Declarations::filter_declaration (no spacer, no options).
-pub fn filter_declaration<C: ThemeContext>(
+pub fn filter_declaration<C: ProtocolContext>(
     ctx: &mut C,
     property: &[u8],
     value: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    let filtered =
-        wprs_formatting::text::strip_all_tags::<()>(&Value::String(value.to_vec()), true)
-            .map_err(|_| ThemeError::Unsupported("wp_strip_all_tags in style engine".into()))?;
-    if filtered.is_empty() {
-        return Ok(Vec::new());
-    }
-    safecss(ctx, &[property, b":", &filtered].concat())
+    CssDeclarations::filter_declaration(ctx, property, value, b"", DeclarationOptions::default())
 }
 
-pub fn safecss<C: ThemeContext>(ctx: &mut C, css: &[u8]) -> Result<Vec<u8>, ThemeError> {
+pub fn safecss<C: ProtocolContext>(ctx: &mut C, css: &[u8]) -> Result<Vec<u8>, ThemeError> {
     wprs_formatting::css::safecss_filter_attr(ctx, css)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))
 }
 
 /// WP_Style_Engine_CSS_Declarations::get_declarations_string (not prettified).
-pub fn declarations_string<C: ThemeContext>(
+pub fn declarations_string<C: ProtocolContext>(
     ctx: &mut C,
     declarations: &[(Vec<u8>, Vec<u8>)],
 ) -> Result<Vec<u8>, ThemeError> {
@@ -952,4 +963,852 @@ pub fn declarations_from(pairs: Vec<(&str, Value)>) -> Declarations {
             .map(|(property, value)| (property.as_bytes().to_vec(), value))
             .collect(),
     )
+}
+
+/// Options for a single CSS declaration (WP_Style_Engine_CSS_Declarations).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct DeclarationOptions {
+    pub important: bool,
+}
+
+impl DeclarationOptions {
+    fn is_empty(&self) -> bool {
+        !self.important
+    }
+}
+
+/// style-engine/class-wp-style-engine-css-declarations.php:
+/// WP_Style_Engine_CSS_Declarations.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct CssDeclarations {
+    declarations: Vec<(Vec<u8>, Vec<u8>)>,
+    declaration_options: Vec<(Vec<u8>, DeclarationOptions)>,
+}
+
+impl CssDeclarations {
+    /// WP_Style_Engine_CSS_Declarations::__construct.
+    pub fn new<C: ProtocolContext>(
+        ctx: &mut C,
+        declarations: &[(Vec<u8>, Value)],
+    ) -> Result<Self, ThemeError> {
+        let mut obj = Self::default();
+        obj.add_declarations(ctx, declarations)?;
+        Ok(obj)
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::sanitize_property.
+    pub fn sanitize_property<C: ProtocolContext>(
+        ctx: &mut C,
+        property: &[u8],
+    ) -> Result<Vec<u8>, ThemeError> {
+        sanitize_key(ctx, property)
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::add_declaration.
+    pub fn add_declaration<C: ProtocolContext>(
+        &mut self,
+        ctx: &mut C,
+        property: &[u8],
+        value: &Value,
+        options: DeclarationOptions,
+    ) -> Result<&mut Self, ThemeError> {
+        let property = Self::sanitize_property(ctx, property)?;
+        if property.is_empty() || property == b"0" {
+            return Ok(self);
+        }
+        let Value::String(value) = value else {
+            return Ok(self);
+        };
+        let value = wprs_formatting::protocols::trim(value).to_vec();
+        if value.is_empty() {
+            return Ok(self);
+        }
+        if let Some((_, existing)) = self.declarations.iter_mut().find(|(p, _)| *p == property) {
+            *existing = value;
+        } else {
+            self.declarations.push((property.clone(), value));
+        }
+        if !options.is_empty() {
+            if let Some((_, existing)) = self
+                .declaration_options
+                .iter_mut()
+                .find(|(p, _)| *p == property)
+            {
+                *existing = options;
+            } else {
+                self.declaration_options.push((property, options));
+            }
+        } else {
+            self.declaration_options.retain(|(p, _)| *p != property);
+        }
+        Ok(self)
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::remove_declaration.
+    pub fn remove_declaration(&mut self, property: &[u8]) -> &mut Self {
+        self.declarations.retain(|(p, _)| p.as_slice() != property);
+        self.declaration_options
+            .retain(|(p, _)| p.as_slice() != property);
+        self
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::add_declarations.
+    pub fn add_declarations<C: ProtocolContext>(
+        &mut self,
+        ctx: &mut C,
+        declarations: &[(Vec<u8>, Value)],
+    ) -> Result<&mut Self, ThemeError> {
+        for (property, value) in declarations {
+            self.add_declaration(ctx, property, value, DeclarationOptions::default())?;
+        }
+        Ok(self)
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::remove_declarations.
+    pub fn remove_declarations(&mut self, properties: &[&[u8]]) -> &mut Self {
+        for property in properties {
+            self.remove_declaration(property);
+        }
+        self
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::get_declarations.
+    pub fn get_declarations(&self) -> &[(Vec<u8>, Vec<u8>)] {
+        &self.declarations
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::get_declaration_options.
+    pub fn get_declaration_options(&self) -> &[(Vec<u8>, DeclarationOptions)] {
+        &self.declaration_options
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::filter_declaration.
+    pub fn filter_declaration<C: ProtocolContext>(
+        ctx: &mut C,
+        property: &[u8],
+        value: &[u8],
+        spacer: &[u8],
+        options: DeclarationOptions,
+    ) -> Result<Vec<u8>, ThemeError> {
+        let filtered_value =
+            wprs_formatting::text::strip_all_tags::<()>(&Value::String(value.to_vec()), true)
+                .map_err(|_| ThemeError::Unsupported("wp_strip_all_tags in style engine".into()))?;
+        if filtered_value.is_empty() {
+            return Ok(Vec::new());
+        }
+        let filtered_declaration =
+            safecss(ctx, &[property, b":", spacer, &filtered_value].concat())?;
+        if options.important
+            && !filtered_declaration.is_empty()
+            && !filtered_declaration.contains(&b';')
+        {
+            return Ok([filtered_declaration, b" !important".to_vec()].concat());
+        }
+        Ok(filtered_declaration)
+    }
+
+    /// WP_Style_Engine_CSS_Declarations::get_declarations_string.
+    pub fn get_declarations_string<C: ProtocolContext>(
+        &self,
+        ctx: &mut C,
+        should_prettify: bool,
+        indent_count: usize,
+    ) -> Result<Vec<u8>, ThemeError> {
+        let indent = if should_prettify {
+            vec![b'\t'; indent_count]
+        } else {
+            Vec::new()
+        };
+        let suffix: &[u8] = if should_prettify && indent_count > 0 {
+            b"\n"
+        } else if should_prettify {
+            b" "
+        } else {
+            b""
+        };
+        let spacer: &[u8] = if should_prettify { b" " } else { b"" };
+
+        let mut out = Vec::new();
+        for (property, value) in &self.declarations {
+            let options = self
+                .declaration_options
+                .iter()
+                .find(|(p, _)| p == property)
+                .map_or(DeclarationOptions::default(), |(_, o)| *o);
+            let filtered = Self::filter_declaration(ctx, property, value, spacer, options)?;
+            if Value::String(filtered.clone()).to_bool() {
+                out.extend(&indent);
+                out.extend(&filtered);
+                out.push(b';');
+                out.extend(suffix);
+            }
+        }
+        while out.last().is_some_and(|b| b" \t\n\r\0\x0b".contains(b)) {
+            out.pop();
+        }
+        Ok(out)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.declarations.is_empty()
+    }
+}
+
+/// Declarations argument to WP_Style_Engine_CSS_Rule::add_declarations and
+/// WP_Style_Engine::store_css_rule: either a raw associative array or an
+/// existing WP_Style_Engine_CSS_Declarations object.
+pub enum CssDeclarationsInput<'a> {
+    Raw(&'a [(Vec<u8>, Value)]),
+    Object(&'a CssDeclarations),
+}
+
+impl CssDeclarationsInput<'_> {
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Raw(items) => items.is_empty(),
+            // In PHP, `! empty( $object )` is always true for an object instance.
+            Self::Object(_) => false,
+        }
+    }
+}
+
+/// style-engine/class-wp-style-engine-css-rule.php: WP_Style_Engine_CSS_Rule.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct CssRule {
+    selector: Vec<u8>,
+    declarations: CssDeclarations,
+    rules_group: Vec<u8>,
+}
+
+impl CssRule {
+    /// WP_Style_Engine_CSS_Rule::__construct.
+    pub fn new<C: ProtocolContext>(
+        ctx: &mut C,
+        selector: Vec<u8>,
+        declarations: CssDeclarationsInput<'_>,
+        rules_group: Vec<u8>,
+    ) -> Result<Self, ThemeError> {
+        let mut rule = Self {
+            selector,
+            declarations: match declarations {
+                CssDeclarationsInput::Object(obj) => obj.clone(),
+                CssDeclarationsInput::Raw(_) => CssDeclarations::default(),
+            },
+            rules_group,
+        };
+        if let CssDeclarationsInput::Raw(raw) = declarations {
+            rule.add_declarations(ctx, CssDeclarationsInput::Raw(raw))?;
+        }
+        Ok(rule)
+    }
+
+    /// WP_Style_Engine_CSS_Rule::set_selector.
+    pub fn set_selector(&mut self, selector: Vec<u8>) -> &mut Self {
+        self.selector = selector;
+        self
+    }
+
+    /// WP_Style_Engine_CSS_Rule::add_declarations.
+    pub fn add_declarations<C: ProtocolContext>(
+        &mut self,
+        ctx: &mut C,
+        declarations: CssDeclarationsInput<'_>,
+    ) -> Result<&mut Self, ThemeError> {
+        match declarations {
+            CssDeclarationsInput::Raw(raw) => {
+                for (property, value) in raw {
+                    self.declarations.add_declaration(
+                        ctx,
+                        property,
+                        value,
+                        DeclarationOptions::default(),
+                    )?;
+                }
+            }
+            CssDeclarationsInput::Object(obj) => {
+                let opts = obj.get_declaration_options();
+                for (property, value) in obj.get_declarations() {
+                    let decl_opt = opts
+                        .iter()
+                        .find(|(p, _)| p == property)
+                        .map_or(DeclarationOptions::default(), |(_, o)| *o);
+                    self.declarations.add_declaration(
+                        ctx,
+                        property,
+                        &Value::String(value.clone()),
+                        decl_opt,
+                    )?;
+                }
+            }
+        }
+        Ok(self)
+    }
+
+    /// WP_Style_Engine_CSS_Rule::set_rules_group.
+    pub fn set_rules_group(&mut self, rules_group: Vec<u8>) -> &mut Self {
+        self.rules_group = rules_group;
+        self
+    }
+
+    /// WP_Style_Engine_CSS_Rule::get_rules_group.
+    pub fn get_rules_group(&self) -> &[u8] {
+        &self.rules_group
+    }
+
+    /// WP_Style_Engine_CSS_Rule::get_declarations.
+    pub fn get_declarations(&self) -> &CssDeclarations {
+        &self.declarations
+    }
+
+    /// Mutable access to declarations (matching PHP returning the object reference).
+    pub fn get_declarations_mut(&mut self) -> &mut CssDeclarations {
+        &mut self.declarations
+    }
+
+    /// WP_Style_Engine_CSS_Rule::get_selector.
+    pub fn get_selector(&self) -> &[u8] {
+        &self.selector
+    }
+
+    /// WP_Style_Engine_CSS_Rule::get_css.
+    pub fn get_css<C: ProtocolContext>(
+        &self,
+        ctx: &mut C,
+        should_prettify: bool,
+        indent_count: usize,
+    ) -> Result<Vec<u8>, ThemeError> {
+        let rule_indent = if should_prettify {
+            vec![b'\t'; indent_count]
+        } else {
+            Vec::new()
+        };
+        let nested_rule_indent = if should_prettify {
+            vec![b'\t'; indent_count + 1]
+        } else {
+            Vec::new()
+        };
+        let declarations_indent = if should_prettify { indent_count + 1 } else { 0 };
+        let nested_declarations_indent = if should_prettify { indent_count + 2 } else { 0 };
+        let suffix: &[u8] = if should_prettify { b"\n" } else { b"" };
+        let spacer: &[u8] = if should_prettify { b" " } else { b"" };
+
+        let selector: Vec<u8> = if should_prettify {
+            let parts: Vec<&[u8]> = self
+                .selector
+                .split(|b| *b == b',')
+                .map(wprs_formatting::protocols::trim)
+                .collect();
+            parts.join(b",\n".as_slice())
+        } else {
+            self.selector.clone()
+        };
+
+        let has_rules_group = !self.rules_group.is_empty() && self.rules_group != b"0";
+        let css_declarations = self.declarations.get_declarations_string(
+            ctx,
+            should_prettify,
+            if has_rules_group {
+                nested_declarations_indent
+            } else {
+                declarations_indent
+            },
+        )?;
+        if css_declarations.is_empty() || css_declarations == b"0" {
+            return Ok(Vec::new());
+        }
+
+        let mut out = Vec::new();
+        if has_rules_group {
+            out.extend(&rule_indent);
+            out.extend(&self.rules_group);
+            out.extend(spacer);
+            out.push(b'{');
+            out.extend(suffix);
+            out.extend(&nested_rule_indent);
+            out.extend(&selector);
+            out.extend(spacer);
+            out.push(b'{');
+            out.extend(suffix);
+            out.extend(&css_declarations);
+            out.extend(suffix);
+            out.extend(&nested_rule_indent);
+            out.push(b'}');
+            out.extend(suffix);
+            out.extend(&rule_indent);
+            out.push(b'}');
+        } else {
+            out.extend(&rule_indent);
+            out.extend(&selector);
+            out.extend(spacer);
+            out.push(b'{');
+            out.extend(suffix);
+            out.extend(&css_declarations);
+            out.extend(suffix);
+            out.extend(&rule_indent);
+            out.push(b'}');
+        }
+        Ok(out)
+    }
+}
+
+/// style-engine/class-wp-style-engine-css-rules-store.php:
+/// WP_Style_Engine_CSS_Rules_Store.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct CssRulesStore {
+    name: String,
+    rules: Vec<(Vec<u8>, CssRule)>,
+}
+
+impl CssRulesStore {
+    /// WP_Style_Engine_CSS_Rules_Store::set_name.
+    pub fn set_name(&mut self, name: String) {
+        self.name = name;
+    }
+
+    /// WP_Style_Engine_CSS_Rules_Store::get_name.
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    /// WP_Style_Engine_CSS_Rules_Store::get_all_rules.
+    pub fn get_all_rules(&self) -> &[(Vec<u8>, CssRule)] {
+        &self.rules
+    }
+
+    /// WP_Style_Engine_CSS_Rules_Store::add_rule.
+    pub fn add_rule(&mut self, selector: &[u8], rules_group: &[u8]) -> Option<&mut CssRule> {
+        let selector = if selector.is_empty() || selector == b"0" {
+            b"".as_slice()
+        } else {
+            wprs_formatting::protocols::trim(selector)
+        };
+        let rules_group = if rules_group.is_empty() || rules_group == b"0" {
+            b"".as_slice()
+        } else {
+            wprs_formatting::protocols::trim(rules_group)
+        };
+        if selector.is_empty() || selector == b"0" {
+            return None;
+        }
+        let has_group = !rules_group.is_empty() && rules_group != b"0";
+        let key = if has_group {
+            [rules_group, b" ", selector].concat()
+        } else {
+            selector.to_vec()
+        };
+        if let Some(pos) = self.rules.iter().position(|(k, _)| *k == key) {
+            return Some(&mut self.rules[pos].1);
+        }
+        let rule = CssRule {
+            selector: selector.to_vec(),
+            declarations: CssDeclarations::default(),
+            rules_group: if has_group {
+                rules_group.to_vec()
+            } else {
+                Vec::new()
+            },
+        };
+        self.rules.push((key, rule));
+        self.rules.last_mut().map(|(_, r)| r)
+    }
+
+    /// WP_Style_Engine_CSS_Rules_Store::remove_rule.
+    pub fn remove_rule(&mut self, selector: &[u8]) {
+        self.rules.retain(|(k, _)| k.as_slice() != selector);
+    }
+}
+
+/// Per-request registry of WP_Style_Engine_CSS_Rules_Store instances
+/// (replaces WP_Style_Engine_CSS_Rules_Store::$stores).
+#[derive(Debug, Default, Clone)]
+pub struct StyleEngineStores {
+    stores: Vec<(String, CssRulesStore)>,
+}
+
+impl StyleEngineStores {
+    /// WP_Style_Engine_CSS_Rules_Store::get_store / WP_Style_Engine::get_store.
+    pub fn get_store(&mut self, store_name: &str) -> Option<&mut CssRulesStore> {
+        if store_name.is_empty() || store_name == "0" {
+            return None;
+        }
+        if let Some(pos) = self.stores.iter().position(|(n, _)| n == store_name) {
+            return Some(&mut self.stores[pos].1);
+        }
+        let mut store = CssRulesStore::default();
+        store.set_name(store_name.to_string());
+        self.stores.push((store_name.to_string(), store));
+        self.stores.last_mut().map(|(_, s)| s)
+    }
+
+    /// WP_Style_Engine_CSS_Rules_Store::get_stores.
+    pub fn get_stores(&self) -> &[(String, CssRulesStore)] {
+        &self.stores
+    }
+
+    /// WP_Style_Engine_CSS_Rules_Store::remove_all_stores.
+    pub fn remove_all_stores(&mut self) {
+        self.stores.clear();
+    }
+}
+
+/// Request-scoped WP_Style_Engine_CSS_Rules_Store::get_store / WP_Style_Engine::get_store.
+pub fn get_store<'a, C: ThemeContext>(
+    ctx: &'a mut C,
+    store_name: &str,
+) -> Option<&'a mut CssRulesStore> {
+    ctx.theme_state()
+        .features
+        .get_mut::<StyleEngineStores>()
+        .get_store(store_name)
+}
+
+/// Request-scoped WP_Style_Engine_CSS_Rules_Store::remove_all_stores.
+pub fn remove_all_stores<C: ThemeContext>(ctx: &mut C) {
+    ctx.theme_state()
+        .features
+        .get_mut::<StyleEngineStores>()
+        .remove_all_stores();
+}
+
+/// Options for WP_Style_Engine_Processor::get_css.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessorOptions {
+    pub optimize: bool,
+    pub prettify: bool,
+}
+
+type RuleIdentity = (
+    BTreeMap<Vec<u8>, Vec<u8>>,
+    BTreeMap<Vec<u8>, DeclarationOptions>,
+);
+
+/// style-engine/class-wp-style-engine-processor.php: WP_Style_Engine_Processor.
+#[derive(Debug, Default, Clone)]
+pub struct StyleEngineProcessor {
+    stores: Vec<(String, CssRulesStore)>,
+    css_rules: Vec<(Vec<u8>, CssRule)>,
+}
+
+impl StyleEngineProcessor {
+    /// WP_Style_Engine_Processor::add_store.
+    pub fn add_store(&mut self, store: CssRulesStore) -> &mut Self {
+        let name = store.get_name().to_string();
+        if let Some((_, existing)) = self.stores.iter_mut().find(|(n, _)| *n == name) {
+            *existing = store;
+        } else {
+            self.stores.push((name, store));
+        }
+        self
+    }
+
+    /// WP_Style_Engine_Processor::add_rules.
+    pub fn add_rules<C: ProtocolContext>(
+        &mut self,
+        ctx: &mut C,
+        css_rules: Vec<CssRule>,
+    ) -> Result<&mut Self, ThemeError> {
+        for rule in css_rules {
+            let selector = rule.get_selector();
+            let rules_group = rule.get_rules_group();
+            let has_group = !rules_group.is_empty() && rules_group != b"0";
+            let key = if has_group {
+                [rules_group, b" ", selector].concat()
+            } else {
+                selector.to_vec()
+            };
+            if let Some((_, existing)) = self.css_rules.iter_mut().find(|(k, _)| *k == key) {
+                existing
+                    .add_declarations(ctx, CssDeclarationsInput::Object(rule.get_declarations()))?;
+            } else {
+                self.css_rules.push((key, rule));
+            }
+        }
+        Ok(self)
+    }
+
+    /// WP_Style_Engine_Processor::combine_rules_selectors.
+    fn combine_rules_selectors(&mut self) {
+        let mut selectors_id: Vec<(Vec<u8>, RuleIdentity)> = Vec::new();
+        for (_, rule) in &self.css_rules {
+            let decls: BTreeMap<Vec<u8>, Vec<u8>> = rule
+                .get_declarations()
+                .get_declarations()
+                .iter()
+                .cloned()
+                .collect();
+            let opts: BTreeMap<Vec<u8>, DeclarationOptions> = rule
+                .get_declarations()
+                .get_declaration_options()
+                .iter()
+                .cloned()
+                .collect();
+            let sel = rule.get_selector().to_vec();
+            let identity = (decls, opts);
+            if let Some((_, existing)) = selectors_id.iter_mut().find(|(s, _)| *s == sel) {
+                *existing = identity;
+            } else {
+                selectors_id.push((sel, identity));
+            }
+        }
+
+        let snapshot = selectors_id.clone();
+        for (selector, identity) in snapshot {
+            let duplicates: Vec<Vec<u8>> = selectors_id
+                .iter()
+                .filter(|(_, id)| *id == identity)
+                .map(|(s, _)| s.clone())
+                .collect();
+            if duplicates.len() <= 1 {
+                continue;
+            }
+            let Some(declarations) = self
+                .css_rules
+                .iter()
+                .find(|(k, _)| *k == selector)
+                .map(|(_, r)| r.get_declarations().clone())
+            else {
+                continue;
+            };
+            for key in &duplicates {
+                selectors_id.retain(|(s, _)| s != key);
+                self.css_rules.retain(|(k, _)| k != key);
+            }
+            let combined: Vec<u8> = duplicates.join(&b',');
+            let new_rule = CssRule {
+                selector: combined.clone(),
+                declarations,
+                rules_group: Vec::new(),
+            };
+            if let Some((_, existing)) = self.css_rules.iter_mut().find(|(k, _)| *k == combined) {
+                *existing = new_rule;
+            } else {
+                self.css_rules.push((combined, new_rule));
+            }
+        }
+    }
+
+    /// WP_Style_Engine_Processor::get_css.
+    pub fn get_css<C: ProtocolContext>(
+        &mut self,
+        ctx: &mut C,
+        options: ProcessorOptions,
+    ) -> Result<Vec<u8>, ThemeError> {
+        let store_rules: Vec<CssRule> = self
+            .stores
+            .iter()
+            .flat_map(|(_, store)| store.get_all_rules().iter().map(|(_, r)| r.clone()))
+            .collect();
+        self.add_rules(ctx, store_rules)?;
+
+        if options.optimize {
+            self.combine_rules_selectors();
+        }
+
+        let mut css = Vec::new();
+        for (_, rule) in &self.css_rules {
+            css.extend(rule.get_css(ctx, options.prettify, 0)?);
+            if options.prettify {
+                css.push(b'\n');
+            }
+        }
+        Ok(css)
+    }
+}
+
+/// WP_Style_Engine::store_css_rule.
+pub fn store_css_rule<C: ProtocolContext>(
+    ctx: &mut C,
+    stores: &mut StyleEngineStores,
+    store_name: &str,
+    css_selector: &[u8],
+    css_declarations: CssDeclarationsInput<'_>,
+    rules_group: &[u8],
+) -> Result<(), ThemeError> {
+    if store_name.is_empty()
+        || store_name == "0"
+        || css_selector.is_empty()
+        || css_selector == b"0"
+        || css_declarations.is_empty()
+    {
+        return Ok(());
+    }
+    if let Some(store) = stores.get_store(store_name)
+        && let Some(rule) = store.add_rule(css_selector, rules_group)
+    {
+        rule.add_declarations(ctx, css_declarations)?;
+    }
+    Ok(())
+}
+
+/// WP_Style_Engine::compile_css.
+pub fn compile_css<C: ProtocolContext>(
+    ctx: &mut C,
+    css_declarations: &[(Vec<u8>, Value)],
+    css_selector: Option<&[u8]>,
+) -> Result<Vec<u8>, ThemeError> {
+    if css_declarations.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(selector) = css_selector.filter(|s| !s.is_empty() && *s != b"0") {
+        let rule = CssRule::new(
+            ctx,
+            selector.to_vec(),
+            CssDeclarationsInput::Raw(css_declarations),
+            Vec::new(),
+        )?;
+        return rule.get_css(ctx, false, 0);
+    }
+    let decls = CssDeclarations::new(ctx, css_declarations)?;
+    decls.get_declarations_string(ctx, false, 0)
+}
+
+/// WP_Style_Engine::compile_stylesheet_from_css_rules.
+pub fn compile_stylesheet_from_css_rules<C: ProtocolContext>(
+    ctx: &mut C,
+    css_rules: Vec<CssRule>,
+    options: ProcessorOptions,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut processor = StyleEngineProcessor::default();
+    processor.add_rules(ctx, css_rules)?;
+    processor.get_css(ctx, options)
+}
+
+/// Options for wp_style_engine_get_styles.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct GetStylesOptions<'a> {
+    pub selector: Option<&'a [u8]>,
+    pub context: Option<&'a str>,
+    pub convert_vars_to_classnames: bool,
+}
+
+/// Return value of wp_style_engine_get_styles (after array_filter).
+#[derive(Debug, Default)]
+pub struct StyleEngineOutput {
+    pub css: Option<Vec<u8>>,
+    pub declarations: Option<Declarations>,
+    pub classnames: Option<Vec<u8>>,
+}
+
+/// style-engine.php::wp_style_engine_get_styles.
+pub fn wp_style_engine_get_styles<C: ProtocolContext>(
+    ctx: &mut C,
+    stores: &mut StyleEngineStores,
+    block_styles: &Value,
+    options: &GetStylesOptions<'_>,
+) -> Result<StyleEngineOutput, ThemeError> {
+    let parsed = parse_block_styles(block_styles, options.convert_vars_to_classnames)?;
+    let mut out = StyleEngineOutput::default();
+
+    if !parsed.declarations.0.is_empty() {
+        let css = compile_css(ctx, &parsed.declarations.0, options.selector)?;
+        if !css.is_empty() && css != b"0" {
+            out.css = Some(css);
+        }
+        if let Some(context) = options.context.filter(|c| !c.is_empty() && *c != "0") {
+            let selector = options.selector.unwrap_or_default();
+            store_css_rule(
+                ctx,
+                stores,
+                context,
+                selector,
+                CssDeclarationsInput::Raw(&parsed.declarations.0),
+                b"",
+            )?;
+        }
+        out.declarations = Some(parsed.declarations);
+    }
+
+    if !parsed.classnames.is_empty() {
+        let mut unique: Vec<Vec<u8>> = Vec::new();
+        for class in parsed.classnames {
+            if !unique.contains(&class) {
+                unique.push(class);
+            }
+        }
+        let joined = unique.join(&b' ');
+        if !joined.is_empty() && joined != b"0" {
+            out.classnames = Some(joined);
+        }
+    }
+
+    Ok(out)
+}
+
+/// Input rule for wp_style_engine_get_stylesheet_from_css_rules.
+pub struct CssRuleInput<'a> {
+    pub selector: &'a [u8],
+    pub declarations: CssDeclarationsInput<'a>,
+    pub rules_group: &'a [u8],
+}
+
+/// Options for wp_style_engine_get_stylesheet_from_css_rules.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct StylesheetOptions<'a> {
+    pub context: Option<&'a str>,
+    pub processor: ProcessorOptions,
+}
+
+/// style-engine.php::wp_style_engine_get_stylesheet_from_css_rules.
+pub fn wp_style_engine_get_stylesheet_from_css_rules<C: ProtocolContext>(
+    ctx: &mut C,
+    stores: &mut StyleEngineStores,
+    css_rules: &[CssRuleInput<'_>],
+    options: &StylesheetOptions<'_>,
+) -> Result<Vec<u8>, ThemeError> {
+    if css_rules.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut rule_objects = Vec::new();
+    for css_rule in css_rules {
+        if css_rule.selector.is_empty()
+            || css_rule.selector == b"0"
+            || css_rule.declarations.is_empty()
+        {
+            continue;
+        }
+        if let Some(context) = options.context.filter(|c| !c.is_empty() && *c != "0") {
+            store_css_rule(
+                ctx,
+                stores,
+                context,
+                css_rule.selector,
+                match &css_rule.declarations {
+                    CssDeclarationsInput::Raw(r) => CssDeclarationsInput::Raw(r),
+                    CssDeclarationsInput::Object(o) => CssDeclarationsInput::Object(o),
+                },
+                css_rule.rules_group,
+            )?;
+        }
+        rule_objects.push(CssRule::new(
+            ctx,
+            css_rule.selector.to_vec(),
+            match &css_rule.declarations {
+                CssDeclarationsInput::Raw(r) => CssDeclarationsInput::Raw(r),
+                CssDeclarationsInput::Object(o) => CssDeclarationsInput::Object(o),
+            },
+            css_rule.rules_group.to_vec(),
+        )?);
+    }
+    if rule_objects.is_empty() {
+        return Ok(Vec::new());
+    }
+    compile_stylesheet_from_css_rules(ctx, rule_objects, options.processor)
+}
+
+/// style-engine.php::wp_style_engine_get_stylesheet_from_context.
+pub fn wp_style_engine_get_stylesheet_from_context<C: ProtocolContext>(
+    ctx: &mut C,
+    stores: &mut StyleEngineStores,
+    context: &str,
+    options: ProcessorOptions,
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(store) = stores.get_store(context) else {
+        return Ok(Vec::new());
+    };
+    let rules: Vec<CssRule> = store
+        .get_all_rules()
+        .iter()
+        .map(|(_, r)| r.clone())
+        .collect();
+    compile_stylesheet_from_css_rules(ctx, rules, options)
 }

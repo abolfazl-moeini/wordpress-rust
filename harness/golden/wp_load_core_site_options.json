@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"wp_load_core_site_options","reference":"wp-includes/option.php::wp_load_core_site_options",
+"cases":[
+{"id":"golden:wp_load_core_site_options:0000","input":{"network_id":null,"installing":true},"expected":null},
+{"id":"golden:wp_load_core_site_options:0001","input":{"network_id":null,"installing":true},"expected":null},
+{"id":"golden:wp_load_core_site_options:0002","input":{"network_id":0,"installing":false},"expected":null},
+{"id":"golden:wp_load_core_site_options:0003","input":{"network_id":2,"installing":true},"expected":null},
+{"id":"golden:wp_load_core_site_options:0004","input":{"network_id":0,"installing":false},"expected":null},
+{"id":"golden:wp_load_core_site_options:0005","input":{"network_id":2,"installing":true},"expected":null},
+{"id":"golden:wp_load_core_site_options:0006","input":{"network_id":0,"installing":false},"expected":null},
+{"id":"golden:wp_load_core_site_options:0007","input":{"network_id":null,"installing":false},"expected":null}
+]}

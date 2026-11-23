@@ -9,6 +9,7 @@
 pub mod accents;
 pub mod avif;
 pub mod editor;
+pub mod embed;
 pub mod exif;
 pub mod filename;
 pub mod id3;

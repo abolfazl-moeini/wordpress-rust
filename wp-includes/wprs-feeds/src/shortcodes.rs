@@ -440,7 +440,7 @@ fn do_shortcode_tag<C: FeedContext>(
     let content = (last_group >= 5).then(|| group(input, g, 5));
     let rendered = match tag {
         b"caption" | b"wp_caption" => {
-            img_caption_shortcode(ctx, atts, content.unwrap_or(b""), state)?
+            img_caption_shortcode_inner(ctx, atts, content.unwrap_or(b""), state)?
         }
         b"gallery" => match gallery(ctx, &atts, state) {
             Some(rendered) => rendered?,
@@ -457,8 +457,8 @@ fn do_shortcode_tag<C: FeedContext>(
         // WP_Embed registers [embed] as __return_false outside
         // run_shortcode(): the tag renders nothing.
         b"embed" => Vec::new(),
-        b"audio" => audio_shortcode(ctx, &atts, content, state)?,
-        b"video" => video_shortcode(ctx, &atts, content, state)?,
+        b"audio" => audio_shortcode(ctx, &atts, content, state)?.unwrap_or_default(),
+        b"video" => video_shortcode(ctx, &atts, content, state)?.unwrap_or_default(),
         _ => {
             return unsupported(format!(
                 "[{}] shortcode callback",
@@ -764,7 +764,15 @@ fn class<C: FeedContext>(ctx: &mut C, input: &[u8]) -> Result<Vec<u8>, FeedError
         &[text(input), text(b"")],
     )))
 }
-fn img_caption_shortcode<C: FeedContext>(
+/// wp-includes/media.php::img_caption_shortcode( $attr, $content = '' ).
+pub fn img_caption_shortcode<C: FeedContext>(
+    ctx: &mut C,
+    attr: PhpArray,
+    content: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    img_caption_shortcode_inner(ctx, attr, content, &mut None)
+}
+fn img_caption_shortcode_inner<C: FeedContext>(
     ctx: &mut C,
     mut attr: PhpArray,
     content: &[u8],
@@ -822,13 +830,13 @@ fn img_caption_shortcode<C: FeedContext>(
     if atts.get(&key("id")).is_some_and(Value::to_bool) {
         let value = class(ctx, &bytes(atts.get(&key("id")).unwrap()))?;
         atts.insert(key("id"), text(&value));
-        unique = unique_id(state, &value)?;
+        unique = unique_id(ctx, state, &value)?;
         id = [b"id=\"".as_slice(), &esc_attr(ctx, &unique)?, b"\" "].concat();
     }
     let caption_value = if atts.get(&key("caption_id")).is_some_and(Value::to_bool) {
         let value = class(ctx, &bytes(atts.get(&key("caption_id")).unwrap()))?;
         atts.insert(key("caption_id"), text(&value));
-        unique_id(state, &value)?
+        unique_id(ctx, state, &value)?
     } else if !unique.is_empty() {
         [b"caption-".as_slice(), &super::replace(&unique, b"_", b"-")].concat()
     } else {
@@ -897,7 +905,7 @@ fn video_shortcode<C: FeedContext>(
     attr: &PhpArray,
     content: Option<&[u8]>,
     state: &mut Option<&mut State>,
-) -> Result<Vec<u8>, FeedError> {
+) -> Result<Option<Vec<u8>>, FeedError> {
     let post_id = current_post_id(ctx);
     let instance = match state {
         Some(state) => {
@@ -979,7 +987,7 @@ fn video_shortcode<C: FeedContext>(
             }
         }
         if !media_type_matches(&src, &types) {
-            return embedded_link(ctx, b"wp-embedded-video", &src);
+            return embedded_link(ctx, b"wp-embedded-video", &src).map(Some);
         }
         true
     } else {
@@ -989,7 +997,7 @@ fn video_shortcode<C: FeedContext>(
         sources.insert(0, "src");
     } else if !primary {
         let Some(url) = attached_media(ctx, post_id, "video")? else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         atts.insert(key("src"), Value::String(url));
         sources.insert(0, "src");
@@ -1041,12 +1049,14 @@ fn video_shortcode<C: FeedContext>(
     } else {
         String::new()
     };
-    Ok([
-        format!("<div style=\"{width_rule}\" class=\"wp-video\">").as_bytes(),
-        &html,
-        b"</div>",
-    ]
-    .concat())
+    Ok(Some(
+        [
+            format!("<div style=\"{width_rule}\" class=\"wp-video\">").as_bytes(),
+            &html,
+            b"</div>",
+        ]
+        .concat(),
+    ))
 }
 
 fn current_post_id<C: FeedContext>(ctx: &mut C) -> i64 {
@@ -1218,17 +1228,34 @@ fn source_tags<C: FeedContext>(
     Ok(fileurl)
 }
 
+/// wp-includes/media.php::wp_mediaelement_fallback( $url ).
+pub fn wp_mediaelement_fallback<C: FeedContext>(
+    ctx: &mut C,
+    url: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let escaped = esc_url(ctx, url)?;
+    let html = [
+        b"<a href=\"".as_slice(),
+        &escaped,
+        b"\">",
+        &escaped,
+        b"</a>",
+    ]
+    .concat();
+    let out = apply_filters(ctx, "wp_mediaelement_fallback", text(&html), &[text(url)]);
+    callback_output(&out)
+}
+
 /// wp_mediaelement_fallback( $url ).
 fn fallback_link<C: FeedContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, FeedError> {
-    let url = esc_url(ctx, url)?;
-    Ok([b"<a href=\"".as_slice(), &url, b"\">", &url, b"</a>"].concat())
+    wp_mediaelement_fallback(ctx, url)
 }
 
 /// wp_video_shortcode( $attr ) outside do_shortcode (prepend_attachment).
 pub fn wp_video_shortcode<C: FeedContext>(
     ctx: &mut C,
     attr: &PhpArray,
-) -> Result<Vec<u8>, FeedError> {
+) -> Result<Option<Vec<u8>>, FeedError> {
     video_shortcode(ctx, attr, None, &mut None)
 }
 
@@ -1236,7 +1263,7 @@ pub fn wp_video_shortcode<C: FeedContext>(
 pub fn wp_audio_shortcode<C: FeedContext>(
     ctx: &mut C,
     attr: &PhpArray,
-) -> Result<Vec<u8>, FeedError> {
+) -> Result<Option<Vec<u8>>, FeedError> {
     audio_shortcode(ctx, attr, None, &mut None)
 }
 
@@ -1248,7 +1275,7 @@ fn audio_shortcode<C: FeedContext>(
     attr: &PhpArray,
     _content: Option<&[u8]>,
     state: &mut Option<&mut State>,
-) -> Result<Vec<u8>, FeedError> {
+) -> Result<Option<Vec<u8>>, FeedError> {
     let post_id = current_post_id(ctx);
     let instance = match state {
         Some(state) => {
@@ -1295,7 +1322,7 @@ fn audio_shortcode<C: FeedContext>(
     let primary = if src.to_bool() {
         let src = bytes(&src);
         if !media_type_matches(&src, &types) {
-            return embedded_link(ctx, b"wp-embedded-audio", &src);
+            return embedded_link(ctx, b"wp-embedded-audio", &src).map(Some);
         }
         true
     } else {
@@ -1306,7 +1333,7 @@ fn audio_shortcode<C: FeedContext>(
         sources.insert(0, "src");
     } else if !primary {
         let Some(url) = attached_media(ctx, post_id, "audio")? else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         atts.insert(key("src"), Value::String(url));
         sources.insert(0, "src");
@@ -1329,14 +1356,19 @@ fn audio_shortcode<C: FeedContext>(
     let fileurl = source_tags(ctx, &get, &sources, instance, &mut html)?;
     html.extend(fallback_link(ctx, &fileurl)?);
     html.extend(b"</audio>");
-    Ok(html)
+    Ok(Some(html))
 }
 
-fn unique_id(state: &mut Option<&mut State>, prefix: &[u8]) -> Result<Vec<u8>, FeedError> {
-    let Some(state) = state.as_deref_mut() else {
-        return unsupported("caption unique IDs: host must supply request-owned shortcode State");
+fn unique_id<C: FeedContext>(
+    ctx: &mut C,
+    state: &mut Option<&mut State>,
+    prefix: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let prefixed_ids = match state.as_deref_mut() {
+        Some(state) => &mut state.prefixed_ids,
+        None => &mut ctx.feed_state().shortcodes.prefixed_ids,
     };
-    let count = state.prefixed_ids.entry(prefix.to_vec()).or_default();
+    let count = prefixed_ids.entry(prefix.to_vec()).or_default();
     *count += 1;
     if *count == 1 {
         Ok(prefix.to_vec())
