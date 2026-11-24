@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1578 |
+| function | 4383 | 1579 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -4451,7 +4451,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | admin_url | wp-includes/link-template.php | verified | src/login.rs::admin_url; link-template:site-urls |
 | function | content_url | wp-includes/link-template.php | verified | src/login.rs::content_url; link-template:site-urls |
 | function | edit_bookmark_link | wp-includes/link-template.php | not started |  |
-| function | edit_comment_link | wp-includes/link-template.php | not started |  |
+| function | edit_comment_link | wp-includes/link-template.php | verified | wprs-theme::classic::comment_template::edit_comment_link; link-template:echo |
 | function | edit_post_link | wp-includes/link-template.php | not started |  |
 | function | edit_tag_link | wp-includes/link-template.php | verified | wprs-theme::link_echo::edit_tag_link; link-template:echo |
 | function | edit_term_link | wp-includes/link-template.php | verified | wprs-theme::link_echo::edit_term_link; link-template:echo |

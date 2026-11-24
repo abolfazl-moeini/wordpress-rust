@@ -347,7 +347,7 @@ fn html5_comment<C: ThemeContext>(
 }
 
 /// edit_comment_link( $text, $before, $after ) for a comment.
-fn edit_comment_link<C: ThemeContext>(
+pub fn edit_comment_link<C: ThemeContext>(
     ctx: &mut C,
     comment: &Row,
     text: &[u8],

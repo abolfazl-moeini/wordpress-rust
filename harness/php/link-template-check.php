@@ -383,6 +383,17 @@ foreach ($programs as $program) {
                     $r = '__skip__';
                 }
                 break;
+            case 'edit_comment_link':
+                $comment_obj = get_comment($id);
+                if (!$comment_obj) {
+                    $r = null;
+                    break;
+                }
+                $GLOBALS['comment'] = $comment_obj;
+                ob_start();
+                edit_comment_link($c['text'] ?: null, $c['before'], $c['after']);
+                $r = ob_get_clean();
+                break;
             default:
                 $r = ['error' => 'unknown fn'];
         }

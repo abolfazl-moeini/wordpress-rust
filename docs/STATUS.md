@@ -345,4 +345,4 @@ bench (c=10) measured home 84.15, single 65.21 and REST posts 244.64 req/s.
   (db_version 61833); one harness instance per worktree and fixture family.
   Setup, checks and credentials handling: `harness/README.md`.
 
-- link-template.php: 8 differential suites (`link-template:*`, harness/link_template_check.py) verify all but 9 function rows; open: edit_comment_link, edit_bookmark_link, the_/get_the_comments_navigation/pagination, theme file paths, get_delete_post_link (salts in options). Details in the port/link-template handoff.
+- link-template.php: 8 differential suites (`link-template:*`, harness/link_template_check.py) verify all but 8 comment/bookmark rows (edit_bookmark_link and the comments navigation/pagination get+echo functions need comment-query and links state not ported outside TT1 wrappers); theme file paths are recorded in DEVIATIONS.md.

@@ -347,6 +347,31 @@ fn echo_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
             },
         };
     }
+    if name == "edit_comment_link" {
+        let comment = match wprs_query::cache::get_comment(ctx, id) {
+            Ok(Some(comment)) => comment,
+            Ok(None) => return Json::Null,
+            Err(e) => return json!({"error": e.to_string()}),
+        };
+        let s = |n: &str| call[n].as_str().unwrap_or("");
+        classic::ob_start(ctx);
+        let r = classic::comment_template::edit_comment_link(
+            ctx,
+            &comment,
+            if s("text").is_empty() {
+                b"Edit This"
+            } else {
+                s("text").as_bytes()
+            },
+            s("before").as_bytes(),
+            s("after").as_bytes(),
+        );
+        let out = classic::ob_get_clean(ctx).unwrap_or_default();
+        return match r {
+            Ok(()) => text(out),
+            Err(error) => json!({"error": error.to_string()}),
+        };
+    }
     ctx.theme.main = Some(wprs_query::wp_query::WpQuery::default());
     ctx.feed.post = post;
     let s = |n: &str| call[n].as_str().unwrap_or("");
@@ -415,6 +440,7 @@ const ECHO_FNS: &[&str] = &[
     "edit_tag_link",
     "edit_post_link",
     "get_delete_post_link",
+    "edit_comment_link",
 ];
 
 const ADJACENT_FNS: &[&str] = &[

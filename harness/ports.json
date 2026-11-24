@@ -28644,5 +28644,11 @@
     "cases": [
       "link-template:echo"
     ]
+  },
+  "function:wp-includes/link-template.php:edit_comment_link": {
+    "rust": "wprs-theme::classic::comment_template::edit_comment_link",
+    "cases": [
+      "link-template:echo"
+    ]
   }
 }

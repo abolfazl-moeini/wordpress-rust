@@ -189,6 +189,10 @@ def echo_calls():
             for feed in ('', 'atom'):
                 for text in ('', 'Feed'):
                     out.append({'fn': 'post_comments_feed_link', 'text': text, 'feed': feed, **env, 'id': post})
+        for cid in list(range(1, 25)) + [99999]:
+            for text in ('', 'Fix'):
+                out.append({'fn': 'edit_comment_link', 'text': text, 'before': '[', 'after': ']', 'id': cid,
+                            'echo': True, 'post': 1, 'user': user})
         for feed in ('', 'rss2', 'atom'):
             out.append({'fn': 'the_feed_link', 'text': 'A & B', 'feed': feed, 'echo': True, 'post': 1, 'user': user})
         for tid in list(range(1, 13)) + [99999]:
