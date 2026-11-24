@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1502 |
+| function | 4383 | 1505 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -3685,7 +3685,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_ajax_press_this_add_category | wp-includes/deprecated.php | not started |  |
 | function | wp_ajax_press_this_save_post | wp-includes/deprecated.php | not started |  |
 | function | wp_blacklist_check | wp-includes/deprecated.php | not started |  |
-| function | wp_convert_bytes_to_hr | wp-includes/deprecated.php | not started |  |
+| function | wp_convert_bytes_to_hr | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_convert_bytes_to_hr; suite:wp_convert_bytes_to_hr |
 | function | wp_create_block_style_variation_instance_name | wp-includes/deprecated.php | not started |  |
 | function | wp_embed_handler_googlevideo | wp-includes/deprecated.php | not started |  |
 | function | wp_enqueue_global_styles_custom_css | wp-includes/deprecated.php | not started |  |
@@ -3704,7 +3704,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_single_post | wp-includes/deprecated.php | not started |  |
 | function | wp_get_user_request_data | wp-includes/deprecated.php | not started |  |
 | function | wp_global_styles_render_svg_filters | wp-includes/deprecated.php | not started |  |
-| function | wp_htmledit_pre | wp-includes/deprecated.php | not started |  |
+| function | wp_htmledit_pre | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_htmledit_pre; suite:wp_htmledit_pre |
 | function | wp_img_tag_add_decoding_attr | wp-includes/deprecated.php | not started |  |
 | function | wp_img_tag_add_loading_attr | wp-includes/deprecated.php | not started |  |
 | function | wp_interactivity_process_directives_of_interactive_blocks | wp-includes/deprecated.php | not started |  |
@@ -3719,7 +3719,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_render_duotone_filter_preset | wp-includes/deprecated.php | not started |  |
 | function | wp_render_duotone_support | wp-includes/deprecated.php | not started |  |
 | function | wp_render_elements_support | wp-includes/deprecated.php | not started |  |
-| function | wp_richedit_pre | wp-includes/deprecated.php | not started |  |
+| function | wp_richedit_pre | wp-includes/deprecated.php | verified | wprs-formatting::deprecated::wp_richedit_pre; suite:wp_richedit_pre |
 | function | wp_sanitize_script_attributes | wp-includes/deprecated.php | not started |  |
 | function | wp_sensitive_page_meta | wp-includes/deprecated.php | not started |  |
 | function | wp_set_post_cats | wp-includes/deprecated.php | not started |  |

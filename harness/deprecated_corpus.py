@@ -14,6 +14,7 @@ COUNTS = {
     'wp_skip_dimensions_serialization': 64,
     'wp_tinycolor_bound01': 192, '_wp_tinycolor_bound_alpha': 128, 'wp_tinycolor_rgb_to_rgb': 128,
     'wp_tinycolor_hue_to_rgb': 192, 'wp_tinycolor_hsl_to_rgb': 192, 'wp_tinycolor_string_to_rgb': 384,
+    'wp_convert_bytes_to_hr': 128, 'wp_htmledit_pre': 128, 'wp_richedit_pre': 128,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -93,6 +94,16 @@ def num_value(rng):
                        rng.choice([0, 1, 255, 100, 360, 7, -3, 0.5, 1.0, 127.5, 254.99999, 300.5])])
 
 
+BYTES = [0, 1, 512, 1023, 1024, 1025, 1536, 1048576, 5 * 1024 ** 3, 1024 ** 4, 1024 ** 5, -1, -1024, 2 ** 62,
+         0.5, 1.5, 1e30, 1023.9999, 123456789.0, 2.5e12]
+
+
+def bytes_value(rng, n):
+    if n < len(BYTES):
+        return BYTES[n]
+    return rng.choice([rng.randrange(0, 2 ** rng.randrange(1, 60)), rng.random() * 10 ** rng.randrange(0, 16)])
+
+
 def programs(function):
     rng = random.Random(20261201 + list(COUNTS).index(function))
     out = []
@@ -128,6 +139,8 @@ def programs(function):
             item = {'value': scalar(rng)}
         elif function in ('wp_timezone_supported', 'gzip_compression', 'global_terms_enabled', 'is_comments_popup'):
             item = {}
+        elif function == 'wp_convert_bytes_to_hr':
+            item = {'n': bytes_value(rng, n)}
         elif function == 'wp_tinycolor_bound01':
             item = {'n': num_value(rng), 'max': rng.choice([255, 360, 100])}
         elif function == '_wp_tinycolor_bound_alpha':

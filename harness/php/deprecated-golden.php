@@ -54,6 +54,8 @@ foreach ($inputs['cases'] as $case) {
         'debug_fclose' => wprs_observe(static fn() => debug_fclose($text)),
         'debug_fwrite' => wprs_observe(static fn() => debug_fwrite($text, $text)),
         'default_topic_count_text' => ['result' => wprs_url_transport(default_topic_count_text(wprs_value_in($in['value']))), 'calls' => []],
+        'wp_convert_bytes_to_hr' => wprs_observe(static fn() => wp_convert_bytes_to_hr(wprs_value_in($in['n']))),
+        'wp_htmledit_pre', 'wp_richedit_pre' => wprs_observe(static fn() => $function($text)),
         'popuplinks' => wprs_observe(static fn() => popuplinks($text)),
         'wp_skip_border_serialization', 'wp_skip_spacing_serialization', 'wp_skip_dimensions_serialization' => wprs_observe(
             static fn() => $function((object) ['supports' => wprs_value_in($in['supports'])])),

@@ -159,6 +159,13 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         )
         .map_or(Value::Null, Value::String),
         "default_topic_count_text" => d::default_topic_count_text(value_in(&program["value"])?),
+        "wp_convert_bytes_to_hr" => Value::String(d::wp_convert_bytes_to_hr(
+            &mut ctx,
+            &value_in(&program["n"])?,
+            false,
+        )),
+        "wp_htmledit_pre" => d::wp_htmledit_pre(&mut ctx, &text()?, false)?,
+        "wp_richedit_pre" => d::wp_richedit_pre(&mut ctx, &text()?, false)?,
         "popuplinks" => Value::String(d::popuplinks(&mut ctx, &text()?, false)),
         "wp_skip_border_serialization" => Value::Bool(d::wp_skip_border_serialization(
             &mut ctx,

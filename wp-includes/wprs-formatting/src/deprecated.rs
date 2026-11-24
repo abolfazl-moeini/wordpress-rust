@@ -718,3 +718,92 @@ pub fn wp_tinycolor_string_to_rgb<C: HookContext>(
     }
     None
 }
+
+/// deprecated.php::wp_convert_bytes_to_hr
+pub fn wp_convert_bytes_to_hr<C: HookContext>(
+    ctx: &mut C,
+    bytes: &Value,
+    wp_debug: bool,
+) -> Vec<u8> {
+    notice(
+        ctx,
+        b"wp_convert_bytes_to_hr",
+        b"3.6.0",
+        b"size_format()",
+        wp_debug,
+    );
+    const UNITS: [&[u8]; 5] = [b"B", b"KB", b"MB", b"GB", b"TB"];
+    let log = bytes.to_float().ln() / 1024f64.ln();
+    let power = if !log.is_nan() && !log.is_infinite() {
+        log as i64
+    } else {
+        0
+    };
+    let size = 1024f64.powf(log - power as f64);
+    let (mut out, unit) = if !size.is_nan() && (0..5).contains(&power) {
+        (Value::Float(size), UNITS[power as usize])
+    } else {
+        (bytes.clone(), UNITS[0])
+    };
+    let mut s = std::mem::replace(&mut out, Value::Null).to_string_bytes();
+    s.extend_from_slice(unit);
+    s
+}
+
+/// deprecated.php::wp_htmledit_pre
+pub fn wp_htmledit_pre<C>(ctx: &mut C, output: &[u8], wp_debug: bool) -> Result<Value, String>
+where
+    C: EscapeContext,
+    C::Error: std::fmt::Display,
+{
+    notice(
+        ctx,
+        b"wp_htmledit_pre",
+        b"4.3.0",
+        b"format_for_editor()",
+        wp_debug,
+    );
+    let out = if !output.is_empty() && output != b"0" {
+        escaping::htmlspecialchars_noquotes_blog(ctx, output).map_err(|e| e.to_string())?
+    } else {
+        output.to_vec()
+    };
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "htmledit_pre",
+        Value::String(out),
+        &[],
+    ))
+}
+
+/// deprecated.php::wp_richedit_pre
+pub fn wp_richedit_pre<C>(ctx: &mut C, text: &[u8], wp_debug: bool) -> Result<Value, String>
+where
+    C: EscapeContext,
+    C::Error: std::fmt::Display,
+{
+    notice(
+        ctx,
+        b"wp_richedit_pre",
+        b"4.3.0",
+        b"format_for_editor()",
+        wp_debug,
+    );
+    if text.is_empty() || text == b"0" {
+        return Ok(wprs_hooks::apply_filters(
+            ctx,
+            "richedit_pre",
+            Value::String(Vec::new()),
+            &[],
+        ));
+    }
+    let out = crate::chars::convert_chars(text).map_err(|e| format!("{e:?}"))?;
+    let out = crate::autop::wpautop(&out, true).map_err(|e| format!("{e:?}"))?;
+    let out = escaping::htmlspecialchars_noquotes_blog(ctx, &out).map_err(|e| e.to_string())?;
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "richedit_pre",
+        Value::String(out),
+        &[],
+    ))
+}

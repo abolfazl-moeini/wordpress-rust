@@ -28358,5 +28358,23 @@
     "cases": [
       "link-template:misc"
     ]
+  },
+  "function:wp-includes/deprecated.php:wp_convert_bytes_to_hr": {
+    "rust": "wprs-formatting::deprecated::wp_convert_bytes_to_hr",
+    "cases": [
+      "suite:wp_convert_bytes_to_hr"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_htmledit_pre": {
+    "rust": "wprs-formatting::deprecated::wp_htmledit_pre",
+    "cases": [
+      "suite:wp_htmledit_pre"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_richedit_pre": {
+    "rust": "wprs-formatting::deprecated::wp_richedit_pre",
+    "cases": [
+      "suite:wp_richedit_pre"
+    ]
   }
 }
