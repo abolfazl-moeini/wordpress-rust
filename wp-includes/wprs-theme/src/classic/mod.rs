@@ -12,6 +12,7 @@
 //! under ABSPATH; no file is read from them.
 pub mod comment_template;
 pub mod conditional;
+pub mod datetime;
 pub mod general;
 pub mod head;
 pub mod hierarchy;
@@ -23,6 +24,7 @@ pub mod mods;
 pub mod nav_menu;
 pub mod pages;
 pub mod post;
+pub mod site;
 pub mod supports;
 pub mod tags;
 pub mod widget_forms;

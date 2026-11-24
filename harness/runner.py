@@ -1392,6 +1392,7 @@ def suite_groups():
     import theme_check
     from comment_check import cases as comment_block
     from media_check import cases as media
+    from template_tags_check import cases as template_tags_cases
     from link_template_check import cases as link_template
     from assets_check import cases as assets
     from admin_check import cases as admin
@@ -1409,6 +1410,7 @@ def suite_groups():
                           + theme_check.pattern_cases(native, ROOT, LOCAL, BINARY, None)
                           + theme_check.json_cases(native, ROOT, LOCAL, BINARY, None)
                           + theme_check.canvas_cases(native, ROOT, LOCAL, BINARY, config, None)),
+        'template_tags': lambda: template_tags_cases(native, ROOT, LOCAL, BINARY, config, None),
         'comment_block': lambda: comment_block(native, ROOT, LOCAL, BINARY, config, None),
         'media': lambda: media(native, ROOT, LOCAL, BINARY, config, None),
         'link_template': lambda: link_template(native, ROOT, LOCAL, BINARY, config, None),
@@ -1424,7 +1426,7 @@ def suite_groups():
 
 SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'database_vectors', 'schema', 'install',
                 'option_live', 'transient_live', 'registry', 'block_registry', 'query', 'query_args',
-                'theme', 'comment_block', 'media', 'link_template', 'assets', 'admin', 'golden', 'storage', 'hook',
+                'theme', 'template_tags', 'comment_block', 'media', 'link_template', 'assets', 'admin', 'golden', 'storage', 'hook',
                 'cache', 'option', 'autoload', 'sanitize_option', 'transient']
 
 
