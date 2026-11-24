@@ -1972,7 +1972,6 @@ fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     pattern.extend_from_slice(b"/s");
 
     let mut url = Vec::new();
-    let mut raw_atts = PhpArray::new();
     if let Some(m) = wprs_php::pcre::preg_match(&pattern, &shortcode).map_err(|e| e.to_string())? {
         let part = |i: usize| -> &[u8] {
             m.get(i)
@@ -1980,7 +1979,7 @@ fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
                 .flatten()
                 .map_or(&b""[..], |(a, b)| &shortcode[a..b])
         };
-        raw_atts = wprs_feeds::content::shortcodes::shortcode_parse_atts(part(3))
+        let raw_atts = wprs_feeds::content::shortcodes::shortcode_parse_atts(part(3))
             .map_err(|e| e.to_string())?;
         let content = part(5);
         if !content.is_empty() && content != b"0" {
@@ -1997,9 +1996,23 @@ fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         }
     }
 
-    let prev_post = wprs_feeds::FeedContext::feed_state(ctx).post.take();
+    // `$GLOBALS['post']` and `$wp_embed->return_false_on_fail` stay set for
+    // the rest of the request, including the later do_shortcode().
     if let Some(p) = post {
         wprs_feeds::FeedContext::feed_state(ctx).post = Some(p);
+    }
+    wprs_feeds::FeedContext::feed_state(ctx).embed_return_false_on_fail = true;
+
+    // Set $content_width so any embeds fit in the destination iframe.
+    if let Some(raw_max) = posted_text(request, "maxwidth")? {
+        let text = lossy(&raw_max);
+        if let Ok(max) = text.trim().parse::<f64>()
+            && max > 0.0
+        {
+            let max = max as i64;
+            let state = &mut wprs_feeds::FeedContext::feed_state(ctx).content_width;
+            *state = Some(state.map_or(max, |w| w.min(max)));
+        }
     }
 
     let mut parsed: Option<Vec<u8>> = None;
@@ -2015,7 +2028,6 @@ fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
             parsed = Some(out);
         }
     }
-    wprs_feeds::FeedContext::feed_state(ctx).post = prev_post;
 
     let Some(mut parsed_bytes) = parsed else {
         let mut data = Map::new();
@@ -2051,7 +2063,10 @@ fn parse_embed(ctx: &mut Ctx, request: &Request) -> Result<Response> {
 
     let body = lossy(&parsed_bytes);
     let mut attr_map = Map::new();
-    for (k, v) in raw_atts.iter() {
+    let last_attr = wprs_feeds::FeedContext::feed_state(ctx)
+        .embed_last_attr
+        .clone();
+    for (k, v) in last_attr.iter() {
         let key_str = match k {
             Key::String(s) => lossy(s),
             Key::Int(i) => i.to_string(),

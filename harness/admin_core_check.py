@@ -1696,6 +1696,36 @@ PROGRAMS = [
     ('ajax-parse-embed-not-embeddable', 'administrator', 'POST', AJAX,
      [('action', 'parse-embed'), ('post_ID', '1'),
       ('shortcode', '[embed]https://example.invalid/foo[/embed]')]),
+    ('ajax-parse-embed-denied-no-post', 'subscriber', 'POST', AJAX,
+     [('action', 'parse-embed'),
+      ('shortcode', '[embed]http://example.org/song.mp3[/embed]')]),
+    ('ajax-parse-embed-missing-post', 'administrator', 'POST', AJAX,
+     [('action', 'parse-embed'), ('post_ID', '999999'),
+      ('shortcode', '[embed]http://example.org/song.mp3[/embed]')]),
+    ('ajax-parse-embed-audio', 'administrator', 'POST', AJAX,
+     [('action', 'parse-embed'), ('post_ID', '1'), ('maxwidth', '420'),
+      ('shortcode', '[embed]http://example.org/song.mp3[/embed]')]),
+    ('ajax-parse-embed-video', 'administrator', 'POST', AJAX,
+     [('action', 'parse-embed'), ('post_ID', '0'),
+      ('shortcode', '[embed width="320" height="240"]http://example.org/clip.mp4[/embed]')]),
+    ('ajax-parse-embed-cached-oembed', 'administrator', 'POST', AJAX,
+     [('action', 'parse-embed'), ('post_ID', '1'),
+      ('shortcode', '[embed]https://example.org/cached-post[/embed]')],
+     lambda native, users=None: (
+         native.wp('post', 'meta', 'update', '1',
+                   '_oembed_' + __import__('hashlib').md5(
+                       b'https://example.org/cached-post'
+                       b'a:2:{s:5:"width";i:500;s:6:"height";i:750;}'
+                   ).hexdigest(),
+                   '<blockquote class="wp-embedded-content">'
+                   '<a href="https://example.org/cached-post">Cached</a></blockquote>'),
+         native.wp('post', 'meta', 'update', '1',
+                   '_oembed_time_' + __import__('hashlib').md5(
+                       b'https://example.org/cached-post'
+                       b'a:2:{s:5:"width";i:500;s:6:"height";i:750;}'
+                   ).hexdigest(),
+                   '4102444800'),
+     )),
     ('ajax-wp-fullscreen-save-post', 'administrator', 'POST', AJAX,
      [('action', 'wp-fullscreen-save-post'), ('post_ID', '1'),
       ('_wpnonce', '{nonce:updatepost1}'),
