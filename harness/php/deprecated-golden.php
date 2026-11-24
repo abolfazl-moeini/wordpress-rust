@@ -23,6 +23,19 @@ function wprs_observe(callable $fn): array {
     return ['result' => wprs_url_transport($res), 'calls' => $calls];
 }
 
+function wprs_with_options(array $in, callable $fn) {
+    $fs = [];
+    foreach (['home', 'blog_public'] as $name) {
+        if (isset($in[$name])) {
+            $f = static fn() => $in[$name];
+            add_filter("pre_option_$name", $f);
+            $fs[$name] = $f;
+        }
+    }
+    try { return $fn(); } finally { foreach ($fs as $name => $f) { remove_filter("pre_option_$name", $f); } }
+}
+function wprs_echoed(callable $fn) { ob_start(); try { $fn(); } finally { $out = ob_get_clean(); } return $out; }
+
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
@@ -56,6 +69,9 @@ foreach ($inputs['cases'] as $case) {
         'default_topic_count_text' => ['result' => wprs_url_transport(default_topic_count_text(wprs_value_in($in['value']))), 'calls' => []],
         'wp_convert_bytes_to_hr' => wprs_observe(static fn() => wp_convert_bytes_to_hr(wprs_value_in($in['n']))),
         'wp_htmledit_pre', 'wp_richedit_pre' => wprs_observe(static fn() => $function($text)),
+        'get_settings' => wprs_observe(static fn() => wprs_with_options($in, static fn() => get_settings($in['name']))),
+        'make_url_footnote' => wprs_observe(static fn() => wprs_with_options($in, static fn() => make_url_footnote($text))),
+        'noindex', 'wp_no_robots' => wprs_observe(static fn() => wprs_with_options($in, static fn() => wprs_echoed($function))),
         'popuplinks' => wprs_observe(static fn() => popuplinks($text)),
         'wp_skip_border_serialization', 'wp_skip_spacing_serialization', 'wp_skip_dimensions_serialization' => wprs_observe(
             static fn() => $function((object) ['supports' => wprs_value_in($in['supports'])])),

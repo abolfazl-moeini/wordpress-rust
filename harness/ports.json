@@ -28376,5 +28376,29 @@
     "cases": [
       "suite:wp_richedit_pre"
     ]
+  },
+  "function:wp-includes/deprecated.php:get_settings": {
+    "rust": "wprs-options::deprecated::get_settings",
+    "cases": [
+      "suite:get_settings"
+    ]
+  },
+  "function:wp-includes/deprecated.php:noindex": {
+    "rust": "wprs-options::deprecated::noindex",
+    "cases": [
+      "suite:noindex"
+    ]
+  },
+  "function:wp-includes/deprecated.php:wp_no_robots": {
+    "rust": "wprs-options::deprecated::wp_no_robots",
+    "cases": [
+      "suite:wp_no_robots"
+    ]
+  },
+  "function:wp-includes/deprecated.php:make_url_footnote": {
+    "rust": "wprs-options::deprecated::make_url_footnote",
+    "cases": [
+      "suite:make_url_footnote"
+    ]
   }
 }

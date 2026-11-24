@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1505 |
+| function | 4383 | 1509 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -3582,7 +3582,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_parent_post_rel_link | wp-includes/deprecated.php | not started |  |
 | function | get_postdata | wp-includes/deprecated.php | not started |  |
 | function | get_profile | wp-includes/deprecated.php | not started |  |
-| function | get_settings | wp-includes/deprecated.php | not started |  |
+| function | get_settings | wp-includes/deprecated.php | verified | wprs-options::deprecated::get_settings; suite:get_settings |
 | function | get_shortcut_link | wp-includes/deprecated.php | not started |  |
 | function | get_the_attachment_link | wp-includes/deprecated.php | not started |  |
 | function | get_the_author_ID | wp-includes/deprecated.php | not started |  |
@@ -3619,9 +3619,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | links_popup_script | wp-includes/deprecated.php | not started |  |
 | function | list_authors | wp-includes/deprecated.php | not started |  |
 | function | list_cats | wp-includes/deprecated.php | not started |  |
-| function | make_url_footnote | wp-includes/deprecated.php | not started |  |
+| function | make_url_footnote | wp-includes/deprecated.php | verified | wprs-options::deprecated::make_url_footnote; suite:make_url_footnote |
 | function | next_post | wp-includes/deprecated.php | not started |  |
-| function | noindex | wp-includes/deprecated.php | not started |  |
+| function | noindex | wp-includes/deprecated.php | verified | wprs-options::deprecated::noindex; suite:noindex |
 | function | parent_post_rel_link | wp-includes/deprecated.php | not started |  |
 | function | permalink_link | wp-includes/deprecated.php | not started |  |
 | function | permalink_single_rss | wp-includes/deprecated.php | not started |  |
@@ -3712,7 +3712,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_list_cats | wp-includes/deprecated.php | not started |  |
 | function | wp_load_image | wp-includes/deprecated.php | not started |  |
 | function | wp_make_content_images_responsive | wp-includes/deprecated.php | not started |  |
-| function | wp_no_robots | wp-includes/deprecated.php | not started |  |
+| function | wp_no_robots | wp-includes/deprecated.php | verified | wprs-options::deprecated::wp_no_robots; suite:wp_no_robots |
 | function | wp_print_auto_sizes_contain_css_fix | wp-includes/deprecated.php | not started |  |
 | function | wp_queue_comments_for_comment_meta_lazyload | wp-includes/deprecated.php | not started |  |
 | function | wp_register_duotone_support | wp-includes/deprecated.php | not started |  |

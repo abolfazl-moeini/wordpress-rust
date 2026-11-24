@@ -14,6 +14,7 @@ COUNTS = {
     'wp_skip_dimensions_serialization': 64,
     'wp_tinycolor_bound01': 192, '_wp_tinycolor_bound_alpha': 128, 'wp_tinycolor_rgb_to_rgb': 128,
     'wp_tinycolor_hue_to_rgb': 192, 'wp_tinycolor_hsl_to_rgb': 192, 'wp_tinycolor_string_to_rgb': 384,
+    'get_settings': 24, 'noindex': 24, 'wp_no_robots': 24, 'make_url_footnote': 128,
     'wp_convert_bytes_to_hr': 128, 'wp_htmledit_pre': 128, 'wp_richedit_pre': 128,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
@@ -104,6 +105,16 @@ def bytes_value(rng, n):
     return rng.choice([rng.randrange(0, 2 ** rng.randrange(1, 60)), rng.random() * 10 ** rng.randrange(0, 16)])
 
 
+OPT_VALUES = ['0', '1', '2', '', 'yes', '0.0', ' 0', 'http://example.org', 'https://a.test/blog']
+LINK_TEXTS = [
+    'see <a href="http://a.com/x">link</a> here', '<a href="/rel">r</a> and <A HREF="HTTPS://B.com">u</a>',
+    '<a class="c" href="page.php?x=1" id="i">text <b>b</b></a> tail', '<a href="a">1</a><a href="b">2</a><a href="a">1</a>',
+    'no links <b>here</b>', '<a href="x"></a>', 'multi\nline <a href="u">a\nb</a>', '<a href="">e</a>',
+    '<a href="http://x/">t</a> <a href="mailto:a@b.c">m</a> <a href="HTTP://Y/z">y</a>', '<p>para <a href="//c.d/e">cd</a></p>',
+    '<a name=n href="p">q</a> & <i>i</i>', '<a href="u">dup</a> dup <a href="v">dup</a>',
+]
+
+
 def programs(function):
     rng = random.Random(20261201 + list(COUNTS).index(function))
     out = []
@@ -139,6 +150,12 @@ def programs(function):
             item = {'value': scalar(rng)}
         elif function in ('wp_timezone_supported', 'gzip_compression', 'global_terms_enabled', 'is_comments_popup'):
             item = {}
+        elif function in ('get_settings', 'noindex', 'wp_no_robots', 'make_url_footnote'):
+            item = {'home': rng.choice([v for v in OPT_VALUES if v]), 'blog_public': rng.choice(OPT_VALUES)}
+            if function == 'get_settings':
+                item['name'] = rng.choice(['home', 'blog_public', 'zzz_missing_option'])
+            elif function == 'make_url_footnote':
+                item['hex'] = (LINK_TEXTS[n] if n < len(LINK_TEXTS) else rng.choice(LINK_TEXTS + TEXTS)).encode().hex()
         elif function == 'wp_convert_bytes_to_hr':
             item = {'n': bytes_value(rng, n)}
         elif function == 'wp_tinycolor_bound01':

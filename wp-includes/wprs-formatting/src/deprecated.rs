@@ -9,7 +9,7 @@ use crate::url::{self, UrlContext};
 use wprs_hooks::{HookContext, deprecated_function};
 use wprs_php::Value;
 
-fn notice<C: HookContext>(
+pub fn notice<C: HookContext>(
     ctx: &mut C,
     name: &[u8],
     version: &[u8],
