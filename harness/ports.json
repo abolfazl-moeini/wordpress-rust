@@ -20432,10 +20432,11 @@
     ]
   },
   "function:wp-includes/taxonomy.php:get_term": {
-    "rust": "src/admin/export.rs::term_name",
+    "rust": "wprs_model::taxonomy_api::get_term (term-cache path); src/admin/export.rs::term_name",
     "cases": [
       "admin:core",
-      "admin:core-writes"
+      "admin:core-writes",
+      "suite:get_term"
     ]
   },
   "function:wp-includes/taxonomy.php:get_term_by": {
@@ -28507,6 +28508,36 @@
     "rust": "wprs-feeds::permalinks::force_plain",
     "cases": [
       "link-template:misc"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_get_term_taxonomy_parent_id": {
+    "rust": "wprs_model::taxonomy_api::wp_get_term_taxonomy_parent_id",
+    "cases": [
+      "suite:wp_get_term_taxonomy_parent_id"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:is_term_publicly_viewable": {
+    "rust": "wprs_model::taxonomy_api::is_term_publicly_viewable",
+    "cases": [
+      "suite:is_term_publicly_viewable"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_object_term_cache": {
+    "rust": "wprs_model::taxonomy_api::get_object_term_cache",
+    "cases": [
+      "suite:get_object_term_cache"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:clean_object_term_cache": {
+    "rust": "wprs_model::taxonomy_api::clean_object_term_cache",
+    "cases": [
+      "suite:clean_object_term_cache"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:clean_object_term_cache": {
+    "rust": "wprs_model::taxonomy_api::clean_object_term_cache",
+    "cases": [
+      "suite:clean_object_term_cache"
     ]
   }
 }

@@ -1670,3 +1670,328 @@ pub fn update_term_cache(cache: &mut ObjectCache, terms: &[Value]) {
         let _ = cache.add(&Value::Int(term_id), value, b"terms", 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Cache-backed term lookups (get_term and the functions built on it).
+// ---------------------------------------------------------------------------
+
+/// A `get_term` / `WP_Term::get_instance` call that needs the database
+/// (a term-cache miss). The cache-only port does not answer those.
+#[derive(Debug)]
+pub enum GetTermError<E> {
+    Escape(EscapeError<E>),
+    DbMiss,
+}
+
+impl<E> From<EscapeError<E>> for GetTermError<E> {
+    fn from(e: EscapeError<E>) -> Self {
+        GetTermError::Escape(e)
+    }
+}
+
+/// `new WP_Term( (object) $props )`: declared property defaults in
+/// declaration order, then the supplied properties.
+pub fn new_wp_term(supplied: &PhpArray) -> Value {
+    let mut properties = PhpArray::new();
+    put(&mut properties, "term_id", Value::Null);
+    put(&mut properties, "name", Value::String(Vec::new()));
+    put(&mut properties, "slug", Value::String(Vec::new()));
+    put(&mut properties, "term_group", Value::String(Vec::new()));
+    put(&mut properties, "term_taxonomy_id", Value::Int(0));
+    put(&mut properties, "taxonomy", Value::String(Vec::new()));
+    put(&mut properties, "description", Value::String(Vec::new()));
+    put(&mut properties, "parent", Value::Int(0));
+    put(&mut properties, "count", Value::Int(0));
+    put(&mut properties, "filter", Value::String(b"raw".to_vec()));
+    for (key, value) in supplied.iter() {
+        properties.insert(key.clone(), value.clone());
+    }
+    Value::Object {
+        class: "WP_Term".to_owned(),
+        properties,
+    }
+}
+
+fn is_wp_error(value: &Value) -> bool {
+    matches!(value, Value::Object { class, .. } if class == "WP_Error")
+}
+
+fn wp_error(code: &str, message: &str) -> Value {
+    let mut messages = PhpArray::new();
+    messages.insert(Key::Int(0), Value::String(message.as_bytes().to_vec()));
+    let mut errors = PhpArray::new();
+    put(&mut errors, code, Value::Array(messages));
+    let mut properties = PhpArray::new();
+    put(&mut properties, "errors", Value::Array(errors));
+    put(&mut properties, "error_data", Value::Array(PhpArray::new()));
+    put(
+        &mut properties,
+        "\0*\0additional_data",
+        Value::Array(PhpArray::new()),
+    );
+    Value::Object {
+        class: "WP_Error".to_owned(),
+        properties,
+    }
+}
+
+/// `WP_Term::get_instance( $term_id, $taxonomy )`, term-cache hits only.
+/// Returns `false` for a zero id.
+fn wp_term_get_instance<C: EscapeContext>(
+    ctx: &mut C,
+    cache: &mut ObjectCache,
+    term_id: &Value,
+    taxonomy: Option<&[u8]>,
+) -> Result<Value, GetTermError<C::Error>> {
+    let term_id = term_id.to_int();
+    if term_id == 0 {
+        return Ok(Value::Bool(false));
+    }
+    let hit = match cache.get(&Value::Int(term_id), b"terms", false) {
+        Ok(lookup) if lookup.found => Some(lookup.value),
+        _ => None,
+    };
+    let Some(Value::Object { properties, .. }) = hit else {
+        return Err(GetTermError::DbMiss);
+    };
+    let cached_taxonomy = properties
+        .get_bytes(b"taxonomy")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    if let Some(taxonomy) = taxonomy
+        && !taxonomy.is_empty()
+        && taxonomy != cached_taxonomy.as_slice()
+    {
+        return Err(GetTermError::DbMiss);
+    }
+    let term = new_wp_term(&properties);
+    let Value::Object { properties, .. } = &term else {
+        unreachable!()
+    };
+    let filter = properties
+        .get_bytes(b"filter")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let taxonomy = properties
+        .get_bytes(b"taxonomy")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    Ok(sanitize_term(ctx, term, &taxonomy, &filter)?)
+}
+
+fn php_empty(value: &Value) -> bool {
+    match value {
+        Value::Array(a) => a.iter().next().is_none(),
+        other => !other.to_bool(),
+    }
+}
+
+/// `get_term( $term, $taxonomy, OBJECT, $filter )` with the term cache as the
+/// only data source.
+pub fn get_term<C: EscapeContext>(
+    ctx: &mut C,
+    cache: &mut ObjectCache,
+    reg: &TaxonomyRegistry,
+    term: &Value,
+    taxonomy: &[u8],
+    filter: &[u8],
+) -> Result<Value, GetTermError<C::Error>> {
+    if php_empty(term) {
+        return Ok(wp_error("invalid_term", "Empty Term."));
+    }
+    if !taxonomy.is_empty() && !taxonomy_exists(reg, &Value::String(taxonomy.to_vec())) {
+        return Ok(wp_error("invalid_taxonomy", "Invalid taxonomy."));
+    }
+    let resolved = match term {
+        Value::Object { class, .. } if class == "WP_Term" => term.clone(),
+        Value::Object { properties, .. } => {
+            let current = properties
+                .get_bytes(b"filter")
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            if current.is_empty() || current == b"raw" {
+                let sanitized = sanitize_term(ctx, term.clone(), taxonomy, b"raw")?;
+                match sanitized {
+                    Value::Object { properties, .. } => new_wp_term(&properties),
+                    other => other,
+                }
+            } else {
+                let id = properties
+                    .get_bytes(b"term_id")
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                wp_term_get_instance(ctx, cache, &id, None)?
+            }
+        }
+        other => wp_term_get_instance(ctx, cache, other, Some(taxonomy))?,
+    };
+    if is_wp_error(&resolved) {
+        return Ok(resolved);
+    }
+    let Value::Object { properties, .. } = &resolved else {
+        return Ok(Value::Null);
+    };
+    let taxonomy = properties
+        .get_bytes(b"taxonomy")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let old = resolved.clone();
+    let tax_arg = Value::String(taxonomy.clone());
+    let filtered = apply_filters(ctx, "get_term", resolved, std::slice::from_ref(&tax_arg));
+    let hook = format!("get_{}", String::from_utf8_lossy(&taxonomy));
+    let filtered = apply_filters(ctx, &hook, filtered, std::slice::from_ref(&tax_arg));
+    let Value::Object { properties, class } = &filtered else {
+        return Ok(filtered);
+    };
+    if class != "WP_Term" {
+        return Ok(filtered);
+    }
+    let current_filter = properties
+        .get_bytes(b"filter")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    if filtered != old || current_filter != filter {
+        let taxonomy = properties
+            .get_bytes(b"taxonomy")
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        return Ok(sanitize_term(ctx, filtered, &taxonomy, filter)?);
+    }
+    Ok(filtered)
+}
+
+/// `wp_get_term_taxonomy_parent_id( $term_id, $taxonomy )`.
+pub fn wp_get_term_taxonomy_parent_id<C: EscapeContext>(
+    ctx: &mut C,
+    cache: &mut ObjectCache,
+    reg: &TaxonomyRegistry,
+    term_id: &Value,
+    taxonomy: &[u8],
+) -> Result<Value, GetTermError<C::Error>> {
+    let term = get_term(ctx, cache, reg, term_id, taxonomy, b"raw")?;
+    match &term {
+        Value::Object { properties, .. } if !is_wp_error(&term) => Ok(Value::Int(
+            properties.get_bytes(b"parent").map_or(0, Value::to_int),
+        )),
+        _ => Ok(Value::Bool(false)),
+    }
+}
+
+/// `is_term_publicly_viewable( $term )`.
+pub fn is_term_publicly_viewable<C: EscapeContext>(
+    ctx: &mut C,
+    cache: &mut ObjectCache,
+    reg: &TaxonomyRegistry,
+    term: &Value,
+) -> Result<bool, GetTermError<C::Error>> {
+    let term = get_term(ctx, cache, reg, term, b"", b"raw")?;
+    match &term {
+        Value::Object { properties, .. } => {
+            let taxonomy = properties
+                .get_bytes(b"taxonomy")
+                .cloned()
+                .unwrap_or(Value::Null);
+            Ok(is_taxonomy_viewable(reg, &taxonomy))
+        }
+        _ => Ok(false),
+    }
+}
+
+/// `get_object_term_cache( $id, $taxonomy )`; every cached relationship id
+/// must also be in the term cache (the `_prime_term_caches` query is a miss).
+pub fn get_object_term_cache<C: EscapeContext>(
+    ctx: &mut C,
+    cache: &mut ObjectCache,
+    reg: &TaxonomyRegistry,
+    id: &Value,
+    taxonomy: &[u8],
+) -> Result<Value, GetTermError<C::Error>> {
+    let group = format!("{}_relationships", String::from_utf8_lossy(taxonomy));
+    let cached = match cache.get(id, group.as_bytes(), false) {
+        Ok(lookup) if lookup.found => lookup.value,
+        _ => return Ok(Value::Bool(false)),
+    };
+    let Value::Array(entries) = cached else {
+        return Ok(Value::Array(PhpArray::new()));
+    };
+    let mut term_ids = Vec::new();
+    for (_, entry) in entries.iter() {
+        match entry {
+            Value::Int(i) => term_ids.push(*i),
+            Value::Float(_) => term_ids.push(entry.to_int()),
+            Value::String(s) if is_numeric_bytes(s) => term_ids.push(entry.to_int()),
+            Value::Object { properties, .. } => {
+                if let Some(v) = properties
+                    .get_bytes(b"term_id")
+                    .filter(|v| !matches!(v, Value::Null))
+                {
+                    term_ids.push(v.to_int());
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut terms = PhpArray::new();
+    for term_id in term_ids {
+        let term = get_term(ctx, cache, reg, &Value::Int(term_id), taxonomy, b"raw")?;
+        if is_wp_error(&term) {
+            return Ok(term);
+        }
+        push_seq(&mut terms, term);
+    }
+    Ok(Value::Array(terms))
+}
+
+fn is_numeric_bytes(s: &[u8]) -> bool {
+    let t = String::from_utf8_lossy(s);
+    let t = t.trim_start();
+    !t.is_empty() && t.trim_end().parse::<f64>().is_ok()
+}
+
+/// `clean_object_term_cache( $object_ids, $object_type )`.
+pub fn clean_object_term_cache<C: HookContext>(
+    ctx: &mut C,
+    cache: &mut ObjectCache,
+    reg: &TaxonomyRegistry,
+    suspend_invalidation: bool,
+    object_ids: &Value,
+    object_type: &Value,
+    time: Vec<u8>,
+) {
+    if suspend_invalidation {
+        return;
+    }
+    let ids = match object_ids {
+        Value::Array(a) => a.clone(),
+        other => {
+            let mut a = PhpArray::new();
+            push_seq(&mut a, other.clone());
+            a
+        }
+    };
+    let taxonomies = get_object_taxonomies(reg, object_type, b"names");
+    for (_, taxonomy) in taxonomies.iter() {
+        let group = format!(
+            "{}_relationships",
+            String::from_utf8_lossy(&taxonomy.to_string_bytes())
+        );
+        for (_, id) in ids.iter() {
+            let _ = cache.delete(id, group.as_bytes());
+        }
+    }
+    let key = Value::String(b"last_changed".to_vec());
+    let prev = match cache.get(&key, b"terms", false) {
+        Ok(lookup) if lookup.found => lookup.value,
+        _ => Value::Bool(false),
+    };
+    let mut stored = None;
+    wp_cache_set_terms_last_changed(ctx, time, |_| prev, |_, v| stored = Some(v));
+    if let Some(v) = stored {
+        let _ = cache.set(&key, v, b"terms", 0);
+    }
+    do_action(
+        ctx,
+        "clean_object_term_cache",
+        &[Value::Array(ids), object_type.clone()],
+    );
+}

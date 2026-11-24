@@ -14,14 +14,16 @@ use wprs_model::{
     },
     meta_lazyloader::{LazyloaderContext, MetadataLazyloader},
     taxonomy_api::{
-        _get_custom_object_labels, _get_term_children, DeferTermCountingState, TaxonomyRegistry,
-        TermNode, get_taxonomies, get_taxonomy_labels, get_term_field, get_term_to_edit,
-        is_object_in_taxonomy, is_taxonomy_hierarchical, is_taxonomy_viewable, register_taxonomy,
-        register_taxonomy_for_object_type, register_term_meta, sanitize_term, sanitize_term_field,
-        taxonomy_exists, term_is_ancestor_of, unregister_taxonomy,
+        _get_custom_object_labels, _get_term_children, DeferTermCountingState, GetTermError,
+        TaxonomyRegistry, TermNode, clean_object_term_cache, get_object_term_cache, get_taxonomies,
+        get_taxonomy_labels, get_term, get_term_field, get_term_to_edit, is_object_in_taxonomy,
+        is_taxonomy_hierarchical, is_taxonomy_viewable, is_term_publicly_viewable, new_wp_term,
+        register_taxonomy, register_taxonomy_for_object_type, register_term_meta, sanitize_term,
+        sanitize_term_field, taxonomy_exists, term_is_ancestor_of, unregister_taxonomy,
         unregister_taxonomy_for_object_type, unregister_term_meta, update_term_cache,
         wp_cache_set_terms_last_changed, wp_check_term_meta_support_prefilter,
-        wp_defer_term_counting, wp_get_split_term, wp_get_split_terms, wp_lazyload_term_meta,
+        wp_defer_term_counting, wp_get_split_term, wp_get_split_terms,
+        wp_get_term_taxonomy_parent_id, wp_lazyload_term_meta,
     },
 };
 use wprs_php::{Key, PhpArray, Value};
@@ -927,6 +929,263 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "has_filter": has_filter,
             }))
         }
+        "get_term"
+        | "wp_get_term_taxonomy_parent_id"
+        | "is_term_publicly_viewable"
+        | "get_object_term_cache" => {
+            let mut ctx = TaxVecCtx::default();
+            let reg = TaxonomyRegistry::with_core_defaults();
+            let mut cache = ObjectCache::new(false, 1);
+            prime_terms(&mut cache, input)?;
+            prime_relationships(&mut cache, input)?;
+            let taxonomy = match input.get("taxonomy") {
+                Some(t) => hex_bytes(t)?,
+                None => Vec::new(),
+            };
+            let result = match function {
+                "get_term" => {
+                    let term = term_arg(input)?;
+                    let filter = hex_bytes(input.get("filter").ok_or("missing filter")?)?;
+                    get_term(&mut ctx, &mut cache, &reg, &term, &taxonomy, &filter)
+                }
+                "wp_get_term_taxonomy_parent_id" => wp_get_term_taxonomy_parent_id(
+                    &mut ctx,
+                    &mut cache,
+                    &reg,
+                    &Value::Int(input.get("term_id").and_then(Json::as_i64).unwrap_or(0)),
+                    &taxonomy,
+                ),
+                "is_term_publicly_viewable" => {
+                    let term = term_arg(input)?;
+                    is_term_publicly_viewable(&mut ctx, &mut cache, &reg, &term).map(Value::Bool)
+                }
+                _ => get_object_term_cache(
+                    &mut ctx,
+                    &mut cache,
+                    &reg,
+                    &Value::Int(input.get("id").and_then(Json::as_i64).unwrap_or(0)),
+                    &taxonomy,
+                ),
+            };
+            match result {
+                Ok(v) => Ok(result_out(&v)),
+                Err(GetTermError::DbMiss) => Err("term cache miss in vector".to_owned()),
+                Err(GetTermError::Escape(e)) => Err(format!("{e:?}")),
+            }
+        }
+        "clean_object_term_cache" => {
+            let mut ctx = TaxVecCtx::default();
+            let reg = TaxonomyRegistry::with_core_defaults();
+            let mut cache = ObjectCache::new(false, 1);
+            prime_relationships(&mut cache, input)?;
+            let last_key = Value::String(b"last_changed".to_vec());
+            let prev = b"prev-value".to_vec();
+            let _ = cache.set(&last_key, Value::String(prev.clone()), b"terms", 0);
+            let fired = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+            let fired_clone = Arc::clone(&fired);
+            ctx.hooks.add(
+                "clean_object_term_cache",
+                "obs",
+                10,
+                Callback {
+                    function: Arc::new(move |_, args| {
+                        if let Ok(mut guard) = fired_clone.lock() {
+                            *guard = args.to_vec();
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let object_ids = match input.get("object_ids").ok_or("missing object_ids")? {
+                Json::Array(list) => {
+                    let mut arr = PhpArray::new();
+                    for (i, v) in list.iter().enumerate() {
+                        arr.insert(Key::Int(i as i64), Value::Int(v.as_i64().unwrap_or(0)));
+                    }
+                    Value::Array(arr)
+                }
+                other => Value::Int(other.as_i64().unwrap_or(0)),
+            };
+            let object_type = Value::String(hex_bytes(
+                input.get("object_type").ok_or("missing object_type")?,
+            )?);
+            let suspend = input
+                .get("suspend")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            clean_object_term_cache(
+                &mut ctx,
+                &mut cache,
+                &reg,
+                suspend,
+                &object_ids,
+                &object_type,
+                b"0.50000000 1700000001".to_vec(),
+            );
+            let mut remaining = Vec::new();
+            for rel in input
+                .get("rel")
+                .and_then(Json::as_array)
+                .ok_or("missing rel")?
+            {
+                let id = rel.get("id").and_then(Json::as_i64).unwrap_or(0);
+                let tax = hex_bytes(rel.get("taxonomy").ok_or("missing taxonomy")?)?;
+                let group = format!("{}_relationships", String::from_utf8_lossy(&tax));
+                let found = matches!(
+                    cache.get(&Value::Int(id), group.as_bytes(), false),
+                    Ok(l) if l.found
+                );
+                remaining.push(found);
+            }
+            let last = match cache.get(&last_key, b"terms", false) {
+                Ok(l) if l.found => l.value.to_string_bytes(),
+                _ => Vec::new(),
+            };
+            let args = fired.lock().map(|g| g.clone()).unwrap_or_default();
+            let fired_ids = match args.first() {
+                Some(Value::Array(a)) => a.iter().map(|(_, v)| v.to_int()).collect::<Vec<_>>(),
+                _ => Vec::new(),
+            };
+            Ok(json!({
+                "remaining": remaining,
+                "last_changed_updated": last != prev,
+                "fired_ids": fired_ids,
+                "fired_type": args.get(1).map(|v| hex_out(&v.to_string_bytes())),
+            }))
+        }
         other => Err(format!("unknown taxonomy_api vector: {other}")),
+    }
+}
+
+fn prime_terms(cache: &mut ObjectCache, input: &Json) -> Result<(), String> {
+    for t in input
+        .get("primed")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let id = t.get("id").and_then(Json::as_i64).unwrap_or(0);
+        let mut props = PhpArray::new();
+        put(&mut props, "term_id", Value::Int(id));
+        put(
+            &mut props,
+            "name",
+            Value::String(hex_bytes(t.get("name").ok_or("name")?)?),
+        );
+        put(&mut props, "slug", Value::String(b"slug".to_vec()));
+        put(&mut props, "term_group", Value::Int(0));
+        put(&mut props, "term_taxonomy_id", Value::Int(id));
+        put(
+            &mut props,
+            "taxonomy",
+            Value::String(hex_bytes(t.get("taxonomy").ok_or("taxonomy")?)?),
+        );
+        put(&mut props, "description", Value::String(Vec::new()));
+        put(
+            &mut props,
+            "parent",
+            Value::Int(t.get("parent").and_then(Json::as_i64).unwrap_or(0)),
+        );
+        put(&mut props, "count", Value::Int(0));
+        put(&mut props, "filter", Value::String(b"raw".to_vec()));
+        let _ = cache.set(&Value::Int(id), new_wp_term(&props), b"terms", 0);
+    }
+    Ok(())
+}
+
+fn prime_relationships(cache: &mut ObjectCache, input: &Json) -> Result<(), String> {
+    for rel in input
+        .get("rel")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let id = rel.get("id").and_then(Json::as_i64).unwrap_or(0);
+        let tax = hex_bytes(rel.get("taxonomy").ok_or("taxonomy")?)?;
+        let mut ids = PhpArray::new();
+        for (i, v) in rel
+            .get("ids")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            ids.insert(Key::Int(i as i64), Value::Int(v.as_i64().unwrap_or(0)));
+        }
+        let group = format!("{}_relationships", String::from_utf8_lossy(&tax));
+        let _ = cache.set(&Value::Int(id), Value::Array(ids), group.as_bytes(), 0);
+    }
+    Ok(())
+}
+
+fn term_arg(input: &Json) -> Result<Value, String> {
+    let t = input.get("term").ok_or("missing term")?;
+    if let Some(id) = t.get("id").and_then(Json::as_i64) {
+        return Ok(Value::Int(id));
+    }
+    let spec = t.get("object").ok_or("missing term object")?;
+    let mut props = PhpArray::new();
+    put(
+        &mut props,
+        "term_id",
+        Value::Int(spec.get("id").and_then(Json::as_i64).unwrap_or(0)),
+    );
+    put(
+        &mut props,
+        "taxonomy",
+        Value::String(hex_bytes(spec.get("taxonomy").ok_or("taxonomy")?)?),
+    );
+    put(
+        &mut props,
+        "name",
+        Value::String(hex_bytes(spec.get("name").ok_or("name")?)?),
+    );
+    put(
+        &mut props,
+        "parent",
+        Value::Int(spec.get("parent").and_then(Json::as_i64).unwrap_or(0)),
+    );
+    if let Some(f) = spec.get("filter").and_then(Json::as_str) {
+        put(&mut props, "filter", Value::String(decode_hex(f)?));
+    }
+    if spec.get("wp_term").and_then(Json::as_bool).unwrap_or(false) {
+        Ok(new_wp_term(&props))
+    } else {
+        Ok(Value::Object {
+            class: "stdClass".to_owned(),
+            properties: props,
+        })
+    }
+}
+
+/// Normalised result shape shared with the PHP golden script.
+fn result_out(v: &Value) -> Json {
+    match v {
+        Value::Null => json!({"kind": "null"}),
+        Value::Bool(b) => json!({"kind": "bool", "v": b}),
+        Value::Int(i) => json!({"kind": "int", "v": i}),
+        Value::Array(list) => {
+            let items: Vec<Json> = list.iter().map(|(_, t)| result_out(t)).collect();
+            json!({"kind": "list", "items": items})
+        }
+        Value::Object { class, properties } if class == "WP_Error" => {
+            let code = match properties.get_bytes(b"errors") {
+                Some(Value::Array(e)) => e
+                    .iter()
+                    .next()
+                    .map(|(k, _)| match k {
+                        Key::String(b) => b.clone(),
+                        Key::Int(i) => i.to_string().into_bytes(),
+                    })
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            json!({"kind": "error", "code": hex_out(&code)})
+        }
+        Value::Object { properties, .. } => {
+            json!({"kind": "term", "props": transport(&Value::Array(properties.clone()))})
+        }
+        other => json!({"kind": "other", "v": transport(other)}),
     }
 }

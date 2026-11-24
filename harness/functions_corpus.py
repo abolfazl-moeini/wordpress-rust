@@ -136,6 +136,8 @@ COUNTS = {
     'wp_cache_set_terms_last_changed': 16, 'wp_check_term_meta_support_prefilter': 32,
     'wp_get_split_terms': 32, 'wp_get_split_term': 32,
     'update_term_cache': 32, 'wp_lazyload_term_meta': 32,
+    'get_term': 128, 'wp_get_term_taxonomy_parent_id': 48, 'is_term_publicly_viewable': 48,
+    'get_object_term_cache': 48, 'clean_object_term_cache': 48,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -203,7 +205,8 @@ TAXONOMY = {
     'term_is_ancestor_of', '_get_term_children', 'wp_defer_term_counting',
     'wp_cache_set_terms_last_changed', 'wp_check_term_meta_support_prefilter',
     'wp_get_split_terms', 'wp_get_split_term', 'update_term_cache',
-    'wp_lazyload_term_meta',
+    'wp_lazyload_term_meta', 'get_term', 'wp_get_term_taxonomy_parent_id',
+    'is_term_publicly_viewable', 'get_object_term_cache', 'clean_object_term_cache',
 }
 FUNCTIONS = {
     name: ('wp-includes/plugin.php' if name in PLUGIN else
@@ -2785,6 +2788,64 @@ def programs(function):
                 {'term_id': 901, 'name': b'AlphaDuplicate'.hex(), 'object_id': 77},
             ]
             item = {'terms': rng.choice([[], terms]), 'query_id': rng.choice([901, 902, 999])}
+        elif function in ('get_term', 'wp_get_term_taxonomy_parent_id', 'is_term_publicly_viewable',
+                          'get_object_term_cache', 'clean_object_term_cache'):
+            taxes = ['category', 'post_tag', 'nav_menu', 'link_category', 'post_format']
+            names = ['Plain', 'A &amp; B', 'Quote "x"', "O'Neil", '<b>bold</b>', 'caf\u00e9', '']
+            primed = []
+            for k in range(rng.randrange(1, 5)):
+                primed.append({'id': 8101 + k, 'taxonomy': rng.choice(taxes).encode().hex(),
+                               'name': rng.choice(names).encode().hex(), 'parent': rng.choice([0, 0, 8101, 5])})
+            tax_hex = lambda: rng.choice(taxes + ['nonexistent']).encode().hex()
+            pid = lambda: rng.choice([p['id'] for p in primed])
+            rels = [{'id': 7001 + k, 'taxonomy': rng.choice(taxes).encode().hex(),
+                     'ids': [rng.choice([p['id'] for p in primed]) for _ in range(rng.randrange(0, 3))]}
+                    for k in range(rng.randrange(1, 4))]
+            if function == 'get_term':
+                kind = rng.choice(['id', 'id', 'obj', 'wpterm', 'rawobj', 'empty'])
+                filt = rng.choice(['raw', 'display', 'edit', 'db', 'attribute', 'js', 'rss', 'bogus']).encode().hex()
+                if kind == 'empty':
+                    term = {'id': 0}
+                elif kind == 'id':
+                    term = {'id': pid()}
+                else:
+                    t = rng.choice(primed)
+                    spec = {'id': t['id'], 'taxonomy': t['taxonomy'], 'name': rng.choice(names).encode().hex(),
+                            'parent': t['parent']}
+                    if kind == 'wpterm':
+                        spec['wp_term'] = True
+                    if kind == 'rawobj':
+                        spec['filter'] = b'display'.hex()
+                    term = {'object': spec}
+                tax = rng.choice(['', '', 'category', 'post_tag', 'nonexistent'])
+                if kind == 'id' and tax in ('', 'nonexistent'):
+                    pass
+                elif kind == 'id' and tax not in [bytes.fromhex(p['taxonomy']).decode() for p in primed if p['id'] == term['id']]:
+                    tax = bytes.fromhex(next(p['taxonomy'] for p in primed if p['id'] == term['id'])).decode()
+                item = {'primed': primed, 'term': term, 'taxonomy': tax.encode().hex(), 'filter': filt}
+            elif function == 'wp_get_term_taxonomy_parent_id':
+                t = rng.choice(primed)
+                tax = rng.choice([t['taxonomy'], t['taxonomy'], b''.hex(), b'nonexistent'.hex()])
+                item = {'primed': primed, 'term_id': rng.choice([t['id'], t['id'], 0]), 'taxonomy': tax}
+            elif function == 'is_term_publicly_viewable':
+                t = rng.choice(primed)
+                if rng.random() < .5:
+                    term = {'id': t['id']}
+                else:
+                    term = {'object': {'id': t['id'], 'taxonomy': t['taxonomy'], 'name': t['name'], 'parent': 0,
+                                       'wp_term': rng.random() < .5}}
+                item = {'primed': primed, 'term': term}
+            elif function == 'get_object_term_cache':
+                same = rng.choice(taxes).encode().hex()
+                for row in primed + rels:
+                    row['taxonomy'] = same
+                r = rng.choice(rels)
+                item = {'primed': primed, 'rel': rels, 'id': rng.choice([r['id'], r['id'], 7999]),
+                        'taxonomy': same}
+            else:
+                oids = rng.choice([[r['id'] for r in rels], [rels[0]['id']], rels[0]['id'], [9999]])
+                item = {'rel': rels, 'object_ids': oids, 'suspend': rng.random() < .2,
+                        'object_type': rng.choice(['post', 'page', 'nav_menu_item', 'attachment', 'nope']).encode().hex()}
         elif function == 'wp_lazyload_term_meta':
             item = {'term_ids': rng.choice([[], [1], [1, 2, 3], [5, 2, 5, 8]])}
         else:

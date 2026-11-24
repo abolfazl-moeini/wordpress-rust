@@ -253,6 +253,42 @@ function wprs_mime_picks(array $picks): array {
     return $mimes;
 }
 // A PHP value from the corpus transport: {"hex"} strings and {"array": [[key, value], ...]}.
+function wprs_tx_prime($in) {
+    foreach (($in['primed'] ?? []) as $t) {
+        $id = (int) $t['id'];
+        wp_cache_set($id, new WP_Term((object) [
+            'term_id' => $id, 'name' => hex2bin($t['name']), 'slug' => 'slug', 'term_group' => 0,
+            'term_taxonomy_id' => $id, 'taxonomy' => hex2bin($t['taxonomy']), 'description' => '',
+            'parent' => (int) ($t['parent'] ?? 0), 'count' => 0, 'filter' => 'raw',
+        ]), 'terms');
+    }
+    foreach (($in['rel'] ?? []) as $r) {
+        wp_cache_set((int) $r['id'], array_map('intval', $r['ids']), hex2bin($r['taxonomy']) . '_relationships');
+    }
+}
+function wprs_tx_cleanup($in) {
+    foreach (($in['primed'] ?? []) as $t) { wp_cache_delete((int) $t['id'], 'terms'); }
+    foreach (($in['rel'] ?? []) as $r) { wp_cache_delete((int) $r['id'], hex2bin($r['taxonomy']) . '_relationships'); }
+}
+function wprs_tx_term_arg($in) {
+    $t = $in['term'];
+    if (isset($t['id'])) { return (int) $t['id']; }
+    $s = $t['object'];
+    $props = ['term_id' => (int) $s['id'], 'taxonomy' => hex2bin($s['taxonomy']), 'name' => hex2bin($s['name']),
+              'parent' => (int) ($s['parent'] ?? 0)];
+    if (isset($s['filter'])) { $props['filter'] = hex2bin($s['filter']); }
+    $obj = (object) $props;
+    return !empty($s['wp_term']) ? new WP_Term($obj) : $obj;
+}
+function wprs_tx_result($v) {
+    if (null === $v) { return ['kind' => 'null']; }
+    if (is_bool($v)) { return ['kind' => 'bool', 'v' => $v]; }
+    if (is_int($v)) { return ['kind' => 'int', 'v' => $v]; }
+    if (is_array($v)) { return ['kind' => 'list', 'items' => array_map('wprs_tx_result', array_values($v))]; }
+    if (is_wp_error($v)) { return ['kind' => 'error', 'code' => bin2hex((string) $v->get_error_code())]; }
+    return ['kind' => 'term', 'props' => wprs_url_transport((array) $v)];
+}
+
 function wprs_value_in($v) {
     if (!is_array($v)) { return $v; }
     if (isset($v['hex'])) { return hex2bin($v['hex']); }
@@ -3883,6 +3919,62 @@ foreach ($inputs['cases'] as $case) {
                 foreach ($ids as $id) { wp_cache_delete($id, 'terms'); }
             }
         })(),
+        'get_term', 'wp_get_term_taxonomy_parent_id', 'is_term_publicly_viewable', 'get_object_term_cache' => (static function () use ($in, $function) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            try {
+                wprs_tx_prime($in);
+                $tax = isset($in['taxonomy']) ? hex2bin($in['taxonomy']) : '';
+                switch ($function) {
+                    case 'get_term':
+                        $res = get_term(wprs_tx_term_arg($in), $tax, OBJECT, hex2bin($in['filter']));
+                        break;
+                    case 'wp_get_term_taxonomy_parent_id':
+                        $res = wp_get_term_taxonomy_parent_id((int) $in['term_id'], $tax);
+                        break;
+                    case 'is_term_publicly_viewable':
+                        $res = is_term_publicly_viewable(wprs_tx_term_arg($in));
+                        break;
+                    default:
+                        $res = get_object_term_cache((int) $in['id'], $tax);
+                }
+                return wprs_tx_result($res);
+            } finally {
+                wprs_tx_cleanup($in);
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'clean_object_term_cache' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            $saved_prev = wp_cache_get('last_changed', 'terms');
+            $saved_susp = $GLOBALS['_wp_suspend_cache_invalidation'] ?? false;
+            try {
+                wprs_tx_prime($in);
+                wp_cache_set('last_changed', 'prev-value', 'terms');
+                $fired = [null, null];
+                add_action('clean_object_term_cache', function ($ids, $type) use (&$fired) { $fired = [$ids, $type]; }, 10, 2);
+                $GLOBALS['_wp_suspend_cache_invalidation'] = !empty($in['suspend']);
+                $ids = is_array($in['object_ids']) ? array_map('intval', $in['object_ids']) : (int) $in['object_ids'];
+                clean_object_term_cache($ids, hex2bin($in['object_type']));
+                $remaining = [];
+                foreach ($in['rel'] as $r) {
+                    $remaining[] = false !== wp_cache_get((int) $r['id'], hex2bin($r['taxonomy']) . '_relationships');
+                }
+                return [
+                    'remaining' => $remaining,
+                    'last_changed_updated' => wp_cache_get('last_changed', 'terms') !== 'prev-value',
+                    'fired_ids' => null === $fired[0] ? [] : array_map('intval', $fired[0]),
+                    'fired_type' => null === $fired[1] ? null : bin2hex($fired[1]),
+                ];
+            } finally {
+                $GLOBALS['_wp_suspend_cache_invalidation'] = $saved_susp;
+                wprs_tx_cleanup($in);
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (false === $saved_prev) { wp_cache_delete('last_changed', 'terms'); }
+                else { wp_cache_set('last_changed', $saved_prev, 'terms'); }
+            }
+        })(),
         'wp_lazyload_term_meta' => (static function () use ($in) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $loader = wp_metadata_lazyloader();
@@ -3969,7 +4061,8 @@ $taxonomy_fns = [
     'term_is_ancestor_of', '_get_term_children', 'wp_defer_term_counting',
     'wp_cache_set_terms_last_changed', 'wp_check_term_meta_support_prefilter',
     'wp_get_split_terms', 'wp_get_split_term', 'update_term_cache',
-    'wp_lazyload_term_meta',
+    'wp_lazyload_term_meta', 'get_term', 'wp_get_term_taxonomy_parent_id',
+    'is_term_publicly_viewable', 'get_object_term_cache', 'clean_object_term_cache',
 ];
 $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
