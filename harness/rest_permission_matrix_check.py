@@ -256,11 +256,31 @@ def cases(native, root, local, binary, config, selected, fetch):
                             body = json.dumps(payload).encode('utf-8')
                         path = f'/?rest_route={route_path}'
                         if method != 'GET':
-                            with ThreadPoolExecutor(2) as pool:
-                                time.sleep(1.05 - time.time() % 1)
-                                replies = [pool.submit(fetch, base, path, headers, method, body)
-                                           for base in (reference, target)]
-                                raw_expected, raw_actual = [reply.result() for reply in replies]
+                            # Both servers answer at once. Matching replies are a pass as
+                            # they are; only a mismatch (a second boundary falling between
+                            # the two answers, say) is repeated on a fresh state with both
+                            # requests aligned to the start of a second.
+                            for aligned in (False, True):
+                                with ThreadPoolExecutor(2) as pool:
+                                    if aligned:
+                                        time.sleep(1.05 - time.time() % 1)
+                                    replies = [pool.submit(fetch, base, path, headers, method, body)
+                                               for base in (reference, target)]
+                                    raw_expected, raw_actual = [reply.result() for reply in replies]
+                                if aligned:
+                                    break
+                                try:
+                                    first = not differences(normalized(raw_expected), normalized(raw_actual))
+                                except Exception:
+                                    first = False
+                                if first:
+                                    break
+                                if raw_expected['status'] < 400 or raw_actual['status'] < 400:
+                                    dirty = True
+                                    wp_check('rest-write-state.php', 'restore', checkpoint)
+                                    wp_check('rest-write-state.php', 'save', checkpoint)
+                                    wp_check('snapshot.php', 'transfer', state)
+                                    dirty = False
                         else:
                             raw_expected = fetch(reference, path, headers, method, body)
                             raw_actual = fetch(target, path, headers, method, body)

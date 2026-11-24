@@ -28335,5 +28335,23 @@
     "cases": [
       "link-template:misc"
     ]
+  },
+  "function:wp-includes/comment.php:do_all_pings": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
+    "cases": [
+      "cron:wp-cron"
+    ]
+  },
+  "function:wp-includes/comment.php:do_all_pingbacks": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
+    "cases": [
+      "cron:wp-cron"
+    ]
+  },
+  "function:wp-includes/comment.php:do_all_enclosures": {
+    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
+    "cases": [
+      "cron:wp-cron"
+    ]
   }
 }

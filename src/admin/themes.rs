@@ -10,8 +10,8 @@ use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
-use wprs_theme::bundled::{self, Bundled};
 use wprs_theme::ThemeContext as _;
+use wprs_theme::bundled::{self, Bundled};
 use wprs_theme::theme_info::style_header;
 
 /// An installed theme: a bundled block theme or the active compiled classic
