@@ -88,7 +88,7 @@ fn month_abbrev(month: i64) -> Result<String, ThemeError> {
 }
 
 /// get_calendar( true, false ) with the `$m`, `$monthnum` and `$year` globals.
-pub(crate) fn get_calendar<C: ThemeContext>(
+pub fn get_calendar<C: ThemeContext>(
     ctx: &mut C,
     monthnum: &Value,
     year: &Value,
@@ -273,6 +273,16 @@ pub(crate) fn get_calendar<C: ThemeContext>(
         Value::Null | Value::Bool(false) => Ok(Vec::new()),
         _ => unsupported("get_calendar filter coercion"),
     }
+}
+
+/// get_calendar( array( 'initial' => true, 'display' => false ) ) with the
+/// `$monthnum` and `$year` globals of the main query.
+pub fn get_calendar_default<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    default_locale(ctx)?;
+    require_unhooked(ctx, &["get_calendar_args"])?;
+    let monthnum = query_var(ctx, "monthnum");
+    let year = query_var(ctx, "year");
+    get_calendar(ctx, &monthnum, &year)
 }
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {

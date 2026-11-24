@@ -19,6 +19,7 @@ mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
+mod link_template_check;
 mod login;
 mod login_post;
 mod meta_api_vectors;
@@ -34,6 +35,7 @@ mod shortcodes_vectors;
 mod strings_vectors;
 mod tag_vectors;
 mod texturize_vectors;
+mod theme_tags;
 mod tooling;
 mod transient_vectors;
 mod url_vectors;
@@ -130,6 +132,9 @@ enum Command {
         /// Render get_the_block_template_html for each request (test tooling).
         #[arg(long)]
         canvas: bool,
+        /// Replay general-template.php tag calls ([{path, ops}] input, test tooling).
+        #[arg(long)]
+        tags: bool,
         /// Act as this WordPress user ID for block/query probes (0 = anonymous).
         #[arg(long, default_value_t = 0)]
         user: u64,
@@ -140,6 +145,13 @@ enum Command {
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `cases`.
         input: PathBuf,
+    },
+    /// Run link-template.php URL builder programs (test tooling).
+    LinkTemplateCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of programs: `permalink_structure` plus `calls`.
+        programs: PathBuf,
     },
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
@@ -959,15 +971,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::QueryCheck {
             config,
             paths,
+            tags: true,
+            user,
+            ..
+        } => theme_tags::check(&config, &paths, user)?,
+        Command::QueryCheck {
+            config,
+            paths,
             templates,
             block,
             canvas,
+            tags: _,
             user,
         } => {
             tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
+        }
+        Command::LinkTemplateCheck { config, programs } => {
+            tooling::link_template_check(&config, &programs)?
         }
         Command::ContentTagsCheck { config, programs } => {
             tooling::content_tags_check(&config, &programs)?

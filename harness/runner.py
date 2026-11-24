@@ -1392,6 +1392,8 @@ def suite_groups():
     import theme_check
     from comment_check import cases as comment_block
     from media_check import cases as media
+    from template_tags_check import cases as template_tags_cases
+    from link_template_check import cases as link_template
     from assets_check import cases as assets
     from admin_check import cases as admin
     config = target_config()
@@ -1408,8 +1410,10 @@ def suite_groups():
                           + theme_check.pattern_cases(native, ROOT, LOCAL, BINARY, None)
                           + theme_check.json_cases(native, ROOT, LOCAL, BINARY, None)
                           + theme_check.canvas_cases(native, ROOT, LOCAL, BINARY, config, None)),
+        'template_tags': lambda: template_tags_cases(native, ROOT, LOCAL, BINARY, config, None),
         'comment_block': lambda: comment_block(native, ROOT, LOCAL, BINARY, config, None),
         'media': lambda: media(native, ROOT, LOCAL, BINARY, config, None),
+        'link_template': lambda: link_template(native, ROOT, LOCAL, BINARY, config, None),
         'assets': lambda: assets(config, None),
         'admin': lambda: admin(native, ROOT, LOCAL, BINARY, config, None, fetch),
         'golden': lambda: golden_cases(None), 'storage': lambda: storage_cases(None),
@@ -1422,7 +1426,7 @@ def suite_groups():
 
 SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'database_vectors', 'schema', 'install',
                 'option_live', 'transient_live', 'registry', 'block_registry', 'query', 'query_args',
-                'theme', 'comment_block', 'media', 'assets', 'admin', 'golden', 'storage', 'hook',
+                'theme', 'template_tags', 'comment_block', 'media', 'link_template', 'assets', 'admin', 'golden', 'storage', 'hook',
                 'cache', 'option', 'autoload', 'sanitize_option', 'transient']
 
 
@@ -1568,6 +1572,9 @@ def run(command, selected=None):
         from media_check import cases as media_cases
         with stage('cases: media_cases'):
             report['cases'].extend(media_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        from link_template_check import cases as link_template_cases
+        with stage('cases: link_template_cases'):
+            report['cases'].extend(link_template_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         from assets_check import cases as asset_cases
         with stage('cases: asset_cases'):
             report['cases'].extend(asset_cases(target_config(), selected))

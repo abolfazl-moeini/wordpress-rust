@@ -203,6 +203,20 @@ pub fn date_query_check_file(config: &Path, input: &Path) -> Result<()> {
     Ok(())
 }
 
+/// `wprs link-template-check`: see `link_template_check.rs`.
+pub fn link_template_check(config: &Path, programs: &Path) -> Result<()> {
+    if let Some(root) = config.parent() {
+        let _ = crate::login::INSTALL_ROOT.set(root.to_path_buf());
+    }
+    let config = config::Config::read(config)?;
+    let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+    let programs: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(programs)?)?;
+    let mut ctx = tooling_ctx(&database)?;
+    println!("{}", crate::link_template_check::run(&mut ctx, &programs));
+    Ok(())
+}
+
 pub fn content_tags_check(config: &Path, programs: &Path) -> Result<()> {
     if let Some(root) = config.parent() {
         let _ = crate::login::INSTALL_ROOT.set(root.to_path_buf());
