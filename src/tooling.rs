@@ -203,6 +203,20 @@ pub fn date_query_check_file(config: &Path, input: &Path) -> Result<()> {
     Ok(())
 }
 
+/// `wprs link-template-check`: see `link_template_check.rs`.
+pub fn link_template_check(config: &Path, programs: &Path) -> Result<()> {
+    if let Some(root) = config.parent() {
+        let _ = crate::login::INSTALL_ROOT.set(root.to_path_buf());
+    }
+    let config = config::Config::read(config)?;
+    let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+    let programs: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(programs)?)?;
+    let mut ctx = tooling_ctx(&database)?;
+    println!("{}", crate::link_template_check::run(&mut ctx, &programs));
+    Ok(())
+}
+
 pub fn content_tags_check(config: &Path, programs: &Path) -> Result<()> {
     if let Some(root) = config.parent() {
         let _ = crate::login::INSTALL_ROOT.set(root.to_path_buf());
@@ -2181,6 +2195,85 @@ fn content_tags_media_misc_probe(
             "wpview_media_sandbox_styles" => {
                 let styles = crate::admin::cross_origin::wpview_media_sandbox_styles(ctx)?;
                 json!(styles)
+            }
+            "wp_get_media_creation_timestamp" => {
+                let meta = wprs_php::Value::from_json(op["metadata"].clone());
+                match crate::admin::media::wp_get_media_creation_timestamp(&meta) {
+                    Some(ts) => json!(ts),
+                    None => json!(false),
+                }
+            }
+            "wp_add_id3_tag_data" => {
+                let mut meta = match wprs_php::Value::from_json(op["metadata"].clone()) {
+                    wprs_php::Value::Array(arr) => arr,
+                    _ => wprs_php::PhpArray::new(),
+                };
+                let data = wprs_php::Value::from_json(op["data"].clone());
+                crate::admin::media::wp_add_id3_tag_data(ctx, &mut meta, &data)?;
+                php_value_to_json(&wprs_php::Value::Array(meta))
+            }
+            "wp_read_video_metadata" => {
+                let path = std::path::Path::new(op["path"].as_str().unwrap_or(""));
+                match crate::admin::media::wp_read_video_metadata(ctx, path)? {
+                    Some(meta) => php_value_to_json(&wprs_php::Value::Array(meta)),
+                    None => json!(false),
+                }
+            }
+            "_cleanup_image_add_caption" => {
+                let text = op["text"].as_str().unwrap_or("");
+                json!(crate::admin::media::_cleanup_image_add_caption(text))
+            }
+            "image_add_caption" => {
+                let html = op["html"].as_str().unwrap_or("");
+                let id = op["id"].as_i64().unwrap_or(0);
+                let caption = op["caption"].as_str().unwrap_or("");
+                let title = op["title"].as_str().unwrap_or("");
+                let align = op["align"].as_str().unwrap_or("");
+                let url = op["url"].as_str().unwrap_or("");
+                let size = wprs_php::Value::from_json(
+                    op.get("size").cloned().unwrap_or_else(|| json!("medium")),
+                );
+                let alt = op["alt"].as_str().unwrap_or("");
+                json!(crate::admin::media::image_add_caption(
+                    ctx, html, id, caption, title, align, url, &size, alt
+                )?)
+            }
+            "get_image_send_to_editor" => {
+                let id = op["id"].as_i64().unwrap_or(0);
+                let caption = op["caption"].as_str().unwrap_or("");
+                let title = op["title"].as_str().unwrap_or("");
+                let align = op["align"].as_str().unwrap_or("");
+                let url = op["url"].as_str().unwrap_or("");
+                let rel = wprs_php::Value::from_json(
+                    op.get("rel").cloned().unwrap_or_else(|| json!(false)),
+                );
+                let size = wprs_php::Value::from_json(
+                    op.get("size").cloned().unwrap_or_else(|| json!("medium")),
+                );
+                let alt = op["alt"].as_str().unwrap_or("");
+                json!(crate::admin::media::get_image_send_to_editor(
+                    ctx, id, caption, title, align, url, &rel, &size, alt
+                )?)
+            }
+            "image_media_send_to_editor" => {
+                let html = op["html"].as_str().unwrap_or("");
+                let id = op["id"].as_i64().unwrap_or(0);
+                let attachment = match wprs_php::Value::from_json(
+                    op.get("attachment").cloned().unwrap_or_else(|| json!({})),
+                ) {
+                    wprs_php::Value::Array(arr) => arr,
+                    _ => wprs_php::PhpArray::new(),
+                };
+                json!(crate::admin::media::image_media_send_to_editor(
+                    ctx,
+                    html,
+                    id,
+                    &attachment
+                )?)
+            }
+            "media_send_to_editor" => {
+                let html = op["html"].as_str().unwrap_or("");
+                json!(crate::admin::media::media_send_to_editor(html))
             }
             _ => json!(null),
         };

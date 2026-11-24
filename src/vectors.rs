@@ -12,6 +12,33 @@ type Replay = fn(&str, Json) -> Result<Json>;
 
 /// Every replayable function, by the name the oracle script passes.
 const VECTORS: &[(&str, Replay)] = &[
+    // wp-includes/deprecated.php
+    ("wp_timezone_supported", deprecated),
+    ("gzip_compression", deprecated),
+    ("global_terms_enabled", deprecated),
+    ("is_comments_popup", deprecated),
+    ("is_plugin_page", deprecated),
+    ("debug_fopen", deprecated),
+    ("debug_fclose", deprecated),
+    ("debug_fwrite", deprecated),
+    ("default_topic_count_text", deprecated),
+    ("popuplinks", deprecated),
+    ("wp_skip_border_serialization", deprecated),
+    ("wp_skip_spacing_serialization", deprecated),
+    ("wp_skip_dimensions_serialization", deprecated),
+    ("addslashes_gpc", deprecated),
+    ("attribute_escape", deprecated),
+    ("js_escape", deprecated),
+    ("clean_url", deprecated),
+    ("wp_specialchars", deprecated),
+    ("like_escape", deprecated),
+    ("format_to_post", deprecated),
+    ("wp_kses_js_entities", deprecated),
+    ("clean_pre", deprecated),
+    ("funky_javascript_fix", deprecated),
+    ("funky_javascript_callback", deprecated),
+    ("addslashes_strings_only", deprecated),
+    ("wp_slash_strings_only", deprecated),
     // Theme JSON and global styles.
     ("theme-css-front", theme_css_front),
     ("theme-css-styles", theme_css_styles),
@@ -46,6 +73,9 @@ const VECTORS: &[(&str, Replay)] = &[
     ("theme-global-helpers", theme_global_helpers),
     ("theme-style-engine", theme_style_engine),
     ("theme-json-resolver", theme_json_resolver),
+    ("theme-json-methods", theme_json_methods),
+    ("duotone-methods", duotone_methods),
+    ("block-template-api", block_template_api),
     ("theme-pattern", theme_pattern),
     // HTML API and blocks.
     ("WP_HTML_Decoder::decode", |_, input| {
@@ -647,6 +677,10 @@ fn texturize(function: &str, input: Json) -> Result<Json> {
 
 fn shortcodes(function: &str, input: Json) -> Result<Json> {
     Ok(crate::shortcodes_vectors::replay(function, input)?)
+}
+
+fn deprecated(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::deprecated_vectors::replay(function, input)?)
 }
 
 fn functions_php(function: &str, input: Json) -> Result<Json> {
@@ -1835,6 +1869,849 @@ fn http_client(function: &str, input: Json) -> Result<Json> {
         }
         _ => Err(format!("unknown http_client vector {function}").into()),
     }
+}
+
+fn theme_json_methods(_: &str, input: Json) -> Result<Json> {
+    let op = input["op"].as_str().unwrap_or("");
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let partials = wprs_theme::theme_json::partials(theme);
+    let out: Json = match op {
+        "convert_custom_properties" => {
+            Json::String(wprs_theme::theme_json::convert_custom_properties(
+                input["input"].as_str().unwrap_or(""),
+            ))
+        }
+        "resolve_custom_css_format" => {
+            wprs_theme::theme_json::resolve_custom_css_format(input["tree"].clone())
+        }
+        "maybe_opt_in_into_settings" => {
+            wprs_theme::theme_json::maybe_opt_in_into_settings(input["theme_json"].clone())
+        }
+        "unwrap_shared_block_style_variations" => {
+            wprs_theme::theme_json::unwrap_shared_block_style_variations(
+                input["theme_json"].clone(),
+                &input["valid_variations"],
+            )
+        }
+        "get_metadata_boolean" => wprs_theme::theme_json::get_metadata_boolean(
+            &input["data"],
+            &input["path"],
+            input["default"].as_bool().unwrap_or(false),
+        ),
+        "should_override_preset" => {
+            let path: Vec<&str> = input["path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            wprs_theme::theme_json::should_override_preset(
+                &input["theme_json"],
+                &path,
+                &input["override"],
+            )
+        }
+        "get_default_slugs" => {
+            let path: Vec<&str> = input["node_path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            wprs_theme::theme_json::get_default_slugs(&input["data"], &path)
+        }
+        "get_name_from_defaults" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                "default",
+                &partials,
+            )?;
+            let base_path: Vec<&str> = input["base_path"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            match wprs_theme::theme_json::get_name_from_defaults(
+                &norm,
+                input["slug"].as_str().unwrap_or(""),
+                &base_path,
+            ) {
+                Some(name) => Json::String(name),
+                None => Json::Null,
+            }
+        }
+        "filter_slugs" => {
+            let slugs: Vec<String> = input["slugs"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            wprs_theme::theme_json::filter_slugs(&input["node"], &slugs)
+        }
+        "merge" => {
+            let base = wprs_theme::theme_json::normalize_for_origin(
+                input["base"].clone(),
+                input["base_origin"].as_str().unwrap_or("default"),
+                &partials,
+            )?;
+            let incoming = wprs_theme::theme_json::normalize_for_origin(
+                input["incoming"].clone(),
+                input["incoming_origin"].as_str().unwrap_or("theme"),
+                &partials,
+            )?;
+            wprs_theme::theme_json::merge_theme_json(base, &incoming)?
+        }
+        "replace_slug_in_string" => Json::String(wprs_theme::stylesheet::replace_slug_in_string(
+            input["input"].as_str().unwrap_or(""),
+            input["slug"].as_str().unwrap_or(""),
+        )),
+        "flatten_tree" => wprs_theme::stylesheet::flatten_tree(
+            &input["tree"],
+            input["prefix"].as_str().unwrap_or(""),
+            input["token"].as_str().unwrap_or("--"),
+        )?,
+        "get_settings_values_by_slug" => {
+            let origins: Vec<&str> = input["origins"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            wprs_theme::stylesheet::get_settings_values_by_slug(
+                &input["settings"],
+                &input["preset_metadata"],
+                &origins,
+            )?
+        }
+        "get_settings_slugs" => {
+            let origins_vec: Option<Vec<&str>> = input
+                .get("origins")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_str).collect());
+            wprs_theme::stylesheet::get_settings_slugs(
+                &input["settings"],
+                &input["preset_metadata"],
+                origins_vec.as_deref(),
+            )?
+        }
+        "compute_preset_vars" => {
+            let origins: Vec<&str> = input["origins"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            wprs_theme::stylesheet::compute_preset_vars_list(&input["settings"], &origins)?
+        }
+        "compute_theme_vars" => wprs_theme::stylesheet::compute_theme_vars(&input["settings"])?,
+        "get_setting_nodes" => wprs_theme::stylesheet::get_setting_nodes(
+            &input["theme_json"],
+            input.get("selectors").unwrap_or(&Json::Null),
+        ),
+        "get_blocks_metadata" => {
+            let all = wprs_theme::stylesheet::get_blocks_metadata(&partials);
+            let mut pick = serde_json::Map::new();
+            if let Some(blocks) = input["blocks"].as_array() {
+                for b in blocks {
+                    if let Some(name) = b.as_str()
+                        && let Some(val) = all.get(name)
+                    {
+                        pick.insert(name.to_owned(), val.clone());
+                    }
+                }
+            }
+            Json::Object(pick)
+        }
+        "get_valid_block_style_variations" => {
+            if let Some(meta) = input.get("blocks_metadata") {
+                wprs_theme::stylesheet::get_valid_block_style_variations(meta, &partials)
+            } else {
+                let all = wprs_theme::stylesheet::get_valid_block_style_variations(
+                    &Json::Null,
+                    &partials,
+                );
+                let mut pick = serde_json::Map::new();
+                if let Some(blocks) = input["blocks"].as_array() {
+                    for b in blocks {
+                        if let Some(name) = b.as_str()
+                            && let Some(val) = all.get(name)
+                        {
+                            pick.insert(name.to_owned(), val.clone());
+                        }
+                    }
+                }
+                Json::Object(pick)
+            }
+        }
+        "get_block_nodes" => {
+            let opts = input.get("options").unwrap_or(&Json::Null);
+            let include_variations = opts
+                .get("include_block_style_variations")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let include_node_paths_only = opts
+                .get("include_node_paths_only")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            wprs_theme::stylesheet::get_block_nodes(
+                &input["theme_json"],
+                input.get("selectors").unwrap_or(&Json::Null),
+                include_variations,
+                include_node_paths_only,
+                &partials,
+            )
+        }
+        "get_svg_filters" => {
+            let norm = wprs_theme::theme_json::normalize_for_origin(
+                input["doc"].clone(),
+                input["origin"].as_str().unwrap_or("theme"),
+                &partials,
+            )?;
+            let origins: Vec<&str> = input["origins"]
+                .as_array()
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            Json::String(wprs_theme::stylesheet::get_svg_filters(&norm, &origins)?)
+        }
+        "wp_filter_global_styles_post" => {
+            let global_settings = &wprs_theme::theme_json::theme_merged(theme)["settings"];
+            Json::String(wprs_theme::stylesheet::filter_global_styles_post(
+                input["data"].as_str().unwrap_or(""),
+                &partials,
+                global_settings,
+                false,
+            )?)
+        }
+        "wp_enqueue_global_styles_css_custom_properties" => {
+            let merged = wprs_theme::theme_json::theme_merged(theme);
+            let (enqueued, inline) =
+                wprs_theme::global_styles::enqueue_global_styles_css_custom_properties_for_data(
+                    merged,
+                )?;
+            json!({
+                "enqueued": enqueued,
+                "inline": inline,
+            })
+        }
+        other => return Err(format!("unknown theme-json-methods op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
+}
+
+fn duotone_methods(_: &str, input: Json) -> Result<Json> {
+    use wprs_theme::duotone;
+
+    let op = input["op"].as_str().unwrap_or("");
+    let theme = &wprs_theme::bundled::TWENTY_TWENTY_FIVE;
+    let merged = wprs_theme::theme_json::theme_merged(theme);
+    let rgba_json = |c: Option<duotone::Rgba>| match c {
+        Some(c) => json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a }),
+        None => Json::Null,
+    };
+    let out: Json = match op {
+        "colord_clamp" => json!(duotone::colord_clamp(
+            input["number"].as_f64().unwrap_or(0.0),
+            input["min"].as_f64().unwrap_or(0.0),
+            input["max"].as_f64().unwrap_or(1.0),
+        )),
+        "colord_clamp_hue" => json!(duotone::colord_clamp_hue(
+            input["degrees"].as_f64().unwrap_or(0.0)
+        )),
+        "colord_parse_hue" => json!(duotone::colord_parse_hue(
+            input["value"].as_f64().unwrap_or(0.0),
+            input["unit"].as_str().unwrap_or("deg"),
+        )),
+        "colord_parse_hex" => rgba_json(duotone::colord_parse_hex(
+            input["hex"].as_str().unwrap_or(""),
+        )),
+        "colord_clamp_rgba" => {
+            let c = duotone::colord_clamp_rgba(duotone::Rgba {
+                r: input["rgba"]["r"].as_f64().unwrap_or(0.0),
+                g: input["rgba"]["g"].as_f64().unwrap_or(0.0),
+                b: input["rgba"]["b"].as_f64().unwrap_or(0.0),
+                a: input["rgba"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a })
+        }
+        "colord_parse_rgba_string" => rgba_json(duotone::colord_parse_rgba_string(
+            input["input"].as_str().unwrap_or(""),
+        )),
+        "colord_clamp_hsla" => {
+            let c = duotone::colord_clamp_hsla(duotone::Hsla {
+                h: input["hsla"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsla"]["s"].as_f64().unwrap_or(0.0),
+                l: input["hsla"]["l"].as_f64().unwrap_or(0.0),
+                a: input["hsla"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "h": c.h, "s": c.s, "l": c.l, "a": c.a })
+        }
+        "colord_hsva_to_rgba" => {
+            let c = duotone::colord_hsva_to_rgba(duotone::Hsva {
+                h: input["hsva"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsva"]["s"].as_f64().unwrap_or(0.0),
+                v: input["hsva"]["v"].as_f64().unwrap_or(0.0),
+                a: input["hsva"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a })
+        }
+        "colord_hsla_to_hsva" => {
+            let c = duotone::colord_hsla_to_hsva(duotone::Hsla {
+                h: input["hsla"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsla"]["s"].as_f64().unwrap_or(0.0),
+                l: input["hsla"]["l"].as_f64().unwrap_or(0.0),
+                a: input["hsla"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "h": c.h, "s": c.s, "v": c.v, "a": c.a })
+        }
+        "colord_hsla_to_rgba" => {
+            let c = duotone::colord_hsla_to_rgba(duotone::Hsla {
+                h: input["hsla"]["h"].as_f64().unwrap_or(0.0),
+                s: input["hsla"]["s"].as_f64().unwrap_or(0.0),
+                l: input["hsla"]["l"].as_f64().unwrap_or(0.0),
+                a: input["hsla"]["a"].as_f64().unwrap_or(0.0),
+            });
+            json!({ "r": c.r, "g": c.g, "b": c.b, "a": c.a })
+        }
+        "colord_parse_hsla_string" => rgba_json(duotone::colord_parse_hsla_string(
+            input["input"].as_str().unwrap_or(""),
+        )),
+        "colord_parse" => rgba_json(duotone::colord_parse(input["input"].as_str().unwrap_or(""))),
+        "get_slug_from_attribute" => {
+            Json::String(duotone::get_slug_from_attribute(&input["attr"])?)
+        }
+        "is_preset" => {
+            let presets = duotone::get_all_global_styles_presets_from_data(merged)?;
+            Json::Bool(duotone::is_preset_in(&input["attr"], &presets)?)
+        }
+        "get_css_custom_property_name" => Json::String(duotone::get_css_custom_property_name(
+            input["slug"].as_str().unwrap_or(""),
+        )),
+        "get_filter_id" => {
+            Json::String(duotone::get_filter_id(input["slug"].as_str().unwrap_or("")))
+        }
+        "get_css_var" => Json::String(duotone::get_css_var(input["slug"].as_str().unwrap_or(""))),
+        "get_filter_url" => Json::String(duotone::get_filter_url(
+            input["filter_id"].as_str().unwrap_or(""),
+        )),
+        "get_filter_svg" => {
+            let colors: Vec<String> = input["colors"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default();
+            Json::String(duotone::get_filter_svg(
+                input["filter_id"].as_str().unwrap_or(""),
+                &colors,
+            ))
+        }
+        "get_filter_css_property_value_from_preset" => Json::String(
+            duotone::get_filter_css_property_value_from_preset(&input["preset"]),
+        ),
+        "get_svg_definitions" => {
+            let sources = input["sources"].as_object().cloned().unwrap_or_default();
+            Json::String(duotone::get_svg_definitions(&sources))
+        }
+        "get_global_styles_presets" => {
+            let sources = input["sources"].as_object().cloned().unwrap_or_default();
+            Json::String(duotone::get_global_styles_presets(&sources))
+        }
+        "get_all_global_styles_presets" => {
+            Json::Object(duotone::get_all_global_styles_presets_from_data(merged)?)
+        }
+        "get_all_global_style_block_names" => {
+            Json::Object(duotone::get_all_global_style_block_names_for_theme(theme)?)
+        }
+        "register_duotone_support" => {
+            let mut bt = input["block_type"].clone();
+            duotone::register_duotone_support(&mut bt);
+            bt
+        }
+        "migrate_experimental_duotone_support_flag" => {
+            duotone::migrate_experimental_duotone_support_flag(
+                input["settings"].clone(),
+                &input["metadata"],
+            )
+        }
+        "get_selector" => match duotone::get_selector(&input["block_type"]) {
+            Some(s) => Json::String(s),
+            None => Json::Null,
+        },
+        "restore_image_outer_container" => {
+            let out = duotone::restore_image_outer_container(
+                input["content"].as_str().unwrap_or("").as_bytes(),
+                input["has_theme_json"].as_bool().unwrap_or(false),
+            );
+            Json::String(String::from_utf8_lossy(&out).into_owned())
+        }
+        "add_editor_settings" => {
+            let presets = duotone::get_all_global_styles_presets_from_data(merged)?;
+            duotone::add_editor_settings(input["settings"].clone(), &presets)
+        }
+        "enqueue_and_output" => {
+            // Simulate enqueue_block_css, enqueue_custom_filter, enqueue_global_styles_preset,
+            // output_block_styles, output_global_styles, output_footer_assets.
+            let presets = duotone::get_all_global_styles_presets_from_data(merged)?;
+            let mut block_css: Vec<(String, String)> = Vec::new();
+            let mut used_svg = serde_json::Map::new();
+            let mut used_presets = serde_json::Map::new();
+            for step in input["steps"].as_array().into_iter().flatten() {
+                match step["kind"].as_str().unwrap_or("") {
+                    "block_css" => {
+                        let fid = step["filter_id"].as_str().unwrap_or("");
+                        let sel = step["selector"].as_str().unwrap_or("");
+                        let val = step["value"].as_str().unwrap_or("");
+                        block_css
+                            .push((duotone::scope_block_css_selector(fid, sel), val.to_owned()));
+                    }
+                    "custom" => {
+                        let fid = step["filter_id"].as_str().unwrap_or("");
+                        let sel = step["selector"].as_str().unwrap_or("");
+                        let val = step["value"].as_str().unwrap_or("");
+                        used_svg.insert(fid.to_owned(), step["filter_data"].clone());
+                        block_css
+                            .push((duotone::scope_block_css_selector(fid, sel), val.to_owned()));
+                    }
+                    "preset" => {
+                        let fid = step["filter_id"].as_str().unwrap_or("");
+                        let sel = step["selector"].as_str().unwrap_or("");
+                        let val = step["value"].as_str().unwrap_or("");
+                        if let Some(p) = presets.get(fid) {
+                            used_presets.insert(fid.to_owned(), p.clone());
+                            used_svg.insert(fid.to_owned(), p.clone());
+                            block_css.push((
+                                duotone::scope_block_css_selector(fid, sel),
+                                val.to_owned(),
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let block_styles: String = block_css
+                .iter()
+                .map(|(s, v)| format!("{s}{{filter:{v};}}"))
+                .collect();
+            let global_styles = if used_presets.is_empty() {
+                String::new()
+            } else {
+                duotone::get_global_styles_presets(&used_presets)
+            };
+            let footer_svgs = if used_svg.is_empty() {
+                String::new()
+            } else {
+                duotone::get_svg_definitions(&used_svg)
+            };
+            json!({
+                "block_styles": block_styles,
+                "global_styles": global_styles,
+                "footer_svgs": footer_svgs,
+            })
+        }
+        other => return Err(format!("unknown duotone-methods op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
+}
+
+fn block_template_to_json(t: &wprs_theme::block_templates::BlockTemplate) -> Json {
+    serde_json::json!({
+        "id": t.id,
+        "theme": t.theme,
+        "slug": t.slug,
+        "type": t.kind,
+        "source": t.source,
+        "origin": t.origin,
+        "content": t.content,
+        "title": t.title,
+        "description": t.description,
+        "status": t.status,
+        "wp_id": t.wp_id,
+        "has_theme_file": t.has_theme_file,
+        "is_custom": t.is_custom,
+        "author": t.author,
+        "plugin": t.plugin,
+        "post_types": t.post_types,
+        "area": t.area,
+        "modified": t.modified,
+        "date": t.date,
+    })
+}
+
+fn block_template_from_json(v: &Json) -> wprs_theme::block_templates::BlockTemplate {
+    let mut t = wprs_theme::block_templates::BlockTemplate::default();
+    if let Some(s) = v.get("id").and_then(Json::as_str) {
+        t.id = s.to_string();
+    }
+    if let Some(s) = v.get("theme").and_then(Json::as_str) {
+        t.theme = s.to_string();
+    }
+    if let Some(s) = v.get("slug").and_then(Json::as_str) {
+        t.slug = s.to_string();
+    }
+    if let Some(s) = v.get("type").and_then(Json::as_str) {
+        t.kind = s.to_string();
+    }
+    if let Some(s) = v.get("source").and_then(Json::as_str) {
+        t.source = s.to_string();
+    }
+    if let Some(s) = v.get("origin").and_then(Json::as_str) {
+        t.origin = Some(s.to_string());
+    }
+    if let Some(s) = v.get("content").and_then(Json::as_str) {
+        t.content = s.to_string();
+    }
+    if let Some(s) = v.get("title").and_then(Json::as_str) {
+        t.title = s.to_string();
+    }
+    if let Some(s) = v.get("description").and_then(Json::as_str) {
+        t.description = s.to_string();
+    }
+    if let Some(s) = v.get("status").and_then(Json::as_str) {
+        t.status = s.to_string();
+    }
+    t.wp_id = v.get("wp_id").and_then(Json::as_i64);
+    t.has_theme_file = v
+        .get("has_theme_file")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    if let Some(b) = v.get("is_custom").and_then(Json::as_bool) {
+        t.is_custom = b;
+    }
+    t.author = v.get("author").and_then(Json::as_i64);
+    t.plugin = v
+        .get("plugin")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t.post_types = v.get("post_types").and_then(Json::as_array).map(|arr| {
+        arr.iter()
+            .filter_map(Json::as_str)
+            .map(ToString::to_string)
+            .collect()
+    });
+    t.area = v
+        .get("area")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t.modified = v
+        .get("modified")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t.date = v
+        .get("date")
+        .and_then(Json::as_str)
+        .map(ToString::to_string);
+    t
+}
+
+fn block_template_api(_: &str, input: Json) -> Result<Json> {
+    use serde_json::json;
+    use wprs_theme::block_templates as bt;
+    let op = input.get("op").and_then(Json::as_str).unwrap_or("");
+    let out = match op {
+        "default_template" => {
+            let t = bt::BlockTemplate::default();
+            json!({
+                "title": t.title,
+                "content": t.content,
+                "description": t.description,
+                "source": t.source,
+                "is_custom": t.is_custom,
+                "plugin": t.plugin,
+                "origin": t.origin,
+                "wp_id": t.wp_id,
+                "author": t.author,
+                "post_types": t.post_types,
+                "area": t.area,
+                "modified": t.modified,
+                "date": t.date,
+            })
+        }
+        "registry_scenario" => {
+            let theme_name = input
+                .get("theme")
+                .and_then(Json::as_str)
+                .unwrap_or("twentytwentyfive");
+            let mut reg = bt::BlockTemplatesRegistry::new();
+            let mut results = Vec::new();
+            for step in input
+                .get("steps")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let action = step.get("action").and_then(Json::as_str).unwrap_or("");
+                let r = match action {
+                    "register" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        let args_val = step.get("args");
+                        let args = bt::RegisterTemplateArgs {
+                            title: args_val
+                                .and_then(|a| a.get("title"))
+                                .and_then(Json::as_str)
+                                .map(ToString::to_string),
+                            description: args_val
+                                .and_then(|a| a.get("description"))
+                                .and_then(Json::as_str)
+                                .map(ToString::to_string),
+                            content: args_val
+                                .and_then(|a| a.get("content"))
+                                .and_then(Json::as_str)
+                                .map(ToString::to_string),
+                            post_types: args_val
+                                .and_then(|a| a.get("post_types"))
+                                .and_then(Json::as_array)
+                                .map(|arr| {
+                                    arr.iter()
+                                        .filter_map(Json::as_str)
+                                        .map(ToString::to_string)
+                                        .collect()
+                                }),
+                        };
+                        match bt::register_block_template(&mut reg, name, args, theme_name) {
+                            Ok(t) => json!({"ok": true, "template": block_template_to_json(&t)}),
+                            Err(e) => json!({"ok": false, "code": e.code, "message": e.message}),
+                        }
+                    }
+                    "unregister" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        match bt::unregister_block_template(&mut reg, name) {
+                            Ok(t) => json!({"ok": true, "template": block_template_to_json(&t)}),
+                            Err(e) => json!({"ok": false, "code": e.code, "message": e.message}),
+                        }
+                    }
+                    "is_registered" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        json!(reg.is_registered(name))
+                    }
+                    "get_registered" => {
+                        let name = step.get("name").and_then(Json::as_str);
+                        match reg.get_registered(name) {
+                            Some(t) => block_template_to_json(t),
+                            None => Json::Null,
+                        }
+                    }
+                    "get_by_slug" => {
+                        let slug = step.get("slug").and_then(Json::as_str).unwrap_or("");
+                        match reg.get_by_slug(slug) {
+                            Some(t) => block_template_to_json(t),
+                            None => Json::Null,
+                        }
+                    }
+                    "get_all_registered" => {
+                        let mut map = serde_json::Map::new();
+                        for (k, t) in reg.get_all_registered() {
+                            map.insert(k.clone(), block_template_to_json(t));
+                        }
+                        Json::Object(map)
+                    }
+                    "get_by_query" => {
+                        let qv = step.get("query");
+                        let q = bt::RegistryQuery {
+                            slug_in: qv
+                                .and_then(|q| q.get("slug__in"))
+                                .and_then(Json::as_array)
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(Json::as_str)
+                                        .map(ToString::to_string)
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                            slug_not_in: qv
+                                .and_then(|q| q.get("slug__not_in"))
+                                .and_then(Json::as_array)
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(Json::as_str)
+                                        .map(ToString::to_string)
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                            post_type: qv
+                                .and_then(|q| q.get("post_type"))
+                                .and_then(Json::as_str)
+                                .unwrap_or("")
+                                .to_string(),
+                        };
+                        let mut map = serde_json::Map::new();
+                        for (k, t) in reg.get_by_query(&q) {
+                            map.insert(k, block_template_to_json(&t));
+                        }
+                        Json::Object(map)
+                    }
+                    other => return Err(format!("unknown registry step: {other}").into()),
+                };
+                results.push(r);
+            }
+            Json::Array(results)
+        }
+        "strip_suffix" => {
+            let file = input.get("file").and_then(Json::as_str).unwrap_or("");
+            json!(bt::strip_template_file_suffix(file))
+        }
+        "viewport_meta_tag" => json!(bt::block_template_viewport_meta_tag()),
+        "render_title_tag" => {
+            let title = input.get("title").and_then(Json::as_str).unwrap_or("");
+            json!(bt::block_template_render_title_tag(title))
+        }
+        "empty_warning" => {
+            let t = bt::BlockTemplate {
+                title: input
+                    .get("title")
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                ..Default::default()
+            };
+            let edit_link = input.get("edit_link").and_then(Json::as_str).unwrap_or("");
+            json!(bt::render_empty_block_template_warning(&t, edit_link))
+        }
+        "add_loader_filters" => {
+            let has_find = input
+                .get("has_find_template")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let supports = input
+                .get("supports_block_templates")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            json!(bt::add_template_loader_filters(has_find, supports))
+        }
+        "resolve_new_post" => {
+            let is_main = input
+                .get("is_main_query")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let page_id = input.get("page_id").and_then(Json::as_i64);
+            let p = input.get("p").and_then(Json::as_i64);
+            let post_status = input.get("post_status").and_then(Json::as_str);
+            let can_edit = input
+                .get("can_edit_post")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            json!(bt::resolve_template_for_new_post(
+                is_main,
+                page_id,
+                p,
+                post_status,
+                can_edit
+            ))
+        }
+        "resolve_block_template" => {
+            let template_type = input
+                .get("template_type")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let hierarchy: Vec<String> = input
+                .get("template_hierarchy")
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let fallback = input
+                .get("fallback_template")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let stylesheet_dir = input
+                .get("stylesheet_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let template_dir = input
+                .get("template_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let parent_theme = input
+                .get("parent_theme")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let candidates: Vec<bt::BlockTemplate> = input
+                .get("candidates")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().map(block_template_from_json).collect())
+                .unwrap_or_default();
+            let res = bt::resolve_block_template_from_candidates(
+                template_type,
+                &hierarchy,
+                fallback,
+                stylesheet_dir,
+                template_dir,
+                parent_theme,
+                candidates,
+                |_| None,
+            );
+            match res {
+                Some(t) => json!(t.slug),
+                None => Json::Null,
+            }
+        }
+        "locate_block_template" => {
+            let template = input.get("template").and_then(Json::as_str).unwrap_or("");
+            let template_type = input.get("type").and_then(Json::as_str).unwrap_or("");
+            let templates: Vec<String> = input
+                .get("templates")
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(ToString::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let supports = input
+                .get("supports_block_templates")
+                .and_then(Json::as_bool)
+                .unwrap_or(true);
+            let logged_in = input
+                .get("is_user_logged_in")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let stylesheet_dir = input
+                .get("stylesheet_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let template_dir = input
+                .get("template_dir")
+                .and_then(Json::as_str)
+                .unwrap_or("");
+            let canvas_path = input
+                .get("canvas_path")
+                .and_then(Json::as_str)
+                .unwrap_or("template-canvas.php");
+            let candidates: Vec<bt::BlockTemplate> = input
+                .get("candidates")
+                .and_then(Json::as_array)
+                .map(|a| a.iter().map(block_template_from_json).collect())
+                .unwrap_or_default();
+            let res = bt::locate_block_template_with(
+                template,
+                template_type,
+                &templates,
+                supports,
+                logged_in,
+                false,
+                stylesheet_dir,
+                template_dir,
+                "",
+                canvas_path,
+                candidates,
+                |_| None,
+                |_| None,
+                |_| String::new(),
+            );
+            json!({
+                "returned_path": res.returned_path,
+                "current_template_id": res.current_template_id,
+                "current_template_content": res.current_template_content,
+            })
+        }
+        "add_skip_link" => {
+            let html = input.get("html").and_then(Json::as_str).unwrap_or("");
+            json!(bt::block_template_add_skip_link(html))
+        }
+        other => return Err(format!("unknown block-template-api op: {other}").into()),
+    };
+    Ok(crate::php_json(&wprs_php::Value::from_json(out)))
 }
 
 #[cfg(test)]

@@ -196,12 +196,15 @@ fn get_post_status_depth<C: FeedContext>(
     }
 }
 
-fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
+pub fn force_plain<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, FeedError> {
     // wp_force_plain_post_permalink reads get_post_status().
     let status = get_post_status(ctx, post)?;
     let Some(st) = wprs_model::registry::post_status(&status) else {
         return Ok(true);
     };
+    if wprs_model::registry::post_type(&s(post, "post_type")).is_none() {
+        return Ok(true);
+    }
     if st.public {
         return Ok(false);
     }
@@ -245,12 +248,9 @@ pub fn get_permalink_leavename<C: FeedContext>(
     match s(post, "post_type").as_slice() {
         b"page" => get_page_link_leavename(ctx, post, leavename),
         b"attachment" => get_attachment_link(ctx, post),
-        // Built-in post types other than page and attachment take the post
-        // branch of get_permalink().
-        b"post" | b"wp_block" | b"wp_template" | b"wp_template_part" | b"wp_global_styles"
-        | b"wp_navigation" | b"nav_menu_item" | b"custom_css" | b"wp_font_family"
-        | b"wp_font_face" => get_post_link_leavename(ctx, post, leavename),
-        _ => unsupported("permalinks for other post types"),
+        // Every other type takes the post branch: the registry holds only
+        // built-in types, so get_post_types( [ '_builtin' => false ] ) is empty.
+        _ => get_post_link_leavename(ctx, post, leavename),
     }
 }
 
@@ -775,20 +775,22 @@ pub fn get_feed_link<C: FeedContext>(ctx: &mut C, feed: &str) -> Result<Vec<u8>,
 pub fn get_search_link<C: FeedContext>(ctx: &mut C, search: &[u8]) -> Result<Vec<u8>, FeedError> {
     let rw = rewrite(ctx)?;
     let encoded = wprs_formatting::query_arg::urlencode(search);
-    let link = match rw.search_permastruct() {
+    let (link, filter_search) = match rw.search_permastruct() {
         None => {
             let mut path = b"?s=".to_vec();
             path.extend_from_slice(&encoded);
-            home(ctx, &path)?
+            (home(ctx, &path)?, search.to_vec())
         }
         Some(structure) => {
             let enc = String::from_utf8_lossy(&encoded).replace("%2F", "/");
             let l = structure.replace("%search%", &enc);
             let l = user_trailingslashit(ctx, l.into_bytes(), "search")?;
-            home(ctx, &l)?
+            (home(ctx, &l)?, enc.into_bytes())
         }
     };
-    filter(ctx, "search_link", link, &[text(&encoded)])
+    // The filter receives the term as the pinned code leaves it: raw for the
+    // plain `?s=` form, URL-encoded (with `/` restored) for the pretty form.
+    filter(ctx, "search_link", link, &[text(&filter_search)])
 }
 
 pub fn get_search_feed_link<C: FeedContext>(
@@ -850,12 +852,12 @@ pub fn get_term_feed_link<C: FeedContext>(ctx: &mut C, term: &Row) -> Result<Vec
             format!("?feed={DEFAULT_FEED}&amp;cat={term_id}")
         } else if taxonomy == "post_tag" {
             format!("?feed={DEFAULT_FEED}&amp;tag={slug}")
-        } else if let Some(var) =
-            wprs_model::registry::taxonomy(taxonomy.as_bytes()).and_then(|t| t.query_var)
-        {
+        } else if let Some(registered) = wprs_model::registry::taxonomy(taxonomy.as_bytes()) {
+            // A taxonomy registered with query_var => false interpolates as ''.
+            let var = registered.query_var.unwrap_or_default();
             format!("?feed={DEFAULT_FEED}&amp;{var}={slug}")
         } else {
-            return unsupported("feed links for taxonomies without a query var");
+            return unsupported("feed links for unregistered taxonomies");
         };
         home(ctx, path.as_bytes())?
     } else {
@@ -898,9 +900,6 @@ pub fn get_post_comments_feed_link_for<C: FeedContext>(
     let rw = rewrite(ctx)?;
     let unattached = s(post, "post_type") == b"attachment" && int_of(&s(post, "post_parent")) == 0;
     let url = if rw.using_permalinks() {
-        if unattached {
-            return unsupported("comment feed links of unattached attachments");
-        }
         let url = if option_bytes(ctx, "show_on_front")? == b"page"
             && int_of(&option_bytes(ctx, "page_on_front")?) == id
         {
@@ -908,6 +907,15 @@ pub fn get_post_comments_feed_link_for<C: FeedContext>(
         } else {
             get_permalink(ctx, post)?
         };
+        if unattached {
+            let mut url = home(ctx, b"/feed/")?;
+            if feed != DEFAULT_FEED {
+                url.extend_from_slice(feed.as_bytes());
+                url.push(b'/');
+            }
+            url.extend_from_slice(format!("?attachment_id={id}").as_bytes());
+            return filter(ctx, "post_comments_feed_link", url, &[]);
+        }
         let mut url = [trailingslashit(url).as_slice(), b"feed"].concat();
         if feed != DEFAULT_FEED {
             url.push(b'/');

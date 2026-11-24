@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","function":"wp_timezone_supported","reference":"wp-includes/deprecated.php::wp_timezone_supported",
+"cases":[
+{"id":"golden:wp_timezone_supported:0000","input":[],"expected":{"result":true,"calls":[[{"bytes":"77705f74696d657a6f6e655f737570706f72746564"},{"bytes":""},{"bytes":"332e322e30"}]]}},
+{"id":"golden:wp_timezone_supported:0001","input":[],"expected":{"result":true,"calls":[[{"bytes":"77705f74696d657a6f6e655f737570706f72746564"},{"bytes":""},{"bytes":"332e322e30"}]]}}
+]}

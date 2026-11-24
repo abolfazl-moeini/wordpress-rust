@@ -1240,6 +1240,313 @@ def programs():
                     'settings': [],
                 },
                 {'fn': 'wpview_media_sandbox_styles'},
+                # wp_get_media_creation_timestamp
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {}},
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {'fileformat': ''}},
+                {'fn': 'wp_get_media_creation_timestamp', 'metadata': {'fileformat': 'mp3'}},
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'asf',
+                        'asf': {'file_properties_object': {'creation_date_unix': 1700000000}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'asf',
+                        'asf': {'file_properties_object': {'creation_date_unix': '1700000123'}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {'fileformat': 'asf', 'asf': {}},
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'matroska',
+                        'matroska': {'comments': {'creation_time': ['2023-05-15T10:20:30Z']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'webm',
+                        'matroska': {'comments': {'creation_time': ['2023-05-15 10:20:30']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'webm',
+                        'matroska': {'comments': {'creation_time': ['not-a-date']}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'matroska',
+                        'matroska': {'info': [{'DateUTC_unix': 1650000000}]},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'quicktime',
+                        'quicktime': {'moov': {'subatoms': [{'creation_time_unix': 1600000000}]}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {
+                        'fileformat': 'mp4',
+                        'quicktime': {'moov': {'subatoms': [{'creation_time_unix': '1600000500'}]}},
+                    },
+                },
+                {
+                    'fn': 'wp_get_media_creation_timestamp',
+                    'metadata': {'fileformat': 'mp4', 'quicktime': {}},
+                },
+                # wp_add_id3_tag_data
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {'existing': 'keep'},
+                    'data': {
+                        'id3v2': {
+                            'comments': {
+                                'title': ['<b>Song</b><script>alert(1)</script>'],
+                                'artist': ['Artist A', 'Ignored B'],
+                                'length': ['123'],
+                                'empty_field': [],
+                                'terms_of_use': ['yright notice. All rights reserved.'],
+                                'nested': [['<em>Inner</em><script>x</script>']],
+                            },
+                            'APIC': [
+                                {
+                                    'data': 'IMGDATA',
+                                    'image_mime': 'image/jpeg',
+                                    'image_width': 100,
+                                    'image_height': 80,
+                                }
+                            ],
+                        },
+                        'id3v1': {'comments': {'title': ['Should Not Overwrite']}},
+                    },
+                },
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {},
+                    'data': {
+                        'id3v2': {'comments': {}},
+                        'id3v1': {
+                            'comments': {
+                                'title': ['Fallback Title'],
+                                'terms_of_use': ['Already Copyright notice.'],
+                                'scalar_comment': '<i>Scalar</i><script>bad</script>',
+                            }
+                        },
+                        'comments': {
+                            'picture': [{'data': 'PNGDATA', 'image_mime': 'image/png'}]
+                        },
+                    },
+                },
+                {
+                    'fn': 'wp_add_id3_tag_data',
+                    'metadata': {},
+                    'data': {
+                        'id3v2': {'APIC': [{'data': ''}]},
+                        'comments': {
+                            'picture': [{'data': 'SHOULD_NOT_USE', 'image_mime': 'image/png'}]
+                        },
+                    },
+                },
+                # wp_read_video_metadata
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': '/nonexistent/wprs-missing-video.mp4',
+                },
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', '320x240.mp4'),
+                },
+                {
+                    'fn': 'wp_read_video_metadata',
+                    'path': os.path.join(os.path.dirname(os.path.abspath(__file__)), 'media', '64x48.mp4'),
+                },
+            ],
+        ),
+    ])
+    # wp-admin/includes/media.php caption and editor HTML helpers:
+    # _cleanup_image_add_caption, image_add_caption, get_image_send_to_editor,
+    # image_media_send_to_editor, media_send_to_editor.
+    out.append([
+        seed_step,
+        call(
+            'media_helper_probe',
+            ops=[
+                # _cleanup_image_add_caption
+                {'fn': '_cleanup_image_add_caption', 'text': '<a\n\thref="https://example.test"\r\nclass="x">'},
+                {'fn': '_cleanup_image_add_caption', 'text': 'no\nnewlines\there\r\nend'},
+                {'fn': '_cleanup_image_add_caption', 'text': 'plain text'},
+                # image_add_caption
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="300" height="200" class="alignleft size-medium wp-image-42" />',
+                    'id': 42,
+                    'caption': 'Simple caption',
+                    'title': 'Title',
+                    'align': 'left',
+                    'url': '',
+                    'size': 'medium',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="300" class="aligncenter size-medium" />',
+                    'id': 0,
+                    'caption': '',
+                    'title': '',
+                    'align': 'center',
+                    'url': '',
+                    'size': 'medium',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" class="alignright" />',
+                    'id': 42,
+                    'caption': 'No width attribute',
+                    'title': '',
+                    'align': 'right',
+                    'url': '',
+                    'size': 'medium',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<a href="https://example.test"><img src="a.jpg" width=\'640\' class=\'size-large alignnone\' /></a>',
+                    'id': 99,
+                    'caption': "Line 1 \r\n\t <a href=\"https://example.test\"\n\ttitle=\"hello\">link</a>\n\nLine 3",
+                    'title': '',
+                    'align': '',
+                    'url': 'https://example.test',
+                    'size': 'large',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="auto" width="150" class="alignleft alignright" />',
+                    'id': -5,
+                    'caption': '0',
+                    'title': '',
+                    'align': 'left',
+                    'url': '',
+                    'size': 'thumbnail',
+                    'alt': '',
+                },
+                {
+                    'fn': 'image_add_caption',
+                    'html': '<img src="a.jpg" width="150" class="alignleft alignright" />',
+                    'id': -5,
+                    'caption': '  Leading spaces  \n\tSecond line  ',
+                    'title': '',
+                    'align': '0',
+                    'url': '',
+                    'size': 'thumbnail',
+                    'alt': '',
+                },
+                # get_image_send_to_editor
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': '',
+                    'title': 'Ignored title',
+                    'align': 'none',
+                    'url': '',
+                    'rel': False,
+                    'size': 'medium',
+                    'alt': 'Alt text',
+                },
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': 'A caption\nwith newline',
+                    'title': 'Ignored',
+                    'align': 'left',
+                    'url': 'http://127.0.0.1:8081/?attachment_id=777001',
+                    'rel': True,
+                    'size': 'medium',
+                    'alt': 'Alt "quoted"',
+                },
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': 'Custom rel',
+                    'title': '',
+                    'align': 'right',
+                    'url': 'https://example.test/photo',
+                    'rel': 'noopener "nofollow"',
+                    'size': 'thumbnail',
+                    'alt': '',
+                },
+                {
+                    'fn': 'get_image_send_to_editor',
+                    'id': 777001,
+                    'caption': '',
+                    'title': '',
+                    'align': 'center',
+                    'url': 'https://example.test/photo',
+                    'rel': '0',
+                    'size': [200, 150],
+                    'alt': 'Custom dims',
+                },
+                # image_media_send_to_editor
+                {
+                    'fn': 'image_media_send_to_editor',
+                    'html': '<a href="fallback">Fallback</a>',
+                    'id': 777001,
+                    'attachment': {
+                        'url': 'http://127.0.0.1:8081/?attachment_id=777001',
+                        'align': 'left',
+                        'image-size': 'medium',
+                        'image_alt': 'Photo alt',
+                        'post_excerpt': 'Photo caption',
+                        'post_title': 'Photo title',
+                    },
+                },
+                {
+                    'fn': 'image_media_send_to_editor',
+                    'html': '<a href="fallback">Fallback</a>',
+                    'id': 777001,
+                    'attachment': {
+                        'url': 'https://example.test/plain.jpg',
+                        'align': '',
+                        'image-size': '',
+                        'image_alt': '',
+                        'post_excerpt': '',
+                        'post_title': 'Plain title',
+                    },
+                },
+                {
+                    'fn': 'image_media_send_to_editor',
+                    'html': '<a href="notes.txt">Notes</a>',
+                    'id': 777005,
+                    'attachment': {
+                        'url': 'http://127.0.0.1:8081/wp-content/uploads/2020/01/notes.txt',
+                        'post_excerpt': '',
+                        'post_title': 'Notes',
+                    },
+                },
+                # media_send_to_editor
+                {
+                    'fn': 'media_send_to_editor',
+                    'html': '<img src="http://127.0.0.1:8081/a.jpg" alt="Hello" />',
+                },
+                {
+                    'fn': 'media_send_to_editor',
+                    'html': '</script><a href="/x">Café & "quotes"</a>\nLine 2',
+                },
             ],
         ),
     ])
