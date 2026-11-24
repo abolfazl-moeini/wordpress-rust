@@ -4,6 +4,7 @@ Current state only. Keep under 150 lines; replace stale lines instead of
 appending. Slice history is in the commit log and, up to 2026-11-16, in
 `docs/STATUS-HISTORY.md`. Working rules are in `AGENTS.md`.
 
+Updated: 2026-11-24 (port/deprecated: 40 of 412 deprecated.php functions verified with unit differential suites; the remaining rows need unported subsystems (users/author meta, terms, posts, themes, admin screens, multisite, i18n, HTTP) and wait on those).
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
 Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
