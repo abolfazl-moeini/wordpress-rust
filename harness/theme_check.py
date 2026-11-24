@@ -4,6 +4,8 @@ import os
 import re
 import subprocess
 
+from template_tags_check import cases as template_tags_cases
+
 
 def cases(native, root, local, binary, config, selected):
     suite = 'theme:templates'
@@ -40,7 +42,8 @@ def block_cases(native, root, local, binary, config, selected):
             + rss_block_cases(native, root, local, binary, config, selected)
             + custom_css_block_cases(native, root, local, binary, config, selected)
             + block_settings_cases(native, root, local, binary, config, selected)
-            + block_supports_cases(native, root, local, binary, config, selected))
+            + block_supports_cases(native, root, local, binary, config, selected)
+            + template_tags_cases(native, root, local, binary, config, selected))
 
 
 # Widget-style dynamic blocks (archives, categories, calendar, tag cloud,
