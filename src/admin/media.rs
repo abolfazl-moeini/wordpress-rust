@@ -490,12 +490,14 @@ fn media_handle_upload(
 
 /// wp_ajax_upload_attachment() (DOING_AJAX): JSON on text/plain, with the
 /// nosniff and no-cache headers.
-fn upload_attachment(
+/// wp_ajax_upload_attachment() core logic, shared by async-upload.php
+/// (text/plain) and admin-ajax.php (text/html). Returns (attachment_id, status, body).
+pub(crate) fn upload_attachment_body(
     ctx: &mut Ctx,
     admin: &mut Admin,
     field: &dyn Fn(&str) -> Option<Vec<u8>>,
     file: Option<wprs_rest::media_writes::UploadedFile>,
-) -> Result<wprs_feeds::Response> {
+) -> Result<(Option<i64>, u16, Vec<u8>)> {
     require_unhooked(ctx, "check_ajax_referer")?;
     // check_ajax_referer( 'media-form' ): _ajax_nonce, then _wpnonce.
     let nonce = field("_ajax_nonce")
@@ -503,23 +505,22 @@ fn upload_attachment(
         .unwrap_or_default();
     if !super::media_ajax::verify_nonce(ctx, &nonce, "media-form")? {
         // wp_die( -1, 403 ).
-        return text_response(ctx, admin, None, b"-1".to_vec(), 403);
+        return Ok((None, 403, b"-1".to_vec()));
     }
     let Some(file) = file else {
         return super::unsupported("upload-attachment without a file");
     };
     let name = lossy(&file.name);
-    let failure =
-        |ctx: &mut Ctx, admin: &mut Admin, message: &str| -> Result<wprs_feeds::Response> {
-            let filename = page::esc_html(ctx, name.as_bytes())?;
-            let json = page::wp_json_encode(&serde_json::json!({
-                "success": false,
-                "data": {"message": message, "filename": filename},
-            }));
-            text_response(ctx, admin, None, json.into_bytes(), 200)
-        };
+    let failure = |ctx: &mut Ctx, message: &str| -> Result<(Option<i64>, u16, Vec<u8>)> {
+        let filename = page::esc_html(ctx, name.as_bytes())?;
+        let json = page::wp_json_encode(&serde_json::json!({
+            "success": false,
+            "data": {"message": message, "filename": filename},
+        }));
+        Ok((None, 200, json.into_bytes()))
+    };
     if !admin.can(ctx, "upload_files")? {
-        return failure(ctx, admin, "Sorry, you are not allowed to upload files.");
+        return failure(ctx, "Sorry, you are not allowed to upload files.");
     }
     let mut post_id = 0;
     if let Some(value) = field("post_id") {
@@ -537,7 +538,6 @@ fn upload_attachment(
         if !allowed {
             return failure(
                 ctx,
-                admin,
                 "Sorry, you are not allowed to attach files to this post.",
             );
         }
@@ -547,20 +547,32 @@ fn upload_attachment(
     }
     let id = match media_handle_upload(ctx, &file, post_id)? {
         Ok(id) => id,
-        Err(message) => return failure(ctx, admin, &message),
+        Err(message) => return failure(ctx, &message),
     };
     let Some(post) = post_row(ctx, id)? else {
         return Err("uploaded attachment vanished".into());
     };
     let Some(attachment) = super::media_ajax::prepare_attachment_for_js(ctx, &post)? else {
-        return text_response(ctx, admin, Some(id), Vec::new(), 200);
+        return Ok((Some(id), 200, Vec::new()));
     };
     let json = page::wp_json_encode(&serde_json::json!({"success": true, "data": attachment}));
-    let mut response = text_response(ctx, admin, Some(id), json.into_bytes(), 200)?;
-    // send_nosniff_header() and nocache_headers() run before the upload.
-    response
-        .headers
-        .push(("X-Content-Type-Options".into(), "nosniff".into()));
+    Ok((Some(id), 200, json.into_bytes()))
+}
+
+fn upload_attachment(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    field: &dyn Fn(&str) -> Option<Vec<u8>>,
+    file: Option<wprs_rest::media_writes::UploadedFile>,
+) -> Result<wprs_feeds::Response> {
+    let (id, status, body) = upload_attachment_body(ctx, admin, field, file)?;
+    let mut response = text_response(ctx, admin, id, body, status)?;
+    if id.is_some() && !response.body.is_empty() {
+        // send_nosniff_header() and nocache_headers() run before the upload.
+        response
+            .headers
+            .push(("X-Content-Type-Options".into(), "nosniff".into()));
+    }
     Ok(response)
 }
 

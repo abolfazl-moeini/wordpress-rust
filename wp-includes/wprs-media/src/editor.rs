@@ -643,6 +643,22 @@ impl Editor {
         Ok(bytes)
     }
 
+    /// Encode the current image to bytes in its mime format (WP_Image_Editor::stream).
+    pub fn encode(&self) -> Result<Vec<u8>, MediaError> {
+        Self::encode_image(&self.image, self.mime, self.effective_quality(self.mime))
+    }
+
+    /// WP_Image_Editor::resize( $max_w, $max_h, false ).
+    pub fn resized_to(self, max_w: i64, max_h: i64) -> Editor {
+        match resize_dimensions(self.width(), self.height(), max_w, max_h, false) {
+            Some(dims) => Editor {
+                image: self.resized(dims),
+                ..self
+            },
+            None => self,
+        }
+    }
+
     fn effective_quality(&self, mime: &str) -> u8 {
         self.quality
             .unwrap_or_else(|| self.get_default_quality(mime))
