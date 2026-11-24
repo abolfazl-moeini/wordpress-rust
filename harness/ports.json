@@ -466,12 +466,6 @@
     ],
     "rust": "src/admin/widgets_menus_ajax.rs::widgets_order"
   },
-  "admin-ajax:wp-admin/admin-ajax.php:POST wp-fullscreen-save-post": {
-    "cases": [
-      "admin:core-writes"
-    ],
-    "rust": "src/admin/post_ajax.rs"
-  },
   "admin-ajax:wp-admin/admin-ajax.php:POST wp-link-ajax": {
     "cases": [
       "admin:core-writes"
