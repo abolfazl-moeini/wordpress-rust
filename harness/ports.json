@@ -28539,5 +28539,11 @@
     "cases": [
       "suite:clean_object_term_cache"
     ]
+  },
+  "function:wp-includes/taxonomy.php:create_initial_taxonomies": {
+    "rust": "wprs_model::taxonomy_api::create_initial_taxonomies",
+    "cases": [
+      "suite:create_initial_taxonomies"
+    ]
   }
 }

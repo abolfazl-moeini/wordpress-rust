@@ -15,8 +15,9 @@ use wprs_model::{
     meta_lazyloader::{LazyloaderContext, MetadataLazyloader},
     taxonomy_api::{
         _get_custom_object_labels, _get_term_children, DeferTermCountingState, GetTermError,
-        TaxonomyRegistry, TermNode, clean_object_term_cache, get_object_term_cache, get_taxonomies,
-        get_taxonomy_labels, get_term, get_term_field, get_term_to_edit, is_object_in_taxonomy,
+        InitialTaxonomyEnv, TaxonomyRegistry, TermNode, clean_object_term_cache,
+        create_initial_taxonomies, get_object_term_cache, get_taxonomies, get_taxonomy_labels,
+        get_term, get_term_field, get_term_to_edit, is_object_in_taxonomy,
         is_taxonomy_hierarchical, is_taxonomy_viewable, is_term_publicly_viewable, new_wp_term,
         register_taxonomy, register_taxonomy_for_object_type, register_term_meta, sanitize_term,
         sanitize_term_field, taxonomy_exists, term_is_ancestor_of, unregister_taxonomy,
@@ -929,6 +930,26 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "has_filter": has_filter,
             }))
         }
+        "create_initial_taxonomies" => {
+            let mut ctx = TaxVecCtx::new_with_default_hooks();
+            let mut reg = TaxonomyRegistry::new();
+            let init_done = input.get("run").and_then(Json::as_i64).unwrap_or(0) == 1;
+            let env = InitialTaxonomyEnv {
+                init_done,
+                post_format_base: b"type".to_vec(),
+                theme_supports_post_formats: true,
+                ..InitialTaxonomyEnv::default()
+            };
+            create_initial_taxonomies(&mut ctx, &mut reg, &env);
+            let mut out = serde_json::Map::new();
+            for tax in reg.iter() {
+                out.insert(
+                    String::from_utf8_lossy(&tax.name).into_owned(),
+                    plain_json(&tax.to_value()),
+                );
+            }
+            Ok(Json::Object(out))
+        }
         "get_term"
         | "wp_get_term_taxonomy_parent_id"
         | "is_term_publicly_viewable"
@@ -1188,4 +1209,42 @@ fn result_out(v: &Value) -> Json {
         }
         other => json!({"kind": "other", "v": transport(other)}),
     }
+}
+
+/// `json_decode( json_encode( $value ) )` shape: lists become arrays, other
+/// arrays and objects become objects (public properties only).
+fn plain_json(v: &Value) -> Json {
+    match v {
+        Value::Null => Json::Null,
+        Value::Bool(b) => json!(b),
+        Value::Int(i) => json!(i),
+        Value::Float(f) => json!(f),
+        Value::String(b) => json!(String::from_utf8_lossy(b)),
+        Value::Array(a) => {
+            let is_list = a
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if is_list {
+                Json::Array(a.iter().map(|(_, v)| plain_json(v)).collect())
+            } else {
+                Json::Object(keyed(a))
+            }
+        }
+        Value::Object { properties, .. } => Json::Object(keyed(properties)),
+    }
+}
+
+fn keyed(a: &PhpArray) -> serde_json::Map<String, Json> {
+    let mut m = serde_json::Map::new();
+    for (k, v) in a.iter() {
+        let name = match k {
+            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+            Key::Int(i) => i.to_string(),
+        };
+        if !name.starts_with('\0') {
+            m.insert(name, plain_json(v));
+        }
+    }
+    m
 }

@@ -534,6 +534,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_get_split_term", taxonomy_api),
     ("update_term_cache", taxonomy_api),
     ("wp_lazyload_term_meta", taxonomy_api),
+    ("create_initial_taxonomies", taxonomy_api),
     ("get_term", taxonomy_api),
     ("wp_get_term_taxonomy_parent_id", taxonomy_api),
     ("is_term_publicly_viewable", taxonomy_api),

@@ -3919,6 +3919,26 @@ foreach ($inputs['cases'] as $case) {
                 foreach ($ids as $id) { wp_cache_delete($id, 'terms'); }
             }
         })(),
+        'create_initial_taxonomies' => (static function () use ($in) {
+            $saved_tax = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            $GLOBALS['wp_taxonomies'] = [];
+            $saved_init = $GLOBALS['wp_actions']['init'] ?? 0;
+            $GLOBALS['wp_actions']['init'] = (int) $in["run"];
+            try {
+                create_initial_taxonomies();
+                $out = [];
+                foreach ($GLOBALS['wp_taxonomies'] as $name => $tax) {
+                    $out[$name] = json_decode(json_encode($tax));
+                }
+                return json_decode(json_encode($out));
+            } finally {
+                $GLOBALS['wp_actions']['init'] = $saved_init;
+                $GLOBALS['wp_taxonomies'] = $saved_tax;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
         'get_term', 'wp_get_term_taxonomy_parent_id', 'is_term_publicly_viewable', 'get_object_term_cache' => (static function () use ($in, $function) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $GLOBALS['wp_filter'] = [];
@@ -4061,7 +4081,7 @@ $taxonomy_fns = [
     'term_is_ancestor_of', '_get_term_children', 'wp_defer_term_counting',
     'wp_cache_set_terms_last_changed', 'wp_check_term_meta_support_prefilter',
     'wp_get_split_terms', 'wp_get_split_term', 'update_term_cache',
-    'wp_lazyload_term_meta', 'get_term', 'wp_get_term_taxonomy_parent_id',
+    'wp_lazyload_term_meta', 'create_initial_taxonomies', 'get_term', 'wp_get_term_taxonomy_parent_id',
     'is_term_publicly_viewable', 'get_object_term_cache', 'clean_object_term_cache',
 ];
 $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'

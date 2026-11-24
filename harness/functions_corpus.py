@@ -136,7 +136,7 @@ COUNTS = {
     'wp_cache_set_terms_last_changed': 16, 'wp_check_term_meta_support_prefilter': 32,
     'wp_get_split_terms': 32, 'wp_get_split_term': 32,
     'update_term_cache': 32, 'wp_lazyload_term_meta': 32,
-    'get_term': 128, 'wp_get_term_taxonomy_parent_id': 48, 'is_term_publicly_viewable': 48,
+    'create_initial_taxonomies': 2, 'get_term': 128, 'wp_get_term_taxonomy_parent_id': 48, 'is_term_publicly_viewable': 48,
     'get_object_term_cache': 48, 'clean_object_term_cache': 48,
 }
 PLUGIN = {
@@ -205,7 +205,7 @@ TAXONOMY = {
     'term_is_ancestor_of', '_get_term_children', 'wp_defer_term_counting',
     'wp_cache_set_terms_last_changed', 'wp_check_term_meta_support_prefilter',
     'wp_get_split_terms', 'wp_get_split_term', 'update_term_cache',
-    'wp_lazyload_term_meta', 'get_term', 'wp_get_term_taxonomy_parent_id',
+    'wp_lazyload_term_meta', 'create_initial_taxonomies', 'get_term', 'wp_get_term_taxonomy_parent_id',
     'is_term_publicly_viewable', 'get_object_term_cache', 'clean_object_term_cache',
 }
 FUNCTIONS = {
@@ -2788,6 +2788,8 @@ def programs(function):
                 {'term_id': 901, 'name': b'AlphaDuplicate'.hex(), 'object_id': 77},
             ]
             item = {'terms': rng.choice([[], terms]), 'query_id': rng.choice([901, 902, 999])}
+        elif function == 'create_initial_taxonomies':
+            item = {'run': len(out)}
         elif function in ('get_term', 'wp_get_term_taxonomy_parent_id', 'is_term_publicly_viewable',
                           'get_object_term_cache', 'clean_object_term_cache'):
             taxes = ['category', 'post_tag', 'nav_menu', 'link_category', 'post_format']

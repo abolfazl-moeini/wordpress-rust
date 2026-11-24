@@ -176,6 +176,7 @@ impl TaxonomyObject {
             "rest_controller_class",
             self.rest_controller_class.clone(),
         );
+        put(&mut properties, "rest_controller", Value::Null);
         put(&mut properties, "default_term", self.default_term.clone());
         put(&mut properties, "sort", self.sort.clone());
         put(&mut properties, "args", self.args.clone());
@@ -1993,5 +1994,325 @@ pub fn clean_object_term_cache<C: HookContext>(
         ctx,
         "clean_object_term_cache",
         &[Value::Array(ids), object_type.clone()],
+    );
+}
+
+// ---------------------------------------------------------------------------
+// create_initial_taxonomies
+// ---------------------------------------------------------------------------
+
+/// The ambient values `create_initial_taxonomies()` reads.
+#[derive(Debug, Clone, Default)]
+pub struct InitialTaxonomyEnv {
+    /// `did_action( 'init' )`.
+    pub init_done: bool,
+    /// `apply_filters( 'post_format_rewrite_base', 'type' )`.
+    pub post_format_base: Vec<u8>,
+    /// `get_option( 'category_base' )` / `get_option( 'tag_base' )`.
+    pub category_base: Vec<u8>,
+    pub tag_base: Vec<u8>,
+    /// `$wp_rewrite->using_index_permalinks()`.
+    pub using_index_permalinks: bool,
+    /// `current_theme_supports( 'post-formats' )`.
+    pub theme_supports_post_formats: bool,
+    pub is_admin: bool,
+    pub permalink_structure: Vec<u8>,
+}
+
+fn s(text: &str) -> Value {
+    Value::String(text.as_bytes().to_vec())
+}
+
+fn assoc(pairs: &[(&str, Value)]) -> Value {
+    let mut arr = PhpArray::new();
+    for (key, value) in pairs {
+        put(&mut arr, key, value.clone());
+    }
+    Value::Array(arr)
+}
+
+fn caps(manage: &str, edit: &str, delete: &str, assign: &str) -> Value {
+    assoc(&[
+        ("manage_terms", s(manage)),
+        ("edit_terms", s(edit)),
+        ("delete_terms", s(delete)),
+        ("assign_terms", s(assign)),
+    ])
+}
+
+/// `wp-includes/taxonomy.php::create_initial_taxonomies()`.
+pub fn create_initial_taxonomies<C: HookContext>(
+    ctx: &mut C,
+    reg: &mut TaxonomyRegistry,
+    env: &InitialTaxonomyEnv,
+) {
+    // EP_CATEGORIES = 512 (1 << 9), EP_TAGS = 1024 (1 << 10).
+    let (rw_category, rw_tag, rw_format) = if !env.init_done {
+        (Value::Bool(false), Value::Bool(false), Value::Bool(false))
+    } else {
+        let base_or = |base: &[u8], default: &str| {
+            if base.is_empty() || base == b"0" {
+                s(default)
+            } else {
+                Value::String(base.to_vec())
+            }
+        };
+        let with_front = |base: &[u8]| {
+            Value::Bool((base.is_empty() || base == b"0") || env.using_index_permalinks)
+        };
+        (
+            assoc(&[
+                ("hierarchical", Value::Bool(true)),
+                ("slug", base_or(&env.category_base, "category")),
+                ("with_front", with_front(&env.category_base)),
+                ("ep_mask", Value::Int(512)),
+            ]),
+            assoc(&[
+                ("hierarchical", Value::Bool(false)),
+                ("slug", base_or(&env.tag_base, "tag")),
+                ("with_front", with_front(&env.tag_base)),
+                ("ep_mask", Value::Int(1024)),
+            ]),
+            if env.post_format_base.is_empty() || env.post_format_base == b"0" {
+                Value::Bool(false)
+            } else {
+                assoc(&[("slug", Value::String(env.post_format_base.clone()))])
+            },
+        )
+    };
+    let obj = |names: &[&str]| {
+        let mut arr = PhpArray::new();
+        for (i, n) in names.iter().enumerate() {
+            arr.insert(Key::Int(i as i64), s(n));
+        }
+        Value::Array(arr)
+    };
+    let mut register = |name: &str, object_type: Value, args: Value| {
+        let _ = register_taxonomy(
+            ctx,
+            reg,
+            name.as_bytes(),
+            &object_type,
+            &args,
+            env.is_admin,
+            &env.permalink_structure,
+        );
+    };
+    let names2 = |a: &str, b: &str| assoc(&[("name", s(a)), ("singular_name", s(b))]);
+
+    register(
+        "category",
+        s("post"),
+        assoc(&[
+            ("hierarchical", Value::Bool(true)),
+            ("query_var", s("category_name")),
+            ("rewrite", rw_category),
+            ("public", Value::Bool(true)),
+            ("show_ui", Value::Bool(true)),
+            ("show_admin_column", Value::Bool(true)),
+            ("_builtin", Value::Bool(true)),
+            (
+                "capabilities",
+                caps(
+                    "manage_categories",
+                    "edit_categories",
+                    "delete_categories",
+                    "assign_categories",
+                ),
+            ),
+            ("show_in_rest", Value::Bool(true)),
+            ("rest_base", s("categories")),
+            ("rest_controller_class", s("WP_REST_Terms_Controller")),
+        ]),
+    );
+    register(
+        "post_tag",
+        s("post"),
+        assoc(&[
+            ("hierarchical", Value::Bool(false)),
+            ("query_var", s("tag")),
+            ("rewrite", rw_tag),
+            ("public", Value::Bool(true)),
+            ("show_ui", Value::Bool(true)),
+            ("show_admin_column", Value::Bool(true)),
+            ("_builtin", Value::Bool(true)),
+            (
+                "capabilities",
+                caps(
+                    "manage_post_tags",
+                    "edit_post_tags",
+                    "delete_post_tags",
+                    "assign_post_tags",
+                ),
+            ),
+            ("show_in_rest", Value::Bool(true)),
+            ("rest_base", s("tags")),
+            ("rest_controller_class", s("WP_REST_Terms_Controller")),
+        ]),
+    );
+    register(
+        "nav_menu",
+        s("nav_menu_item"),
+        assoc(&[
+            ("public", Value::Bool(false)),
+            ("hierarchical", Value::Bool(false)),
+            ("labels", names2("Navigation Menus", "Navigation Menu")),
+            ("query_var", Value::Bool(false)),
+            ("rewrite", Value::Bool(false)),
+            ("show_ui", Value::Bool(false)),
+            ("_builtin", Value::Bool(true)),
+            ("show_in_nav_menus", Value::Bool(false)),
+            (
+                "capabilities",
+                caps(
+                    "edit_theme_options",
+                    "edit_theme_options",
+                    "edit_theme_options",
+                    "edit_theme_options",
+                ),
+            ),
+            ("show_in_rest", Value::Bool(true)),
+            ("rest_base", s("menus")),
+            ("rest_controller_class", s("WP_REST_Menus_Controller")),
+        ]),
+    );
+    register(
+        "link_category",
+        s("link"),
+        assoc(&[
+            ("hierarchical", Value::Bool(false)),
+            (
+                "labels",
+                assoc(&[
+                    ("name", s("Link Categories")),
+                    ("singular_name", s("Link Category")),
+                    ("search_items", s("Search Link Categories")),
+                    ("popular_items", Value::Null),
+                    ("all_items", s("All Link Categories")),
+                    ("edit_item", s("Edit Link Category")),
+                    ("update_item", s("Update Link Category")),
+                    ("add_new_item", s("Add Link Category")),
+                    ("new_item_name", s("New Link Category Name")),
+                    ("separate_items_with_commas", Value::Null),
+                    ("add_or_remove_items", Value::Null),
+                    ("choose_from_most_used", Value::Null),
+                    ("back_to_items", s("&larr; Go to Link Categories")),
+                ]),
+            ),
+            (
+                "capabilities",
+                caps(
+                    "manage_links",
+                    "manage_links",
+                    "manage_links",
+                    "manage_links",
+                ),
+            ),
+            ("query_var", Value::Bool(false)),
+            ("rewrite", Value::Bool(false)),
+            ("public", Value::Bool(false)),
+            ("show_ui", Value::Bool(true)),
+            ("_builtin", Value::Bool(true)),
+        ]),
+    );
+    register(
+        "post_format",
+        s("post"),
+        assoc(&[
+            ("public", Value::Bool(true)),
+            ("hierarchical", Value::Bool(false)),
+            ("labels", names2("Formats", "Format")),
+            ("query_var", Value::Bool(true)),
+            ("rewrite", rw_format),
+            ("show_ui", Value::Bool(false)),
+            ("_builtin", Value::Bool(true)),
+            (
+                "show_in_nav_menus",
+                Value::Bool(env.theme_supports_post_formats),
+            ),
+        ]),
+    );
+    register(
+        "wp_theme",
+        obj(&["wp_template", "wp_template_part", "wp_global_styles"]),
+        assoc(&[
+            ("public", Value::Bool(false)),
+            ("hierarchical", Value::Bool(false)),
+            ("labels", names2("Themes", "Theme")),
+            ("query_var", Value::Bool(false)),
+            ("rewrite", Value::Bool(false)),
+            ("show_ui", Value::Bool(false)),
+            ("_builtin", Value::Bool(true)),
+            ("show_in_nav_menus", Value::Bool(false)),
+            ("show_in_rest", Value::Bool(false)),
+        ]),
+    );
+    register(
+        "wp_template_part_area",
+        obj(&["wp_template_part"]),
+        assoc(&[
+            ("public", Value::Bool(false)),
+            ("hierarchical", Value::Bool(false)),
+            (
+                "labels",
+                names2("Template Part Areas", "Template Part Area"),
+            ),
+            ("query_var", Value::Bool(false)),
+            ("rewrite", Value::Bool(false)),
+            ("show_ui", Value::Bool(false)),
+            ("_builtin", Value::Bool(true)),
+            ("show_in_nav_menus", Value::Bool(false)),
+            ("show_in_rest", Value::Bool(false)),
+        ]),
+    );
+    register(
+        "wp_pattern_category",
+        obj(&["wp_block"]),
+        assoc(&[
+            ("public", Value::Bool(false)),
+            ("publicly_queryable", Value::Bool(false)),
+            ("hierarchical", Value::Bool(false)),
+            (
+                "labels",
+                assoc(&[
+                    ("name", s("Pattern Categories")),
+                    ("singular_name", s("Pattern Category")),
+                    ("add_new_item", s("Add Category")),
+                    ("add_or_remove_items", s("Add or remove pattern categories")),
+                    ("back_to_items", s("&larr; Go to Pattern Categories")),
+                    (
+                        "choose_from_most_used",
+                        s("Choose from the most used pattern categories"),
+                    ),
+                    ("edit_item", s("Edit Pattern Category")),
+                    ("item_link", s("Pattern Category Link")),
+                    ("item_link_description", s("A link to a pattern category.")),
+                    ("items_list", s("Pattern Categories list")),
+                    (
+                        "items_list_navigation",
+                        s("Pattern Categories list navigation"),
+                    ),
+                    ("new_item_name", s("New Pattern Category Name")),
+                    ("no_terms", s("No pattern categories")),
+                    ("not_found", s("No pattern categories found.")),
+                    ("popular_items", s("Popular Pattern Categories")),
+                    ("search_items", s("Search Pattern Categories")),
+                    (
+                        "separate_items_with_commas",
+                        s("Separate pattern categories with commas"),
+                    ),
+                    ("update_item", s("Update Pattern Category")),
+                    ("view_item", s("View Pattern Category")),
+                ]),
+            ),
+            ("query_var", Value::Bool(false)),
+            ("rewrite", Value::Bool(false)),
+            ("show_ui", Value::Bool(true)),
+            ("_builtin", Value::Bool(true)),
+            ("show_in_nav_menus", Value::Bool(false)),
+            ("show_in_rest", Value::Bool(true)),
+            ("show_admin_column", Value::Bool(true)),
+            ("show_tagcloud", Value::Bool(false)),
+        ]),
     );
 }
