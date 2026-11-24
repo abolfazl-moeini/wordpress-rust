@@ -1198,7 +1198,7 @@ pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
 }
 
 /// single_term_title('', false) for the queried category or tag.
-fn single_term_title<C: ThemeContext>(
+pub(crate) fn single_term_title<C: ThemeContext>(
     ctx: &mut C,
     main: &wprs_query::wp_query::WpQuery,
 ) -> Result<Option<Vec<u8>>, ThemeError> {

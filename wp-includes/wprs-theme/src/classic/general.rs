@@ -30,79 +30,125 @@ fn language<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
 
 /// get_language_attributes( 'html' ).
 pub fn get_language_attributes<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    get_language_attributes_doctype(ctx, "html")
+}
+
+/// get_language_attributes( $doctype ).
+pub fn get_language_attributes_doctype<C: ThemeContext>(
+    ctx: &mut C,
+    doctype: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut attributes: Vec<Vec<u8>> = Vec::new();
+    if is_rtl(ctx)? {
+        attributes.push(b"dir=\"rtl\"".to_vec());
+    }
     let lang = language(ctx)?;
     let html_type = page::option(ctx, "html_type")?;
-    let mut attributes = Vec::new();
-    let lang = wprs_feeds::content::esc_attr(ctx, &lang)?;
-    attributes.push([b"lang=\"".as_slice(), &lang, b"\""].concat());
-    if !html_type.is_empty() && html_type != b"text/html" {
-        attributes.push([b"xml:lang=\"".as_slice(), &lang, b"\""].concat());
+    if !lang.is_empty() && lang != b"0" {
+        let lang = wprs_feeds::content::esc_attr(ctx, &lang)?;
+        if html_type == b"text/html" || doctype == "html" {
+            attributes.push([b"lang=\"".as_slice(), &lang, b"\""].concat());
+        }
+        let truthy = !html_type.is_empty() && html_type != b"0";
+        if (truthy && html_type != b"text/html") || doctype == "xhtml" {
+            attributes.push([b"xml:lang=\"".as_slice(), &lang, b"\""].concat());
+        }
     }
     let output = attributes.join(&b' ');
     let filtered = apply_filters(
         ctx,
         "language_attributes",
         Value::String(output),
-        &[Value::String(b"html".to_vec())],
+        &[Value::String(doctype.as_bytes().to_vec())],
     );
     take_hook_error(ctx)?;
     string(filtered, "language_attributes")
 }
 
-/// language_attributes().
-pub fn language_attributes<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let attributes = get_language_attributes(ctx)?;
+/// language_attributes( $doctype ).
+pub fn language_attributes_doctype<C: ThemeContext>(
+    ctx: &mut C,
+    doctype: &str,
+) -> Result<(), ThemeError> {
+    let attributes = get_language_attributes_doctype(ctx, doctype)?;
     echo(ctx, attributes);
     Ok(())
 }
 
-/// get_bloginfo( $show, 'display' ) for the ported `$show` values.
+/// language_attributes().
+pub fn language_attributes<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    language_attributes_doctype(ctx, "html")
+}
+
+/// get_bloginfo( $show, 'display' ).
 pub fn get_bloginfo<C: ThemeContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, ThemeError> {
-    match show {
-        "name" => page::bloginfo_display(ctx, show, "blogname"),
-        "description" => page::bloginfo_display(ctx, show, "blogdescription"),
-        "charset" => {
-            let mut charset = page::option(ctx, "blog_charset")?;
-            if charset.is_empty() {
-                charset = b"UTF-8".to_vec();
+    get_bloginfo_filtered(ctx, show, "display")
+}
+
+/// get_bloginfo( $show, $filter ). Stylesheet and template URLs are ported
+/// for block themes only (get_stylesheet_uri() of classic themes is not).
+pub fn get_bloginfo_filtered<C: ThemeContext>(
+    ctx: &mut C,
+    show: &str,
+    filter: &str,
+) -> Result<Vec<u8>, ThemeError> {
+    let output = match show {
+        "home" | "siteurl" | "url" => {
+            if show != "url" {
+                crate::comments::require_unhooked(ctx, &["deprecated_argument_run"])?;
             }
-            string(
-                apply_filters(
-                    ctx,
-                    "bloginfo",
-                    Value::String(charset),
-                    &[Value::String(show.as_bytes().to_vec())],
-                ),
-                "bloginfo",
-            )
+            page::home(ctx, "")?
         }
-        "language" => {
-            let lang = language(ctx)?;
-            string(
-                apply_filters(
-                    ctx,
-                    "bloginfo",
-                    Value::String(lang),
-                    &[Value::String(show.as_bytes().to_vec())],
-                ),
-                "bloginfo",
-            )
+        "wpurl" => page::site_url(ctx, "")?,
+        "description" => page::option(ctx, "blogdescription")?,
+        "rdf_url" | "rss_url" | "rss2_url" | "atom_url" | "comments_atom_url"
+        | "comments_rss2_url" => {
+            let feed = show.trim_end_matches("_url");
+            wprs_feeds::permalinks::get_feed_link(ctx, feed)?
         }
-        "pingback_url" => {
-            // site_url( 'xmlrpc.php' ), through the `bloginfo_url` display filter.
-            let url = page::site_url(ctx, "xmlrpc.php")?;
-            string(
-                apply_filters(
-                    ctx,
-                    "bloginfo_url",
-                    Value::String(url),
-                    &[Value::String(show.as_bytes().to_vec())],
-                ),
-                "bloginfo_url",
-            )
+        "pingback_url" => page::site_url(ctx, "xmlrpc.php")?,
+        "stylesheet_url" | "stylesheet_directory" | "template_directory" | "template_url" => {
+            return unsupported(format!("get_bloginfo( '{show}' ): theme URIs"));
         }
-        _ => unsupported(format!("get_bloginfo( {show} )")),
+        "admin_email" => page::option(ctx, "admin_email")?,
+        "charset" => {
+            let charset = page::option(ctx, "blog_charset")?;
+            if charset.is_empty() {
+                b"UTF-8".to_vec()
+            } else {
+                charset
+            }
+        }
+        "html_type" => page::option(ctx, "html_type")?,
+        "version" => ctx.version().as_bytes().to_vec(),
+        "language" => language(ctx)?,
+        "text_direction" => {
+            crate::comments::require_unhooked(ctx, &["deprecated_argument_run"])?;
+            if is_rtl(ctx)? {
+                b"rtl".to_vec()
+            } else {
+                b"ltr".to_vec()
+            }
+        }
+        _ => page::option(ctx, "blogname")?,
+    };
+    if filter != "display" {
+        return Ok(output);
     }
+    let hook = if show.contains("url") || show.contains("directory") || show.contains("home") {
+        "bloginfo_url"
+    } else {
+        "bloginfo"
+    };
+    string(
+        apply_filters(
+            ctx,
+            hook,
+            Value::String(output),
+            &[Value::String(show.as_bytes().to_vec())],
+        ),
+        hook,
+    )
 }
 
 /// bloginfo( $show ).
@@ -135,9 +181,54 @@ pub fn get_search_query<C: ThemeContext>(
     page::search_query(ctx, &main, escaped)
 }
 
+/// The `login` URL scheme of site_url(): the request scheme unless
+/// force_ssl_admin() (not ported, refused when hooked or set).
+pub fn require_login_scheme<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    crate::comments::require_unhooked(ctx, &["force_ssl_admin", "set_url_scheme"])?;
+    Ok(())
+}
+
+/// the_search_query().
+pub fn the_search_query<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let query = get_search_query(ctx, false)?;
+    let filtered = apply_filters(ctx, "the_search_query", Value::String(query), &[]);
+    take_hook_error(ctx)?;
+    let filtered = string(filtered, "the_search_query")?;
+    let escaped = wprs_feeds::content::esc_attr(ctx, &filtered)?;
+    echo(ctx, escaped);
+    Ok(())
+}
+
 /// get_search_form( $args ) with `echo` true: the theme's searchform.php,
 /// which reads `$args`.
 pub fn get_search_form<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    args: PhpArray,
+) -> Result<(), ThemeError> {
+    get_search_form_echo(ctx, args)
+}
+
+/// get_search_form( $args ): the markup when `echo` is false (the unhooked
+/// builtin form is captured from its echo), None after echoing it.
+pub fn get_search_form_value<C: ThemeContext + 'static>(
+    ctx: &mut C,
+    args: PhpArray,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let key = Key::from_bytes(b"echo".to_vec());
+    if args.get(&key).is_none_or(Value::to_bool) {
+        get_search_form_echo(ctx, args)?;
+        return Ok(None);
+    }
+    let mut forced = args;
+    forced.insert(key, Value::Bool(true));
+    super::ob_start(ctx);
+    let result = get_search_form_echo(ctx, forced);
+    let out = super::ob_get_clean(ctx).unwrap_or_default();
+    result?;
+    Ok(Some(out))
+}
+
+fn get_search_form_echo<C: ThemeContext + 'static>(
     ctx: &mut C,
     args: PhpArray,
 ) -> Result<(), ThemeError> {
@@ -323,11 +414,7 @@ pub fn body_class<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 
 /// get_bloginfo( $show ) in the raw context (no `bloginfo` filter).
 pub fn get_bloginfo_raw<C: ThemeContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, ThemeError> {
-    match show {
-        "name" => page::option(ctx, "blogname"),
-        "description" => page::option(ctx, "blogdescription"),
-        _ => unsupported(format!("get_bloginfo( {show}, 'raw' )")),
-    }
+    get_bloginfo_filtered(ctx, show, "raw")
 }
 
 /// esc_url( $url ).
@@ -423,12 +510,17 @@ pub fn php_round(value: f64, precision: i32) -> String {
     }
 }
 
-/// single_post_title( '', false ): the queried post's title, or None.
+/// single_post_title( '', false ): the queried post's title, or empty.
 pub fn single_post_title<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    Ok(single_post_title_opt(ctx)?.unwrap_or_default())
+}
+
+/// single_post_title( '', false ): the queried post's title, or None (null).
+pub fn single_post_title_opt<C: ThemeContext>(ctx: &mut C) -> Result<Option<Vec<u8>>, ThemeError> {
     let main = super::conditional::main_query(ctx)?;
     let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
     let Some(wprs_query::wp_query::QueriedObject::Post(post)) = queried else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let title = wprs_feeds::content::field(&post, "post_title");
     let filtered = apply_filters(
@@ -438,7 +530,92 @@ pub fn single_post_title<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeE
         &[wprs_feeds::content::post_value(&post)],
     );
     take_hook_error(ctx)?;
-    string(filtered, "single_post_title")
+    string(filtered, "single_post_title").map(Some)
+}
+
+/// single_post_title( $prefix, $display ): echoes, or returns the title.
+pub fn single_post_title_with<C: ThemeContext>(
+    ctx: &mut C,
+    prefix: &[u8],
+    display: bool,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some(title) = single_post_title_opt(ctx)? else {
+        return Ok(None);
+    };
+    let text = [prefix, &title].concat();
+    if display {
+        echo(ctx, text);
+        return Ok(None);
+    }
+    Ok(Some(text))
+}
+
+/// single_term_title( $prefix, $display ), which single_cat_title() and
+/// single_tag_title() call.
+pub fn single_term_title_with<C: ThemeContext>(
+    ctx: &mut C,
+    prefix: &[u8],
+    display: bool,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let main = super::conditional::main_query(ctx)?;
+    let Some(name) = crate::query_loop::single_term_title(ctx, &main)? else {
+        return Ok(None);
+    };
+    let text = [prefix, &name].concat();
+    if display {
+        echo(ctx, text);
+        return Ok(None);
+    }
+    Ok(Some(text))
+}
+
+/// single_month_title( $prefix, $display ): None is PHP false, Some(None) is
+/// the null of an echoed title.
+pub fn single_month_title_with<C: ThemeContext>(
+    ctx: &mut C,
+    prefix: &[u8],
+    display: bool,
+) -> Result<Option<Option<Vec<u8>>>, ThemeError> {
+    let var = |ctx: &mut C, name: &str| -> Result<Vec<u8>, ThemeError> {
+        Ok(match super::post::get_query_var(ctx, name)? {
+            Some(Value::String(s)) => s,
+            Some(Value::Null) | None => Vec::new(),
+            Some(other) => other.to_string_bytes(),
+        })
+    };
+    let not_empty = |s: &[u8]| !s.is_empty() && s != b"0";
+    let m = var(ctx, "m")?;
+    let year = var(ctx, "year")?;
+    let monthnum = var(ctx, "monthnum")?;
+    let (my_year, month_number): (Vec<u8>, Vec<u8>) = if not_empty(&monthnum) && not_empty(&year) {
+        (year, monthnum)
+    } else if not_empty(&m) {
+        let at = |from: usize, len: usize| -> Vec<u8> {
+            m.get(from..)
+                .map_or_else(Vec::new, |rest| rest[..rest.len().min(len)].to_vec())
+        };
+        (at(0, 4), at(4, 2))
+    } else {
+        return Ok(None);
+    };
+    // WP_Locale::get_month( zeroise( $month_number, 2 ) ): an unknown number
+    // reads an undefined array key, which is null.
+    let number = String::from_utf8_lossy(&month_number)
+        .trim()
+        .parse::<i64>()
+        .ok();
+    let Some(month) = number
+        .filter(|n| (1..=12).contains(n) && month_number.iter().all(u8::is_ascii_digit))
+        .and_then(|n| crate::widgets::month_name(n).ok())
+    else {
+        return Ok(None);
+    };
+    let text = [prefix, month.as_bytes(), prefix, &my_year].concat();
+    if display {
+        echo(ctx, text);
+        return Ok(Some(None));
+    }
+    Ok(Some(Some(text)))
 }
 
 /// get_the_archive_title().
@@ -456,6 +633,19 @@ pub fn the_archive_title<C: ThemeContext>(
     let title = get_the_archive_title(ctx)?;
     if !title.is_empty() {
         echo(ctx, [before, &title, after].concat());
+    }
+    Ok(())
+}
+
+/// the_archive_description( $before, $after ).
+pub fn the_archive_description<C: ThemeContext>(
+    ctx: &mut C,
+    before: &[u8],
+    after: &[u8],
+) -> Result<(), ThemeError> {
+    let description = get_the_archive_description(ctx)?;
+    if !description.is_empty() && description != b"0" {
+        echo(ctx, [before, &description, after].concat());
     }
     Ok(())
 }
