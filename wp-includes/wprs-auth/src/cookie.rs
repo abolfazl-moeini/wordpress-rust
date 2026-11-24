@@ -82,6 +82,12 @@ pub trait AuthContext: HookContext {
     fn secrets(&self) -> &Secrets;
     /// time().
     fn now(&self) -> i64;
+    /// `get_site_option( $name )` as a string for a stored salt or key; `None`
+    /// when absent, empty or unreadable (wp_salt() then generates one, which
+    /// this port does not).
+    fn stored_secret(&mut self, _name: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 pub fn hmac_md5_hex(data: &[u8], key: &[u8]) -> String {
@@ -125,9 +131,10 @@ pub fn wp_salt<C: AuthContext>(ctx: &mut C, scheme: &str) -> Result<Vec<u8>, Aut
             let name = format!("{}_{kind}", scheme.to_ascii_uppercase());
             match secrets.usable(&name) {
                 Some(constant) => *value = constant.to_vec(),
-                None if value.is_empty() => {
-                    return Err(AuthError::Unsupported("salts stored in site options"));
-                }
+                None if value.is_empty() => match ctx.stored_secret(&name.to_ascii_lowercase()) {
+                    Some(stored) => *value = stored,
+                    None => return Err(AuthError::Unsupported("generating missing salts")),
+                },
                 None => {}
             }
         }

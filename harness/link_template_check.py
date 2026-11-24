@@ -184,6 +184,8 @@ def echo_calls():
                 out.append({'fn': 'permalink_anchor', 'mode': mode, **env})
             out.append({'fn': 'the_shortlink', 'text': '', 'before': '<p>', 'after': '</p>', **env})
             out.append({'fn': 'the_shortlink', 'text': 'Short', 'before': '', 'after': '', **env})
+            for force in (False, True):
+                out.append({'fn': 'get_delete_post_link', 'force': force, **env})
             for feed in ('', 'atom'):
                 for text in ('', 'Feed'):
                     out.append({'fn': 'post_comments_feed_link', 'text': text, 'feed': feed, **env, 'id': post})

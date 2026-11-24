@@ -375,6 +375,14 @@ foreach ($programs as $program) {
                 $res = get_boundary_post($c['same'], $c['excluded'] ?? '', $c['start'], $c['taxonomy'] ?? 'category');
                 $r = array_map(static fn($p) => $p->ID, $res ?: []);
                 break;
+            case 'get_delete_post_link':
+                try {
+                    $r = get_post($c['post']) ? get_delete_post_link($c['post'], '', $c['force']) : null;
+                } catch (ArgumentCountError $e) {
+                    // Upstream sprintf() fatal for post types whose _edit_link has extra placeholders.
+                    $r = '__skip__';
+                }
+                break;
             default:
                 $r = ['error' => 'unknown fn'];
         }

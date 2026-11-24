@@ -333,6 +333,20 @@ fn echo_call(ctx: &mut Ctx, name: &str, call: &Json) -> Json {
         Ok(post) => post,
         Err(error) => return json!({"error": error.to_string()}),
     };
+    if name == "get_delete_post_link" {
+        return match post {
+            None => Json::Null,
+            Some(post) => match crate::link_template::get_delete_post_link(
+                ctx,
+                &post,
+                call["force"].as_bool().unwrap_or(false),
+            ) {
+                Ok(Some(b)) => text(b),
+                Ok(None) => Json::Null,
+                Err(error) => json!({"error": error}),
+            },
+        };
+    }
     ctx.theme.main = Some(wprs_query::wp_query::WpQuery::default());
     ctx.feed.post = post;
     let s = |n: &str| call[n].as_str().unwrap_or("");
@@ -400,6 +414,7 @@ const ECHO_FNS: &[&str] = &[
     "edit_term_link",
     "edit_tag_link",
     "edit_post_link",
+    "get_delete_post_link",
 ];
 
 const ADJACENT_FNS: &[&str] = &[

@@ -342,3 +342,12 @@ A file that exists but is not public (sources, `.php`, theme.json) still
 answers an empty 404. `harness/assets_check.py` therefore accepts a 404 or a
 301 (not followed) for its "private or missing asset" paths; it used to
 require 404 and followed redirects to the reference host.
+
+## Theme file paths are not compared
+
+`get_theme_file_path()` and `get_parent_theme_file_path()` return absolute
+filesystem paths (`WP_CONTENT_DIR/themes/<theme>/<file>`). The reference and the
+wprs instance run from different directories, so the bytes can never agree and
+the harness has no normalisation for them. They are not ported as comparable
+functions; `get_theme_file_uri()` and `get_parent_theme_file_uri()` are, and are
+verified by `link-template:site-urls`.

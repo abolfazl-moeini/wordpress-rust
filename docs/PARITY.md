@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 167 |
 | cli-command | 415 | 221 |
-| function | 4383 | 1577 |
+| function | 4383 | 1578 |
 | hook | 3110 | 351 |
 | method | 7528 | 1087 |
 | rest-route | 257 | 255 |
@@ -4468,7 +4468,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_comments_pagenum_link | wp-includes/link-template.php | verified | wprs-theme::comments::comments_pagenum_link (plain permalinks); theme:comment-blocks |
 | function | get_dashboard_url | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_dashboard_url; link-template:users |
 | function | get_day_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_day_link; link-template:urls |
-| function | get_delete_post_link | wp-includes/link-template.php | not started |  |
+| function | get_delete_post_link | wp-includes/link-template.php | verified | src/link_template.rs::get_delete_post_link; link-template:echo |
 | function | get_edit_bookmark_link | wp-includes/link-template.php | verified | admin::links::manager::render_row (edit URL for a bookmark on the Links screen); admin:core-writes |
 | function | get_edit_comment_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_edit_comment_link; link-template:users |
 | function | get_edit_post_link | wp-includes/link-template.php | verified | src/admin/dashboard.rs::edit_post_link; admin:core, admin:core-writes |

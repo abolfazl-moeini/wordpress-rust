@@ -212,7 +212,10 @@ pub fn link_template_check(config: &Path, programs: &Path) -> Result<()> {
     let database = Arc::new(wprs_db::Database::connect(&config.database)?);
     let programs: Vec<serde_json::Value> =
         serde_json::from_str(&std::fs::read_to_string(programs)?)?;
+    // The configured keys and salts, as the served site has them (nonces).
+    let secrets = Arc::new(config.secrets());
     let mut ctx = tooling_ctx(&database)?;
+    ctx.secrets = secrets;
     println!("{}", crate::link_template_check::run(&mut ctx, &programs));
     Ok(())
 }
