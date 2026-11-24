@@ -21,12 +21,12 @@ if [ ! -x "$WPRS_HARNESS_SHARED/venv/bin/python" ]; then
     python3 -m venv "$WPRS_HARNESS_SHARED/venv"
     "$WPRS_HARNESS_SHARED/venv/bin/pip" install --disable-pip-version-check -r harness/requirements.txt
 fi
-# Herd's PHP scans its per-version php.ini, which follows whatever the Herd
-# UI last saved (on 2026-11-24 it switched upload_max_filesize/post_max_size
-# to 256M and broke reference media/customizer cases). Scan harness/php-ini
-# after it so the values the port models stay pinned.
+# The reference PHP reads only harness/php-ini, never the PHP install's own
+# php.ini: Herd rewrites its per-version php.ini on every Herd/PHP update
+# (2026-11-24 changed upload limits and output_buffering and broke reference
+# cases). The settings the reference was built with live in the repo instead.
 if [ -z "${PHP_INI_SCAN_DIR:-}" ]; then
-    PHP_INI_SCAN_DIR="$HOME/Library/Application Support/Herd/config/php/83:$(pwd -P)/harness/php-ini"
+    PHP_INI_SCAN_DIR="$(pwd -P)/harness/php-ini"
     export PHP_INI_SCAN_DIR
 fi
 exec "$WPRS_HARNESS_SHARED/venv/bin/python" harness/runner.py "$@"
