@@ -416,6 +416,21 @@ pub fn format_to_edit<C: EscapeContext>(
     Ok(content)
 }
 
+/// `htmlspecialchars( $text, ENT_NOQUOTES, get_option( 'blog_charset' ) )`.
+pub fn htmlspecialchars_noquotes_blog<C: EscapeContext>(
+    ctx: &mut C,
+    text: &[u8],
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    let charset = ctx.blog_charset().map_err(EscapeError::Context)?;
+    let charset = Charset::resolve(&charset_bytes(&charset)?)?;
+    Ok(htmlspecialchars(
+        text,
+        Quotes::from_value(&Value::Int(0)),
+        charset,
+        true,
+    ))
+}
+
 /// formatting.php::format_for_editor: escapes with `htmlspecialchars(..., ENT_NOQUOTES,
 /// get_option('blog_charset'))` when truthy, then runs `format_for_editor`.
 pub fn format_for_editor<C: EscapeContext>(
