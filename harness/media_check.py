@@ -341,7 +341,7 @@ def programs():
         'ob_start(); imagegif($im); $g = ob_get_clean();'
         'ob_start(); imagewebp($im); $w = ob_get_clean();'
         'echo json_encode(["jpeg" => base64_encode($j), "gif" => base64_encode($g), "webp" => base64_encode($w)]);',
-    ], text=True))
+    ], text=True, env={k: v for k, v in os.environ.items() if k != 'PHP_INI_SCAN_DIR'}))
     png_hex = png_bytes(40, 30).hex()
     jpeg_raw = base64.b64decode(gd_samples['jpeg'])
     gif_raw = base64.b64decode(gd_samples['gif'])
