@@ -1121,6 +1121,23 @@ fn edit_post_link(ctx: &mut Ctx, id: i64, post_type: &[u8]) -> Result<Json> {
 
 /// wp_prepare_attachment_for_js( $attachment ).
 pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Option<Json>> {
+    prepare_attachment_for_js_inner(ctx, post, false)
+}
+
+/// wp_prepare_attachment_for_js( $attachment ) with
+/// `WP_Site_Icon::additional_sizes()` attached to `image_size_names_choose`.
+pub(crate) fn prepare_attachment_for_js_site_icon(
+    ctx: &mut Ctx,
+    post: &Row,
+) -> Result<Option<Json>> {
+    prepare_attachment_for_js_inner(ctx, post, true)
+}
+
+fn prepare_attachment_for_js_inner(
+    ctx: &mut Ctx,
+    post: &Row,
+    site_icon: bool,
+) -> Result<Option<Json>> {
     if field(post, "post_type") != b"attachment" {
         return Ok(None);
     }
@@ -1316,7 +1333,18 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
                 require_unhooked(ctx, hook)?;
             }
             let mut sizes = Map::new();
-            for size in ["thumbnail", "medium", "large"] {
+            let chosen: &[&str] = if site_icon {
+                &[
+                    "site_icon-270",
+                    "site_icon-192",
+                    "site_icon-180",
+                    "site_icon-64",
+                    "site_icon-32",
+                ]
+            } else {
+                &["thumbnail", "medium", "large"]
+            };
+            for &size in chosen {
                 let Some(Value::Array(size_meta)) = get(&sizes_meta, size) else {
                     continue;
                 };
@@ -1325,10 +1353,14 @@ pub(crate) fn prepare_attachment_for_js(ctx: &mut Ctx, post: &Row) -> Result<Opt
                     get(&size_meta, "height").map_or(0, |v| v.to_int()),
                 );
                 // image_constrain_size_for_editor( ..., 'edit' ): no
-                // $content_width in wp-admin.
-                let max_w = option(ctx, &format!("{size}_size_w"))?.to_int();
-                let max_h = option(ctx, &format!("{size}_size_h"))?.to_int();
-                let (width, height) = wprs_media::editor::constrain_dimensions(w, h, max_w, max_h);
+                // $content_width in wp-admin; custom sizes are unconstrained.
+                let (width, height) = if matches!(size, "thumbnail" | "medium" | "large") {
+                    let max_w = option(ctx, &format!("{size}_size_w"))?.to_int();
+                    let max_h = option(ctx, &format!("{size}_size_h"))?.to_int();
+                    wprs_media::editor::constrain_dimensions(w, h, max_w, max_h)
+                } else {
+                    (w, h)
+                };
                 let file = match get(&size_meta, "file") {
                     Some(Value::String(f)) => text_of(&f)?,
                     _ => return unsupported("sub-sizes without a file name"),

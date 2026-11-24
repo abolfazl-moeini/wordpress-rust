@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","function":"_filter_do_shortcode_context","reference":"wp-includes/shortcodes.php::_filter_do_shortcode_context",
+"cases":[
+{"id":"golden:_filter_do_shortcode_context:0000","input":[],"expected":{"bytes":"646f5f73686f7274636f6465"}}
+]}

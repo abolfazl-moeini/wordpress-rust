@@ -35,7 +35,14 @@ SCREENS = [
     ('media-after-guide', 'administrator', '/wp-admin/options-media.php'),
     ('general', 'administrator', '/wp-admin/options-general.php'),
     ('general-updated', 'administrator', '/wp-admin/options-general.php?settings-updated=true'),
+    ('general-updated-arg', 'administrator', '/wp-admin/options-general.php?updated=true'),
+    ('general-query-arg', 'administrator', '/wp-admin/options-general.php?foo=bar'),
+    ('general-updated-page', 'administrator', '/wp-admin/options-general.php?updated=1&page=test'),
+    ('reading-query-arg', 'administrator', '/wp-admin/options-reading.php?foo=bar'),
+    ('permalink-query-arg', 'administrator', '/wp-admin/options-permalink.php?foo=bar'),
+    ('privacy-query-arg', 'administrator', '/wp-admin/options-privacy.php?foo=bar'),
     ('all-settings', 'administrator', '/wp-admin/options.php'),
+    ('all-settings-updated', 'administrator', '/wp-admin/options.php?settings-updated=true'),
     ('all-settings-editor', 'editor', '/wp-admin/options.php'),
 ]
 
@@ -66,16 +73,24 @@ def changed_options(native):
                         ('mailserver_pass', 'pa"ss<x>&'), ('blog_public', '0')]:
         native.wp('option', 'update', name, value)
     native.wp('option', 'update', 'wp_page_for_privacy_policy', '9999')
-    # Plain, serialized-string, array and HTML-bearing options for All Settings.
+    # Plain, serialized-string, array, HTML-bearing, and masked connector API key options.
     native.wp('option', 'update', 'harness_serialized_string', 's:5:"a<b>c";')
     native.wp('option', 'update', 'harness_array', '{"a":1}', '--format=json')
     native.wp('option', 'update', 'harness_html', '<b class="x">&amp; \'q\'</b>')
+    native.wp('option', 'update', 'connectors_test_api_key', 'sk-test-1234567890abcdef')
+    native.wp('option', 'update', 'connectors_short_api_key', 'abcd')
+    native.wp('option', 'update', 'upload_path', 'wp-content/custom-uploads')
+    native.wp('option', 'update', 'upload_url_path', 'https://cdn.example.test/uploads')
+    native.wp('option', 'update', 'initial_db_version', '30000')
+    native.wp('option', 'update', 'use_smilies', '0')
+    native.wp('option', 'update', 'use_balanceTags', '1')
 
 
 def settings_nonces(fetch, users, nonces):
     admin = {'Cookie': users['administrator']['cookie']}
-    for page in ('discussion', 'media', 'writing', 'general', 'reading'):
+    for page in ('discussion', 'media', 'writing', 'general', 'reading', 'permalink'):
         nonces[page] = admin_users_check.scrape(fetch, f'/wp-admin/options-{page}.php', admin)
+    nonces['options'] = admin_users_check.scrape(fetch, '/wp-admin/options.php', admin)
     # The address the options hold (the form posts it back unchanged).
     general = fetch(admin_users_check.instance.reference_base(), '/wp-admin/options-general.php', dict(admin))['body']
     nonces['siteurl'] = admin_users_check.re.search(r'id="siteurl" value="([^"]*)"', general).group(1)
@@ -126,6 +141,29 @@ def stored_zone(native, users=None):
 def stored_offset(native, users=None):
     native.wp('option', 'update', 'timezone_string', '')
     native.wp('option', 'update', 'gmt_offset', '3.5')
+
+
+def custom_upload_paths(native, users=None):
+    native.wp('option', 'update', 'upload_path', 'wp-content/custom-uploads')
+    native.wp('option', 'update', 'upload_url_path', 'https://cdn.example.test/uploads')
+
+
+def legacy_db_version(native, users=None):
+    native.wp('option', 'update', 'initial_db_version', '30000')
+
+
+def privacy_on_page_2(native, users=None):
+    native.wp('option', 'update', 'wp_page_for_privacy_policy', '2')
+
+
+def non_utf8_charset(native, users=None):
+    native.wp('option', 'update', 'blog_charset', 'ISO-8859-1')
+
+
+def show_on_front_empty_pages(native, users=None):
+    native.wp('option', 'update', 'show_on_front', 'page')
+    native.wp('option', 'update', 'page_on_front', '0')
+    native.wp('option', 'update', 'page_for_posts', '0')
 
 
 def privacy(page, nonce='{nonce:setprivacy}'):
@@ -192,6 +230,53 @@ PROGRAMS = [
       ('_wp_http_referer', '/wp-admin/options-privacy.php'), ('submit', 'Create')]),
     ('privacy-bad-nonce', 'administrator', 'POST', '/wp-admin/options-privacy.php', privacy('2', '0123456789')),
     ('privacy-editor', 'editor', 'POST', '/wp-admin/options-privacy.php', privacy('2')),
+    ('save-all-settings', 'administrator', 'POST', '/wp-admin/options.php',
+     [('option_page', 'options'), ('action', 'update'), ('_wpnonce', '{nonce:options}'),
+      ('_wp_http_referer', '/wp-admin/options.php'),
+      ('page_options', 'blogname, blogdescription, posts_per_page'),
+      ('blogname', 'All Settings "Title"'), ('blogdescription', 'Direct & Edit'),
+      ('posts_per_page', '15'), ('Update', 'Save Changes')],
+     {'after': [('administrator', '/wp-admin/options.php?settings-updated=true')]}),
+    ('save-all-settings-empty', 'administrator', 'POST', '/wp-admin/options.php',
+     [('option_page', 'options'), ('action', 'update'), ('_wpnonce', '{nonce:options}'),
+      ('_wp_http_referer', '/wp-admin/options.php'), ('Update', 'Save Changes')],
+     {'after': [('administrator', '/wp-admin/options.php?settings-updated=true')]}),
+    ('save-media-custom-upload', 'administrator', 'POST', '/wp-admin/options.php',
+     save('media', MEDIA + [('upload_path', 'wp-content/new-uploads'),
+                            ('upload_url_path', 'https://files.example.test/u')]),
+     {'setup': custom_upload_paths,
+      'after': [('administrator', '/wp-admin/options-media.php?settings-updated=true')]}),
+    ('save-writing-legacy-formatting', 'administrator', 'POST', '/wp-admin/options.php',
+     save('writing', WRITING + [('use_smilies', '1'), ('use_balanceTags', '1'),
+                                ('ping_sites', 'https://rpc.pingomatic.com/')]),
+     {'setup': legacy_db_version,
+      'after': [('administrator', '/wp-admin/options-writing.php?settings-updated=true')]}),
+    ('save-general-repeated-utc', 'administrator', 'POST', '/wp-admin/options.php',
+     save('general', GENERAL + [('timezone_string', 'UTC+UTC+2')]),
+     {'after': [('administrator', '/wp-admin/options-general.php?settings-updated=true')]}),
+    ('save-reading-same-page-warning', 'administrator', 'POST', '/wp-admin/options.php',
+     save('reading', [('posts_per_page', '10'), ('posts_per_rss', '10'), ('rss_use_excerpt', '0'),
+                      ('show_on_front', 'page'), ('page_on_front', '2'), ('page_for_posts', '2'),
+                      ('blog_public', '1')]),
+     {'after': [('administrator', '/wp-admin/options-reading.php?settings-updated=true')]}),
+    ('save-reading-privacy-warning', 'administrator', 'POST', '/wp-admin/options.php',
+     save('reading', [('posts_per_page', '10'), ('posts_per_rss', '10'), ('rss_use_excerpt', '0'),
+                      ('show_on_front', 'page'), ('page_on_front', '2'), ('page_for_posts', '52'),
+                      ('blog_public', '1')]),
+     {'setup': privacy_on_page_2,
+      'after': [('administrator', '/wp-admin/options-reading.php?settings-updated=true')]}),
+    ('save-reading-non-utf8-charset', 'administrator', 'POST', '/wp-admin/options.php',
+     save('reading', [('posts_per_page', '10'), ('posts_per_rss', '10'), ('rss_use_excerpt', '0'),
+                      ('show_on_front', 'posts'), ('page_on_front', '0'), ('page_for_posts', '0'),
+                      ('blog_public', '1'), ('blog_charset', 'ISO-8859-1')]),
+     {'setup': non_utf8_charset,
+      'after': [('administrator', '/wp-admin/options-reading.php?settings-updated=true')]}),
+    ('reading-reset-show-on-front', 'administrator', 'GET', '/wp-admin/options-reading.php', [],
+     {'setup': show_on_front_empty_pages}),
+    ('save-permalink-category-base-only', 'administrator', 'POST', '/wp-admin/options-permalink.php',
+     [('_wpnonce', '{nonce:permalink}'), ('_wp_http_referer', '/wp-admin/options-permalink.php'),
+      ('category_base', 'topics'), ('submit', 'Save Changes')],
+     {'after': [('administrator', '/wp-admin/options-permalink.php?settings-updated=true')]}),
 ]
 
 

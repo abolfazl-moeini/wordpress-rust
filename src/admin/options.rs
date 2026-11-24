@@ -52,9 +52,8 @@ pub(crate) fn trim(value: &[u8]) -> &[u8] {
     &value[start..end]
 }
 
-/// The options of the General Settings page in $allowed_options['general'],
-/// single site without WP_SITEURL/WP_HOME.
-const GENERAL: [&str; 14] = [
+/// The base options of the General Settings page in $allowed_options['general'].
+const GENERAL_BASE: [&str; 10] = [
     "blogname",
     "blogdescription",
     "site_icon",
@@ -65,10 +64,6 @@ const GENERAL: [&str; 14] = [
     "timezone_string",
     "WPLANG",
     "new_admin_email",
-    "siteurl",
-    "home",
-    "users_can_register",
-    "default_role",
 ];
 
 /// $allowed_options['reading'] for a UTF-8 site.
@@ -260,7 +255,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         // check_admin_referer( 'dismiss-' . get_current_blog_id() . '-new_admin_email' ).
         require_unhooked(ctx, "check_admin_referer")?;
         if !verify_nonce(ctx, request, "dismiss-1-new_admin_email")? {
-            let referer = raw_referer(request)?;
+            let referer = raw_referer(ctx, request);
             return nonce_ays(ctx, admin, referer.as_deref());
         }
         wprs_options::delete(ctx, "adminhash").map_err(|e| e.to_string())?;
@@ -277,37 +272,81 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         require_unhooked(ctx, hook)?;
     }
     if action.as_deref() != Some(b"update") {
-        return all_settings(ctx, admin);
+        return all_settings(ctx, admin, request);
     }
-    // get_site_option( 'initial_db_version' ) < 32453 adds the old
-    // formatting options to the writing page.
-    if option_page == "writing" && option(ctx, "initial_db_version")?.to_int() < 32453 {
-        return unsupported("sites installed before the formatting options were removed");
-    }
-    let mut writing = WRITING.to_vec();
-    if option(ctx, "blog_public")? == Value::String(b"1".to_vec()) {
-        writing.push("ping_sites");
-    }
-    let allowed: Vec<&str> = match option_page.as_str() {
-        "general" => GENERAL.to_vec(),
-        "reading" => READING.to_vec(),
-        "discussion" => DISCUSSION.to_vec(),
-        "media" => {
-            if custom_upload_paths(ctx)? {
-                return unsupported("saving custom upload paths");
-            }
-            MEDIA.to_vec()
-        }
-        "writing" => writing,
-        _ => return unsupported(&format!("saving the {option_page} settings page")),
-    };
-    let allowed: &[&str] = &allowed;
-    // check_admin_referer( "{$option_page}-options" ).
+    let unregistered = option_page == "options" && get(&request.post, "option_page").is_none();
+    // check_admin_referer( 'update-options' | "{$option_page}-options" ).
     require_unhooked(ctx, "check_admin_referer")?;
-    let referer = raw_referer(request)?;
-    if !verify_nonce(ctx, request, &format!("{option_page}-options"))? {
+    let referer = raw_referer(ctx, request);
+    let nonce_action = if unregistered {
+        "update-options".to_string()
+    } else {
+        format!("{option_page}-options")
+    };
+    if !verify_nonce(ctx, request, &nonce_action)? {
         return nonce_ays(ctx, admin, referer.as_deref());
     }
+    let options: Option<Vec<String>> = match option_page.as_str() {
+        "general" => {
+            let mut list: Vec<String> = GENERAL_BASE.iter().map(|s| (*s).to_string()).collect();
+            if !ctx.wp_constants.contains_key("WP_SITEURL") {
+                list.push("siteurl".into());
+            }
+            if !ctx.wp_constants.contains_key("WP_HOME") {
+                list.push("home".into());
+            }
+            list.push("users_can_register".into());
+            list.push("default_role".into());
+            Some(list)
+        }
+        "reading" => {
+            let mut list: Vec<String> = READING.iter().map(|s| (*s).to_string()).collect();
+            let charset = super::page::option_bytes(ctx, "blog_charset")?;
+            if !(charset.eq_ignore_ascii_case(b"utf-8") || charset.eq_ignore_ascii_case(b"utf8")) {
+                list.push("blog_charset".into());
+            }
+            Some(list)
+        }
+        "discussion" => Some(DISCUSSION.iter().map(|s| (*s).to_string()).collect()),
+        "media" => {
+            let mut list: Vec<String> = MEDIA.iter().map(|s| (*s).to_string()).collect();
+            if custom_upload_paths(ctx)? {
+                list.push("upload_path".into());
+                list.push("upload_url_path".into());
+            }
+            Some(list)
+        }
+        "writing" => {
+            let mut list: Vec<String> = WRITING.iter().map(|s| (*s).to_string()).collect();
+            if option(ctx, "initial_db_version")?.to_int() < 32453 {
+                list.push("use_smilies".into());
+                list.push("use_balanceTags".into());
+            }
+            if option(ctx, "blog_public")? == Value::String(b"1".to_vec()) {
+                list.push("ping_sites".into());
+            }
+            Some(list)
+        }
+        "misc" | "privacy" => None,
+        "options" => bytes(&request.post, "page_options").map(|raw| {
+            unslash(&raw)
+                .split(|&b| b == b',')
+                .map(|part| lossy(trim(part)))
+                .collect()
+        }),
+        _ => {
+            let escaped = super::page::esc_html(ctx, option_page.as_bytes())?;
+            return super::screens::die(
+                ctx,
+                admin,
+                &format!(
+                    "<strong>Error:</strong> The <code>{escaped}</code> options page is not in the allowed options list."
+                ),
+                None,
+                500,
+            );
+        }
+    };
     let post = &mut request.post;
     let set = |post: &mut PhpArray, name: &str, value: Vec<u8>| {
         post.insert(
@@ -339,13 +378,18 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
             .is_some_and(|t| t.starts_with(b"UTC+") || t.starts_with(b"UTC-"))
     {
         let tz = timezone.unwrap_or_default();
-        let offset = if tz.starts_with(b"UTC+") {
-            tz[4..].to_vec()
-        } else {
-            tz[3..].to_vec()
-        };
-        if offset.windows(4).any(|w| w == b"UTC+") || offset.windows(3).any(|w| w == b"UTC") {
-            return unsupported("repeated UTC prefixes in timezone offsets");
+        // preg_replace( '/UTC\+?/', '', $tz ).
+        let mut offset = Vec::with_capacity(tz.len());
+        let mut i = 0;
+        while i < tz.len() {
+            if tz[i..].starts_with(b"UTC+") {
+                i += 4;
+            } else if tz[i..].starts_with(b"UTC") {
+                i += 3;
+            } else {
+                offset.push(tz[i]);
+                i += 1;
+            }
         }
         set(post, "gmt_offset", offset);
         set(post, "timezone_string", Vec::new());
@@ -375,67 +419,71 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
     }
     // update_option() for each allowed option. Every refusal happens before
     // the first write, so an unported branch never leaves a partial save.
-    let mut updates = Vec::new();
-    for &name in allowed {
-        let value = match bytes(post, name) {
-            Some(v) => Value::String(unslash(trim(&v))),
-            None => Value::Null,
-        };
-        let old = option(ctx, name)?;
-        match name {
-            "page_on_front" => {
-                // update_home_siteurl() flushes the rewrite rules whenever
-                // update_option() reports a change (absint() against the
-                // stored string almost always does).
-                super::permalink::require_flush_unhooked(ctx)?;
-            }
-            "siteurl" | "home" => {
-                if let Value::String(new) = &value
-                    && Value::String(new.clone()) != old
-                {
-                    // update_home_siteurl() flushes rewrite rules and
-                    // wp_update_https_migration_required() runs for home.
-                    return unsupported("changing the site or home URL");
+    if let Some(allowed) = options.filter(|list| !list.is_empty()) {
+        let mut updates = Vec::new();
+        for name in &allowed {
+            let value = match bytes(post, name) {
+                Some(v) => Value::String(unslash(trim(&v))),
+                None => Value::Null,
+            };
+            let old = option(ctx, name)?;
+            match name.as_str() {
+                "page_on_front" => {
+                    // update_home_siteurl() flushes the rewrite rules whenever
+                    // update_option() reports a change (absint() against the
+                    // stored string almost always does).
+                    super::permalink::require_flush_unhooked(ctx)?;
                 }
-            }
-            "new_admin_email" => {
-                // update_option_new_admin_email() (below) mails a
-                // confirmation; its filters' callbacks are not ported.
-                for hook in ["new_admin_email_content", "new_admin_email_subject"] {
-                    require_unhooked(ctx, hook)?;
-                }
-                // switch_to_user_locale(): only en_US is ported; refused
-                // here, before the first write.
-                if value != option(ctx, "admin_email")? {
-                    let (_, locale) = current_login_and_locale(ctx)?;
-                    if !locale.is_empty() && locale != b"en_US" {
-                        return unsupported("admin email confirmations in a user locale");
+                "siteurl" | "home" => {
+                    if let Value::String(new) = &value
+                        && Value::String(new.clone()) != old
+                    {
+                        // update_home_siteurl() flushes rewrite rules and
+                        // wp_update_https_migration_required() runs for home.
+                        return unsupported("changing the site or home URL");
                     }
                 }
+                "new_admin_email" => {
+                    // switch_to_user_locale(): only en_US is ported; refused
+                    // here, before the first write.
+                    if value != option(ctx, "admin_email")? {
+                        let (_, locale) = current_login_and_locale(ctx)?;
+                        if !locale.is_empty() && locale != b"en_US" {
+                            return unsupported("admin email confirmations in a user locale");
+                        }
+                    }
+                }
+                _ => {}
             }
-            _ => {}
+            wprs_formatting::sanitize_option(ctx, name, value.clone()).map_err(|e| match e {
+                wprs_formatting::SanitizeError::Unsupported(part) => {
+                    format!("wp-admin behavior is not implemented: sanitize_option {part}")
+                }
+                other => other.to_string(),
+            })?;
+            updates.push((name.as_str(), value));
         }
-        wprs_formatting::sanitize_option(ctx, name, value.clone()).map_err(|e| match e {
-            wprs_formatting::SanitizeError::Unsupported(part) => {
-                format!("wp-admin behavior is not implemented: sanitize_option {part}")
+        for (name, value) in updates {
+            let changed =
+                wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
+            if changed && name == "page_on_front" {
+                super::permalink::flush_rewrite_rules(ctx)?;
             }
-            other => other.to_string(),
-        })?;
-        updates.push((name, value));
-    }
-    for (name, value) in updates {
-        let changed =
-            wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
-        if changed && name == "page_on_front" {
-            super::permalink::flush_rewrite_rules(ctx)?;
+            if changed && name == "new_admin_email" {
+                // The add_/update_option_new_admin_email action's default callback.
+                let value = option(ctx, "new_admin_email")?;
+                update_option_new_admin_email(ctx, &value)?;
+            }
+            // delete_get_calendar_cache() for start_of_week and gmt_offset only
+            // clears the request's object cache entry.
         }
-        if changed && name == "new_admin_email" {
-            // The add_/update_option_new_admin_email action's default callback.
-            let value = option(ctx, "new_admin_email")?;
-            update_option_new_admin_email(ctx, &value)?;
-        }
-        // delete_get_calendar_cache() for start_of_week and gmt_offset only
-        // clears the request's object cache entry.
+    } else {
+        settings_errors.push((
+            "general",
+            "settings_updated",
+            "Settings save failed.",
+            "error",
+        ));
     }
     // If no settings errors were registered add a general 'updated' message.
     if settings_errors.is_empty() {
@@ -465,7 +513,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
     )
     .map_err(|e| e.to_string())?;
     // Redirect back to the settings page that was submitted.
-    let referer = wp_get_referer(ctx, referer)?.ok_or("options.php without a referer")?;
+    let referer = wp_get_referer(ctx, referer)?.unwrap_or_else(|| ctx.request_uri.clone());
     let goback = wprs_formatting::query_arg::add_query_arg(
         ctx,
         &[(
@@ -475,16 +523,20 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         &referer,
     )
     .map_err(|e| e.to_string())?;
-    let headers = super::page::response_headers(ctx, admin)?;
+    let mut headers = super::page::response_headers(ctx, admin)?;
+    // admin-header.php has not run on a 302 redirect, so PHP keeps its default
+    // UTF-8 Content-Type rather than the site's blog_charset.
+    for (name, value) in &mut headers {
+        if name.eq_ignore_ascii_case("Content-Type") {
+            *value = "text/html; charset=UTF-8".into();
+        }
+    }
     crate::login::redirect(ctx, headers, goback, 302)
 }
 
-/// wp_get_raw_referer() from the form field.
-fn raw_referer(request: &Request) -> Result<Option<Vec<u8>>> {
-    match request.request_slashed("_wp_http_referer") {
-        Some(r) if !r.is_empty() => Ok(Some(unslash(&r))),
-        _ => unsupported("options.php without _wp_http_referer (the HTTP Referer header)"),
-    }
+/// wp_get_raw_referer() from the form field or the HTTP Referer header.
+fn raw_referer(ctx: &Ctx, request: &Request) -> Option<Vec<u8>> {
+    nonce_ays_referer(ctx, request)
 }
 
 /// The referer wp_nonce_ays() hands to wp_get_referer(): `_wp_http_referer`
@@ -595,8 +647,13 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
         Key::from_bytes(b"newemail".to_vec()),
         Value::String(email.clone()),
     );
-    wprs_options::update(ctx, "adminhash", Value::Array(stored), &Value::Bool(false))
-        .map_err(|e| e.to_string())?;
+    wprs_options::update(
+        ctx,
+        "adminhash",
+        Value::Array(stored.clone()),
+        &Value::Bool(false),
+    )
+    .map_err(|e| e.to_string())?;
     // switch_to_user_locale( get_current_user_id() ): en_US, checked in
     // handle() before the first write.
     let (login, _) = current_login_and_locale(ctx)?;
@@ -610,8 +667,14 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
     };
     let site_name =
         wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
-    let content = b"Howdy,\n\nA site administrator (###USERNAME###) recently requested to have the\nadministration email address changed on this site:\n###SITEURL###\n\nTo confirm this change, please click on the following link:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
+    let email_text = b"Howdy,\n\nA site administrator (###USERNAME###) recently requested to have the\nadministration email address changed on this site:\n###SITEURL###\n\nTo confirm this change, please click on the following link:\n###ADMIN_URL###\n\nYou can safely ignore and delete this email if you do not want to\ntake this action.\n\nThis email has been sent to ###EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
         .to_vec();
+    let content = wprs_mail::notify::value_to_bytes(wprs_hooks::apply_filters(
+        ctx,
+        "new_admin_email_content",
+        Value::String(email_text),
+        &[Value::Array(stored)],
+    ));
     let content = str_replace(content, b"###USERNAME###", &login);
     let content = str_replace(content, b"###ADMIN_URL###", admin_url.as_bytes());
     let content = str_replace(content, b"###EMAIL###", email);
@@ -626,6 +689,12 @@ fn update_option_new_admin_email(ctx: &mut Ctx, value: &Value) -> Result<()> {
         site_name
     };
     let subject = [b"[".as_slice(), &site_title, b"] New Admin Email Address"].concat();
+    let subject = wprs_mail::notify::value_to_bytes(wprs_hooks::apply_filters(
+        ctx,
+        "new_admin_email_subject",
+        Value::String(subject),
+        &[],
+    ));
     wprs_mail::wp_mail(
         ctx,
         Value::String(email.clone()),
@@ -673,12 +742,6 @@ fn confirm_admin_email(ctx: &mut Ctx, admin: &Admin, hash: &[u8]) -> Result<Resp
             .cloned()
             .unwrap_or(Value::Null);
         if stored == hash && newemail.to_bool() {
-            for hook in [
-                "send_site_admin_email_change_email",
-                "site_admin_email_change_email",
-            ] {
-                require_unhooked(ctx, hook)?;
-            }
             let old = option(ctx, "admin_email")?;
             let changed = wprs_options::update(ctx, "admin_email", newemail, &Value::Null)
                 .map_err(|e| e.to_string())?;
@@ -703,8 +766,15 @@ fn wp_site_admin_email_change_notification(ctx: &mut Ctx, old: &Value, new: &Val
     let (Value::String(old), Value::String(new)) = (old, new) else {
         return unsupported("non-string admin_email values");
     };
-    // empty( $old_email ) || 'you@example.com' === $old_email.
-    if empty(Some(old)) || old == b"you@example.com" {
+    let send = !empty(Some(old)) && old != b"you@example.com";
+    let send = wprs_hooks::apply_filters(
+        ctx,
+        "send_site_admin_email_change_email",
+        Value::Bool(send),
+        &[Value::String(old.clone()), Value::String(new.clone())],
+    )
+    .to_bool();
+    if !send {
         return Ok(());
     }
     let Value::String(blogname) = option(ctx, "blogname")? else {
@@ -713,20 +783,40 @@ fn wp_site_admin_email_change_notification(ctx: &mut Ctx, old: &Value, new: &Val
     let site_name =
         wprs_mail::notify::wp_specialchars_decode(&blogname, wprs_mail::notify::Quotes::Both);
     let home = crate::login::home_url(ctx, "")?;
-    let message = b"Hi,\n\nThis notice confirms that the admin email address was changed on ###SITENAME###.\n\nThe new admin email address is ###NEW_EMAIL###.\n\nThis email has been sent to ###OLD_EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
+    let email_change_text = b"Hi,\n\nThis notice confirms that the admin email address was changed on ###SITENAME###.\n\nThe new admin email address is ###NEW_EMAIL###.\n\nThis email has been sent to ###OLD_EMAIL###\n\nRegards,\nAll at ###SITENAME###\n###SITEURL###"
         .to_vec();
+    let defaults = wprs_mail::notify::email_array(
+        old.clone(),
+        b"[%s] Admin Email Changed".to_vec(),
+        email_change_text.clone(),
+        Vec::new(),
+    );
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "site_admin_email_change_email",
+        Value::Array(defaults),
+        &[Value::String(old.clone()), Value::String(new.clone())],
+    );
+    let to = wprs_mail::notify::email_field_value(&filtered, "to", Value::String(old.clone()));
+    let subject_tpl = wprs_mail::notify::email_field_bytes(
+        &filtered,
+        "subject",
+        b"[%s] Admin Email Changed".to_vec(),
+    );
+    let message = wprs_mail::notify::email_field_bytes(&filtered, "message", email_change_text);
+    let headers =
+        wprs_mail::notify::email_field_value(&filtered, "headers", Value::String(Vec::new()));
     let message = str_replace(message, b"###OLD_EMAIL###", old);
     let message = str_replace(message, b"###NEW_EMAIL###", new);
     let message = str_replace(message, b"###SITENAME###", &site_name);
     let message = str_replace(message, b"###SITEURL###", &home);
-    // sprintf( '[%s] Admin Email Changed', $site_name ).
-    let subject = [b"[".as_slice(), &site_name, b"] Admin Email Changed"].concat();
+    let subject = wprs_mail::notify::sprintf_one(&subject_tpl, &site_name);
     wprs_mail::wp_mail(
         ctx,
-        Value::String(old.clone()),
+        to,
         Value::String(subject),
         Value::String(message),
-        Value::String(Vec::new()),
+        headers,
         Value::Array(PhpArray::new()),
     )
     .map_err(|e| e.to_string())?;
@@ -758,10 +848,28 @@ pub(crate) fn custom_upload_paths(ctx: &mut Ctx) -> Result<bool> {
         || (Value::String(path.clone()).to_bool() && path != b"wp-content/uploads"))
 }
 
+/// _wp_connectors_mask_api_key().
+fn mask_api_key(key: &[u8]) -> Vec<u8> {
+    if key.len() <= 4 {
+        return key.to_vec();
+    }
+    let bullets = (key.len() - 4).min(16);
+    let mut out = Vec::with_capacity(bullets * 3 + 4);
+    for _ in 0..bullets {
+        out.extend_from_slice("\u{2022}".as_bytes());
+    }
+    out.extend_from_slice(&key[key.len() - 4..]);
+    out
+}
+
 /// options.php after admin-header.php: the All Settings screen.
-fn all_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Response> {
+fn all_settings(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Response> {
     use crate::admin::page;
     use wprs_query::QueryContext as _;
+    if get(&request.get, "page").is_some() {
+        return super::screens::access_denied(ctx);
+    }
+    admin.settings_updated = get(&request.get, "settings-updated").is_some_and(|v| v.to_bool());
     let menu_html = super::menu::output(ctx, admin)?;
     let mut body = page::header(ctx, admin, &menu_html)?;
     let mut out = String::from(
@@ -795,15 +903,18 @@ fn all_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Response> {
                 disabled = true;
                 b"SERIALIZED DATA".to_vec()
             }
+            Value::String(string)
+                if name.starts_with(b"connectors_") && name.ends_with(b"_api_key") =>
+            {
+                disabled = true;
+                mask_api_key(&string)
+            }
             Value::String(string) => {
                 to_update.push(lossy(&name));
                 string
             }
             _ => return unsupported("option values of an unexpected stored type"),
         };
-        if name.starts_with(b"connectors_") && name.ends_with(b"_api_key") {
-            return unsupported("masked connector API keys");
-        }
         let class = if disabled {
             "all-options disabled"
         } else {

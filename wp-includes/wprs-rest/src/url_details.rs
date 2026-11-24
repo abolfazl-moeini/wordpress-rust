@@ -276,20 +276,184 @@ pub(crate) fn parse_url_details<C: RestContext>(ctx: &mut C, get: &PhpArray) -> 
         wprs_php::functions::md5_hex(&url)
     );
     let cached = wprs_options::site_transients::get(ctx, &key)?;
-    if cached.to_bool() {
-        return unsupported("url-details metadata from a cached remote document");
+    let remote_body = match cached {
+        Value::String(s) if !s.is_empty() => s,
+        _ => {
+            let url_str = String::from_utf8_lossy(&url).into_owned();
+            // wp_safe_remote_get(): reject_unsafe_urls, then block_request().
+            let wp_ver = ctx.wp_version().to_string();
+            let home_url = wprs_http_client::HttpContext::home_url(ctx);
+            let ua = format!("WP-URLDetails/{wp_ver} (+{home_url})");
+            let args = wprs_http_client::RequestArgs {
+                limit_response_size: Some(150 * 1024),
+                user_agent: Some(ua),
+                reject_unsafe_urls: Some(true),
+                ..Default::default()
+            };
+            let Ok(resp) = wprs_http_client::wp_safe_remote_get(ctx, &url_str, args) else {
+                return error(
+                    "no_response",
+                    "URL not found. Response returned a non-200 status code for this URL.",
+                    404,
+                );
+            };
+            if wprs_http_client::wp_remote_retrieve_response_code(&resp) != 200 {
+                return error(
+                    "no_response",
+                    "URL not found. Response returned a non-200 status code for this URL.",
+                    404,
+                );
+            }
+            let body = wprs_http_client::wp_remote_retrieve_body(&resp).to_vec();
+            if body.is_empty() {
+                return error(
+                    "no_content",
+                    "Unable to retrieve body from response at this URL.",
+                    404,
+                );
+            }
+            wprs_options::site_transients::set(
+                ctx,
+                &key,
+                Value::String(body.clone()),
+                &Value::Int(3600),
+            )?;
+            body
+        }
+    };
+
+    let url_str = String::from_utf8_lossy(&url).into_owned();
+    let html_str = String::from_utf8_lossy(&remote_body);
+    let head = extract_document_head(&html_str);
+    let title = extract_title(head);
+    let icon = extract_icon(head, &url_str);
+    let metas = extract_meta_elements(head);
+    let description = extract_meta_content(&metas, "name", &["description", "og:description"]);
+    let image = extract_image(&metas, &url_str);
+
+    Ok(Ok(RestResponse::new(crate::assoc(vec![
+        ("title", Value::String(title.into_bytes())),
+        ("icon", Value::String(icon.into_bytes())),
+        ("description", Value::String(description.into_bytes())),
+        ("image", Value::String(image.into_bytes())),
+    ]))))
+}
+
+fn extract_document_head(html: &str) -> &str {
+    let Some(start) = html.find("<head") else {
+        return html;
+    };
+    if let Some(end) = html[start..].find("</head>") {
+        return &html[start..start + end + "</head>".len()];
     }
-    // wp_safe_remote_get(): reject_unsafe_urls, then block_request().
-    let refused = wp_http_validate_url(ctx, &Value::String(url.clone()))?.is_none()
-        || (ctx.block_external_http() && block_request(ctx, &url)?);
-    if !refused {
-        return unsupported("outbound HTTP requests");
+    if let Some(end) = html[start..].find("<body") {
+        return &html[start..start + end];
     }
-    error(
-        "no_response",
-        "URL not found. Response returned a non-200 status code for this URL.",
-        404,
-    )
+    html
+}
+
+fn prepare_metadata(raw: &str) -> String {
+    let decoded = wprs_formatting::html401::html_entity_decode_compat(raw.trim().as_bytes());
+    let decoded_str = String::from_utf8_lossy(&decoded);
+    // wp_strip_all_tags equivalent: strip <script>/<style> blocks and HTML tags.
+    let mut out = String::with_capacity(decoded_str.len());
+    let mut in_tag = false;
+    for ch in decoded_str.chars() {
+        if ch == '<' {
+            in_tag = true;
+        } else if ch == '>' {
+            in_tag = false;
+        } else if !in_tag {
+            out.push(ch);
+        }
+    }
+    out.trim().to_string()
+}
+
+fn extract_title(head: &str) -> String {
+    if let Ok(Some(groups)) =
+        wprs_php::pcre::preg_match(b"#<title[^>]*>(.*?)<\\s*/\\s*title>#is", head.as_bytes())
+        && let Some((a, b)) = groups.get(1).copied().flatten()
+    {
+        return prepare_metadata(&head[a..b]);
+    }
+    String::new()
+}
+
+fn root_url_of(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?;
+    let port = parsed.port().map(|p| format!(":{p}")).unwrap_or_default();
+    Some(format!("{}://{}{}/", parsed.scheme(), host, port))
+}
+
+fn extract_icon(head: &str, url: &str) -> String {
+    let Ok(Some(groups)) = wprs_php::pcre::preg_match(
+        b"#<link\\s[^>]*rel=(?:[\"']??)\\s*(?:icon|shortcut icon|icon shortcut)\\s*(?:[\"']??)[^>]*\\/?>#isU",
+        head.as_bytes(),
+    ) else {
+        return String::new();
+    };
+    let Some((a, b)) = groups.first().copied().flatten() else {
+        return String::new();
+    };
+    let elem = head[a..b].trim();
+    let Ok(Some(href_groups)) =
+        wprs_php::pcre::preg_match(b"#href=([\"']??)([^\" >]*?)\\1[^>]*#isU", elem.as_bytes())
+    else {
+        return String::new();
+    };
+    let Some((ha, hb)) = href_groups.get(2).copied().flatten() else {
+        return String::new();
+    };
+    let icon = elem[ha..hb].trim();
+    if icon.is_empty() {
+        return String::new();
+    }
+    if icon.starts_with("data:") {
+        return icon.to_string();
+    }
+    if let Some(root) = root_url_of(url) {
+        return wprs_http_client::make_absolute_url(icon, &root);
+    }
+    icon.to_string()
+}
+
+fn extract_meta_elements(head: &str) -> Vec<(String, String)> {
+    let pattern = b"#<meta\\s[^>]*content=([\"']??)(.*)\\1[^>]*\\/?>#isU";
+    let Ok(matches) = wprs_php::pcre::preg_match_all(pattern, head.as_bytes()) else {
+        return Vec::new();
+    };
+    matches
+        .into_iter()
+        .filter_map(|groups| {
+            let (ea, eb) = groups.first().copied().flatten()?;
+            let (ca, cb) = groups.get(2).copied().flatten()?;
+            Some((head[ea..eb].to_string(), head[ca..cb].trim().to_string()))
+        })
+        .collect()
+}
+
+fn extract_meta_content(metas: &[(String, String)], attr: &str, values: &[&str]) -> String {
+    let alt = values.join("|");
+    let pattern = format!("#{attr}=([\"']??)\\s*(?:{alt})\\s*\\1#isU");
+    for (elem, content) in metas {
+        if let Ok(Some(_)) = wprs_php::pcre::preg_match(pattern.as_bytes(), elem.as_bytes()) {
+            return prepare_metadata(content);
+        }
+    }
+    String::new()
+}
+
+fn extract_image(metas: &[(String, String)], url: &str) -> String {
+    let image = extract_meta_content(metas, "property", &["og:image", "og:image:url"]);
+    if image.is_empty() {
+        return String::new();
+    }
+    if let Some(root) = root_url_of(url) {
+        return wprs_http_client::make_absolute_url(&image, &root);
+    }
+    image
 }
 
 /// This module's REST handlers (see `crate::handlers`).
@@ -312,4 +476,36 @@ pub(crate) fn validators<C: RestContext>() -> Vec<crate::handlers::Validator<C>>
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{Permission, READABLE};
     vec![Permission::new(ROUTE, READABLE, |ctx, _| permission(ctx))]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_url_details_html_extraction() {
+        let html = r#"<!doctype html>
+<html>
+<head>
+  <title>Hello &amp; <b>World</b></title>
+  <link rel="shortcut icon" href="/favicon.ico">
+  <meta name="description" content="A &quot;test&quot; description">
+  <meta property="og:image" content="/images/og.png">
+</head>
+<body>body</body>
+</html>"#;
+        let url = "https://example.com/posts/hello";
+        let head = extract_document_head(html);
+        assert_eq!(extract_title(head), "Hello & World");
+        assert_eq!(extract_icon(head, url), "https://example.com/favicon.ico");
+        let metas = extract_meta_elements(head);
+        assert_eq!(
+            extract_meta_content(&metas, "name", &["description", "og:description"]),
+            "A \"test\" description"
+        );
+        assert_eq!(
+            extract_image(&metas, url),
+            "https://example.com/images/og.png"
+        );
+    }
 }

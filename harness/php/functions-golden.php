@@ -5,6 +5,246 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $function = $inputs['function'];
 // wp_is_uuid() raises _doing_it_wrong for a version other than 4; keep its notice out of the output.
 add_filter('doing_it_wrong_trigger_error', '__return_false');
+add_filter('deprecated_function_trigger_error', '__return_false');
+add_filter('deprecated_constructor_trigger_error', '__return_false');
+add_filter('deprecated_class_trigger_error', '__return_false');
+add_filter('deprecated_file_trigger_error', '__return_false');
+add_filter('deprecated_argument_trigger_error', '__return_false');
+add_filter('deprecated_hook_trigger_error', '__return_false');
+add_filter('wp_trigger_error_trigger_error', '__return_false');
+
+function wprs_virt_to_real_path(string $p): string {
+    $abs = untrailingslashit(wp_normalize_path(ABSPATH));
+    return str_replace(
+        ['/virtual/wp-content/plugins', '/virtual/wp-content/mu-plugins', '/virtual/existing'],
+        [wp_normalize_path(WP_PLUGIN_DIR), wp_normalize_path(WPMU_PLUGIN_DIR), $abs],
+        $p
+    );
+}
+
+function wprs_real_to_virt_path(string $p): string {
+    $abs = untrailingslashit(wp_normalize_path(ABSPATH));
+    return str_replace(
+        [wp_normalize_path(WP_PLUGIN_DIR), wp_normalize_path(WPMU_PLUGIN_DIR), $abs],
+        ['/virtual/wp-content/plugins', '/virtual/wp-content/mu-plugins', '/virtual/existing'],
+        $p
+    );
+}
+
+function wprs_load_plugin_paths(array $pairs): array {
+    $out = [];
+    foreach ($pairs as [$k, $v]) {
+        $out[wprs_virt_to_real_path(hex2bin($k))] = wprs_virt_to_real_path(hex2bin($v));
+    }
+    return $out;
+}
+
+function wprs_observe_action(string $hook, int $accepted_args, callable $fn): array {
+    $calls = [];
+    $obs = static function (...$args) use (&$calls) {
+        $calls[] = array_map('wprs_url_transport', $args);
+    };
+    add_action($hook, $obs, 10, $accepted_args);
+    try {
+        $res = $fn();
+    } finally {
+        remove_action($hook, $obs, 10);
+    }
+    return ['result' => $res, 'calls' => $calls];
+}
+
+function wprs_die_msg_in($v) {
+    if (is_array($v) && array_key_exists('wp_error', $v)) {
+        $err = new WP_Error();
+        foreach ($v['wp_error'] as $item) {
+            $data = null === $item['data'] ? '' : wprs_value_in($item['data']);
+            $err->add(wprs_value_in($item['code']), wprs_value_in($item['message']), $data);
+        }
+        return $err;
+    }
+    return wprs_value_in($v);
+}
+
+function wprs_callback_in($v, ?object &$created_obj = null) {
+    if (is_array($v) && isset($v['object'])) {
+        $created_obj = new stdClass();
+        return $created_obj;
+    }
+    if (is_array($v) && isset($v['object_method_id'])) {
+        $created_obj = new stdClass();
+        $res = [$created_obj];
+        if (array_key_exists('method', $v)) {
+            $res[1] = wprs_value_in($v['method']);
+        }
+        return $res;
+    }
+    return wprs_value_in($v);
+}
+
+function wprs_replay_plugin_hook_fn(string $function, array $in): array {
+    $saved = [$GLOBALS['wp_filter'], $GLOBALS['wp_actions'], $GLOBALS['wp_filters'], $GLOBALS['wp_current_filter']];
+    $GLOBALS['wp_filter'] = [];
+    $GLOBALS['wp_actions'] = [];
+    $GLOBALS['wp_filters'] = [];
+    $GLOBALS['wp_current_filter'] = [];
+    try {
+        $hook = $in['hook'] ?? 'test_hook';
+        $prio_a = $in['prio_a'] ?? 10;
+        $prio_b = $in['prio_b'] ?? 20;
+        $acc_a = $in['acc_a'] ?? 1;
+        $acc_b = $in['acc_b'] ?? 2;
+        $args = array_map('wprs_value_in', $in['args'] ?? []);
+        $calls = [];
+        $nested_hook = in_array($function, ['current_action', 'doing_action'], true) ? 'nested_hook' : null;
+        $make_cb = static function (string $id, ?string $append, ?string $nh) use (&$calls) {
+            return static function (...$cb_args) use ($id, $append, $nh, &$calls) {
+                $calls[] = [
+                    'id' => $id,
+                    'args' => array_map('wprs_url_transport', $cb_args),
+                    'current' => current_action(),
+                    'doing_any' => doing_action(),
+                    'doing_nested' => null !== $nh ? doing_action($nh) : false,
+                ];
+                if (null !== $nh) {
+                    do_action($nh, 'nested');
+                }
+                $first = $cb_args[0] ?? null;
+                return null !== $append ? (string) $first . $append : $first;
+            };
+        };
+        $cb_a = $make_cb('a', ':a', $nested_hook);
+        $cb_b = $make_cb('b', ':b', null);
+        $cb_n = $make_cb('n', null, null);
+        $cb_all = $make_cb('all', null, null);
+
+        if ($in['add_a'] ?? true) {
+            add_action($hook, $cb_a, $prio_a, $acc_a);
+        }
+        if ($in['add_b'] ?? false) {
+            add_action($hook, $cb_b, $prio_b, $acc_b);
+        }
+        if ($in['add_nested'] ?? false) {
+            add_action('nested_hook', $cb_n, 10, 10);
+        }
+        if ($in['add_all'] ?? false) {
+            add_action('all', $cb_all, 10, 10);
+        }
+
+        $cb_lookup = match ($in['check_cb'] ?? null) {
+            'a' => $cb_a,
+            'b' => $cb_b,
+            'missing' => static fn() => null,
+            default => false,
+        };
+
+        return match ($function) {
+            'add_action' => (static function () use ($hook, $args, $cb_a, $cb_b, &$calls) {
+                do_action($hook, ...$args);
+                return [
+                    'has_a' => wprs_url_transport(has_action($hook, $cb_a)),
+                    'has_b' => wprs_url_transport(has_action($hook, $cb_b)),
+                    'calls' => $calls,
+                ];
+            })(),
+            'remove_action' => (static function () use ($hook, $args, $cb_a, $prio_a, $in, &$calls) {
+                $rem_prio = $in['rem_prio'] ?? $prio_a;
+                $removed = remove_action($hook, $cb_a, $rem_prio);
+                do_action($hook, ...$args);
+                return [
+                    'removed' => $removed,
+                    'has_a' => wprs_url_transport(has_action($hook, $cb_a)),
+                    'calls' => $calls,
+                ];
+            })(),
+            'remove_all_actions' => (static function () use ($hook, $args, $in, &$calls) {
+                $rem_prio = $in['rem_prio'] ?? false;
+                $res = remove_all_actions($hook, $rem_prio);
+                do_action($hook, ...$args);
+                return [
+                    'result' => $res,
+                    'has_any' => wprs_url_transport(has_action($hook)),
+                    'calls' => $calls,
+                ];
+            })(),
+            'has_action' => [
+                'result' => wprs_url_transport(has_action($hook, $cb_lookup, $in['check_prio'] ?? false)),
+            ],
+            'current_action', 'doing_action' => (static function () use ($hook, $args, &$calls) {
+                $bc = current_action();
+                $bd = doing_action();
+                do_action($hook, ...$args);
+                return [
+                    'before_current' => $bc,
+                    'before_doing' => $bd,
+                    'after_current' => current_action(),
+                    'after_doing' => doing_action(),
+                    'calls' => $calls,
+                ];
+            })(),
+            'apply_filters_ref_array' => (static function () use ($hook, $args, &$calls) {
+                set_error_handler(static fn() => true, E_WARNING);
+                try {
+                    $res = apply_filters_ref_array($hook, $args);
+                } finally {
+                    restore_error_handler();
+                }
+                return [
+                    'result' => wprs_url_transport($res),
+                    'did_filter' => did_filter($hook),
+                    'calls' => $calls,
+                ];
+            })(),
+            'do_action_ref_array' => (static function () use ($hook, $args, &$calls) {
+                do_action_ref_array($hook, $args);
+                return [
+                    'did_action' => did_action($hook),
+                    'calls' => $calls,
+                ];
+            })(),
+            '_wp_call_all_hook' => (static function () use ($args, &$calls) {
+                _wp_call_all_hook($args);
+                return ['calls' => $calls];
+            })(),
+            'apply_filters_deprecated' => (static function () use ($hook, $args, $in, &$calls) {
+                $dep_calls = [];
+                add_action('deprecated_hook_run', static function (...$a) use (&$dep_calls) {
+                    $dep_calls[] = array_map('wprs_url_transport', $a);
+                }, 10, 4);
+                $res = apply_filters_deprecated(
+                    $hook,
+                    $args,
+                    hex2bin($in['version']),
+                    hex2bin($in['replacement']),
+                    hex2bin($in['message'])
+                );
+                return [
+                    'result' => wprs_url_transport($res),
+                    'deprecated_calls' => $dep_calls,
+                    'calls' => $calls,
+                ];
+            })(),
+            'do_action_deprecated' => (static function () use ($hook, $args, $in, &$calls) {
+                $dep_calls = [];
+                add_action('deprecated_hook_run', static function (...$a) use (&$dep_calls) {
+                    $dep_calls[] = array_map('wprs_url_transport', $a);
+                }, 10, 4);
+                do_action_deprecated(
+                    $hook,
+                    $args,
+                    hex2bin($in['version']),
+                    hex2bin($in['replacement']),
+                    hex2bin($in['message'])
+                );
+                return [
+                    'deprecated_calls' => $dep_calls,
+                    'calls' => $calls,
+                ];
+            })(),
+        };
+    } finally {
+        [$GLOBALS['wp_filter'], $GLOBALS['wp_actions'], $GLOBALS['wp_filters'], $GLOBALS['wp_current_filter']] = $saved;
+    }
+}
 // wp_check_filetype() inputs name entries of wp_get_mime_types() by position, in the order given.
 function wprs_mime_picks(array $picks): array {
     $keys = array_keys(wp_get_mime_types());
@@ -68,10 +308,3250 @@ foreach ($inputs['cases'] as $case) {
         '_wp_to_kebab_case' => wprs_url_transport(_wp_to_kebab_case($text)),
         'number_format_i18n', 'size_format' => wprs_url_transport($function(wprs_value_in($in['value']),
             wprs_value_in($in['decimals']))),
+        '__return_true', '__return_false', '__return_zero',
+        '__return_empty_array', '__return_null', '__return_empty_string' => wprs_url_transport($function()),
+        '_cleanup_header_comment', 'get_tag_regex',
+        '_wp_scrub_utf8_fallback', '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
+        '_wp_json_convert_string' =>
+            wprs_url_transport($function($text)),
+        '_wp_json_sanity_check' => (static function () use ($in) {
+            try {
+                return ['ok' => true, 'value' => wprs_url_transport(_wp_json_sanity_check(wprs_value_in($in['value']), $in['depth']))];
+            } catch (Exception $e) {
+                return ['ok' => false, 'error' => $e->getMessage()];
+            }
+        })(),
+        'wp_has_noncharacters', '_wp_is_valid_utf8_fallback' => $function($text),
+        '_wp_has_noncharacters_fallback' => wprs_observe_action('deprecated_function_run', 3, static fn() => _wp_has_noncharacters_fallback($text)),
+        '_wp_scan_utf8' => (static function () use ($text, $in) {
+            $at = $in['at'];
+            $inv = 0;
+            $has_nc = false;
+            $cnt = _wp_scan_utf8($text, $at, $inv, $in['max_bytes'], $in['max_code_points'], $has_nc);
+            return ['count' => $cnt, 'at' => $at, 'invalid_length' => $inv, 'has_noncharacters' => (bool) $has_nc];
+        })(),
+        '_wp_utf8_codepoint_count' => null === $in['max_byte_length']
+            ? _wp_utf8_codepoint_count($text, $in['byte_offset'])
+            : _wp_utf8_codepoint_count($text, $in['byte_offset'], $in['max_byte_length']),
+        '_wp_utf8_codepoint_span' => (static function () use ($text, $in) {
+            $found = 0;
+            $span = _wp_utf8_codepoint_span($text, $in['byte_offset'], $in['max_code_points'], $found);
+            return ['span' => $span, 'found' => $found];
+        })(),
+        '_wp_mysql_week' => (static function () use ($text, $in) {
+            $cb = static fn() => wprs_value_in($in['start_of_week']);
+            add_filter('pre_option_start_of_week', $cb, 10, 0);
+            try {
+                return wprs_url_transport(_wp_mysql_week($text));
+            } finally {
+                remove_filter('pre_option_start_of_week', $cb, 10);
+            }
+        })(),
+        'wp_unique_id' => array_map(static fn($p) => wprs_url_transport(wp_unique_id(hex2bin($p))), $in['prefixes']),
+        'wp_unique_prefixed_id' => array_map(
+            static fn($p) => wprs_url_transport(wp_unique_prefixed_id(wprs_value_in($p))),
+            $in['prefixes']
+        ),
+        'wp_unique_id_from_values' => wprs_observe_action(
+            'doing_it_wrong_run',
+            3,
+            static fn() => wprs_url_transport(wp_unique_id_from_values(wprs_value_in($in['data']), hex2bin($in['prefix'])))
+        ),
+        '_deprecated_function' => ['calls' => wprs_observe_action(
+            'deprecated_function_run',
+            3,
+            static fn() => _deprecated_function(hex2bin($in['name']), hex2bin($in['version']), hex2bin($in['replacement']))
+        )['calls']],
+        '_deprecated_constructor' => ['calls' => wprs_observe_action(
+            'deprecated_constructor_run',
+            3,
+            static fn() => _deprecated_constructor(hex2bin($in['class']), hex2bin($in['version']), hex2bin($in['parent']))
+        )['calls']],
+        '_deprecated_class' => ['calls' => wprs_observe_action(
+            'deprecated_class_run',
+            3,
+            static fn() => _deprecated_class(hex2bin($in['class']), hex2bin($in['version']), hex2bin($in['replacement']))
+        )['calls']],
+        '_deprecated_file' => ['calls' => wprs_observe_action(
+            'deprecated_file_included',
+            4,
+            static fn() => _deprecated_file(hex2bin($in['file']), hex2bin($in['version']), hex2bin($in['replacement']), hex2bin($in['message']))
+        )['calls']],
+        '_deprecated_argument' => ['calls' => wprs_observe_action(
+            'deprecated_argument_run',
+            3,
+            static fn() => _deprecated_argument(hex2bin($in['name']), hex2bin($in['version']), hex2bin($in['message']))
+        )['calls']],
+        '_deprecated_hook' => ['calls' => wprs_observe_action(
+            'deprecated_hook_run',
+            4,
+            static fn() => _deprecated_hook(hex2bin($in['hook']), hex2bin($in['version']), hex2bin($in['replacement']), hex2bin($in['message']))
+        )['calls']],
+        '_doing_it_wrong' => ['calls' => wprs_observe_action(
+            'doing_it_wrong_run',
+            3,
+            static fn() => _doing_it_wrong(hex2bin($in['name']), hex2bin($in['message']), hex2bin($in['version']))
+        )['calls']],
+        '_wp_filter_build_unique_id' => (static function () use ($in) {
+            $obj = null;
+            $cb = wprs_callback_in($in['callback'], $obj);
+            $res = _wp_filter_build_unique_id(hex2bin($in['hook_name']), $cb, $in['priority']);
+            if (null === $res) {
+                return null;
+            }
+            if (null !== $obj) {
+                $id = (string) spl_object_id($obj);
+                if (str_starts_with($res, 'spl_object_id:' . $id)) {
+                    $res = 'spl_object_id:1' . substr($res, strlen('spl_object_id:' . $id));
+                } elseif (str_starts_with($res, $id)) {
+                    $res = '1' . substr($res, strlen($id));
+                }
+            }
+            return wprs_url_transport($res);
+        })(),
+        'plugin_basename' => (static function () use ($text, $in) {
+            global $wp_plugin_paths;
+            $saved = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            try {
+                return wprs_url_transport(plugin_basename(wprs_virt_to_real_path($text)));
+            } finally {
+                $wp_plugin_paths = $saved;
+            }
+        })(),
+        'wp_register_plugin_realpath' => (static function () use ($text, $in) {
+            global $wp_plugin_paths;
+            $saved = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            try {
+                $ok = wp_register_plugin_realpath(wprs_virt_to_real_path($text));
+                $paths = [];
+                foreach ($wp_plugin_paths as $k => $v) {
+                    $paths[] = [wprs_url_transport(wprs_real_to_virt_path($k)), wprs_url_transport(wprs_real_to_virt_path($v))];
+                }
+                return ['ok' => $ok, 'paths' => $paths];
+            } finally {
+                $wp_plugin_paths = $saved;
+            }
+        })(),
+        'plugin_dir_path' => wprs_url_transport(plugin_dir_path($text)),
+        'plugins_url', 'plugin_dir_url' => (static function () use ($function, $text, $in) {
+            global $wp_plugin_paths;
+            $saved = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            $scheme_cb = static function ($url) {
+                return str_replace(
+                    [WP_PLUGIN_URL, WPMU_PLUGIN_URL],
+                    ['http://example.com/wp-content/plugins', 'http://example.com/wp-content/mu-plugins'],
+                    $url
+                );
+            };
+            $calls = [];
+            $filter = $in['filter'];
+            $url_cb = static function ($url, $path, $plugin) use (&$calls, $filter) {
+                $calls[] = [
+                    wprs_url_transport($url),
+                    wprs_url_transport($path),
+                    wprs_url_transport(wprs_real_to_virt_path($plugin)),
+                ];
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter('set_url_scheme', $scheme_cb, 10, 1);
+            add_filter('plugins_url', $url_cb, 10, 3);
+            try {
+                $res = 'plugins_url' === $function
+                    ? plugins_url(hex2bin($in['path']), wprs_virt_to_real_path(hex2bin($in['plugin'])))
+                    : plugin_dir_url(wprs_virt_to_real_path($text));
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_filter('set_url_scheme', $scheme_cb, 10);
+                remove_filter('plugins_url', $url_cb, 10);
+                $wp_plugin_paths = $saved;
+            }
+        })(),
+        'register_activation_hook', 'register_deactivation_hook' => (static function () use ($function, $text, $in) {
+            global $wp_plugin_paths, $wp_filter, $wp_actions, $wp_current_filter;
+            $saved = [$wp_plugin_paths, $wp_filter, $wp_actions, $wp_current_filter];
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            $wp_filter = [];
+            $wp_actions = [];
+            $wp_current_filter = [];
+            try {
+                $calls = [];
+                $cb = static function (...$a) use (&$calls) {
+                    $calls[] = [
+                        'id' => 'cb',
+                        'args' => array_map('wprs_url_transport', $a),
+                        'current' => current_action(),
+                        'doing_any' => doing_action(),
+                        'doing_nested' => false,
+                    ];
+                    return $a[0] ?? null;
+                };
+                $real_file = wprs_virt_to_real_path($text);
+                $function($real_file, $cb);
+                $base = plugin_basename($real_file);
+                $hook = ('register_activation_hook' === $function ? 'activate_' : 'deactivate_') . $base;
+                $has = wprs_url_transport(has_action($hook, $cb));
+                do_action($hook, 'arg1');
+                return ['hook' => $hook, 'has' => $has, 'calls' => $calls];
+            } finally {
+                [$wp_plugin_paths, $wp_filter, $wp_actions, $wp_current_filter] = $saved;
+            }
+        })(),
+        'register_uninstall_hook' => (static function () use ($text, $in) {
+            global $wp_plugin_paths;
+            $saved_paths = $wp_plugin_paths;
+            $wp_plugin_paths = wprs_load_plugin_paths($in['plugin_paths']);
+            $stored = wprs_value_in($in['initial']);
+            $updated = false;
+            $get_cb = static fn() => $stored;
+            $upd_cb = static function ($new_val, $old_val) use (&$stored, &$updated) {
+                $stored = $new_val;
+                $updated = true;
+                return $old_val;
+            };
+            $calls = [];
+            $diw_cb = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            add_filter('pre_option_uninstall_plugins', $get_cb, 10, 0);
+            add_filter('pre_update_option_uninstall_plugins', $upd_cb, 10, 2);
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            try {
+                $obj = null;
+                $cb = wprs_callback_in($in['callback'], $obj);
+                register_uninstall_hook(wprs_virt_to_real_path($text), $cb);
+                return [
+                    'updated' => $updated,
+                    'uninstallable' => wprs_url_transport($stored),
+                    'calls' => $calls,
+                ];
+            } finally {
+                remove_filter('pre_option_uninstall_plugins', $get_cb, 10);
+                remove_filter('pre_update_option_uninstall_plugins', $upd_cb, 10);
+                remove_action('doing_it_wrong_run', $diw_cb, 10);
+                $wp_plugin_paths = $saved_paths;
+            }
+        })(),
+        'add_action', 'remove_action', 'remove_all_actions', 'has_action',
+        'current_action', 'doing_action', 'apply_filters_ref_array',
+        'do_action_ref_array', '_wp_call_all_hook',
+        'apply_filters_deprecated', 'do_action_deprecated' => wprs_replay_plugin_hook_fn($function, $in),
+        '_http_build_query' => wprs_url_transport(_http_build_query(
+            wprs_value_in($in['data']),
+            null === $in['prefix'] ? null : hex2bin($in['prefix']),
+            null === $in['sep'] ? null : hex2bin($in['sep']),
+            hex2bin($in['key']),
+            $in['urlencode']
+        )),
+        'remove_query_arg' => wprs_url_transport(remove_query_arg(
+            wprs_value_in($in['key']),
+            hex2bin($in['query'])
+        )),
+        'wp_removable_query_args' => (static function () use ($in) {
+            $calls = [];
+            $extra = $in['extra'];
+            $cb = static function ($args) use (&$calls, $extra) {
+                $calls[] = wprs_url_transport($args);
+                if (null !== $extra) {
+                    $args[] = hex2bin($extra);
+                }
+                return $args;
+            };
+            add_filter('removable_query_args', $cb, 10, 1);
+            try {
+                return ['result' => wprs_url_transport(wp_removable_query_args()), 'calls' => $calls];
+            } finally {
+                remove_filter('removable_query_args', $cb, 10);
+            }
+        })(),
+        'add_magic_quotes' => wprs_url_transport(add_magic_quotes(wprs_value_in($in['array']))),
+        'wp_parse_args' => wprs_url_transport(wp_parse_args(
+            wprs_value_in($in['args']),
+            wprs_value_in($in['defaults'])
+        )),
+        'wp_recursive_ksort' => (static function () use ($in) {
+            $arr = wprs_value_in($in['array']);
+            wp_recursive_ksort($arr);
+            return wprs_url_transport($arr);
+        })(),
+        'wp_list_sort' => wprs_url_transport(wp_list_sort(
+            wprs_value_in($in['list']),
+            wprs_value_in($in['orderby']),
+            hex2bin($in['order']),
+            $in['preserve_keys']
+        )),
+        'wp_extract_urls' => wprs_url_transport(wp_extract_urls($text)),
+        '_wp_json_prepare_data' => (static function () use ($in) {
+            $calls = [];
+            $cb = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            add_action('deprecated_function_run', $cb, 10, 3);
+            add_filter('deprecated_function_trigger_error', '__return_false', 999);
+            try {
+                $res = _wp_json_prepare_data(wprs_value_in($in['value']));
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_action('deprecated_function_run', $cb, 10);
+                remove_filter('deprecated_function_trigger_error', '__return_false', 999);
+            }
+        })(),
+        'wp_check_jsonp_callback' => wp_check_jsonp_callback(wprs_value_in($in['value'])),
+        'wp_json_encode' => wprs_url_transport(wp_json_encode(
+            wprs_value_in($in['value']),
+            $in['flags'],
+            $in['depth']
+        )),
+        'force_ssl_admin' => (static function () use ($in) {
+            $saved = force_ssl_admin();
+            force_ssl_admin(false);
+            try {
+                $out = [];
+                foreach ($in['ops'] as $op) {
+                    $out[] = force_ssl_admin($op);
+                }
+                return $out;
+            } finally {
+                force_ssl_admin($saved);
+            }
+        })(),
+        'wp_suspend_cache_invalidation' => (static function () use ($in) {
+            global $_wp_suspend_cache_invalidation;
+            $saved = $_wp_suspend_cache_invalidation;
+            $_wp_suspend_cache_invalidation = false;
+            try {
+                $out = [];
+                foreach ($in['ops'] as $op) {
+                    $out[] = wp_suspend_cache_invalidation($op);
+                }
+                return $out;
+            } finally {
+                $_wp_suspend_cache_invalidation = $saved;
+            }
+        })(),
+        '_wp_timezone_choice_usort_callback' => (static function () use ($in) {
+            $a = wprs_value_in($in['a']);
+            $b = wprs_value_in($in['b']);
+            $r = _wp_timezone_choice_usort_callback($a, $b);
+            return $r < 0 ? -1 : ($r > 0 ? 1 : 0);
+        })(),
+        'wp_find_hierarchy_loop_tortoise_hare' => (static function () use ($in) {
+            $parents = wprs_value_in($in['parents']);
+            $cb = static function ($id) use ($parents) {
+                return $parents[$id] ?? 0;
+            };
+            return wprs_url_transport(wp_find_hierarchy_loop_tortoise_hare(
+                $cb,
+                wprs_value_in($in['start']),
+                wprs_value_in($in['override']),
+                [],
+                $in['return_loop']
+            ));
+        })(),
+        'wp_find_hierarchy_loop' => (static function () use ($in) {
+            $parents = wprs_value_in($in['parents']);
+            $cb = static function ($id) use ($parents) {
+                return $parents[$id] ?? 0;
+            };
+            return wprs_url_transport(wp_find_hierarchy_loop(
+                $cb,
+                wprs_value_in($in['start']),
+                wprs_value_in($in['start_parent']),
+                []
+            ));
+        })(),
+        '_validate_cache_id' => (static function () use ($in) {
+            $calls = [];
+            $cb = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            add_action('doing_it_wrong_run', $cb, 10, 3);
+            add_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+            try {
+                $ok = _validate_cache_id(wprs_value_in($in['value']));
+                return ['result' => $ok, 'calls' => $calls];
+            } finally {
+                remove_action('doing_it_wrong_run', $cb, 10);
+                remove_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+            }
+        })(),
+        'xmlrpc_getposttitle' => (static function () use ($text, $in) {
+            global $post_default_title;
+            $saved = $post_default_title;
+            $post_default_title = hex2bin($in['default']);
+            try {
+                return wprs_url_transport(xmlrpc_getposttitle($text));
+            } finally {
+                $post_default_title = $saved;
+            }
+        })(),
+        'xmlrpc_getpostcategory' => (static function () use ($text, $in) {
+            global $post_default_category;
+            $saved = $post_default_category;
+            $post_default_category = wprs_value_in($in['default']);
+            try {
+                return wprs_url_transport(xmlrpc_getpostcategory($text));
+            } finally {
+                $post_default_category = $saved;
+            }
+        })(),
+        'xmlrpc_removepostdata' => wprs_url_transport(xmlrpc_removepostdata($text)),
+        'wp_get_wp_version' => wp_get_wp_version(),
+        'is_wp_version_compatible' => is_wp_version_compatible(wprs_value_in($in['required'])),
+        'is_php_version_compatible' => is_php_version_compatible(wprs_value_in($in['required'])),
+        'wp_get_default_update_php_url' => wp_get_default_update_php_url(),
+        'wp_get_default_update_https_url' => wp_get_default_update_https_url(),
+        'wp_get_update_php_url', 'wp_get_update_https_url',
+        'wp_get_direct_php_update_url', 'wp_get_direct_update_https_url' => (static function () use ($function, $in) {
+            $env_map = [
+                'wp_get_update_php_url' => ['WP_UPDATE_PHP_URL', 'wp_update_php_url'],
+                'wp_get_update_https_url' => ['WP_UPDATE_HTTPS_URL', 'wp_update_https_url'],
+                'wp_get_direct_php_update_url' => ['WP_DIRECT_UPDATE_PHP_URL', 'wp_direct_php_update_url'],
+                'wp_get_direct_update_https_url' => ['WP_DIRECT_UPDATE_HTTPS_URL', 'wp_direct_update_https_url'],
+            ];
+            [$env_var, $hook] = $env_map[$function];
+            $prev = getenv($env_var);
+            if (null === $in['env']) {
+                putenv($env_var);
+            } else {
+                putenv($env_var . '=' . hex2bin($in['env']));
+            }
+            $calls = [];
+            $filter = $in['filter'];
+            $cb = static function ($url) use (&$calls, $filter) {
+                $calls[] = wprs_url_transport($url);
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter($hook, $cb, 10, 1);
+            try {
+                return ['result' => wprs_url_transport($function()), 'calls' => $calls];
+            } finally {
+                remove_filter($hook, $cb, 10);
+                if (false === $prev) {
+                    putenv($env_var);
+                } else {
+                    putenv($env_var . '=' . $prev);
+                }
+            }
+        })(),
+        'wp_get_update_php_annotation', 'wp_update_php_annotation' => (static function () use ($function, $in) {
+            $prev = getenv('WP_UPDATE_PHP_URL');
+            if (null === $in['env']) {
+                putenv('WP_UPDATE_PHP_URL');
+            } else {
+                putenv('WP_UPDATE_PHP_URL=' . hex2bin($in['env']));
+            }
+            $filter = $in['filter'];
+            $cb = static function ($url) use ($filter) {
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter('wp_update_php_url', $cb, 10, 1);
+            try {
+                if ('wp_get_update_php_annotation' === $function) {
+                    return wprs_url_transport(wp_get_update_php_annotation());
+                }
+                ob_start();
+                $ret = wp_update_php_annotation(
+                    hex2bin($in['before']),
+                    hex2bin($in['after']),
+                    $in['display']
+                );
+                $echoed = ob_get_clean();
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'echoed' => wprs_url_transport($echoed),
+                ];
+            } finally {
+                remove_filter('wp_update_php_url', $cb, 10);
+                if (false === $prev) {
+                    putenv('WP_UPDATE_PHP_URL');
+                } else {
+                    putenv('WP_UPDATE_PHP_URL=' . $prev);
+                }
+            }
+        })(),
+        'wp_direct_php_update_button' => (static function () use ($in) {
+            $prev = getenv('WP_DIRECT_UPDATE_PHP_URL');
+            if (null === $in['env']) {
+                putenv('WP_DIRECT_UPDATE_PHP_URL');
+            } else {
+                putenv('WP_DIRECT_UPDATE_PHP_URL=' . hex2bin($in['env']));
+            }
+            $filter = $in['filter'];
+            $cb = static function ($url) use ($filter) {
+                return null === $filter ? $url : hex2bin($filter);
+            };
+            add_filter('wp_direct_php_update_url', $cb, 10, 1);
+            try {
+                ob_start();
+                wp_direct_php_update_button();
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                remove_filter('wp_direct_php_update_url', $cb, 10);
+                if (false === $prev) {
+                    putenv('WP_DIRECT_UPDATE_PHP_URL');
+                } else {
+                    putenv('WP_DIRECT_UPDATE_PHP_URL=' . $prev);
+                }
+            }
+        })(),
+        'wp_get_admin_notice', 'wp_admin_notice' => (static function () use ($function, $in) {
+            $calls = [];
+            $diw = static function (...$a) use (&$calls) {
+                $calls[] = ['diw', array_map('wprs_url_transport', $a)];
+            };
+            $args_cb = static function ($args, $msg) use (&$calls, $in) {
+                $calls[] = ['args', wprs_url_transport($args), wprs_url_transport($msg)];
+                if (null !== $in['filter_type']) {
+                    $args['type'] = hex2bin($in['filter_type']);
+                }
+                return $args;
+            };
+            $markup_cb = static function ($markup, $msg, $args) use (&$calls, $in) {
+                $calls[] = ['markup', wprs_url_transport($markup)];
+                return null === $in['filter_markup'] ? $markup : hex2bin($in['filter_markup']);
+            };
+            $action_cb = static function ($msg, $args) use (&$calls) {
+                $calls[] = ['action', wprs_url_transport($msg), wprs_url_transport($args)];
+            };
+            add_action('doing_it_wrong_run', $diw, 10, 3);
+            add_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+            add_filter('wp_admin_notice_args', $args_cb, 10, 2);
+            add_filter('wp_admin_notice_markup', $markup_cb, 10, 3);
+            add_action('wp_admin_notice', $action_cb, 10, 2);
+            try {
+                $msg = hex2bin($in['message']);
+                $args = wprs_value_in($in['args']);
+                if ('wp_get_admin_notice' === $function) {
+                    $res = wp_get_admin_notice($msg, $args);
+                } else {
+                    ob_start();
+                    wp_admin_notice($msg, $args);
+                    $res = ob_get_clean();
+                }
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_action('doing_it_wrong_run', $diw, 10);
+                remove_filter('doing_it_wrong_trigger_error', '__return_false', 999);
+                remove_filter('wp_admin_notice_args', $args_cb, 10);
+                remove_filter('wp_admin_notice_markup', $markup_cb, 10);
+                remove_action('wp_admin_notice', $action_cb, 10);
+            }
+        })(),
+        'wp_fast_hash' => wprs_url_transport(wp_fast_hash($text)),
+        'wp_verify_fast_hash' => (static function () use ($text, $in) {
+            $hash = $in['match'] ? wp_fast_hash($text) : hex2bin($in['hash']);
+            return wp_verify_fast_hash($text, $hash);
+        })(),
+        'wp_timezone_string' => (static function () use ($in) {
+            $tz = wprs_value_in($in['timezone_string']);
+            $off = wprs_value_in($in['gmt_offset']);
+            $cb_tz = static fn () => $tz;
+            $cb_off = static fn () => $off;
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            try {
+                return wprs_url_transport(wp_timezone_string());
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+            }
+        })(),
+        'get_weekstartend' => (static function () use ($in) {
+            $def = (int) $in['default_start_of_week'];
+            $cb = static fn () => $def;
+            add_filter('pre_option_start_of_week', $cb, 999);
+            try {
+                return wprs_url_transport(get_weekstartend(hex2bin($in['mysql']), wprs_value_in($in['start_of_week'])));
+            } finally {
+                remove_filter('pre_option_start_of_week', $cb, 999);
+            }
+        })(),
+        'wp_maybe_decline_date' => (static function () use ($in) {
+            global $wp_locale;
+            $saved_gen = $wp_locale->month_genitive;
+            $cb = static function ($translation, $text, $context) use ($in) {
+                if ('decline months names: on or off' === $context) {
+                    return $in['decline_on'] ? 'on' : 'off';
+                }
+                return $translation;
+            };
+            add_filter('gettext_with_context', $cb, 999, 3);
+            if ($in['decline_on']) {
+                $wp_locale->month_genitive = [
+                    '01' => 'JanGen', '02' => 'FebGen', '03' => 'MarGen', '04' => 'AprGen',
+                    '05' => 'MayGen', '06' => 'JunGen', '07' => 'JulGen', '08' => 'AugGen',
+                    '09' => 'SepGen', '10' => 'OctGen', '11' => 'NovGen', '12' => 'DecGen',
+                ];
+            }
+            try {
+                return wprs_url_transport(wp_maybe_decline_date(hex2bin($in['date']), hex2bin($in['format'])));
+            } finally {
+                remove_filter('gettext_with_context', $cb, 999);
+                $wp_locale->month_genitive = $saved_gen;
+            }
+        })(),
+        'wp_date' => (static function () use ($in) {
+            $calls = [];
+            $cb_tz = static fn () => $in['site_tz'];
+            $cb_off = static fn () => $in['site_offset'];
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            $cb = null;
+            if (null !== $in['filter_prefix']) {
+                $pref = hex2bin($in['filter_prefix']);
+                $cb = static function ($date, $format, $timestamp, $tz) use (&$calls, $pref) {
+                    $calls[] = [wprs_url_transport($date), wprs_url_transport($format)];
+                    return $pref . $date;
+                };
+                add_filter('wp_date', $cb, 10, 4);
+            }
+            try {
+                $tz = null === $in['timezone'] ? null : new DateTimeZone($in['timezone']);
+                $res = wp_date(hex2bin($in['format']), wprs_value_in($in['timestamp']), $tz);
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+                if (null !== $cb) {
+                    remove_filter('wp_date', $cb, 10);
+                }
+            }
+        })(),
+        'date_i18n' => (static function () use ($in) {
+            $calls = [];
+            $cb_tz = static fn () => $in['site_tz'];
+            $cb_off = static fn () => $in['site_offset'];
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            $cb = null;
+            if (null !== $in['filter_prefix']) {
+                $pref = hex2bin($in['filter_prefix']);
+                $cb = static function ($date, $format, $timestamp, $gmt) use (&$calls, $pref) {
+                    $calls[] = [wprs_url_transport($date), wprs_url_transport($format), wprs_url_transport($gmt)];
+                    return $pref . $date;
+                };
+                add_filter('date_i18n', $cb, 10, 4);
+            }
+            try {
+                $res = date_i18n(hex2bin($in['format']), wprs_value_in($in['timestamp']), $in['gmt']);
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+                if (null !== $cb) {
+                    remove_filter('date_i18n', $cb, 10);
+                }
+            }
+        })(),
+        'mysql2date' => (static function () use ($in) {
+            $cb_tz = static fn () => $in['site_tz'];
+            $cb_off = static fn () => $in['site_offset'];
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            try {
+                return wprs_url_transport(mysql2date(hex2bin($in['format']), hex2bin($in['date']), $in['translate']));
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+            }
+        })(),
+        'current_time' => (static function () use ($in) {
+            $cb_tz = static fn () => $in['site_tz'];
+            $cb_off = static fn () => $in['site_offset'];
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            try {
+                $kind = hex2bin($in['type']);
+                if ('timestamp_diff' === $kind) {
+                    return current_time('timestamp', false) - current_time('timestamp', true);
+                }
+                return wprs_url_transport(current_time($kind, $in['gmt']));
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+            }
+        })(),
+        'is_new_day' => (static function () use ($in) {
+            global $currentday, $previousday;
+            $sc = $currentday;
+            $sp = $previousday;
+            $currentday = wprs_value_in($in['currentday']);
+            $previousday = wprs_value_in($in['previousday']);
+            try {
+                return is_new_day();
+            } finally {
+                $currentday = $sc;
+                $previousday = $sp;
+            }
+        })(),
+        'wp_get_raw_referer' => (static function () use ($in) {
+            $sr = $_REQUEST['_wp_http_referer'] ?? null;
+            $has_sr = array_key_exists('_wp_http_referer', $_REQUEST);
+            $sh = $_SERVER['HTTP_REFERER'] ?? null;
+            $has_sh = array_key_exists('HTTP_REFERER', $_SERVER);
+            if (null === $in['request']) {
+                unset($_REQUEST['_wp_http_referer']);
+            } else {
+                $_REQUEST['_wp_http_referer'] = wprs_value_in($in['request']);
+            }
+            if (null === $in['server']) {
+                unset($_SERVER['HTTP_REFERER']);
+            } else {
+                $_SERVER['HTTP_REFERER'] = wprs_value_in($in['server']);
+            }
+            try {
+                return wprs_url_transport(wp_get_raw_referer());
+            } finally {
+                if ($has_sr) { $_REQUEST['_wp_http_referer'] = $sr; } else { unset($_REQUEST['_wp_http_referer']); }
+                if ($has_sh) { $_SERVER['HTTP_REFERER'] = $sh; } else { unset($_SERVER['HTTP_REFERER']); }
+            }
+        })(),
+        'wp_referer_field' => (static function () use ($in) {
+            $su = $_SERVER['REQUEST_URI'] ?? null;
+            $_SERVER['REQUEST_URI'] = hex2bin($in['request_uri']);
+            try {
+                ob_start();
+                $ret = wp_referer_field($in['display']);
+                $echo = ob_get_clean();
+                return ['return' => wprs_url_transport($ret), 'echo' => wprs_url_transport($echo)];
+            } finally {
+                if (null === $su) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $su; }
+            }
+        })(),
+        'wp_nonce_url' => (static function () use ($in) {
+            $nonce = wp_create_nonce(-1);
+            $res = wp_nonce_url(hex2bin($in['url']), -1, hex2bin($in['name']));
+            return wprs_url_transport(str_replace($nonce, 'NONCE_TOKEN', $res));
+        })(),
+        'wp_nonce_field' => (static function () use ($in) {
+            $su = $_SERVER['REQUEST_URI'] ?? null;
+            $_SERVER['REQUEST_URI'] = hex2bin($in['request_uri']);
+            $nonce = wp_create_nonce(-1);
+            try {
+                ob_start();
+                $ret = wp_nonce_field(-1, hex2bin($in['name']), $in['referer'], $in['display']);
+                $echo = ob_get_clean();
+                return [
+                    'return' => wprs_url_transport(str_replace($nonce, 'NONCE_TOKEN', $ret)),
+                    'echo' => wprs_url_transport(str_replace($nonce, 'NONCE_TOKEN', $echo)),
+                ];
+            } finally {
+                if (null === $su) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $su; }
+            }
+        })(),
+        'mbstring_binary_safe_encoding' => wprs_url_transport(mbstring_binary_safe_encoding($in['reset'])),
+        'reset_mbstring_encoding' => wprs_url_transport(reset_mbstring_encoding()),
+        'is_lighttpd_before_150' => (static function () use ($in) {
+            $s = $_SERVER['SERVER_SOFTWARE'] ?? null;
+            $_SERVER['SERVER_SOFTWARE'] = hex2bin($in['server_software']);
+            try {
+                return is_lighttpd_before_150();
+            } finally {
+                if (null === $s) { unset($_SERVER['SERVER_SOFTWARE']); } else { $_SERVER['SERVER_SOFTWARE'] = $s; }
+            }
+        })(),
+        'apache_mod_loaded' => (static function () use ($in) {
+            global $is_apache;
+            $saved = $is_apache;
+            $is_apache = $in['is_apache'];
+            try {
+                return apache_mod_loaded(hex2bin($in['mod']), $in['default']);
+            } finally {
+                $is_apache = $saved;
+            }
+        })(),
+        'iis7_supports_permalinks' => (static function () use ($in) {
+            global $is_iis7;
+            $saved = $is_iis7;
+            $s_rw = $_SERVER['IIS_UrlRewriteModule'] ?? null;
+            $is_iis7 = $in['is_iis7'];
+            if ($in['has_rewrite']) { $_SERVER['IIS_UrlRewriteModule'] = '7.1'; } else { unset($_SERVER['IIS_UrlRewriteModule']); }
+            $calls = [];
+            $cb = null;
+            if (null !== $in['filter']) {
+                $ov = $in['filter'];
+                $cb = static function ($v) use (&$calls, $ov) {
+                    $calls[] = wprs_url_transport($v);
+                    return $ov;
+                };
+                add_filter('iis7_supports_permalinks', $cb, 10, 1);
+            }
+            try {
+                return ['result' => wprs_url_transport(iis7_supports_permalinks()), 'calls' => $calls];
+            } finally {
+                $is_iis7 = $saved;
+                if (null === $s_rw) { unset($_SERVER['IIS_UrlRewriteModule']); } else { $_SERVER['IIS_UrlRewriteModule'] = $s_rw; }
+                if (null !== $cb) { remove_filter('iis7_supports_permalinks', $cb, 10); }
+            }
+        })(),
+        '_mce_set_direction' => (static function () use ($in) {
+            global $wp_locale;
+            $saved = $wp_locale->text_direction;
+            $wp_locale->text_direction = $in['is_rtl'] ? 'rtl' : 'ltr';
+            try {
+                return wprs_url_transport(_mce_set_direction(wprs_value_in($in['mce_init'])));
+            } finally {
+                $wp_locale->text_direction = $saved;
+            }
+        })(),
+        '_config_wp_home' => (static function () use ($in) {
+            $res = _config_wp_home(hex2bin($in['url']));
+            if (defined('WP_HOME')) {
+                $res = str_replace(untrailingslashit(WP_HOME), 'http://wp-config.example', $res);
+            }
+            return wprs_url_transport($res);
+        })(),
+        '_config_wp_siteurl' => (static function () use ($in) {
+            $res = _config_wp_siteurl(hex2bin($in['url']));
+            if (defined('WP_SITEURL')) {
+                $res = str_replace(untrailingslashit(WP_SITEURL), 'http://wp-config.example', $res);
+            }
+            return wprs_url_transport($res);
+        })(),
+        'wp_is_serving_rest_request' => wp_is_serving_rest_request(),
+        '_device_can_upload' => (static function () use ($in) {
+            $s = $_SERVER['HTTP_USER_AGENT'] ?? null;
+            $_SERVER['HTTP_USER_AGENT'] = hex2bin($in['ua']);
+            try {
+                return _device_can_upload();
+            } finally {
+                if (null === $s) { unset($_SERVER['HTTP_USER_AGENT']); } else { $_SERVER['HTTP_USER_AGENT'] = $s; }
+            }
+        })(),
+        'wp_post_preview_js' => (static function () use ($in) {
+            global $post, $wp_query;
+            $sp = $post;
+            $sq = $wp_query->is_preview;
+            $wp_query->is_preview = $in['is_preview'];
+            $post = null === $in['post_id'] ? null : (object) ['ID' => $in['post_id']];
+            try {
+                ob_start();
+                wp_post_preview_js();
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                $post = $sp;
+                $wp_query->is_preview = $sq;
+            }
+        })(),
+        'wp_generate_uuid4' => (static function () {
+            $u = wp_generate_uuid4();
+            return ['len' => strlen($u), 'is_v4' => wp_is_uuid($u, 4)];
+        })(),
+        '_wp_check_existing_file_names' => _wp_check_existing_file_names(
+            hex2bin($in['filename']),
+            array_map('hex2bin', $in['files'])
+        ),
+        '_wp_check_alternate_file_names' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_alt_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            try {
+                foreach ($in['disk'] as $f) {
+                    file_put_contents($tmp . '/' . hex2bin($f), 'x');
+                }
+                return _wp_check_alternate_file_names(
+                    array_map('hex2bin', $in['filenames']),
+                    $tmp . '/',
+                    array_map('hex2bin', $in['files'])
+                );
+            } finally {
+                foreach (glob($tmp . '/*') ?: [] as $f) { @unlink($f); }
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_mkdir_p' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_mkdir_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            try {
+                if (null !== $in['pre_file']) {
+                    file_put_contents($tmp . '/' . $in['pre_file'], 'x');
+                }
+                $target = $tmp . '/' . hex2bin($in['rel']);
+                $res = wp_mkdir_p($target);
+                return ['result' => $res, 'is_dir' => is_dir($target)];
+            } finally {
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($it as $fi) { $fi->isDir() ? @rmdir($fi->getPathname()) : @unlink($fi->getPathname()); }
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_is_writable', 'win_is_writable' => (static function () use ($function, $in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_wr_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            try {
+                $target = match ($in['kind']) {
+                    'dir' => $tmp,
+                    'dir_slash' => $tmp . '/',
+                    'file' => (static function () use ($tmp) { $p = $tmp . '/f.txt'; file_put_contents($p, 'hi'); return $p; })(),
+                    'missing' => $tmp . '/does_not_exist.txt',
+                    'missing_nested' => $tmp . '/no_such_dir/f.txt',
+                    default => $tmp,
+                };
+                return 'wp_is_writable' === $function ? wp_is_writable($target) : win_is_writable($target);
+            } finally {
+                foreach (glob($tmp . '/*') ?: [] as $f) { @unlink($f); }
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_filesize' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_fs_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            $calls = [];
+            $cb_pre = null;
+            $cb_post = null;
+            if (null !== $in['pre']) {
+                $pre = wprs_value_in($in['pre']);
+                $cb_pre = static function () use (&$calls, $pre) { $calls[] = 'pre'; return $pre; };
+                add_filter('pre_wp_filesize', $cb_pre, 10, 2);
+            }
+            if (null !== $in['post']) {
+                $post = wprs_value_in($in['post']);
+                $cb_post = static function ($sz) use (&$calls, $post) { $calls[] = ['post', wprs_url_transport($sz)]; return $post; };
+                add_filter('wp_filesize', $cb_post, 10, 2);
+            }
+            try {
+                $path = $tmp . '/missing.bin';
+                if (null !== $in['content']) {
+                    $path = $tmp . '/sample.bin';
+                    file_put_contents($path, hex2bin($in['content']));
+                }
+                return ['result' => wp_filesize($path), 'calls' => $calls];
+            } finally {
+                if (null !== $cb_pre) { remove_filter('pre_wp_filesize', $cb_pre, 10); }
+                if (null !== $cb_post) { remove_filter('wp_filesize', $cb_post, 10); }
+                foreach (glob($tmp . '/*') ?: [] as $f) { @unlink($f); }
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_delete_file' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_df_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            $p = $tmp . '/target.txt';
+            if ($in['exists']) { file_put_contents($p, 'bye'); }
+            $calls = [];
+            $cb = static function ($f) use (&$calls, $in) {
+                $calls[] = 'wp_delete_file';
+                return $in['block'] ? '' : $f;
+            };
+            add_filter('wp_delete_file', $cb, 10, 1);
+            try {
+                $res = wp_delete_file($p);
+                return ['result' => $res, 'still_exists' => file_exists($p), 'calls' => $calls];
+            } finally {
+                remove_filter('wp_delete_file', $cb, 10);
+                foreach (glob($tmp . '/*') ?: [] as $f) { @unlink($f); }
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_delete_file_from_directory' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_dfd_' . getmypid() . '_' . mt_rand();
+            $sub = $tmp . '/allowed';
+            $other = $tmp . '/outside';
+            mkdir($sub, 0777, true);
+            mkdir($other, 0777, true);
+            try {
+                $target = match ($in['where']) {
+                    'inside' => (static function () use ($sub) { $p = $sub . '/a.txt'; file_put_contents($p, 'x'); return $p; })(),
+                    'outside' => (static function () use ($other) { $p = $other . '/b.txt'; file_put_contents($p, 'x'); return $p; })(),
+                    'traversal' => (static function () use ($sub, $other) { file_put_contents($other . '/c.txt', 'x'); return $sub . '/../outside/c.txt'; })(),
+                    default => $sub . '/missing.txt',
+                };
+                return wp_delete_file_from_directory($target, $sub);
+            } finally {
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($it as $fi) { $fi->isDir() ? @rmdir($fi->getPathname()) : @unlink($fi->getPathname()); }
+                @rmdir($tmp);
+            }
+        })(),
+        'get_allowed_mime_types' => (static function () use ($in) {
+            $calls = [];
+            $cb_cap = static function ($allcaps, $caps) use ($in) {
+                if (in_array('unfiltered_html', $caps, true)) {
+                    $allcaps['unfiltered_html'] = $in['unfiltered'];
+                }
+                return $allcaps;
+            };
+            add_filter('user_has_cap', $cb_cap, 999, 2);
+            $cb_mime = null;
+            if (null !== $in['add_ext']) {
+                $ext = $in['add_ext'];
+                $cb_mime = static function ($m) use (&$calls, $ext) {
+                    $calls[] = 'upload_mimes';
+                    $m[$ext] = 'application/x-custom';
+                    return $m;
+                };
+                add_filter('upload_mimes', $cb_mime, 10, 2);
+            }
+            try {
+                return ['result' => wprs_url_transport(get_allowed_mime_types()), 'calls' => $calls];
+            } finally {
+                remove_filter('user_has_cap', $cb_cap, 999);
+                if (null !== $cb_mime) { remove_filter('upload_mimes', $cb_mime, 10); }
+            }
+        })(),
+        'get_file_data' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_gfd_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            $p = $tmp . '/plugin.php';
+            file_put_contents($p, hex2bin($in['content']));
+            $context = hex2bin($in['context']);
+            $cb = null;
+            if ('' !== $context && null !== $in['extra']) {
+                $extra = hex2bin($in['extra']);
+                $cb = static fn () => [$extra];
+                add_filter("extra_{$context}_headers", $cb, 10, 1);
+            }
+            try {
+                return wprs_url_transport(get_file_data($p, wprs_value_in($in['headers']), $context));
+            } finally {
+                if (null !== $cb) { remove_filter("extra_{$context}_headers", $cb, 10); }
+                @unlink($p);
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_trigger_error' => (static function () use ($in) {
+            $calls = [];
+            $always = static function (...$a) use (&$calls) {
+                $calls[] = array_map('wprs_url_transport', $a);
+            };
+            $gate = static function ($trigger, $fn, $msg, $lvl) use (&$calls, $in) {
+                $calls[] = ['filter', wprs_url_transport($trigger), wprs_url_transport($fn), wprs_url_transport($msg), wprs_url_transport($lvl)];
+                return $in['allow'];
+            };
+            $run = static function ($fn, $msg, $lvl) use (&$calls) {
+                $calls[] = ['run', wprs_url_transport($fn), wprs_url_transport($msg), wprs_url_transport($lvl)];
+            };
+            remove_filter('wp_trigger_error_trigger_error', '__return_false');
+            add_action('wp_trigger_error_always_run', $always, 10, 3);
+            add_filter('wp_trigger_error_trigger_error', $gate, 10, 4);
+            add_action('wp_trigger_error_run', $run, 10, 3);
+            try {
+                wp_trigger_error(hex2bin($in['function_name']), hex2bin($in['message']), (int) $in['level']);
+                return ['triggered' => false, 'calls' => $calls];
+            } finally {
+                remove_action('wp_trigger_error_always_run', $always, 10);
+                remove_filter('wp_trigger_error_trigger_error', $gate, 10);
+                remove_action('wp_trigger_error_run', $run, 10);
+                add_filter('wp_trigger_error_trigger_error', '__return_false');
+            }
+        })(),
+        'wp_json_file_decode' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_jfd_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            $path = $tmp . '/missing.json';
+            if (null !== $in['content']) {
+                $path = $tmp . '/data.json';
+                file_put_contents($path, hex2bin($in['content']));
+            }
+            try {
+                $res = wp_json_file_decode($path, ['associative' => $in['associative']]);
+                return [
+                    'is_object' => is_object($res),
+                    'value' => wprs_url_transport(is_object($res) ? (array) $res : $res),
+                ];
+            } finally {
+                @unlink($tmp . '/data.json');
+                @rmdir($tmp);
+            }
+        })(),
+        '_get_non_cached_ids' => (static function () use ($in) {
+            $group = hex2bin($in['group']);
+            $grp = 'wprs_test_' . $group . '_' . mt_rand();
+            foreach ($in['cached'] as $cid) {
+                wp_cache_set((int) $cid, 'val', $grp);
+            }
+            $ids = array_map('wprs_value_in', $in['ids']);
+            $obs = wprs_observe_action('doing_it_wrong_run', 3, static fn () => _get_non_cached_ids($ids, $grp));
+            return ['result' => array_values($obs['result']), 'calls' => $obs['calls']];
+        })(),
+        'wp_cache_set_last_changed' => (static function () use ($in) {
+            $group = hex2bin($in['group']);
+            $grp = 'wprs_lc_' . $group . '_' . mt_rand();
+            if (null !== $in['prev']) {
+                wp_cache_set('last_changed', hex2bin($in['prev']), $grp);
+            }
+            $calls = [];
+            $cb = static function ($g, $t, $prev) use (&$calls, $group) {
+                $calls[] = [wprs_url_transport($group), str_starts_with((string) $t, '0.'), wprs_url_transport($prev)];
+            };
+            add_action('wp_cache_set_last_changed', $cb, 10, 3);
+            try {
+                $res = wp_cache_set_last_changed($grp);
+                return [
+                    'ok_format' => str_starts_with((string) $res, '0.'),
+                    'stored_matches' => wp_cache_get('last_changed', $grp) === $res,
+                    'calls' => $calls,
+                ];
+            } finally {
+                remove_action('wp_cache_set_last_changed', $cb, 10);
+            }
+        })(),
+        'wp_cache_get_last_changed' => (static function () use ($in) {
+            $group = hex2bin($in['group']);
+            $grp = 'wprs_glc_' . $group . '_' . mt_rand();
+            $had = null !== $in['existing'];
+            if ($had) {
+                wp_cache_set('last_changed', hex2bin($in['existing']), $grp);
+            }
+            $calls = [];
+            $cb = static function ($g, $t, $prev) use (&$calls, $group) {
+                $calls[] = [wprs_url_transport($group), wprs_url_transport($prev)];
+            };
+            add_action('wp_cache_set_last_changed', $cb, 10, 3);
+            try {
+                $res = wp_cache_get_last_changed($grp);
+                return [
+                    'result' => $had ? wprs_url_transport($res) : str_starts_with((string) $res, '0.'),
+                    'calls' => $calls,
+                ];
+            } finally {
+                remove_action('wp_cache_set_last_changed', $cb, 10);
+            }
+        })(),
+        'wp_timezone' => (static function () use ($in) {
+            $cb_tz = static fn () => wprs_value_in($in['site_tz']);
+            $cb_off = static fn () => $in['site_offset'];
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            try {
+                $tz = wp_timezone();
+                $dt = new DateTimeImmutable('@' . (int) $in['ts']);
+                return ['name' => wprs_url_transport($tz->getName()), 'offset' => $tz->getOffset($dt)];
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+            }
+        })(),
+        'current_datetime' => (static function () use ($in) {
+            $cb_tz = static fn () => wprs_value_in($in['site_tz']);
+            $cb_off = static fn () => $in['site_offset'];
+            add_filter('pre_option_timezone_string', $cb_tz, 999);
+            add_filter('pre_option_gmt_offset', $cb_off, 999);
+            try {
+                $dt = current_datetime();
+                return ['tz' => wprs_url_transport($dt->getTimezone()->getName()), 'offset' => $dt->getOffset()];
+            } finally {
+                remove_filter('pre_option_timezone_string', $cb_tz, 999);
+                remove_filter('pre_option_gmt_offset', $cb_off, 999);
+            }
+        })(),
+        'wp_get_referer' => (static function () use ($in) {
+            $sr = $_REQUEST['_wp_http_referer'] ?? null; $has_sr = array_key_exists('_wp_http_referer', $_REQUEST);
+            $sh = $_SERVER['HTTP_REFERER'] ?? null; $has_sh = array_key_exists('HTTP_REFERER', $_SERVER);
+            $su = $_SERVER['REQUEST_URI'] ?? null;
+            if (null === $in['request']) { unset($_REQUEST['_wp_http_referer']); } else { $_REQUEST['_wp_http_referer'] = wprs_value_in($in['request']); }
+            if (null === $in['server']) { unset($_SERVER['HTTP_REFERER']); } else { $_SERVER['HTTP_REFERER'] = wprs_value_in($in['server']); }
+            $_SERVER['REQUEST_URI'] = hex2bin($in['request_uri']);
+            $home = hex2bin($in['home_url']);
+            $cb_home = static fn () => $home;
+            add_filter('pre_option_home', $cb_home, 999);
+            try {
+                return wprs_url_transport(wp_get_referer());
+            } finally {
+                remove_filter('pre_option_home', $cb_home, 999);
+                if ($has_sr) { $_REQUEST['_wp_http_referer'] = $sr; } else { unset($_REQUEST['_wp_http_referer']); }
+                if ($has_sh) { $_SERVER['HTTP_REFERER'] = $sh; } else { unset($_SERVER['HTTP_REFERER']); }
+                if (null === $su) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $su; }
+            }
+        })(),
+        'wp_get_original_referer' => (static function () use ($in) {
+            $sr = $_REQUEST['_wp_original_http_referer'] ?? null; $has_sr = array_key_exists('_wp_original_http_referer', $_REQUEST);
+            $su = $_SERVER['REQUEST_URI'] ?? null;
+            if (null === $in['request']) { unset($_REQUEST['_wp_original_http_referer']); } else { $_REQUEST['_wp_original_http_referer'] = wprs_value_in($in['request']); }
+            $_SERVER['REQUEST_URI'] = hex2bin($in['request_uri']);
+            $home = hex2bin($in['home_url']);
+            $cb_home = static fn () => $home;
+            add_filter('pre_option_home', $cb_home, 999);
+            try {
+                return wprs_url_transport(wp_get_original_referer());
+            } finally {
+                remove_filter('pre_option_home', $cb_home, 999);
+                if ($has_sr) { $_REQUEST['_wp_original_http_referer'] = $sr; } else { unset($_REQUEST['_wp_original_http_referer']); }
+                if (null === $su) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $su; }
+            }
+        })(),
+        'wp_original_referer_field' => (static function () use ($in) {
+            $so = $_REQUEST['_wp_original_http_referer'] ?? null; $has_so = array_key_exists('_wp_original_http_referer', $_REQUEST);
+            $sr = $_REQUEST['_wp_http_referer'] ?? null; $has_sr = array_key_exists('_wp_http_referer', $_REQUEST);
+            $sh = $_SERVER['HTTP_REFERER'] ?? null; $has_sh = array_key_exists('HTTP_REFERER', $_SERVER);
+            $su = $_SERVER['REQUEST_URI'] ?? null;
+            if (null === $in['orig']) { unset($_REQUEST['_wp_original_http_referer']); } else { $_REQUEST['_wp_original_http_referer'] = wprs_value_in($in['orig']); }
+            if (null === $in['request']) { unset($_REQUEST['_wp_http_referer']); } else { $_REQUEST['_wp_http_referer'] = wprs_value_in($in['request']); }
+            if (null === $in['server']) { unset($_SERVER['HTTP_REFERER']); } else { $_SERVER['HTTP_REFERER'] = wprs_value_in($in['server']); }
+            $_SERVER['REQUEST_URI'] = hex2bin($in['request_uri']);
+            $home = hex2bin($in['home_url']);
+            $cb_home = static fn () => $home;
+            add_filter('pre_option_home', $cb_home, 999);
+            try {
+                ob_start();
+                $ret = wp_original_referer_field($in['display'], hex2bin($in['jump_back_to']));
+                $echo = ob_get_clean();
+                return ['return' => wprs_url_transport($ret), 'echo' => wprs_url_transport($echo)];
+            } finally {
+                remove_filter('pre_option_home', $cb_home, 999);
+                if ($has_so) { $_REQUEST['_wp_original_http_referer'] = $so; } else { unset($_REQUEST['_wp_original_http_referer']); }
+                if ($has_sr) { $_REQUEST['_wp_http_referer'] = $sr; } else { unset($_REQUEST['_wp_http_referer']); }
+                if ($has_sh) { $_SERVER['HTTP_REFERER'] = $sh; } else { unset($_SERVER['HTTP_REFERER']); }
+                if (null === $su) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $su; }
+            }
+        })(),
+        '_wp_die_process_input' => (static function () use ($in) {
+            $msg = wprs_die_msg_in($in['message']);
+            $res = _wp_die_process_input($msg, hex2bin($in['title']), wprs_value_in($in['args']));
+            return [wprs_url_transport($res[0]), wprs_url_transport($res[1]), wprs_url_transport($res[2])];
+        })(),
+        '_json_wp_die_handler' => (static function () use ($in) {
+            ob_start();
+            _json_wp_die_handler(wprs_die_msg_in($in['message']), hex2bin($in['title']), wprs_value_in($in['args']));
+            return wprs_url_transport(ob_get_clean());
+        })(),
+        '_jsonp_wp_die_handler' => (static function () use ($in) {
+            $sg = $_GET['_jsonp'] ?? null; $has_sg = array_key_exists('_jsonp', $_GET);
+            $_GET['_jsonp'] = hex2bin($in['jsonp']);
+            try {
+                ob_start();
+                _jsonp_wp_die_handler(wprs_die_msg_in($in['message']), hex2bin($in['title']), wprs_value_in($in['args']));
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                if ($has_sg) { $_GET['_jsonp'] = $sg; } else { unset($_GET['_jsonp']); }
+            }
+        })(),
+        '_xml_wp_die_handler' => (static function () use ($in) {
+            ob_start();
+            _xml_wp_die_handler(wprs_die_msg_in($in['message']), hex2bin($in['title']), wprs_value_in($in['args']));
+            return wprs_url_transport(ob_get_clean());
+        })(),
+        '_scalar_wp_die_handler' => (static function () use ($in) {
+            ob_start();
+            _scalar_wp_die_handler(wprs_die_msg_in($in['message']), hex2bin($in['title']), wprs_value_in($in['args']));
+            return wprs_url_transport(ob_get_clean());
+        })(),
+        'wp_send_json' => (static function () use ($in) {
+            $noop = static fn () => static fn () => null;
+            add_filter('wp_doing_ajax', '__return_true', 999);
+            add_filter('wp_die_ajax_handler', $noop, 999);
+            try {
+                ob_start();
+                wp_send_json(wprs_value_in($in['response']), null, (int) $in['flags']);
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                remove_filter('wp_doing_ajax', '__return_true', 999);
+                remove_filter('wp_die_ajax_handler', $noop, 999);
+            }
+        })(),
+        'wp_send_json_success' => (static function () use ($in) {
+            $noop = static fn () => static fn () => null;
+            add_filter('wp_doing_ajax', '__return_true', 999);
+            add_filter('wp_die_ajax_handler', $noop, 999);
+            try {
+                ob_start();
+                if ($in['has_value']) {
+                    wp_send_json_success(wprs_value_in($in['value']), null, (int) $in['flags']);
+                } else {
+                    wp_send_json_success(null, null, (int) $in['flags']);
+                }
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                remove_filter('wp_doing_ajax', '__return_true', 999);
+                remove_filter('wp_die_ajax_handler', $noop, 999);
+            }
+        })(),
+        'wp_send_json_error' => (static function () use ($in) {
+            $noop = static fn () => static fn () => null;
+            add_filter('wp_doing_ajax', '__return_true', 999);
+            add_filter('wp_die_ajax_handler', $noop, 999);
+            try {
+                ob_start();
+                if ($in['has_value']) {
+                    wp_send_json_error(wprs_die_msg_in($in['value']), null, (int) $in['flags']);
+                } else {
+                    wp_send_json_error(null, null, (int) $in['flags']);
+                }
+                return wprs_url_transport(ob_get_clean());
+            } finally {
+                remove_filter('wp_doing_ajax', '__return_true', 999);
+                remove_filter('wp_die_ajax_handler', $noop, 999);
+            }
+        })(),
+        'get_temp_dir' => (static function () {
+            $d = get_temp_dir();
+            return [
+                'ends_with_slash' => str_ends_with($d, '/'),
+                'is_dir' => is_dir($d),
+                'is_writable' => wp_is_writable($d),
+            ];
+        })(),
+        '_wp_upload_dir' => (static function () use ($in) {
+            $up = str_replace('/virtual/abspath/', ABSPATH, hex2bin($in['upload_path']));
+            $uup = hex2bin($in['upload_url_path']);
+            $ym = $in['ym'] ? '1' : '0';
+            $cb_su = static fn () => 'http://example.com';
+            $cb_up = static fn () => $up;
+            $cb_uup = static fn () => $uup;
+            $cb_ym = static fn () => $ym;
+            add_filter('pre_option_siteurl', $cb_su, 999);
+            add_filter('pre_option_upload_path', $cb_up, 999);
+            add_filter('pre_option_upload_url_path', $cb_uup, 999);
+            add_filter('pre_option_uploads_use_yearmonth_folders', $cb_ym, 999);
+            try {
+                $t = null === $in['time'] ? '2024/05' : hex2bin($in['time']);
+                $res = _wp_upload_dir($t);
+                foreach (['path', 'url', 'basedir', 'baseurl'] as $k) {
+                    $res[$k] = str_replace(
+                        [WP_CONTENT_DIR, WP_CONTENT_URL, ABSPATH],
+                        ['/virtual/wp-content', 'http://example.com/wp-content', '/virtual/abspath/'],
+                        $res[$k]
+                    );
+                }
+                return wprs_url_transport($res);
+            } finally {
+                remove_filter('pre_option_siteurl', $cb_su, 999);
+                remove_filter('pre_option_upload_path', $cb_up, 999);
+                remove_filter('pre_option_upload_url_path', $cb_uup, 999);
+                remove_filter('pre_option_uploads_use_yearmonth_folders', $cb_ym, 999);
+            }
+        })(),
+        'wp_upload_dir' => (static function () use ($in) {
+            $ym = $in['ym'] ? '1' : '0';
+            $cb_su = static fn () => 'http://example.com';
+            $cb_up = static fn () => '';
+            $cb_uup = static fn () => '';
+            $cb_ym = static fn () => $ym;
+            add_filter('pre_option_siteurl', $cb_su, 999);
+            add_filter('pre_option_upload_path', $cb_up, 999);
+            add_filter('pre_option_upload_url_path', $cb_uup, 999);
+            add_filter('pre_option_uploads_use_yearmonth_folders', $cb_ym, 999);
+            $calls = [];
+            $cb_ud = null;
+            if ($in['filter_tag']) {
+                $cb_ud = static function ($u) use (&$calls) {
+                    $calls[] = 'upload_dir';
+                    $u['subdir'] = '/custom';
+                    return $u;
+                };
+                add_filter('upload_dir', $cb_ud, 10, 1);
+            }
+            try {
+                $t = null === $in['time'] ? '2024/05' : hex2bin($in['time']);
+                $res = wp_upload_dir($t, false, true);
+                foreach (['path', 'url', 'basedir', 'baseurl'] as $k) {
+                    $res[$k] = str_replace(
+                        [WP_CONTENT_DIR, WP_CONTENT_URL, ABSPATH],
+                        ['/virtual/wp-content', 'http://example.com/wp-content', '/virtual/abspath/'],
+                        $res[$k]
+                    );
+                }
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                if (null !== $cb_ud) { remove_filter('upload_dir', $cb_ud, 10); }
+                remove_filter('pre_option_siteurl', $cb_su, 999);
+                remove_filter('pre_option_upload_path', $cb_up, 999);
+                remove_filter('pre_option_upload_url_path', $cb_uup, 999);
+                remove_filter('pre_option_uploads_use_yearmonth_folders', $cb_ym, 999);
+            }
+        })(),
+        'wp_get_upload_dir' => (static function () use ($in) {
+            $ym = $in['ym'] ? '1' : '0';
+            $cb_su = static fn () => 'http://example.com';
+            $cb_up = static fn () => '';
+            $cb_uup = static fn () => '';
+            $cb_ym = static fn () => $ym;
+            add_filter('pre_option_siteurl', $cb_su, 999);
+            add_filter('pre_option_upload_path', $cb_up, 999);
+            add_filter('pre_option_upload_url_path', $cb_uup, 999);
+            add_filter('pre_option_uploads_use_yearmonth_folders', $cb_ym, 999);
+            try {
+                // Refresh cache first so wp_get_upload_dir() reflects our filtered options.
+                wp_upload_dir(null, false, true);
+                $res = wp_get_upload_dir();
+                $now_ym = '/' . substr(current_time('mysql'), 0, 4) . '/' . substr(current_time('mysql'), 5, 2);
+                foreach (['path', 'url', 'subdir', 'basedir', 'baseurl'] as $k) {
+                    $res[$k] = str_replace(
+                        [WP_CONTENT_DIR, WP_CONTENT_URL, ABSPATH, $now_ym],
+                        ['/virtual/wp-content', 'http://example.com/wp-content', '/virtual/abspath/', '/2024/05'],
+                        $res[$k]
+                    );
+                }
+                return wprs_url_transport($res);
+            } finally {
+                remove_filter('pre_option_siteurl', $cb_su, 999);
+                remove_filter('pre_option_upload_path', $cb_up, 999);
+                remove_filter('pre_option_upload_url_path', $cb_uup, 999);
+                remove_filter('pre_option_uploads_use_yearmonth_folders', $cb_ym, 999);
+            }
+        })(),
+        'wp_unique_filename' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_ufn_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            foreach ($in['existing'] as $e) {
+                file_put_contents($tmp . '/' . hex2bin($e), 'x');
+            }
+            $calls = [];
+            $cb_ud = static fn ($u) => array_merge($u, ['basedir' => $tmp, 'path' => $tmp]);
+            add_filter('upload_dir', $cb_ud, 999, 1);
+            $cb_pre = null;
+            if ($in['use_pre_filter']) {
+                $pre_list = array_map('hex2bin', $in['pre_files']);
+                $cb_pre = static function () use (&$calls, $pre_list) {
+                    $calls[] = 'pre_wp_unique_filename_file_list';
+                    return $pre_list;
+                };
+                add_filter('pre_wp_unique_filename_file_list', $cb_pre, 10, 3);
+            }
+            $cb_post = null;
+            if ($in['use_post_filter']) {
+                $cb_post = static function ($fn, $ext, $dir, $cb, $alt, $num) use (&$calls) {
+                    $calls[] = ['wp_unique_filename', wprs_url_transport($ext), wprs_url_transport($num)];
+                    return $fn;
+                };
+                add_filter('wp_unique_filename', $cb_post, 10, 6);
+            }
+            try {
+                $res = wp_unique_filename($tmp, hex2bin($in['filename']));
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                remove_filter('upload_dir', $cb_ud, 999);
+                if (null !== $cb_pre) { remove_filter('pre_wp_unique_filename_file_list', $cb_pre, 10); }
+                if (null !== $cb_post) { remove_filter('wp_unique_filename', $cb_post, 10); }
+                foreach (glob($tmp . '/{*,.[!.]*}', GLOB_BRACE) ?: [] as $f) { @unlink($f); }
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_upload_bits' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_ub_' . getmypid() . '_' . mt_rand();
+            mkdir($tmp, 0777, true);
+            $calls = [];
+            $cb_ud = static fn () => [
+                'path' => $tmp, 'url' => 'http://example.com/uploads', 'subdir' => '',
+                'basedir' => $tmp, 'baseurl' => 'http://example.com/uploads', 'error' => false,
+            ];
+            add_filter('upload_dir', $cb_ud, 999, 1);
+            $cb_cap = static function ($allcaps, $caps) use ($in) {
+                if (in_array('unfiltered_upload', $caps, true)) {
+                    $allcaps['unfiltered_upload'] = $in['unfiltered'];
+                }
+                return $allcaps;
+            };
+            add_filter('user_has_cap', $cb_cap, 999, 2);
+            $cb_ub = null;
+            if (null !== $in['filter_error']) {
+                $err = hex2bin($in['filter_error']);
+                $cb_ub = static function () use (&$calls, $err) {
+                    $calls[] = 'wp_upload_bits';
+                    return $err;
+                };
+                add_filter('wp_upload_bits', $cb_ub, 10, 1);
+            }
+            $cb_hu = static function ($u, $ctx) use (&$calls) {
+                $calls[] = ['wp_handle_upload', wprs_url_transport($ctx)];
+                return $u;
+            };
+            add_filter('wp_handle_upload', $cb_hu, 10, 2);
+            try {
+                $bits = hex2bin($in['bits']);
+                $res = wp_upload_bits(hex2bin($in['name']), null, $bits);
+                $written_ok = isset($res['file']) && is_file($res['file']) && file_get_contents($res['file']) === $bits;
+                foreach (['file', 'path', 'basedir'] as $k) {
+                    if (isset($res[$k]) && is_string($res[$k])) {
+                        $res[$k] = str_replace($tmp, '/virtual/tmp', $res[$k]);
+                    }
+                }
+                return ['result' => wprs_url_transport($res), 'written_ok' => $written_ok, 'calls' => $calls];
+            } finally {
+                remove_filter('upload_dir', $cb_ud, 999);
+                remove_filter('user_has_cap', $cb_cap, 999);
+                if (null !== $cb_ub) { remove_filter('wp_upload_bits', $cb_ub, 10); }
+                remove_filter('wp_handle_upload', $cb_hu, 10);
+                foreach (glob($tmp . '/*') ?: [] as $f) { @unlink($f); }
+                @rmdir($tmp);
+            }
+        })(),
+        'recurse_dirsize' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_ds_' . getmypid() . '_' . mt_rand();
+            $sub = $tmp . '/sub';
+            mkdir($sub, 0777, true);
+            file_put_contents($tmp . '/a.txt', '12345');
+            file_put_contents($sub . '/b.txt', '1234567890');
+            $target = match ($in['target']) {
+                'missing' => $tmp . '/nope',
+                'sub' => $sub,
+                default => $tmp,
+            };
+            $exclude = match ($in['exclude']) {
+                'sub' => $sub,
+                'sub_arr' => [$sub],
+                'root' => $tmp,
+                default => null,
+            };
+            $calls = [];
+            $cb = null;
+            if (null !== $in['pre_override']) {
+                $ov = (int) $in['pre_override'];
+                $cb = static function () use (&$calls, $ov) {
+                    $calls[] = 'pre_recurse_dirsize';
+                    return $ov;
+                };
+                add_filter('pre_recurse_dirsize', $cb, 10, 5);
+            }
+            $cache = [];
+            if (null !== $in['cached']) {
+                $cache[$target] = (int) $in['cached'];
+            }
+            try {
+                $res = recurse_dirsize($target, $exclude, 30, $cache);
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                if (null !== $cb) { remove_filter('pre_recurse_dirsize', $cb, 10); }
+                @unlink($sub . '/b.txt');
+                @rmdir($sub);
+                @unlink($tmp . '/a.txt');
+                @rmdir($tmp);
+            }
+        })(),
+        'wp_guess_url' => (static function () use ($in) {
+            $sf = $_SERVER['SCRIPT_FILENAME'] ?? null;
+            $ru = $_SERVER['REQUEST_URI'] ?? null;
+            $ps = $_SERVER['PHP_SELF'] ?? null;
+            $hh = $_SERVER['HTTP_HOST'] ?? null;
+            $hs = $_SERVER['HTTPS'] ?? null;
+            $abs = str_replace('\\', '/', ABSPATH);
+            $parent = dirname(rtrim($abs, '/')) . '/';
+            $_SERVER['SCRIPT_FILENAME'] = str_replace(
+                ['/virtual/abspath/', '/virtual/'],
+                [$abs, $parent],
+                hex2bin($in['script_filename'])
+            );
+            $_SERVER['REQUEST_URI'] = hex2bin($in['request_uri']);
+            $_SERVER['PHP_SELF'] = hex2bin($in['php_self']);
+            $_SERVER['HTTP_HOST'] = hex2bin($in['http_host']);
+            if ($in['is_ssl']) { $_SERVER['HTTPS'] = 'on'; } else { unset($_SERVER['HTTPS']); }
+            try {
+                $res = wp_guess_url();
+                if (defined('WP_SITEURL') && '' !== WP_SITEURL) {
+                    $res = str_replace(rtrim(WP_SITEURL, '/'), 'http://example.com', $res);
+                } else {
+                    $res = str_replace(basename(rtrim($abs, '/')), 'abspath', $res);
+                }
+                return wprs_url_transport($res);
+            } finally {
+                if (null === $sf) { unset($_SERVER['SCRIPT_FILENAME']); } else { $_SERVER['SCRIPT_FILENAME'] = $sf; }
+                if (null === $ru) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $ru; }
+                if (null === $ps) { unset($_SERVER['PHP_SELF']); } else { $_SERVER['PHP_SELF'] = $ps; }
+                if (null === $hh) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $hh; }
+                if (null === $hs) { unset($_SERVER['HTTPS']); } else { $_SERVER['HTTPS'] = $hs; }
+            }
+        })(),
+        'is_main_site' => is_main_site($in['site_id'], $in['network_id']),
+        'get_main_site_id' => get_main_site_id($in['network_id']),
+        'is_main_network' => is_main_network($in['network_id']),
+        'get_main_network_id' => get_main_network_id(),
+        'is_site_meta_supported' => is_site_meta_supported(),
+        'wp_auth_check' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_g = $GLOBALS['login_grace_period'] ?? null;
+            wp_set_current_user($in['logged_in'] ? 1 : 0);
+            $GLOBALS['login_grace_period'] = $in['grace'] ? 1 : 0;
+            try {
+                return wprs_url_transport(wp_auth_check(wprs_value_in($in['response'])));
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_g) { unset($GLOBALS['login_grace_period']); } else { $GLOBALS['login_grace_period'] = $saved_g; }
+            }
+        })(),
+        'get_num_queries' => (static function () use ($in) {
+            global $wpdb;
+            $saved = $wpdb->num_queries;
+            $wpdb->num_queries = (int) $in['n'];
+            try {
+                return get_num_queries();
+            } finally {
+                $wpdb->num_queries = $saved;
+            }
+        })(),
+        'wp_protect_special_option' => (static function () use ($in) {
+            $opt = hex2bin($in['option']);
+            $died = false;
+            $msg = '';
+            $handler_filter = static function () use (&$died, &$msg) {
+                return static function ($message) use (&$died, &$msg) {
+                    $died = true;
+                    $msg = (string) $message;
+                    throw new RuntimeException('__wprs_wp_die__');
+                };
+            };
+            add_filter('wp_die_handler', $handler_filter, 100);
+            try {
+                wp_protect_special_option($opt);
+            } catch (RuntimeException $e) {
+                if ('__wprs_wp_die__' !== $e->getMessage()) {
+                    throw $e;
+                }
+            } finally {
+                remove_filter('wp_die_handler', $handler_filter, 100);
+            }
+            return ['died' => $died, 'message' => bin2hex($msg)];
+        })(),
+        'form_option' => (static function () use ($in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing(false);
+                $opt = hex2bin($in['option']);
+                if ($in['has_row']) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $opt,
+                        'option_value' => hex2bin($in['value']),
+                        'autoload' => 'off',
+                    ]);
+                }
+                ob_start();
+                form_option($opt);
+                $out = ob_get_clean();
+                return bin2hex($out);
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'register_setting' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            add_filter('doing_it_wrong_trigger_error', '__return_false');
+            add_filter('deprecated_argument_trigger_error', '__return_false');
+            $hooks = [];
+            foreach (['register_setting_args', 'register_setting', 'deprecated_argument_run', 'doing_it_wrong_run'] as $h) {
+                add_filter($h, static function ($first = null, ...$rest) use ($h, &$hooks) {
+                    $hooks[] = ['hook' => $h, 'args' => array_map('wprs_url_transport', array_merge([$first], $rest))];
+                    return $first;
+                }, 9, 10);
+            }
+            if ($in['filter_args']) {
+                add_filter('register_setting_args', static function ($a) {
+                    if (is_array($a)) {
+                        $a['description'] = 'filtered_desc';
+                    }
+                    return $a;
+                }, 10, 1);
+            }
+            try {
+                $group = hex2bin($in['group']);
+                $name = hex2bin($in['name']);
+                $args = wprs_value_in($in['args']);
+                register_setting($group, $name, $args);
+                return [
+                    'registered' => wprs_url_transport($GLOBALS['wp_registered_settings']),
+                    'allowed' => wprs_url_transport($GLOBALS['new_allowed_options']),
+                    'has_sanitize' => false !== has_filter("sanitize_option_{$name}"),
+                    'has_default' => false !== has_filter("default_option_{$name}", 'filter_default_option'),
+                    'hooks' => $hooks,
+                ];
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'unregister_setting' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            add_filter('doing_it_wrong_trigger_error', '__return_false');
+            add_filter('deprecated_argument_trigger_error', '__return_false');
+            try {
+                if ($in['setup']) {
+                    $sargs = ['type' => 'string'];
+                    if ($in['with_sanitize']) {
+                        $sargs['sanitize_callback'] = 'trim';
+                    }
+                    if ($in['with_default']) {
+                        $sargs['default'] = 'def';
+                    }
+                    register_setting(hex2bin($in['setup_group']), hex2bin($in['setup_name']), $sargs);
+                }
+                $hooks = [];
+                foreach (['unregister_setting', 'deprecated_argument_run'] as $h) {
+                    add_filter($h, static function ($first = null, ...$rest) use ($h, &$hooks) {
+                        $hooks[] = ['hook' => $h, 'args' => array_map('wprs_url_transport', array_merge([$first], $rest))];
+                        return $first;
+                    }, 9, 10);
+                }
+                $u_name = hex2bin($in['unreg_name']);
+                unregister_setting(hex2bin($in['unreg_group']), $u_name, hex2bin($in['deprecated']));
+                return [
+                    'registered' => wprs_url_transport($GLOBALS['wp_registered_settings']),
+                    'allowed' => wprs_url_transport($GLOBALS['new_allowed_options']),
+                    'has_sanitize' => false !== has_filter("sanitize_option_{$u_name}"),
+                    'has_default' => false !== has_filter("default_option_{$u_name}", 'filter_default_option'),
+                    'hooks' => $hooks,
+                ];
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'get_registered_settings' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            try {
+                foreach ($in['items'] as $it) {
+                    register_setting(hex2bin($it['group']), hex2bin($it['name']), ['type' => hex2bin($it['type'])]);
+                }
+                return wprs_url_transport(get_registered_settings());
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'filter_default_option' => (static function () use ($in) {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            try {
+                if ($in['register']) {
+                    register_setting('general', hex2bin($in['reg_name']), ['default' => wprs_value_in($in['reg_default'])]);
+                }
+                $res = filter_default_option(
+                    wprs_value_in($in['default_value']),
+                    hex2bin($in['option']),
+                    (bool) $in['passed_default']
+                );
+                return wprs_url_transport($res);
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'register_initial_settings' => (static function () {
+            $saved = [$GLOBALS['new_allowed_options'] ?? null, $GLOBALS['wp_registered_settings'] ?? null, $GLOBALS['wp_filter']];
+            $GLOBALS['new_allowed_options'] = [];
+            $GLOBALS['wp_registered_settings'] = [];
+            $GLOBALS['wp_filter'] = [];
+            try {
+                register_initial_settings();
+                return [
+                    'registered' => wprs_url_transport($GLOBALS['wp_registered_settings']),
+                    'allowed' => wprs_url_transport($GLOBALS['new_allowed_options']),
+                ];
+            } finally {
+                [$GLOBALS['new_allowed_options'], $GLOBALS['wp_registered_settings'], $GLOBALS['wp_filter']] = $saved;
+            }
+        })(),
+        'wp_prime_option_caches_by_group' => (static function () use ($in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing(), $GLOBALS['new_allowed_options'] ?? null];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing((bool) $in['installing']);
+                foreach ($in['rows'] as $row) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $row['name'],
+                        'option_value' => (string) maybe_serialize($row['value']),
+                        'autoload' => $row['autoload'],
+                    ]);
+                }
+                $GLOBALS['new_allowed_options'] = $in['groups'];
+                wp_prime_option_caches_by_group(hex2bin($in['target_group']));
+                $cached = [];
+                foreach (['opt_a', 'opt_b', 'opt_c', 'opt_missing'] as $k) {
+                    $found = false;
+                    $val = wp_cache_get($k, 'options', false, $found);
+                    $cached[$k] = ['found' => $found, 'value' => wprs_url_transport($val)];
+                }
+                $not = wp_cache_get('notoptions', 'options');
+                return ['cached' => $cached, 'notoptions' => wprs_url_transport($not)];
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst, $GLOBALS['new_allowed_options']] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'get_network_option', 'add_network_option', 'update_network_option', 'delete_network_option' => (static function () use ($function, $in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing(false);
+                foreach ($in['rows'] as $row) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $row['name'],
+                        'option_value' => (string) maybe_serialize($row['value']),
+                        'autoload' => $row['autoload'],
+                    ]);
+                }
+                $calls = [];
+                add_filter('all', static function ($hook, ...$arguments) use (&$calls) {
+                    if (str_contains($hook, 'site_option')) {
+                        $calls[] = ['hook' => $hook, 'args' => array_map('wprs_url_transport', $arguments)];
+                    }
+                }, 10, PHP_INT_MAX);
+                $net_id = wprs_value_in($in['network_id']);
+                $opt = hex2bin($in['option']);
+                $res = match ($function) {
+                    'get_network_option' => get_network_option($net_id, $opt, wprs_value_in($in['default'])),
+                    'add_network_option' => add_network_option($net_id, $opt, wprs_value_in($in['value'])),
+                    'update_network_option' => update_network_option($net_id, $opt, wprs_value_in($in['value'])),
+                    'delete_network_option' => delete_network_option($net_id, $opt),
+                };
+                return [
+                    'result' => wprs_url_transport($res),
+                    'stored' => wprs_url_transport(get_option($opt)),
+                    'calls' => $calls,
+                ];
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'wp_prime_network_option_caches' => (static function () use ($in) {
+            global $wpdb;
+            $saved = [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], wp_installing()];
+            $wpdb->query('CREATE TEMPORARY TABLE IF NOT EXISTS wprs_optapi_oracle LIKE ' . $wpdb->options);
+            $wpdb->query('TRUNCATE TABLE wprs_optapi_oracle');
+            try {
+                $wpdb->options = 'wprs_optapi_oracle';
+                $GLOBALS['wp_object_cache'] = new WP_Object_Cache();
+                $GLOBALS['wp_filter'] = [];
+                wp_installing((bool) $in['installing']);
+                foreach ($in['rows'] as $row) {
+                    $wpdb->insert($wpdb->options, [
+                        'option_name' => $row['name'],
+                        'option_value' => (string) maybe_serialize($row['value']),
+                        'autoload' => $row['autoload'],
+                    ]);
+                }
+                wp_prime_network_option_caches(wprs_value_in($in['network_id']), $in['options']);
+                $cached = [];
+                foreach (['n1', 'n2', 'n3'] as $k) {
+                    $found = false;
+                    $val = wp_cache_get($k, 'options', false, $found);
+                    $cached[$k] = ['found' => $found, 'value' => wprs_url_transport($val)];
+                }
+                $not = wp_cache_get('notoptions', 'options');
+                return ['cached' => $cached, 'notoptions' => wprs_url_transport($not)];
+            } finally {
+                [$wpdb->options, $GLOBALS['wp_object_cache'], $GLOBALS['wp_filter'], $inst] = $saved;
+                wp_installing($inst);
+            }
+        })(),
+        'wp_load_core_site_options' => (static function () use ($in) {
+            $saved = wp_installing();
+            wp_installing((bool) $in['installing']);
+            try {
+                wp_load_core_site_options(wprs_value_in($in['network_id']));
+                return null;
+            } finally {
+                wp_installing($saved);
+            }
+        })(),
+        'get_all_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            wp_set_current_user((int) $in['user_id']);
+            if (null === $in['cached']) {
+                unset($GLOBALS['_updated_user_settings']);
+            } else {
+                $GLOBALS['_updated_user_settings'] = wprs_value_in($in['cached']);
+            }
+            unset($_COOKIE['wp-settings-1']);
+            if (null !== $in['cookie']) {
+                $_COOKIE['wp-settings-1'] = $in['cookie'];
+            }
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                return wprs_url_transport(get_all_user_settings());
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+            }
+        })(),
+        'get_user_setting' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings'], $_COOKIE['wp-settings-1']);
+            if (null !== $in['cookie']) {
+                $_COOKIE['wp-settings-1'] = $in['cookie'];
+            }
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                return wprs_url_transport(get_user_setting(hex2bin($in['name']), wprs_value_in($in['default'])));
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+            }
+        })(),
+        'wp_set_all_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings']);
+            update_user_option(1, 'user-settings', 'init=1', false);
+            update_user_option(1, 'user-settings-time', 123, false);
+            try {
+                $ret = wp_set_all_user_settings(wprs_value_in($in['settings']));
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'updated' => wprs_url_transport($GLOBALS['_updated_user_settings'] ?? null),
+                    'time_updated' => (int) get_user_option('user-settings-time', 1) !== 123,
+                ];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        'set_user_setting' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings'], $_COOKIE['wp-settings-1']);
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                $ret = set_user_setting(hex2bin($in['name']), hex2bin($in['value']));
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'updated' => wprs_url_transport($GLOBALS['_updated_user_settings'] ?? null),
+                ];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        'delete_user_setting' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_upd = $GLOBALS['_updated_user_settings'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            unset($GLOBALS['_updated_user_settings'], $_COOKIE['wp-settings-1']);
+            if (null !== $in['option']) {
+                update_user_option(1, 'user-settings', $in['option'], false);
+            } else {
+                delete_user_option(1, 'user-settings', false);
+            }
+            try {
+                $ret = delete_user_setting(wprs_value_in($in['names']));
+                return [
+                    'return' => wprs_url_transport($ret),
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'updated' => wprs_url_transport($GLOBALS['_updated_user_settings'] ?? null),
+                ];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (null === $saved_upd) { unset($GLOBALS['_updated_user_settings']); } else { $GLOBALS['_updated_user_settings'] = $saved_upd; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        'delete_all_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_opt = get_user_option('user-settings', 1);
+            wp_set_current_user((int) $in['user_id']);
+            update_user_option(1, 'user-settings', hex2bin($in['option']), false);
+            try {
+                delete_all_user_settings();
+                return ['option' => wprs_url_transport(get_user_option('user-settings', 1))];
+            } finally {
+                wp_set_current_user($saved_u);
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+            }
+        })(),
+        'wp_user_settings' => (static function () use ($in) {
+            $saved_u = wp_get_current_user()->ID;
+            $saved_scr = $GLOBALS['current_screen'] ?? null;
+            $saved_cookie = $_COOKIE;
+            $saved_opt = get_user_option('user-settings', 1);
+            $saved_time = get_user_option('user-settings-time', 1);
+            wp_set_current_user((int) $in['user_id']);
+            $GLOBALS['current_screen'] = $in['is_admin'] ? new class { public function in_admin() { return true; } } : null;
+            $ajax_cb = '__return_true';
+            if ($in['doing_ajax']) {
+                add_filter('wp_doing_ajax', $ajax_cb);
+            }
+            unset($_COOKIE['wp-settings-1'], $_COOKIE['wp-settings-time-1']);
+            if (null !== $in['cookie']) {
+                $_COOKIE['wp-settings-1'] = $in['cookie'];
+            }
+            if (null !== $in['cookie_time']) {
+                $_COOKIE['wp-settings-time-1'] = $in['cookie_time'];
+            }
+            update_user_option(1, 'user-settings', hex2bin($in['option']), false);
+            update_user_option(1, 'user-settings-time', (int) $in['option_time'], false);
+            try {
+                wp_user_settings();
+                return [
+                    'option' => wprs_url_transport(get_user_option('user-settings', 1)),
+                    'cookie' => wprs_url_transport($_COOKIE['wp-settings-1'] ?? null),
+                    'time_updated' => (int) get_user_option('user-settings-time', 1) !== (int) $in['option_time'],
+                ];
+            } finally {
+                if ($in['doing_ajax']) {
+                    remove_filter('wp_doing_ajax', $ajax_cb);
+                }
+                wp_set_current_user($saved_u);
+                if (null === $saved_scr) { unset($GLOBALS['current_screen']); } else { $GLOBALS['current_screen'] = $saved_scr; }
+                $_COOKIE = $saved_cookie;
+                if (false === $saved_opt) { delete_user_option(1, 'user-settings', false); } else { update_user_option(1, 'user-settings', $saved_opt, false); }
+                if (false === $saved_time) { delete_user_option(1, 'user-settings-time', false); } else { update_user_option(1, 'user-settings-time', $saved_time, false); }
+            }
+        })(),
+        '_get_meta_table' => wprs_url_transport(_get_meta_table(hex2bin($in['type']))),
+        '_wp_register_meta_args_allowed_list' => wprs_url_transport(
+            _wp_register_meta_args_allowed_list(wprs_value_in($in['args']), wprs_value_in($in['default_args']))
+        ),
+        'sanitize_meta' => (static function () use ($in) {
+            $mk = hex2bin($in['meta_key']);
+            $mv = wprs_value_in($in['meta_value']);
+            $ot = hex2bin($in['object_type']);
+            $st = hex2bin($in['object_subtype']);
+            $gen_cb = static fn ($v) => (is_string($v) ? $v : '') . ':gen';
+            $sub_cb = static fn ($v) => (is_string($v) ? $v : '') . ':sub';
+            $gen_hook = "sanitize_{$ot}_meta_{$mk}";
+            $sub_hook = "sanitize_{$ot}_meta_{$mk}_for_{$st}";
+            if (!empty($in['add_general'])) { add_filter($gen_hook, $gen_cb, 10, 3); }
+            if (!empty($in['add_subtype']) && '' !== $st) { add_filter($sub_hook, $sub_cb, 10, 4); }
+            try {
+                return wprs_url_transport(sanitize_meta($mk, $mv, $ot, $st));
+            } finally {
+                if (!empty($in['add_general'])) { remove_filter($gen_hook, $gen_cb, 10); }
+                if (!empty($in['add_subtype']) && '' !== $st) { remove_filter($sub_hook, $sub_cb, 10); }
+            }
+        })(),
+        'register_meta' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $events = [];
+            $ot = hex2bin($in['object_type']);
+            $mk = hex2bin($in['meta_key']);
+            $args = wprs_value_in($in['args']);
+            $dep = wprs_value_in($in['deprecated']);
+            $filter_cb = static function ($a) use (&$events) {
+                $events[] = 'register_meta_args';
+                if (!is_array($a)) { $a = []; }
+                $a['description'] = 'filtered-desc';
+                return $a;
+            };
+            if (!empty($in['filter_args'])) { add_filter('register_meta_args', $filter_cb, 10, 4); }
+            try {
+                $ok = register_meta($ot, $mk, $args, $dep);
+                $st = hex2bin($in['check_subtype']);
+                $keys = get_registered_meta_keys($ot, $st);
+                $entry = $keys[$mk] ?? null;
+                return [
+                    'ok' => $ok,
+                    'entry' => wprs_url_transport($entry),
+                    'events' => $events,
+                ];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'unregister_meta_key' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $ot = hex2bin($in['object_type']);
+            $mk = hex2bin($in['meta_key']);
+            $st = hex2bin($in['object_subtype']);
+            try {
+                if (!empty($in['register_first'])) {
+                    register_meta($ot, $mk, [
+                        'object_subtype' => $st,
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ]);
+                }
+                $ok = unregister_meta_key($ot, $mk, $st);
+                return ['ok' => $ok, 'exists_after' => registered_meta_key_exists($ot, $mk, $st)];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_registered_meta_keys' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(get_registered_meta_keys(hex2bin($in['object_type']), hex2bin($in['object_subtype'])));
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'registered_meta_key_exists' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return registered_meta_key_exists(
+                    hex2bin($in['object_type']),
+                    hex2bin($in['meta_key']),
+                    hex2bin($in['object_subtype'])
+                );
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'filter_default_metadata' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $saved_inst = wp_installing();
+            $GLOBALS['wp_meta_keys'] = [];
+            wp_installing(!empty($in['installing']));
+            $sub_map = [];
+            foreach ($in['subtypes'] as $s_entry) {
+                $sub_map[hex2bin($s_entry['object_type']) . ':' . (int) $s_entry['object_id']] = hex2bin($s_entry['subtype']);
+            }
+            $st_cb = static fn ($sub, $oid) => $sub_map['post:' . (int) $oid] ?? '';
+            add_filter('get_object_subtype_post', $st_cb, 10, 2);
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(filter_default_metadata(
+                    wprs_value_in($in['value']),
+                    (int) $in['object_id'],
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single'],
+                    hex2bin($in['meta_type'])
+                ));
+            } finally {
+                wp_installing($saved_inst);
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata_default' => (static function () use ($in) {
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $mt = hex2bin($in['meta_type']);
+            $hook = "default_{$mt}_metadata";
+            if (null !== $in['filter_value']) {
+                $fv = wprs_value_in($in['filter_value']);
+                add_filter($hook, static fn () => $fv, 10, 5);
+            }
+            try {
+                return wprs_url_transport(get_metadata_default(
+                    $mt,
+                    (int) $in['object_id'],
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single']
+                ));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata_raw' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            if (null !== $in['short_circuit'] && is_string($mt) && '' !== $mt) {
+                $sc = wprs_value_in($in['short_circuit']);
+                add_filter("get_{$mt}_metadata", static fn () => $sc, 10, 5);
+            }
+            try {
+                return wprs_url_transport(get_metadata_raw(
+                    $mt,
+                    wprs_value_in($in['object_id']),
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single']
+                ));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata' => (static function () use ($in) {
+            global $wpdb;
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(get_metadata(
+                    wprs_value_in($in['meta_type']),
+                    wprs_value_in($in['object_id']),
+                    hex2bin($in['meta_key']),
+                    (bool) $in['single']
+                ));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_registered_metadata' => (static function () use ($in) {
+            global $wpdb;
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            $ot = hex2bin($in['object_type']);
+            $oid = (int) $in['object_id'];
+            $sub = hex2bin($in['subtype']);
+            $table = _get_meta_table($ot);
+            $col = sanitize_key($ot . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col = $oid");
+            wp_cache_delete($oid, $ot . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            add_filter("get_object_subtype_{$ot}", static fn () => $sub, 10, 2);
+            try {
+                foreach ($in['register'] as $r) {
+                    register_meta(hex2bin($r['object_type']), hex2bin($r['meta_key']), wprs_value_in($r['args']));
+                }
+                return wprs_url_transport(get_registered_metadata($ot, $oid, hex2bin($in['meta_key'])));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col = $oid");
+                wp_cache_delete($oid, $ot . '_meta');
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'metadata_exists' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            if (null !== $in['short_circuit'] && is_string($mt) && '' !== $mt) {
+                $sc = wprs_value_in($in['short_circuit']);
+                add_filter("get_{$mt}_metadata", static fn () => $sc, 10, 5);
+            }
+            try {
+                return metadata_exists($mt, wprs_value_in($in['object_id']), hex2bin($in['meta_key']));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_metadata_by_mid' => (static function () use ($in) {
+            global $wpdb;
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            $mids = [];
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+                $mids[] = (int) $wpdb->insert_id;
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            $mid_arg = !empty($in['use_seeded_mid']) ? ($mids[0] ?? 999999) : wprs_value_in($in['meta_id']);
+            try {
+                $res = get_metadata_by_mid($mt, $mid_arg);
+                if (is_object($res)) {
+                    $id_col = ('user' === $mt) ? 'umeta_id' : 'meta_id';
+                    $obj_col = sanitize_key($mt . '_id');
+                    return [
+                        'found' => true,
+                        'id_matches' => ((int) $res->$id_col === ($mids[0] ?? 0)),
+                        'object_id' => wprs_url_transport($res->$obj_col),
+                        'meta_key' => wprs_url_transport($res->meta_key),
+                        'meta_value' => wprs_url_transport($res->meta_value),
+                    ];
+                }
+                return wprs_url_transport($res);
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            }
+        })(),
+        'update_metadata_by_mid' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            $mids = [];
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+                $mids[] = (int) $wpdb->insert_id;
+            }
+            $events = [];
+            if (!empty($in['record_postmeta_hooks'])) {
+                foreach (['update_postmeta', 'updated_postmeta'] as $hk) {
+                    add_action($hk, static function ($mid, $oid, $k, $v) use (&$events, $hk) {
+                        $events[] = ['hook' => $hk, 'key' => wprs_url_transport($k), 'val' => wprs_url_transport($v)];
+                    }, 10, 4);
+                }
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            $mid_arg = !empty($in['use_seeded_mid']) ? ($mids[0] ?? 999999) : wprs_value_in($in['meta_id']);
+            try {
+                $ok = update_metadata_by_mid($mt, $mid_arg, wprs_value_in($in['meta_value']), wprs_value_in($in['meta_key']));
+                $after = null;
+                if (!empty($mids)) {
+                    $row = get_metadata_by_mid($st, $mids[0]);
+                    if (is_object($row)) {
+                        $after = [
+                            'meta_key' => wprs_url_transport($row->meta_key),
+                            'meta_value' => wprs_url_transport($row->meta_value),
+                        ];
+                    }
+                }
+                return ['ok' => $ok, 'after' => $after, 'events' => $events];
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'delete_metadata_by_mid' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            $mids = [];
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+                $mids[] = (int) $wpdb->insert_id;
+            }
+            $events = [];
+            if (!empty($in['record_hooks'])) {
+                foreach (['delete_postmeta', 'deleted_postmeta', 'delete_commentmeta', 'deleted_commentmeta'] as $hk) {
+                    add_action($hk, static function () use (&$events, $hk) { $events[] = $hk; }, 10, 1);
+                }
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            $mid_arg = !empty($in['use_seeded_mid']) ? ($mids[0] ?? 999999) : wprs_value_in($in['meta_id']);
+            try {
+                $ok = delete_metadata_by_mid($mt, $mid_arg);
+                $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM $table WHERE $col IN (990001, 990002)");
+                return ['ok' => $ok, 'remaining' => $remaining, 'events' => $events];
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'delete_metadata' => (static function () use ($in) {
+            global $wpdb;
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            try {
+                $ok = delete_metadata(
+                    wprs_value_in($in['meta_type']),
+                    wprs_value_in($in['object_id']),
+                    wprs_value_in($in['meta_key']),
+                    wprs_value_in($in['meta_value']),
+                    (bool) $in['delete_all']
+                );
+                $remaining = (int) $wpdb->get_var("SELECT COUNT(*) FROM $table WHERE $col IN (990001, 990002)");
+                return ['ok' => $ok, 'remaining' => $remaining];
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+            }
+        })(),
+        'update_meta_cache' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $st = hex2bin($in['seed_type']);
+            $table = _get_meta_table($st);
+            $col = sanitize_key($st . '_id');
+            $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002, 990003)");
+            wp_cache_delete(990001, $st . '_meta');
+            wp_cache_delete(990002, $st . '_meta');
+            wp_cache_delete(990003, $st . '_meta');
+            foreach ($in['seed'] as $r) {
+                $wpdb->insert($table, [
+                    $col => (int) $r['object_id'],
+                    'meta_key' => hex2bin($r['key']),
+                    'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                ]);
+            }
+            $mt = wprs_value_in($in['meta_type']);
+            if (null !== $in['short_circuit'] && is_string($mt) && '' !== $mt) {
+                $sc = wprs_value_in($in['short_circuit']);
+                add_filter("update_{$mt}_metadata_cache", static fn () => $sc, 10, 2);
+            }
+            try {
+                return wprs_url_transport(update_meta_cache($mt, wprs_value_in($in['object_ids'])));
+            } finally {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002, 990003)");
+                wp_cache_delete(990001, $st . '_meta');
+                wp_cache_delete(990002, $st . '_meta');
+                wp_cache_delete(990003, $st . '_meta');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_meta_sql' => wprs_url_transport(get_meta_sql(
+            wprs_value_in($in['meta_query']),
+            hex2bin($in['type']),
+            hex2bin($in['primary_table']),
+            hex2bin($in['primary_id_column'])
+        )),
+        'wp_metadata_lazyloader' => (static function () use ($in) {
+            global $wpdb;
+            $saved_filters = array_map(static fn ($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $op = hex2bin($in['op']);
+            $ot = hex2bin($in['object_type']);
+            $ids = array_map('intval', $in['object_ids']);
+            $loader = wp_metadata_lazyloader();
+            $loader->reset_queue('term');
+            $loader->reset_queue('comment');
+            $loader->reset_queue('blog');
+            $table = in_array($ot, ['term', 'comment'], true) ? _get_meta_table($ot) : false;
+            $col = $table ? sanitize_key($ot . '_id') : '';
+            if ($table) {
+                $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                wp_cache_delete(990001, $ot . '_meta');
+                wp_cache_delete(990002, $ot . '_meta');
+                foreach ($in['seed'] as $r) {
+                    $wpdb->insert($table, [
+                        $col => (int) $r['object_id'],
+                        'meta_key' => hex2bin($r['key']),
+                        'meta_value' => maybe_serialize(wprs_value_in($r['value'])),
+                    ]);
+                }
+            }
+            $events = [];
+            add_action('metadata_lazyloader_queued_objects', static function ($q_ids, $q_type) use (&$events) {
+                $events[] = ['queued' => wprs_url_transport($q_type)];
+            }, 10, 3);
+            $get_pending = static function ($l, $t) {
+                $rp = new ReflectionProperty($l, 'pending_objects');
+                $rp->setAccessible(true);
+                $p = $rp->getValue($l);
+                return array_values(array_map('intval', array_keys($p[$t] ?? [])));
+            };
+            try {
+                if ('queue' === $op) {
+                    $res = $loader->queue_objects($ot, $ids);
+                    if (is_wp_error($res)) {
+                        return ['ok' => false, 'error' => $res->get_error_code(), 'events' => $events];
+                    }
+                    return ['ok' => true, 'pending' => $get_pending($loader, $ot), 'events' => $events];
+                }
+                if ('reset' === $op) {
+                    $loader->queue_objects($ot, $ids);
+                    $res = $loader->reset_queue($ot);
+                    if (is_wp_error($res)) {
+                        return ['ok' => false, 'error' => $res->get_error_code()];
+                    }
+                    return ['ok' => true, 'pending' => $get_pending($loader, $ot)];
+                }
+                if ('trigger' === $op) {
+                    $loader->queue_objects($ot, $ids);
+                    $val = get_metadata($ot, (int) $in['trigger_id'], 'k1', true);
+                    $found = false;
+                    if (!empty($ids)) {
+                        wp_cache_get($ids[0], $ot . '_meta', false, $found);
+                    }
+                    return [
+                        'val' => wprs_url_transport($val),
+                        'pending_after' => $get_pending($loader, $ot),
+                        'cached_first' => (bool) $found,
+                    ];
+                }
+                if ('deprecated_term' === $op) {
+                    $loader->queue_objects('term', $ids);
+                    $ret = $loader->lazyload_term_meta(null);
+                    return ['ret' => wprs_url_transport($ret), 'pending_after' => $get_pending($loader, 'term')];
+                }
+                if ('deprecated_comment' === $op) {
+                    $loader->queue_objects('comment', $ids);
+                    $ret = $loader->lazyload_comment_meta(null);
+                    return ['ret' => wprs_url_transport($ret), 'pending_after' => $get_pending($loader, 'comment')];
+                }
+                throw new RuntimeException('Unknown lazyloader op');
+            } finally {
+                $loader->reset_queue('term');
+                $loader->reset_queue('comment');
+                $loader->reset_queue('blog');
+                if ($table) {
+                    $wpdb->query("DELETE FROM $table WHERE $col IN (990001, 990002)");
+                    wp_cache_delete(990001, $ot . '_meta');
+                    wp_cache_delete(990002, $ot . '_meta');
+                }
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_get_server_protocol' => (static function () use ($in) {
+            $saved = $_SERVER['SERVER_PROTOCOL'] ?? null;
+            if (null === $in['server_protocol']) {
+                unset($_SERVER['SERVER_PROTOCOL']);
+            } else {
+                $_SERVER['SERVER_PROTOCOL'] = hex2bin($in['server_protocol']);
+            }
+            try {
+                return wp_get_server_protocol();
+            } finally {
+                if (null === $saved) { unset($_SERVER['SERVER_PROTOCOL']); } else { $_SERVER['SERVER_PROTOCOL'] = $saved; }
+            }
+        })(),
+        'wp_convert_hr_to_bytes' => wp_convert_hr_to_bytes(hex2bin($in['value'])),
+        'wp_is_ini_value_changeable' => wp_is_ini_value_changeable(hex2bin($in['setting'])),
+        'status_header' => (static function () use ($in, $scalar) {
+            $saved_sp = $_SERVER['SERVER_PROTOCOL'] ?? null;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            if (null === $in['server_protocol']) {
+                unset($_SERVER['SERVER_PROTOCOL']);
+            } else {
+                $_SERVER['SERVER_PROTOCOL'] = hex2bin($in['server_protocol']);
+            }
+            $calls = [];
+            $emitted = null;
+            $suf = null === $in['filter_suffix'] ? null : hex2bin($in['filter_suffix']);
+            $code = $scalar($in['code']);
+            $desc = hex2bin($in['description']);
+            add_filter('status_header', static function ($sh, $c, $d, $p) use (&$calls, $suf) {
+                $calls[] = [
+                    'status_header' => wprs_url_transport($sh),
+                    'code' => wprs_url_transport($c),
+                    'description' => wprs_url_transport($d),
+                    'protocol' => wprs_url_transport($p),
+                ];
+                return null !== $suf ? ($sh . $suf) : $sh;
+            }, 10, 4);
+            add_filter('status_header', static function ($sh, $c) use (&$emitted) {
+                $emitted = ['header' => wprs_url_transport($sh), 'code' => (int) $c];
+                return $sh;
+            }, 999999, 2);
+            try {
+                status_header($code, $desc);
+                return ['emitted' => $emitted, 'calls' => $calls];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (null === $saved_sp) { unset($_SERVER['SERVER_PROTOCOL']); } else { $_SERVER['SERVER_PROTOCOL'] = $saved_sp; }
+            }
+        })(),
+        'wp_get_nocache_headers' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $calls = [];
+            if ($in['add_extra'] || $in['override_lm']) {
+                add_filter('nocache_headers', static function ($h) use (&$calls, $in) {
+                    $calls[] = 'nocache_headers';
+                    if ($in['add_extra']) { $h['X-Custom'] = '1'; }
+                    if ($in['override_lm']) { $h['Last-Modified'] = 'Mon, 01 Jan 2024 00:00:00 GMT'; }
+                    return $h;
+                }, 10, 1);
+            }
+            try {
+                $res = wp_get_nocache_headers();
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_dirsize' => (static function () use ($in) {
+            $tmp = sys_get_temp_dir() . '/wprs_php_gds_' . getmypid() . '_' . mt_rand();
+            $sub = $tmp . '/sub';
+            mkdir($sub, 0777, true);
+            file_put_contents($tmp . '/a.txt', '12345');
+            file_put_contents($sub . '/b.txt', '1234567890');
+            $target = match ($in['target']) {
+                'missing' => $tmp . '/nope',
+                'sub' => $sub,
+                default => $tmp,
+            };
+            $saved_cache = get_transient('dirsize_cache');
+            delete_transient('dirsize_cache');
+            if (null !== $in['cached']) {
+                set_transient('dirsize_cache', [$target => (int) $in['cached']], 3600);
+            }
+            try {
+                $res = get_dirsize($target, 30);
+                $after = get_transient('dirsize_cache');
+                $cached_after = is_array($after) && array_key_exists($target, $after) ? $after[$target] : null;
+                return ['result' => wprs_url_transport($res), 'cached_after' => wprs_url_transport($cached_after)];
+            } finally {
+                if (false === $saved_cache) { delete_transient('dirsize_cache'); } else { set_transient('dirsize_cache', $saved_cache, 3600); }
+                @unlink($sub . '/b.txt');
+                @rmdir($sub);
+                @unlink($tmp . '/a.txt');
+                @rmdir($tmp);
+            }
+        })(),
+        'clean_dirsize_cache' => (static function () use ($in) {
+            $saved_cache = get_transient('dirsize_cache');
+            $init_cache = wprs_value_in($in['cache']);
+            if (false === $init_cache) {
+                delete_transient('dirsize_cache');
+            } else {
+                set_transient('dirsize_cache', $init_cache, 3600);
+            }
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $err = null;
+            add_action('wp_trigger_error_always_run', static function ($fn, $msg) use (&$err) {
+                $err = $msg;
+            }, 10, 2);
+            try {
+                clean_dirsize_cache(wprs_value_in($in['path']));
+                $after = get_transient('dirsize_cache');
+                return [
+                    'error' => null === $err ? null : wprs_url_transport($err),
+                    'cache' => wprs_url_transport($after),
+                ];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (false === $saved_cache) { delete_transient('dirsize_cache'); } else { set_transient('dirsize_cache', $saved_cache, 3600); }
+            }
+        })(),
+        '_delete_option_fresh_site' => (static function () use ($in) {
+            global $wpdb;
+            $saved_val = get_option('fresh_site', '__MISSING__');
+            $saved_auto = $wpdb->get_var("SELECT autoload FROM $wpdb->options WHERE option_name = 'fresh_site'");
+            delete_option('fresh_site');
+            if (null !== $in['initial']) {
+                add_option('fresh_site', hex2bin($in['initial']), '', $in['initial_autoload'] === 'on');
+            }
+            try {
+                _delete_option_fresh_site();
+                $val = get_option('fresh_site', false);
+                $auto = $wpdb->get_var("SELECT autoload FROM $wpdb->options WHERE option_name = 'fresh_site'");
+                return ['value' => wprs_url_transport($val), 'autoload' => $auto];
+            } finally {
+                delete_option('fresh_site');
+                if ('__MISSING__' !== $saved_val) {
+                    add_option('fresh_site', $saved_val, '', in_array($saved_auto, ['yes', 'on', 'auto-on', 'auto'], true));
+                }
+            }
+        })(),
+        'wp_raise_memory_limit' => (static function () use ($in) {
+            $saved_mem = ini_get('memory_limit');
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $ctx = hex2bin($in['context']);
+            ini_set('memory_limit', hex2bin($in['current_limit']));
+            $calls = [];
+            if (null !== $in['filter_override']) {
+                $ov = hex2bin($in['filter_override']);
+                $hook = match ($ctx) {
+                    'admin' => 'admin_memory_limit',
+                    'image' => 'image_memory_limit',
+                    'cron' => 'cron_memory_limit',
+                    default => "{$ctx}_memory_limit",
+                };
+                add_filter($hook, static function () use (&$calls, $hook, $ov) {
+                    $calls[] = $hook;
+                    return $ov;
+                }, 10, 1);
+            }
+            try {
+                $res = wp_raise_memory_limit($ctx);
+                return ['result' => wprs_url_transport($res), 'calls' => $calls];
+            } finally {
+                ini_set('memory_limit', $saved_mem);
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_debug_backtrace_summary' => (static function () use ($in) {
+            if (!class_exists('WprsBtHelper')) {
+                eval('
+                    class WprsBtHelper {
+                        public function leaf($ic, $sf, $pr) {
+                            return wp_debug_backtrace_summary($ic, $sf, $pr);
+                        }
+                        public static function mid($ic, $sf, $pr) {
+                            return (new self())->leaf($ic, $sf, $pr);
+                        }
+                    }
+                    function wprs_bt_entry($ic, $sf, $pr, $via_hook) {
+                        if ($via_hook) {
+                            $out = null;
+                            $cb = static function () use (&$out, $ic, $sf, $pr) {
+                                $out = WprsBtHelper::mid($ic, $sf, $pr);
+                            };
+                            add_action("wprs_bt_hook", $cb, 10, 0);
+                            do_action("wprs_bt_hook");
+                            remove_action("wprs_bt_hook", $cb, 10);
+                            return $out;
+                        }
+                        return WprsBtHelper::mid($ic, $sf, $pr);
+                    }
+                ');
+            }
+            $ic = null === $in['ignore_class'] ? null : hex2bin($in['ignore_class']);
+            $sf = (int) $in['skip_frames'];
+            $pr = (bool) $in['pretty'];
+            $vh = (bool) $in['via_hook'];
+            $res = wprs_bt_entry($ic, $sf, $pr, $vh);
+            if ($pr) {
+                $pos = strpos($res, 'wprs_bt_entry');
+                if (false !== $pos) {
+                    $res = substr($res, $pos);
+                }
+            } else {
+                $idx = array_search('wprs_bt_entry', $res, true);
+                if (false !== $idx) {
+                    $res = array_slice($res, 0, $idx + 1);
+                }
+            }
+            return wprs_url_transport($res);
+        })(),
+        'wp_auth_check_load' => (static function () use ($in) {
+            if (!class_exists('WP_Screen')) {
+                require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+            }
+            $saved_u = wp_get_current_user()->ID;
+            $saved_screen = $GLOBALS['current_screen'] ?? null;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            wp_dequeue_style('wp-auth-check');
+            wp_dequeue_script('wp-auth-check');
+            remove_action('admin_print_footer_scripts', 'wp_auth_check_html', 5);
+            remove_action('wp_print_footer_scripts', 'wp_auth_check_html', 5);
+            wp_set_current_user($in['logged_in'] ? 1 : 0);
+            if ($in['is_admin']) {
+                $GLOBALS['current_screen'] = WP_Screen::get(hex2bin($in['screen_id']));
+            } else {
+                $GLOBALS['current_screen'] = null;
+            }
+            $calls = [];
+            if (null !== $in['filter_val']) {
+                $fv = (bool) $in['filter_val'];
+                add_filter('wp_auth_check_load', static function ($show) use (&$calls, $fv) {
+                    $calls[] = ['hook' => 'wp_auth_check_load', 'show' => (bool) $show];
+                    return $fv;
+                }, 10, 2);
+            }
+            try {
+                wp_auth_check_load();
+                return [
+                    'enqueued' => wp_style_is('wp-auth-check', 'enqueued') && wp_script_is('wp-auth-check', 'enqueued'),
+                    'admin_action' => wprs_url_transport(has_action('admin_print_footer_scripts', 'wp_auth_check_html')),
+                    'wp_action' => wprs_url_transport(has_action('wp_print_footer_scripts', 'wp_auth_check_html')),
+                    'calls' => $calls,
+                ];
+            } finally {
+                wp_dequeue_style('wp-auth-check');
+                wp_dequeue_script('wp-auth-check');
+                wp_set_current_user($saved_u);
+                $GLOBALS['current_screen'] = $saved_screen;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_auth_check_html' => (static function () use ($in) {
+            $saved_host = $_SERVER['HTTP_HOST'] ?? null;
+            $saved_https = $_SERVER['HTTPS'] ?? null;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $login_url = hex2bin($in['login_url']);
+            $_SERVER['HTTP_HOST'] = hex2bin($in['http_host']);
+            if ($in['is_ssl']) { $_SERVER['HTTPS'] = 'on'; } else { unset($_SERVER['HTTPS']); }
+            add_filter('login_url', static fn() => $login_url, 10, 1);
+            $calls = [];
+            if (null !== $in['filter_same']) {
+                $fs = (bool) $in['filter_same'];
+                add_filter('wp_auth_check_same_domain', static function ($same) use (&$calls, $fs) {
+                    $calls[] = ['hook' => 'wp_auth_check_same_domain', 'same' => (bool) $same];
+                    return $fs;
+                }, 10, 1);
+            }
+            try {
+                ob_start();
+                wp_auth_check_html();
+                $html = ob_get_clean();
+                return ['html' => wprs_url_transport($html), 'calls' => $calls];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (null === $saved_host) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $saved_host; }
+                if (null === $saved_https) { unset($_SERVER['HTTPS']); } else { $_SERVER['HTTPS'] = $saved_https; }
+            }
+        })(),
+        'wp_maybe_load_widgets' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            remove_action('_admin_menu', 'wp_widgets_add_menu', 10);
+            $calls = [];
+            if (null !== $in['filter_val']) {
+                $fv = (bool) $in['filter_val'];
+                add_filter('load_default_widgets', static function () use (&$calls, $fv) {
+                    $calls[] = 'load_default_widgets';
+                    return $fv;
+                }, 10, 1);
+            }
+            try {
+                wp_maybe_load_widgets();
+                return [
+                    'has_action' => wprs_url_transport(has_action('_admin_menu', 'wp_widgets_add_menu')),
+                    'calls' => $calls,
+                ];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_widgets_add_menu' => (static function () use ($in) {
+            $saved_sub = $GLOBALS['submenu'] ?? null;
+            $saved_feat = $GLOBALS['_wp_theme_features']['widgets'] ?? '__UNSET__';
+            $GLOBALS['submenu'] = wprs_value_in($in['submenu']);
+            if ($in['supports_widgets']) {
+                add_theme_support('widgets');
+            } else {
+                remove_theme_support('widgets');
+            }
+            try {
+                wp_widgets_add_menu();
+                return wprs_url_transport($GLOBALS['submenu']);
+            } finally {
+                $GLOBALS['submenu'] = $saved_sub;
+                if ('__UNSET__' === $saved_feat) {
+                    unset($GLOBALS['_wp_theme_features']['widgets']);
+                } else {
+                    $GLOBALS['_wp_theme_features']['widgets'] = $saved_feat;
+                }
+            }
+        })(),
+        'wp_schedule_delete_old_privacy_export_files' => (static function () use ($in) {
+            $saved_cron = _get_cron_array();
+            wp_clear_scheduled_hook('wp_privacy_delete_old_export_files');
+            $before = false;
+            if ($in['already_scheduled']) {
+                wp_schedule_event(1700000000, 'hourly', 'wp_privacy_delete_old_export_files');
+                $before = wp_next_scheduled('wp_privacy_delete_old_export_files');
+            }
+            try {
+                wp_schedule_delete_old_privacy_export_files();
+                $after = wp_next_scheduled('wp_privacy_delete_old_export_files');
+                return ['scheduled' => false !== $after, 'added' => ($before === false && $after !== false)];
+            } finally {
+                _set_cron_array($saved_cron);
+            }
+        })(),
+        'wp_schedule_personal_data_cleanup_requests' => (static function () use ($in) {
+            $saved_cron = _get_cron_array();
+            wp_clear_scheduled_hook('wp_privacy_personal_data_cleanup_requests');
+            $before = false;
+            if ($in['already_scheduled']) {
+                wp_schedule_event(1700000000, 'daily', 'wp_privacy_personal_data_cleanup_requests');
+                $before = wp_next_scheduled('wp_privacy_personal_data_cleanup_requests');
+            }
+            try {
+                wp_schedule_personal_data_cleanup_requests();
+                $after = wp_next_scheduled('wp_privacy_personal_data_cleanup_requests');
+                return ['scheduled' => false !== $after, 'added' => ($before === false && $after !== false)];
+            } finally {
+                _set_cron_array($saved_cron);
+            }
+        })(),
+        'is_blog_installed' => (static function () use ($in) {
+            $saved = wp_cache_get('is_blog_installed');
+            wp_cache_delete('is_blog_installed');
+            if ($in['cached']) {
+                wp_cache_set('is_blog_installed', true);
+            }
+            try {
+                $res = is_blog_installed();
+                $cached_after = wp_cache_get('is_blog_installed');
+                return ['result' => $res, 'cached_after' => wprs_url_transport($cached_after)];
+            } finally {
+                if (false === $saved) { wp_cache_delete('is_blog_installed'); } else { wp_cache_set('is_blog_installed', $saved); }
+            }
+        })(),
+        'post_type_exists' => post_type_exists(wprs_value_in($in['post_type'])),
+        'is_post_type_hierarchical' => is_post_type_hierarchical(wprs_value_in($in['post_type'])),
+        'get_post_type_object' => (function () use ($in) {
+            $obj = get_post_type_object(wprs_value_in($in['post_type']));
+            if (null === $obj) { return null; }
+            return [
+                'name' => $obj->name,
+                'public' => (bool) $obj->public,
+                'publicly_queryable' => (bool) $obj->publicly_queryable,
+                'exclude_from_search' => (bool) $obj->exclude_from_search,
+                'hierarchical' => (bool) $obj->hierarchical,
+                'query_var' => $obj->query_var,
+                'has_archive' => (bool) $obj->has_archive,
+                '_builtin' => (bool) $obj->_builtin,
+            ];
+        })(),
+        'add_post_type_support' => (function () use ($in) {
+            global $_wp_post_type_features;
+            $saved = $_wp_post_type_features;
+            try {
+                $pt = hex2bin($in['post_type']);
+                $feat = wprs_value_in($in['feature']);
+                $args = array_map('wprs_value_in', $in['args']);
+                add_post_type_support($pt, $feat, ...$args);
+                return wprs_url_transport(get_all_post_type_supports($pt));
+            } finally {
+                $_wp_post_type_features = $saved;
+            }
+        })(),
+        'remove_post_type_support' => (function () use ($in) {
+            global $_wp_post_type_features;
+            $saved = $_wp_post_type_features;
+            try {
+                $pt = hex2bin($in['post_type']);
+                remove_post_type_support($pt, hex2bin($in['feature']));
+                return wprs_url_transport(get_all_post_type_supports($pt));
+            } finally {
+                $_wp_post_type_features = $saved;
+            }
+        })(),
+        'get_all_post_type_supports' => wprs_url_transport(get_all_post_type_supports(hex2bin($in['post_type']))),
+        'get_post_types_by_support' => wprs_url_transport(get_post_types_by_support(wprs_value_in($in['feature']), hex2bin($in['operator']))),
+        'register_post_status' => (function () use ($in) {
+            global $wp_post_statuses;
+            $saved = $wp_post_statuses;
+            try {
+                $res = register_post_status(hex2bin($in['status']), wprs_value_in($in['args']));
+                return wprs_url_transport((array) $res);
+            } finally {
+                $wp_post_statuses = $saved;
+            }
+        })(),
+        'get_post_status_object' => (function () use ($in) {
+            $res = get_post_status_object(wprs_value_in($in['status']));
+            return null === $res ? null : wprs_url_transport((array) $res);
+        })(),
+        'get_post_stati' => (function () use ($in) {
+            $output = hex2bin($in['output']);
+            $res = get_post_stati(wprs_value_in($in['args']), $output, hex2bin($in['operator']));
+            if ('objects' === $output) {
+                $mapped = [];
+                foreach ($res as $k => $v) { $mapped[$k] = (array) $v; }
+                return wprs_url_transport($mapped);
+            }
+            return wprs_url_transport($res);
+        })(),
+        'get_post_statuses' => wprs_url_transport(get_post_statuses()),
+        'get_page_statuses' => wprs_url_transport(get_page_statuses()),
+        'is_post_status_viewable' => (function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                if (null !== $in['filter_val']) {
+                    $fv = wprs_value_in($in['filter_val']);
+                    add_filter('is_post_status_viewable', fn() => $fv, 10, 2);
+                }
+                return is_post_status_viewable(wprs_value_in($in['status']));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'register_post_meta' => (function () use ($in) {
+            global $wp_meta_keys;
+            $saved_keys = $wp_meta_keys;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $pt = hex2bin($in['post_type']);
+                $mk = hex2bin($in['meta_key']);
+                $args = wprs_value_in($in['args']);
+                $ok = register_post_meta($pt, $mk, is_array($args) ? $args : []);
+                return ['ok' => $ok, 'registered' => registered_meta_key_exists('post', $mk, $pt)];
+            } finally {
+                $wp_meta_keys = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'unregister_post_meta' => (function () use ($in) {
+            global $wp_meta_keys;
+            $saved_keys = $wp_meta_keys;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $pt = hex2bin($in['post_type']);
+                $mk = hex2bin($in['meta_key']);
+                if ($in['pre_register']) { register_post_meta($pt, $mk, []); }
+                $ok = unregister_post_meta($pt, $mk);
+                return ['ok' => $ok, 'still_registered' => registered_meta_key_exists('post', $mk, $pt)];
+            } finally {
+                $wp_meta_keys = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        '_count_posts_cache_key' => (function () use ($in) {
+            $saved_uid = get_current_user_id();
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                wp_set_current_user((int) $in['user_id']);
+                if ((int) $in['user_id'] > 0 && !$in['can_read_private']) {
+                    add_filter('user_has_cap', function ($allcaps) {
+                        $allcaps['read_private_posts'] = false;
+                        $allcaps['read_private_pages'] = false;
+                        return $allcaps;
+                    }, 10, 1);
+                }
+                return bin2hex(_count_posts_cache_key(hex2bin($in['type']), hex2bin($in['perm'])));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                wp_set_current_user($saved_uid);
+            }
+        })(),
+        'get_post_mime_types' => (function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                if ($in['add_custom']) {
+                    add_filter('post_mime_types', function ($mimes) {
+                        $mimes['custom/x'] = ['Custom', 'Manage Custom'];
+                        return $mimes;
+                    });
+                }
+                return wprs_url_transport(get_post_mime_types());
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_match_mime_types' => wprs_url_transport(wp_match_mime_types(wprs_value_in($in['wild']), wprs_value_in($in['real']))),
+        'wp_post_mime_type_where' => bin2hex(wp_post_mime_type_where(wprs_value_in($in['mimes']), hex2bin($in['alias']))),
+        'get_extended' => wprs_url_transport(get_extended(hex2bin($in['post']))),
+        '_wp_relative_upload_path' => (function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                add_filter('upload_dir', function ($u) {
+                    $u['basedir'] = '/var/www/uploads';
+                    return $u;
+                });
+                if (null !== $in['filter_prefix']) {
+                    $pfx = hex2bin($in['filter_prefix']);
+                    add_filter('_wp_relative_upload_path', fn($new_path) => $pfx . $new_path, 10, 2);
+                }
+                return wprs_url_transport(_wp_relative_upload_path(hex2bin($in['path'])));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        '_truncate_post_slug' => bin2hex(_truncate_post_slug(hex2bin($in['slug']), (int) $in['length'])),
+        'get_page_children' => (function () use ($in) {
+            $pages = array_map(fn($p) => (object) ['ID' => (int) $p['id'], 'post_parent' => (int) $p['parent'], 'post_name' => hex2bin($p['name'])], $in['pages']);
+            return array_map(fn($p) => (int) $p->ID, get_page_children((int) $in['page_id'], $pages));
+        })(),
+        'get_page_hierarchy' => (function () use ($in) {
+            $pages = array_map(fn($p) => (object) ['ID' => (int) $p['id'], 'post_parent' => (int) $p['parent'], 'post_name' => hex2bin($p['name'])], $in['pages']);
+            return wprs_url_transport(get_page_hierarchy($pages, (int) $in['page_id']));
+        })(),
+        '_page_traverse_name' => (function () use ($in) {
+            $children = [];
+            foreach ($in['pages'] as $p) {
+                $children[(int) $p['parent']][] = (object) ['ID' => (int) $p['id'], 'post_parent' => (int) $p['parent'], 'post_name' => hex2bin($p['name'])];
+            }
+            $result = [];
+            _page_traverse_name((int) $in['page_id'], $children, $result);
+            return wprs_url_transport($result);
+        })(),
+        'wp_resolve_post_date' => (function () use ($in) {
+            $saved_tz = get_option('timezone_string');
+            $saved_off = get_option('gmt_offset');
+            try {
+                update_option('timezone_string', hex2bin($in['tz']));
+                update_option('gmt_offset', 0);
+                return wprs_url_transport(wp_resolve_post_date(hex2bin($in['post_date']), hex2bin($in['post_date_gmt'])));
+            } finally {
+                update_option('timezone_string', $saved_tz);
+                update_option('gmt_offset', $saved_off);
+            }
+        })(),
+        'wp_cache_set_posts_last_changed' => (function () use ($in) {
+            $saved_prev = wp_cache_get('last_changed', 'posts');
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                if (null === $in['prev']) { wp_cache_delete('last_changed', 'posts'); }
+                else { wp_cache_set('last_changed', hex2bin($in['prev']), 'posts'); }
+                $cap_group = '';
+                $cap_time = '';
+                $cap_prev = null;
+                add_action('wp_cache_set_last_changed', function ($g, $t, $p) use (&$cap_group, &$cap_time, &$cap_prev) {
+                    $cap_group = $g;
+                    $cap_time = $t;
+                    $cap_prev = $p;
+                }, 10, 3);
+                wp_cache_set_posts_last_changed();
+                $stored = wp_cache_get('last_changed', 'posts');
+                return [
+                    'stored_matches' => ($stored === $cap_time && $cap_time !== ''),
+                    'group' => bin2hex($cap_group),
+                    'prev' => wprs_url_transport($cap_prev),
+                ];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (false === $saved_prev) { wp_cache_delete('last_changed', 'posts'); }
+                else { wp_cache_set('last_changed', $saved_prev, 'posts'); }
+            }
+        })(),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }
 
+$plugin_fns = [
+    '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
+    'plugin_dir_path', 'plugin_dir_url', 'register_activation_hook',
+    'register_deactivation_hook', 'register_uninstall_hook',
+    'add_action', 'remove_action', 'remove_all_actions', 'has_action',
+    'current_action', 'doing_action', 'apply_filters_ref_array',
+    'do_action_ref_array', '_wp_call_all_hook', 'apply_filters_deprecated',
+    'do_action_deprecated',
+];
+$utf8_fns = ['wp_has_noncharacters'];
+$compat_utf8_fns = [
+    '_wp_scan_utf8', '_wp_is_valid_utf8_fallback', '_wp_scrub_utf8_fallback',
+    '_wp_utf8_codepoint_count', '_wp_utf8_codepoint_span', '_wp_has_noncharacters_fallback',
+    '_wp_utf8_encode_fallback', '_wp_utf8_decode_fallback',
+];
+$option_fns = [
+    'wp_protect_special_option', 'form_option',
+    'register_setting', 'unregister_setting',
+    'get_registered_settings', 'filter_default_option',
+    'register_initial_settings', 'wp_prime_option_caches_by_group',
+    'get_network_option', 'add_network_option',
+    'update_network_option', 'delete_network_option',
+    'wp_prime_network_option_caches', 'wp_load_core_site_options',
+    'wp_user_settings', 'get_user_setting',
+    'set_user_setting', 'delete_user_setting',
+    'get_all_user_settings', 'wp_set_all_user_settings',
+    'delete_all_user_settings',
+];
+$meta_fns = [
+    '_get_meta_table', '_wp_register_meta_args_allowed_list',
+    'sanitize_meta', 'register_meta',
+    'unregister_meta_key', 'get_registered_meta_keys',
+    'registered_meta_key_exists', 'filter_default_metadata',
+    'get_metadata_default', 'get_metadata_raw',
+    'get_metadata', 'get_registered_metadata',
+    'metadata_exists', 'get_metadata_by_mid',
+    'update_metadata_by_mid', 'delete_metadata_by_mid',
+    'delete_metadata', 'update_meta_cache',
+    'get_meta_sql', 'wp_metadata_lazyloader',
+];
+$load_fns = ['wp_get_server_protocol', 'wp_convert_hr_to_bytes', 'wp_is_ini_value_changeable'];
+$post_fns = [
+    'post_type_exists', 'is_post_type_hierarchical', 'get_post_type_object',
+    'add_post_type_support', 'remove_post_type_support', 'get_all_post_type_supports',
+    'get_post_types_by_support', 'register_post_status', 'get_post_status_object',
+    'get_post_stati', 'get_post_statuses', 'get_page_statuses',
+    'is_post_status_viewable', 'register_post_meta', 'unregister_post_meta',
+    '_count_posts_cache_key', 'get_post_mime_types', 'wp_match_mime_types',
+    'wp_post_mime_type_where', 'get_extended', '_wp_relative_upload_path',
+    '_truncate_post_slug', 'get_page_children', 'get_page_hierarchy',
+    '_page_traverse_name', 'wp_resolve_post_date', 'wp_cache_set_posts_last_changed',
+];
+$ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
+    : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
+    : (in_array($function, $compat_utf8_fns, true) ? 'wp-includes/compat-utf8.php::'
+    : (in_array($function, $option_fns, true) ? 'wp-includes/option.php::'
+    : (in_array($function, $meta_fns, true) ? 'wp-includes/meta.php::'
+    : (in_array($function, $load_fns, true) ? 'wp-includes/load.php::'
+    : (in_array($function, $post_fns, true) ? 'wp-includes/post.php::'
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))))));
+
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
-    'reference' => 'wp-includes/functions.php::' . $function, 'cases' => $output]);
+    'reference' => $ref_file . $function, 'cases' => $output]);

@@ -945,7 +945,7 @@ fn print_font_faces<C: ThemeContext>(
 /// sanitize_html_class() without a fallback: %-encoded octets are removed,
 /// then everything but A-Z, a-z, 0-9, _ and - (sanitize_html_class
 /// callbacks are refused by the caller).
-fn sanitize_html_class_plain(value: &[u8]) -> Vec<u8> {
+pub(crate) fn sanitize_html_class_plain(value: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < value.len() {

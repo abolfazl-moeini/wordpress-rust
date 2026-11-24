@@ -10,6 +10,14 @@ Updated: 2026-11-22 (query/REST: installed-theme collection and item reads suppo
 Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest; REST content routes Area 1 complete and verified across http:rest- and rest:user-create (media:upload rows await media_upload_check); advancing to Area 2: REST permission matrix).
 Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu/text widgets also save, show rendered_form and POST widget-types/<id>/encode; audio/image/video/gallery media widgets also save and show forms, empty-content ones render empty (media with content refuses: render_media not ported); text widgets with markup and no visual flag (DOM check), rss and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
+Updated: 2026-11-22 (parity backfill batch 0: multi-report `wprs parity` + cumulative `parity-report.json` + `./harness/run parity` + smoke REST routes; cli-command 0->109/415, rest-route 40->85/257, function 402/4383, method 268/7528).
+Updated: 2026-11-22 (parity backfill batch 1: core blocks; block 0->73/115).
+Updated: 2026-11-22 (parity backfill batch 2: admin-ajax + ajax-callback + wp_ajax_* functions; admin-ajax 0->65/96, ajax-callback 0->65/96, function 402->467/4383).
+Updated: 2026-11-22 (parity backfill batch 3: admin screens; admin-entry 0->66/135).
+Updated: 2026-11-23 (admin gaps: admin.php, menu-header, edit-form-blocks, edit-tag-form, widgets-form-blocks, admin-functions, custom-background, async-upload, load-scripts, load-styles credited in the ledger; include-* direct-access cases added to admin:core).
+Updated: 2026-11-22 (parity backfill batch 4: classes, dispatched hooks, WXR export & icons functions; class 0->85/824, hook 0->156/3110, function 467->484/4383, cli-command 109->117/415).
+Updated: 2026-11-22 (parity backfill batch 5: render_block_core_* and doc-comment functions/methods/classes; function 484->752/4383, method 268->400/7528, class 85->105/824; total 710->1884 verified).
+Updated: 2026-11-23 (port/blocks: Area 2 Global styles and theme.json — WP_Theme_JSON, WP_Theme_JSON_Data, WP_Theme_JSON_Resolver, WP_Style_Engine*, WP_Duotone (all 38 methods), and global-styles-and-settings.php — complete and verified across `suite theme`; advancing to Area 3: Block theme template resolution).
 
 ## Scope and priority
 
@@ -68,8 +76,35 @@ capabilities) and M5 (REST reads).
   Draft/future previews and commenter cookies are ported; only hooked callbacks refuse.
 - Media covers uploads (EXIF/IPTC, rotation, non-ASCII names, CBR MP3 ID3v2
   text tags, H.264 MP4), REST edit/post-process/sideload, admin media screens,
-  media shortcodes and offline embeds (`media:upload`, 230 programs).
-  Local-URL oEmbeds, other ID3 frames, VBR media and YouTube/Vimeo refuse.
+  media shortcodes and offline embeds (`media:upload`, 235 programs).
+  Area 1 (image sub-sizes on upload), Area 2 (image editing: WP_Image_Editor,
+  wp_crop_image, image-edit.php, image-editor/crop-image/imgedit-preview Ajax,
+  REST media edit/post-process; `media:image-edit`, 11 programs), Area 3
+  (responsive image markup: wp_get_attachment_image/_src/_url/_srcset/_sizes,
+  wp_calculate_image_srcset/sizes, wp_image_add_srcset_and_sizes,
+  wp_filter_content_tags and loading/decoding/fetchpriority helpers;
+  image helpers `add/has/remove_image_size`, `set_post_thumbnail_size`,
+  `get_image_tag`, `attachment_url_to_postid`, `wp_expand_dimensions`,
+  `wp_getimagesize`, `wp_get_webp_info`, `wp_get_avif_info` (`Avifinfo`),
+  `file_is_valid_image`, `file_is_displayable_image`, `wp_exif_frac2dec`,
+  `wp_exif_date2ts`, `wp_get_image_alttext` XMP, `wp_read_image_metadata`,
+  `WP_Image_Editor` / `WP_Image_Editor_GD` / `WP_Image_Editor_Imagick`
+  quality/format/suffix/size/make_image/save/stream/transform methods,
+  `wp_get_image_encode_quality`, `wp_get_image_editor_output_format`,
+  `_copy_image_file`, `_load_image_to_edit_path`, `load_image_to_edit`,
+  `wp_maybe_generate_attachment_metadata`, `wp_max_upload_size`,
+  `wp_get_audio_extensions`, `wp_get_video_extensions`,
+  `wp_get_attachment_id3_keys`, `get_attached_media`,
+  `get_attachment_taxonomies`, `get_adjacent_image_link`/`adjacent_image_link`,
+  `get_previous_image_link`/`previous_image_link`,
+  `get_next_image_link`/`next_image_link`, `get_media_embedded_in_content`,
+  `get_post_galleries`/`get_post_gallery`/`get_post_galleries_images`/
+  `get_post_gallery_images`, `gallery_shortcode`, `img_caption_shortcode`,
+  `wp_mediaelement_fallback`, `wp_audio_shortcode`, `wp_video_shortcode`,
+  `wp_playlist_shortcode`, `wp_playlist_scripts`,
+  `wp_underscore_playlist_templates`; `media:content-tags`, 756 programs) and
+  `image_make_intermediate_size` are complete and verified. Local-URL oEmbeds,
+  other ID3 frames, VBR media and YouTube/Vimeo refuse.
   builders and canonical redirects, pretty comment links and speculative-loading
   scripts. Front-end HTTP parity, 2026-11-21 (main + this branch): unit family,
   full corpus (`WPRS_CORPUS_LIMIT=0`, 12 variants x 1875 requests incl. classic
@@ -103,7 +138,7 @@ capabilities) and M5 (REST reads).
   oEmbed offline, the embed page and /oembed/1.0/embed (`media:upload`, 284
   programs). Refused: local-URL oEmbeds, IPLS, binary MCDI and other non-text ID3 frames (non-GIF/JPEG/PNG APIC, CTOC, ...),
   VBRI headers and LAME tags before 3.90, ID3v1 text in the media-modal description path and ID3v1 after Xing streams, YouTube/Vimeo.
-  Media 2026-11-22: Area 1 (image sub-sizes on upload, `wp_update_image_subsizes`, positional crops in `image_resize_dimensions`, `image_make_intermediate_size`, and `POST admin-ajax.php?action=media-create-image-subsizes` with legacy support and 10-minute failed-upload cleanup) is complete and verified (`media:upload`, SPEC §2.3/§6.13 metadata/filename/MIME/decoded-dimension comparison); advancing to Area 2 (Image editing). MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
+  Media 2026-11-22: Area 1 (image sub-sizes on upload, `wp_update_image_subsizes`, positional crops in `image_resize_dimensions`, `image_make_intermediate_size`, and `POST admin-ajax.php?action=media-create-image-subsizes` with legacy support and 10-minute failed-upload cleanup) is complete and verified (`media:upload`). Area 2 (Image editing: `WP_Image_Editor` API, `wp_crop_image`, `wp_copy_parent_attachment_properties`, `wp-admin/includes/image-edit.php`, `GET imgedit-preview`, `POST image-editor`, `POST crop-image` with `WP_Site_Icon`, REST media edit/post-process) is complete and verified (`media:image-edit`, 11 programs; `media:upload`); advancing to Area 3 (Responsive image markup). MP4 also covers moov-after-mdat, rotated tracks and iTunes ilst tags; still refused:
   audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
@@ -128,11 +163,18 @@ capabilities) and M5 (REST reads).
   (`admin:users` 54 screens, `admin:user-writes` 43 programs). Deletion covers
   draft, pending, auto-draft and trashed posts and pages. Other owned
   content, mail and user-new.php/user-edit.php forms refuse.
-- Settings covers General (form and named-timezone saves), Discussion and
-  Media screens, privacy page selection and creation, the privacy policy
-  guide, and General, Discussion, Media and Writing saves (`admin:settings`
-  18 screens, `admin:settings-writes` 18 programs). The Writing form,
-  Permalinks screen, All Settings and plugin policy texts refuse.
+- Settings (Area 2 complete, 2026-11-22) covers all core settings screens and
+  saves: General (form, timezones incl. repeated UTC offsets, admin email
+  confirm/dismiss), Writing (incl. legacy `initial_db_version < 32453`
+  formatting options and `ping_sites`), Reading (incl. no-pages reset, page
+  warnings, non-UTF-8 `blog_charset`), Discussion, Media (incl. custom
+  `upload_path`/`upload_url_path`), Permalinks (incl. `category_base`-only),
+  Privacy (page selection/creation, policy guide), All Settings (`options.php`
+  GET/POST incl. masked `connectors_*_api_key` and `page_options`), and
+  query-argument variants (`admin:settings` 34 screens, `admin:settings-writes`
+  36 programs). Advancing to Area 3 (Mail, SPEC 6.16). Site language installs
+  (`WPLANG`), changing `siteurl`/`home`, non-writable `.htaccess` and plugin
+  policy texts refuse.
 - Site editor font library covers family and face writes, font uploads and
   empty font collections. Menu conversion waits on classic nav menu items.
 - Core admin covers Dashboard, theme activation, plugins, WXR export,
@@ -163,6 +205,9 @@ capabilities) and M5 (REST reads).
   and role=a,b; plugins.php validates plugin paths (plugin_basename/validate_file).
   Still refusing: orderby=meta_value, array users.php/plugins.php arguments,
   plugin files needing real plugin PHP, themes-not-installed (PHP fatal).
+- Classic wp-admin 2026-11-22: Area 1 (single-site wp-admin entry screens, including
+  font-library.php, options-connectors.php, media-upload.php, my-sites.php, network.php,
+  and tools.php legacy 301 redirects; `admin:core` 111 programs) is complete; advancing to Area 2 (Settings).
 - Settings: options-discussion.php (with the forced-default avatar picker),
   options-media.php, options-privacy.php (set-privacy-page, missing/trashed
   page errors, create-privacy-page, the policy guide with its suggested
@@ -187,6 +232,13 @@ capabilities) and M5 (REST reads).
   (`[themes] installed`); navigation.spec.js 23/25. TT1 front-end
   `wp_styles_for_blocks` transient now matches PHP (port/scale); left:
   classic-theme REST routes (block-types/patterns).
+- Block editor e2e (Area 2, 2026-11-22, final): full M6 run on `992a9725`
+  with `M6_THEME_ALIAS=twentytwentyone=twentytwentyfive` reached 890/1841
+  passing (305 failed, 646 skipped/not run); remaining server-side wprs-only
+  failures are Area 3 outbound HTTP requests (5), test themes/plugins, and
+  Gutenberg-plugin-only specs. Area 2 complete; Area 3 (HTTP client and oEmbed,
+  SPEC §6.16) complete (`wp_remote_*`, `wp_safe_remote_*`, `wp_remote_fopen`,
+  `WP_HTTP_Proxy`, `WP_oEmbed`, `WP_oEmbed_Controller`, `WP_Embed`, discovery).
 - Core admin (`admin:core` 57 screens, `admin:core-writes` 142 programs):
   Dashboard (layout Ajax, Quick Draft, offline Events/News, stored Site
   Health, remind-later); themes.php with activation and the next load's
@@ -268,13 +320,14 @@ output. Ported: option, post (+meta), user (+meta, roles/caps), term (+meta),
 comment, transient, cache, rewrite, cron, menu, sidebar, widget, theme
 mod/activate, core version/is-installed, plugin manage, site empty and
 search-replace (value-aware on wprs JSON storage columns; --regex, --export
-and --log refuse). Next: media regenerate, export/import, db query/export.
+and --log refuse), role, cap, taxonomy, post-type, media image-size and
+regenerate, export (WXR on stdout or split files; filtered export hooks,
+non-builtin taxonomies and strtotime() forms beyond Y-m-d refuse). Next:
+import, media import, db query/export.
 
 ## Next tasks
 
-1. Blocks: all 115 core block rows verified (2026-11-22). Left in area 1:
-   core/rss feeds with items (fetch_feed loopback HTTP + SimplePie parse),
-   and counting already-ported block-supports helpers; then global styles.
+1. Blocks: Area 1 (Core blocks) is complete — all 115 core block rows, `core/rss` loopback feeds with items (RSS 2.0/Atom 1.0/RSS 1.0), and block-supports front-end render helpers are ported and verified (2026-11-22); advancing to Area 2 (Global styles and theme.json).
 2. wp-admin shell and block-editor groundwork (dashboard, editor
    bootstrap, the REST endpoints the editor loads, media uploads).
 3. i18n (`.mo` loading, locale switching): both locale variants depend on it.

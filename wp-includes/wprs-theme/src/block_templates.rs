@@ -29,10 +29,37 @@ pub struct BlockTemplate {
     pub has_theme_file: bool,
     pub is_custom: bool,
     pub author: Option<i64>,
+    pub plugin: Option<String>,
     pub post_types: Option<Vec<String>>,
     pub area: Option<String>,
     pub modified: Option<String>,
     pub date: Option<String>,
+}
+
+impl Default for BlockTemplate {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            theme: String::new(),
+            slug: String::new(),
+            kind: String::new(),
+            source: "theme".into(),
+            origin: None,
+            content: String::new(),
+            title: String::new(),
+            description: String::new(),
+            status: String::new(),
+            wp_id: None,
+            has_theme_file: false,
+            is_custom: true,
+            author: None,
+            plugin: None,
+            post_types: None,
+            area: None,
+            modified: None,
+            date: None,
+        }
+    }
 }
 
 /// The get_block_templates() query arguments the core callers use.
@@ -282,6 +309,7 @@ fn from_file(theme: &Bundled, entry: &FileEntry, kind: &str) -> Result<BlockTemp
         has_theme_file: true,
         is_custom: true,
         author: None,
+        plugin: None,
         post_types: None,
         area: None,
         modified: None,
@@ -399,6 +427,7 @@ pub fn from_post<C: crate::ThemeContext>(
         has_theme_file,
         is_custom: php_empty(&suggestion),
         author: Some(field(post, "post_author").parse().unwrap_or(0)),
+        plugin: None,
         post_types: None,
         area: None,
         modified: Some(field(post, "post_modified")),
@@ -674,4 +703,521 @@ pub fn build_template_part_block_variations<C: crate::ThemeContext>(
     }
     variations.extend(instances);
     Ok(serde_json::Value::Array(variations))
+}
+
+// ============================================================================
+// WP_Block_Templates_Registry (wp-includes/class-wp-block-templates-registry.php)
+// and wp-includes/block-template.php helpers
+// ============================================================================
+
+/// Error returned by WP_Block_Templates_Registry::register / unregister.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplateRegistryError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// Optional arguments for `WP_Block_Templates_Registry::register`.
+#[derive(Debug, Clone, Default)]
+pub struct RegisterTemplateArgs {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub content: Option<String>,
+    pub post_types: Option<Vec<String>>,
+}
+
+/// Query arguments for `WP_Block_Templates_Registry::get_by_query`.
+#[derive(Debug, Clone, Default)]
+pub struct RegistryQuery {
+    pub slug_in: Vec<String>,
+    pub slug_not_in: Vec<String>,
+    pub post_type: String,
+}
+
+/// `WP_Block_Templates_Registry`: stores plugin-registered block templates
+/// in insertion order, matching PHP's associative array `$registered_templates`.
+#[derive(Debug, Clone, Default)]
+pub struct BlockTemplatesRegistry {
+    registered_templates: Vec<(String, BlockTemplate)>,
+}
+
+fn is_valid_template_name_segment(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+}
+
+fn is_valid_namespaced_template_name(name: &str) -> bool {
+    let Some((ns, slug)) = name.split_once("//") else {
+        return false;
+    };
+    !slug.contains("//")
+        && is_valid_template_name_segment(ns)
+        && is_valid_template_name_segment(slug)
+}
+
+impl BlockTemplatesRegistry {
+    /// Creates an empty registry instance (mirrors `WP_Block_Templates_Registry::get_instance()`
+    /// for per-request state via `ctx.theme_state().features.get_mut::<BlockTemplatesRegistry>()`).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `WP_Block_Templates_Registry::get_instance()` backed by the request's `ThemeState`.
+    pub fn get_instance<C: crate::ThemeContext>(ctx: &mut C) -> &mut Self {
+        ctx.theme_state().features.get_mut::<Self>()
+    }
+
+    /// `WP_Block_Templates_Registry::is_registered( $template_name )`.
+    pub fn is_registered(&self, template_name: Option<&str>) -> bool {
+        let Some(name) = template_name else {
+            return false;
+        };
+        self.registered_templates.iter().any(|(k, _)| k == name)
+    }
+
+    /// `WP_Block_Templates_Registry::register( $template_name, $args = array() )`.
+    pub fn register(
+        &mut self,
+        template_name: Option<&str>,
+        args: RegisterTemplateArgs,
+        theme_name: &str,
+    ) -> Result<BlockTemplate, TemplateRegistryError> {
+        let Some(name) = template_name else {
+            return Err(TemplateRegistryError {
+                code: "template_name_no_string",
+                message: "Template names must be strings.".into(),
+            });
+        };
+        if name.bytes().any(|b| b.is_ascii_uppercase()) {
+            return Err(TemplateRegistryError {
+                code: "template_name_no_uppercase",
+                message: "Template names must not contain uppercase characters.".into(),
+            });
+        }
+        if !is_valid_namespaced_template_name(name) {
+            return Err(TemplateRegistryError {
+                code: "template_no_prefix",
+                message: "Template names must contain a namespace prefix. Example: my-plugin//my-custom-template".into(),
+            });
+        }
+        if self.is_registered(Some(name)) {
+            return Err(TemplateRegistryError {
+                code: "template_already_registered",
+                message: format!("Template \"{name}\" is already registered."),
+            });
+        }
+
+        let (plugin, slug) = name.split_once("//").expect("validated above");
+        let defaults = default_template_types();
+        let is_custom = !defaults.iter().any(|(s, _, _)| s == name);
+
+        let template = BlockTemplate {
+            id: format!("{theme_name}//{slug}"),
+            theme: theme_name.to_string(),
+            plugin: Some(plugin.to_string()),
+            author: None,
+            content: args.content.unwrap_or_default(),
+            source: "plugin".into(),
+            slug: slug.to_string(),
+            kind: "wp_template".into(),
+            title: args.title.unwrap_or_else(|| name.to_string()),
+            description: args.description.unwrap_or_default(),
+            status: "publish".into(),
+            origin: Some("plugin".into()),
+            is_custom,
+            post_types: Some(args.post_types.unwrap_or_default()),
+            ..BlockTemplate::default()
+        };
+
+        self.registered_templates
+            .push((name.to_string(), template.clone()));
+        Ok(template)
+    }
+
+    /// `WP_Block_Templates_Registry::get_all_registered()`.
+    pub fn get_all_registered(&self) -> &[(String, BlockTemplate)] {
+        &self.registered_templates
+    }
+
+    /// `WP_Block_Templates_Registry::get_registered( $template_name )`.
+    pub fn get_registered(&self, template_name: Option<&str>) -> Option<&BlockTemplate> {
+        let name = template_name?;
+        self.registered_templates
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, t)| t)
+    }
+
+    /// `WP_Block_Templates_Registry::get_by_slug( $template_slug )`.
+    pub fn get_by_slug(&self, template_slug: &str) -> Option<&BlockTemplate> {
+        self.registered_templates
+            .iter()
+            .find(|(_, t)| t.slug == template_slug)
+            .map(|(_, t)| t)
+    }
+
+    /// `WP_Block_Templates_Registry::get_by_query( $query = array() )`.
+    pub fn get_by_query(&self, query: &RegistryQuery) -> Vec<(String, BlockTemplate)> {
+        if self.registered_templates.is_empty() {
+            return Vec::new();
+        }
+        let mut matching = Vec::new();
+        for (name, template) in &self.registered_templates {
+            if !query.slug_in.is_empty() && !query.slug_in.iter().any(|s| s == &template.slug) {
+                continue;
+            }
+            if !query.slug_not_in.is_empty()
+                && query.slug_not_in.iter().any(|s| s == &template.slug)
+            {
+                continue;
+            }
+            if !query.post_type.is_empty()
+                && !template
+                    .post_types
+                    .as_ref()
+                    .is_some_and(|pts| pts.iter().any(|pt| pt == &query.post_type))
+            {
+                continue;
+            }
+            matching.push((name.clone(), template.clone()));
+        }
+        matching
+    }
+
+    /// `WP_Block_Templates_Registry::unregister( $template_name )`.
+    pub fn unregister(
+        &mut self,
+        template_name: Option<&str>,
+    ) -> Result<BlockTemplate, TemplateRegistryError> {
+        let name = template_name.unwrap_or("");
+        let Some(pos) = self
+            .registered_templates
+            .iter()
+            .position(|(k, _)| k == name)
+        else {
+            return Err(TemplateRegistryError {
+                code: "template_not_registered",
+                message: format!("Template \"{name}\" is not registered."),
+            });
+        };
+        Ok(self.registered_templates.remove(pos).1)
+    }
+}
+
+/// `register_block_template( $template_name, $args = array() )`.
+pub fn register_block_template(
+    registry: &mut BlockTemplatesRegistry,
+    template_name: Option<&str>,
+    args: RegisterTemplateArgs,
+    theme_name: &str,
+) -> Result<BlockTemplate, TemplateRegistryError> {
+    registry.register(template_name, args, theme_name)
+}
+
+/// `unregister_block_template( $template_name )`.
+pub fn unregister_block_template(
+    registry: &mut BlockTemplatesRegistry,
+    template_name: Option<&str>,
+) -> Result<BlockTemplate, TemplateRegistryError> {
+    registry.unregister(template_name)
+}
+
+/// `_strip_template_file_suffix( $template_file )`: strips trailing `.php` or `.html`.
+pub fn strip_template_file_suffix(template_file: &str) -> String {
+    if let Some(stripped) = template_file.strip_suffix(".php") {
+        stripped.to_string()
+    } else if let Some(stripped) = template_file.strip_suffix(".html") {
+        stripped.to_string()
+    } else {
+        template_file.to_string()
+    }
+}
+
+/// `_block_template_viewport_meta_tag()`.
+pub fn block_template_viewport_meta_tag() -> &'static str {
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n"
+}
+
+/// `_block_template_render_title_tag()`.
+pub fn block_template_render_title_tag(document_title: &str) -> String {
+    format!("<title>{document_title}</title>\n")
+}
+
+/// Minimal HTML escaping matching `esc_html()` for `wp_render_empty_block_template_warning()`.
+fn esc_html_str(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// `wp_render_empty_block_template_warning( $block_template )`.
+pub fn render_empty_block_template_warning(
+    block_template: &BlockTemplate,
+    edit_post_link: &str,
+) -> String {
+    format!(
+        "<div id=\"wp-empty-template-alert\">\n\t\t\t<h2>{}</h2>\n\t\t\t<p>This page is blank because the template is empty. You can reset or customize it in the Site Editor.</p>\n\t\t\t<a href=\"{}\" class=\"wp-element-button\">\n\t\t\t\tEdit template\n\t\t\t</a>\n\t\t</div>",
+        esc_html_str(&block_template.title),
+        edit_post_link,
+    )
+}
+
+/// `_add_template_loader_filters()`: returns true when `_resolve_template_for_new_post`
+/// should be hooked onto `pre_get_posts`.
+pub fn add_template_loader_filters(
+    has_find_template: bool,
+    supports_block_templates: bool,
+) -> bool {
+    has_find_template && supports_block_templates
+}
+
+/// `_resolve_template_for_new_post( $wp_query )`: returns `Some("auto-draft")`
+/// when `post_status` should be set on the main query.
+pub fn resolve_template_for_new_post(
+    is_main_query: bool,
+    page_id: Option<i64>,
+    p: Option<i64>,
+    post_status: Option<&str>,
+    can_edit_post: bool,
+) -> Option<&'static str> {
+    if !is_main_query {
+        return None;
+    }
+    let post_id = page_id
+        .filter(|&id| id != 0)
+        .or_else(|| p.filter(|&id| id != 0));
+    if post_id.is_some() && post_status == Some("auto-draft") && can_edit_post {
+        Some("auto-draft")
+    } else {
+        None
+    }
+}
+
+/// `resolve_block_template( $template_type, $template_hierarchy, $fallback_template )`
+/// over a caller-supplied list of matching candidate `BlockTemplate`s (and optional
+/// parent-theme file check for child-theme PHP fallback precedence).
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_block_template_from_candidates(
+    template_type: &str,
+    template_hierarchy: &[String],
+    fallback_template: &str,
+    stylesheet_dir: &str,
+    template_dir: &str,
+    parent_theme_slug: &str,
+    candidates: Vec<BlockTemplate>,
+    theme_file_owner: impl Fn(&str) -> Option<String>,
+) -> Option<BlockTemplate> {
+    if template_type.is_empty() {
+        return None;
+    }
+    let hierarchy: Vec<String> = if template_hierarchy.is_empty() {
+        vec![template_type.to_string()]
+    } else {
+        template_hierarchy.to_vec()
+    };
+    let slugs: Vec<String> = hierarchy
+        .iter()
+        .map(|f| strip_template_file_suffix(f))
+        .collect();
+
+    // PHP `array_flip( $slugs )`: maps each slug to its last index in `$slugs`.
+    let mut slug_priorities = std::collections::HashMap::new();
+    for (idx, slug) in slugs.iter().enumerate() {
+        slug_priorities.insert(slug.as_str(), idx);
+    }
+
+    let mut templates: Vec<BlockTemplate> = candidates
+        .into_iter()
+        .filter(|t| slug_priorities.contains_key(t.slug.as_str()))
+        .collect();
+    templates.sort_by_key(|t| slug_priorities[t.slug.as_str()]);
+
+    let theme_base_path = format!("{stylesheet_dir}/");
+    let parent_theme_base_path = format!("{template_dir}/");
+
+    if fallback_template.starts_with(&theme_base_path)
+        && !fallback_template.contains(&parent_theme_base_path)
+    {
+        let start = theme_base_path.len();
+        if fallback_template.len() >= start + 4 {
+            let fallback_slug = &fallback_template[start..fallback_template.len() - 4];
+            if let Some(first) = templates.first()
+                && first.slug == fallback_slug
+                && first.source == "theme"
+                && theme_file_owner(fallback_slug).as_deref() == Some(parent_theme_slug)
+            {
+                templates.remove(0);
+            }
+        }
+    }
+
+    templates.into_iter().next()
+}
+
+/// Output of `locate_block_template()`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocateBlockTemplateResult {
+    pub returned_path: String,
+    pub current_template_id: Option<String>,
+    pub current_template_content: Option<String>,
+    pub json_response: Option<String>,
+}
+
+/// `locate_block_template( $template, $type, $templates )`.
+#[allow(clippy::too_many_arguments)]
+pub fn locate_block_template_with(
+    template: &str,
+    template_type: &str,
+    templates: &[String],
+    supports_block_templates: bool,
+    is_user_logged_in: bool,
+    is_find_template: bool,
+    stylesheet_dir: &str,
+    template_dir: &str,
+    parent_theme_slug: &str,
+    template_canvas_path: &str,
+    candidates: Vec<BlockTemplate>,
+    theme_file_owner: impl Fn(&str) -> Option<String>,
+    theme_file_content: impl Fn(&str) -> Option<String>,
+    edit_link_for: impl Fn(Option<i64>) -> String,
+) -> LocateBlockTemplateResult {
+    if !supports_block_templates {
+        return LocateBlockTemplateResult {
+            returned_path: template.to_string(),
+            current_template_id: None,
+            current_template_content: None,
+            json_response: None,
+        };
+    }
+
+    let mut narrowed = templates.to_vec();
+    if !template.is_empty() {
+        let stylesheet_prefix = format!("{stylesheet_dir}/");
+        let template_prefix = format!("{template_dir}/");
+        let relative = template
+            .replace(&stylesheet_prefix, "")
+            .replace(&template_prefix, "");
+        if let Some(index) = narrowed.iter().position(|t| t == &relative) {
+            narrowed.truncate(index + 1);
+        } else {
+            // PHP `array_search` returns `false`, and `false + 1` is `1`.
+            narrowed.truncate(1);
+        }
+    }
+
+    let block_template = resolve_block_template_from_candidates(
+        template_type,
+        &narrowed,
+        template,
+        stylesheet_dir,
+        template_dir,
+        parent_theme_slug,
+        candidates,
+        theme_file_owner,
+    );
+
+    if let Some(bt) = block_template {
+        let current_template_id = Some(bt.id.clone());
+        let current_template_content = if bt.content.is_empty() {
+            if is_user_logged_in {
+                Some(render_empty_block_template_warning(
+                    &bt,
+                    &edit_link_for(bt.wp_id),
+                ))
+            } else if bt.has_theme_file {
+                Some(theme_file_content(&bt.slug).unwrap_or_default())
+            } else {
+                Some(bt.content.clone())
+            }
+        } else {
+            Some(bt.content.clone())
+        };
+        let json_response = is_find_template.then(|| "success".to_string());
+        LocateBlockTemplateResult {
+            returned_path: template_canvas_path.to_string(),
+            current_template_id,
+            current_template_content,
+            json_response,
+        }
+    } else {
+        if !template.is_empty() {
+            return LocateBlockTemplateResult {
+                returned_path: template.to_string(),
+                current_template_id: None,
+                current_template_content: None,
+                json_response: None,
+            };
+        }
+        if template_type == "index" {
+            LocateBlockTemplateResult {
+                returned_path: template_canvas_path.to_string(),
+                current_template_id: None,
+                current_template_content: None,
+                json_response: is_find_template.then(|| "error".to_string()),
+            }
+        } else {
+            LocateBlockTemplateResult {
+                returned_path: String::new(),
+                current_template_id: None,
+                current_template_content: None,
+                json_response: None,
+            }
+        }
+    }
+}
+
+/// `_block_template_add_skip_link` (pure HTML transform using `TagProcessor`
+/// and `insert_before` semantics).
+pub fn block_template_add_skip_link(template_html: &str) -> String {
+    use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
+    let bytes = template_html.as_bytes().to_vec();
+    let mut processor = TagProcessor::new(bytes.clone());
+    let site = Query {
+        tag_name: Some(b"DIV".to_vec()),
+        class_name: Some(b"wp-site-blocks".to_vec()),
+        match_offset: 1,
+        visit_closers: false,
+    };
+    if !processor.next_tag(Some(&site)) {
+        return template_html.to_string();
+    }
+    processor.set_bookmark(b"skip_link_insertion_point");
+    let main = Query {
+        tag_name: Some(b"MAIN".to_vec()),
+        class_name: None,
+        match_offset: 1,
+        visit_closers: false,
+    };
+    if !processor.next_tag(Some(&main)) {
+        return template_html.to_string();
+    }
+    let id = match processor.get_attribute(b"id") {
+        Some(Attribute::Value(id)) if !id.is_empty() => String::from_utf8_lossy(&id).into_owned(),
+        _ => {
+            processor.set_attribute(
+                b"id",
+                AttributeValue::Text(b"wp--skip-link--target".to_vec()),
+            );
+            "wp--skip-link--target".to_string()
+        }
+    };
+    processor.seek(b"skip_link_insertion_point");
+    let href = format!("#{}", esc_html_str(&id));
+    let skip_link = format!(
+        "<a class=\"skip-link screen-reader-text\" id=\"wp-skip-link\" href=\"{href}\">Skip to content</a>"
+    );
+    if let Some((start, _)) = processor.bookmark_span(b"skip_link_insertion_point") {
+        processor.replace_span(start, 0, skip_link.as_bytes());
+    }
+    String::from_utf8_lossy(&processor.get_updated_html()).into_owned()
 }

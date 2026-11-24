@@ -884,6 +884,383 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         wprs_formatting::rel::wp_remove_targeted_link_rel_filters();
         return Ok(transport(&Value::Null));
     }
+    if function == "wp_pre_kses_block_attributes" {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        let context = Value::from_json(program["context"].clone());
+        let Value::Array(allowed) = Value::from_json(program["protocols"].clone()) else {
+            return Err("Expected protocols array".into());
+        };
+        let out = wprs_formatting::kses::filter_block_content(
+            &mut ctx,
+            &bytes(&program["hex"])?,
+            &context,
+            &allowed,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(out)));
+    }
+    if function == "wp_kses_version" {
+        return Ok(transport(&Value::String(
+            wprs_formatting::kses::version().to_vec(),
+        )));
+    }
+    if function == "wp_kses_stripslashes" {
+        return Ok(transport(&Value::String(
+            wprs_formatting::kses::kses_stripslashes(&bytes(&program["hex"])?),
+        )));
+    }
+    if function == "wp_kses_html_error" {
+        let out = wprs_formatting::kses::html_error(&bytes(&program["hex"])?)
+            .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(out)));
+    }
+    if function == "wp_kses_array_lc" {
+        let val = untransport(&program["value"])?;
+        return Ok(transport(&Value::Array(wprs_formatting::kses::array_lc(
+            &val,
+        ))));
+    }
+    if function == "_wp_add_global_attributes" {
+        let val = untransport(&program["value"])?;
+        return Ok(transport(&wprs_formatting::kses::add_global_attributes(
+            &val,
+        )));
+    }
+    if function == "_wp_kses_decode_entities_chr" {
+        return Ok(transport(&Value::String(
+            wprs_formatting::protocols::decode_entities_chr(&bytes(&program["hex"])?),
+        )));
+    }
+    if function == "_wp_kses_decode_entities_chr_hexdec" {
+        return Ok(transport(&Value::String(
+            wprs_formatting::protocols::decode_entities_chr_hexdec(&bytes(&program["hex"])?),
+        )));
+    }
+    if function == "wp_kses_named_entities" {
+        let ctx = Context::default();
+        return Ok(transport(&Value::String(
+            wprs_formatting::entities::named_entities(&bytes(&program["hex"])?, &ctx.tables),
+        )));
+    }
+    if function == "wp_kses_xml_named_entities" {
+        let ctx = Context::default();
+        return Ok(transport(&Value::String(
+            wprs_formatting::entities::xml_named_entities(&bytes(&program["hex"])?, &ctx.tables),
+        )));
+    }
+    if function == "wp_kses_normalize_entities2" {
+        return Ok(transport(&Value::String(
+            wprs_formatting::entities::normalize_entities2(&bytes(&program["hex"])?),
+        )));
+    }
+    if function == "wp_kses_normalize_entities3" {
+        return Ok(transport(&Value::String(
+            wprs_formatting::entities::normalize_entities3(&bytes(&program["hex"])?),
+        )));
+    }
+    if function == "_wp_kses_allow_note_mention_span" {
+        let allowed = untransport(&program["allowed"])?;
+        let context = Value::from_json(program["context"].clone());
+        return Ok(transport(&Value::Array(
+            wprs_formatting::kses::allow_note_mention_span(&allowed, &context),
+        )));
+    }
+    if function == "_wp_kses_sanitize_note_mention_classes" {
+        let content = if program["non_string"].as_bool().unwrap_or(false) {
+            Value::Null
+        } else {
+            Value::String(bytes(&program["hex"])?)
+        };
+        let active = program["active"].as_bool().unwrap_or(false);
+        return Ok(transport(&Value::String(
+            wprs_formatting::kses::sanitize_note_mention_classes(&content, active),
+        )));
+    }
+    if function == "_wp_kses_restricts_attribute_values" {
+        let attrs = untransport(&program["attrs"])?;
+        return Ok(json!(
+            wprs_formatting::kses::restricts_attribute_values_value(&attrs)
+        ));
+    }
+    if function == "_wp_kses_directive_binds_value_restricted_attribute" {
+        let attrs = untransport(&program["attrs"])?;
+        let directive = bytes(&program["directive"])?;
+        return Ok(json!(
+            wprs_formatting::kses::directive_binds_value_restricted_attribute_value(
+                &directive, &attrs
+            )
+        ));
+    }
+    if function == "_wp_kses_allow_pdf_objects" {
+        let url = bytes(&program["url"])?;
+        let upload_url = bytes(&program["upload_url"])?;
+        return Ok(json!(
+            wprs_formatting::kses::allow_pdf_objects_with_upload_url(&url, &upload_url)
+        ));
+    }
+    if function == "wp_kses_check_attr_val" {
+        let val = bytes(&program["value"])?;
+        let vless = bytes(&program["vless"])?;
+        let name = Key::from_bytes(bytes(&program["checkname"])?);
+        let rule = Value::from_json(program["checkvalue"].clone());
+        let ok = wprs_formatting::kses::check_attr_val_with_upload(
+            &val,
+            &vless,
+            &name,
+            &rule,
+            Some(b"http://127.0.0.1:8081/wp-content/uploads"),
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(json!(ok));
+    }
+    if function == "safecss_filter_attr" {
+        let mut ctx = Context::default();
+        let style_rep = match &program["style_filter"] {
+            Json::Null => None,
+            v => Some(Value::from_json(v.clone())),
+        };
+        let allow_rep = match &program["allow_filter"] {
+            Json::Null => None,
+            v => Some(Value::from_json(v.clone())),
+        };
+        ctx.hooks.add(
+            "safe_style_css",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(move |_: &mut Context, args| {
+                    style_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        ctx.hooks.add(
+            "safecss_filter_attr_allow_css",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!([args[0].to_bool(), transport(&args[1])]));
+                    allow_rep.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let out = wprs_formatting::css::safecss_filter_attr(&mut ctx, &bytes(&program["hex"])?)
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::String(out)), "calls": ctx.calls}));
+    }
+    if function == "wp_kses_allowed_html" {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        let mode = program["filter_mode"].as_str().map(str::to_owned);
+        ctx.hooks.add(
+            "wp_kses_allowed_html",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 2,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    let has_form = match &args[0] {
+                        Value::Array(tags) => tags
+                            .get(&Key::String(b"form".to_vec()))
+                            .is_some_and(|v| !matches!(v, Value::Null)),
+                        _ => false,
+                    };
+                    ctx.calls.push(json!([transport(&args[1]), has_form]));
+                    let mut tags = match &args[0] {
+                        Value::Array(t) => t.clone(),
+                        other => return other.clone(),
+                    };
+                    match mode.as_deref() {
+                        Some("add_input") => {
+                            let mut inp = wprs_php::PhpArray::new();
+                            inp.insert(Key::String(b"type".to_vec()), Value::Bool(true));
+                            tags.insert(Key::String(b"input".to_vec()), Value::Array(inp));
+                        }
+                        Some("add_custom") => {
+                            let mut w = wprs_php::PhpArray::new();
+                            w.insert(Key::String(b"id".to_vec()), Value::Bool(true));
+                            tags.insert(Key::String(b"x-widget".to_vec()), Value::Array(w));
+                        }
+                        _ => {}
+                    }
+                    Value::Array(tags)
+                }),
+            },
+        );
+        let context = Value::from_json(program["context"].clone());
+        let out =
+            wprs_formatting::kses::allowed_html(&mut ctx, &context).map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::Array(out)), "calls": ctx.calls}));
+    }
+    if function == "wp_kses_hook" {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        let replacement = match &program["filter"] {
+            Json::Null => None,
+            v => Some(Value::String(bytes(v)?)),
+        };
+        ctx.hooks.add(
+            "pre_kses",
+            "observer",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 3,
+                function: std::sync::Arc::new(move |ctx: &mut Context, args| {
+                    ctx.calls
+                        .push(json!(args.iter().map(transport).collect::<Vec<_>>()));
+                    replacement.clone().unwrap_or_else(|| args[0].clone())
+                }),
+            },
+        );
+        let context = Value::from_json(program["context"].clone());
+        let Value::Array(prots) = Value::from_json(program["protocols"].clone()) else {
+            return Err("Expected protocols".into());
+        };
+        let out = wprs_formatting::kses::hook(&mut ctx, &bytes(&program["hex"])?, &context, &prots)
+            .map_err(|e| e.to_string())?;
+        return Ok(json!({"result": transport(&Value::String(out)), "calls": ctx.calls}));
+    }
+    if function == "wp_kses_attr_check" {
+        let mut ctx = Context::default();
+        ctx.kses.upload_url = Some(b"http://127.0.0.1:8081/wp-content/uploads".to_vec());
+        let allowed =
+            wprs_formatting::kses::allowed_html_post(&mut ctx).map_err(|e| e.to_string())?;
+        let (ok, name, val, whole) = wprs_formatting::kses::kses_attr_check(
+            &mut ctx,
+            &bytes(&program["name"])?,
+            &bytes(&program["value"])?,
+            &bytes(&program["whole"])?,
+            &bytes(&program["vless"])?,
+            &bytes(&program["element"])?,
+            &allowed,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(json!({
+            "ok": ok,
+            "name": transport(&Value::String(name)),
+            "value": transport(&Value::String(val)),
+            "whole": transport(&Value::String(whole)),
+        }));
+    }
+    if function == "wp_kses_attr" {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        ctx.kses.upload_url = Some(b"http://127.0.0.1:8081/wp-content/uploads".to_vec());
+        let prots =
+            wprs_formatting::protocols::allowed_protocols(&mut ctx).map_err(|e| e.to_string())?;
+        let context = Value::from_json(program["context"].clone());
+        let out = wprs_formatting::kses::kses_attr(
+            &mut ctx,
+            &bytes(&program["element"])?,
+            &bytes(&program["attr"])?,
+            &context,
+            &prots,
+        )
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(out)));
+    }
+    if let "wp_kses_split2" | "_wp_kses_split_callback" | "wp_kses_split" = function {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        ctx.kses.upload_url = Some(b"http://127.0.0.1:8081/wp-content/uploads".to_vec());
+        let prots =
+            wprs_formatting::protocols::allowed_protocols(&mut ctx).map_err(|e| e.to_string())?;
+        let context = Value::from_json(program["context"].clone());
+        let input = bytes(&program["hex"])?;
+        let out = match function {
+            "wp_kses_split2" => wprs_formatting::kses::split2(&mut ctx, &input, &context, &prots),
+            "_wp_kses_split_callback" => {
+                wprs_formatting::kses::split_callback(&mut ctx, &input, &context, &prots)
+            }
+            _ => wprs_formatting::kses::split(&mut ctx, &input, &context, &prots),
+        }
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(out)));
+    }
+    if let "wp_kses"
+    | "wp_kses_post"
+    | "wp_filter_kses"
+    | "wp_filter_post_kses"
+    | "wp_filter_nohtml_kses" = function
+    {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        ctx.kses.upload_url = Some(b"http://127.0.0.1:8081/wp-content/uploads".to_vec());
+        let input = bytes(&program["hex"])?;
+        let context = Value::from_json(program["context"].clone());
+        let out = match function {
+            "wp_kses" => wprs_formatting::kses::kses(&mut ctx, &input, &context, None),
+            "wp_kses_post" => wprs_formatting::kses::kses_post(&mut ctx, &input),
+            "wp_filter_kses" => {
+                let ctx_bytes = match &context {
+                    Value::String(s) => s.clone(),
+                    _ => Vec::new(),
+                };
+                wprs_formatting::comment::wp_filter_kses(&mut ctx, &input, &ctx_bytes)
+            }
+            "wp_filter_post_kses" => wprs_formatting::kses::filter_post_kses(&mut ctx, &input),
+            _ => wprs_formatting::kses::filter_nohtml_kses(&mut ctx, &input),
+        }
+        .map_err(|e| e.to_string())?;
+        return Ok(transport(&Value::String(out)));
+    }
+    if function == "wp_kses_post_deep" {
+        let mut ctx = Context::default();
+        let mut registry = wprs_hooks::Registry::default();
+        wprs_formatting::kses::register_defaults(&mut registry);
+        ctx.hooks = wprs_hooks::Hooks::new(std::sync::Arc::new(registry));
+        ctx.kses.upload_url = Some(b"http://127.0.0.1:8081/wp-content/uploads".to_vec());
+        let val = untransport(&program["value"])?;
+        let out =
+            wprs_formatting::kses::kses_post_deep(&mut ctx, val).map_err(|e| e.to_string())?;
+        return Ok(transport(&out));
+    }
+    if let "kses_init_filters" | "kses_remove_filters" | "kses_init" = function {
+        let mut ctx = Context::default();
+        let unfiltered = program["unfiltered_html"].as_bool().unwrap_or(false);
+        wprs_formatting::kses::kses_init_filters(&mut ctx, unfiltered);
+        match function {
+            "kses_init_filters" => wprs_formatting::kses::kses_init_filters(&mut ctx, unfiltered),
+            "kses_remove_filters" => wprs_formatting::kses::kses_remove_filters(&mut ctx),
+            _ => wprs_formatting::kses::kses_init(&mut ctx, unfiltered),
+        }
+        let has = |ctx: &mut Context, hook: &str, cb: &str| {
+            transport(&ctx.hooks.has(hook, Some(cb), None))
+        };
+        return Ok(json!({
+            "title_save_pre": has(&mut ctx, "title_save_pre", "wp_filter_kses"),
+            "pre_comment_kses": has(&mut ctx, "pre_comment_content", "wp_filter_kses"),
+            "pre_comment_post_kses": has(&mut ctx, "pre_comment_content", "wp_filter_post_kses"),
+            "content_global_styles": has(&mut ctx, "content_save_pre", "wp_filter_global_styles_post"),
+            "content_filtered_global_styles": has(&mut ctx, "content_filtered_save_pre", "wp_filter_global_styles_post"),
+            "content_post_kses": has(&mut ctx, "content_save_pre", "wp_filter_post_kses"),
+            "excerpt_post_kses": has(&mut ctx, "excerpt_save_pre", "wp_filter_post_kses"),
+            "content_filtered_post_kses": has(&mut ctx, "content_filtered_save_pre", "wp_filter_post_kses"),
+        }));
+    }
+    if function == "antispambot" {
+        let email = bytes(&program["hex"])?;
+        let hex_encoding = program["hex_encoding"].as_i64().unwrap_or(0);
+        let seed = program["seed"].as_u64().ok_or("Missing seed")? as u32;
+        let out = wprs_formatting::strings::antispambot(&email, hex_encoding, seed);
+        return Ok(transport(&Value::String(out)));
+    }
     if function == "wp_specialchars_decode" {
         let style = match program.get("quote_style") {
             Some(style) => {

@@ -1316,6 +1316,103 @@ pub(crate) fn iframe_footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>>
     Ok(out.into_bytes())
 }
 
+/// wp_iframe( $content_func ) (wp-admin/includes/media.php): legacy media
+/// upload popup wrapper.
+pub(crate) fn wp_iframe(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    content_func: &str,
+    body_id: Option<&str>,
+    body_html: &str,
+) -> Result<wprs_feeds::Response> {
+    for hook in [
+        "admin_xml_ns",
+        "language_attributes",
+        "admin_enqueue_scripts",
+        "admin_print_styles-media-upload-popup",
+        "admin_print_styles",
+        "admin_print_scripts-media-upload-popup",
+        "admin_print_scripts",
+        "admin_head-media-upload-popup",
+        "admin_head",
+        "wp_admin_canonical_url",
+        "removable_query_args",
+        "admin_viewport_meta",
+        "print_admin_styles",
+        "print_head_scripts",
+        "show_admin_bar",
+        "wp_auth_check_load",
+        "admin_print_footer_scripts",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    if ctx
+        .hooks()
+        .has(&format!("admin_head_{content_func}"), None, None)
+        .to_bool()
+    {
+        return unsupported("media iframe head callbacks");
+    }
+    admin.drop_admin_bar(ctx);
+    let charset = lossy(&option_bytes(ctx, "blog_charset")?);
+    let html_type = lossy(&option_bytes(ctx, "html_type")?);
+    let blogname = lossy(&option_bytes(ctx, "blogname")?);
+    let mut out = String::new();
+    out.push_str("<!DOCTYPE html>\n<html class=\"\"\n\tlang=\"en-US\">\n<head>\n");
+    out.push_str(&format!(
+        "<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\" />\n"
+    ));
+    out.push_str(&format!(
+        "\t<title>{blogname} &rsaquo; Uploads &#8212; WordPress</title>\n\t"
+    ));
+    admin.enqueue_style("colors")?;
+    if content_func.starts_with("media") {
+        admin.enqueue_style("deprecated-media")?;
+    }
+    let ajaxurl = lossy(&login::admin_url(ctx, "admin-ajax.php", "relative")?);
+    let ajaxurl = esc_js(ctx, &ajaxurl)?;
+    out.push_str(&format!(
+        "<script>\n\taddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\n\tvar ajaxurl = '{ajaxurl}', pagenow = 'media-upload-popup', adminpage = 'media-upload-popup',\n\tisRtl = 0;\n\t</script>\n\t"
+    ));
+    admin_enqueue_scripts(ctx, admin)?;
+    // IFRAME_REQUEST: wp_auth_check_load() returns early.
+    admin.styles.queue.retain(|h| h != "wp-auth-check");
+    admin.scripts.queue.retain(|h| h != "wp-auth-check");
+    print_head(ctx, admin, &mut out)?;
+    let scheme = admin_head_actions(ctx, admin, &mut out)?;
+    let color = sanitize_html_class(ctx, scheme.name.as_bytes(), "modern")?;
+    let body_id_attr = match body_id {
+        Some(id) => format!(" id=\"{id}\""),
+        None => String::new(),
+    };
+    out.push_str(&format!(
+        "</head>\n\t<body{body_id_attr} class=\"wp-core-ui no-js admin-color-{color}\">\n\t<script>\n\tdocument.body.className = document.body.className.replace('no-js', 'js');\n\t</script>\n\t"
+    ));
+    out.push_str(body_html);
+    out.push_str(&footer_hooks(ctx, admin)?);
+    out.push_str(
+        "\t<script>if(typeof wpOnload==='function')wpOnload();</script>\n\t</body>\n\t</html>\n\t",
+    );
+    do_action(ctx, "shutdown", &[]);
+    let mut headers = vec![
+        (
+            "Content-Type".into(),
+            format!("{html_type}; charset={charset}"),
+        ),
+        ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),
+        (
+            "Cache-Control".into(),
+            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+        ),
+    ];
+    headers.extend(admin.headers.clone());
+    Ok(wprs_feeds::Response {
+        status: 200,
+        headers,
+        body: out.into_bytes(),
+    })
+}
+
 /// preg_replace( '/[^a-z0-9_-]+/i', '-', $hook_suffix ).
 fn body_hook_class(hook_suffix: &str) -> String {
     let mut body_hook = String::new();
@@ -1459,6 +1556,7 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         "\n\timg.wp-smiley, img.emoji {\n\t\tdisplay: inline !important;\n\t\tborder: none !important;\n\t\tbox-shadow: none !important;\n\t\theight: 1em !important;\n\t\twidth: 1em !important;\n\t\tmargin: 0 0.07em !important;\n\t\tvertical-align: -0.1em !important;\n\t\tbackground: none !important;\n\t\tpadding: 0 !important;\n\t}",
     );
     admin.enqueue_style("wp-emoji-styles")?;
+    super::boot_pages::admin_enqueue_scripts(ctx, admin)?;
     // WP_Internal_Pointers::enqueue_scripts: core pointers exist only for
     // the dashboard and media screens of older releases.
     // wp_style_loader_src for 'colors'.
@@ -1830,6 +1928,9 @@ fn footer_hooks(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let printed = wprs_scripts::modules::print_enqueued(ctx, &mut admin.modules, &site)
         .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&printed));
+    let module_data = wprs_scripts::modules::print_data(ctx, &mut admin.modules, &admin.scripts)
+        .map_err(|e| e.to_string())?;
+    out.push_str(&lossy(&module_data));
     // _wp_footer_scripts (10): late styles, then the footer scripts.
     let mut buffer = Vec::new();
     refuse_unported_extra(admin)?;
@@ -1844,12 +1945,13 @@ fn footer_hooks(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         .map_err(|e| e.to_string())?;
     out.push_str(&lossy(&buffer));
     out.push_str(&admin.footer_scripts);
-    // _print_emoji_detection_script, added during admin_print_scripts.
+    // _print_emoji_detection_script and print_a11y_script_module_html (priority 20).
     if admin.emoji_detection {
         out.push_str(&lossy(
             &wprs_theme::page::emoji_detection_script(ctx).map_err(|e| e.to_string())?,
         ));
     }
+    out.push_str(wprs_scripts::modules::print_a11y_html(&admin.modules));
     // _WP_Editors::print_default_editor_scripts (45), with wp_link_dialog.
     if admin.default_editor {
         if admin.editor_used {

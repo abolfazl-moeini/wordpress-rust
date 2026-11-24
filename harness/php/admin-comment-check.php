@@ -141,7 +141,8 @@ switch ($program) {
     // Post author notification mail (comments_notify on): a post written by
     // the author, approved by the administrator, mails the author; approving
     // on the administrator's own post mails nobody.
-    case 'approve-notify': case 'unapprove-notify': case 'approve-own-post-notify': case 'bulk-approve-notify':
+    case 'approve-notify': case 'approve-notify-pingback': case 'approve-notify-trackback':
+    case 'unapprove-notify': case 'approve-own-post-notify': case 'bulk-approve-notify':
         update_option('comments_notify', '1');
         $author = get_user_by('login', 'wprs_author');
         $own = $program === 'approve-own-post-notify' ? $post : wp_insert_post(['post_title' => 'Notified author post',
@@ -150,6 +151,14 @@ switch ($program) {
         if (is_wp_error($own)) { throw new RuntimeException('Could not add the notified post'); }
         if ($program === 'bulk-approve-notify') {
             $data['targets'] = [$add($own, 'Held for bulk approval one', '0'), $add($own, 'Held for bulk approval two', '0')];
+        } elseif ($program === 'approve-notify-pingback' || $program === 'approve-notify-trackback') {
+            $type = $program === 'approve-notify-pingback' ? 'pingback' : 'trackback';
+            $target = wp_insert_comment(['comment_post_ID' => $own, 'comment_content' => '[...] Excerpt for ' . $type . ' [...]',
+                'comment_approved' => '0', 'comment_type' => $type, 'comment_author' => 'Referring Site',
+                'comment_author_email' => '', 'comment_author_url' => 'https://referring.example/post',
+                'comment_author_IP' => '198.51.100.7',
+                'comment_date' => '2024-02-01 09:00:00', 'comment_date_gmt' => '2024-02-01 09:00:00']);
+            if (!$target) { throw new RuntimeException('Could not add ' . $type); }
         } else {
             $target = $add($own, $program === 'unapprove-notify' ? 'Approved, to unapprove' : 'Held, to approve',
                 $program === 'unapprove-notify' ? '1' : '0');

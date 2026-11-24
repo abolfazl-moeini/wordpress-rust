@@ -95,7 +95,15 @@ pub(crate) fn delete<C: RestContext + 'static>(
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
 
-/// wp_delete_post( $id, $force ) for a post or page, as WP-CLI's
+/// The core post types wp_delete_post deletes without callbacks of their
+/// own; only the name is read (for the hooks that must stay unhooked).
+const REVISION: posts::PostType = posts::site_type("revision", "", &[], true);
+const OEMBED_CACHE: posts::PostType = posts::site_type("oembed_cache", "", &[], false);
+const USER_REQUEST: posts::PostType = posts::site_type("user_request", "", &[], false);
+const CUSTOMIZE_CHANGESET: posts::PostType =
+    posts::site_type("customize_changeset", "", &[], false);
+
+/// wp_delete_post( $id, $force ), as WP-CLI's
 /// `wp post delete` calls it: without force a post that is not in the
 /// trash is trashed (EMPTY_TRASH_DAYS is 30); otherwise its rows go.
 /// Ok(false) is the null wp_delete_post returns for a missing post.
@@ -107,19 +115,33 @@ pub fn wp_delete_post<C: RestContext>(
     let Some(mut post) = posts::get_post(ctx, id)? else {
         return Ok(false);
     };
+    // Only posts and pages are trashed without force; every other type is
+    // deleted outright. Attachments (wp_delete_attachment, files) and font
+    // types (their before/after delete callbacks) stay unported.
     let ty = match field(&post, "post_type").as_slice() {
         b"post" => &posts::POST,
         b"page" => &posts::PAGE,
+        b"wp_block" => &posts::WP_BLOCK,
+        b"wp_navigation" => &posts::WP_NAVIGATION,
+        b"wp_template" => &posts::WP_TEMPLATE,
+        b"wp_template_part" => &posts::WP_TEMPLATE_PART,
+        b"revision" => &REVISION,
+        b"oembed_cache" => &OEMBED_CACHE,
+        b"user_request" => &USER_REQUEST,
+        b"customize_changeset" => &CUSTOMIZE_CHANGESET,
         _ => return unsupported("wp_delete_post for other post types"),
     };
     let status = field(&post, "post_status");
-    if !matches!(
-        status.as_slice(),
-        b"draft" | b"pending" | b"trash" | b"publish" | b"private"
-    ) {
+    let trashable = ty.name == "post" || ty.name == "page";
+    if trashable
+        && !matches!(
+            status.as_slice(),
+            b"draft" | b"pending" | b"trash" | b"publish" | b"private"
+        )
+    {
         return unsupported("wp_delete_post outside draft/pending/private/publish/trash posts");
     }
-    let trashing = !force && status != b"trash";
+    let trashing = trashable && !force && status != b"trash";
     delete_checks_with(ctx, ty, id, &status, true)?;
     let prefix = ctx.table_prefix();
     if trashing

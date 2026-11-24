@@ -9,6 +9,7 @@ mod auth;
 mod feeds;
 mod formatting;
 mod hooks;
+mod http_client;
 mod mail;
 mod model;
 mod options;

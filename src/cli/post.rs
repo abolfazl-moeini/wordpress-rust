@@ -40,7 +40,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--count=<number>] [--post_type=<type>] [--post_status=<status>] [--post_title=<post_title>] [--post_author=<login>] [--post_date=<yyyy-mm-dd-hh-ii-ss>] [--post_date_gmt=<yyyy-mm-dd-hh-ii-ss>] [--post_content] [--max_depth=<number>] [--format=<format>]",
         params: &[],
-        run: None,
+        run: Some(generate),
     },
     Command {
         path: "post get",
@@ -92,7 +92,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<url>",
         params: &[],
-        run: None,
+        run: Some(url_to_id),
     },
 ];
 
@@ -344,6 +344,21 @@ fn write_fields(assoc: &Assoc) -> Result<Vec<(&'static str, Vec<u8>)>, Halt> {
     Ok(fields)
 }
 
+/// Post_Command::url_to_id: url_to_postid(), then get_post() (null for 0:
+/// WP-CLI sets no global post).
+fn url_to_id(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let id =
+        wprs_rest::oembed::url_to_postid(&mut cli.ctx, args[0].as_bytes()).map_err(rest_error)?;
+    let found = id != 0
+        && wprs_query::cache::get_post(&mut cli.ctx, id)
+            .map_err(query_error)?
+            .is_some();
+    if !found {
+        return Err(cli.error(&format!("Could not get post with url {}.", args[0])));
+    }
+    super::print_value(&Value::Int(id), assoc)
+}
+
 fn rest_error(e: wprs_rest::RestError) -> Halt {
     match e {
         wprs_rest::RestError::Unsupported(part) => unsupported(part),
@@ -473,4 +488,194 @@ fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     } else {
         Err(Halt(status))
     }
+}
+
+/// A whole-number argument; anything PHP would juggle otherwise stays
+/// unported.
+fn whole_number(assoc: &Assoc, name: &str, default: i64) -> Result<i64, Halt> {
+    match assoc.get(name) {
+        None => Ok(default),
+        Some(value) => {
+            let text = arg_string(value);
+            match text.parse::<i64>() {
+                Ok(n) if text.trim() == text => Ok(n),
+                _ => Err(unsupported(format!("wp post generate --{name}={text}"))),
+            }
+        }
+    }
+}
+
+/// Post_Command::maybe_convert_hyphenated_date_format, then the
+/// `DateTime::createFromFormat( 'Y-m-d' )` round trip that adds a time.
+fn generate_date(value: String) -> String {
+    let b = value.as_bytes();
+    let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+    let value = if b.len() == 19
+        && digits(0..4)
+        && b[4] == b'-'
+        && digits(5..7)
+        && b[7] == b'-'
+        && digits(8..10)
+        && b[10] == b'-'
+        && digits(11..13)
+        && b[13] == b':'
+        && digits(14..16)
+        && b[16] == b':'
+        && digits(17..19)
+    {
+        format!("{} {}", &value[..10], &value[11..])
+    } else {
+        value
+    };
+    match chrono::NaiveDate::parse_from_str(&value, "%Y-%m-%d") {
+        Ok(date) if date.format("%Y-%m-%d").to_string() == value => format!("{value} 00:00:00"),
+        _ => value,
+    }
+}
+
+/// Post_Command::generate: `count` posts "{label} {index}" (slug
+/// "post-{index}") over wp_insert_post( $args, true ), numbered from the
+/// post type's row count. With max_depth 1 the random parent choice never
+/// changes the parent, so the run is deterministic; deeper trees are not.
+fn generate(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let count = whole_number(assoc, "count", 100)?;
+    let max_depth = whole_number(assoc, "max_depth", 1)?;
+    let get = |name: &str| assoc.get(name).map(arg_string).unwrap_or_default();
+    let post_type = assoc
+        .get("post_type")
+        .map_or_else(|| "post".to_owned(), arg_string);
+    let post_status = assoc
+        .get("post_status")
+        .map_or_else(|| "publish".to_owned(), arg_string);
+    let post_title = get("post_title");
+    let post_date = generate_date(get("post_date"));
+    let mut post_date_gmt = generate_date(get("post_date_gmt"));
+    let php_empty = |s: &str| s.is_empty() || s == "0";
+    if !php_empty(&post_date) && php_empty(&post_date_gmt) {
+        let gmt =
+            wprs_rest::gmt_from_date(&mut cli.ctx, post_date.as_bytes()).map_err(rest_error)?;
+        post_date_gmt = String::from_utf8_lossy(&gmt).into_owned();
+    }
+    if !php_empty(&post_date_gmt) && php_empty(&post_date) {
+        return Err(unsupported(
+            "wp post generate --post_date_gmt without --post_date",
+        ));
+    }
+    let Some(ty) = wprs_model::registry::post_type(post_type.as_bytes()) else {
+        return Err(cli.error(&format!("'{post_type}' is not a registered post type.")));
+    };
+    // get_post_type_object()->labels->singular_name.
+    let singular = match post_type.as_str() {
+        "post" => "Post",
+        "page" => "Page",
+        _ => {
+            return Err(unsupported(format!(
+                "wp post generate --post_type={post_type}"
+            )));
+        }
+    };
+    let author = match assoc.get("post_author").map(arg_string) {
+        Some(login) if !php_empty(&login) => super::user::fetch_check(cli, &login)?,
+        _ => 0,
+    };
+    let content = if assoc
+        .get("post_content")
+        .is_some_and(|v| truthy(&arg_string(v)))
+    {
+        if !super::has_stdin() {
+            return Err(cli.error("The parameter `post_content` reads from STDIN."));
+        }
+        super::arg_or_stdin(&[], 0)
+    } else {
+        Vec::new()
+    };
+    if !matches!(
+        post_status.as_str(),
+        "draft" | "pending" | "publish" | "private" | "future"
+    ) {
+        return Err(unsupported(format!(
+            "wp post generate --post_status={post_status}"
+        )));
+    }
+    if ty.hierarchical && max_depth > 1 {
+        return Err(unsupported(
+            "wp post generate --max_depth above 1 (random parents)",
+        ));
+    }
+    let prefix = wprs_query::QueryContext::table_prefix(&cli.ctx);
+    let total = wprs_query::QueryContext::query_rows(
+        &mut cli.ctx,
+        &format!(
+            "SELECT COUNT(*) FROM {prefix}posts WHERE post_type = '{}'",
+            String::from_utf8_lossy(&wprs_db::esc_sql(post_type.as_bytes()))
+        ),
+    )
+    .map_err(|e| super::error(&format!("wprs: could not count the posts: {e}")))?
+    .first()
+    .and_then(|row| row.first())
+    .and_then(|(_, v)| v.as_ref())
+    .and_then(|v| std::str::from_utf8(v).ok()?.parse::<i64>().ok())
+    .unwrap_or(0);
+    let label = if post_title.is_empty() {
+        singular.to_owned()
+    } else {
+        post_title.clone()
+    };
+    let format = assoc
+        .get("format")
+        .map_or_else(|| "progress".to_owned(), arg_string);
+    if format == "progress" && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+        return Err(unsupported("wp post generate's progress bar on a terminal"));
+    }
+    let limit = total + count;
+    let mut out = Vec::new();
+    for index in total..limit {
+        let title = if !post_title.is_empty() && index == total {
+            label.clone()
+        } else {
+            format!("{label} {index}")
+        };
+        let name = if post_title.is_empty() {
+            format!("post-{index}").into_bytes()
+        } else {
+            let source = if index == total {
+                post_title.clone()
+            } else {
+                format!("{post_title}-{index}")
+            };
+            wprs_formatting::slug::sanitize_title::<_, ()>(&mut cli.ctx, source.as_bytes(), b"")
+                .map_err(|e| unsupported(format!("sanitize_title here ({e:?})")))?
+        };
+        let mut fields: Vec<(&'static str, Vec<u8>)> = vec![
+            ("post_title", title.into_bytes()),
+            ("post_status", post_status.clone().into_bytes()),
+            ("post_author", author.to_string().into_bytes()),
+            ("post_parent", b"0".to_vec()),
+            ("post_name", name),
+            ("post_content", content.clone()),
+        ];
+        if !post_date.is_empty() {
+            fields.push(("post_date", post_date.clone().into_bytes()));
+        }
+        if !post_date_gmt.is_empty() {
+            fields.push(("post_date_gmt", post_date_gmt.clone().into_bytes()));
+        }
+        let saved =
+            wprs_rest::wp_save_post_fields(&mut cli.ctx, post_type.as_bytes(), None, fields)
+                .map_err(rest_error)?;
+        match saved {
+            Err(message) => cli.warning(message),
+            Ok(id) if format == "ids" => {
+                out.extend_from_slice(id.to_string().as_bytes());
+                if index < limit - 1 {
+                    out.push(b' ');
+                }
+            }
+            Ok(_) => {}
+        }
+    }
+    if !out.is_empty() {
+        super::format::out(&out);
+    }
+    Ok(())
 }

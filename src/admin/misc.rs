@@ -24,11 +24,82 @@ pub(crate) fn moderation(ctx: &mut Ctx) -> Result<Response> {
     )
 }
 
+/// tools.php pre-admin 301 redirects (wp-load.php only, no admin bootstrap):
+/// `?wp-privacy-policy-guide`, `?page=export_personal_data`, and
+/// `?page=remove_personal_data`.
+pub(crate) fn tools_redirect(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    if query.is_empty() || ctx.method != "GET" {
+        return Ok(None);
+    }
+    let params = super::options::Request::parse(ctx, query)?.get;
+    let target = if params
+        .get(&Key::from_bytes(b"wp-privacy-policy-guide".to_vec()))
+        .is_some()
+    {
+        "options-privacy.php?tab=policyguide"
+    } else if let Some(Value::String(page)) = params.get(&Key::from_bytes(b"page".to_vec())) {
+        match page.as_slice() {
+            b"export_personal_data" => "export-personal-data.php",
+            b"remove_personal_data" => "erase-personal-data.php",
+            _ => return Ok(None),
+        }
+    } else {
+        return Ok(None);
+    };
+    let charset = lossy(&page::option_bytes(ctx, "blog_charset")?);
+    let location = crate::login::admin_url(ctx, target, "admin")?;
+    Ok(Some(crate::login::redirect(
+        ctx,
+        vec![(
+            "Content-Type".into(),
+            format!("text/html; charset={charset}"),
+        )],
+        location,
+        301,
+    )?))
+}
+
 /// The screens this module serves.
 pub(crate) const SCREENS: &[Screen] = &[
     Screen::get("press-this.php", |ctx, _, query| press_this(ctx, query)),
     Screen::get("plugin-editor.php", |ctx, _, _| plugin_editor(ctx)),
+    Screen::get("my-sites.php", |ctx, _, _| my_sites(ctx)),
+    Screen::get("network.php", |ctx, _, _| network(ctx)),
 ];
+
+/// my-sites.php on single-site: admin.php bootstrap, then wp_die().
+fn my_sites(ctx: &mut Ctx) -> Result<Response> {
+    let admin = match super::screens::bootstrap(ctx, "my-sites.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    super::screens::die(ctx, &admin, "Multisite support is not enabled.", None, 500)
+}
+
+/// network.php on single-site: admin.php bootstrap, setup_network check,
+/// then the WP_ALLOW_MULTISITE wp_die().
+fn network(ctx: &mut Ctx) -> Result<Response> {
+    let mut admin = match super::screens::bootstrap(ctx, "network.php", "")? {
+        Ok(admin) => admin,
+        Err(denied) => return Ok(denied),
+    };
+    if !admin.can(ctx, "setup_network")? {
+        return super::screens::die(
+            ctx,
+            &admin,
+            "Sorry, you are not allowed to manage options for this site.",
+            None,
+            500,
+        );
+    }
+    super::screens::die(
+        ctx,
+        &admin,
+        "You must define the <code>WP_ALLOW_MULTISITE</code> constant as true in your <code>wp-config.php</code> file to allow creation of a Network.",
+        None,
+        500,
+    )
+}
 
 /// press-this.php: wp_load_press_this() without the Press This plugin.
 pub(crate) fn press_this(ctx: &mut Ctx, query: &str) -> Result<Response> {

@@ -1102,9 +1102,13 @@ fn script_tag<C: ScriptsContext>(
         }
         let comparable = name.to_ascii_lowercase();
         // wp_get_script_tag sets any attribute; the inline tag's type
-        // handling (non-JavaScript content) is not ported.
+        // handling (non-JavaScript content) is only ported for application/json.
         if (comparable == b"type" || comparable == b"language") && hook != "wp_script_attributes" {
-            return unsupported("script type attributes");
+            let is_json = comparable == b"type"
+                && matches!(value, Value::String(s) if s.eq_ignore_ascii_case(b"application/json"));
+            if !is_json {
+                return unsupported("script type attributes");
+            }
         }
         let value = match value {
             Value::Null | Value::Bool(true) => AttributeValue::Bool(true),

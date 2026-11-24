@@ -14,10 +14,15 @@ use wprs_php::{Key, PhpArray, Value};
 /// database error across the value-only WordPress hook interface.
 pub struct KsesState<E> {
     failure: Option<EscapeError<E>>,
+    /// `wp_upload_dir(null, false)['url']` for `_wp_kses_allow_pdf_objects`.
+    pub upload_url: Option<Vec<u8>>,
 }
 impl<E> Default for KsesState<E> {
     fn default() -> Self {
-        Self { failure: None }
+        Self {
+            failure: None,
+            upload_url: None,
+        }
     }
 }
 pub trait KsesContext: EscapeContext + crate::url::UrlContext {
@@ -98,25 +103,62 @@ pub fn register_defaults<C: KsesContext + 'static>(registry: &mut Registry<C>) {
 }
 /// kses.php::_wp_kses_allow_note_mention_span: `span[class]` for the
 /// pre_comment_content context; non-array policies become empty arrays.
+pub fn allow_note_mention_span(allowed: &Value, context: &Value) -> PhpArray {
+    let mut allowed = match allowed {
+        Value::Array(allowed) => allowed.clone(),
+        _ => PhpArray::new(),
+    };
+    if !matches!(context, Value::String(context) if context == b"pre_comment_content") {
+        return allowed;
+    }
+    let mut span = match allowed.get(&Key::String(b"span".to_vec())) {
+        Some(Value::Array(span)) => span.clone(),
+        _ => PhpArray::new(),
+    };
+    span.insert(Key::String(b"class".to_vec()), Value::Bool(true));
+    allowed.insert(Key::String(b"span".to_vec()), Value::Array(span));
+    allowed
+}
+
+/// kses.php::_wp_kses_sanitize_note_mention_classes: reduces `span` classes in
+/// slashed comment content to `wp-note-mention` and `user-<N>` when
+/// `pre_comment_content` carries `wp_filter_kses`.
+pub fn sanitize_note_mention_classes(content: &Value, filter_kses_active: bool) -> Vec<u8> {
+    let content = match content {
+        Value::String(s) => s.clone(),
+        _ => Vec::new(),
+    };
+    if !filter_kses_active {
+        return content;
+    }
+    let mut processor =
+        wprs_html::tag_processor::TagProcessor::new(crate::comment::stripslashes(&content));
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"SPAN".to_vec()),
+        ..Default::default()
+    };
+    while processor.next_tag(Some(&query)) {
+        for token in processor.class_list() {
+            let mention = token == b"wp-note-mention"
+                || (token.starts_with(b"user-")
+                    && token.len() > 5
+                    && token[5] != b'0'
+                    && token[5..].iter().all(u8::is_ascii_digit));
+            if !mention {
+                processor.remove_class(&token);
+            }
+        }
+    }
+    crate::comment::addslashes(&processor.get_updated_html())
+}
+
 fn note_mention_span_callback<C: KsesContext>() -> Callback<C> {
     Callback {
         accepted_args: 2,
         function: Arc::new(|_ctx, args| {
-            let mut allowed = match args.first() {
-                Some(Value::Array(allowed)) => allowed.clone(),
-                _ => PhpArray::new(),
-            };
-            if !matches!(args.get(1), Some(Value::String(context)) if context == b"pre_comment_content")
-            {
-                return Value::Array(allowed);
-            }
-            let mut span = match allowed.get(&Key::String(b"span".to_vec())) {
-                Some(Value::Array(span)) => span.clone(),
-                _ => PhpArray::new(),
-            };
-            span.insert(Key::String(b"class".to_vec()), Value::Bool(true));
-            allowed.insert(Key::String(b"span".to_vec()), Value::Array(span));
-            Value::Array(allowed)
+            let allowed = args.first().unwrap_or(&Value::Null);
+            let context = args.get(1).unwrap_or(&Value::Null);
+            Value::Array(allow_note_mention_span(allowed, context))
         }),
     }
 }
@@ -299,6 +341,146 @@ fn filtered_policy<C: HookContext>(
 pub fn allowed_html_post<C: HookContext>(ctx: &mut C) -> Result<PhpArray, ProtocolError> {
     policy(ctx, &Value::String(b"post".to_vec()))
 }
+/// kses.php::wp_kses_allowed_html( $context ).
+pub fn allowed_html<C: HookContext>(
+    ctx: &mut C,
+    context: &Value,
+) -> Result<PhpArray, ProtocolError> {
+    if let Value::String(name) = context
+        && name == b"entities"
+    {
+        let mut names = PhpArray::new();
+        for (i, (name, _)) in crate::entity_names::HTML_ENTITIES.iter().enumerate() {
+            names.insert(Key::Int(i as i64), Value::String(name.to_vec()));
+        }
+        return filtered_policy(ctx, names, context);
+    }
+    policy(ctx, context)
+}
+/// kses.php::_wp_add_global_attributes( $value ).
+pub fn add_global_attributes(value: &Value) -> Value {
+    const GLOBAL_ATTRS: &[&str] = &[
+        "aria-controls",
+        "aria-current",
+        "aria-describedby",
+        "aria-details",
+        "aria-expanded",
+        "aria-hidden",
+        "aria-label",
+        "aria-labelledby",
+        "aria-live",
+        "class",
+        "data-*",
+        "dir",
+        "hidden",
+        "id",
+        "lang",
+        "style",
+        "tabindex",
+        "title",
+        "role",
+        "xml:lang",
+    ];
+    let base = match value {
+        Value::Bool(true) => PhpArray::new(),
+        Value::Array(arr) => arr.clone(),
+        other => return other.clone(),
+    };
+    let mut next_int = 0_i64;
+    let mut out = PhpArray::new();
+    for (k, v) in base.iter() {
+        match k {
+            Key::Int(_) => {
+                out.insert(Key::Int(next_int), v.clone());
+                next_int += 1;
+            }
+            Key::String(_) => {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    for attr in GLOBAL_ATTRS {
+        out.insert(Key::from_bytes(attr.as_bytes().to_vec()), Value::Bool(true));
+    }
+    Value::Array(out)
+}
+/// kses.php::wp_kses_array_lc( $inarray ).
+pub fn array_lc(inarray: &Value) -> PhpArray {
+    let outer = match inarray {
+        Value::Array(arr) => arr.clone(),
+        Value::Null => PhpArray::new(),
+        scalar => {
+            let mut arr = PhpArray::new();
+            arr.insert(Key::Int(0), scalar.clone());
+            arr
+        }
+    };
+    let to_lower_key = |k: &Key| match k {
+        Key::Int(n) => Key::Int(*n),
+        Key::String(s) => Key::from_bytes(s.to_ascii_lowercase()),
+    };
+    let mut out = PhpArray::new();
+    for (inkey, inval) in outer.iter() {
+        let outkey = to_lower_key(inkey);
+        let inner_src = match inval {
+            Value::Array(arr) => arr.clone(),
+            Value::Null => PhpArray::new(),
+            scalar => {
+                let mut arr = PhpArray::new();
+                arr.insert(Key::Int(0), scalar.clone());
+                arr
+            }
+        };
+        let mut inner = PhpArray::new();
+        for (inkey2, inval2) in inner_src.iter() {
+            inner.insert(to_lower_key(inkey2), inval2.clone());
+        }
+        out.insert(outkey, Value::Array(inner));
+    }
+    out
+}
+/// kses.php::wp_kses_stripslashes( $content ).
+pub fn kses_stripslashes(content: &[u8]) -> Vec<u8> {
+    protocols::replace_all(content, b"\\\"", b"\"")
+}
+/// kses.php::wp_kses_version().
+pub fn version() -> &'static [u8] {
+    b"0.2.2"
+}
+/// kses.php::wp_kses_html_error( $attr ).
+pub fn html_error(attr: &[u8]) -> Result<Vec<u8>, ProtocolError> {
+    Ok(
+        wprs_php::pcre::preg_replace(br#"/(^("[^"]*("|$)|'[^']*('|$)|\S)*\s*)/"#, b"", attr, None)
+            .map_err(pcre_error)?
+            .0,
+    )
+}
+/// kses.php::wp_kses_hook( $content, $allowed_html, $allowed_protocols ).
+pub fn hook<C: KsesContext>(
+    ctx: &mut C,
+    content: &[u8],
+    allowed_html: &Value,
+    allowed_protocols: &PhpArray,
+) -> Result<Vec<u8>, ProtocolError> {
+    let filtered = apply_filters(
+        ctx,
+        "pre_kses",
+        Value::String(content.to_vec()),
+        &[
+            allowed_html.clone(),
+            Value::Array(allowed_protocols.clone()),
+        ],
+    );
+    if ctx.hooks().is_aborted() {
+        return Err(ProtocolError("KSES callback failed"));
+    }
+    match filtered {
+        Value::String(s) => Ok(s),
+        _ => Err(ProtocolError(
+            "KSES non-string pre-filter diagnostic adapter",
+        )),
+    }
+}
 fn policy<C: HookContext>(ctx: &mut C, context: &Value) -> Result<PhpArray, ProtocolError> {
     if let Value::String(name) = context
         && name == b"post"
@@ -396,6 +578,12 @@ fn rule_key(key: &Key) -> Vec<u8> {
     }
 }
 /// kses.php::_wp_kses_restricts_attribute_values.
+pub fn restricts_attribute_values_value(attrs: &Value) -> bool {
+    match attrs {
+        Value::Array(attrs) => restricts_attribute_values(attrs),
+        _ => false,
+    }
+}
 fn restricts_attribute_values(attrs: &PhpArray) -> bool {
     attrs.iter().any(|(_, rules)| match rules {
         Value::Array(rules) => rules
@@ -405,6 +593,12 @@ fn restricts_attribute_values(attrs: &PhpArray) -> bool {
     })
 }
 /// kses.php::_wp_kses_directive_binds_value_restricted_attribute.
+pub fn directive_binds_value_restricted_attribute_value(directive: &[u8], attrs: &Value) -> bool {
+    match attrs {
+        Value::Array(attrs) => directive_binds_value_restricted_attribute(directive, attrs),
+        _ => false,
+    }
+}
 fn directive_binds_value_restricted_attribute(directive: &[u8], attrs: &PhpArray) -> bool {
     let Some(bound) = directive.strip_prefix(b"data-wp-bind--".as_slice()) else {
         return false;
@@ -462,11 +656,20 @@ fn allow_pdf_objects(url: &[u8]) -> Result<bool, ProtocolError> {
     ))
 }
 /// kses.php::wp_kses_check_attr_val.
-fn check_attr_val(
+pub fn check_attr_val(
     value: &[u8],
     vless: &[u8],
     name: &Key,
     rule: &Value,
+) -> Result<bool, ProtocolError> {
+    check_attr_val_with_upload(value, vless, name, rule, None)
+}
+pub fn check_attr_val_with_upload(
+    value: &[u8],
+    vless: &[u8],
+    name: &Key,
+    rule: &Value,
+    upload_url: Option<&[u8]>,
 ) -> Result<bool, ProtocolError> {
     Ok(match rule_key(name).as_slice() {
         b"maxlen" => value.len() as i64 <= rule_number(rule)?,
@@ -501,18 +704,81 @@ fn check_attr_val(
             _ => return Err(ProtocolError("KSES non-array values rule")),
         },
         b"value_callback" => match rule {
-            Value::String(name) if name == b"_wp_kses_allow_pdf_objects" => {
-                allow_pdf_objects(value)?
-            }
+            Value::String(name) if name == b"_wp_kses_allow_pdf_objects" => match upload_url {
+                Some(upload_url) => allow_pdf_objects_with_upload_url(value, upload_url),
+                None => allow_pdf_objects(value)?,
+            },
             _ => return Err(ProtocolError("KSES value callbacks other than PDF objects")),
         },
         _ => true,
     })
 }
+/// kses.php::_wp_kses_allow_pdf_objects with the site's `wp_upload_dir(null, false)['url']`.
+pub fn allow_pdf_objects_with_upload_url(url: &[u8], upload_url: &[u8]) -> bool {
+    if url.contains(&b'?') || url.contains(&b'#') || !url.ends_with(b".pdf") {
+        return false;
+    }
+    let parsed = crate::url_parse::wp_parse_url(upload_url, -1);
+    let (host, port) = match parsed {
+        Value::Array(arr) => {
+            let host = match arr.get(&Key::String(b"host".to_vec())) {
+                Some(Value::String(h)) => h.clone(),
+                _ => Vec::new(),
+            };
+            let port = match arr.get(&Key::String(b"port".to_vec())) {
+                Some(Value::Int(p)) => format!(":{p}").into_bytes(),
+                Some(Value::String(p)) => [b":".as_slice(), p].concat(),
+                _ => Vec::new(),
+            };
+            (host, port)
+        }
+        _ => (Vec::new(), Vec::new()),
+    };
+    let http_prefix = [b"http://".as_slice(), &host, &port, b"/"].concat();
+    let https_prefix = [b"https://".as_slice(), &host, &port, b"/"].concat();
+    url.starts_with(&http_prefix) || url.starts_with(&https_prefix)
+}
 fn space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
 }
 /// kses.php::wp_kses_attr.
+pub fn kses_attr<C: KsesContext>(
+    ctx: &mut C,
+    element: &[u8],
+    attr: &[u8],
+    allowed_html: &Value,
+    allowed_protocols: &PhpArray,
+) -> Result<Vec<u8>, ProtocolError> {
+    let tags = match allowed_html {
+        Value::Array(tags) => {
+            validate_policy(tags)?;
+            tags.clone()
+        }
+        other => policy(ctx, other)?,
+    };
+    attributes(ctx, element, attr, &tags, allowed_protocols)
+}
+pub type AttrCheckOutput = (bool, Vec<u8>, Vec<u8>, Vec<u8>);
+type CheckedAttr = Option<(Vec<u8>, Vec<u8>)>;
+
+/// kses.php::wp_kses_attr_check: returns `(ok, name, value, whole)`.
+pub fn kses_attr_check<C: KsesContext>(
+    ctx: &mut C,
+    name: &[u8],
+    value: &[u8],
+    whole: &[u8],
+    vless: &[u8],
+    element: &[u8],
+    allowed_html: &PhpArray,
+) -> Result<AttrCheckOutput, ProtocolError> {
+    let Some(Value::Array(attrs)) = lookup(allowed_html, &element.to_ascii_lowercase()) else {
+        return Ok((false, Vec::new(), Vec::new(), Vec::new()));
+    };
+    match attr_check_full(ctx, name, value, whole.to_vec(), vless, attrs)? {
+        Some((new_value, new_whole)) => Ok((true, name.to_vec(), new_value, new_whole)),
+        None => Ok((false, Vec::new(), Vec::new(), Vec::new())),
+    }
+}
 fn attributes<C: KsesContext>(
     ctx: &mut C,
     name: &[u8],
@@ -614,6 +880,16 @@ fn attr_check<C: KsesContext>(
     vless: &[u8],
     attrs: &PhpArray,
 ) -> Result<Option<Vec<u8>>, ProtocolError> {
+    Ok(attr_check_full(ctx, name, value, whole, vless, attrs)?.map(|(_, w)| w))
+}
+fn attr_check_full<C: KsesContext>(
+    ctx: &mut C,
+    name: &[u8],
+    value: &[u8],
+    whole: Vec<u8>,
+    vless: &[u8],
+    attrs: &PhpArray,
+) -> Result<CheckedAttr, ProtocolError> {
     let lower = name.to_ascii_lowercase();
     let direct = lookup(attrs, &lower)
         .filter(|v| !matches!(v, Value::Null) && !matches!(v, Value::String(s) if s.is_empty()));
@@ -655,13 +931,14 @@ fn attr_check<C: KsesContext>(
         }
     }
     if let Value::Array(rules) = &rules {
+        let upload_url = ctx.kses_state().upload_url.clone();
         for (key, rule) in rules.iter() {
-            if !check_attr_val(&value, vless, key, rule)? {
+            if !check_attr_val_with_upload(&value, vless, key, rule, upload_url.as_deref())? {
                 return Ok(None);
             }
         }
     }
-    Ok(Some(whole))
+    Ok(Some((value, whole)))
 }
 fn pcre_error(_: wprs_php::pcre::PcreError) -> ProtocolError {
     ProtocolError("KSES attribute regular expression failed")
@@ -850,6 +1127,24 @@ pub fn data<C: KsesContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, EscapeE
     }
     result.map_err(|error| EscapeError::Unsupported(error.0))
 }
+/// kses.php::wp_kses( $content, $allowed_html, $allowed_protocols ).
+pub fn kses<C: KsesContext>(
+    ctx: &mut C,
+    text: &[u8],
+    context: &Value,
+    allowed_protocols: Option<&PhpArray>,
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    let result = match allowed_protocols {
+        Some(p) if !p.is_empty() => Ok(p.clone()),
+        _ => protocols::allowed_protocols(ctx),
+    }
+    .and_then(|allowed| content(ctx, text, context, &allowed, 0));
+    if let Some(error) = ctx.kses_state().failure.take() {
+        ctx.hooks().resume();
+        return Err(error);
+    }
+    result.map_err(|error| EscapeError::Unsupported(error.0))
+}
 /// kses.php::wp_kses( $content, $context ) for an explicit context: a filter
 /// name (wp_filter_kses passes current_filter()) or an allowed-tags array.
 pub fn kses_context<C: KsesContext>(
@@ -857,13 +1152,204 @@ pub fn kses_context<C: KsesContext>(
     text: &[u8],
     context: &Value,
 ) -> Result<Vec<u8>, EscapeError<C::Error>> {
-    let result = protocols::allowed_protocols(ctx)
-        .and_then(|allowed| content(ctx, text, context, &allowed, 0));
-    if let Some(error) = ctx.kses_state().failure.take() {
-        ctx.hooks().resume();
-        return Err(error);
+    kses(ctx, text, context, None)
+}
+/// kses.php::wp_kses_post( $data ).
+pub fn kses_post<C: KsesContext>(
+    ctx: &mut C,
+    text: &[u8],
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    kses_context(ctx, text, &Value::String(b"post".to_vec()))
+}
+/// kses.php::wp_kses_post_deep( $data ).
+pub fn kses_post_deep<C: KsesContext>(
+    ctx: &mut C,
+    data: Value,
+) -> Result<Value, EscapeError<C::Error>> {
+    let mut err = None;
+    let out = crate::deep::map_deep(data, &mut |v| {
+        if err.is_some() {
+            return Value::Null;
+        }
+        let s = crate::deep::scalar_string(&v);
+        match kses_post(ctx, &s) {
+            Ok(filtered) => Value::String(filtered),
+            Err(e) => {
+                err = Some(e);
+                Value::Null
+            }
+        }
+    });
+    match err {
+        Some(e) => Err(e),
+        None => Ok(out),
     }
-    result.map_err(|error| EscapeError::Unsupported(error.0))
+}
+/// kses.php::wp_filter_post_kses( $data ).
+pub fn filter_post_kses<C: KsesContext>(
+    ctx: &mut C,
+    slashed: &[u8],
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    let filtered = kses_post(ctx, &crate::comment::stripslashes(slashed))?;
+    Ok(crate::comment::addslashes(&filtered))
+}
+/// kses.php::wp_filter_nohtml_kses( $data ).
+pub fn filter_nohtml_kses<C: KsesContext>(
+    ctx: &mut C,
+    slashed: &[u8],
+) -> Result<Vec<u8>, EscapeError<C::Error>> {
+    let filtered = kses_context(
+        ctx,
+        &crate::comment::stripslashes(slashed),
+        &Value::String(b"strip".to_vec()),
+    )?;
+    Ok(crate::comment::addslashes(&filtered))
+}
+/// kses.php::wp_kses_split( $content, $allowed_html, $allowed_protocols ).
+pub fn split<C: KsesContext>(
+    ctx: &mut C,
+    text: &[u8],
+    context: &Value,
+    allowed: &PhpArray,
+) -> Result<Vec<u8>, ProtocolError> {
+    split_content(ctx, text, context, allowed, 0)
+}
+/// kses.php::wp_kses_split2( $content, $allowed_html, $allowed_protocols ).
+pub fn split2<C: KsesContext>(
+    ctx: &mut C,
+    input: &[u8],
+    context: &Value,
+    allowed: &PhpArray,
+) -> Result<Vec<u8>, ProtocolError> {
+    token(ctx, input, context, allowed, 0)
+}
+/// kses.php::kses_init_filters( $unfiltered_html ): registers KSES input form
+/// content filters on `title_save_pre`, `pre_comment_content`,
+/// `content_save_pre`, `excerpt_save_pre`, and `content_filtered_save_pre`.
+pub fn kses_init_filters<C: KsesContext + 'static>(ctx: &mut C, unfiltered_html: bool) {
+    let filter_kses_cb = Callback {
+        accepted_args: 1,
+        function: Arc::new(|ctx: &mut C, args| {
+            let s = args
+                .first()
+                .map(crate::deep::scalar_string)
+                .unwrap_or_default();
+            let current = ctx
+                .hooks()
+                .current()
+                .map(|c| c.as_bytes().to_vec())
+                .unwrap_or_default();
+            match crate::comment::wp_filter_kses(ctx, &s, &current) {
+                Ok(out) => Value::String(out),
+                Err(e) => fail(ctx, e),
+            }
+        }),
+    };
+    let filter_post_kses_cb = Callback {
+        accepted_args: 1,
+        function: Arc::new(|ctx: &mut C, args| {
+            let s = args
+                .first()
+                .map(crate::deep::scalar_string)
+                .unwrap_or_default();
+            match filter_post_kses(ctx, &s) {
+                Ok(out) => Value::String(out),
+                Err(e) => fail(ctx, e),
+            }
+        }),
+    };
+    let global_styles_cb = Callback {
+        accepted_args: 1,
+        function: Arc::new(|_ctx: &mut C, args| args.first().cloned().unwrap_or(Value::Null)),
+    };
+    ctx.hooks().add(
+        "title_save_pre",
+        "wp_filter_kses",
+        10,
+        filter_kses_cb.clone(),
+    );
+    if unfiltered_html {
+        ctx.hooks().add(
+            "pre_comment_content",
+            "wp_filter_post_kses",
+            10,
+            filter_post_kses_cb.clone(),
+        );
+    } else {
+        ctx.hooks()
+            .add("pre_comment_content", "wp_filter_kses", 10, filter_kses_cb);
+    }
+    ctx.hooks().add(
+        "content_save_pre",
+        "wp_filter_global_styles_post",
+        9,
+        global_styles_cb.clone(),
+    );
+    ctx.hooks().add(
+        "content_filtered_save_pre",
+        "wp_filter_global_styles_post",
+        9,
+        global_styles_cb,
+    );
+    ctx.hooks().add(
+        "content_save_pre",
+        "wp_filter_post_kses",
+        10,
+        filter_post_kses_cb.clone(),
+    );
+    ctx.hooks().add(
+        "excerpt_save_pre",
+        "wp_filter_post_kses",
+        10,
+        filter_post_kses_cb.clone(),
+    );
+    ctx.hooks().add(
+        "content_filtered_save_pre",
+        "wp_filter_post_kses",
+        10,
+        filter_post_kses_cb,
+    );
+}
+
+/// kses.php::kses_remove_filters(): removes all KSES input form content filters.
+pub fn kses_remove_filters<C: HookContext>(ctx: &mut C) {
+    ctx.hooks().remove("title_save_pre", "wp_filter_kses", 10);
+    ctx.hooks()
+        .remove("pre_comment_content", "wp_filter_post_kses", 10);
+    ctx.hooks()
+        .remove("pre_comment_content", "wp_filter_kses", 10);
+    ctx.hooks()
+        .remove("content_save_pre", "wp_filter_global_styles_post", 9);
+    ctx.hooks().remove(
+        "content_filtered_save_pre",
+        "wp_filter_global_styles_post",
+        9,
+    );
+    ctx.hooks()
+        .remove("content_save_pre", "wp_filter_post_kses", 10);
+    ctx.hooks()
+        .remove("excerpt_save_pre", "wp_filter_post_kses", 10);
+    ctx.hooks()
+        .remove("content_filtered_save_pre", "wp_filter_post_kses", 10);
+}
+
+/// kses.php::kses_init( $unfiltered_html ): removes KSES filters, then adds
+/// them if the current user does not have `unfiltered_html`.
+pub fn kses_init<C: KsesContext + 'static>(ctx: &mut C, unfiltered_html: bool) {
+    kses_remove_filters(ctx);
+    if !unfiltered_html {
+        kses_init_filters(ctx, unfiltered_html);
+    }
+}
+
+/// kses.php::_wp_kses_split_callback( $matches ).
+pub fn split_callback<C: KsesContext>(
+    ctx: &mut C,
+    match0: &[u8],
+    context: &Value,
+    allowed: &PhpArray,
+) -> Result<Vec<u8>, ProtocolError> {
+    split2(ctx, match0, context, allowed)
 }
 fn content<C: KsesContext>(
     ctx: &mut C,
@@ -907,8 +1393,17 @@ fn content<C: KsesContext>(
         ctx.hooks().record_unobserved_filter("pre_kses");
         normalized
     };
+    split_content(ctx, &text, context, allowed, depth)
+}
+fn split_content<C: KsesContext>(
+    ctx: &mut C,
+    text: &[u8],
+    context: &Value,
+    allowed: &PhpArray,
+    depth: usize,
+) -> Result<Vec<u8>, ProtocolError> {
     if !text.contains(&b'<') && !text.contains(&b'>') {
-        return Ok(text);
+        return Ok(text.to_vec());
     }
     let mut out = Vec::with_capacity(text.len());
     let mut at = 0;
@@ -972,7 +1467,11 @@ fn token<C: KsesContext>(
     depth: usize,
 ) -> Result<Vec<u8>, ProtocolError> {
     let text = protocols::replace_all(input, b"\\\"", b"\"");
+    if !text.starts_with(b"<") {
+        return Ok(b"&gt;".to_vec());
+    }
     let bogus = text.ends_with(b">")
+        && !text[..text.len() - 1].contains(&b'>')
         && (text.starts_with(b"</") && text.get(2).is_some_and(|b| !b.is_ascii_alphabetic())
             || text.starts_with(b"<!") && text.get(2).is_some_and(u8::is_ascii_lowercase));
     if bogus {

@@ -12,17 +12,22 @@ mod comment_post;
 pub mod config;
 mod cron;
 mod ctx;
+mod deprecated_vectors;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
+mod link_template_check;
 mod login;
 mod login_post;
+mod meta_api_vectors;
 mod opml;
+mod option_api_vectors;
 mod option_vectors;
 mod parity;
+mod post_api_vectors;
 mod render_vectors;
 mod sanitize_option_vectors;
 mod setup_config;
@@ -30,6 +35,7 @@ mod shortcodes_vectors;
 mod strings_vectors;
 mod tag_vectors;
 mod texturize_vectors;
+mod theme_tags;
 mod tooling;
 mod transient_vectors;
 mod url_vectors;
@@ -126,6 +132,9 @@ enum Command {
         /// Render get_the_block_template_html for each request (test tooling).
         #[arg(long)]
         canvas: bool,
+        /// Replay general-template.php tag calls ([{path, ops}] input, test tooling).
+        #[arg(long)]
+        tags: bool,
         /// Act as this WordPress user ID for block/query probes (0 = anonymous).
         #[arg(long, default_value_t = 0)]
         user: u64,
@@ -136,6 +145,13 @@ enum Command {
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `cases`.
         input: PathBuf,
+    },
+    /// Run link-template.php URL builder programs (test tooling).
+    LinkTemplateCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of programs: `permalink_structure` plus `calls`.
+        programs: PathBuf,
     },
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
@@ -199,8 +215,8 @@ enum Command {
         inventory: PathBuf,
         #[arg(long, default_value = "harness/ports.json")]
         ports: PathBuf,
-        #[arg(long, default_value = "harness/.local/report.json")]
-        report: PathBuf,
+        #[arg(long)]
+        report: Vec<PathBuf>,
         #[arg(long, default_value = "docs/PARITY.md")]
         output: PathBuf,
     },
@@ -955,15 +971,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::QueryCheck {
             config,
             paths,
+            tags: true,
+            user,
+            ..
+        } => theme_tags::check(&config, &paths, user)?,
+        Command::QueryCheck {
+            config,
+            paths,
             templates,
             block,
             canvas,
+            tags: _,
             user,
         } => {
             tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
+        }
+        Command::LinkTemplateCheck { config, programs } => {
+            tooling::link_template_check(&config, &programs)?
         }
         Command::ContentTagsCheck { config, programs } => {
             tooling::content_tags_check(&config, &programs)?
@@ -1001,7 +1028,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             report,
             output,
         } => {
-            parity::generate(&inventory, &ports, &report, &output)?;
+            let reports = if report.is_empty() {
+                vec![PathBuf::from("harness/.local/report.json")]
+            } else {
+                report
+            };
+            parity::generate(&inventory, &ports, &reports, &output)?;
         }
     }
     Ok(())
@@ -1442,8 +1474,8 @@ impl wprs_rest::RestContext for Ctx {
         }
         comment_notify::new_comment_notify_postauthor(self, comment_id)
     }
-    fn rest_insert_comment(&mut self, comment_id: i64, _creating: bool) -> Result<(), String> {
-        comment_notify::rest_insert_comment(self, comment_id)
+    fn rest_insert_comment(&mut self, comment_id: i64, creating: bool) -> Result<(), String> {
+        comment_notify::rest_insert_comment(self, comment_id, creating)
     }
 }
 

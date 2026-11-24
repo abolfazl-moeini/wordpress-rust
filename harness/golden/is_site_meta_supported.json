@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","function":"is_site_meta_supported","reference":"wp-includes/functions.php::is_site_meta_supported",
+"cases":[
+{"id":"golden:is_site_meta_supported:0000","input":[],"expected":false}
+]}
