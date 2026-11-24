@@ -335,6 +335,7 @@ import, media import, db query/export.
 4. REST note resolution and user writes, then canonical redirect gaps.
 
 ## Verification gaps
+- wp-includes/taxonomy.php: 31 functions (registry, sanitising, cache-only `get_term`/relationship cache, `create_initial_taxonomies`) plus `_get_custom_object_labels` are proved by golden cases (port/core-api). The rest (term meta, `get_term` DB path, `clean_term_cache`, `_pad_term_counts`, split-term upgrade helpers, `get_tax_sql`, `wp_*_object_terms` writers) need a MySQL-backed state suite and stay verified through end-to-end cases only.
 
 Process-wide object cache, browser suites, PHPUnit ports, performance
 acceptance, MariaDB 10.6+ and Linux CI differential runs. The release smoke
