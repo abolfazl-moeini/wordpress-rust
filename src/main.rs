@@ -34,6 +34,7 @@ mod setup_config;
 mod shortcodes_vectors;
 mod strings_vectors;
 mod tag_vectors;
+mod taxonomy_api_vectors;
 mod texturize_vectors;
 mod theme_tags;
 mod tooling;
@@ -1438,6 +1439,9 @@ impl wprs_rest::RestContext for Ctx {
         &mut self,
     ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
         admin::site_health_sizes(self)
+    }
+    fn site_health_scheduled_check(&mut self, run: bool) -> Result<(), String> {
+        admin::site_health_scheduled_check(self, run)
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)

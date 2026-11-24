@@ -8,7 +8,7 @@ Updated: 2026-11-24 (port/deprecated: 40 of 412 deprecated.php functions verifie
 Updated: 2026-11-21 (port/scale: unit 6,980/6,980 non-locale HTTP pass after offline wp_dropdown_languages fallback and --root in families.py; scale 1,607/1,607 HTTP + transfer pass).
 Updated: 2026-11-20 (editors under every bundled block theme).
 Updated: 2026-11-22 (query/REST: installed-theme collection and item reads support status filters, field selection and permission checks).
-Updated: 2026-11-22 (query/REST: batch requests validate the outer schema and report path parse failures per subrequest; REST content routes Area 1 complete and verified across http:rest- and rest:user-create (media:upload rows await media_upload_check); advancing to Area 2: REST permission matrix).
+Updated: 2026-11-22 (query/REST: REST permission matrix Area 2 complete — `rest_permission_matrix_check` passes 55/55 content routes x 6 roles x all registered methods; advancing to Area 3: Cron).
 Updated: 2026-11-21 (query/REST: plugin GETs work for the empty compiled-in catalog; PHP plugin files are ignored and plugin mutations are not ported. Logged-in menu-item reads passed a PHP probe. REST widget writes (POST /widgets, PUT /widgets/<id>) work for block widgets and sidebar moves, PUT /sidebars/<id> works; search/meta/calendar/archives/categories/recent-posts/recent-comments/pages/custom_html/tag_cloud/nav_menu/text widgets also save, show rendered_form and POST widget-types/<id>/encode; audio/image/video/gallery media widgets also save and show forms, empty-content ones render empty (media with content refuses: render_media not ported); text widgets with markup and no visual flag (DOM check), rss and widget-types render are still Unsupported. Next: block-types, widget-types writes, icons, menu-items writes and invalid `context`).
 Updated: 2026-11-22 (query/REST: persisted user preference writes validate and sanitize against the pinned schema. Next in REST content: batch validation).
 Updated: 2026-11-22 (parity backfill batch 0: multi-report `wprs parity` + cumulative `parity-report.json` + `./harness/run parity` + smoke REST routes; cli-command 0->109/415, rest-route 40->85/257, function 402/4383, method 268/7528).
@@ -16,6 +16,7 @@ Updated: 2026-11-22 (parity backfill batch 1: core blocks; block 0->73/115).
 Updated: 2026-11-22 (parity backfill batch 2: admin-ajax + ajax-callback + wp_ajax_* functions; admin-ajax 0->65/96, ajax-callback 0->65/96, function 402->467/4383).
 Updated: 2026-11-22 (parity backfill batch 3: admin screens; admin-entry 0->66/135).
 Updated: 2026-11-23 (admin gaps: admin.php, menu-header, edit-form-blocks, edit-tag-form, widgets-form-blocks, admin-functions, custom-background, async-upload, load-scripts, load-styles credited in the ledger; include-* direct-access cases added to admin:core).
+Updated: 2026-11-25 (admin-ajax: every non-plugin/theme action is ported and proved; parse-embed, fullscreen-save-post, imgedit-preview, update-widget, oembed-cache on port/admin-ajax. Left: plugin/theme install/update/delete/search and edit-theme-plugin-file (filesystem + wordpress.org, deferred), generate-password (random output, no differential case).)
 Updated: 2026-11-22 (parity backfill batch 4: classes, dispatched hooks, WXR export & icons functions; class 0->85/824, hook 0->156/3110, function 467->484/4383, cli-command 109->117/415).
 Updated: 2026-11-22 (parity backfill batch 5: render_block_core_* and doc-comment functions/methods/classes; function 484->752/4383, method 268->400/7528, class 85->105/824; total 710->1884 verified).
 Updated: 2026-11-23 (port/blocks: Area 2 Global styles and theme.json — WP_Theme_JSON, WP_Theme_JSON_Data, WP_Theme_JSON_Resolver, WP_Style_Engine*, WP_Duotone (all 38 methods), and global-styles-and-settings.php — complete and verified across `suite theme`; advancing to Area 3: Block theme template resolution).
@@ -146,9 +147,9 @@ capabilities) and M5 (REST reads).
   feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
-  comment, auto-draft, export-file and recovery-key cleanup; update-check events run with
-  no callbacks (SPEC 6.21). `cron:wp-cron`, 29 state programs. Site Health
-  scheduled check refuses before writing.
+  comment, auto-draft, export-file, personal-data-cleanup-requests,
+  recovery-key cleanup and wp_site_health_scheduled_check; update-check events run with
+  no callbacks (SPEC 6.21). `cron:wp-cron`, 31 state programs.
 - Comment moderation covers row and bulk actions, status metadata, Undo,
   Empty Spam/Trash, and list views with user and post filters
   (`admin:comment-moderation`, 36 programs, `admin:edit-comments`, 29 screens).
@@ -188,7 +189,7 @@ capabilities) and M5 (REST reads).
   is ported for bundled themes (Area 2 done; classic-theme widgets refuse);
   Privacy tools (export/erase personal data requests end-to-end with mail, export-file cleanup)
   and Site Health (Status/Info tabs, direct/async REST & Ajax tests, directory sizes) are ported
-  (Area 3 done; `wp_site_health_scheduled_check` cron callback refuses);
+  (Area 3 done);
   image-editor/crop/upload,
   oembed-cache/parse-embed/parse-media-shortcode, add-user/add-link-category,
   update-widget, deprecated Press This/fullscreen, and plugin/theme install/update/delete refuse. Shared term
@@ -335,6 +336,7 @@ import, media import, db query/export.
 4. REST note resolution and user writes, then canonical redirect gaps.
 
 ## Verification gaps
+- wp-includes/taxonomy.php: 31 functions (registry, sanitising, cache-only `get_term`/relationship cache, `create_initial_taxonomies`) plus `_get_custom_object_labels` are proved by golden cases (port/core-api). The rest (term meta, `get_term` DB path, `clean_term_cache`, `_pad_term_counts`, split-term upgrade helpers, `get_tax_sql`, `wp_*_object_terms` writers) need a MySQL-backed state suite and stay verified through end-to-end cases only.
 
 Process-wide object cache, browser suites, PHPUnit ports, performance
 acceptance, MariaDB 10.6+ and Linux CI differential runs. The release smoke

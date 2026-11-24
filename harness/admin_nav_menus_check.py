@@ -38,6 +38,7 @@ CREATE_CASE = 'admin:nav-menus:create-menu'
 BULK_DELETE_CASE = 'admin:nav-menus:bulk-delete-menus'
 ADD_CASE = 'admin:nav-menus:add-menu-items-form'
 MOVE_CASE = 'admin:nav-menus:move-items-without-javascript'
+UPDATE_WIDGET_CASE = 'admin:nav-menus:ajax-update-widget'
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -53,7 +54,8 @@ def cases(native, root, local, binary, config, selected, fetch):
     bulk_delete = selected is None or selected == BULK_DELETE_CASE
     add = selected is None or selected == ADD_CASE
     move = selected is None or selected == MOVE_CASE
-    if not (wanted or item_writes or menu_writes or save or create or bulk_delete or add or move):
+    update_widget = selected is None or selected == UPDATE_WIDGET_CASE
+    if not (wanted or item_writes or menu_writes or save or create or bulk_delete or add or move or update_widget):
         return []
 
     port = instance.ports()[1]
@@ -227,6 +229,8 @@ def cases(native, root, local, binary, config, selected, fetch):
                     snapshot_result = json.loads(state.read_text())
                     if not snapshot_result['passed']:
                         raise RuntimeError(f"Nav menu creation state differs: {snapshot_result['differences']}")
+                if update_widget:
+                    results.append(check_update_widget(fetch, base, cookie, native, administrator))
                 return results
             finally:
                 server.terminate()
@@ -516,3 +520,29 @@ def create_menus(fetch, base, local, cookie, native):
     request('saved-menu', f'{SCREEN}?menu={menu_id}')
     return {'id': CREATE_CASE, 'kind': 'admin', 'passed': not errors,
             'path': SCREEN, 'differences': errors}
+
+
+def check_update_widget(fetch, base, cookie, native, administrator):
+    """POST admin-ajax.php?action=update-widget on a classic theme."""
+    uid = administrator['id']
+    nonce = native.wp('eval', f"wp_set_current_user({uid}); echo wp_create_nonce('update-widget');").strip()
+    ajax = '/wp-admin/admin-ajax.php'
+    headers = {'Cookie': cookie, 'Content-Type': 'application/x-www-form-urlencoded'}
+    steps = [
+        ('search', [('action', 'update-widget'), ('wp_customize', 'on'), ('nonce', nonce),
+                    ('widget-id', 'search-2'), ('widget-search[2][title]', 'Find Posts')]),
+        ('missing-id', [('action', 'update-widget'), ('wp_customize', 'on'), ('nonce', nonce)]),
+        ('template', [('action', 'update-widget'), ('wp_customize', 'on'), ('nonce', nonce),
+                      ('widget-id', 'search-2'), ('widget-search[__i__][title]', 'Tpl')]),
+        ('bad-nonce', [('action', 'update-widget'), ('wp_customize', 'on'), ('nonce', BAD_NONCE),
+                       ('widget-id', 'search-2')]),
+    ]
+    errors = []
+    for label, form in steps:
+        diff, stable = send(fetch, base, ajax, headers, 'POST', urlencode(form).encode(),
+                            distinct=False, same_second=False)
+        if not stable:
+            errors.append({'step': label, 'field': 'stability', 'diff': 'reference differed'})
+        errors.extend({'step': label, **item} for item in diff)
+    return {'id': UPDATE_WIDGET_CASE, 'kind': 'admin', 'passed': not errors,
+            'path': ajax, 'differences': errors}

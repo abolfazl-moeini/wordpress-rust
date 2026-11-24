@@ -393,6 +393,16 @@ fn registries(site: &str) -> Result<(Dependencies, Dependencies)> {
     Ok((scripts, styles))
 }
 
+/// `wp_print_scripts( $handles )` for media/embed Ajax previews.
+pub(crate) fn print_media_scripts(ctx: &mut Ctx, handles: &[&str]) -> Result<String> {
+    let site = lossy(&option_bytes(ctx, "siteurl")?);
+    let (mut scripts, _) = registries(&site)?;
+    super::media_enqueue::localize_mediaelement_scripts(ctx, &mut scripts)?;
+    let mut out = Vec::new();
+    wprs_scripts::print_handles(ctx, &mut scripts, handles, &mut out).map_err(|e| e.to_string())?;
+    Ok(lossy(&out))
+}
+
 /// get_user_locale() for the default single-site configuration.
 pub(crate) fn user_locale(ctx: &mut Ctx, user_id: u64) -> Result<&'static str> {
     let locale = user_option(ctx, user_id, "locale")?;

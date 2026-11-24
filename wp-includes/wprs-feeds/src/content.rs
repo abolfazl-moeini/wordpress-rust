@@ -1105,6 +1105,7 @@ fn embed_shortcode<C: FeedContext>(
     url: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
     let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    ctx.feed_state().embed_last_attr = rawattr.clone();
     let mut url = url.to_vec();
     if url.is_empty()
         && let Some(src) = rawattr.get(&key("src")).filter(|v| v.to_bool())
@@ -1122,6 +1123,7 @@ fn embed_shortcode<C: FeedContext>(
     for (k, v) in rawattr.iter() {
         attr.insert(k.clone(), v.clone());
     }
+    ctx.feed_state().embed_last_attr = attr.clone();
     let dimension = |name: &str| {
         rawattr
             .get(&key(name))
@@ -1290,6 +1292,9 @@ fn maybe_make_link<C: FeedContext>(
     url: &[u8],
     linkify: bool,
 ) -> Result<Vec<u8>, FeedError> {
+    if ctx.feed_state().embed_return_false_on_fail {
+        return Ok(Vec::new());
+    }
     let output = if !linkify {
         url.to_vec()
     } else {
