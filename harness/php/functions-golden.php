@@ -3487,6 +3487,420 @@ foreach ($inputs['cases'] as $case) {
                 else { wp_cache_set('last_changed', $saved_prev, 'posts'); }
             }
         })(),
+        'taxonomy_exists' => taxonomy_exists(wprs_value_in($in['taxonomy'])),
+        'is_taxonomy_hierarchical' => is_taxonomy_hierarchical(wprs_value_in($in['taxonomy'])),
+        'is_taxonomy_viewable' => (static function () use ($in) {
+            if (array_key_exists('obj_publicly_queryable', $in)) {
+                $obj = (object) ['publicly_queryable' => (bool) $in['obj_publicly_queryable']];
+                return is_taxonomy_viewable($obj);
+            }
+            return is_taxonomy_viewable(wprs_value_in($in['taxonomy']));
+        })(),
+        'get_taxonomies' => (static function () use ($in) {
+            $args = wprs_value_in($in['args']);
+            $output = hex2bin($in['output']);
+            $operator = hex2bin($in['operator']);
+            $res = get_taxonomies($args, $output, $operator);
+            if ('names' === $output) {
+                return wprs_url_transport($res);
+            }
+            $out = [];
+            foreach ($res as $k => $obj) {
+                $out[(string) $k] = [
+                    'name' => bin2hex((string) $obj->name),
+                    'public' => (bool) $obj->public,
+                    'hierarchical' => (bool) $obj->hierarchical,
+                ];
+            }
+            return (object) $out;
+        })(),
+        'is_object_in_taxonomy' => is_object_in_taxonomy(wprs_value_in($in['object_type']), wprs_value_in($in['taxonomy'])),
+        'register_taxonomy' => (static function () use ($in) {
+            $saved_taxes = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $saved_qvars = isset($GLOBALS['wp']) ? $GLOBALS['wp']->public_query_vars : null;
+            try {
+                $tax = hex2bin($in['taxonomy']);
+                $ot = wprs_value_in($in['object_type']);
+                $args = wprs_value_in($in['args']);
+                if (null !== $in['filter_desc']) {
+                    $desc = hex2bin($in['filter_desc']);
+                    add_filter('register_taxonomy_args', function ($a) use ($desc) {
+                        $a['description'] = $desc;
+                        return $a;
+                    });
+                }
+                $ac = 0;
+                add_action('registered_taxonomy', function () use (&$ac) { $ac++; }, 10, 3);
+                $res = register_taxonomy($tax, $ot, $args);
+                if (is_wp_error($res)) {
+                    return ['error' => [
+                        'code' => bin2hex((string) $res->get_error_code()),
+                        'message' => bin2hex((string) $res->get_error_message()),
+                    ]];
+                }
+                return [
+                    'ok' => true,
+                    'name' => bin2hex((string) $res->name),
+                    'label' => bin2hex((string) $res->label),
+                    'description' => bin2hex((string) $res->description),
+                    'public' => (bool) $res->public,
+                    'publicly_queryable' => (bool) $res->publicly_queryable,
+                    'hierarchical' => (bool) $res->hierarchical,
+                    'show_ui' => (bool) $res->show_ui,
+                    'show_in_menu' => (bool) $res->show_in_menu,
+                    'show_in_nav_menus' => (bool) $res->show_in_nav_menus,
+                    'show_tagcloud' => (bool) $res->show_tagcloud,
+                    'show_in_quick_edit' => (bool) $res->show_in_quick_edit,
+                    'show_admin_column' => (bool) $res->show_admin_column,
+                    'show_in_rest' => (bool) $res->show_in_rest,
+                    'rest_namespace' => wprs_url_transport($res->rest_namespace),
+                    'query_var' => wprs_url_transport($res->query_var),
+                    'meta_box_cb' => wprs_url_transport($res->meta_box_cb),
+                    'meta_box_sanitize_cb' => wprs_url_transport($res->meta_box_sanitize_cb),
+                    'object_type' => array_values(array_map(fn($s) => bin2hex((string) $s), (array) $res->object_type)),
+                    'registered_action_count' => $ac,
+                ];
+            } finally {
+                $GLOBALS['wp_taxonomies'] = $saved_taxes;
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (null !== $saved_qvars && isset($GLOBALS['wp'])) {
+                    $GLOBALS['wp']->public_query_vars = $saved_qvars;
+                }
+            }
+        })(),
+        'unregister_taxonomy' => (static function () use ($in) {
+            $saved_taxes = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $saved_qvars = isset($GLOBALS['wp']) ? $GLOBALS['wp']->public_query_vars : null;
+            try {
+                $tax = wprs_value_in($in['taxonomy']);
+                if (!empty($in['pre_register']) && is_string($tax)) {
+                    register_taxonomy($tax, 'post', []);
+                }
+                $ac = 0;
+                add_action('unregistered_taxonomy', function () use (&$ac) { $ac++; });
+                $res = unregister_taxonomy($tax);
+                if (is_wp_error($res)) {
+                    return ['error' => [
+                        'code' => bin2hex((string) $res->get_error_code()),
+                        'message' => bin2hex((string) $res->get_error_message()),
+                    ]];
+                }
+                return [
+                    'ok' => (bool) $res,
+                    'exists_after' => taxonomy_exists($tax),
+                    'action_count' => $ac,
+                ];
+            } finally {
+                $GLOBALS['wp_taxonomies'] = $saved_taxes;
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (null !== $saved_qvars && isset($GLOBALS['wp'])) {
+                    $GLOBALS['wp']->public_query_vars = $saved_qvars;
+                }
+            }
+        })(),
+        'register_taxonomy_for_object_type' => (static function () use ($in) {
+            $saved_taxes = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $tax = hex2bin($in['taxonomy']);
+                $ot = hex2bin($in['object_type']);
+                $ac = 0;
+                add_action('registered_taxonomy_for_object_type', function () use (&$ac) { $ac++; }, 10, 2);
+                $ok = register_taxonomy_for_object_type($tax, $ot);
+                $has = isset($GLOBALS['wp_taxonomies'][$tax]) && in_array($ot, (array) $GLOBALS['wp_taxonomies'][$tax]->object_type, true);
+                return ['ok' => (bool) $ok, 'has_type' => $has, 'action_count' => $ac];
+            } finally {
+                $GLOBALS['wp_taxonomies'] = $saved_taxes;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'unregister_taxonomy_for_object_type' => (static function () use ($in) {
+            $saved_taxes = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $tax = hex2bin($in['taxonomy']);
+                $ot = hex2bin($in['object_type']);
+                $ac = 0;
+                add_action('unregistered_taxonomy_for_object_type', function () use (&$ac) { $ac++; }, 10, 2);
+                $ok = unregister_taxonomy_for_object_type($tax, $ot);
+                $has = isset($GLOBALS['wp_taxonomies'][$tax]) && in_array($ot, (array) $GLOBALS['wp_taxonomies'][$tax]->object_type, true);
+                return ['ok' => (bool) $ok, 'has_type' => $has, 'action_count' => $ac];
+            } finally {
+                $GLOBALS['wp_taxonomies'] = $saved_taxes;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        '_get_custom_object_labels' => (static function () use ($in) {
+            $obj = new stdClass();
+            $obj->name = hex2bin($in['name']);
+            if (null !== $in['label']) { $obj->label = wprs_value_in($in['label']); }
+            $obj->hierarchical = (bool) $in['hierarchical'];
+            $obj->labels = wprs_value_in($in['labels']);
+            $defaults = wprs_value_in($in['defaults']);
+            return wprs_url_transport((array) _get_custom_object_labels($obj, $defaults));
+        })(),
+        'get_taxonomy_labels' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $obj = new stdClass();
+                $obj->name = hex2bin($in['name']);
+                if (null !== $in['label']) { $obj->label = wprs_value_in($in['label']); }
+                $obj->hierarchical = (bool) $in['hierarchical'];
+                $obj->labels = wprs_value_in($in['labels']);
+                if (null !== $in['helps']) { $obj->helps = wprs_value_in($in['helps']); }
+                if (null !== $in['no_tagcloud']) { $obj->no_tagcloud = wprs_value_in($in['no_tagcloud']); }
+                if (null !== $in['filter_override']) {
+                    $ov = hex2bin($in['filter_override']);
+                    add_filter('taxonomy_labels_' . $obj->name, function ($labels) use ($ov) {
+                        $labels->all_items = $ov;
+                        return $labels;
+                    });
+                }
+                return wprs_url_transport((array) get_taxonomy_labels($obj));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'register_term_meta' => (static function () use ($in) {
+            $saved_meta = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $tax = hex2bin($in['taxonomy']);
+                $key = hex2bin($in['meta_key']);
+                $args = wprs_value_in($in['args']);
+                $ok = register_term_meta($tax, $key, $args);
+                $exists = registered_meta_key_exists('term', $key, $tax);
+                return ['ok' => (bool) $ok, 'exists' => (bool) $exists];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_meta;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'unregister_term_meta' => (static function () use ($in) {
+            $saved_meta = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $tax = hex2bin($in['taxonomy']);
+                $key = hex2bin($in['meta_key']);
+                if (!empty($in['pre_register'])) {
+                    register_term_meta($tax, $key, []);
+                }
+                $ok = unregister_term_meta($tax, $key);
+                $exists = registered_meta_key_exists('term', $key, $tax);
+                return ['ok' => (bool) $ok, 'exists_after' => (bool) $exists];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_meta;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'sanitize_term_field' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            try {
+                if (null !== $in['nicename_suffix']) {
+                    $suf = hex2bin($in['nicename_suffix']);
+                    add_filter('pre_category_nicename', fn($v) => (string) $v . $suf);
+                }
+                $res = sanitize_term_field(
+                    hex2bin($in['field']),
+                    wprs_value_in($in['value']),
+                    (int) $in['term_id'],
+                    hex2bin($in['taxonomy']),
+                    hex2bin($in['context'])
+                );
+                return wprs_url_transport($res);
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'sanitize_term' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            try {
+                $term = wprs_value_in($in['term']);
+                if (!empty($in['as_object'])) { $term = (object) $term; }
+                $res = sanitize_term($term, hex2bin($in['taxonomy']), hex2bin($in['context']));
+                return wprs_url_transport((array) $res);
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_term_field' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            try {
+                $term = null === $in['term'] ? null : new WP_Term((object) wprs_value_in($in['term']));
+                $res = get_term_field(hex2bin($in['field']), $term, '', hex2bin($in['context']));
+                return wprs_url_transport($res);
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_term_to_edit' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            try {
+                $term = null === $in['term'] ? null : new WP_Term((object) wprs_value_in($in['term']));
+                $res = get_term_to_edit($term, hex2bin($in['taxonomy']));
+                return wprs_url_transport(is_object($res) ? (array) $res : $res);
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'term_is_ancestor_of' => (static function () use ($in) {
+            $added_ids = [];
+            try {
+                foreach ($in['nodes'] as $n) {
+                    $obj = (object) [
+                        'term_id' => (int) $n['id'],
+                        'parent' => (int) $n['parent'],
+                        'taxonomy' => 'category',
+                        'name' => 't' . $n['id'],
+                        'slug' => 't' . $n['id'],
+                        'term_group' => 0,
+                        'term_taxonomy_id' => (int) $n['id'],
+                        'description' => '',
+                        'count' => 0,
+                    ];
+                    wp_cache_set((int) $n['id'], $obj, 'terms');
+                    $added_ids[] = (int) $n['id'];
+                }
+                return term_is_ancestor_of((int) $in['term1'], (int) $in['term2'], 'category');
+            } finally {
+                foreach ($added_ids as $id) { wp_cache_delete($id, 'terms'); }
+            }
+        })(),
+        '_get_term_children' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $hier = [];
+                $terms = [];
+                foreach ($in['nodes'] as $n) {
+                    $id = (int) $n['id'];
+                    $p = (int) $n['parent'];
+                    if ($p > 0) { $hier[$p][] = $id; }
+                    $terms[] = (object) ['term_id' => $id, 'parent' => $p];
+                }
+                add_filter('pre_option_category_children', fn() => $hier);
+                $res = _get_term_children((int) $in['term_id'], $terms, 'category');
+                return array_values(array_map(fn($t) => (int) $t->term_id, $res));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_defer_term_counting' => (static function () use ($in) {
+            try {
+                wp_defer_term_counting(false);
+                $out = [];
+                foreach ($in['steps'] as $step) {
+                    $out[] = wp_defer_term_counting($step);
+                }
+                return $out;
+            } finally {
+                wp_defer_term_counting(false);
+            }
+        })(),
+        'wp_cache_set_terms_last_changed' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $saved_prev = wp_cache_get('last_changed', 'terms');
+            try {
+                if (null === $in['prev']) { wp_cache_delete('last_changed', 'terms'); }
+                else { wp_cache_set('last_changed', hex2bin($in['prev']), 'terms'); }
+                $cap_group = '';
+                $cap_time = '';
+                $cap_prev = null;
+                add_action('wp_cache_set_last_changed', function ($g, $t, $p) use (&$cap_group, &$cap_time, &$cap_prev) {
+                    $cap_group = $g;
+                    $cap_time = $t;
+                    $cap_prev = $p;
+                }, 10, 3);
+                wp_cache_set_terms_last_changed();
+                $stored = wp_cache_get('last_changed', 'terms');
+                return [
+                    'stored_matches' => ($stored === $cap_time && $cap_time !== ''),
+                    'group' => bin2hex($cap_group),
+                    'prev' => wprs_url_transport($cap_prev),
+                ];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if (false === $saved_prev) { wp_cache_delete('last_changed', 'terms'); }
+                else { wp_cache_set('last_changed', $saved_prev, 'terms'); }
+            }
+        })(),
+        'wp_check_term_meta_support_prefilter' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $ver = (int) $in['db_version'];
+                add_filter('pre_option_db_version', fn() => $ver);
+                return wprs_url_transport(wp_check_term_meta_support_prefilter(wprs_value_in($in['check'])));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_get_split_terms' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $opt = wprs_value_in($in['split_terms']);
+                add_filter('pre_option__split_terms', fn() => $opt);
+                return wprs_url_transport(wp_get_split_terms((int) $in['old_term_id']));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_get_split_term' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                $opt = wprs_value_in($in['split_terms']);
+                add_filter('pre_option__split_terms', fn() => $opt);
+                return wprs_url_transport(wp_get_split_term((int) $in['old_term_id'], hex2bin($in['taxonomy'])));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'update_term_cache' => (static function () use ($in) {
+            $ids = [901, 902, 999];
+            foreach ($ids as $id) { wp_cache_delete($id, 'terms'); }
+            try {
+                $terms = [];
+                foreach ($in['terms'] as $t) {
+                    $obj = (object) ['term_id' => (int) $t['term_id'], 'name' => hex2bin($t['name'])];
+                    if (null !== $t['object_id']) { $obj->object_id = (int) $t['object_id']; }
+                    $terms[] = $obj;
+                }
+                update_term_cache($terms);
+                $got = wp_cache_get((int) $in['query_id'], 'terms');
+                if (false === $got) {
+                    return ['found' => false, 'name' => null, 'has_object_id' => false];
+                }
+                return [
+                    'found' => true,
+                    'name' => bin2hex((string) $got->name),
+                    'has_object_id' => property_exists($got, 'object_id'),
+                ];
+            } finally {
+                foreach ($ids as $id) { wp_cache_delete($id, 'terms'); }
+            }
+        })(),
+        'wp_lazyload_term_meta' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $loader = wp_metadata_lazyloader();
+            $loader->reset_queue('term');
+            try {
+                wp_lazyload_term_meta(array_map('intval', $in['term_ids']));
+                $prop = new ReflectionProperty($loader, 'pending_objects');
+                $pending_map = $prop->getValue($loader);
+                $pending = array_map('intval', array_keys($pending_map['term'] ?? []));
+                return [
+                    'pending' => $pending,
+                    'has_filter' => false !== has_filter('get_term_metadata', [$loader, 'lazyload_meta_callback']),
+                ];
+            } finally {
+                $loader->reset_queue('term');
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
         default => throw new RuntimeException('Unknown functions.php golden function'),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -3543,6 +3957,19 @@ $post_fns = [
     'wp_post_mime_type_where', 'get_extended', '_wp_relative_upload_path',
     '_truncate_post_slug', 'get_page_children', 'get_page_hierarchy',
     '_page_traverse_name', 'wp_resolve_post_date', 'wp_cache_set_posts_last_changed',
+    '_get_custom_object_labels',
+];
+$taxonomy_fns = [
+    'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
+    'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
+    'unregister_taxonomy', 'register_taxonomy_for_object_type',
+    'unregister_taxonomy_for_object_type', 'get_taxonomy_labels',
+    'register_term_meta', 'unregister_term_meta', 'sanitize_term_field',
+    'sanitize_term', 'get_term_field', 'get_term_to_edit',
+    'term_is_ancestor_of', '_get_term_children', 'wp_defer_term_counting',
+    'wp_cache_set_terms_last_changed', 'wp_check_term_meta_support_prefilter',
+    'wp_get_split_terms', 'wp_get_split_term', 'update_term_cache',
+    'wp_lazyload_term_meta',
 ];
 $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $utf8_fns, true) ? 'wp-includes/utf8.php::'
@@ -3551,7 +3978,8 @@ $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $meta_fns, true) ? 'wp-includes/meta.php::'
     : (in_array($function, $load_fns, true) ? 'wp-includes/load.php::'
     : (in_array($function, $post_fns, true) ? 'wp-includes/post.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))))));
+    : (in_array($function, $taxonomy_fns, true) ? 'wp-includes/taxonomy.php::'
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))))))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);

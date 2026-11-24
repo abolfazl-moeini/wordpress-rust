@@ -32,6 +32,7 @@ mod setup_config;
 mod shortcodes_vectors;
 mod strings_vectors;
 mod tag_vectors;
+mod taxonomy_api_vectors;
 mod texturize_vectors;
 mod tooling;
 mod transient_vectors;

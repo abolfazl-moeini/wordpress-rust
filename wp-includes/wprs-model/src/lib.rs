@@ -7,6 +7,7 @@ pub mod meta_api;
 pub mod meta_lazyloader;
 pub mod post_api;
 pub mod registry;
+pub mod taxonomy_api;
 pub mod user;
 
 use std::fmt;

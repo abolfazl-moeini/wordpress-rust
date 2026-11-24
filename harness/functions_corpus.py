@@ -122,6 +122,20 @@ COUNTS = {
     'get_page_children': 32, 'get_page_hierarchy': 32,
     '_page_traverse_name': 32, 'wp_resolve_post_date': 64,
     'wp_cache_set_posts_last_changed': 16,
+    # wp-includes/taxonomy.php core API helpers (25 functions) + _get_custom_object_labels (post.php)
+    'taxonomy_exists': 32, 'is_taxonomy_hierarchical': 32,
+    'is_taxonomy_viewable': 32, 'get_taxonomies': 32,
+    'is_object_in_taxonomy': 32, 'register_taxonomy': 32,
+    'unregister_taxonomy': 32, 'register_taxonomy_for_object_type': 32,
+    'unregister_taxonomy_for_object_type': 32, '_get_custom_object_labels': 32,
+    'get_taxonomy_labels': 32, 'register_term_meta': 32,
+    'unregister_term_meta': 32, 'sanitize_term_field': 64,
+    'sanitize_term': 32, 'get_term_field': 32,
+    'get_term_to_edit': 32, 'term_is_ancestor_of': 32,
+    '_get_term_children': 32, 'wp_defer_term_counting': 16,
+    'wp_cache_set_terms_last_changed': 16, 'wp_check_term_meta_support_prefilter': 32,
+    'wp_get_split_terms': 32, 'wp_get_split_term': 32,
+    'update_term_cache': 32, 'wp_lazyload_term_meta': 32,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -177,6 +191,19 @@ POST = {
     'wp_post_mime_type_where', 'get_extended', '_wp_relative_upload_path',
     '_truncate_post_slug', 'get_page_children', 'get_page_hierarchy',
     '_page_traverse_name', 'wp_resolve_post_date', 'wp_cache_set_posts_last_changed',
+    '_get_custom_object_labels',
+}
+TAXONOMY = {
+    'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
+    'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
+    'unregister_taxonomy', 'register_taxonomy_for_object_type',
+    'unregister_taxonomy_for_object_type', 'get_taxonomy_labels',
+    'register_term_meta', 'unregister_term_meta', 'sanitize_term_field',
+    'sanitize_term', 'get_term_field', 'get_term_to_edit',
+    'term_is_ancestor_of', '_get_term_children', 'wp_defer_term_counting',
+    'wp_cache_set_terms_last_changed', 'wp_check_term_meta_support_prefilter',
+    'wp_get_split_terms', 'wp_get_split_term', 'update_term_cache',
+    'wp_lazyload_term_meta',
 }
 FUNCTIONS = {
     name: ('wp-includes/plugin.php' if name in PLUGIN else
@@ -186,7 +213,8 @@ FUNCTIONS = {
            'wp-includes/option.php' if name in OPTION else
            'wp-includes/meta.php' if name in META else
            'wp-includes/load.php' if name in LOAD else
-           'wp-includes/post.php' if name in POST else SOURCE, count)
+           'wp-includes/post.php' if name in POST else
+           'wp-includes/taxonomy.php' if name in TAXONOMY else SOURCE, count)
     for name, count in COUNTS.items()
 }
 
@@ -2465,6 +2493,300 @@ def programs(function):
         elif function == 'wp_cache_set_posts_last_changed':
             prev = rng.choice([None, '0.10000000 1600000000', '0.50000000 1700000000'])
             item = {'prev': prev.encode().hex() if prev is not None else None}
+        elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
+            vals = [
+                {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
+                {'hex': b'nav_menu'.hex()}, {'hex': b'link_category'.hex()},
+                {'hex': b'post_format'.hex()}, {'hex': b'wp_theme'.hex()},
+                {'hex': b'wp_template_part_area'.hex()}, {'hex': b'wp_pattern_category'.hex()},
+                {'hex': b'nonexistent'.hex()}, {'hex': b''.hex()},
+                0, 1, True, False, None, {'array': []},
+            ]
+            item = {'taxonomy': rng.choice(vals)}
+        elif function == 'is_taxonomy_viewable':
+            if rng.random() < 0.25:
+                item = {'obj_publicly_queryable': rng.choice([True, False])}
+            else:
+                vals = [
+                    {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
+                    {'hex': b'nav_menu'.hex()}, {'hex': b'post_format'.hex()},
+                    {'hex': b'wp_theme'.hex()}, {'hex': b'wp_pattern_category'.hex()},
+                    {'hex': b'unknown'.hex()}, {'hex': b''.hex()}, 0, False,
+                ]
+                item = {'taxonomy': rng.choice(vals)}
+        elif function == 'get_taxonomies':
+            arg_opts = [
+                {'array': []},
+                {'array': [[{'hex': b'public'.hex()}, True]]},
+                {'array': [[{'hex': b'public'.hex()}, False]]},
+                {'array': [[{'hex': b'hierarchical'.hex()}, True]]},
+                {'array': [[{'hex': b'show_ui'.hex()}, True]]},
+                {'array': [[{'hex': b'show_in_rest'.hex()}, True]]},
+                {'array': [[{'hex': b'public'.hex()}, True], [{'hex': b'hierarchical'.hex()}, False]]},
+                {'array': [[{'hex': b'public'.hex()}, False], [{'hex': b'show_ui'.hex()}, True]]},
+            ]
+            item = {
+                'args': rng.choice(arg_opts),
+                'output': rng.choice(['names', 'objects']).encode().hex(),
+                'operator': rng.choice(['and', 'or', 'not']).encode().hex(),
+            }
+        elif function == 'is_object_in_taxonomy':
+            obj_types = [
+                {'hex': b'post'.hex()}, {'hex': b'page'.hex()},
+                {'hex': b'nav_menu_item'.hex()}, {'hex': b'link'.hex()},
+                {'hex': b'wp_template'.hex()}, {'hex': b'wp_block'.hex()},
+                {'hex': b'unknown'.hex()},
+                {'array': [[0, {'hex': b'post'.hex()}], [1, {'hex': b'wp_block'.hex()}]]},
+            ]
+            taxes = [
+                {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
+                {'hex': b'post_format'.hex()}, {'hex': b'nav_menu'.hex()},
+                {'hex': b'link_category'.hex()}, {'hex': b'wp_theme'.hex()},
+                {'hex': b'wp_pattern_category'.hex()}, {'hex': b'unknown'.hex()},
+            ]
+            item = {'object_type': rng.choice(obj_types), 'taxonomy': rng.choice(taxes)}
+        elif function == 'register_taxonomy':
+            names = [
+                'genre', 'book_author', 'topic', '',
+                'a' * 33, 'x' * 32, 'my_custom_tax',
+            ]
+            obj_types = [
+                {'hex': b'post'.hex()},
+                {'array': [[0, {'hex': b'post'.hex()}], [1, {'hex': b'page'.hex()}], [2, {'hex': b'post'.hex()}]]},
+                {'hex': b'page'.hex()},
+            ]
+            args_opts = [
+                {'array': []},
+                {'array': [[{'hex': b'hierarchical'.hex()}, True], [{'hex': b'label'.hex()}, {'hex': b'Genres'.hex()}]]},
+                {'array': [[{'hex': b'public'.hex()}, False], [{'hex': b'show_ui'.hex()}, True], [{'hex': b'show_in_rest'.hex()}, True]]},
+                {'array': [[{'hex': b'public'.hex()}, True], [{'hex': b'query_var'.hex()}, {'hex': b'custom_qv'.hex()}], [{'hex': b'show_admin_column'.hex()}, True]]},
+                {'array': [[{'hex': b'public'.hex()}, False], [{'hex': b'show_ui'.hex()}, False], [{'hex': b'show_in_menu'.hex()}, True]]},
+                {'hex': b'hierarchical=1&public=0&show_ui=1'.hex()},
+            ]
+            fd = rng.choice([None, 'Filtered description'])
+            item = {
+                'taxonomy': rng.choice(names).encode().hex(),
+                'object_type': rng.choice(obj_types),
+                'args': rng.choice(args_opts),
+                'filter_desc': fd.encode().hex() if fd is not None else None,
+            }
+        elif function == 'unregister_taxonomy':
+            cases = [
+                ({'hex': b'category'.hex()}, False),
+                ({'hex': b'post_tag'.hex()}, False),
+                ({'hex': b'nonexistent'.hex()}, False),
+                ({'hex': b'custom_unreg'.hex()}, True),
+                ({'hex': b'custom_unreg_2'.hex()}, False),
+                (123, False),
+            ]
+            tax, pre = rng.choice(cases)
+            item = {'taxonomy': tax, 'pre_register': pre}
+        elif function in ('register_taxonomy_for_object_type', 'unregister_taxonomy_for_object_type'):
+            taxes = ['category', 'post_tag', 'wp_theme', 'nonexistent']
+            ots = ['post', 'page', 'attachment', 'wp_template', 'nonexistent_pt']
+            item = {
+                'taxonomy': rng.choice(taxes).encode().hex(),
+                'object_type': rng.choice(ots).encode().hex(),
+            }
+        elif function == '_get_custom_object_labels':
+            names = ['genre', 'topic', 'book']
+            lbls = [None, {'hex': b'Genres'.hex()}, {'hex': b''.hex()}]
+            labels_opts = [
+                {'array': []},
+                {'array': [[{'hex': b'name'.hex()}, {'hex': b'Custom Name'.hex()}]]},
+                {'array': [[{'hex': b'name'.hex()}, {'hex': b'Books'.hex()}], [{'hex': b'singular_name'.hex()}, {'hex': b'Book'.hex()}]]},
+                {'array': [[{'hex': b'menu_name'.hex()}, {'hex': b'Menu Books'.hex()}]]},
+            ]
+            defaults = {
+                'array': [
+                    [{'hex': b'name'.hex()}, {'array': [[0, {'hex': b'Tags'.hex()}], [1, {'hex': b'Categories'.hex()}]]}],
+                    [{'hex': b'singular_name'.hex()}, {'array': [[0, {'hex': b'Tag'.hex()}], [1, {'hex': b'Category'.hex()}]]}],
+                    [{'hex': b'all_items'.hex()}, {'array': [[0, {'hex': b'All Tags'.hex()}], [1, {'hex': b'All Categories'.hex()}]]}],
+                    [{'hex': b'parent_item'.hex()}, {'array': [[0, None], [1, {'hex': b'Parent Category'.hex()}]]}],
+                ]
+            }
+            item = {
+                'name': rng.choice(names).encode().hex(),
+                'label': rng.choice(lbls),
+                'hierarchical': rng.choice([True, False]),
+                'labels': rng.choice(labels_opts),
+                'defaults': defaults,
+            }
+        elif function == 'get_taxonomy_labels':
+            names = ['genre', 'topic', 'category']
+            lbls = [None, {'hex': b'Topics'.hex()}]
+            labels_opts = [
+                {'array': []},
+                {'array': [[{'hex': b'name'.hex()}, {'hex': b'Genres'.hex()}], [{'hex': b'singular_name'.hex()}, {'hex': b'Genre'.hex()}]]},
+                {'array': [[{'hex': b'template_name'.hex()}, {'hex': b'Custom Archive'.hex()}]]},
+            ]
+            ov = rng.choice([None, 'Overridden All'])
+            item = {
+                'name': rng.choice(names).encode().hex(),
+                'label': rng.choice(lbls),
+                'hierarchical': rng.choice([True, False]),
+                'labels': rng.choice(labels_opts),
+                'helps': rng.choice([None, {'hex': b'Use commas'.hex()}]),
+                'no_tagcloud': rng.choice([None, {'hex': b'Nothing here'.hex()}]),
+                'filter_override': ov.encode().hex() if ov is not None else None,
+            }
+        elif function == 'register_term_meta':
+            taxes = ['', 'category', 'post_tag', 'genre']
+            keys = ['color', 'icon', 'sort_order', '']
+            args_opts = [
+                {'array': []},
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'string'.hex()}], [{'hex': b'single'.hex()}, True]]},
+                {'array': [[{'hex': b'type'.hex()}, {'hex': b'integer'.hex()}], [{'hex': b'default'.hex()}, 5], [{'hex': b'single'.hex()}, True]]},
+                {'array': [[{'hex': b'show_in_rest'.hex()}, True]]},
+            ]
+            item = {
+                'taxonomy': rng.choice(taxes).encode().hex(),
+                'meta_key': rng.choice(keys).encode().hex(),
+                'args': rng.choice(args_opts),
+            }
+        elif function == 'unregister_term_meta':
+            taxes = ['', 'category', 'post_tag']
+            keys = ['color', 'icon', 'missing_key']
+            item = {
+                'taxonomy': rng.choice(taxes).encode().hex(),
+                'meta_key': rng.choice(keys).encode().hex(),
+                'pre_register': rng.choice([True, False]),
+            }
+        elif function == 'sanitize_term_field':
+            fields = ['name', 'slug', 'description', 'term_id', 'parent', 'count', 'term_group', 'term_taxonomy_id', 'object_id']
+            field = rng.choice(fields)
+            if field in ('term_id', 'parent', 'count', 'term_group', 'term_taxonomy_id', 'object_id'):
+                val = rng.choice([-5, 0, 1, 42, {'hex': b'17'.hex()}, {'hex': b'-3'.hex()}, {'hex': b'abc'.hex()}])
+            else:
+                val = {'hex': rng.choice([
+                    'Hello World', '<b>Bold & "quoted"</b>', "It's a 'test' <script>",
+                    'plain-slug', 'line1\r\nline2', '',
+                ]).encode().hex()}
+            ctx = rng.choice(['raw', 'edit', 'db', 'display', 'rss', 'attribute', 'js', 'EDIT', 'other'])
+            suf = rng.choice([None, '-filtered']) if (ctx.lower() == 'db' and field == 'slug') else None
+            item = {
+                'field': field.encode().hex(),
+                'value': val,
+                'term_id': rng.choice([0, 1, 42]),
+                'taxonomy': rng.choice(['category', 'post_tag']).encode().hex(),
+                'context': ctx.encode().hex(),
+                'nicename_suffix': suf.encode().hex() if suf is not None else None,
+            }
+        elif function == 'sanitize_term':
+            term = {
+                'array': [
+                    [{'hex': b'term_id'.hex()}, rng.choice([1, -2, 10])],
+                    [{'hex': b'name'.hex()}, {'hex': rng.choice(['News & Events', '<b>Tag</b>', "O'Reilly"]).encode().hex()}],
+                    [{'hex': b'slug'.hex()}, {'hex': b'news-events'.hex()}],
+                    [{'hex': b'description'.hex()}, {'hex': b'A <a href="x">desc</a> & more'.hex()}],
+                    [{'hex': b'parent'.hex()}, rng.choice([0, -1, 5])],
+                    [{'hex': b'count'.hex()}, rng.choice([0, 3, -4])],
+                ]
+            }
+            item = {
+                'term': term,
+                'as_object': rng.choice([True, False]),
+                'taxonomy': rng.choice(['category', 'post_tag']).encode().hex(),
+                'context': rng.choice(['raw', 'edit', 'db', 'display', 'rss', 'attribute', 'js']).encode().hex(),
+            }
+        elif function == 'get_term_field':
+            if rng.random() < 0.2:
+                term = None
+            else:
+                term = {
+                    'array': [
+                        [{'hex': b'term_id'.hex()}, 7],
+                        [{'hex': b'taxonomy'.hex()}, {'hex': b'category'.hex()}],
+                        [{'hex': b'name'.hex()}, {'hex': b'Tech & "Science"'.hex()}],
+                        [{'hex': b'slug'.hex()}, {'hex': b'tech-science'.hex()}],
+                        [{'hex': b'description'.hex()}, {'hex': b'<p>About tech</p>'.hex()}],
+                        [{'hex': b'parent'.hex()}, 2],
+                    ]
+                }
+            item = {
+                'field': rng.choice(['name', 'slug', 'description', 'parent', 'nonexistent']).encode().hex(),
+                'term': term,
+                'context': rng.choice(['raw', 'display', 'edit', 'attribute', 'js']).encode().hex(),
+            }
+        elif function == 'get_term_to_edit':
+            if rng.random() < 0.2:
+                term = None
+            else:
+                term = {
+                    'array': [
+                        [{'hex': b'term_id'.hex()}, 7],
+                        [{'hex': b'taxonomy'.hex()}, {'hex': b'category'.hex()}],
+                        [{'hex': b'name'.hex()}, {'hex': b'Tech & "Science"'.hex()}],
+                        [{'hex': b'slug'.hex()}, {'hex': b'tech-science'.hex()}],
+                        [{'hex': b'description'.hex()}, {'hex': b'<p>About & tech</p>'.hex()}],
+                        [{'hex': b'parent'.hex()}, -3],
+                    ]
+                }
+            item = {'term': term, 'taxonomy': rng.choice(['category', 'post_tag']).encode().hex()}
+        elif function == 'term_is_ancestor_of':
+            nodes = [
+                {'id': 10, 'parent': 0},
+                {'id': 20, 'parent': 10},
+                {'id': 30, 'parent': 20},
+                {'id': 40, 'parent': 10},
+                {'id': 50, 'parent': 0},
+            ]
+            ids = [0, 10, 20, 30, 40, 50, 99]
+            item = {'term1': rng.choice(ids), 'term2': rng.choice(ids), 'nodes': nodes}
+        elif function == '_get_term_children':
+            trees = [
+                [],
+                [
+                    {'id': 10, 'parent': 0},
+                    {'id': 20, 'parent': 10},
+                    {'id': 30, 'parent': 20},
+                    {'id': 40, 'parent': 10},
+                    {'id': 50, 'parent': 0},
+                    {'id': 60, 'parent': 50},
+                ],
+            ]
+            item = {'term_id': rng.choice([0, 10, 20, 30, 50, 99]), 'nodes': rng.choice(trees)}
+        elif function == 'wp_defer_term_counting':
+            seqs = [
+                [None],
+                [True, None, False, None],
+                [False, True, True, None, False],
+                [None, True, False, True, None],
+            ]
+            item = {'steps': rng.choice(seqs)}
+        elif function == 'wp_cache_set_terms_last_changed':
+            prev = rng.choice([None, '0.10000000 1600000000', '0.50000000 1700000000'])
+            item = {'prev': prev.encode().hex() if prev is not None else None}
+        elif function == 'wp_check_term_meta_support_prefilter':
+            item = {
+                'db_version': rng.choice([30000, 34369, 34370, 34371, 60000]),
+                'check': rng.choice([None, True, False, 123, {'hex': b'ok'.hex()}]),
+            }
+        elif function == 'wp_get_split_terms':
+            opt = rng.choice([
+                {'array': []},
+                {'array': [[10, {'array': [[{'hex': b'category'.hex()}, 101], [{'hex': b'post_tag'.hex()}, 102]]}], [20, {'array': [[{'hex': b'category'.hex()}, 201]]}]]},
+            ])
+            item = {'split_terms': opt, 'old_term_id': rng.choice([0, 10, 20, 30])}
+        elif function == 'wp_get_split_term':
+            opt = rng.choice([
+                {'array': []},
+                {'array': [[10, {'array': [[{'hex': b'category'.hex()}, 101], [{'hex': b'post_tag'.hex()}, 102]]}], [20, {'array': [[{'hex': b'category'.hex()}, 201]]}]]},
+            ])
+            item = {
+                'split_terms': opt,
+                'old_term_id': rng.choice([0, 10, 20, 30]),
+                'taxonomy': rng.choice(['category', 'post_tag', 'nav_menu']).encode().hex(),
+            }
+        elif function == 'update_term_cache':
+            terms = [
+                {'term_id': 901, 'name': b'Alpha'.hex(), 'object_id': 55},
+                {'term_id': 902, 'name': b'Beta'.hex(), 'object_id': None},
+                {'term_id': 901, 'name': b'AlphaDuplicate'.hex(), 'object_id': 77},
+            ]
+            item = {'terms': rng.choice([[], terms]), 'query_id': rng.choice([901, 902, 999])}
+        elif function == 'wp_lazyload_term_meta':
+            item = {'term_ids': rng.choice([[], [1], [1, 2, 3], [5, 2, 5, 8]])}
         else:
             code = rng.choice(CODES)
             if rng.random() < .3:
