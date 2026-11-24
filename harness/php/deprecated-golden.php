@@ -57,6 +57,14 @@ foreach ($inputs['cases'] as $case) {
         'popuplinks' => wprs_observe(static fn() => popuplinks($text)),
         'wp_skip_border_serialization', 'wp_skip_spacing_serialization', 'wp_skip_dimensions_serialization' => wprs_observe(
             static fn() => $function((object) ['supports' => wprs_value_in($in['supports'])])),
+        'wp_tinycolor_bound01' => wprs_observe(static fn() => wp_tinycolor_bound01(wprs_value_in($in['n']), $in['max'])),
+        '_wp_tinycolor_bound_alpha' => wprs_observe(static fn() => _wp_tinycolor_bound_alpha(wprs_value_in($in['n']))),
+        'wp_tinycolor_rgb_to_rgb' => wprs_observe(static fn() => wp_tinycolor_rgb_to_rgb(
+            ['r' => wprs_value_in($in['r']), 'g' => wprs_value_in($in['g']), 'b' => wprs_value_in($in['b'])])),
+        'wp_tinycolor_hsl_to_rgb' => wprs_observe(static fn() => wp_tinycolor_hsl_to_rgb(
+            ['h' => wprs_value_in($in['h']), 's' => wprs_value_in($in['s']), 'l' => wprs_value_in($in['l'])])),
+        'wp_tinycolor_hue_to_rgb' => wprs_observe(static fn() => wp_tinycolor_hue_to_rgb($in['p'], $in['q'], $in['t'])),
+        'wp_tinycolor_string_to_rgb' => wprs_observe(static fn() => wp_tinycolor_string_to_rgb($text)),
         'funky_javascript_callback' => ['result' => wprs_url_transport(funky_javascript_callback([0 => '', 1 => $text])), 'calls' => []],
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

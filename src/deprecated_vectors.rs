@@ -175,6 +175,46 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             &value_in(&program["supports"])?,
             false,
         )),
+        "wp_tinycolor_bound01" => Value::Float(d::wp_tinycolor_bound01(
+            &mut ctx,
+            &value_in(&program["n"])?,
+            program["max"].as_i64().ok_or("Missing max")?,
+            false,
+        )),
+        "_wp_tinycolor_bound_alpha" => {
+            d::wp_tinycolor_bound_alpha(&mut ctx, &value_in(&program["n"])?, false)
+        }
+        "wp_tinycolor_rgb_to_rgb" => d::wp_tinycolor_rgb_to_rgb(
+            &mut ctx,
+            &value_in(&program["r"])?,
+            &value_in(&program["g"])?,
+            &value_in(&program["b"])?,
+            false,
+        ),
+        "wp_tinycolor_hsl_to_rgb" => d::wp_tinycolor_hsl_to_rgb(
+            &mut ctx,
+            &value_in(&program["h"])?,
+            &value_in(&program["s"])?,
+            &value_in(&program["l"])?,
+            false,
+        ),
+        "wp_tinycolor_hue_to_rgb" => {
+            let f = |key: &str| {
+                program[key]
+                    .as_f64()
+                    .ok_or_else(|| format!("Missing {key}"))
+            };
+            Value::Float(d::wp_tinycolor_hue_to_rgb(
+                &mut ctx,
+                f("p")?,
+                f("q")?,
+                f("t")?,
+                false,
+            ))
+        }
+        "wp_tinycolor_string_to_rgb" => {
+            d::wp_tinycolor_string_to_rgb(&mut ctx, &text()?, false).unwrap_or(Value::Null)
+        }
         other => return Err(format!("Unknown deprecated.php function {other}")),
     };
     Ok(json!({"result": transport(&result), "calls": ctx.calls}))

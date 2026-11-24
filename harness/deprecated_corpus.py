@@ -12,6 +12,8 @@ COUNTS = {
     'default_topic_count_text': 32, 'popuplinks': 128,
     'wp_skip_border_serialization': 64, 'wp_skip_spacing_serialization': 64,
     'wp_skip_dimensions_serialization': 64,
+    'wp_tinycolor_bound01': 192, '_wp_tinycolor_bound_alpha': 128, 'wp_tinycolor_rgb_to_rgb': 128,
+    'wp_tinycolor_hue_to_rgb': 192, 'wp_tinycolor_hsl_to_rgb': 192, 'wp_tinycolor_string_to_rgb': 384,
 }
 FUNCTIONS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -74,6 +76,23 @@ def supports_value(rng):
     return {'array': items}
 
 
+NUMS = ['0', '1', '255', '256', '127.5', '50%', '100%', '1.0', '1.', '.5', '-5', '1e2', 'abc', '', ' 12', '12 ',
+        '0.5', '99.9%', '360', '361', '359.99', '1.5', '300', '+7', '0%', '.', '-', '1.00000001', '254.9999999',
+        '255.0000001', '12abc', '0x1A', '2e-1']
+COLORS = ['#fff', '#FFF', 'fff', '#ffff', '#abcd', '#a1b2c3', 'A1B2C3', '#a1b2c3d4', '#00000000', '#ffffffff', '#12345',
+          '#12', '#gggggg', 'transparent', 'TRANSPARENT', ' #fff ', 'rgb(255,0,0)', 'rgb(255, 128, 0)', 'RGB(10 20 30)',
+          'rgb(100%,50%,0%)', 'rgb(1.5, 2.5, 3.5)', 'rgb(300,-5,0)', 'rgba(255,0,0,0.5)', 'rgba(1,2,3,1)',
+          'rgba(1,2,3,2)', 'rgba(1,2,3,.25)', 'rgba(1,2,3,-1)', 'hsl(0,100%,50%)', 'hsl(120, 50%, 25%)', 'hsl(360,0%,100%)',
+          'hsl(200 40% 60%)', 'hsla(240,100%,50%,0.3)', 'hsla(0,0%,0%,1)', 'hsla(10,20%,30%,5)', 'rgb(1,2)', 'rgb(1,2,3,4)',
+          'rgb 1 2 3', 'rgb(a,b,c)', 'red', '', 'hsl(0,0%,50%)', 'hsl(180, 100%, 25%)', 'hsl(90,100%,75%)',
+          '\t#abc\n', 'rgb(  1 , 2 , 3 )', 'rgba(255,255,255,0.0)', '#0f08', '#f0f8']
+
+
+def num_value(rng):
+    return rng.choice([{'hex': rng.choice(NUMS).encode().hex()}, {'hex': rng.choice(NUMS).encode().hex()},
+                       rng.choice([0, 1, 255, 100, 360, 7, -3, 0.5, 1.0, 127.5, 254.99999, 300.5])])
+
+
 def programs(function):
     rng = random.Random(20261201 + list(COUNTS).index(function))
     out = []
@@ -109,6 +128,22 @@ def programs(function):
             item = {'value': scalar(rng)}
         elif function in ('wp_timezone_supported', 'gzip_compression', 'global_terms_enabled', 'is_comments_popup'):
             item = {}
+        elif function == 'wp_tinycolor_bound01':
+            item = {'n': num_value(rng), 'max': rng.choice([255, 360, 100])}
+        elif function == '_wp_tinycolor_bound_alpha':
+            item = {'n': num_value(rng)}
+        elif function == 'wp_tinycolor_rgb_to_rgb':
+            item = {'r': num_value(rng), 'g': num_value(rng), 'b': num_value(rng)}
+        elif function == 'wp_tinycolor_hsl_to_rgb':
+            item = {'h': num_value(rng), 's': num_value(rng), 'l': num_value(rng)}
+        elif function == 'wp_tinycolor_hue_to_rgb':
+            f = lambda: float(rng.choice([0, 1, .5, .25, .75, -.2, 1.2, 1 / 6, 1 / 3, 2 / 3, rng.random(), rng.random() * 2 - .5]))
+            item = {'p': f(), 'q': f(), 't': f()}
+        elif function == 'wp_tinycolor_string_to_rgb':
+            item = {'hex': (COLORS[n] if n < len(COLORS) else rng.choice(COLORS)).encode().hex()}
+            if n >= len(COLORS) and rng.random() < .5:
+                item = {'hex': ('rgb(%s,%s,%s)' % tuple(rng.choice(NUMS[:12]) for _ in range(3))).encode().hex()} if rng.random() < .5 \
+                    else {'hex': ('hsla(%s,%s,%s,%s)' % tuple(rng.choice(NUMS[:12]) for _ in range(4))).encode().hex()}
         elif function == 'funky_javascript_fix':
             item['ie'] = rng.random() < .6
         elif function == 'funky_javascript_callback':
