@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json};
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
+use wprs_theme::ThemeContext as _;
 
 const HEADER: &str = include_str!("templates/site_health_header.html");
 const STATUS: &str = include_str!("templates/site_health_status.html");
@@ -754,7 +755,20 @@ fn direct_tests(
 
 /// WP_Site_Health::wp_cron_scheduled_check(): runs direct and async tests
 /// (excluding skip_cron tests) and stores the status counts transient.
+/// Set while `wp_cron_scheduled_check( false )` pre-flights the tests, so that
+/// the dry run leaves no `theme_roots` write behind: PHP writes it only when
+/// the event itself runs, after the cron lock and the reschedule.
+#[derive(Debug, Default)]
+pub(crate) struct DryRun(pub(crate) bool);
+
 pub fn wp_cron_scheduled_check(ctx: &mut Ctx, run: bool) -> Result<()> {
+    ctx.theme_state().features.get_mut::<DryRun>().0 = !run;
+    let result = scheduled_check(ctx, run);
+    ctx.theme_state().features.get_mut::<DryRun>().0 = false;
+    result
+}
+
+fn scheduled_check(ctx: &mut Ctx, run: bool) -> Result<()> {
     require_production()?;
     for hook in [
         "site_status_tests",

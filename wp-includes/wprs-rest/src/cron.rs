@@ -398,11 +398,27 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
     if !ctx
         .query_column(&format!(
-            "SELECT pm.meta_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key IN ('_pingme', '_encloseme', '_trackbackme') AND p.post_status = 'publish' LIMIT 1"
+            "SELECT pm.meta_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key = '_trackbackme' AND p.post_status = 'publish' LIMIT 1"
         ))?
         .is_empty()
     {
-        return unsupported("do_all_pings with pending _pingme, _encloseme, or _trackbackme");
+        return unsupported("do_all_pings with pending _trackbackme");
+    }
+    // pingback() and do_enclose() reach out only for links in the content.
+    for content in ctx.query_column(&format!(
+        "SELECT DISTINCT p.post_content FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key IN ('_pingme', '_encloseme') AND p.post_status = 'publish'"
+    ))? {
+        if content.windows(2).any(|w| w == b"//") {
+            return unsupported("do_all_pings for posts whose content has links");
+        }
+    }
+    if !ctx
+        .query_column(&format!(
+            "SELECT pm.meta_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}postmeta AS e ON e.post_id = pm.post_id WHERE pm.meta_key IN ('_pingme', '_encloseme') AND e.meta_key = 'enclosure' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        return unsupported("do_all_enclosures for posts with stored enclosures");
     }
     match wprs_options::get(ctx, "ping_sites", None)? {
         Value::Null | Value::Bool(false) => {}
@@ -415,6 +431,26 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
             }
         }
         _ => return unsupported("generic_ping with non-string ping_sites"),
+    }
+    Ok(())
+}
+
+/// do_all_pingbacks() and do_all_enclosures(): each published post flagged
+/// `_pingme` / `_encloseme` loses the flag (check_do_pings has already
+/// refused content that would send a ping or fetch an enclosure).
+fn do_all_pingbacks_and_enclosures<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    for hook in [
+        "delete_post_metadata",
+        "delete_post_meta",
+        "deleted_post_meta",
+    ] {
+        crate::require_unhooked(ctx, hook)?;
+    }
+    let prefix = ctx.table_prefix();
+    for key in ["_pingme", "_encloseme"] {
+        ctx.query_column(&format!(
+            "DELETE pm FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key = '{key}' AND p.post_status = 'publish'"
+        ))?;
     }
     Ok(())
 }
@@ -895,7 +931,7 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
                 &Value::Array(PhpArray::new()),
             )?;
         }
-        "do_pings" => {}
+        "do_pings" => do_all_pingbacks_and_enclosures(ctx)?,
         "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
             if let Some(id) = scheduled_attachment_id(ctx, args)? {
                 crate::media_writes::wp_delete_attachment(ctx, id)?;
