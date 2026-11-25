@@ -18,16 +18,18 @@ def esc(s):
 
 
 def dataset(rng):
-    def stamp(lo=2018, hi=2026):
+    def stamp(lo=2018, hi=2025):
         return '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(lo, hi), rng.randint(1, 12), rng.randint(1, 28),
                                                 rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59))
 
     rows = []
+    info = []
 
     def add(pid, title, name, status='publish', ptype='post', parent=0, mime='', author=1, order=0, content='',
             excerpt='', comment_count=0):
         date = stamp()
-        mod = stamp(2024, 2026)
+        mod = stamp(2024, 2025)
+        info.append({'id': pid, 'type': ptype, 'status': status, 'parent': parent, 'mime': mime})
         rows.append(
             f"({B + pid},{author},{esc(date)},{esc(date)},{esc(content)},{esc(title)},{esc(excerpt)},{esc(status)},"
             f"'open','open','',{esc(name)},'','',{esc(mod)},{esc(mod)},'',{B + parent if parent else 0},"
@@ -72,7 +74,25 @@ def dataset(rng):
                  'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,'
                  'comment_count) VALUES ' + ','.join(rows))
     setup.append('INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES ' + ','.join(meta))
-    return setup
+    return setup, info
+
+
+def mask(value):
+    """Current-time stamps (written by the call itself) differ between the two runs."""
+    import datetime
+    import re
+    today = datetime.datetime.utcnow()
+    near = {(today + datetime.timedelta(days=d)).strftime('%Y-%m-%d') for d in (-1, 0, 1)}
+    text = json.dumps(value, sort_keys=True)
+    # transported strings are hex: decode, mask, re-encode only for datetime-looking cells
+    def cell(match):
+        raw = bytes.fromhex(match.group(1)).decode('utf8', 'replace')
+        if re.fullmatch(r'(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d', raw) and raw[:10] in near:
+            return '"bytes": "<now>"'
+        if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 172800:
+            return '"bytes": "<now>"'
+        return match.group(0)
+    return re.sub(r'"bytes": "([0-9a-f]*)"', cell, text)
 
 
 def get_posts_args(rng):
@@ -158,12 +178,87 @@ def calls(rng):
     return out
 
 
+COPIED = ('terms', 'term_taxonomy', 'termmeta', 'options')
+EMPTY = ('term_relationships', 'comments', 'commentmeta')
+
+
+def write_setup(rng):
+    setup, info = dataset(rng)
+    for table in COPIED:
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'INSERT INTO {{prefix}}api_probe_{table} SELECT * FROM {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    for table in EMPTY:
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    return setup, info
+
+
+def write_calls(rng, info):
+    """Each call has its own posts: `ids` are the posts whose rows are dumped afterwards."""
+    by = lambda t, st: [i['id'] for i in info if i['type'] == t and i['status'] in st]
+    simple = ('draft', 'pending', 'publish', 'private')
+    posts = by('post', simple)
+    pages = by('page', simple)
+    rng.shuffle(posts)
+    out = []
+
+    def call(fn, *args, ids=()):
+        out.append({'fn': fn, 'args': list(args), 'ids': [B + i if i < B else i for i in ids] or []})
+
+    for pid in posts[:8] + pages[:4]:
+        call('wp_trash_post', B + pid, ids=[pid])
+    call('wp_trash_post', B + posts[0], ids=[posts[0]])  # already trashed
+    call('wp_trash_post', 999999, ids=[])
+    for pid in posts[:4] + pages[:2]:
+        call('wp_untrash_post', B + pid, ids=[pid])
+    call('wp_untrash_post', B + posts[5], ids=[posts[5]])  # still trashed: restores
+    call('wp_untrash_post', B + posts[9], ids=[posts[9]])  # not trashed
+    for pid in posts[10:13]:
+        call('wp_delete_post', B + pid, True, ids=[pid])
+    for pid in posts[13:15] + pages[4:5]:
+        call('wp_delete_post', B + pid, False, ids=[pid])
+    call('wp_delete_post', B + posts[13], True, ids=[posts[13]])
+    call('wp_delete_post', 999999, True, ids=[])
+    for pid in by('book', ('publish', 'draft'))[:2]:
+        call('wp_delete_post', B + pid, True, ids=[pid])
+    others = [i for i in posts[15:] ]
+    for pid in others[:6]:
+        call('set_post_type', B + pid, rng.choice(['page', 'book', 'post', 'a b', '', 'ÜPPER']), ids=[pid])
+    for pid in others[6:12]:
+        call('add_ping', B + pid, rng.choice(['http://a.test/', ['http://b.test/', 'http://c.test/'], '']), ids=[pid])
+    call('add_ping', 999999, 'http://x.test/', ids=[])
+    call('add_ping', B + others[6], 'http://a.test/', ids=[others[6]])
+    atts = by('attachment', ('inherit', 'private', 'trash'))
+    for pid in atts[:8]:
+        call('update_attached_file', B + pid, rng.choice(['2026/11/a.jpg', '/srv/uploads/2026/11/b.png', '/srv/uploads/', '', '0', 'x/y.gif']),
+             '/srv/uploads', ids=[pid])
+    call('update_attached_file', 999999, 'a.jpg', '/srv/uploads', ids=[])
+    for pid in atts[8:14]:
+        call('wp_update_attachment_metadata', B + pid,
+             rng.choice([{'width': 10, 'height': 5}, {'file': 'a.jpg', 'sizes': {'thumbnail': {'file': 'a-150x150.jpg'}}}, [], '', 'x', None]), ids=[pid])
+    call('wp_update_attachment_metadata', 999999, {'a': 1}, ids=[])
+    call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
+    for key in ('color', 'rating', 'nope', '', '0'):
+        call('delete_post_meta_by_key', key, ids=posts[:10])
+    return out
+
+
 def cases(native, root, local, binary, config, selected, fetch=None):
-    suite = 'post-api:reads'
+    return run('post-api:reads', native, root, local, binary, config, selected, False) + \
+        run('post-api:writes', native, root, local, binary, config, selected, True)
+
+
+def run(suite, native, root, local, binary, config, selected, writes):
     if selected is not None and selected != suite:
         return []
     rng = random.Random(SEED)
-    payload = {'setup': dataset(rng), 'calls': calls(rng)}
+    if writes:
+        setup, info = write_setup(rng)
+        payload = {'setup': setup, 'calls': write_calls(rng, info), 'writes': True}
+    else:
+        setup, info = dataset(rng)
+        payload = {'setup': setup, 'calls': calls(rng)}
     inputs = local / f'post-api-{os.getpid()}.json'
     inputs.write_text(json.dumps(payload))
     try:
@@ -177,7 +272,7 @@ def cases(native, root, local, binary, config, selected, fetch=None):
     actual = json.loads(result.stdout)
     differences = []
     for call, want, got in zip(payload['calls'], expected, actual):
-        if want != got:
+        if mask(want) != mask(got):
             differences.append({'call': call, 'reference': want, 'wprs': got})
     if len(expected) != len(actual):
         differences.append({'count': [len(expected), len(actual)]})

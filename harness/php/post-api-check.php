@@ -22,6 +22,33 @@ function wprs_plain($v) {
     if (is_array($v)) { return array_map('wprs_plain', $v); }
     return $v;
 }
+function wprs_dump($ids) {
+    global $wpdb;
+    $p = $wpdb->prefix;
+    $list = $ids ? implode(',', array_map('intval', $ids)) : '0';
+    $queries = [
+        "SELECT * FROM {$p}posts WHERE ID IN ($list) OR post_parent IN ($list) ORDER BY ID",
+        "SELECT * FROM {$p}postmeta WHERE post_id IN ($list) OR post_id IN (SELECT ID FROM {$p}posts WHERE post_parent IN ($list)) ORDER BY meta_id",
+        "SELECT * FROM {$p}term_relationships WHERE object_id IN ($list) ORDER BY object_id, term_taxonomy_id",
+        "SELECT term_taxonomy_id, count FROM {$p}term_taxonomy ORDER BY term_taxonomy_id",
+    ];
+    $out = [];
+    foreach ($queries as $i => $sql) {
+        $rows = $wpdb->get_results($sql, ARRAY_N);
+        if (1 === $i) {
+            // wprs stores arrays and objects in meta values as JSON, not PHP serialization.
+            foreach ($rows as &$row) {
+                if (is_serialized($row[3])) {
+                    $row[3] = json_encode(unserialize($row[3]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                }
+            }
+            unset($row);
+        }
+        $out[] = wprs_url_transport($rows);
+    }
+    return $out;
+}
+function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 $outputs = ['OBJECT' => OBJECT, 'ARRAY_A' => ARRAY_A, 'ARRAY_N' => ARRAY_N];
 $out = [];
 foreach ($input['calls'] as $call) {
@@ -46,6 +73,18 @@ foreach ($input['calls'] as $call) {
             '_get_last_post_time' => _get_last_post_time($a[0] ?? '', $a[1] ?? 'date', $a[2] ?? 'any'),
             'get_lastpostdate' => get_lastpostdate($a[0] ?? 'server', $a[1] ?? 'any'),
             'get_lastpostmodified' => get_lastpostmodified($a[0] ?? 'server', $a[1] ?? 'any'),
+            'wp_trash_post' => wprs_post_result(wp_trash_post($a[0])),
+            'wp_untrash_post' => wprs_post_result(wp_untrash_post($a[0])),
+            'wp_delete_post' => wprs_post_result(wp_delete_post($a[0], $a[1] ?? false)),
+            'set_post_type' => set_post_type($a[0], $a[1]),
+            'add_ping' => add_ping($a[0], $a[1]),
+            'update_attached_file' => (function () use ($a) {
+                $f = static fn($u) => array_merge($u, ['basedir' => $a[2], 'error' => false]);
+                add_filter('upload_dir', $f);
+                try { return update_attached_file($a[0], $a[1]); } finally { remove_filter('upload_dir', $f); }
+            })(),
+            'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
+            'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));
@@ -54,6 +93,7 @@ foreach ($input['calls'] as $call) {
         $row['error'] = 'php: ' . get_class($error);
     }
     restore_error_handler();
+    if (isset($call['ids'])) { $row['dump'] = wprs_dump($call['ids']); }
     if ($notices) { $row['notices'] = $notices; }
     $out[] = $row;
 }

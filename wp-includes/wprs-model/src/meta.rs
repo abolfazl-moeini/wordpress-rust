@@ -189,8 +189,20 @@ pub fn update<C: MetaContext>(
     key: &[u8],
     value: Value,
 ) -> Result<bool, ModelError> {
+    Ok(update_value(ctx, ty, object_id, key, value)?.to_bool())
+}
+
+/// meta.php::update_metadata with its exact return: the new meta ID when the
+/// key did not exist (add_metadata), `true` after an update, `false` otherwise.
+pub fn update_value<C: MetaContext>(
+    ctx: &mut C,
+    ty: MetaType,
+    object_id: u64,
+    key: &[u8],
+    value: Value,
+) -> Result<Value, ModelError> {
     if key.is_empty() || object_id == 0 {
-        return Ok(false);
+        return Ok(Value::Bool(false));
     }
     let raw = value.clone();
     let value = sanitize(ctx, ty, object_id, key, value)?;
@@ -208,7 +220,7 @@ pub fn update<C: MetaContext>(
         ],
     );
     if !matches!(check, Value::Null) {
-        return Ok(check.to_bool());
+        return Ok(Value::Bool(check.to_bool()));
     }
     let values = ctx.select_column(
         ty.table(),
@@ -224,12 +236,15 @@ pub fn update<C: MetaContext>(
     if let [old] = values.as_slice()
         && decode_stored(old) == value
     {
-        return Ok(false);
+        return Ok(Value::Bool(false));
     }
     let ids = existing(ctx, ty, object_id, key)?;
     if ids.is_empty() {
         // The source re-enters add_metadata with the unsanitized value.
-        return Ok(add(ctx, ty, object_id, key, raw, false)?.is_some());
+        return Ok(match add(ctx, ty, object_id, key, raw, false)? {
+            Some(meta_id) => Value::Int(meta_id as i64),
+            None => Value::Bool(false),
+        });
     }
     let ids = ids
         .iter()
@@ -297,7 +312,7 @@ pub fn update<C: MetaContext>(
             );
         }
     }
-    Ok(true)
+    Ok(Value::Bool(true))
 }
 
 /// meta.php::delete_metadata without `meta_value` or `delete_all`: removes

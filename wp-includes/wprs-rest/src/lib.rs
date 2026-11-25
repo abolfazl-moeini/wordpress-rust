@@ -62,6 +62,7 @@ pub mod oembed;
 mod options;
 mod params;
 mod plugins;
+pub mod post_api_writes;
 mod post_deletes;
 mod post_save;
 mod post_updates;

@@ -145,6 +145,82 @@ fn call(
             &bytes_arg(args, 0, "server"),
             &bytes_arg(args, 1, "any"),
         )?,
+        _ => return write_call(ctx, name, args),
+    })
+}
+
+fn rest(error: wprs_rest::RestError) -> wprs_query::QueryError {
+    match error {
+        wprs_rest::RestError::Unsupported(_) => {
+            wprs_query::QueryError::Unsupported("a REST write branch is not ported")
+        }
+        _ => wprs_query::QueryError::Database,
+    }
+}
+
+fn post_status(
+    ctx: &mut Ctx,
+    id: i64,
+) -> std::result::Result<Option<Vec<u8>>, wprs_query::QueryError> {
+    Ok(wprs_query::cache::get_post(ctx, id)?.map(|row| {
+        wprs_query::wp_query::post_field(&row, "post_status")
+            .unwrap_or_default()
+            .to_vec()
+    }))
+}
+
+/// Calls that write: the PHP result is a `WP_Post` (true), `false` or `null`.
+fn write_call(
+    ctx: &mut Ctx,
+    name: &str,
+    args: &[Json],
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    let id = args.first().and_then(Json::as_i64).unwrap_or(0);
+    let arg = |i: usize| Value::from_json(args.get(i).cloned().unwrap_or(Json::Null));
+    Ok(match name {
+        "wp_trash_post" | "wp_untrash_post" => {
+            let Some(status) = post_status(ctx, id)? else {
+                return Ok(Value::Null);
+            };
+            let trashed = status == b"trash";
+            if (name == "wp_trash_post") == trashed {
+                return Ok(Value::Bool(false));
+            }
+            let done = if name == "wp_trash_post" {
+                wprs_rest::wp_trash_post(ctx, id)
+            } else {
+                wprs_rest::wp_untrash_post(ctx, id)
+            }
+            .map_err(rest)?;
+            Value::Bool(done)
+        }
+        "wp_delete_post" => {
+            if wprs_query::cache::get_post(ctx, id)?.is_none() {
+                return Ok(Value::Null);
+            }
+            let force = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            Value::Bool(wprs_rest::wp_delete_post(ctx, id, force).map_err(rest)?)
+        }
+        "set_post_type" => {
+            wprs_rest::post_api_writes::set_post_type(ctx, id, &bytes_arg(args, 1, ""))
+                .map_err(rest)?
+        }
+        "add_ping" => wprs_rest::post_api_writes::add_ping(ctx, id, &arg(1)).map_err(rest)?,
+        "update_attached_file" => wprs_rest::post_api_writes::update_attached_file(
+            ctx,
+            id,
+            &arg(1),
+            &bytes_arg(args, 2, ""),
+        )
+        .map_err(rest)?,
+        "wp_update_attachment_metadata" => {
+            wprs_rest::post_api_writes::wp_update_attachment_metadata(ctx, id, &arg(1))
+                .map_err(rest)?
+        }
+        "delete_post_meta_by_key" => {
+            wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
+                .map_err(rest)?
+        }
         _ => {
             return Err(wprs_query::QueryError::Unsupported(
                 "unknown post-api-check call",
@@ -153,11 +229,58 @@ fn call(
     })
 }
 
+/// The tables a write call touched, as the PHP oracle's `wprs_dump` reads them.
+fn dump(ctx: &mut Ctx, ids: &[i64]) -> Json {
+    use wprs_query::QueryContext;
+    let prefix = ctx.table_prefix();
+    let list = if ids.is_empty() {
+        "0".to_owned()
+    } else {
+        ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+    };
+    let queries = [
+        format!(
+            "SELECT * FROM {prefix}posts WHERE ID IN ({list}) OR post_parent IN ({list}) ORDER BY ID"
+        ),
+        format!(
+            "SELECT * FROM {prefix}postmeta WHERE post_id IN ({list}) OR post_id IN (SELECT ID FROM {prefix}posts WHERE post_parent IN ({list})) ORDER BY meta_id"
+        ),
+        format!(
+            "SELECT * FROM {prefix}term_relationships WHERE object_id IN ({list}) ORDER BY object_id, term_taxonomy_id"
+        ),
+        format!(
+            "SELECT term_taxonomy_id, count FROM {prefix}term_taxonomy ORDER BY term_taxonomy_id"
+        ),
+    ];
+    let mut out = Vec::new();
+    for sql in queries {
+        let rows = ctx.query_rows(&sql).unwrap_or_default();
+        let mut table = PhpArray::new();
+        for (i, row) in rows.iter().enumerate() {
+            let mut cells = PhpArray::new();
+            for (j, (_, value)) in row.iter().enumerate() {
+                cells.insert(
+                    Key::Int(j as i64),
+                    value.clone().map_or(Value::Null, Value::String),
+                );
+            }
+            table.insert(Key::Int(i as i64), Value::Array(cells));
+        }
+        out.push(crate::url_vectors::transport(&Value::Array(table)));
+    }
+    Json::Array(out)
+}
+
 fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
     let mut ctx = Ctx {
         request_uri: b"/".to_vec(),
         ..Ctx::new("GET", Arc::clone(database), database.connection()?)
     };
+    // WP-CLI without --user: kses_remove_filters() on init.
+    wprs_theme::ThemeContext::theme_state(&mut ctx)
+        .features
+        .get_mut::<wprs_rest::KsesFiltersRemoved>()
+        .0 = true;
     let prefix = database.prefix().to_string();
     for statement in input["setup"].as_array().into_iter().flatten() {
         let sql = statement
@@ -172,14 +295,21 @@ fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(wprs_hooks::Registry::<Ctx>::default()));
         let name = case["fn"].as_str().unwrap_or_default();
         let args: Vec<Json> = case["args"].as_array().cloned().unwrap_or_default();
-        out.push(match call(&mut ctx, name, &args) {
+        let ids: Option<Vec<i64>> = case["ids"]
+            .as_array()
+            .map(|list| list.iter().filter_map(Json::as_i64).collect());
+        let mut row = match call(&mut ctx, name, &args) {
             Ok(value) => json!({ "value": crate::url_vectors::transport(&plain(&value)) }),
             Err(wprs_query::QueryError::Unsupported(why)) => {
                 json!({ "refused": why })
             }
             Err(wprs_query::QueryError::Database) => json!({ "error": "database error" }),
             Err(error) => json!({ "error": error.to_string() }),
-        });
+        };
+        if let Some(ids) = ids {
+            row["dump"] = dump(&mut ctx, &ids);
+        }
+        out.push(row);
     }
     let _ = pf::wp_post_value;
     Ok(Json::Array(out))
