@@ -665,3 +665,149 @@ impl WpTheme {
         String::from_utf8_lossy(&self.stylesheet).into_owned()
     }
 }
+
+/// The `static $allowed_themes` variables of get_allowed_on_network() and
+/// get_allowed_on_site(), kept for the life of the request.
+#[derive(Debug, Default)]
+struct AllowedThemes {
+    network: Option<Value>,
+    site: Vec<(i64, Value)>,
+}
+
+/// `(array) $value`.
+fn to_array(value: Value) -> PhpArray {
+    match value {
+        Value::Array(array) => array,
+        Value::Null => PhpArray::new(),
+        scalar => {
+            let mut array = PhpArray::new();
+            array.insert(Key::Int(0), scalar);
+            array
+        }
+    }
+}
+
+impl WpTheme {
+    /// offsetSet(): themes are read-only.
+    pub(crate) fn offset_set(&self) {}
+
+    /// offsetUnset(): themes are read-only.
+    pub(crate) fn offset_unset(&self) {}
+
+    /// cache_delete(): the object is rebuilt from its directory (wprs keeps
+    /// no `themes` cache group) and the pattern cache transient is deleted.
+    pub(crate) fn cache_delete(&mut self, ctx: &mut Ctx) -> Result<()> {
+        let fresh = Self::new(ctx, self.stylesheet.clone(), self.theme_root.clone())?;
+        let hash = wprs_php::functions::md5_hex(
+            &[self.theme_root.as_slice(), b"/", self.stylesheet.as_slice()].concat(),
+        );
+        *self = fresh;
+        wprs_options::site_transients::delete(ctx, &format!("wp_theme_files_patterns-{hash}"))
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// WP_Theme::get_allowed_on_network()
+    pub(crate) fn get_allowed_on_network(ctx: &mut Ctx) -> Result<PhpArray> {
+        use wprs_theme::ThemeContext;
+        let cached = ctx
+            .theme_state()
+            .features
+            .get_mut::<AllowedThemes>()
+            .network
+            .clone();
+        let allowed = match cached {
+            Some(allowed) => allowed,
+            None => Value::Array(to_array(
+                wprs_options::site::get(ctx, "allowedthemes", Value::Bool(false))
+                    .map_err(|e| e.to_string())?,
+            )),
+        };
+        let allowed = wprs_hooks::apply_filters(ctx, "allowed_themes", allowed, &[]);
+        ctx.theme_state()
+            .features
+            .get_mut::<AllowedThemes>()
+            .network = Some(allowed.clone());
+        // The static is returned as it stands: a filter may leave a non-array.
+        match allowed {
+            Value::Array(array) => Ok(array),
+            _ => Err("a non-array allowed_themes filter result".into()),
+        }
+    }
+
+    /// WP_Theme::get_allowed_on_site( $blog_id ) for a single site.
+    pub(crate) fn get_allowed_on_site(ctx: &mut Ctx) -> Result<PhpArray> {
+        use wprs_theme::ThemeContext;
+        let blog_id = 1;
+        let cached = ctx
+            .theme_state()
+            .features
+            .get_mut::<AllowedThemes>()
+            .site
+            .iter()
+            .find(|(id, _)| *id == blog_id)
+            .map(|(_, value)| value.clone());
+        if let Some(allowed) = cached.filter(|v| *v != Value::Null) {
+            return Self::site_allowed_filter(ctx, allowed, blog_id);
+        }
+        let mut allowed =
+            wprs_options::get(ctx, "allowedthemes", None).map_err(|e| e.to_string())?;
+        if allowed == Value::Bool(false) {
+            let legacy =
+                wprs_options::get(ctx, "allowed_themes", None).map_err(|e| e.to_string())?;
+            allowed = match legacy {
+                Value::Array(names) if !names.is_empty() => {
+                    let mut converted = PhpArray::new();
+                    for theme in wp_get_themes(ctx, None)? {
+                        let name = theme.raw_header("Name").unwrap_or_default().to_vec();
+                        if names.get(&Key::from_bytes(name)).is_some() {
+                            converted.insert(
+                                Key::from_bytes(theme.stylesheet.clone()),
+                                Value::Bool(true),
+                            );
+                        }
+                    }
+                    // is_admin() is false outside wp-admin: no write-back.
+                    Value::Array(converted)
+                }
+                _ => Value::Array(PhpArray::new()),
+            };
+        }
+        let state = &mut ctx.theme_state().features.get_mut::<AllowedThemes>().site;
+        state.retain(|(id, _)| *id != blog_id);
+        state.push((blog_id, allowed.clone()));
+        Self::site_allowed_filter(ctx, allowed, blog_id)
+    }
+
+    fn site_allowed_filter(ctx: &mut Ctx, allowed: Value, blog_id: i64) -> Result<PhpArray> {
+        Ok(to_array(wprs_hooks::apply_filters(
+            ctx,
+            "site_allowed_themes",
+            allowed,
+            &[Value::Int(blog_id)],
+        )))
+    }
+
+    /// WP_Theme::get_allowed( $blog_id )
+    pub(crate) fn get_allowed(ctx: &mut Ctx) -> Result<PhpArray> {
+        let network = Self::get_allowed_on_network(ctx)?;
+        let network = to_array(wprs_hooks::apply_filters(
+            ctx,
+            "network_allowed_themes",
+            Value::Array(network),
+            &[Value::Null],
+        ));
+        let site = Self::get_allowed_on_site(ctx)?;
+        // PHP array union: the left side wins for keys both have.
+        let mut union = network;
+        for (key, value) in site.iter() {
+            if union.get(key).is_none() {
+                union.insert(key.clone(), value.clone());
+            }
+        }
+        Ok(union)
+    }
+
+    /// WP_Theme::network_enable_theme(): a single site has no network.
+    pub(crate) fn network_enable_theme() {}
+}

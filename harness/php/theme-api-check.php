@@ -117,6 +117,10 @@ function wprs_theme_object_program(array $program): array {
             case 'isset': $r = $t->__isset($c['key']); break;
             case 'get_screenshot': $r = $t->get_screenshot($c['uri']); break;
             case 'get_file_path': $r = $t->get_file_path($c['file']); break;
+            case 'cache_delete': $t->cache_delete(); $r = null; break;
+            case 'offset_set': $t->offsetSet('Name', 'x'); $r = null; break;
+            case 'offset_unset': $t->offsetUnset('Name'); $r = null; break;
+            case 'network_enable_theme': WP_Theme::network_enable_theme(['twentytwentyfive']); $r = null; break;
             default: $r = '__skip__';
         }
         $results[] = wprs_theme_norm(wprs_theme_plain($r));
@@ -225,6 +229,30 @@ if ('theme-api:active' === $suite) {
     update_option('template', $saved[0]);
     update_option('stylesheet', $saved[1]);
     wp_set_template_globals();
+    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    return;
+}
+function wprs_theme_allowed_program(array $program): array {
+    foreach (['allowedthemes', 'allowed_themes'] as $name) {
+        if (array_key_exists($name, $program['setup'])) { update_option($name, $program['setup'][$name]); } else { delete_option($name); }
+    }
+    $results = [];
+    foreach ($program['ops'] as $c) {
+        switch ($c['op']) {
+            case 'get_allowed_on_network': $r = WP_Theme::get_allowed_on_network(); break;
+            case 'get_allowed_on_site': $r = WP_Theme::get_allowed_on_site(); break;
+            default: $r = WP_Theme::get_allowed();
+        }
+        $results[] = wprs_theme_norm(wprs_theme_plain($r));
+    }
+    return $results;
+}
+if (str_starts_with($suite, 'theme-api:allowed')) {
+    $saved = [get_option('allowedthemes'), get_option('allowed_themes')];
+    foreach ($programs as $program) { $out[] = wprs_theme_allowed_program($program); }
+    foreach (['allowedthemes', 'allowed_themes'] as $i => $name) {
+        if (false === $saved[$i]) { delete_option($name); } else { update_option($name, $saved[$i]); }
+    }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;
 }

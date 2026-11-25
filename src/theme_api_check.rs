@@ -304,7 +304,7 @@ fn mods_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
-fn theme_op(ctx: &mut Ctx, theme: &crate::wp_theme::WpTheme, op: &Json) -> Json {
+fn theme_op(ctx: &mut Ctx, theme: &mut crate::wp_theme::WpTheme, op: &Json) -> Json {
     use crate::wp_theme::WpTheme;
     let str_of = |key: &str| op[key].as_str().unwrap_or("").to_string();
     let value = |r: Result<Value, String>| match r {
@@ -335,6 +335,31 @@ fn theme_op(ctx: &mut Ctx, theme: &crate::wp_theme::WpTheme, op: &Json) -> Json 
             Json::Object(map)
         }
         Some("is_allowed") => json!(theme.is_allowed()),
+        Some("cache_delete") => match theme.cache_delete(ctx) {
+            Ok(()) => Json::Null,
+            Err(e) => json!({"error": e}),
+        },
+        Some("offset_set" | "offset_unset") => {
+            theme.offset_set();
+            theme.offset_unset();
+            Json::Null
+        }
+        Some("network_enable_theme") => {
+            WpTheme::network_enable_theme();
+            Json::Null
+        }
+        Some("get_allowed_on_network") => match WpTheme::get_allowed_on_network(ctx) {
+            Ok(a) => json_of(&Value::Array(a)),
+            Err(e) => json!({"error": e}),
+        },
+        Some("get_allowed_on_site") => match WpTheme::get_allowed_on_site(ctx) {
+            Ok(a) => json_of(&Value::Array(a)),
+            Err(e) => json!({"error": e}),
+        },
+        Some("get_allowed") => match WpTheme::get_allowed(ctx) {
+            Ok(a) => json_of(&Value::Array(a)),
+            Err(e) => json!({"error": e}),
+        },
         Some("to_string") => finish(theme.to_string(ctx)),
         Some("core_default_theme") => match WpTheme::get_core_default_theme(ctx) {
             Ok(Some(t)) => json!(["theme", String::from_utf8_lossy(t.get_stylesheet())]),
@@ -636,18 +661,80 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
         }
         return Json::Array(out);
     }
+    if input["suite"]
+        .as_str()
+        .is_some_and(|s| s.starts_with("theme-api:allowed"))
+    {
+        use crate::wp_theme::WpTheme;
+        let names = ["allowedthemes", "allowed_themes"];
+        let saved: Vec<(&str, Value)> = names
+            .iter()
+            .map(|n| {
+                (
+                    *n,
+                    wprs_options::get(ctx, n, None).unwrap_or(Value::Bool(false)),
+                )
+            })
+            .collect();
+        let out = programs
+            .iter()
+            .map(|program| {
+                for name in names {
+                    match program["setup"].get(name) {
+                        Some(value) => {
+                            let _ = wprs_options::update(
+                                ctx,
+                                name,
+                                Value::from_json(value.clone()),
+                                &Value::Null,
+                            );
+                        }
+                        None => {
+                            let _ = wprs_options::delete(ctx, name);
+                        }
+                    }
+                }
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(
+                    ops.iter()
+                        .map(|op| {
+                            let result = match op["op"].as_str() {
+                                Some("get_allowed_on_network") => {
+                                    WpTheme::get_allowed_on_network(ctx)
+                                }
+                                Some("get_allowed_on_site") => WpTheme::get_allowed_on_site(ctx),
+                                _ => WpTheme::get_allowed(ctx),
+                            };
+                            match result {
+                                Ok(a) => json_of(&Value::Array(a)),
+                                Err(e) => json!({"error": e}),
+                            }
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        for (name, value) in saved {
+            if value == Value::Bool(false) {
+                let _ = wprs_options::delete(ctx, name);
+            } else {
+                let _ = wprs_options::update(ctx, name, value, &Value::Null);
+            }
+        }
+        return Json::Array(out);
+    }
     if input["suite"].as_str() == Some("theme-api:theme") {
         return Json::Array(
             programs
                 .iter()
                 .map(|program| {
                     let slug = program["slug"].as_str().unwrap_or("").as_bytes().to_vec();
-                    let theme = match crate::wp_theme::wp_get_theme(ctx, &slug) {
+                    let mut theme = match crate::wp_theme::wp_get_theme(ctx, &slug) {
                         Ok(theme) => theme,
                         Err(e) => return json!([{"error": e}]),
                     };
                     let ops = program["ops"].as_array().cloned().unwrap_or_default();
-                    Json::Array(ops.iter().map(|op| theme_op(ctx, &theme, op)).collect())
+                    Json::Array(ops.iter().map(|op| theme_op(ctx, &mut theme, op)).collect())
                 })
                 .collect(),
         );

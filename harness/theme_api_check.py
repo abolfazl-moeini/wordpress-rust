@@ -186,8 +186,31 @@ def theme_programs():
             calls.append({'op': 'get_screenshot', 'uri': uri})
         for file in ('', '/', 'style.css', '/templates/index.html', '0', 'a/b'):
             calls.append({'op': 'get_file_path', 'file': file})
+        for name in ('offset_set', 'offset_unset', 'network_enable_theme', 'cache_delete', 'exists', 'errors', 'get_stylesheet',
+                     'is_block_theme', 'get_screenshot'):
+            calls.append({'op': name, 'uri': 'uri'})
+        calls += [{'op': 'get', 'header': 'Name'}, {'op': 'get', 'header': 'Version'}]
         out.append({'slug': slug, 'ops': calls})
     return out
+
+
+ALLOWED_SETUPS = [
+    {},
+    {'allowedthemes': {'twentytwentyfive': True, 'twentytwentyfour': True}},
+    {'allowedthemes': {'twentytwentyfive': True}, 'allowed_themes': {'Twenty Twenty-Four': True}},
+    {'allowedthemes': []},
+    {'allowedthemes': 'twentytwentyfive'},
+    {'allowed_themes': {'Twenty Twenty-Five': True, 'Twenty Twenty-Three': True, 'Nope': True}},
+    {'allowed_themes': []},
+    {'allowed_themes': 'x'},
+    {'allowedthemes': {'a': 1, 'b': 0}},
+]
+
+
+def allowed_suites():
+    ops = [{'op': 'get_allowed_on_network'}, {'op': 'get_allowed_on_site'}, {'op': 'get_allowed'},
+           {'op': 'get_allowed_on_site'}, {'op': 'get_allowed_on_network'}]
+    return [(f'theme-api:allowed-{i}', [{'setup': setup, 'ops': ops}]) for i, setup in enumerate(ALLOWED_SETUPS)]
 
 
 ACTIVE_THEMES = [
@@ -330,6 +353,9 @@ def cases(native, root, local, binary, config, selected):
                         key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:mods', mods_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
+            + [r for suite, corpus in allowed_suites()
+               for r in run_suite(native, root, local, binary, config, selected, suite, corpus, key='ops',
+                                  options=('allowedthemes', 'allowed_themes'))]
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
