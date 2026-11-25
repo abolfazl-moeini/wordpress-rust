@@ -61,6 +61,11 @@ SUITES = {
         _op('wp_list_pages', {'echo': 0, 'exclude': '2, x3'}), _op('wp_list_pages', {'echo': 0, 'child_of': 2}),
         _op('wp_list_pages', {'echo': 0, 'authors': '1'}), _op('wp_list_pages', 'echo=0&title_li=&sort_column=ID'),
         _op('wp_list_pages', {'echo': 0, 'post_status': 'publish,private'}),
+        _op('wp_page_menu'), _op('wp_page_menu', {'echo': False}), _op('wp_page_menu', {'echo': False, 'show_home': True}),
+        _op('wp_page_menu', {'echo': False, 'show_home': 'Start', 'menu_id': 'm', 'menu_class': 'a b', 'container': 'nav'}),
+        _op('wp_page_menu', {'echo': False, 'item_spacing': 'preserve', 'fallback_cb': 'wp_page_menu', 'container': ''}),
+        _op('wp_page_menu', {'echo': False, 'before': '<ol>', 'after': '</ol>', 'link_before': '[', 'link_after': ']', 'show_home': 1}),
+        _op('wp_page_menu', {'echo': False, 'exclude': '2', 'show_home': '1'}),
     ], False),
     'theme:tags-post-content': ([
         _op('body_class'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),

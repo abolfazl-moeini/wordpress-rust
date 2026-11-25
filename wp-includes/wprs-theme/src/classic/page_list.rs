@@ -381,3 +381,158 @@ fn start_el<C: ThemeContext>(
     }
     Ok(())
 }
+
+/// `wp_page_menu( $args )`: the menu HTML, or `None` once it echoed.
+pub fn wp_page_menu<C: ThemeContext>(
+    ctx: &mut C,
+    args: &Value,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let mut defaults = PhpArray::new();
+    for (name, value) in [
+        (
+            "sort_column",
+            Value::String(b"menu_order, post_title".to_vec()),
+        ),
+        ("menu_id", Value::String(Vec::new())),
+        ("menu_class", Value::String(b"menu".to_vec())),
+        ("container", Value::String(b"div".to_vec())),
+        ("echo", Value::Bool(true)),
+        ("link_before", Value::String(Vec::new())),
+        ("link_after", Value::String(Vec::new())),
+        ("before", Value::String(b"<ul>".to_vec())),
+        ("after", Value::String(b"</ul>".to_vec())),
+        ("item_spacing", Value::String(b"discard".to_vec())),
+        ("walker", Value::String(Vec::new())),
+    ] {
+        defaults.insert(key(name), value);
+    }
+    let mut parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
+    let spacing = parsed.get(&key("item_spacing")).map(Value::to_string_bytes);
+    if spacing.as_deref() != Some(b"preserve") && spacing.as_deref() != Some(b"discard") {
+        parsed.insert(key("item_spacing"), Value::String(b"discard".to_vec()));
+    }
+    let n = if parsed
+        .get(&key("item_spacing"))
+        .map(Value::to_string_bytes)
+        .as_deref()
+        == Some(b"preserve")
+    {
+        "\n"
+    } else {
+        ""
+    };
+    let filtered = apply_filters(ctx, "wp_page_menu_args", Value::Array(parsed), &[]);
+    take_hook_error(ctx)?;
+    let Value::Array(mut args) = filtered else {
+        return Err(ThemeError::Unsupported(
+            "non-array wp_page_menu_args".into(),
+        ));
+    };
+    let arg = |args: &PhpArray, name: &str| args.get(&key(name)).cloned().unwrap_or(Value::Null);
+    let mut menu = Vec::new();
+    let mut list_args = args.clone();
+    let show_home = arg(&args, "show_home");
+    if show_home.to_bool() {
+        let text = match &show_home {
+            Value::Bool(true) | Value::Int(1) => b"Home".to_vec(),
+            Value::String(s) if s == b"1" => b"Home".to_vec(),
+            other => other.to_string_bytes(),
+        };
+        let class: &[u8] =
+            if super::conditional::is_front_page(ctx)? && !super::conditional::is_paged(ctx)? {
+                b"class=\"current_page_item\""
+            } else {
+                b""
+            };
+        let home = super::general::home_url(ctx, "/")?;
+        let home = content::esc_url(ctx, &home)?;
+        menu.extend(b"<li ");
+        menu.extend(class);
+        menu.extend(b"><a href=\"");
+        menu.extend(home);
+        menu.extend(b"\">");
+        menu.extend(arg(&args, "link_before").to_string_bytes());
+        menu.extend(text);
+        menu.extend(arg(&args, "link_after").to_string_bytes());
+        menu.extend(b"</a></li>");
+        if wprs_options::get(ctx, "show_on_front", None)?.to_string_bytes() == b"page" {
+            let mut exclude = arg(&list_args, "exclude");
+            let mut text = if exclude.to_bool() {
+                let mut t = exclude.to_string_bytes();
+                t.push(b',');
+                t
+            } else {
+                Vec::new()
+            };
+            text.extend(wprs_options::get(ctx, "page_on_front", None)?.to_string_bytes());
+            exclude = Value::String(text);
+            list_args.insert(key("exclude"), exclude);
+        }
+    }
+    list_args.insert(key("echo"), Value::Bool(false));
+    list_args.insert(key("title_li"), Value::String(Vec::new()));
+    menu.extend(wp_list_pages(ctx, &Value::Array(list_args))?.unwrap_or_default());
+    // sanitize_text_field( $args['container'] ), 'div' when empty.
+    let container = match wprs_formatting::text::sanitize_text_field(ctx, arg(&args, "container")) {
+        Ok(v) => v.to_string_bytes(),
+        Err(_) => return Err(ThemeError::Unsupported("sanitize_text_field".into())),
+    };
+    let container = if container.is_empty() || container == b"0" {
+        b"div".to_vec()
+    } else {
+        container
+    };
+    if !menu.is_empty() {
+        if arg(&args, "fallback_cb").to_string_bytes() == b"wp_page_menu" && container != b"ul" {
+            args.insert(
+                key("before"),
+                Value::String(format!("<ul>{n}").into_bytes()),
+            );
+            args.insert(key("after"), Value::String(b"</ul>".to_vec()));
+        }
+        menu = [
+            arg(&args, "before").to_string_bytes(),
+            menu,
+            arg(&args, "after").to_string_bytes(),
+        ]
+        .concat();
+    }
+    let mut attrs = Vec::new();
+    let menu_id = arg(&args, "menu_id");
+    if menu_id.to_bool() {
+        attrs.extend(b" id=\"");
+        attrs.extend(content::esc_attr(ctx, &menu_id.to_string_bytes())?);
+        attrs.extend(b"\"");
+    }
+    let menu_class = arg(&args, "menu_class");
+    if menu_class.to_bool() {
+        attrs.extend(b" class=\"");
+        attrs.extend(content::esc_attr(ctx, &menu_class.to_string_bytes())?);
+        attrs.extend(b"\"");
+    }
+    let menu = [
+        b"<".as_slice(),
+        &container,
+        &attrs,
+        b">",
+        &menu,
+        b"</",
+        &container,
+        b">",
+        n.as_bytes(),
+    ]
+    .concat();
+    let menu = apply_filters(
+        ctx,
+        "wp_page_menu",
+        Value::String(menu),
+        &[Value::Array(args.clone())],
+    );
+    take_hook_error(ctx)?;
+    let menu = menu.to_string_bytes();
+    if arg(&args, "echo").to_bool() {
+        echo(ctx, menu);
+        return Ok(None);
+    }
+    Ok(Some(menu))
+}

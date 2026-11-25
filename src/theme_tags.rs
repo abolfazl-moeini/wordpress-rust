@@ -109,6 +109,10 @@ fn call(
             Json::Null
         }
         "wp_link_pages" => text_json(classic::post_template::wp_link_pages(ctx)?),
+        "wp_page_menu" => optional(classic::page_list::wp_page_menu(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Array(Vec::new()))),
+        )?),
         "wp_list_pages" => optional(classic::page_list::wp_list_pages(
             ctx,
             &wprs_php::Value::from_json(
