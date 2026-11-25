@@ -8589,7 +8589,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_is_rest_endpoint | wp-includes/rest-api.php | verified | wprs_rest::server_registry::wp_is_rest_endpoint; suite:wp_is_rest_endpoint |
 | hook | wp_rest_search_handlers | wp-includes/rest-api.php | not started |  |
 | hook | wp_rest_server_class | wp-includes/rest-api.php | not started |  |
-| hook | rest_request_from_url | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
+| hook | rest_request_from_url | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::from_url; suite:WP_REST_Request::from_url |
 | hook | rest_request_parameter_order | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest::get_parameter_order; suite:WP_REST_Request::get_parameter_order, suite:WP_REST_Request::get_param |
 | hook | rest_response_link_curies | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse::get_curies; suite:WP_REST_Response::get_curies |
 | hook | big_image_size_threshold | wp-includes/rest-api/class-wp-rest-server.php | not started |  |

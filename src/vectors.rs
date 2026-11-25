@@ -1019,6 +1019,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Customize_Manager::doing_ajax", rest_schema),
     ("WP_Widget_RSS::form", rest_schema),
     ("WP_Widget_RSS::update", rest_schema),
+    ("WP_REST_Request::from_url", rest_schema),
     ("WP_HTTP_Response::__construct", rest_schema),
     ("WP_HTTP_Response::get_data", rest_schema),
     ("WP_HTTP_Response::get_headers", rest_schema),

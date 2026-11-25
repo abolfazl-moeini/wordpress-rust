@@ -158,6 +158,8 @@ SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in C
 RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
 COUNTS.update({name: 48 for name in RSSW_FUNCS})
 SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
+COUNTS.update({'WP_REST_Request::from_url': 96})
+SOURCES.update({'WP_REST_Request::from_url': REQ})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1352,6 +1354,17 @@ def rssw_program(rng, function):
     return {'op': 'update', 'number': number, 'new': new, 'old': old}
 
 
+def from_url_program(rng):
+    pretty = rng.random() < .5
+    urls = ['http://x.test/wp-json/wp/v2/posts?per_page=2&page=3', 'http://x.test/wp-json/', 'http://x.test/wp-json',
+            'http://x.test/wp-json/wp/v2/posts/5#frag', 'http://x.test/index.php?rest_route=/wp/v2/pages&context=edit',
+            'http://x.test/index.php?rest_route=', 'http://x.test/?rest_route=/a/b&x[]=1&x[]=2', 'http://other.test/wp-json/wp/v2/x',
+            'http://x.test/wp-json/wp/v2/a%20b?q=%2F', 'http://x.test/index.php?rest_route=0', 'http://x.test/wp-json/a?rest_route=/b',
+            'http://x.test/plain', 'http://x.test/wp-json/wp/v2/users?search=a+b&_fields=id,name']
+    spec = filter_spec(rng, [False, hx('x'), None]) if rng.random() < .3 else None
+    return {'pretty': pretty, 'url': hx(rng.choice(urls)), 'filter': spec}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1588,6 +1601,8 @@ def programs(function):
             item = {'entries': entries}
         elif function == 'rest_ensure_request':
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
+        elif function == 'WP_REST_Request::from_url':
+            item = from_url_program(rng)
         elif function.startswith('WP_REST_Request::'):
             item = req_program(rng, function)
         elif function in WIDGET_METHODS:
