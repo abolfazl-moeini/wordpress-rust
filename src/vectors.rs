@@ -280,6 +280,45 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wpdb::check_ascii", |_, input| {
         Ok(crate::wpdb_vectors::replay("wpdb::check_ascii", input)?)
     }),
+    ("wp_fix_server_vars", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_fix_server_vars",
+            input,
+        )?)
+    }),
+    (
+        "wp_populate_basic_auth_from_authorization_header",
+        |_, input| {
+            Ok(crate::load_env_vectors::replay(
+                "wp_populate_basic_auth_from_authorization_header",
+                input,
+            )?)
+        },
+    ),
+    ("is_ssl", |_, input| {
+        Ok(crate::load_env_vectors::replay("is_ssl", input)?)
+    }),
+    ("wp_is_json_request", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_is_json_request",
+            input,
+        )?)
+    }),
+    ("wp_is_jsonp_request", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_is_jsonp_request",
+            input,
+        )?)
+    }),
+    ("wp_is_json_media_type", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_is_json_media_type",
+            input,
+        )?)
+    }),
+    ("wp_is_xml_request", |_, input| {
+        Ok(crate::load_env_vectors::replay("wp_is_xml_request", input)?)
+    }),
     ("wp_js_dataset_name", |_, input| {
         Ok(crate::scripts_pure_vectors::replay(
             "wp_js_dataset_name",

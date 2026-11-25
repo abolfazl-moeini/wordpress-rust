@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 12 |
 | cli-command | 415 | 0 |
-| function | 4383 | 196 |
+| function | 4383 | 203 |
 | hook | 3110 | 0 |
 | method | 7528 | 315 |
 | rest-route | 257 | 0 |
@@ -4570,7 +4570,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_network_admin | wp-includes/load.php | not started |  |
 | function | is_protected_ajax_action | wp-includes/load.php | not started |  |
 | function | is_protected_endpoint | wp-includes/load.php | not started |  |
-| function | is_ssl | wp-includes/load.php | not started |  |
+| function | is_ssl | wp-includes/load.php | verified | wprs-php::load_env::is_ssl; suite:is_ssl |
 | function | is_user_admin | wp-includes/load.php | not started |  |
 | function | is_wp_error | wp-includes/load.php | not started |  |
 | function | require_wp_db | wp-includes/load.php | not started |  |
@@ -4586,7 +4586,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_doing_cron | wp-includes/load.php | not started |  |
 | function | wp_favicon_request | wp-includes/load.php | not started |  |
 | function | wp_finalize_scraping_edited_file_errors | wp-includes/load.php | not started |  |
-| function | wp_fix_server_vars | wp-includes/load.php | not started |  |
+| function | wp_fix_server_vars | wp-includes/load.php | verified | wprs-php::load_env::wp_fix_server_vars; suite:wp_fix_server_vars |
 | function | wp_get_active_and_valid_plugins | wp-includes/load.php | not started |  |
 | function | wp_get_active_and_valid_themes | wp-includes/load.php | not started |  |
 | function | wp_get_development_mode | wp-includes/load.php | not started |  |
@@ -4597,18 +4597,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_is_development_mode | wp-includes/load.php | not started |  |
 | function | wp_is_file_mod_allowed | wp-includes/load.php | not started |  |
 | function | wp_is_ini_value_changeable | wp-includes/load.php | implemented | wprs_php::functions_php::wp_is_ini_value_changeable; suite:wp_is_ini_value_changeable |
-| function | wp_is_json_media_type | wp-includes/load.php | not started |  |
-| function | wp_is_json_request | wp-includes/load.php | not started |  |
-| function | wp_is_jsonp_request | wp-includes/load.php | not started |  |
+| function | wp_is_json_media_type | wp-includes/load.php | verified | wprs-php::load_env::wp_is_json_media_type; suite:wp_is_json_media_type |
+| function | wp_is_json_request | wp-includes/load.php | verified | wprs-php::load_env::wp_is_json_request; suite:wp_is_json_request |
+| function | wp_is_jsonp_request | wp-includes/load.php | verified | wprs-php::load_env::wp_is_jsonp_request; suite:wp_is_jsonp_request |
 | function | wp_is_maintenance_mode | wp-includes/load.php | not started |  |
 | function | wp_is_recovery_mode | wp-includes/load.php | not started |  |
 | function | wp_is_site_protected_by_basic_auth | wp-includes/load.php | implemented | admin::authorize_application::is_site_protected_by_basic_auth; admin:core, admin:core-writes |
-| function | wp_is_xml_request | wp-includes/load.php | not started |  |
+| function | wp_is_xml_request | wp-includes/load.php | verified | wprs-php::load_env::wp_is_xml_request; suite:wp_is_xml_request |
 | function | wp_load_translations_early | wp-includes/load.php | not started |  |
 | function | wp_magic_quotes | wp-includes/load.php | implemented | src/admin/options.rs::unslash; admin:settings, admin:settings-writes |
 | function | wp_maintenance | wp-includes/load.php | not started |  |
 | function | wp_not_installed | wp-includes/load.php | not started |  |
-| function | wp_populate_basic_auth_from_authorization_header | wp-includes/load.php | not started |  |
+| function | wp_populate_basic_auth_from_authorization_header | wp-includes/load.php | verified | wprs-php::load_env::wp_populate_basic_auth_from_authorization_header; suite:wp_populate_basic_auth_from_authorization_header |
 | function | wp_set_internal_encoding | wp-includes/load.php | not started |  |
 | function | wp_set_lang_dir | wp-includes/load.php | not started |  |
 | function | wp_set_wpdb_vars | wp-includes/load.php | not started |  |

@@ -32,6 +32,7 @@ mod html_vectors;
 mod install;
 mod link_template;
 mod link_template_check;
+mod load_env_vectors;
 mod login;
 mod login_post;
 mod meta_api_vectors;
