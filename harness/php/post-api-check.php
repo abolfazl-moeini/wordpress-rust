@@ -267,6 +267,27 @@ foreach ($input['calls'] as $call) {
                 return $out;
             })(),
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
+            'user_cache_op' => (function () use ($a) {
+                global $wpdb;
+                foreach ($a[2]['prep'] ?? [] as $id) { get_userdata($id); get_user_meta($id, 'x'); }
+                wp_cache_set('last_changed', 'before', 'users');
+                $ids = $a[1];
+                switch ($a[0]) {
+                    case 'clean_user_cache': foreach ($ids as $id) { clean_user_cache($id); } break;
+                    case 'update_user_caches':
+                        foreach ($ids as $id) { $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->users} WHERE ID = %d", $id)); if ($row) { update_user_caches($row); } }
+                        break;
+                    case 'wp_cache_set_users_last_changed': wp_cache_set_users_last_changed(); break;
+                }
+                $out = [];
+                foreach (array_values(array_unique(array_merge($ids, $a[2]['prep'] ?? []))) as $id) {
+                    $u = $wpdb->get_row($wpdb->prepare("SELECT user_login, user_nicename, user_email FROM {$wpdb->users} WHERE ID = %d", $id));
+                    $out[] = [$id, false !== wp_cache_get($id, 'users'), $u ? false !== wp_cache_get($u->user_login, 'userlogins') : false,
+                        $u ? false !== wp_cache_get($u->user_nicename, 'userslugs') : false,
+                        $u ? false !== wp_cache_get($u->user_email, 'useremail') : false, false !== wp_cache_get($id, 'user_meta')];
+                }
+                return ['probe' => $out, 'last_changed_updated' => wp_cache_get('last_changed', 'users') !== 'before'];
+            })(),
             'cache_op' => (function () use ($a) {
                 global $wpdb;
                 wprs_cache_prep($a[2]['prep'] ?? [], !empty($a[2]['pages']));

@@ -504,6 +504,7 @@ fn write_call(
             Value::Null
         }
         "cache_op" => cache_op(ctx, args)?,
+        "user_cache_op" => user_cache_op(ctx, args)?,
         "wp_delete_auto_drafts" => {
             wprs_rest::post_api_writes::wp_delete_auto_drafts(ctx).map_err(rest)?;
             Value::Null
@@ -1213,4 +1214,115 @@ fn ctx_login(ctx: &mut Ctx, id: i64) -> Vec<u8> {
     .ok()
     .and_then(|rows| rows.into_iter().next())
     .unwrap_or_default()
+}
+
+/// `{ prep }` around one user cache function; reports which cache entries exist.
+fn user_cache_op(
+    ctx: &mut Ctx,
+    args: &[Json],
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::{QueryContext, cache, user_functions as uf};
+    let name = args
+        .first()
+        .and_then(Json::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let ids: Vec<i64> = args
+        .get(1)
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_i64)
+        .collect();
+    let prep: Vec<i64> = args
+        .get(2)
+        .and_then(|o| o["prep"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_i64)
+        .collect();
+    for id in &prep {
+        cache::get_user(ctx, *id)?;
+        cache::get_meta_all(ctx, wprs_cache::MetaGroup::User, *id)?;
+        // WP_User::get_data_by() also fills the slug and email groups.
+        if let Some(row) = cache::get_user(ctx, *id)? {
+            uf::update_user_caches(ctx, &row);
+        }
+    }
+    let before = ctx.cache.get_last_changed(b"users");
+    let prefix = ctx.table_prefix();
+    match name.as_str() {
+        "clean_user_cache" => {
+            for id in &ids {
+                uf::clean_user_cache(ctx, &Value::Int(*id))?;
+            }
+        }
+        "update_user_caches" => {
+            for id in &ids {
+                if let Some(row) = ctx
+                    .query_rows(&format!("SELECT * FROM {prefix}users WHERE ID = {id}"))?
+                    .into_iter()
+                    .next()
+                {
+                    uf::update_user_caches(ctx, &row);
+                }
+            }
+        }
+        "wp_cache_set_users_last_changed" => uf::wp_cache_set_users_last_changed(ctx),
+        _ => return Err(wprs_query::QueryError::Unsupported("unknown user_cache_op")),
+    }
+    let mut probe: Vec<i64> = ids.clone();
+    probe.extend(prep.iter().copied());
+    let mut seen: Vec<i64> = Vec::new();
+    let mut out = PhpArray::new();
+    for id in probe {
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        let row = ctx
+            .query_rows(&format!("SELECT * FROM {prefix}users WHERE ID = {id}"))?
+            .into_iter()
+            .next();
+        let (login, nicename, email) =
+            row.as_ref()
+                .map_or((Vec::new(), Vec::new(), Vec::new()), |r| {
+                    let f = |n: &str| {
+                        wprs_query::wp_query::post_field(r, n)
+                            .unwrap_or_default()
+                            .to_vec()
+                    };
+                    (f("user_login"), f("user_nicename"), f("user_email"))
+                });
+        let mut item = PhpArray::new();
+        item.insert(Key::Int(0), Value::Int(id));
+        item.insert(Key::Int(1), Value::Bool(ctx.cache.has_user(id)));
+        item.insert(
+            Key::Int(2),
+            Value::Bool(ctx.cache.get_user_id_by_login(&login).is_some()),
+        );
+        let found = |ctx: &mut Ctx, key: &[u8], group: &[u8]| {
+            ctx.cache
+                .get(&Value::String(key.to_vec()), group, false)
+                .map(|l| l.found)
+                .unwrap_or(false)
+        };
+        item.insert(
+            Key::Int(3),
+            Value::Bool(found(ctx, &nicename, b"userslugs")),
+        );
+        item.insert(Key::Int(4), Value::Bool(found(ctx, &email, b"useremail")));
+        item.insert(
+            Key::Int(5),
+            Value::Bool(ctx.cache.has_meta(wprs_cache::MetaGroup::User, id)),
+        );
+        out.insert(Key::Int(seen.len() as i64 - 1), Value::Array(item));
+    }
+    let mut result = PhpArray::new();
+    result.insert(Key::from_bytes(b"probe".to_vec()), Value::Array(out));
+    result.insert(
+        Key::from_bytes(b"last_changed_updated".to_vec()),
+        Value::Bool(ctx.cache.get_last_changed(b"users") != before),
+    );
+    Ok(Value::Array(result))
 }

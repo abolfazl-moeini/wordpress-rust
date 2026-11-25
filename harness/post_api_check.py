@@ -601,6 +601,12 @@ def user_calls(rng):
                  {'orderby': 'registered', 'style': 'x'}, {'orderby': 'login', 'number': 3}):
         call('wp_list_users', opts)
         call('wp_list_users', opts, filters={'wp_list_users_args': {'fields': 'ID', 'orderby': 'ID', 'number': 2}})
+    for name in ('clean_user_cache', 'update_user_caches'):
+        for ids in ([1], [1, 2, 3], [U + 1, U + 2], [99999], [1, 99999, U + 1], []):
+            for opts in ({}, {'prep': ids}, {'prep': [1, 2, 3, U + 1]}, {'prep': [2]}):
+                call('user_cache_op', name, ids, opts)
+    for opts in ({}, {'prep': [1, 2]}):
+        call('user_cache_op', 'wp_cache_set_users_last_changed', [1, 2], opts)
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')
