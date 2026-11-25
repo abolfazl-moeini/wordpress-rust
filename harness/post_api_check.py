@@ -354,7 +354,7 @@ U = 1000  # generated users 1001..1012; the fixture's users 1..10 stay
 
 def user_setup(rng):
     setup = []
-    for table in ('users', 'usermeta', 'options'):
+    for table in ('users', 'usermeta', 'options', 'posts', 'postmeta'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
         setup.append(f'INSERT INTO {{prefix}}api_probe_{table} SELECT * FROM {{prefix}}{table}')
         setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
@@ -370,6 +370,12 @@ def user_setup(rng):
         meta.append(f"({uid},'first_name',{esc(rng.choice(['Al', 'Bo', '']))})")
         meta.append(f"({uid},'wp_capabilities',{esc('@@CAPS:' + role + '@@')})")
         meta.append(f"({uid},'wp_user_level',{esc(str(rng.randint(0, 10)))})")
+    reqs = []
+    for n in range(1, 7):
+        rid = 1300 + n
+        reqs.append(f"({rid},{1000 + n},'2024-01-01 00:00:00','2024-01-01 00:00:00','{{}}',{esc('r%d@example.test' % n)},'','request-pending',"
+                    f"'closed','closed','','export_personal_data','','','2024-01-01 00:00:00','2024-01-01 00:00:00','',0,'',0,'user_request','',0)")
+    setup.append('INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES ' + ','.join(reqs))
     setup.append('INSERT INTO {prefix}users (ID,user_login,user_pass,user_nicename,user_email,user_url,user_registered,'
                  'user_activation_key,user_status,display_name) VALUES ' + ','.join(rows))
     setup.append('INSERT INTO {prefix}usermeta (user_id,meta_key,meta_value) VALUES ' + ','.join(meta))
@@ -379,12 +385,14 @@ def user_setup(rng):
 def user_calls(rng):
     out = []
 
-    def call(fn, *args, filters=None, uids=None):
+    def call(fn, *args, filters=None, uids=None, ids=None):
         item = {'fn': fn, 'args': list(args)}
         if filters:
             item['filters'] = filters
         if uids is not None:
             item['uids'] = uids
+        if ids is not None:
+            item['ids'] = ids
         out.append(item)
 
     for name in ['admin', 'ab', 'Admin', 'a b', 'a_b.c-d@e', '', '0', '<b>x</b>', 'a%20b', 'user name', 'x' * 60, 'A@B.com',
@@ -516,6 +524,17 @@ def user_calls(rng):
         call('set_activation_key', uid, 'k1', 5, uids=[uid])
         call('reset_password', uid, 'new pass 1', uids=[uid])
         call('reset_password', uid, 'second', uids=[uid])
+    for rid in (1301, 1302, 1303):
+        for age, status in ((10, 'request-pending'), (90000, 'request-pending'), (10, 'request-failed'), (10, 'request-confirmed'), (10, 'request-completed')):
+            call('set_request_key', rid, 'ReqKey1', age, status, ids=[rid])
+            for key in ('ReqKey1', 'other', '', '0'):
+                call('wp_validate_user_request_key', rid, key, ids=[rid])
+    call('wp_validate_user_request_key', 1304, 'ReqKey1', ids=[1304])
+    call('wp_validate_user_request_key', 1304, '', ids=[1304])
+    call('set_request_key', 1305, 'k', 5, 'request-pending', ids=[1305])
+    call('wp_validate_user_request_key', 1305, 'k', ids=[1305], filters={'user_request_key_expiration': 2})
+    for rid in (1301, 1302, 1306):
+        call('wp_generate_user_request_key', rid, ids=[rid])
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')
@@ -648,7 +667,7 @@ def run(suite, native, root, local, binary, config, selected, writes, payload=No
     actual = json.loads(result.stdout)
     differences = []
     for call, want, got in zip(payload['calls'], expected, actual):
-        if call['fn'] == 'password_reset_roundtrip':
+        if call['fn'] in ('password_reset_roundtrip', 'wp_generate_user_request_key'):
             # The random key's hash differs by design: compare the outcome only.
             want, got = {'value': want.get('value')}, {'value': got.get('value')}
         if mask(want) != mask(got):

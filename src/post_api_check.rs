@@ -407,6 +407,47 @@ fn write_call(
                 .map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "set_request_key" => {
+            // posts.post_password = wp_fast_hash( key ); post_modified_gmt = now - age
+            use wprs_db::Field;
+            use wprs_model::RowContext;
+            let age = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let stamp = wprs_php::date::gmdate_mysql(now - age);
+            let hash = wprs_auth::fast_hash::wp_fast_hash(&bytes_arg(args, 1, ""));
+            ctx.update_rows(
+                "posts",
+                &[
+                    ("post_password", Field::Text(hash)),
+                    ("post_modified_gmt", Field::text(stamp.as_bytes())),
+                    (
+                        "post_status",
+                        Field::text(&bytes_arg(args, 3, "request-pending")),
+                    ),
+                ],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
+        "wp_validate_user_request_key" => {
+            crate::user_auth::wp_validate_user_request_key(ctx, id, &bytes_arg(args, 1, ""))
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_generate_user_request_key" => {
+            let key = crate::user_auth::wp_generate_user_request_key(ctx, id)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            let valid =
+                crate::user_auth::wp_validate_user_request_key(ctx, id, &key.to_string_bytes())
+                    .map_err(|_| wprs_query::QueryError::Database)?;
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"key_length".to_vec()),
+                Value::Int(key.to_string_bytes().len() as i64),
+            );
+            out.insert(Key::from_bytes(b"valid".to_vec()), valid);
+            Value::Array(out)
+        }
         "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
             .first()
             .and_then(|v| v.get("user"))

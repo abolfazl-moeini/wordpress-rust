@@ -513,3 +513,126 @@ pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Re
     .map_err(|e| e.to_string())?;
     Ok(())
 }
+
+/// `wp_validate_user_request_key( $request_id, $key )` for an existing request:
+/// `true` or a WP_Error.
+pub(crate) fn wp_validate_user_request_key(
+    ctx: &mut Ctx,
+    request_id: i64,
+    key: &[u8],
+) -> Result<Value> {
+    use wprs_query::QueryContext;
+    let request_id = request_id.abs();
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT post_status, post_modified_gmt, post_password FROM {prefix}posts WHERE ID = {request_id} AND post_type = 'user_request' LIMIT 1"
+    ))?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok(error_value(&[(
+            "invalid_request",
+            b"Invalid personal data request.".to_vec(),
+        )]));
+    };
+    let field = |name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let saved_key = field("post_password");
+    let modified = strtotime_utc(&field("post_modified_gmt")).unwrap_or(0);
+    if saved_key.is_empty() || saved_key == b"0" || modified == 0 {
+        return Ok(error_value(&[(
+            "invalid_request",
+            b"Invalid personal data request.".to_vec(),
+        )]));
+    }
+    let status = field("post_status");
+    if status != b"request-pending" && status != b"request-failed" {
+        return Ok(error_value(&[(
+            "expired_request",
+            b"This personal data request has expired.".to_vec(),
+        )]));
+    }
+    if key.is_empty() || key == b"0" {
+        return Ok(error_value(&[(
+            "missing_key",
+            b"The confirmation key is missing from this personal data request.".to_vec(),
+        )]));
+    }
+    let duration =
+        wprs_hooks::apply_filters(ctx, "user_request_key_expiration", Value::Int(86400), &[])
+            .to_int();
+    let expiry = modified + duration;
+    if !wprs_auth::fast_hash::wp_verify_fast_hash(key, &saved_key).unwrap_or(false) {
+        return Ok(error_value(&[(
+            "invalid_key",
+            b"The confirmation key is invalid for this personal data request.".to_vec(),
+        )]));
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    if expiry == 0 || now > expiry {
+        return Ok(error_value(&[(
+            "expired_key",
+            b"The confirmation key has expired for this personal data request.".to_vec(),
+        )]));
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `strtotime( 'Y-m-d H:i:s' )` in UTC, including PHP's rollover of a zero month or day.
+fn strtotime_utc(text: &[u8]) -> Option<i64> {
+    let s = std::str::from_utf8(text).ok()?;
+    let (date, time) = s.split_once(' ')?;
+    let mut d = date.split('-');
+    let (y, m, day): (i64, i64, i64) = (
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+    );
+    let mut t = time.split(':');
+    let (h, mi, sec): (i64, i64, i64) = (
+        t.next()?.parse().ok()?,
+        t.next()?.parse().ok()?,
+        t.next()?.parse().ok()?,
+    );
+    let months = y * 12 + (m - 1);
+    let (year, month) = (months.div_euclid(12), months.rem_euclid(12) + 1);
+    // days from civil (Howard Hinnant)
+    let yy = if month <= 2 { year - 1 } else { year };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468 + (day - 1);
+    Some(days * 86400 + h * 3600 + mi * 60 + sec)
+}
+
+/// `wp_generate_user_request_key( $request_id )`: the key; the post becomes
+/// `request-pending` with the key's fast hash as its password.
+pub(crate) fn wp_generate_user_request_key(ctx: &mut Ctx, request_id: i64) -> Result<Value> {
+    use wprs_db::Field;
+    use wprs_model::RowContext;
+    let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let local = wprs_theme::date::current_time_mysql(ctx, false).map_err(|_| "time")?;
+    ctx.update_rows(
+        "posts",
+        &[
+            ("post_status", Field::text(b"request-pending")),
+            (
+                "post_password",
+                Field::Text(wprs_auth::fast_hash::wp_fast_hash(key.as_bytes())),
+            ),
+            ("post_modified", Field::text(local.as_bytes())),
+            (
+                "post_modified_gmt",
+                Field::text(wprs_php::date::gmdate_mysql(now).as_bytes()),
+            ),
+        ],
+        &[("ID", Field::Int(request_id))],
+    )
+    .map_err(|e| e.to_string())?;
+    wprs_query::cache::clean_post_cache(ctx, &[request_id]);
+    Ok(Value::String(key.into_bytes()))
+}
