@@ -517,3 +517,20 @@ pub fn wp_privacy_account_request_confirmed<C: RestContext>(
     wprs_query::cache::clean_post_cache(ctx, &[request_id]);
     Ok(())
 }
+
+/// `wp-includes/user.php::get_user( $user_id )`: `get_user_by( 'id', $user_id )`,
+/// the user's ID or `false`.
+pub fn get_user<C: RestContext>(ctx: &mut C, user_id: &Value) -> Result<Value, RestError> {
+    // WP_User::get_data_by(): only numeric values, cast to a positive int.
+    let Some(numeric) = user_id.numeric_value() else {
+        return Ok(Value::Bool(false));
+    };
+    let id = numeric.to_int();
+    if id < 1 {
+        return Ok(Value::Bool(false));
+    }
+    Ok(match wprs_query::cache::get_user(ctx, id)? {
+        Some(_) => Value::Int(id),
+        None => Value::Bool(false),
+    })
+}

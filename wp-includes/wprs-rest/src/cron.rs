@@ -1456,3 +1456,60 @@ fn split_shared_term<C: RestContext>(
 
     Ok(new_term_id)
 }
+
+/// `wp-includes/user.php::wp_schedule_update_user_counts()` on a single site,
+/// where `is_main_site()` is always true and `wp_installing()` is false.
+pub fn wp_schedule_update_user_counts<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    if !next_scheduled(ctx, "wp_update_user_counts", &[])? {
+        let now = wprs_auth::cookie::AuthContext::now(ctx);
+        schedule_event(
+            ctx,
+            now,
+            &Value::String(b"twicedaily".to_vec()),
+            "wp_update_user_counts",
+            &Value::Array(PhpArray::new()),
+        )?;
+    }
+    Ok(())
+}
+
+/// Check support: `wp_clear_scheduled_hook( $hook )`.
+pub fn clear_hook<C: RestContext>(ctx: &mut C, hook: &str) -> Result<(), RestError> {
+    clear_scheduled_hook(ctx, hook, &[])
+}
+
+/// Check support: every event of `$hook` as `[ key, schedule, interval, args,
+/// near_now ]`, in `_get_cron_array()` order (timestamps are not comparable
+/// between runs, so only whether each is within 100 seconds of now remains).
+pub fn scheduled_events<C: RestContext>(ctx: &mut C, hook: &str) -> Result<Value, RestError> {
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let mut out = PhpArray::new();
+    for (timestamp, hooks) in get_cron_array(ctx)? {
+        let Some(Value::Array(events)) = hooks.get(&key(hook)) else {
+            continue;
+        };
+        for (event_key, event) in events.iter() {
+            let Value::Array(event) = event else {
+                continue;
+            };
+            let mut row = PhpArray::new();
+            row.insert(
+                Key::Int(0),
+                match event_key {
+                    Key::Int(n) => Value::Int(*n),
+                    Key::String(s) => Value::String(s.clone()),
+                },
+            );
+            for (i, name) in ["schedule", "interval", "args"].iter().enumerate() {
+                row.insert(
+                    Key::Int(i as i64 + 1),
+                    event.get(&key(name)).cloned().unwrap_or(Value::Null),
+                );
+            }
+            row.insert(Key::Int(4), Value::Bool((timestamp - now).abs() < 100));
+            let n = out.iter().count() as i64;
+            out.insert(Key::Int(n), Value::Array(row));
+        }
+    }
+    Ok(Value::Array(out))
+}

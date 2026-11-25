@@ -196,6 +196,86 @@ pub(crate) fn wp_authenticate_email_password(
     authenticate(ctx, user, email, password, true)
 }
 
+/// The `$current_user` global as `_wp_get_current_user()` finds it.
+pub(crate) enum CurrentUser {
+    Unset,
+    /// A `WP_User` with this ID.
+    User(i64),
+    /// A `stdClass` carrying an `ID`.
+    Object(i64),
+    /// Any other non-empty value.
+    Junk,
+}
+
+/// `wp_set_current_user( $id )`: the ID of `new WP_User( $id )`, 0 when that
+/// user does not exist.
+fn set_current_user(ctx: &mut Ctx, id: i64) -> Result<i64> {
+    if id <= 0 {
+        return Ok(0);
+    }
+    Ok(wprs_query::cache::get_user(ctx, id)?.map_or(0, |_| id))
+}
+
+/// `_wp_get_current_user()`: `[ returned ID, $current_user->ID afterwards ]`,
+/// on a request that is not XML-RPC.
+pub(crate) fn _wp_get_current_user(
+    ctx: &mut Ctx,
+    state: &CurrentUser,
+    auth_cookie: &[u8],
+    logged_in_cookie: &[u8],
+) -> Result<Value> {
+    let id = match state {
+        CurrentUser::User(id) => *id,
+        // Upgrade stdClass to WP_User.
+        CurrentUser::Object(id) => set_current_user(ctx, *id)?,
+        // A junk value forces a WP_User with ID 0.
+        CurrentUser::Junk => 0,
+        CurrentUser::Unset => {
+            let determined = wprs_auth::cookie::determine_current_user(
+                ctx,
+                (!auth_cookie.is_empty()).then_some(auth_cookie),
+                (!logged_in_cookie.is_empty()).then_some(logged_in_cookie),
+                false,
+                false,
+            )
+            .map_err(|e| format!("{e:?}"))?;
+            set_current_user(ctx, i64::try_from(determined).unwrap_or(0))?
+        }
+    };
+    let mut out = PhpArray::new();
+    out.insert(Key::Int(0), Value::Int(id));
+    out.insert(Key::Int(1), Value::Int(id));
+    Ok(Value::Array(out))
+}
+
+/// `wp_authenticate_cookie( $user, $username, $password )`; `cookie` is the
+/// request's `AUTH_COOKIE` value (the cookie `wp_validate_auth_cookie()` reads).
+pub(crate) fn wp_authenticate_cookie(
+    ctx: &mut Ctx,
+    user: &UserArg,
+    username: &[u8],
+    password: &[u8],
+    cookie: &[u8],
+) -> Result<Value> {
+    if let UserArg::User(_) = user {
+        return Ok(user.value());
+    }
+    if empty(username) && empty(password) {
+        let valid = wprs_auth::cookie::wp_validate_auth_cookie(ctx, cookie, "auth", false)
+            .map_err(|e| format!("{e:?}"))?;
+        if let Some(id) = valid {
+            return Ok(user_value(i64::try_from(id).unwrap_or(0)));
+        }
+        if !empty(cookie) {
+            return Ok(error_value(&[(
+                "expired_session",
+                b"Please log in again.".to_vec(),
+            )]));
+        }
+    }
+    Ok(user.value())
+}
+
 /// `wp_authenticate_spam_check( $user )` on a single site: the user unchanged.
 pub(crate) fn wp_authenticate_spam_check(user: &UserArg) -> Value {
     user.value()

@@ -275,6 +275,16 @@ foreach ($input['calls'] as $call) {
             'wp_get_attachment_thumb_url' => wp_get_attachment_thumb_url($a[0]),
             'get_page' => wprs_post_result(get_page($a[0])),
             'is_local_attachment' => is_local_attachment($a[0]),
+            'wp_schedule_update_user_counts' => (function () use ($a) {
+                if (!empty($a[0])) { wp_clear_scheduled_hook('wp_update_user_counts'); }
+                $before = false !== wp_next_scheduled('wp_update_user_counts');
+                wp_schedule_update_user_counts();
+                $events = [];
+                foreach (_get_cron_array() as $ts => $hooks) {
+                    foreach (($hooks['wp_update_user_counts'] ?? []) as $k => $e) { $events[] = [$k, $e['schedule'], $e['interval'], $e['args'], abs($ts - time()) < 100]; }
+                }
+                return [$before, $events];
+            })(),
             'wp_trash_post_comments' => wp_trash_post_comments($a[0]),
             'wp_untrash_post_comments' => wp_untrash_post_comments($a[0]),
             'user_cache_op' => (function () use ($a) {
@@ -320,6 +330,31 @@ foreach ($input['calls'] as $call) {
             'wp_set_post_tags' => wprs_term_result(wp_set_post_tags($a[0], $a[1], $a[2] ?? false)),
             'wp_add_post_tags' => wprs_term_result(wp_add_post_tags($a[0], $a[1])),
             'wp_set_post_categories' => wprs_term_result(wp_set_post_categories($a[0], $a[1], $a[2] ?? false)),
+            '_wp_get_current_user' => (function () use ($a) {
+                unset($_COOKIE[AUTH_COOKIE], $_COOKIE[LOGGED_IN_COOKIE]);
+                $s = $a[0];
+                switch ($s['kind'] ?? '') {
+                    case 'user': $GLOBALS['current_user'] = new WP_User($s['id']); break;
+                    case 'object': $GLOBALS['current_user'] = (object) ['ID' => $s['id']]; break;
+                    case 'junk': $GLOBALS['current_user'] = 'junk'; break;
+                    default: $GLOBALS['current_user'] = null;
+                }
+                foreach ([[1, AUTH_COOKIE, 'auth'], [2, LOGGED_IN_COOKIE, 'logged_in']] as [$i, $name, $scheme]) {
+                    $c = $a[$i] ?? null;
+                    if (is_array($c)) { $_COOKIE[$name] = wp_generate_auth_cookie($c['uid'], time() + $c['exp'], $scheme, $c['token']); }
+                    elseif (null !== $c) { $_COOKIE[$name] = $c; }
+                }
+                try { $u = _wp_get_current_user(); return [(int) $u->ID, (int) $GLOBALS['current_user']->ID]; }
+                finally { unset($_COOKIE[AUTH_COOKIE], $_COOKIE[LOGGED_IN_COOKIE]); wp_set_current_user(0); }
+            })(),
+            'wp_authenticate_cookie' => (function () use ($a) {
+                $c = $a[3] ?? null;
+                unset($_COOKIE[AUTH_COOKIE]);
+                if (is_array($c)) { $_COOKIE[AUTH_COOKIE] = wp_generate_auth_cookie($c['uid'], time() + $c['exp'], 'auth', $c['token']); }
+                elseif (null !== $c) { $_COOKIE[AUTH_COOKIE] = $c; }
+                try { return wprs_auth_result(wp_authenticate_cookie(wprs_auth_arg($a[0]), $a[1], $a[2])); }
+                finally { unset($_COOKIE[AUTH_COOKIE]); }
+            })(),
             'wp_authenticate_username_password' => wprs_auth_result(wp_authenticate_username_password(wprs_auth_arg($a[0]), $a[1], $a[2])),
             'wp_authenticate_email_password' => wprs_auth_result(wp_authenticate_email_password(wprs_auth_arg($a[0]), $a[1], $a[2])),
             'sanitize_user_field' => sanitize_user_field($a[0], $a[1], $a[2], $a[3]),
@@ -389,6 +424,7 @@ foreach ($input['calls'] as $call) {
             'add_user_meta' => add_user_meta($a[0], $a[1], $a[2], $a[3] ?? false),
             'update_user_meta' => update_user_meta($a[0], $a[1], $a[2]),
             'delete_user_option' => delete_user_option($a[0], $a[1], $a[2] ?? false),
+            'get_user' => (function () use ($a) { $u = get_user($a[0]); return $u ? (int) $u->ID : false; })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
             default => throw new RuntimeException('unknown call'),
         };

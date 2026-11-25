@@ -19,7 +19,7 @@ pub fn post_api_check_file(config: &Path, input: &Path) -> Result<()> {
     let config = config::Config::read(config)?;
     let database = Arc::new(wprs_db::Database::connect(&config.database)?);
     let input: Json = serde_json::from_str(&std::fs::read_to_string(input)?)?;
-    println!("{}", run(&database, &input)?);
+    println!("{}", run(&database, &input, Arc::new(config.secrets()))?);
     Ok(())
 }
 
@@ -184,6 +184,61 @@ fn post_status(
 }
 
 /// Calls that write: the PHP result is a `WP_Post` (true), `false` or `null`.
+fn user_arg(value: Option<&Json>) -> crate::user_auth::UserArg {
+    match value {
+        Some(Json::Null) | None => crate::user_auth::UserArg::None,
+        Some(value) if value.get("user").is_some() => {
+            crate::user_auth::UserArg::User(value["user"].as_i64().unwrap_or(0))
+        }
+        Some(value) => crate::user_auth::UserArg::Error(
+            value["error"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|pair| {
+                    (
+                        pair[0].as_str().unwrap_or_default().to_owned(),
+                        pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
+                    )
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// A cookie given as text, or generated from `{uid, exp, token}` for a scheme.
+fn cookie_arg(
+    ctx: &mut Ctx,
+    spec: Option<&Json>,
+    scheme: &'static str,
+) -> std::result::Result<Vec<u8>, wprs_query::QueryError> {
+    use wprs_auth::cookie::SessionStore;
+    Ok(match spec {
+        Some(Json::Object(spec)) => {
+            let uid = spec["uid"].as_i64().unwrap_or(0);
+            let login = ctx_login(ctx, uid);
+            let record = ctx
+                .user_by_login(&login)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            let exp =
+                wprs_auth::cookie::AuthContext::now(ctx) + spec["exp"].as_i64().unwrap_or(3600);
+            match record {
+                Some(record) => wprs_auth::cookie::wp_generate_auth_cookie(
+                    ctx,
+                    &record,
+                    exp,
+                    scheme,
+                    spec["token"].as_str().unwrap_or("").as_bytes(),
+                )
+                .map_err(|_| wprs_query::QueryError::Database)?,
+                None => Vec::new(),
+            }
+        }
+        Some(Json::String(text)) => text.as_bytes().to_vec(),
+        _ => Vec::new(),
+    })
+}
+
 fn write_call(
     ctx: &mut Ctx,
     name: &str,
@@ -300,27 +355,38 @@ fn write_call(
             args.get(2).and_then(Json::as_bool).unwrap_or(false),
         )
         .map_err(rest)?,
+        "get_user" => wprs_rest::user_api::get_user(ctx, &arg(0)).map_err(rest)?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
-        "wp_authenticate_username_password" | "wp_authenticate_email_password" => {
-            let user = match args.first() {
-                Some(Json::Null) | None => crate::user_auth::UserArg::None,
-                Some(value) if value.get("user").is_some() => {
-                    crate::user_auth::UserArg::User(value["user"].as_i64().unwrap_or(0))
+        "_wp_get_current_user" => {
+            let state = match args.first().and_then(|v| v["kind"].as_str()) {
+                Some("user") => {
+                    crate::user_auth::CurrentUser::User(args[0]["id"].as_i64().unwrap_or(0))
                 }
-                Some(value) => crate::user_auth::UserArg::Error(
-                    value["error"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|pair| {
-                            (
-                                pair[0].as_str().unwrap_or_default().to_owned(),
-                                pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
-                            )
-                        })
-                        .collect(),
-                ),
+                Some("object") => {
+                    crate::user_auth::CurrentUser::Object(args[0]["id"].as_i64().unwrap_or(0))
+                }
+                Some("junk") => crate::user_auth::CurrentUser::Junk,
+                _ => crate::user_auth::CurrentUser::Unset,
             };
+            let auth = cookie_arg(ctx, args.get(1), "auth")?;
+            let logged_in = cookie_arg(ctx, args.get(2), "logged_in")?;
+            crate::user_auth::_wp_get_current_user(ctx, &state, &auth, &logged_in)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_authenticate_cookie" => {
+            let user = user_arg(args.first());
+            let cookie = cookie_arg(ctx, args.get(3), "auth")?;
+            crate::user_auth::wp_authenticate_cookie(
+                ctx,
+                &user,
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+                &cookie,
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_authenticate_username_password" | "wp_authenticate_email_password" => {
+            let user = user_arg(args.first());
             let login = bytes_arg(args, 1, "");
             let password = bytes_arg(args, 2, "");
             let result = if name == "wp_authenticate_email_password" {
@@ -532,6 +598,22 @@ fn write_call(
             wprs_rest::query_api::is_local_attachment(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?,
         ),
+        "wp_schedule_update_user_counts" => {
+            if args.first().and_then(Json::as_bool).unwrap_or(false) {
+                wprs_rest::cron_clear_hook(ctx, "wp_update_user_counts").map_err(rest)?;
+            }
+            let before = matches!(
+                wprs_rest::cron_scheduled_events(ctx, "wp_update_user_counts").map_err(rest)?,
+                Value::Array(list) if list.iter().next().is_some()
+            );
+            wprs_rest::wp_schedule_update_user_counts(ctx).map_err(rest)?;
+            let events =
+                wprs_rest::cron_scheduled_events(ctx, "wp_update_user_counts").map_err(rest)?;
+            let mut out = PhpArray::new();
+            out.insert(Key::Int(0), Value::Bool(before));
+            out.insert(Key::Int(1), events);
+            Value::Array(out)
+        }
         "wp_trash_post_comments" => {
             wprs_rest::post_api_writes::wp_trash_post_comments(ctx, id).map_err(rest)?
         }
@@ -668,9 +750,14 @@ fn dump(ctx: &mut Ctx, ids: &[i64]) -> Json {
     Json::Array(out)
 }
 
-fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
+fn run(
+    database: &Arc<wprs_db::Database>,
+    input: &Json,
+    secrets: Arc<wprs_auth::cookie::Secrets>,
+) -> Result<Json> {
     let mut ctx = Ctx {
         request_uri: b"/".to_vec(),
+        secrets,
         ..Ctx::new("GET", Arc::clone(database), database.connection()?)
     };
     // WP-CLI without --user: kses_remove_filters() on init.

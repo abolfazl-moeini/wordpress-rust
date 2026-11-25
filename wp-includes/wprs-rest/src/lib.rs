@@ -25,6 +25,10 @@ mod comment_writes;
 mod comments;
 mod cron;
 pub use cron::wp_cron;
+pub use cron::{
+    clear_hook as cron_clear_hook, scheduled_events as cron_scheduled_events,
+    wp_schedule_update_user_counts,
+};
 mod abilities;
 mod cron_core_hooks;
 mod discovery;

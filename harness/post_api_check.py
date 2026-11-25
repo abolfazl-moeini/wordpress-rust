@@ -294,6 +294,8 @@ def write_calls(rng, info):
     call('wp_update_attachment_metadata', 999999, {'a': 1}, ids=[])
     call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
     pic = B + 214
+    for clear in (False, True, False, True, True, False):
+        call('wp_schedule_update_user_counts', clear)
     call('wp_get_attachment_thumb_url', pic, ids=[214])
     call('update_attached_file', pic, '/srv/uploads/2026/11/pic.jpg', '/srv/uploads', ids=[214])
     call('wp_get_attachment_thumb_url', pic, ids=[214])
@@ -544,6 +546,8 @@ def user_calls(rng):
         call('get_users', args)
     call('get_users')
     call('get_users', 'role=administrator&fields=ID')
+    for uid in (U + 1, U + 2, 1, 2, 3, str(U + 1), ' %d' % (U + 2), '%d.5' % (U + 1), float(U + 1) + .5, 0, -1, '-3', 'abc', '', None, True, False, 999999999, '1e1', [1], '0x1A'):
+        call('get_user', uid)
     for uid in [U + 1, U + 2, 3]:
         call('add_user_meta', uid, 'color', 'red', uids=[uid])
         call('add_user_meta', uid, 'color', 'blue', True, uids=[uid])
@@ -588,6 +592,21 @@ def user_calls(rng):
     import hashlib
     h = lambda t: hashlib.sha256(t.encode()).hexdigest()
     live, dead = 4102444800, 1000000000
+    sess_cookie = {h('tokA'): {'expiration': live, 'login': 5}}
+    for uid in (U + 1, U + 2, 3):
+        call('update_user_meta', uid, 'session_tokens', sess_cookie, uids=[uid])
+        for spec in ({'uid': uid, 'exp': 3600, 'token': 'tokA'}, {'uid': uid, 'exp': -100, 'token': 'tokA'}, {'uid': uid, 'exp': 3600, 'token': 'nope'},
+                     'garbage', 'a|b|c', '0', '', None):
+            for user, name, pw in ((None, '', ''), (None, 'x', ''), (None, '', 'x'), ({'user': U + 4}, '', ''), ({'error': [['e', 'm']]}, '', ''),
+                                   ({'error': [['e', 'm']]}, 0, '0')):
+                call('wp_authenticate_cookie', user, name, pw, spec, uids=[uid])
+        for state in (None, {'kind': 'user', 'id': uid}, {'kind': 'object', 'id': uid}, {'kind': 'object', 'id': 999999}, {'kind': 'junk'}):
+            for auth, logged in (({'uid': uid, 'exp': 3600, 'token': 'tokA'}, None), (None, {'uid': uid, 'exp': 3600, 'token': 'tokA'}),
+                                 ({'uid': uid, 'exp': -100, 'token': 'tokA'}, None), ({'uid': uid, 'exp': 3600, 'token': 'nope'}, None),
+                                 ('junk', 'junk'), (None, None)):
+                call('_wp_get_current_user', state or {}, auth, logged, uids=[uid])
+        call('update_user_meta', uid, 'session_tokens', {}, uids=[uid])
+        call('wp_authenticate_cookie', None, '', '', {'uid': uid, 'exp': 3600, 'token': 'tokA'}, uids=[uid])
     for uid in (U + 1, U + 2, 3, U + 3):
         sess = {h('tokA'): {'expiration': live, 'ip': '1.2.3.4', 'ua': 'UA', 'login': 5}, h('tokB'): {'expiration': live, 'login': 6},
                 h('tokOld'): {'expiration': dead, 'login': 1}, h('tokC'): live}
