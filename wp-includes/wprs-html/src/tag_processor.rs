@@ -1,12 +1,8 @@
 //! wp-includes/html-api/class-wp-html-tag-processor.php.
 //!
 //! Byte-oriented port of WP_HTML_Tag_Processor: tokenizing, attribute and
-//! class reads/updates, lexical updates, bookmarks and modifiable text. Not yet
-//! ported: setting the
-//! modifiable text of SCRIPT/STYLE/TEXTAREA/TITLE/IFRAME/NOEMBED/NOFRAMES/XMP
-//! elements and processing instructions (those return `false` with
-//! `unsupported_modifiable_text` set). URI attribute escaping is delegated to
-//! the caller through [`TagProcessor::set_attribute_with`].
+//! class reads/updates, lexical updates, bookmarks and modifiable text. URI attribute
+//! escaping is delegated to the caller through [`TagProcessor::set_attribute_with`].
 use crate::decoder::{self, Context};
 
 /// esc_url for URI attribute values (see set_attribute_with).
@@ -177,6 +173,74 @@ fn strpos(s: &[u8], needle: &[u8], at: usize) -> Option<usize> {
         .position(|w| w == needle)
         .map(|p| p + at)
 }
+/// `~</(name)~i` replaced through `replacement( matched_name )`.
+fn replace_closer(content: &[u8], name: &[u8], replacement: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let mut out = Vec::with_capacity(content.len());
+    let mut i = 0;
+    while i < content.len() {
+        if content[i..].starts_with(b"</")
+            && content.len() >= i + 2 + name.len()
+            && content[i + 2..i + 2 + name.len()].eq_ignore_ascii_case(name)
+        {
+            out.extend(replacement(&content[i + 2..i + 2 + name.len()]));
+            i += 2 + name.len();
+        } else {
+            out.push(content[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// escape_javascript_script_contents(): `<script` and `</script` become
+/// `<\u0073cript` so the text cannot open or close a SCRIPT element.
+fn escape_javascript_script_contents(source: &[u8]) -> Vec<u8> {
+    let end = source.len();
+    let mut at = 0;
+    let mut was_at = 0;
+    let mut escaped: Vec<u8> = Vec::new();
+    let mut changed = false;
+    while at < end {
+        let Some(offset) = source[at..].iter().position(|c| *c == b'<') else {
+            break;
+        };
+        let tag_at = at + offset;
+        let mut tag_name_at = tag_at + 1;
+        let has_closing_slash = tag_name_at < end && source[tag_name_at] == b'/';
+        if has_closing_slash {
+            tag_name_at += 1;
+        }
+        let is_script = source
+            .get(tag_name_at..tag_name_at + 6)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"script"));
+        if !is_script {
+            at = tag_at + 1;
+            continue;
+        }
+        let terminator = source.get(tag_name_at + 6).copied();
+        if !terminator.is_some_and(|c| b" \t\x0c\r\n/>".contains(&c)) {
+            at = tag_name_at + 6;
+            continue;
+        }
+        changed = true;
+        escaped.extend_from_slice(&source[was_at..tag_name_at]);
+        escaped.extend_from_slice(if source[tag_name_at] == b's' {
+            b"\\u0073"
+        } else {
+            b"\\u0053"
+        });
+        was_at = tag_name_at + 1;
+        at = tag_name_at + 7;
+    }
+    if !changed {
+        return source.to_vec();
+    }
+    if was_at < end {
+        escaped.extend_from_slice(&source[was_at..]);
+    }
+    escaped
+}
+
 fn replace_null_fffd(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     for &c in s {
@@ -1638,6 +1702,7 @@ impl TagProcessor {
 
     /// set_modifiable_text for text nodes and HTML comments.
     pub fn set_modifiable_text(&mut self, content: &[u8]) -> bool {
+        const FN: &str = "WP_HTML_Tag_Processor::set_modifiable_text";
         if self.parser_state == State::TextNode {
             let update = Replacement {
                 start: self.text_starts_at,
@@ -1656,6 +1721,7 @@ impl TagProcessor {
                 || content.windows(3).any(|w| w == b"-->")
                 || content.windows(4).any(|w| w == b"--!>");
             if closes {
+                self.notice(FN, "Comment text cannot contain a comment closer.");
                 return false;
             }
             let update = Replacement {
@@ -1666,47 +1732,170 @@ impl TagProcessor {
             self.set_named_update(b"modifiable text", update);
             return true;
         }
-        // A SCRIPT whose content type is neither JavaScript nor JSON (only
-        // `type="text/html"` templates are ported): the text is stored raw
-        // unless it could open or close a SCRIPT element.
-        if self.parser_state == State::MatchedTag
-            && self.parsing_namespace == "html"
-            && self.get_tag().as_deref() == Some(b"SCRIPT")
-            && self.html_template_script()
-        {
-            let lower = content.to_ascii_lowercase();
-            if lower.windows(7).any(|w| w == b"<script")
-                || lower.windows(8).any(|w| w == b"</script")
-            {
+        if self.parser_state == State::ProcessingInstruction {
+            if content.contains(&b'>') {
+                self.notice(FN, "Processing instruction data cannot contain \">\".");
                 return false;
             }
+            if content.first().is_some_and(|c| WHITESPACE.contains(c)) {
+                self.notice(
+                    FN,
+                    "Processing instruction data cannot start with whitespace. Try ltrim( $plaintext_content, \" \\t\\f\\r\\n\" ).",
+                );
+                return false;
+            }
+            let data_at = self.tag_name_starts_at.unwrap_or(0) + self.tag_name_length;
+            let token_end = self.token_starts_at.unwrap_or(0) + self.token_length.unwrap_or(0);
             let update = Replacement {
-                start: self.text_starts_at,
-                length: self.text_length,
-                text: content.to_vec(),
+                start: data_at,
+                length: token_end.saturating_sub(data_at),
+                text: [b" ".as_slice(), content, b"?>"].concat(),
             };
             self.set_named_update(b"modifiable text", update);
             return true;
         }
-        self.unsupported_modifiable_text = true;
-        false
+        if self.parser_state != State::MatchedTag || self.parsing_namespace != "html" {
+            self.notice(FN, "This token does not support setting modifiable text.");
+            return false;
+        }
+        let tag = self.get_tag().unwrap_or_default();
+        let raw_update = |this: &mut Self, text: Vec<u8>| {
+            let update = Replacement {
+                start: this.text_starts_at,
+                length: this.text_length,
+                text,
+            };
+            this.set_named_update(b"modifiable text", update);
+        };
+        match tag.as_slice() {
+            b"SCRIPT" => {
+                if let Some(kind) = self.get_script_content_type() {
+                    let _ = kind;
+                    raw_update(self, escape_javascript_script_contents(content));
+                    return true;
+                }
+                let lower = content.to_ascii_lowercase();
+                if lower.windows(7).any(|w| w == b"<script")
+                    || lower.windows(8).any(|w| w == b"</script")
+                {
+                    self.notice(
+                        FN,
+                        "SCRIPT text with an unrecognized content type cannot contain a SCRIPT tag. Apply the escaping appropriate for the content type.",
+                    );
+                    return false;
+                }
+                raw_update(self, content.to_vec());
+                true
+            }
+            b"IFRAME" | b"NOEMBED" | b"NOFRAMES" | b"XMP" => {
+                let mut closer = b"</".to_vec();
+                closer.extend_from_slice(&tag);
+                let lower = content.to_ascii_lowercase();
+                let closer_lower = closer.to_ascii_lowercase();
+                if lower
+                    .windows(closer_lower.len())
+                    .any(|w| w == closer_lower.as_slice())
+                {
+                    self.notice(
+                        FN,
+                        &format!(
+                            "{} text cannot contain its own closing tag.",
+                            String::from_utf8_lossy(&tag)
+                        ),
+                    );
+                    return false;
+                }
+                raw_update(self, content.to_vec());
+                true
+            }
+            b"STYLE" => {
+                // ~</(?P<TAG_NAME>style)~i  =>  \3c\2f{TAG_NAME}
+                let text = replace_closer(content, b"style", |name| {
+                    [b"\\3c\\2f".as_slice(), name].concat()
+                });
+                raw_update(self, text);
+                true
+            }
+            b"TEXTAREA" | b"TITLE" => {
+                let name = tag.to_ascii_lowercase();
+                let mut text = replace_closer(content, &name, |matched| {
+                    [b"&lt;/".as_slice(), matched].concat()
+                });
+                if tag == b"TEXTAREA" && matches!(text.first(), Some(b'\n' | b'\r')) {
+                    text.insert(0, b'\n');
+                }
+                raw_update(self, text);
+                true
+            }
+            _ => {
+                self.notice(
+                    FN,
+                    "Only the IFRAME, NOEMBED, NOFRAMES, SCRIPT, STYLE, TEXTAREA, TITLE, and XMP tags support setting modifiable text.",
+                );
+                false
+            }
+        }
     }
 
-    /// get_script_content_type() is neither 'javascript' nor 'json': here,
-    /// a `type` attribute of exactly `text/html` (ASCII case-insensitive,
-    /// surrounding HTML whitespace trimmed).
-    fn html_template_script(&mut self) -> bool {
-        match self.get_attribute(b"type") {
+    /// get_script_content_type(): `Some` for JavaScript and JSON content.
+    fn get_script_content_type(&mut self) -> Option<&'static str> {
+        if self.get_tag().as_deref() != Some(b"SCRIPT") || self.parsing_namespace != "html" {
+            return None;
+        }
+        let kind = self.get_attribute(b"type");
+        let lang = self.get_attribute(b"language");
+        let empty_value =
+            |a: &Option<Attribute>| matches!(a, Some(Attribute::Value(v)) if v.is_empty());
+        if kind == Some(Attribute::True) || empty_value(&kind) {
+            return Some("javascript");
+        }
+        if kind.is_none() && (lang.is_none() || lang == Some(Attribute::True) || empty_value(&lang))
+        {
+            return Some("javascript");
+        }
+        let type_string: Vec<u8> = match &kind {
             Some(Attribute::Value(value)) => {
-                let trimmed: &[u8] = {
-                    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0x0c);
-                    let start = value.iter().position(|c| !ws(c)).unwrap_or(value.len());
-                    let end = value.iter().rposition(|c| !ws(c)).map_or(start, |e| e + 1);
-                    &value[start..end]
-                };
-                trimmed.eq_ignore_ascii_case(b"text/html")
+                let start = value
+                    .iter()
+                    .position(|c| !WHITESPACE.contains(c))
+                    .unwrap_or(value.len());
+                let end = value
+                    .iter()
+                    .rposition(|c| !WHITESPACE.contains(c))
+                    .map_or(start, |e| e + 1);
+                value[start..end].to_vec()
             }
-            _ => false,
+            _ => {
+                // "text/{$lang}": a boolean language attribute reads as "1".
+                let lang_text = match &lang {
+                    Some(Attribute::Value(v)) => v.clone(),
+                    Some(Attribute::True) => b"1".to_vec(),
+                    None => Vec::new(),
+                };
+                [b"text/".as_slice(), &lang_text].concat()
+            }
+        }
+        .to_ascii_lowercase();
+        match type_string.as_slice() {
+            b"application/ecmascript"
+            | b"application/javascript"
+            | b"application/x-ecmascript"
+            | b"application/x-javascript"
+            | b"text/ecmascript"
+            | b"text/javascript"
+            | b"text/javascript1.0"
+            | b"text/javascript1.1"
+            | b"text/javascript1.2"
+            | b"text/javascript1.3"
+            | b"text/javascript1.4"
+            | b"text/javascript1.5"
+            | b"text/jscript"
+            | b"text/livescript"
+            | b"text/x-ecmascript"
+            | b"text/x-javascript"
+            | b"module" => Some("javascript"),
+            b"importmap" | b"speculationrules" | b"application/json" | b"text/json" => Some("json"),
+            _ => None,
         }
     }
 

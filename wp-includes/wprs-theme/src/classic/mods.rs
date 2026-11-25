@@ -97,6 +97,31 @@ pub fn remove_theme_mods<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError>
     Ok(())
 }
 
+/// Whether `#(?<!%)%(?:\d+\$?)?s#` matches: a `%s`, `%1$s` or `%1s`
+/// placeholder get_theme_mod() fills with the theme URIs.
+pub fn has_uri_placeholder(text: &[u8]) -> bool {
+    for (at, &c) in text.iter().enumerate() {
+        if c != b'%' || (at > 0 && text[at - 1] == b'%') {
+            continue;
+        }
+        let digits = text[at + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_digit())
+            .count();
+        let mut i = at + 1 + digits;
+        // The `$` is optional.
+        if digits > 0 && text.get(i) == Some(&b'$') {
+            i += 1;
+        }
+        if text.get(i) == Some(&b's') {
+            return true;
+        }
+        // Backtrack: `%1$` not followed by `s` can still match `%1` + `s`? No:
+        // after the digits the pattern needs `$?s`, so `%1$x` fails.
+    }
+    false
+}
+
 /// get_theme_mod( $name, $default_value ).
 pub fn get_theme_mod<C: ThemeContext>(
     ctx: &mut C,
@@ -108,7 +133,7 @@ pub fn get_theme_mod<C: ThemeContext>(
         Some(value) if *value != Value::Null => value.clone(),
         _ => {
             if let Value::String(s) = &default
-                && s.contains(&b'%')
+                && has_uri_placeholder(s)
             {
                 return unsupported("theme mod defaults with sprintf() patterns");
             }
@@ -135,7 +160,7 @@ pub fn set_theme_mod<C: ThemeContext>(
     ctx: &mut C,
     name: &str,
     value: Value,
-) -> Result<(), ThemeError> {
+) -> Result<bool, ThemeError> {
     let mut mods = get_theme_mods(ctx)?;
     let old = mods.get(&key(name)).cloned().unwrap_or(Value::Bool(false));
     let value = apply_filters(ctx, &format!("pre_set_theme_mod_{name}"), value, &[old]);
@@ -146,8 +171,12 @@ pub fn set_theme_mod<C: ThemeContext>(
         _ => return unsupported("non-string stylesheet option"),
     };
     let option = format!("theme_mods_{}", String::from_utf8_lossy(&slug));
-    wprs_options::update(ctx, &option, Value::Array(mods), &Value::Null)?;
-    Ok(())
+    Ok(wprs_options::update(
+        ctx,
+        &option,
+        Value::Array(mods),
+        &Value::Null,
+    )?)
 }
 
 /// has_custom_logo(): the custom_logo theme mod names an image attachment.

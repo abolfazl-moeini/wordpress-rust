@@ -14,6 +14,7 @@ pub mod emoji;
 pub mod entities;
 mod entity_names;
 pub mod escaping;
+pub mod footnotes;
 pub mod html401;
 pub mod html_api;
 pub mod kses;

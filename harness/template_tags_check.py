@@ -15,9 +15,34 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
          '/?m=20241']
 
 
+# The PHP oracle keeps wp_high_priority_element_flag() and the content media
+# count in function statics for the life of its process, so a suite that
+# renders images runs on one path only.
+SUITE_PATHS = {
+    'theme:tags-logo': ['/'],
+    'theme:tags-logo-post': ['/?p=5'],
+    'theme:tags-logo-page': ['/?page_id=12'],
+    'theme:tags-logo-paged': ['/?paged=2'],
+}
+
+
 def _op(fn, *args):
     return {'fn': fn, 'args': list(args)}
 
+
+LOGO_OPS = [
+        _op('has_custom_logo'), _op('get_custom_logo'), _op('the_custom_logo'),
+        _op('set_theme_mod', 'custom_logo', 28), _op('has_custom_logo'), _op('get_custom_logo'),
+        _op('add_theme_support', 'custom-logo', {'unlink-homepage-logo': True}), _op('get_custom_logo'), _op('the_custom_logo'),
+        _op('set_theme_mod', 'custom_logo', 29), _op('has_custom_logo'), _op('get_custom_logo'),
+        _op('set_theme_mod', 'custom_logo', 34), _op('has_custom_logo'), _op('get_custom_logo'),
+        _op('set_theme_mod', 'custom_logo', 5), _op('has_custom_logo'), _op('set_theme_mod', 'custom_logo', 999999), _op('has_custom_logo'),
+        _op('remove_theme_mod', 'custom_logo'), _op('has_custom_logo'),
+        _op('_wp_render_title_tag'), _op('add_theme_support', 'title-tag'), _op('_wp_render_title_tag'),
+        _op('remove_theme_support', 'title-tag'),
+        _op('wp_admin_css_uri'), _op('wp_admin_css_uri', 'colors'), _op('wp_admin_css_uri', 'a b/c?d'), _op('wp_admin_css_uri', ''),
+        _op('wp_heartbeat_settings', {}), _op('wp_heartbeat_settings', {'interval': 30}), _op('wp_heartbeat_settings', {'ajaxurl': 'x'}),
+]
 
 SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_url', 'atom_url',
          'comments_atom_url', 'comments_rss2_url', 'pingback_url', 'admin_email', 'charset',
@@ -47,6 +72,11 @@ SUITES = {
         _op('get_the_archive_description'), _op('the_archive_description'),
         _op('the_archive_description', '<div>', '</div>'),
     ], False),
+    'theme:tags-titles2': ([
+        _op('wp_title'), _op('wp_title', '|', False), _op('wp_title', '|', False, 'right'), _op('wp_title', '', False),
+        _op('wp_title', ' - ', True, 'right'), _op('wp_title', 'x', False, 'bogus'), _op('wp_title', '&raquo;', True, 'left'),
+        _op('post_type_archive_title'), _op('post_type_archive_title', 'P: ', False), _op('get_the_post_type_description'),
+    ], False),
     'theme:tags-datetime': ([
         _op('get_the_date'), _op('get_the_date', 'Y-m-d'), _op('get_the_date', 'l, F jS, Y \\a\\t g:i a'),
         _op('get_the_date', '0'), _op('get_the_date', '', 1), _op('get_the_date', 'c', 5), _op('get_the_date', 'Y', 999999),
@@ -66,6 +96,14 @@ SUITES = {
         _op('the_modified_date'), _op('the_modified_date', 'Y', '<p>', '</p>'), _op('the_modified_date', 'Y', '[', ']', False),
         _op('the_date_xml'), _op('the_weekday'),
     ], False),
+    'theme:tags-datetime2': ([
+        _op('the_date'), _op('the_date'), _op('the_date', 'Y-m-d', '<p>', '</p>'), _op('the_date', 'l, F jS', '[', ']', False),
+        _op('the_weekday_date'), _op('the_weekday_date', '<b>', '</b>'), _op('the_weekday_date'),
+    ], True),
+    'theme:tags-logo': (LOGO_OPS, False),
+    'theme:tags-logo-post': (LOGO_OPS, False),
+    'theme:tags-logo-page': (LOGO_OPS, False),
+    'theme:tags-logo-paged': (LOGO_OPS, False),
     'theme:tags-site': ([
         _op('wp_registration_url'), _op('wp_register'), _op('wp_register', '<p>', '</p>', False),
         _op('get_the_generator'), _op('get_the_generator', 'html'), _op('get_the_generator', 'xhtml'),
@@ -95,8 +133,60 @@ def cases(native, root, local, binary, config, selected):
     return out
 
 
+def _ser(value):
+    """PHP serialize() for the few scalar and array shapes the seed needs."""
+    if isinstance(value, bool):
+        return 'b:%d;' % value
+    if isinstance(value, int):
+        return 'i:%d;' % value
+    if isinstance(value, str):
+        return 's:%d:"%s";' % (len(value.encode()), value)
+    return 'a:%d:{%s}' % (len(value), ''.join(_ser(k) + _ser(v) for k, v in value.items()))
+
+
+def _sizes(file, width, height, sizes):
+    return {'width': width, 'height': height, 'file': file,
+            'sizes': {name: {'file': f, 'width': w, 'height': h, 'mime-type': 'image/png'} for name, (f, w, h) in sizes.items()}}
+
+
+# Attachments 28 and 29 get an image file and size metadata (the fixture has
+# none) in both databases so the custom logo covers an image; the rows are
+# deleted again afterwards.
+SEED_ROWS = {
+    'theme:tags-logo': [
+        (28, '_wp_attached_file', '2024/01/wprs-logo.png'),
+        (28, '_wp_attachment_metadata', _sizes('2024/01/wprs-logo.png', 300, 200, {
+            'thumbnail': ('wprs-logo-150x150.png', 150, 150), 'medium': ('wprs-logo-300x200.png', 300, 200)})),
+        (29, '_wp_attached_file', '2024/01/other.png'),
+        (29, '_wp_attachment_image_alt', 'Other alt'),
+    ],
+}
+
+
+def _seed(suite, insert):
+    import instance
+    import runner
+    rows = SEED_ROWS['theme:tags-logo'] if suite.startswith('theme:tags-logo') else []
+    for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        for post, key, value in rows:
+            runner.native.sql(f"DELETE FROM `{database}`.wp_postmeta WHERE post_id = {post} AND meta_key = '{key}'")
+            if insert:
+                # The reference stores PHP serialize(); wprs stores JSON.
+                if isinstance(value, dict):
+                    value = json.dumps(value, separators=(',', ':')) if database == instance.TARGET_DB else _ser(value)
+                runner.native.sql(f"INSERT INTO `{database}`.wp_postmeta (post_id, meta_key, meta_value) VALUES ({post}, '{key}', '{value}')")
+
+
 def _run(native, root, local, binary, config, suite, ops, the_post):
-    items = [{'path': path, 'ops': ops, 'the_post': the_post} for path in PATHS]
+    _seed(suite, True)
+    try:
+        return _run_seeded(native, root, local, binary, config, suite, ops, the_post)
+    finally:
+        _seed(suite, False)
+
+
+def _run_seeded(native, root, local, binary, config, suite, ops, the_post):
+    items = [{'path': path, 'ops': ops, 'the_post': the_post} for path in SUITE_PATHS.get(suite, PATHS)]
     inputs = local / f'theme-tags-{os.getpid()}-{suite.split(":")[1]}.json'
     inputs.write_text(json.dumps(items))
     try:

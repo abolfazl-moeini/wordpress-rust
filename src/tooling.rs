@@ -210,10 +210,9 @@ pub fn theme_api_check(config: &Path, programs: &Path) -> Result<()> {
     }
     let config = config::Config::read(config)?;
     let database = Arc::new(wprs_db::Database::connect(&config.database)?);
-    let programs: Vec<serde_json::Value> =
-        serde_json::from_str(&std::fs::read_to_string(programs)?)?;
+    let input: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(programs)?)?;
     let mut ctx = tooling_ctx(&database)?;
-    println!("{}", crate::theme_api_check::run(&mut ctx, &programs));
+    println!("{}", crate::theme_api_check::run(&mut ctx, &input));
     Ok(())
 }
 

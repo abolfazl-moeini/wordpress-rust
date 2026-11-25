@@ -470,14 +470,40 @@ pub fn block_editor_theme_styles<C: ThemeContext + 'static>(
     Ok(out)
 }
 
-/// add_editor_style( $stylesheet ) for a left-to-right locale.
-pub fn add_editor_style<C: ThemeContext>(ctx: &mut C, stylesheet: &str) -> Result<(), ThemeError> {
+/// add_editor_style( $stylesheet ): a string or a list of strings.
+pub fn add_editor_style<C: ThemeContext>(
+    ctx: &mut C,
+    stylesheet: &[String],
+) -> Result<(), ThemeError> {
     supports::add_theme_support(ctx, "editor-style", Vec::new())?;
+    let mut sheets = stylesheet.to_vec();
+    if general::is_rtl(ctx)? {
+        let rtl = sheets
+            .first()
+            .map(|first| first.replace(".css", "-rtl.css"));
+        sheets.extend(rtl);
+    }
+    ctx.theme_state().classic.editor_styles.extend(sheets);
+    Ok(())
+}
+
+/// remove_editor_styles(): `$is_admin` is is_admin().
+pub fn remove_editor_styles<C: ThemeContext>(
+    ctx: &mut C,
+    is_admin: bool,
+) -> Result<bool, ThemeError> {
+    if !supports::current_theme_supports(ctx, "editor-style", &[])? {
+        return Ok(false);
+    }
+    // _remove_theme_support( 'editor-style' )
     ctx.theme_state()
         .classic
-        .editor_styles
-        .push(stylesheet.to_owned());
-    Ok(())
+        .supports
+        .retain(|(known, _)| known != "editor-style");
+    if is_admin {
+        ctx.theme_state().classic.editor_styles.clear();
+    }
+    Ok(true)
 }
 
 #[derive(Debug, Default)]

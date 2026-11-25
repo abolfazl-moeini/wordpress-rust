@@ -792,7 +792,7 @@ pub fn wp_body_open<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     take_hook_error(ctx)
 }
 
-fn render_title_tag<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+pub fn render_title_tag<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     if !super::supports::current_theme_supports(ctx, "title-tag", &[])? {
         return Ok(());
     }

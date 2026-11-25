@@ -415,16 +415,31 @@ pub fn add_theme_support<C: ThemeContext>(
 /// remove_theme_support( $feature ) for features without special removal
 /// handling.
 pub fn remove_theme_support<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<bool, ThemeError> {
-    if matches!(
-        name,
-        "editor-style" | "custom-background" | "custom-header" | "custom-header-uploads"
-    ) {
-        return unsupported(format!("remove_theme_support( {name} )"));
+    // remove_theme_support() refuses these without touching the features.
+    if matches!(name, "editor-style" | "widgets" | "menus") {
+        return Ok(false);
+    }
+    // _remove_theme_support()
+    if name == "custom-header-uploads" {
+        if feature(ctx, "custom-header").is_none() {
+            return Ok(false);
+        }
+        let mut uploads = PhpArray::new();
+        uploads.insert(Key::from_bytes(b"uploads".to_vec()), Value::Bool(false));
+        add_theme_support(ctx, "custom-header", vec![Value::Array(uploads)])?;
+        return Ok(true);
+    }
+    if feature(ctx, name).is_none() {
+        return Ok(false);
+    }
+    if matches!(name, "custom-header" | "custom-background") {
+        return unsupported(format!(
+            "remove_theme_support( {name} ) of a registered feature"
+        ));
     }
     let supports = &mut ctx.theme_state().classic.supports;
-    let before = supports.len();
     supports.retain(|(known, _)| known != name);
-    Ok(supports.len() != before)
+    Ok(true)
 }
 
 /// get_theme_support( $feature, ...$args ): `false` when unsupported.
@@ -434,7 +449,10 @@ pub fn get_theme_support<C: ThemeContext>(ctx: &mut C, name: &str, args: &[Value
     };
     match (args.first(), name) {
         (Some(arg), "custom-logo" | "custom-header" | "custom-background") => {
-            sub_setting(&value, arg).unwrap_or(Value::Bool(false))
+            // `?? false`: a null setting reads as unset.
+            sub_setting(&value, arg)
+                .filter(|v| *v != Value::Null)
+                .unwrap_or(Value::Bool(false))
         }
         _ => value,
     }

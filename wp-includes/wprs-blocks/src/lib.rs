@@ -2,8 +2,10 @@
 //! Source-backed block serialization parser. HTML and offsets are byte-oriented;
 //! parsing does not render blocks or consult a PHP installation.
 mod bindings;
+pub mod block_functions;
 mod core_blocks;
 pub mod editor_data;
+pub mod hooked_blocks;
 pub mod parser;
 pub mod registry;
 pub mod render;
@@ -30,4 +32,29 @@ pub fn parse_blocks<C: HookContext>(
         return Err("replacement block parser factory is not registered");
     }
     Ok(Parser::new(document).parse())
+}
+
+/// blocks.php::has_block( $block_name, $content ) for a content string.
+pub fn has_block_in_content(block_name: &[u8], content: &[u8]) -> bool {
+    if !content.windows(8).any(|w| w == b"<!-- wp:") {
+        return false;
+    }
+    let name = if block_name.contains(&b'/') {
+        block_name.to_vec()
+    } else {
+        [b"core/".as_slice(), block_name].concat()
+    };
+    let contains = |name: &[u8]| {
+        let needle = [b"<!-- wp:".as_slice(), name, b" "].concat();
+        content
+            .windows(needle.len())
+            .any(|w| w == needle.as_slice())
+    };
+    if contains(&name) {
+        return true;
+    }
+    match name.strip_prefix(b"core/") {
+        Some(short) => contains(short),
+        None => false,
+    }
 }

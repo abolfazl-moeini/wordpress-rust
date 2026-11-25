@@ -79,6 +79,14 @@ fn call(
             general::the_search_query(ctx)?;
             Json::Null
         }
+        "wp_title" => optional(general::wp_title(
+            ctx,
+            arg_str(args, 0, "&raquo;").as_bytes(),
+            arg_bool(args, 1, true),
+            arg_str(args, 2, "").as_bytes(),
+        )?),
+        "post_type_archive_title" => optional(general::post_type_archive_title(ctx)?),
+        "get_the_post_type_description" => text_json(general::get_the_post_type_description(ctx)?),
         "get_the_archive_title" => text_json(general::get_the_archive_title(ctx)?),
         "get_the_archive_description" => text_json(general::get_the_archive_description(ctx)?),
         "the_archive_title" => {
@@ -173,6 +181,70 @@ fn call(
             datetime::the_weekday(ctx)?;
             Json::Null
         }
+        "the_date" => {
+            let text = datetime::the_date(
+                ctx,
+                &arg_str(args, 0, ""),
+                arg_str(args, 1, "").as_bytes(),
+                arg_str(args, 2, "").as_bytes(),
+                arg_bool(args, 3, true),
+            )?;
+            optional(text)
+        }
+        "the_weekday_date" => {
+            datetime::the_weekday_date(
+                ctx,
+                arg_str(args, 0, "").as_bytes(),
+                arg_str(args, 1, "").as_bytes(),
+            )?;
+            Json::Null
+        }
+        "has_custom_logo" => json!(classic::mods::has_custom_logo(ctx)?),
+        "get_custom_logo" => text_json(classic::mods::get_custom_logo(ctx)?),
+        "the_custom_logo" => {
+            classic::mods::the_custom_logo(ctx)?;
+            Json::Null
+        }
+        "set_theme_mod" => json!(classic::mods::set_theme_mod(
+            ctx,
+            &arg_str(args, 0, ""),
+            wprs_php::Value::from_json(args.get(1).cloned().unwrap_or(Json::Null)),
+        )?),
+        "remove_theme_mod" => {
+            classic::mods::remove_theme_mod(ctx, &arg_str(args, 0, ""))?;
+            Json::Null
+        }
+        "add_theme_support" => {
+            let rest: Vec<wprs_php::Value> = args
+                .iter()
+                .skip(1)
+                .map(|v| wprs_php::Value::from_json(v.clone()))
+                .collect();
+            // void, or false where PHP refuses.
+            if classic::supports::add_theme_support(ctx, &arg_str(args, 0, ""), rest)? {
+                Json::Null
+            } else {
+                json!(false)
+            }
+        }
+        "remove_theme_support" => json!(classic::supports::remove_theme_support(
+            ctx,
+            &arg_str(args, 0, "")
+        )?),
+        "_wp_render_title_tag" => {
+            classic::head::render_title_tag(ctx)?;
+            Json::Null
+        }
+        "wp_admin_css_uri" => text_json(
+            crate::general_template::wp_admin_css_uri(ctx, &arg_str(args, 0, "wp-admin"))
+                .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))?,
+        ),
+        "wp_heartbeat_settings" => {
+            let settings = wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null));
+            let out = crate::general_template::wp_heartbeat_settings(ctx, settings)
+                .map_err(|e| wprs_theme::ThemeError::Unsupported(e.to_string()))?;
+            crate::theme_api_check::json_of_value(&out)
+        }
         "wp_registration_url" => text_json(classic::site::wp_registration_url(ctx)?),
         "wp_register" => optional(classic::site::wp_register(
             ctx,
@@ -252,6 +324,14 @@ fn probe(ctx: &mut Ctx, item: &Json) -> Json {
     ctx.theme.main = Some(main.clone());
     // WP::register_globals() leaves the first post as the global $post.
     ctx.feed.post = main.posts.first().cloned();
+    // the_post(): setup_postdata() of the first post.
+    if item["the_post"].as_bool().unwrap_or(false)
+        && let Some(first) = main.posts.first()
+    {
+        wprs_feeds::content::setup_postdata(ctx, &main, first);
+    }
+    // A served request is past wp_loaded when templates render.
+    wprs_hooks::do_action(ctx, "wp_loaded", &[]);
     let mut rows = Vec::new();
     for op in item["ops"].as_array().map_or(&[][..], Vec::as_slice) {
         let name = op["fn"].as_str().unwrap_or_default();
