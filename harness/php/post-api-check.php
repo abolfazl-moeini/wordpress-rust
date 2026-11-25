@@ -280,6 +280,22 @@ foreach ($input['calls'] as $call) {
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
             'wp_add_trashed_suffix_to_post_name_for_post' => wp_add_trashed_suffix_to_post_name_for_post($a[0]),
             'wp_add_trashed_suffix_to_post_name_for_trashed_posts' => (function () use ($a) { wp_add_trashed_suffix_to_post_name_for_trashed_posts($a[0], $a[1]); return null; })(),
+            'wp_user_get' => (function () use ($a) { $u = new WP_User($a[0]); return $u->exists() ? $u->get($a[1]) : null; })(),
+            'wp_user_isset' => (function () use ($a) { $u = new WP_User($a[0]); return $u->exists() ? $u->has_prop($a[1]) : null; })(),
+            'wp_user_to_array' => (function () use ($a) { $u = new WP_User($a[0]); return $u->exists() ? $u->to_array() : null; })(),
+            'get_data_by' => (function () use ($a) {
+                global $wpdb;
+                $u = WP_User::get_data_by($a[0], $a[1]);
+                return $u ? (int) $u->ID : false;
+            })(),
+            'get_data_by_user' => (function () use ($a) {
+                global $wpdb;
+                $col = ['login' => 'user_login', 'slug' => 'user_nicename', 'email' => 'user_email', 'id' => 'ID', 'ID' => 'ID'][$a[0]];
+                $v = $wpdb->get_var($wpdb->prepare("SELECT $col FROM {$wpdb->users} WHERE ID = %d", $a[1]));
+                $v = match ($a[2]) { 'upper' => strtoupper($v), 'pad' => "  $v \t", 'html' => "<b>$v</b>", default => $v };
+                $u = WP_User::get_data_by($a[0], $v);
+                return $u ? (int) $u->ID : false;
+            })(),
             'user_caps_op' => (function () use ($a) {
                 $u = new WP_User($a[1]);
                 switch ($a[0]) {

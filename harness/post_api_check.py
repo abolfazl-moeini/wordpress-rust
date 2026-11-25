@@ -689,6 +689,21 @@ def user_calls(rng):
                         call('wp_validate_application_password', inp, au, pw, filters=flt)
             call('app_password_state', uid)
         call('seed_app_passwords', uid, [])  # keep timestamps out of later user dumps
+    for field in ('login', 'slug', 'email', 'id', 'ID'):
+        for uid in (1, 3, U + 1, U + 5, U + 12):
+            for mode in ('exact', 'upper', 'pad', 'html'):
+                call('get_data_by_user', field, uid, mode)
+        for value in (1, '1', ' 3', '3 ', U + 2, 0, '0', '', -1, 'wprs_admin', 'WPRS_ADMIN', ' wprs_admin ', 'nobody', 'a<b>c', 1.5, True, False, 'x' * 100):
+            call('get_data_by', field, value)
+    call('get_data_by', 'nope', 'wprs_admin')
+    for uid in (1, 3, U + 1, U + 6, U + 12, 999999):
+        call('wp_user_to_array', uid)
+        for key in ('ID', 'id', 'user_login', 'user_email', 'display_name', 'user_pass', 'nickname', 'first_name', 'last_name', 'user_firstname', 'user_lastname',
+                    'description', 'user_description', 'user_level', 'wp_user_level', 'wp_capabilities', 'capabilities', 'roles', 'nope', '0', 'User_Login', 'NICKNAME',
+                    'wp_usersettings', 'wp_user-settings', 'session_tokens', 'color'):
+            if key != '0':  # every meta value raw: PHP serializes arrays, Rust stores JSON
+                call('wp_user_get', uid, key)
+            call('wp_user_isset', uid, key)
     # WP_User role and capability writes over generated users (caps are JSON on the Rust side).
     for uid in (U + 1, U + 2, U + 3, U + 4):
         for role in ('editor', 'author', 'nope', '', 'administrator', 'subscriber', 'editor'):

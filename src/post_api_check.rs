@@ -184,6 +184,22 @@ fn post_status(
 }
 
 /// Calls that write: the PHP result is a `WP_Post` (true), `false` or `null`.
+trait RowId {
+    fn from_bool_or_id(row: Option<wprs_query::Row>) -> Value;
+}
+
+impl RowId for Value {
+    /// The user's ID, or `false` for no user.
+    fn from_bool_or_id(row: Option<wprs_query::Row>) -> Value {
+        row.map_or(Value::Bool(false), |row| {
+            Value::Int(
+                wprs_query::wp_query::post_field(&row, "ID")
+                    .map_or(0, |v| Value::String(v.to_vec()).to_int()),
+            )
+        })
+    }
+}
+
 fn user_arg(value: Option<&Json>) -> crate::user_auth::UserArg {
     match value {
         Some(Json::Null) | None => crate::user_auth::UserArg::None,
@@ -720,6 +736,51 @@ fn write_call(
             )
             .map_err(rest)?;
             Value::Null
+        }
+        "wp_user_get" => {
+            wprs_rest::user_api::wp_user_get(ctx, id, &bytes_arg(args, 1, "")).map_err(rest)?
+        }
+        "wp_user_isset" => {
+            wprs_rest::user_api::wp_user_isset(ctx, id, &bytes_arg(args, 1, "")).map_err(rest)?
+        }
+        "wp_user_to_array" => wprs_rest::user_api::wp_user_to_array(ctx, id).map_err(rest)?,
+        "get_data_by" => {
+            let field = bytes_arg(args, 0, "");
+            Value::from_bool_or_id(wprs_query::user_functions::get_data_by(
+                ctx,
+                &field,
+                &arg(1),
+            )?)
+        }
+        "get_data_by_user" => {
+            use wprs_query::QueryContext;
+            let field = bytes_arg(args, 0, "");
+            let column = match field.as_slice() {
+                b"login" => "user_login",
+                b"slug" => "user_nicename",
+                b"email" => "user_email",
+                _ => "ID",
+            };
+            let prefix = ctx.table_prefix();
+            let uid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let value = ctx
+                .query_column(&format!(
+                    "SELECT {column} FROM {prefix}users WHERE ID = {uid}"
+                ))?
+                .into_iter()
+                .next()
+                .unwrap_or_default();
+            let value = match args.get(2).and_then(Json::as_str) {
+                Some("upper") => value.to_ascii_uppercase(),
+                Some("pad") => [b"  ".as_slice(), &value, b" \t"].concat(),
+                Some("html") => [b"<b>".as_slice(), &value, b"</b>"].concat(),
+                _ => value,
+            };
+            Value::from_bool_or_id(wprs_query::user_functions::get_data_by(
+                ctx,
+                &field,
+                &Value::String(value),
+            )?)
         }
         "user_caps_op" => {
             use wprs_model::user as wu;

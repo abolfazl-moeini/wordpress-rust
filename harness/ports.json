@@ -32588,5 +32588,35 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::get_data_by": {
+    "rust": "wprs_query::user_functions::get_data_by",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::get": {
+    "rust": "wprs_rest::user_api::wp_user_get",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::__isset": {
+    "rust": "wprs_rest::user_api::wp_user_isset",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::has_prop": {
+    "rust": "wprs_rest::user_api::wp_user_isset",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::to_array": {
+    "rust": "wprs_rest::user_api::wp_user_to_array",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }
