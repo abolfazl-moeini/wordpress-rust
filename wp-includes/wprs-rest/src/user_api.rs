@@ -534,3 +534,31 @@ pub fn get_user<C: RestContext>(ctx: &mut C, user_id: &Value) -> Result<Value, R
         None => Value::Bool(false),
     })
 }
+
+/// `new WP_User_Query( $args )`: `[ get_results() IDs, get_total(), request ]`
+/// (the request with its whitespace runs collapsed).
+pub fn user_query_info<C: RestContext>(ctx: &mut C, args: &Value) -> Result<Value, RestError> {
+    let parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Null);
+    let result = wprs_query::user_query::query(ctx, &parsed).map_err(|error| match error {
+        wprs_query::QueryError::Unsupported(why) => RestError::Unsupported(why.into()),
+        _ => RestError::Database,
+    })?;
+    let mut ids = PhpArray::new();
+    for (i, id) in result.ids.iter().enumerate() {
+        ids.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    let request = result
+        .request
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut out = PhpArray::new();
+    out.insert(Key::Int(0), Value::Array(ids));
+    out.insert(Key::Int(1), Value::Int(result.total));
+    out.insert(Key::Int(2), Value::String(request.into_bytes()));
+    out.insert(
+        Key::Int(3),
+        Value::String(wprs_query::user_query::generate_cache_key(&result.request).into_bytes()),
+    );
+    Ok(Value::Array(out))
+}

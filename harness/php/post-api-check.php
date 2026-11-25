@@ -484,6 +484,13 @@ foreach ($input['calls'] as $call) {
             'update_user_meta' => update_user_meta($a[0], $a[1], $a[2]),
             'delete_user_option' => delete_user_option($a[0], $a[1], $a[2] ?? false),
             'get_user' => (function () use ($a) { $u = get_user($a[0]); return $u ? (int) $u->ID : false; })(),
+            'user_query_info' => (function () use ($a) {
+                global $wpdb;
+                $q = new WP_User_Query($a[0] ?? []);
+                $ids = array_map(static fn($u) => (int) (is_object($u) ? $u->ID : $u), (array) $q->get_results());
+                $m = new ReflectionMethod('WP_User_Query', 'generate_cache_key');
+                return [$ids, (int) $q->get_total(), trim(preg_replace('/\s+/', ' ', $wpdb->remove_placeholder_escape($q->request))), $m->invoke($q, [], $q->request)];
+            })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
             default => throw new RuntimeException('unknown call'),
         };

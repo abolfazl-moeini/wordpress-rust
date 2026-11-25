@@ -376,6 +376,7 @@ fn write_call(
         )
         .map_err(rest)?,
         "get_user" => wprs_rest::user_api::get_user(ctx, &arg(0)).map_err(rest)?,
+        "user_query_info" => wprs_rest::user_api::user_query_info(ctx, &arg(0)).map_err(rest)?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {

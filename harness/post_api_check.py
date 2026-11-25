@@ -564,6 +564,12 @@ def user_calls(rng):
     call('wp_is_password_reset_allowed_for_user', 2, filters={'allow_password_reset': False})
     call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': []})
     call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': {'a': 1}})
+    def single_usermeta_join(a):
+        # The tables are TEMPORARY here, and MySQL cannot join one to itself: a second usermeta join fails on both sides.
+        groups = [bool(a.get('meta_key') or a.get('meta_value')), 'meta_query' in a, bool(a.get('role')), 'role__in' in a, 'role__not_in' in a,
+                  a.get('who') == 'authors', 'capability' in a]
+        return sum(groups) < 2 and a.get('fields') in (None, 'all', 'ID')
+
     arg_pool = {
         'role': ['administrator', 'subscriber', 'editor', 'nope', ''], 'role__in': [['editor', 'author'], ['nope']],
         'role__not_in': [['administrator'], ['subscriber', 'editor']], 'search': ['alice*', '*bob*', 'wprs_admin', 'carol1', 'nope*', '*@example.test'],
@@ -578,6 +584,16 @@ def user_calls(rng):
     for _ in range(120):
         args = {k: rng.choice(v) for k, v in rng.sample(list(arg_pool.items()), rng.randint(0, 4))}
         call('get_users', args)
+        if args and single_usermeta_join(args):  # new WP_User_Query( [] ) does not query
+            call('user_query_info', args)
+        if single_usermeta_join(args):
+            call('user_query_info', dict(args, count_total=False))
+            call('user_query_info', dict(args, number=2, orderby='ID', fields='ID'))
+    for extra in ({'meta_value': 'Al'}, {'meta_key': 'first_name', 'meta_value': 'Al'}, {'meta_key': 'first_name'}, {'meta_key': 'first_name', 'meta_value': 'Al', 'meta_compare': '!='},
+                  {'meta_value': 'Al', 'role': 'editor'}, {'meta_value': 'Al', 'meta_query': [{'key': 'first_name', 'value': 'Al'}]},
+                  {'meta_key': 'first_name', 'meta_value': 'Al', 'role': 'editor', 'who': 'authors'}, {'meta_value': 'Al', 'who': 'authors'}):
+        if single_usermeta_join(extra):
+            call('user_query_info', extra)
     call('get_users')
     call('get_users', 'role=administrator&fields=ID')
     for uid in (U + 1, U + 2, 1, 2, 3, str(U + 1), ' %d' % (U + 2), '%d.5' % (U + 1), float(U + 1) + .5, 0, -1, '-3', 'abc', '', None, True, False, 999999999, '1e1', [1], '0x1A'):

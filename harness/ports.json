@@ -31675,5 +31675,47 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::__construct": {
+    "rust": "wprs_query::user_query::query (the constructor queries only for a non-empty query)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::prepare_query": {
+    "rust": "wprs_query::user_query::query (SQL building)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::query": {
+    "rust": "wprs_query::user_query::query",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::fill_query_vars": {
+    "rust": "wprs_query::user_query::query (defaults merged with the arguments)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::get_results": {
+    "rust": "wprs_query::user_query::UserQueryResult::ids",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::get_total": {
+    "rust": "wprs_query::user_query::UserQueryResult::total",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::generate_cache_key": {
+    "rust": "wprs_query::user_query::generate_cache_key",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }
