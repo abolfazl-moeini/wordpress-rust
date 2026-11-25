@@ -4,6 +4,7 @@ use crate::Ctx;
 use crate::theme_functions as t;
 use serde_json::{Value as Json, json};
 use wprs_php::Value;
+use wprs_theme::ThemeContext;
 
 fn text(bytes: Vec<u8>) -> Json {
     json!(String::from_utf8_lossy(&bytes))
@@ -44,16 +45,141 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
     }
 }
 
-/// Run each program: apply its `setup` options, replay the calls, then restore
-/// the stored options.
-pub fn run(ctx: &mut Ctx, programs: &[Json]) -> Json {
+fn json_of(value: &Value) -> Json {
+    match value {
+        Value::Null => Json::Null,
+        Value::Bool(b) => json!(b),
+        Value::Int(n) => json!(n),
+        Value::Float(f) => json!(f),
+        Value::String(s) => text(s.clone()),
+        Value::Array(array) => {
+            let is_list = array
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, wprs_php::Key::Int(n) if *n == i as i64));
+            if is_list {
+                Json::Array(array.iter().map(|(_, v)| json_of(v)).collect())
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, v) in array.iter() {
+                    let key = match k {
+                        wprs_php::Key::Int(n) => n.to_string(),
+                        wprs_php::Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    map.insert(key, json_of(v));
+                }
+                Json::Object(map)
+            }
+        }
+        _ => Json::Null,
+    }
+}
+
+fn supports_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use wprs_theme::classic::supports as s;
+    let feature = op["feature"].as_str().unwrap_or("").to_string();
+    let args: Vec<Value> = op["args"]
+        .as_array()
+        .map(|a| a.iter().cloned().map(Value::from_json).collect())
+        .unwrap_or_default();
+    match op["op"].as_str() {
+        // void is null; only an explicit false is compared.
+        Some("add") => match s::add_theme_support(ctx, &feature, args) {
+            Ok(false) => json!(false),
+            Ok(true) => Json::Null,
+            Err(e) => json!({"error": e.to_string()}),
+        },
+        Some("remove") => match s::remove_theme_support(ctx, &feature) {
+            Ok(b) => json!(b),
+            Err(e) => json!({"error": e.to_string()}),
+        },
+        Some("current") => match s::current_theme_supports(ctx, &feature, &args) {
+            Ok(b) => json!(b),
+            Err(e) => json!({"error": e.to_string()}),
+        },
+        Some("get") => json_of(&s::get_theme_support(ctx, &feature, &args)),
+        Some("dump") => {
+            let mut map = serde_json::Map::new();
+            for (name, value) in ctx.theme_state().classic.supports.clone() {
+                map.insert(name, json_of(&value));
+            }
+            if map.is_empty() {
+                json!([])
+            } else {
+                Json::Object(map)
+            }
+        }
+        other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
+fn features_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use wprs_theme::theme_features as f;
+    let feature = op["feature"].as_str().unwrap_or("").to_string();
+    match op["op"].as_str() {
+        Some("initial") => match f::create_initial_theme_features(ctx) {
+            Ok(()) => Json::Null,
+            Err(e) => json!({"error": e.to_string()}),
+        },
+        Some("register") => {
+            match f::register_theme_feature(ctx, &feature, &Value::from_json(op["args"].clone())) {
+                Ok(f::Registered::Ok) => json!(true),
+                Ok(f::Registered::Error { code, message }) => json!(["error", code, message]),
+                Err(e) => json!({"error": e.to_string()}),
+            }
+        }
+        Some("get") => {
+            f::get_registered_theme_feature(ctx, &feature).map_or(Json::Null, |v| json_of(&v))
+        }
+        Some("all") => {
+            let all = f::get_registered_theme_features(ctx);
+            if all.is_empty() {
+                json!([])
+            } else {
+                json_of(&Value::Array(all))
+            }
+        }
+        other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
+/// Run each program of the suite and return one result list per program.
+pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
+    let programs = input["programs"].as_array().cloned().unwrap_or_default();
+    if input["suite"].as_str() == Some("theme-api:features") {
+        let out = programs
+            .iter()
+            .map(|program| {
+                wprs_theme::theme_features::reset_registered_theme_features(ctx);
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(ops.iter().map(|op| features_op(ctx, op)).collect())
+            })
+            .collect();
+        wprs_theme::theme_features::reset_registered_theme_features(ctx);
+        return Json::Array(out);
+    }
+    if input["suite"].as_str() == Some("theme-api:supports") {
+        // The reference runs after wp_loaded.
+        wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved = ctx.theme_state().classic.supports.clone();
+        let out = programs
+            .iter()
+            .map(|program| {
+                ctx.theme_state().classic.supports.clear();
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(ops.iter().map(|op| supports_op(ctx, op)).collect())
+            })
+            .collect();
+        ctx.theme_state().classic.supports = saved;
+        return Json::Array(out);
+    }
     let names = ["template", "stylesheet", "siteurl", "home"];
     let saved: Vec<(&str, Value)> = names
         .iter()
         .map(|n| (*n, wprs_options::get(ctx, n, None).unwrap_or(Value::Null)))
         .collect();
     let mut out = Vec::new();
-    for program in programs {
+    for program in &programs {
         if let Some(setup) = program["setup"].as_object() {
             for (name, value) in setup {
                 let value = Value::String(value.as_str().unwrap_or("").as_bytes().to_vec());

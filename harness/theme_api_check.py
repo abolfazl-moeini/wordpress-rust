@@ -2,6 +2,7 @@
 under several active themes and site URLs. Suite id `theme-api:paths`."""
 import json
 import os
+import random
 import subprocess
 
 THEMES = [
@@ -38,17 +39,94 @@ def programs():
     return out
 
 
+FEATURES = [
+    ('post-thumbnails', []), ('post-thumbnails', [['post']]), ('post-thumbnails', [['page', 'post']]),
+    ('post-formats', [['aside', 'gallery', 'bogus']]), ('post-formats', []), ('post-formats', ['x']),
+    ('html5', [['comment-list']]), ('html5', []), ('html5', ['x']), ('html5', [[]]), ('html5', [['gallery', 'caption']]),
+    ('title-tag', []), ('custom-logo', []), ('custom-logo', [{'width': 100, 'height': 50, 'bogus': 1}]),
+    ('custom-logo', [{'flex-width': True}]), ('align-wide', []), ('editor-styles', []), ('wp-block-styles', []),
+    ('responsive-embeds', []), ('widgets', []), ('menus', []), ('custom-line-height', []), ('appearance-tools', []),
+    ('link-color', []), ('editor-color-palette', [[{'name': 'a', 'slug': 'a', 'color': '#fff'}]]),
+    ('editor-font-sizes', [[{'name': 's', 'slug': 's', 'size': 12}]]), ('x-unknown', [1, 2]), ('x-unknown', []),
+    ('custom-spacing', []), ('block-templates', []), ('custom-units', [['px', 'em']]), ('disable-custom-colors', []),
+    ('dark-editor-style', []), ('starter-content', [{'widgets': []}]), ('border', []),
+]
+QUERY_ARGS = [[], ['post'], ['page'], ['aside'], ['comment-list'], ['width'], ['flex-width'], ['uploads'], ['x'], [1]]
+SUPPORT_NAMES = [f for f, _ in FEATURES] + ['custom-header', 'custom-background', 'custom-header-uploads', 'editor-style']
+
+
+def support_programs():
+    rng = random.Random(20261201)
+    out = []
+    for _ in range(160):
+        ops = []
+        for _ in range(rng.randrange(4, 14)):
+            kind = rng.choice(['add', 'add', 'add', 'remove', 'current', 'current', 'get'])
+            if kind == 'add':
+                feature, args = rng.choice(FEATURES)
+                ops.append({'op': 'add', 'feature': feature, 'args': args})
+            elif kind == 'remove':
+                ops.append({'op': 'remove', 'feature': rng.choice(SUPPORT_NAMES)})
+            else:
+                ops.append({'op': kind, 'feature': rng.choice(SUPPORT_NAMES), 'args': rng.choice(QUERY_ARGS)})
+        ops.append({'op': 'dump'})
+        out.append({'ops': ops})
+    return out
+
+
+REGISTER = [
+    ('f1', {}), ('f2', {'type': 'string', 'description': 'd'}), ('f3', {'type': 'bogus'}), ('f4', {'variadic': True}),
+    ('f5', {'type': 'array', 'variadic': True}), ('f6', {'show_in_rest': True}), ('f7', {'type': 'array', 'show_in_rest': True}),
+    ('f8', {'type': 'array', 'show_in_rest': {'schema': {'items': {'type': 'string'}}}}),
+    ('f9', {'type': 'array', 'show_in_rest': {'schema': {'type': 'array'}}}),
+    ('f10', {'type': 'object', 'show_in_rest': {'schema': {'properties': {'a': {'type': 'string'}}}}}),
+    ('f11', {'type': 'object', 'show_in_rest': {'schema': {'items': {}}}}),
+    ('f12', {'show_in_rest': {'prepare_callback': 'no_such_callable_fn'}}),
+    ('f13', {'show_in_rest': {'name': 'renamed', 'schema': {'default': 5, 'type': 'integer'}}}),
+    ('f14', {'show_in_rest': {'schema': {'default': True, 'type': ['string', 'null']}}}),
+    ('f15', {'type': 'object', 'show_in_rest': {'schema': {'properties': {'x': {'type': 'object', 'properties': {'y': {'type': 'array', 'items': {'type': 'object'}}}}}, 'additionalProperties': True}}}),
+    ('f16', {'type': 'integer', 'description': 'n', 'show_in_rest': {'schema': {'description': 'own'}}}),
+    ('align-wide', {'description': 'override'}), ('f17', {'type': 'number', 'show_in_rest': {'schema': {'default': False}}}),
+]
+
+
+def feature_programs():
+    rng = random.Random(20261202)
+    names = [f for f, _ in REGISTER] + ['title-tag', 'post-formats', 'custom-logo', 'x-none', 'html5']
+    out = []
+    for i in range(80):
+        ops = []
+        if i % 2:
+            ops.append({'op': 'initial'})
+        for _ in range(rng.randrange(2, 8)):
+            kind = rng.choice(['register', 'register', 'get', 'all'])
+            if kind == 'register':
+                name, args = rng.choice(REGISTER)
+                ops.append({'op': 'register', 'feature': name, 'args': args})
+            elif kind == 'get':
+                ops.append({'op': 'get', 'feature': rng.choice(names)})
+            else:
+                ops.append({'op': 'all'})
+        ops.append({'op': 'all'})
+        out.append({'ops': ops})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
-    return run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
+    return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
+                        key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
+                        key='ops'))
 
 
-def run_suite(native, root, local, binary, config, selected, suite, corpus):
+def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls'):
     if selected is not None and selected != suite:
         return []
     names = ['template', 'stylesheet']
     originals = {n: native.wp('option', 'get', n, check_missing=True) for n in names}
     inputs = local / f'theme-api-check-{os.getpid()}.json'
-    inputs.write_text(json.dumps(corpus))
+    inputs.write_text(json.dumps({'suite': suite, 'programs': corpus}))
     try:
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-api-check.php'), str(inputs)))
         result = subprocess.run([str(binary), 'theme-api-check', '--config', str(config), str(inputs)],
@@ -63,14 +141,14 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus):
     differences = []
     skipped = 0
     for program, want, got in zip(corpus, expected, actual):
-        for step, a, b in zip(program['calls'], want, got):
+        for step, a, b in zip(program[key], want, got):
             if a == '__skip__':
                 skipped += 1
                 continue
             if a != b:
-                differences.append({'setup': program['setup'], 'call': step, 'reference': a, 'wprs': b})
+                differences.append({'setup': program.get('setup'), 'call': step, 'reference': a, 'wprs': b})
     if len(expected) != len(actual):
         differences.append({'count': [len(expected), len(actual)]})
     return [{'id': suite, 'kind': 'theme-api', 'passed': not differences,
-             'programs': len(corpus) * len(corpus[0]['calls']), 'skipped_undefined': skipped,
+             'programs': len(corpus) * len(corpus[0][key]), 'skipped_undefined': skipped,
              'differences': differences[:3000]}]
