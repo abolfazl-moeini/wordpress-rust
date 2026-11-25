@@ -50,7 +50,7 @@ pub use post_deletes::{
 };
 pub use post_save::{
     gmt_from_date, set_post_format, update_term_count, wp_insert_draft_page, wp_save_post_fields,
-    wp_set_object_terms, wp_unique_post_slug, wp_update_post_fields,
+    wp_set_object_terms, wp_unique_post_slug, wp_unique_post_slug_value, wp_update_post_fields,
 };
 pub use post_writes::KsesFiltersRemoved;
 pub use users_delete::wp_delete_user;

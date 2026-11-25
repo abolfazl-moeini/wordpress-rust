@@ -4,6 +4,7 @@
 //! documents its scope and unported branches fail explicitly.
 pub mod comment_api;
 pub mod comment_object;
+pub mod comment_query;
 pub mod meta;
 pub mod meta_api;
 pub mod meta_lazyloader;
@@ -18,6 +19,7 @@ pub mod taxonomy_api;
 pub mod user;
 pub mod widget_class;
 pub mod widget_factory;
+pub mod widget_runtime;
 pub mod widgets_api;
 
 use std::fmt;

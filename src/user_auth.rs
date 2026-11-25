@@ -260,6 +260,29 @@ fn refuse_hooked(ctx: &mut Ctx, names: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// do_action( 'application_password_failed_authentication', $error ) with the
+/// error as a WP_Error object.
+fn fire_failed_authentication(ctx: &mut Ctx, error: &Value) {
+    let errors = match error {
+        Value::Array(map) => map
+            .get(&Key::from_bytes(b"errors".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Array(PhpArray::new())),
+        _ => Value::Array(PhpArray::new()),
+    };
+    let mut props = PhpArray::new();
+    put(&mut props, "errors", errors);
+    put(&mut props, "error_data", Value::Array(PhpArray::new()));
+    wprs_hooks::do_action(
+        ctx,
+        "application_password_failed_authentication",
+        &[Value::Object {
+            class: "WP_Error".into(),
+            properties: props,
+        }],
+    );
+}
+
 /// `get_user_meta( $user_id, '_application_passwords', true )` as a list.
 fn application_passwords(ctx: &mut Ctx, user_id: i64) -> Result<PhpArray> {
     use wprs_query::QueryContext;
@@ -397,8 +420,9 @@ pub(crate) fn wp_authenticate_application_password(
         }
     };
     if let Some((code, message)) = error {
-        refuse_hooked(ctx, &["application_password_failed_authentication"])?;
-        return Ok(error_value(&[(code, message)]));
+        let error = error_value(&[(code, message)]);
+        fire_failed_authentication(ctx, &error);
+        return Ok(error);
     }
     let Some((id, _)) = found else {
         return Ok(user.value());
@@ -421,26 +445,32 @@ pub(crate) fn wp_authenticate_application_password(
         if !check_application_password(&password, &hash) {
             continue;
         }
-        refuse_hooked(
-            ctx,
-            &[
-                "wp_authenticate_application_password_errors",
-                "application_password_failed_authentication",
-                "application_password_did_authenticate",
-            ],
-        )?;
+        // The errors action fills a WP_Error passed by handle.
+        refuse_hooked(ctx, &["wp_authenticate_application_password_errors"])?;
         let uuid = item
             .get(&Key::from_bytes(b"uuid".to_vec()))
             .cloned()
             .unwrap_or(Value::Null);
         record_application_password_usage(ctx, id, &uuid)?;
+        let mut props = PhpArray::new();
+        put(&mut props, "ID", Value::Int(id));
+        let user_object = Value::Object {
+            class: "WP_User".into(),
+            properties: props,
+        };
+        wprs_hooks::do_action(
+            ctx,
+            "application_password_did_authenticate",
+            &[user_object, Value::Array(item.clone())],
+        );
         return Ok(user_value(id));
     }
-    refuse_hooked(ctx, &["application_password_failed_authentication"])?;
-    Ok(error_value(&[(
+    let error = error_value(&[(
         "incorrect_password",
         b"The provided password is an invalid application password.".to_vec(),
-    )]))
+    )]);
+    fire_failed_authentication(ctx, &error);
+    Ok(error)
 }
 
 /// `wp_validate_application_password( $input_user )`: the user ID it

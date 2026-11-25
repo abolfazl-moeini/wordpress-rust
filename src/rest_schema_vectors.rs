@@ -415,11 +415,29 @@ fn response_program(input: &Json) -> Result<Json, String> {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if matches!(
+        function,
+        "register_rest_route"
+            | "rest_handle_options_request"
+            | "wp_is_rest_endpoint"
+            | "WP_REST_Server::check_authentication"
+    ) {
+        return crate::rest_route_vectors::replay(input);
+    }
+    if matches!(
+        function,
+        "register_widget" | "unregister_widget" | "the_widget" | "dynamic_sidebar"
+    ) {
+        return crate::widget_runtime_vectors::replay(input);
+    }
     if function.starts_with("WP_Widget_Factory::") {
         return crate::widget_factory_vectors::replay(input);
     }
     if function.starts_with("WP_Widget::") {
         return crate::widget_class_vectors::replay(input);
+    }
+    if function.starts_with("WP_Comment_Query::") {
+        return crate::comment_query_vectors::replay(input);
     }
     if function.starts_with("WP_Comment::") {
         return crate::comment_object_vectors::replay(input);

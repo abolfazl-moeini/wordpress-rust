@@ -867,6 +867,47 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "wp_unique_post_slug" => wprs_rest::wp_unique_post_slug_value(
+            ctx,
+            &bytes_arg(args, 0, ""),
+            args.get(1).and_then(Json::as_i64).unwrap_or(0),
+            &bytes_arg(args, 2, ""),
+            &bytes_arg(args, 3, ""),
+            args.get(4).and_then(Json::as_i64).unwrap_or(0),
+        )
+        .map_err(rest)?,
+        "insert_draft_page" => wprs_rest::wp_insert_draft_page(
+            ctx,
+            args.first().and_then(Json::as_i64).unwrap_or(0),
+            &bytes_arg(args, 1, ""),
+            &bytes_arg(args, 2, ""),
+        )
+        .map_err(rest)?
+        .map_or(Value::Bool(false), Value::Int),
+        "insert_attachment" => {
+            let opt = |i: usize| match args.get(i) {
+                Some(Json::String(text)) => Some(text.as_bytes().to_vec()),
+                _ => None,
+            };
+            let fields = wprs_rest::media_writes::AttachmentFields {
+                title: opt(0),
+                content: opt(1),
+                excerpt: opt(2),
+                parent: args.get(5).and_then(Json::as_i64),
+            };
+            let file = String::from_utf8_lossy(&bytes_arg(args, 6, "")).into_owned();
+            Value::Int(
+                wprs_rest::media_writes::insert_attachment_post(
+                    ctx,
+                    &fields,
+                    &String::from_utf8_lossy(&bytes_arg(args, 3, "")),
+                    &bytes_arg(args, 4, ""),
+                    std::path::Path::new(&file),
+                    std::path::Path::new("/srv/uploads"),
+                )
+                .map_err(rest)?,
+            )
+        }
         "wp_post_isset" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);
@@ -1012,6 +1053,16 @@ fn write_call(
         }
         "get_private_posts_cap_sql" => {
             wprs_rest::post_api_writes::get_private_posts_cap_sql(ctx, &arg(0)).map_err(rest)?
+        }
+        "sticky_op" => {
+            let post_id = arg(1).to_int();
+            if bytes_arg(args, 0, "") == b"stick" {
+                wprs_rest::post_api_writes::stick_post(ctx, post_id).map_err(rest)?;
+            } else {
+                wprs_rest::post_api_writes::unstick_post(ctx, post_id).map_err(rest)?;
+            }
+            wprs_options::get(ctx, "sticky_posts", None)
+                .map_err(|_| wprs_query::QueryError::Database)?
         }
         "set_option" => {
             wprs_options::update(
