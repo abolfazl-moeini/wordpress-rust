@@ -3288,7 +3288,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_simplepie_autoload | wp-includes/class-simplepie.php | not started |  |
 | function | get_block_wrapper_attributes | wp-includes/class-wp-block-supports.php | verified | wp-includes/wprs-theme/src/blocks.rs::wrapper_attributes; theme:dynamic-blocks, http:home |
 | function | _get_comment_reply_id | wp-includes/comment-template.php | verified | wprs-theme::comments::reply_id; theme:comment-blocks |
-| function | cancel_comment_reply_link | wp-includes/comment-template.php | not started |  |
+| function | cancel_comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::cancel_comment_reply_link; theme:tags-comments |
 | function | comment_ID | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_id; theme:tags-comments |
 | function | comment_author | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_echo; theme:tags-comments |
 | function | comment_author_IP | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_ip; theme:tags-comments |
@@ -3302,8 +3302,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | comment_excerpt | wp-includes/comment-template.php | verified | src/admin/dashboard.rs::comment_excerpt; admin:core, admin:core-writes |
 | function | comment_form | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form (anonymous, html5); wprs-theme::comments::comment_form (anonymous and authenticated single-site TT5 forms, profile/logout and unfiltered HTML nonce); theme:comment-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | comment_form_title | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
-| function | comment_id_fields | wp-includes/comment-template.php | not started |  |
-| function | comment_reply_link | wp-includes/comment-template.php | not started |  |
+| function | comment_id_fields | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_id_fields; theme:tags-comments |
+| function | comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_reply_link (via comments::reply_link_with; no login-required branch); theme:tags-comments |
 | function | comment_text | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_text; theme:tags-comments |
 | function | comment_time | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_time; theme:tags-comments |
 | function | comment_type | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_type; theme:tags-comments |
@@ -7465,7 +7465,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pre_get_table_charset | wp-includes/class-wpdb.php | not started |  |
 | hook | query | wp-includes/class-wpdb.php | not started |  |
 | hook | author_email | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
-| hook | cancel_comment_reply_link | wp-includes/comment-template.php | not started |  |
+| hook | cancel_comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_cancel_comment_reply_link (filter fired by the tag); theme:tags-comments, theme:comment-blocks |
 | hook | comment_author | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | comment_author_link_rel | wp-includes/comment-template.php | not started |  |
 | hook | comment_class | wp-includes/comment-template.php | not started |  |
@@ -7488,8 +7488,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | comment_form_submit_button | wp-includes/comment-template.php | not started |  |
 | hook | comment_form_submit_field | wp-includes/comment-template.php | not started |  |
 | hook | comment_form_top | wp-includes/comment-template.php | not started |  |
-| hook | comment_id_fields | wp-includes/comment-template.php | not started |  |
-| hook | comment_reply_link | wp-includes/comment-template.php | not started |  |
+| hook | comment_id_fields | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_id_fields (filter fired by the tag); theme:tags-comments, theme:comment-blocks |
+| hook | comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_reply_link (filter fired by the tag); theme:tags-comments, theme:comment-blocks |
 | hook | comment_reply_link_args | wp-includes/comment-template.php | not started |  |
 | hook | comment_text | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_text (filter fired by the tag); theme:tags-comments |
 | hook | comment_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |

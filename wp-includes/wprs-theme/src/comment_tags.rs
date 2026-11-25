@@ -569,3 +569,128 @@ pub fn post_reply_link<C: ThemeContext>(
     }
     Ok(())
 }
+
+/// get_comment_id_fields( $post ): `None` is PHP's empty string for a missing post.
+pub fn get_comment_id_fields<C: ThemeContext>(
+    ctx: &mut C,
+    post: Option<&Row>,
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = post else {
+        return Ok(Vec::new());
+    };
+    let id = post_id(post);
+    let reply_to = c::reply_id(ctx, post)?;
+    let mut fields = format!(
+        "<input type='hidden' name='comment_post_ID' value='{id}' id='comment_post_ID' />\n"
+    )
+    .into_bytes();
+    fields.extend(
+        format!(
+            "<input type='hidden' name='comment_parent' id='comment_parent' value='{reply_to}' />\n"
+        )
+        .into_bytes(),
+    );
+    filter_string(
+        ctx,
+        "comment_id_fields",
+        &fields,
+        &[Value::Int(id), Value::Int(reply_to)],
+    )
+}
+
+/// comment_id_fields( $post ).
+pub fn comment_id_fields<C: ThemeContext>(
+    ctx: &mut C,
+    post: Option<&Row>,
+) -> Result<(), ThemeError> {
+    let fields = get_comment_id_fields(ctx, post)?;
+    echo(ctx, fields);
+    Ok(())
+}
+
+/// get_cancel_comment_reply_link( $link_text, $post ).
+pub fn get_cancel_comment_reply_link<C: ThemeContext>(
+    ctx: &mut C,
+    link_text: &[u8],
+    post: Option<&Row>,
+) -> Result<Vec<u8>, ThemeError> {
+    let link_text: &[u8] = if empty(link_text) {
+        b"Click here to cancel reply."
+    } else {
+        link_text
+    };
+    let reply_to = match post {
+        Some(post) => c::reply_id(ctx, post)?,
+        None => 0,
+    };
+    let style: &[u8] = if reply_to != 0 {
+        b""
+    } else {
+        b" style=\"display:none;\""
+    };
+    let uri = ctx.request_uri();
+    let url = c::add_query_arg(
+        ctx,
+        &[
+            (b"replytocom".to_vec(), Value::Bool(false)),
+            (b"unapproved".to_vec(), Value::Bool(false)),
+            (b"moderation-hash".to_vec(), Value::Bool(false)),
+        ],
+        &uri,
+    )?;
+    let url = [content::esc_url(ctx, &url)?, b"#respond".to_vec()].concat();
+    let link = [
+        b"<a rel=\"nofollow\" id=\"cancel-comment-reply-link\" href=\"".as_slice(),
+        &url,
+        b"\"",
+        style,
+        b">",
+        link_text,
+        b"</a>",
+    ]
+    .concat();
+    filter_string(
+        ctx,
+        "cancel_comment_reply_link",
+        &link,
+        &[text(&url), text(link_text)],
+    )
+}
+
+/// cancel_comment_reply_link( $link_text ) for the global post.
+pub fn cancel_comment_reply_link<C: ThemeContext>(
+    ctx: &mut C,
+    link_text: &[u8],
+    post: Option<&Row>,
+) -> Result<(), ThemeError> {
+    let link = get_cancel_comment_reply_link(ctx, link_text, post)?;
+    echo(ctx, link);
+    Ok(())
+}
+
+/// comment_reply_link( $args, $comment ) with the `depth`, `max_depth`,
+/// `add_below`, `before` and `after` arguments (the rest default).
+pub fn comment_reply_link<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    args: &wprs_php::PhpArray,
+) -> Result<(), ThemeError> {
+    let arg = |name: &str, default: &[u8]| {
+        args.get_bytes(name.as_bytes())
+            .map_or_else(|| default.to_vec(), Value::to_string_bytes)
+    };
+    let number = |name: &str| args.get_bytes(name.as_bytes()).map_or(0, Value::to_int);
+    let link = c::reply_link_with(
+        ctx,
+        comment,
+        number("depth"),
+        number("max_depth"),
+        &arg("add_below", b"comment"),
+        &arg("before", b""),
+        &arg("after", b""),
+    )?;
+    if let Some(link) = link {
+        echo(ctx, link);
+    }
+    Ok(())
+}

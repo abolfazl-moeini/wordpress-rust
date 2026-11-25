@@ -110,7 +110,15 @@ COMMENT_OPS = [
       for args in ((), (False, False, False, 1), (False, False, False, 5), (False, False, False, 11),
                    ('none', 'one', '% many', 1), ('none', 'one', '% many', 5), ('<b>0</b>', '<i>1</i>', 'x % y %', 5),
                    ('none', 'one', False, 5), (False, False, '%', 5), ('', '', '', 11))],
+    _op('comment_reply_link'),
+    _op('comment_reply_link', {'depth': 1, 'max_depth': 5}, 3), _op('comment_reply_link', {'depth': 2, 'max_depth': 2}, 3),
+    _op('comment_reply_link', {'depth': 1, 'max_depth': 3, 'before': '<p>', 'after': '</p>', 'add_below': 'div-comment'}, 1),
+    _op('comment_reply_link', {'depth': 1, 'max_depth': 3}, 6), _op('comment_reply_link', {'depth': 1, 'max_depth': 3}, 4),
     _op('get_trackback_url'), _op('trackback_url'),
+    *[_op('get_comment_id_fields', post) for post in (None, 1, 5, 14)], _op('comment_id_fields'),
+    _op('get_cancel_comment_reply_link'), _op('get_cancel_comment_reply_link', 'Cancel <b>it</b>'),
+    _op('get_cancel_comment_reply_link', '0'), _op('get_cancel_comment_reply_link', '', 5), _op('cancel_comment_reply_link'),
+    _op('cancel_comment_reply_link', 'Nope'),
     *[_op(fn, *args) for fn in ('get_post_reply_link', 'post_reply_link')
       for args in ((), ({},), ({'reply_text': 'Say <b>hi</b>'}, 5), ({'before': '<p>', 'after': '</p>', 'respond_id': 'r', 'add_below': 'b'}, 1),
                    ({}, 11), ({}, 14), ({'login_text': 'x'}, 1))],
@@ -125,7 +133,7 @@ def cases(native, root, local, binary, config, selected):
         out.append(_run(native, root, local, binary, config, suite, ops, the_post))
     if selected is None or selected == 'theme:tags-comments':
         items = [{'path': path, 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid}
-                 for path in ('/', '/?p=5') for cid in COMMENT_IDS]
+                 for path in ('/', '/?p=5', '/?p=5&replytocom=3') for cid in COMMENT_IDS]
         out.append(_run(native, root, local, binary, config, 'theme:tags-comments', COMMENT_OPS, False, items))
     return out
 

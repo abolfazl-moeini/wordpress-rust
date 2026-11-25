@@ -246,7 +246,7 @@ fn comment_tag(
         | "get_comment_author_url_link"
         | "comment_author_url_link" => 3,
         "comment_type" => 3,
-        "comment_date" | "comment_time" => 1,
+        "comment_date" | "comment_time" | "comment_reply_link" => 1,
         "comment_text" => 0,
         "get_comment_ID" | "comment_ID" => usize::MAX,
         _ => 0,
@@ -256,7 +256,13 @@ fn comment_tag(
         "pings_open" | "get_comments_link" => Some(0),
         "get_comments_number_text" | "comments_number" => Some(3),
         "get_post_reply_link" | "post_reply_link" => Some(1),
-        "comments_link" | "get_trackback_url" | "trackback_url" => Some(usize::MAX),
+        "comments_link"
+        | "get_trackback_url"
+        | "trackback_url"
+        | "comment_id_fields"
+        | "cancel_comment_reply_link" => Some(usize::MAX),
+        "get_comment_id_fields" => Some(0),
+        "get_cancel_comment_reply_link" => Some(1),
         _ => None,
     };
     if let Some(at) = post_at {
@@ -309,6 +315,24 @@ fn comment_tag(
                     words(0).as_deref(),
                     words(1).as_deref(),
                     words(2).as_deref(),
+                    post.as_ref(),
+                )?;
+                Json::Null
+            }
+            "get_comment_id_fields" => text_json(t::get_comment_id_fields(ctx, post.as_ref())?),
+            "comment_id_fields" => {
+                t::comment_id_fields(ctx, post.as_ref())?;
+                Json::Null
+            }
+            "get_cancel_comment_reply_link" => text_json(t::get_cancel_comment_reply_link(
+                ctx,
+                words(0).unwrap_or_default().as_slice(),
+                post.as_ref(),
+            )?),
+            "cancel_comment_reply_link" => {
+                t::cancel_comment_reply_link(
+                    ctx,
+                    words(0).unwrap_or_default().as_slice(),
                     post.as_ref(),
                 )?;
                 Json::Null
@@ -415,6 +439,22 @@ fn comment_tag(
         }
         "comment_date" => {
             t::comment_date(ctx, &text(0), &comment)?;
+            Json::Null
+        }
+        "comment_reply_link" => {
+            let mut array = wprs_php::PhpArray::new();
+            if let Some(Json::Object(map)) = args.first() {
+                for (key, value) in map {
+                    let value = match value {
+                        Json::Number(n) => wprs_php::Value::Int(n.as_i64().unwrap_or(0)),
+                        other => wprs_php::Value::String(
+                            other.as_str().unwrap_or("").as_bytes().to_vec(),
+                        ),
+                    };
+                    array.insert(wprs_php::Key::from_bytes(key.as_bytes().to_vec()), value);
+                }
+            }
+            t::comment_reply_link(ctx, &comment, &array)?;
             Json::Null
         }
         "comment_time" => {
