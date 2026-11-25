@@ -322,6 +322,9 @@ function wprs_post_prime(array $posts): array {
         if (null !== $p['trash_status']) {
             $meta['_wp_trash_meta_status'] = [hex2bin($p['trash_status'])];
         }
+        foreach ($p['meta_all'] ?? [] as [$mk, $mvs]) {
+            $meta[hex2bin($mk)] = array_map('wprs_value_in', $mvs);
+        }
         foreach ($p['meta'] ?? [] as [$mk, $mv]) {
             $meta[hex2bin($mk)] = [maybe_serialize(wprs_value_in($mv))];
         }
@@ -3559,7 +3562,8 @@ foreach ($inputs['cases'] as $case) {
         })(),
         'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
         'get_post_mime_type', 'wp_get_post_parent_id', 'get_attached_file', 'wp_get_attachment_caption',
-        'wp_get_attachment_metadata', 'wp_attachment_is' => (static function () use ($in, $function) {
+        'wp_get_attachment_metadata', 'wp_attachment_is', 'get_post_custom_keys', 'get_post_custom_values',
+        'get_enclosed', 'get_pung', 'is_post_publicly_viewable', 'wp_transition_post_status' => (static function () use ($in, $function) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $GLOBALS['wp_filter'] = [];
             $had_rich = array_key_exists('wp_rich_edit', $GLOBALS);
@@ -3571,6 +3575,12 @@ foreach ($inputs['cases'] as $case) {
                 $GLOBALS['wp_rich_edit'] = (bool) ($in['rich'] ?? false);
                 wprs_post_trace($in['trace'] ?? []);
                 $ids = wprs_post_prime($in['posts'] ?? []);
+                foreach (['is_post_type_viewable' => 'type_filter', 'is_post_status_viewable' => 'status_filter'] as $h => $field) {
+                    if (isset($in[$field])) {
+                        $answer = (bool) $in[$field];
+                        add_filter($h, static fn() => $answer);
+                    }
+                }
                 if (isset($in['upload'])) {
                     $upload = wprs_value_in($in['upload']);
                     add_filter('upload_dir', static fn($u) => array_merge($u, $upload));
@@ -3603,6 +3613,34 @@ foreach ($inputs['cases'] as $case) {
                     case 'get_post_field':
                         $res = get_post_field(hex2bin($in['field']), wprs_post_arg($in['arg']), hex2bin($in['context']));
                         break;
+                    case 'get_post_custom_keys':
+                        $res = get_post_custom_keys(wprs_value_in($in['post_id']));
+                        break;
+                    case 'get_post_custom_values':
+                        $res = get_post_custom_values(wprs_value_in($in['key']), wprs_value_in($in['post_id']));
+                        break;
+                    case 'get_enclosed':
+                        $res = get_enclosed(wprs_value_in($in['post_id']));
+                        break;
+                    case 'get_pung':
+                        $res = get_pung(wprs_post_arg($in['arg']));
+                        break;
+                    case 'is_post_publicly_viewable':
+                        $res = is_post_publicly_viewable(wprs_post_arg($in['arg']));
+                        break;
+                    case 'wp_transition_post_status':
+                        $new = hex2bin($in['new']);
+                        $old = hex2bin($in['old']);
+                        $post = wprs_post_arg($in['post']);
+                        $calls = [];
+                        foreach (['transition_post_status', "{$old}_to_{$new}", "{$new}_{$post->post_type}"] as $hook) {
+                            add_action($hook, static function (...$a) use (&$calls, $hook) {
+                                $calls[] = ['hook' => bin2hex($hook), 'args' => array_map(
+                                    static fn($x) => is_object($x) ? ['post' => wprs_url_transport($x->ID)] : wprs_url_transport($x), $a)];
+                            }, 10, 3);
+                        }
+                        wp_transition_post_status($new, $old, $post);
+                        return ['calls' => $calls];
                     case 'get_attached_file':
                         $res = get_attached_file((int) $in['id'], (bool) ($in['unfiltered'] ?? false));
                         break;
@@ -4222,6 +4260,8 @@ $post_fns = [
     'get_post_mime_type', 'wp_get_post_parent_id',
     'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
     'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
+    'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
+    'wp_transition_post_status',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

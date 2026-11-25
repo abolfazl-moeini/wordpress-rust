@@ -29530,5 +29530,41 @@
     "cases": [
       "suite:wp_attachment_is"
     ]
+  },
+  "function:wp-includes/post.php:get_post_custom_keys": {
+    "rust": "wprs_model::post_read::get_post_custom_keys",
+    "cases": [
+      "suite:get_post_custom_keys"
+    ]
+  },
+  "function:wp-includes/post.php:get_post_custom_values": {
+    "rust": "wprs_model::post_read::get_post_custom_values",
+    "cases": [
+      "suite:get_post_custom_values"
+    ]
+  },
+  "function:wp-includes/post.php:get_enclosed": {
+    "rust": "wprs_model::post_read::get_enclosed",
+    "cases": [
+      "suite:get_enclosed"
+    ]
+  },
+  "function:wp-includes/post.php:get_pung": {
+    "rust": "wprs_model::post_read::get_pung",
+    "cases": [
+      "suite:get_pung"
+    ]
+  },
+  "function:wp-includes/post.php:is_post_publicly_viewable": {
+    "rust": "wprs_model::post_read::is_post_publicly_viewable",
+    "cases": [
+      "suite:is_post_publicly_viewable"
+    ]
+  },
+  "function:wp-includes/post.php:wp_transition_post_status": {
+    "rust": "wprs_model::post_read::wp_transition_post_status",
+    "cases": [
+      "suite:wp_transition_post_status"
+    ]
   }
 }

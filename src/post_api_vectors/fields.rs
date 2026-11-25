@@ -4,19 +4,22 @@
 
 use super::{decode_hex, hex_bytes, php_array_in, value_in};
 use crate::url_vectors::transport;
-use serde_json::Value as Json;
+use serde_json::{Value as Json, json};
 use std::{collections::HashMap, sync::Arc};
 use wprs_formatting::{entities::EntityTables, escaping::EscapeContext, utf8::Utf8Context};
 use wprs_hooks::{Callback, HookContext, Hooks, apply_filters};
+use wprs_model::post_api::PostStatusRegistry;
 use wprs_model::post_attachments::{
     AttachmentContext, get_attached_file, wp_attachment_is, wp_get_attachment_caption,
     wp_get_attachment_metadata,
 };
 use wprs_model::post_read::{
-    PostApiContext, get_post_field, get_post_mime_type, get_post_status, get_post_type,
+    PostApiContext, get_enclosed, get_post_custom_keys, get_post_custom_values, get_post_field,
+    get_post_mime_type, get_post_status, get_post_type, get_pung, is_post_publicly_viewable,
     new_wp_post, sanitize_post, sanitize_post_field, wp_get_post_parent_id, wp_post_from_row,
+    wp_transition_post_status,
 };
-use wprs_php::{PhpArray, Value};
+use wprs_php::{Key, PhpArray, Value};
 
 #[derive(Debug)]
 struct VecErr;
@@ -35,6 +38,8 @@ struct FieldCtx {
     posts: HashMap<i64, PhpArray>,
     trash_status: HashMap<i64, Value>,
     meta: HashMap<(i64, Vec<u8>), Value>,
+    meta_all: HashMap<i64, PhpArray>,
+    calls: Vec<Json>,
     upload: PhpArray,
     global: Option<Value>,
     rich: bool,
@@ -86,6 +91,9 @@ impl PostApiContext for FieldCtx {
                 .unwrap_or(Value::String(Vec::new()));
         }
         Value::String(Vec::new())
+    }
+    fn get_post_meta_all(&mut self, id: i64) -> PhpArray {
+        self.meta_all.get(&id).cloned().unwrap_or_default()
     }
     fn global_post(&mut self) -> Option<Value> {
         self.global.clone()
@@ -187,9 +195,41 @@ fn build_ctx(input: &Json) -> Result<FieldCtx, String> {
             let key = hex_bytes(&entry[0])?;
             ctx.meta.insert((id, key), value_in(&entry[1])?);
         }
+        for entry in post
+            .get("meta_all")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let key = Key::from_bytes(hex_bytes(&entry[0])?);
+            let mut values = PhpArray::new();
+            for (i, v) in entry[1].as_array().into_iter().flatten().enumerate() {
+                values.insert(Key::Int(i as i64), value_in(v)?);
+            }
+            ctx.meta_all
+                .entry(id)
+                .or_default()
+                .insert(key, Value::Array(values));
+        }
         if let Some(status) = post.get("trash_status").and_then(Json::as_str) {
             ctx.trash_status
                 .insert(id, Value::String(decode_hex(status)?));
+        }
+    }
+    for (hook, field) in [
+        ("is_post_type_viewable", "type_filter"),
+        ("is_post_status_viewable", "status_filter"),
+    ] {
+        if let Some(answer) = input.get(field).and_then(Json::as_bool) {
+            ctx.hooks.add(
+                hook,
+                "answer",
+                10,
+                Callback {
+                    function: Arc::new(move |_, _| Value::Bool(answer)),
+                    accepted_args: 1,
+                },
+            );
         }
     }
     if let Some(upload) = input.get("upload") {
@@ -316,6 +356,77 @@ pub(super) fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 .and_then(Json::as_bool)
                 .unwrap_or(false);
             wp_get_attachment_metadata(&mut ctx, id, unfiltered)
+        }
+        "get_post_custom_keys" => {
+            let post_id = value_in(input.get("post_id").ok_or("missing post_id")?)?;
+            get_post_custom_keys(&mut ctx, &post_id)
+        }
+        "get_post_custom_values" => {
+            let key = value_in(input.get("key").ok_or("missing key")?)?;
+            let post_id = value_in(input.get("post_id").ok_or("missing post_id")?)?;
+            get_post_custom_values(&mut ctx, &key, &post_id)
+        }
+        "get_enclosed" => {
+            let post_id = value_in(input.get("post_id").ok_or("missing post_id")?)?;
+            get_enclosed(&mut ctx, &post_id)
+        }
+        "get_pung" => {
+            let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
+            get_pung(&mut ctx, &arg)
+        }
+        "is_post_publicly_viewable" => {
+            let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
+            let registry = PostStatusRegistry::initial();
+            is_post_publicly_viewable(&mut ctx, &registry, &arg).map(Value::Bool)
+        }
+        "wp_transition_post_status" => {
+            let new = hex_bytes(input.get("new").ok_or("missing new")?)?;
+            let old = hex_bytes(input.get("old").ok_or("missing old")?)?;
+            let post = post_arg(input.get("post").ok_or("missing post")?)?;
+            let post_type = match &post {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"post_type")
+                    .map(Value::to_string_bytes)
+                    .unwrap_or_default(),
+                _ => Vec::new(),
+            };
+            let lossy = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+            let names = [
+                "transition_post_status".to_owned(),
+                format!("{}_to_{}", lossy(&old), lossy(&new)),
+                format!("{}_{}", lossy(&new), lossy(&post_type)),
+            ];
+            for name in names {
+                let hook = name.clone();
+                ctx.hooks.add(
+                    &name,
+                    "observe",
+                    10,
+                    Callback {
+                        function: Arc::new(move |ctx: &mut FieldCtx, args| {
+                            let shown: Vec<Json> = args
+                                .iter()
+                                .map(|a| match a {
+                                    Value::Object { properties, .. } => json!({
+                                        "post": transport(
+                                            properties.get_bytes(b"ID").unwrap_or(&Value::Null)
+                                        )
+                                    }),
+                                    other => transport(other),
+                                })
+                                .collect();
+                            ctx.calls.push(json!({
+                                "hook": hook.bytes().map(|b| format!("{b:02x}")).collect::<String>(),
+                                "args": shown,
+                            }));
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+            }
+            wp_transition_post_status(&mut ctx, &PostStatusRegistry::initial(), &new, &old, &post);
+            return Ok(json!({ "calls": ctx.calls }));
         }
         "wp_attachment_is" => {
             let kind = hex_bytes(input.get("type").ok_or("missing type")?)?;

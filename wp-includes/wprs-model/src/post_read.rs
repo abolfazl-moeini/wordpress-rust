@@ -11,7 +11,11 @@
 use wprs_formatting::escaping::{
     EscapeContext, EscapeError, esc_attr_value, esc_js, format_to_edit,
 };
-use wprs_hooks::apply_filters;
+use wprs_hooks::{HookContext, apply_filters, do_action};
+
+use crate::post_api::{
+    PostStatusRegistry, get_post_status_object, get_post_type_object, is_post_status_viewable,
+};
 use wprs_php::{Key, PhpArray, Value, absint};
 
 /// What the post readers need from the request: the `WP_Post::get_instance`
@@ -25,6 +29,9 @@ pub trait PostApiContext: EscapeContext {
     fn get_post_instance(&mut self, id: i64) -> Option<Value>;
     /// `get_post_meta( $id, $key, true )`.
     fn get_post_meta_single(&mut self, id: i64, key: &[u8]) -> Value;
+    /// `get_post_meta( $id )`: every key with its list of stored values (the
+    /// meta cache holds them as stored, serialized strings included).
+    fn get_post_meta_all(&mut self, id: i64) -> PhpArray;
     /// `$GLOBALS['post']` when it is set and not null.
     fn global_post(&mut self) -> Option<Value>;
 }
@@ -445,4 +452,198 @@ pub fn get_post_status<C: PostApiContext>(ctx: &mut C, post: &Value) -> PostResu
     }
 
     Ok(apply_filters(ctx, "get_post_status", post_status, &[post]))
+}
+
+/// `get_post_custom( $post_id )`: every meta key of the post, or `false`.
+fn get_post_custom<C: PostApiContext>(ctx: &mut C, post_id: &Value) -> PostResult<C, Value> {
+    let mut id = absint(post_id).to_int();
+    let mut numeric = true;
+    if id == 0 {
+        // get_the_ID(): the global post's ID, false without one.
+        match get_post(ctx, &Value::Null)? {
+            Some(post) => id = prop(&post, "ID").map_or(0, Value::to_int),
+            None => numeric = false,
+        }
+    }
+    if !numeric || id == 0 {
+        return Ok(Value::Bool(false));
+    }
+    Ok(Value::Array(ctx.get_post_meta_all(id)))
+}
+
+/// `wp-includes/post.php::get_post_custom_keys( $post_id = 0 )`.
+pub fn get_post_custom_keys<C: PostApiContext>(
+    ctx: &mut C,
+    post_id: &Value,
+) -> PostResult<C, Value> {
+    let Value::Array(custom) = get_post_custom(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    if custom.is_empty() {
+        return Ok(Value::Null);
+    }
+    let mut keys = PhpArray::new();
+    for (i, (key, _)) in custom.iter().enumerate() {
+        keys.insert(
+            Key::Int(i as i64),
+            match key {
+                Key::Int(n) => Value::Int(*n),
+                Key::String(bytes) => Value::String(bytes.clone()),
+            },
+        );
+    }
+    Ok(Value::Array(keys))
+}
+
+/// `wp-includes/post.php::get_post_custom_values( $key = '', $post_id = 0 )`.
+pub fn get_post_custom_values<C: PostApiContext>(
+    ctx: &mut C,
+    key: &Value,
+    post_id: &Value,
+) -> PostResult<C, Value> {
+    if !key.to_bool() {
+        return Ok(Value::Null);
+    }
+    let Value::Array(custom) = get_post_custom(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let key = match key {
+        Value::Int(n) => Key::Int(*n),
+        other => Key::from_bytes(other.to_string_bytes()),
+    };
+    Ok(custom.get(&key).cloned().unwrap_or(Value::Null))
+}
+
+/// `wp-includes/post.php::get_enclosed( $post_id )`.
+pub fn get_enclosed<C: PostApiContext>(ctx: &mut C, post_id: &Value) -> PostResult<C, Value> {
+    let mut pung = PhpArray::new();
+    if let Value::Array(custom) = get_post_custom(ctx, post_id)? {
+        let mut next = 0;
+        for (key, values) in custom.iter() {
+            let Value::Array(values) = values else {
+                continue;
+            };
+            if !matches!(key, Key::String(bytes) if bytes == b"enclosure") {
+                continue;
+            }
+            for (_, enc) in values.iter() {
+                let enc = enc.to_string_bytes();
+                let first = enc.split(|&b| b == b'\n').next().unwrap_or(&[]);
+                pung.insert(
+                    Key::Int(next),
+                    Value::String(wprs_php::functions::trim_default(first).to_vec()),
+                );
+                next += 1;
+            }
+        }
+    }
+    Ok(apply_filters(
+        ctx,
+        "get_enclosed",
+        Value::Array(pung),
+        std::slice::from_ref(post_id),
+    ))
+}
+
+/// `preg_split( '/\s/', $text )`: split on every single whitespace byte.
+fn split_whitespace_bytes(text: &[u8]) -> Vec<Vec<u8>> {
+    text.split(|b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
+        .map(<[u8]>::to_vec)
+        .collect()
+}
+
+/// `wp-includes/post.php::get_pung( $post )`.
+pub fn get_pung<C: PostApiContext>(ctx: &mut C, post: &Value) -> PostResult<C, Value> {
+    let Some(post) = get_post(ctx, post)? else {
+        return Ok(Value::Bool(false));
+    };
+    let pinged = prop(&post, "pinged")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let trimmed = wprs_php::functions::trim_default(&pinged);
+    let mut list = PhpArray::new();
+    for (i, part) in split_whitespace_bytes(trimmed).into_iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::String(part));
+    }
+    Ok(apply_filters(ctx, "get_pung", Value::Array(list), &[]))
+}
+
+/// `is_post_type_viewable( $post_type )` for a post type name.
+fn post_type_viewable<C: HookContext>(ctx: &mut C, post_type: &Value) -> bool {
+    let Some(object) = get_post_type_object(post_type) else {
+        return false;
+    };
+    let viewable = object.publicly_queryable || (object.builtin && object.public);
+    let mut props = PhpArray::new();
+    put(
+        &mut props,
+        "name",
+        Value::String(object.name.as_bytes().to_vec()),
+    );
+    let filtered = apply_filters(
+        ctx,
+        "is_post_type_viewable",
+        Value::Bool(viewable),
+        &[Value::Object {
+            class: "WP_Post_Type".to_owned(),
+            properties: props,
+        }],
+    );
+    matches!(filtered, Value::Bool(true))
+}
+
+/// `wp-includes/post.php::is_post_publicly_viewable( $post = null )`.
+pub fn is_post_publicly_viewable<C: PostApiContext>(
+    ctx: &mut C,
+    registry: &PostStatusRegistry,
+    post: &Value,
+) -> PostResult<C, bool> {
+    let Some(post) = get_post(ctx, post)? else {
+        return Ok(false);
+    };
+    let post_type = get_post_type(ctx, &post)?;
+    let post_status = get_post_status(ctx, &post)?;
+    Ok(post_type_viewable(ctx, &post_type) && is_post_status_viewable(ctx, registry, &post_status))
+}
+
+/// `wp-includes/post.php::wp_transition_post_status( $new_status, $old_status, $post )`.
+pub fn wp_transition_post_status<C: HookContext>(
+    ctx: &mut C,
+    registry: &PostStatusRegistry,
+    new_status: &[u8],
+    old_status: &[u8],
+    post: &Value,
+) {
+    let new = Value::String(new_status.to_vec());
+    let old = Value::String(old_status.to_vec());
+    do_action(
+        ctx,
+        "transition_post_status",
+        &[new.clone(), old.clone(), post.clone()],
+    );
+    let new_status_object = get_post_status_object(registry, &new);
+    let old_status_valid = get_post_status_object(registry, &old).is_some() || old_status == b"new";
+    let post_type = prop(post, "post_type").cloned().unwrap_or(Value::Null);
+    let post_type_object = get_post_type_object(&post_type);
+    let new_name = String::from_utf8_lossy(new_status);
+    if new_status_object.is_some() && old_status_valid {
+        let hook = format!("{}_to_{}", String::from_utf8_lossy(old_status), new_name);
+        do_action(ctx, &hook, std::slice::from_ref(post));
+    }
+    if new_status_object.is_some() && post_type_object.is_some() {
+        let hook = format!(
+            "{}_{}",
+            new_name,
+            String::from_utf8_lossy(&post_type.to_string_bytes())
+        );
+        do_action(
+            ctx,
+            &hook,
+            &[
+                prop(post, "ID").cloned().unwrap_or(Value::Null),
+                post.clone(),
+                old,
+            ],
+        );
+    }
 }

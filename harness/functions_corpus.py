@@ -144,6 +144,8 @@ COUNTS = {
     'wp_get_post_parent_id': 48,
     'get_post_type_labels': 64, 'get_post_type_capabilities': 64, '_post_type_meta_capabilities': 48,
     'get_attached_file': 64, 'wp_get_attachment_caption': 48, 'wp_get_attachment_metadata': 64, 'wp_attachment_is': 128,
+    'get_post_custom_keys': 48, 'get_post_custom_values': 64, 'get_enclosed': 48, 'get_pung': 64,
+    'is_post_publicly_viewable': 96, 'wp_transition_post_status': 96,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -204,6 +206,8 @@ POST = {
     'get_post_type', 'get_post_mime_type', 'wp_get_post_parent_id',
     'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
     'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
+    'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
+    'wp_transition_post_status',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -583,6 +587,28 @@ def attachment_set(rng, with_metadata=False):
 def attachment_upload(rng):
     return tarr([('basedir', hx(rng.choice(['/srv/uploads', '/var/www/wp-content/uploads', '']))),
                  ('error', rng.choice([False, False, False, hx('cannot create')]))])
+
+
+META_KEYS = ['enclosure', 'color', 'size', '5', '_private', 'Enclosure', 'a b']
+ENCLOSURES = ['http://x.test/a.mp3\n123\naudio/mpeg', '  http://x.test/b.mp4  \n9', '', 'only-url', '\nleading-newline',
+              'tab\t', 'u\r\nrest']
+
+
+def meta_all_set(rng):
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 3)))
+    for pid in ids:
+        meta = []
+        for key in rng.sample(META_KEYS, rng.randint(0, 4)):
+            pool = ENCLOSURES if key == 'enclosure' else ['red', '', '10', 'a\nb', 'x']
+            meta.append([key.encode().hex(), [hx(rng.choice(pool)) for _ in range(rng.randint(1, 3))]])
+        posts.append({'id': pid, 'row': post_row(rng, pid, pinged=hx(rng.choice(PINGED))), 'trash_status': None,
+                      'meta_all': meta})
+    return posts, ids
+
+
+PINGED = ['', 'http://a.test/', '  http://a.test/ \n http://b.test/\r\n', 'a\tb  c', '\x0chttp://f.test/\x0c', ' ', 'x\ny\n\nz',
+          '0', 'http://a.test/\x0bhttp://b.test/']
 
 
 def programs(function):
@@ -2738,6 +2764,30 @@ def programs(function):
                     'arg': rng.choice([rng.choice(ids), 9200001, post_object(rng, ids)]),
                     'upload': attachment_upload(rng), 'ext_mode': rng.choice([None, 'extend']),
                     'global': post_object(rng, ids) if rng.random() < .2 else None}
+        elif function in ('get_post_custom_keys', 'get_enclosed', 'get_post_custom_values'):
+            posts, ids = meta_all_set(rng)
+            post_id = rng.choice([rng.choice(ids), rng.choice(ids), 0, 9200001, -9100001, hx(str(ids[0])), hx('abc'), None, False])
+            item = {'posts': posts, 'post_id': post_id,
+                    'global': post_object(rng, ids) if rng.random() < .4 else None}
+            if function == 'get_post_custom_values':
+                item['key'] = rng.choice([hx(rng.choice(META_KEYS)), hx(''), hx('0'), 5, 0, None, hx('missing')])
+        elif function == 'get_pung':
+            posts, ids = meta_all_set(rng)
+            item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .3 else None}
+        elif function == 'is_post_publicly_viewable':
+            posts, ids = post_set(rng)
+            item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .3 else None}
+            if rng.random() < .3:
+                item['type_filter'] = rng.random() < .5
+            if rng.random() < .3:
+                item['status_filter'] = rng.random() < .5
+        elif function == 'wp_transition_post_status':
+            sts = ['publish', 'draft', 'pending', 'private', 'future', 'trash', 'new', 'auto-draft', 'inherit', 'bogus', '']
+            props = [('ID', rng.choice([1, 9100001, hx('7')])),
+                     ('post_type', hx(rng.choice(['post', 'page', 'attachment', 'bogus', '']))),
+                     ('post_status', hx(rng.choice(sts)))]
+            item = {'new': rng.choice(sts).encode().hex(), 'old': rng.choice(sts).encode().hex(),
+                    'post': {'obj': {'class': rng.choice(['WP_Post', 'stdClass']), 'props': tarr(props)}}}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
