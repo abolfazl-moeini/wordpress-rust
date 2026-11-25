@@ -1005,6 +1005,17 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                     tags::set_query_var(&mut query, &arg(0), arg(1));
                     Ok(Value::Null)
                 }
+                "query_vars_serialized" => Ok(Value::String(
+                    wprs_php::storage::php_serialize(&Value::Array(query.vars.clone()))
+                        .unwrap_or_default(),
+                )),
+                "__get" => Ok(query.compat_get(&arg(0).to_string_bytes())),
+                "__isset" => Ok(Value::Bool(query.compat_isset(&arg(0).to_string_bytes()))),
+                "__call" => query.compat_call(ctx, &arg(0).to_string_bytes()),
+                "parse_query_vars" => query.parse_query_vars(ctx).map(|()| Value::Null),
+                "is_comments_popup" => Ok(Value::Bool(query.is_comments_popup(ctx))),
+                "lazyload_term_meta" => Ok(query.lazyload_term_meta(ctx, arg(0))),
+                "lazyload_comment_meta" => Ok(query.lazyload_comment_meta(ctx, arg(0))),
                 "get_queried_object_id" => wprs_query::wp_query::get_queried_object(ctx, &query)
                     .map(|(_, id)| Value::Int(id)),
                 "get_queried_object" => tags::queried_object_value(ctx, &query).map(identify),

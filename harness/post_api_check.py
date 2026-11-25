@@ -465,6 +465,19 @@ def query_cases(rng):
         calls.append({'fn': 'set_query_var', 'args': ['nope', 'now-set']})
         calls.append({'fn': 'get_query_var', 'args': ['nope', 'fallback']})
         calls.append({'fn': 'get_query_var', 'args': [5, 'x']})
+        # A search puts a random per-process placeholder into the vars; its hash cannot match.
+        hashable = 's' not in vars_
+        if hashable:
+            calls.append({'fn': 'query_vars_serialized', 'args': []})
+        for name in ('query_vars_hash', 'query_vars_changed', 'nope', ''):
+            if hashable or name != 'query_vars_hash':
+                calls += [{'fn': '__get', 'args': [name]}, {'fn': '__isset', 'args': [name]}]
+        calls += [{'fn': 'parse_query_vars', 'args': []}, {'fn': '__get', 'args': ['query_vars_changed']},
+                  *([{'fn': '__get', 'args': ['query_vars_hash']}] if hashable else []),
+                  {'fn': 'is_comments_popup', 'args': []}, {'fn': 'lazyload_term_meta', 'args': ['chk']}, {'fn': 'lazyload_comment_meta', 'args': [None]},
+                  {'fn': '__call', 'args': ['nope']}, {'fn': '__call', 'args': ['init_query_flags']}, {'fn': 'is_home', 'args': []},
+                  {'fn': 'is_single', 'args': []}, {'fn': 'is_404', 'args': []}, {'fn': 'is_embed', 'args': []}, {'fn': 'is_singular', 'args': []},
+                  {'fn': 'is_main_query', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
     for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):

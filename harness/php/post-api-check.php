@@ -139,6 +139,14 @@ if (isset($input['queries'])) {
                     'is_year' => is_year(), 'is_404' => is_404(), 'is_comment_feed' => is_comment_feed(), 'is_main_query' => is_main_query(),
                     'get_query_var' => count($a) > 1 ? get_query_var($a[0], $a[1]) : get_query_var($a[0]),
                     'set_query_var' => (function () use ($a) { set_query_var($a[0], $a[1]); return null; })(),
+                    'query_vars_serialized' => serialize($q->query_vars),
+                    '__get' => $q->{$a[0]},
+                    '__isset' => isset($q->{$a[0]}),
+                    '__call' => (function () use ($q, $a) { return 'init_query_flags' === $a[0] ? $q->init_query_flags() : $q->{$a[0]}(); })(),
+                    'parse_query_vars' => (function () use ($q) { $q->parse_query_vars(); return null; })(),
+                    'is_comments_popup' => $q->is_comments_popup(),
+                    'lazyload_term_meta' => $q->lazyload_term_meta($a[0], 1),
+                    'lazyload_comment_meta' => $q->lazyload_comment_meta($a[0], 1),
                     'get_queried_object_id' => get_queried_object_id(),
                     'wp_old_slug_redirect' => (function () use ($qc, $q) {
                         if (!empty($qc['force_404']) && !$q->is_404) { $q->set_404(); }
