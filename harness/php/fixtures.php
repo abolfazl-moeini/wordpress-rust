@@ -188,6 +188,7 @@ foreach (['home-private' => $base . '/', 'post-private-site' => get_permalink($i
 }
 $add('post-replytocom', $base . '/?p=' . $ids['published'] . '&replytocom=1');
 $add('post-unapproved-preview', $base . '/?p=' . $ids['published'] . '&unapproved=1&moderation-hash=wprs');
+$corpus[array_key_last($corpus)]['same_second'] = true;
 $add('robots', $base . '/robots.txt');
 // Plain permalinks do not register the robots.txt rewrite; exercise the body
 // through its actual query variable as well as retaining the path/redirect case.
