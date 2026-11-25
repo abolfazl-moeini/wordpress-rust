@@ -38,6 +38,8 @@ mod strings_vectors;
 mod tag_vectors;
 mod taxonomy_api_vectors;
 mod texturize_vectors;
+mod theme_api_check;
+mod theme_functions;
 mod theme_tags;
 mod tooling;
 mod transient_vectors;
@@ -148,6 +150,13 @@ enum Command {
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `cases`.
         input: PathBuf,
+    },
+    /// Run theme.php programs (test tooling).
+    ThemeApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON array of programs: `setup` options plus `calls`.
+        programs: PathBuf,
     },
     /// Run link-template.php URL builder programs (test tooling).
     LinkTemplateCheck {
@@ -989,6 +998,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
+        }
+        Command::ThemeApiCheck { config, programs } => {
+            tooling::theme_api_check(&config, &programs)?
         }
         Command::LinkTemplateCheck { config, programs } => {
             tooling::link_template_check(&config, &programs)?

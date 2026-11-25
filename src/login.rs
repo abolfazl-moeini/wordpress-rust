@@ -70,7 +70,7 @@ mod accept_tests {
 fn text(value: &[u8]) -> Value {
     Value::String(value.to_vec())
 }
-fn s(value: &str) -> Value {
+pub(crate) fn s(value: &str) -> Value {
     Value::String(value.as_bytes().to_vec())
 }
 fn lossy(value: &[u8]) -> String {
@@ -98,7 +98,7 @@ fn option(ctx: &mut Ctx, name: &str) -> Result<Value> {
     wprs_options::get(ctx, name, None).map_err(|e| e.to_string())
 }
 
-fn option_bytes(ctx: &mut Ctx, name: &str) -> Result<Vec<u8>> {
+pub(crate) fn option_bytes(ctx: &mut Ctx, name: &str) -> Result<Vec<u8>> {
     let value = option(ctx, name)?;
     bytes(value, name)
 }
