@@ -248,6 +248,18 @@ foreach ($inputs['cases'] as $case) {
                 $GLOBALS['wp_query'] = $saved_query;
             }
         })(),
+        'wp_maybe_disable_outgoing_pings_for_environment' => wprs_comment_run(
+            [], $in['filter'], 'wp_should_disable_pings_for_environment', 2, [],
+            static function () {
+                // Core's default-filters.php registers these (10, 0) on do_all_pings.
+                foreach (['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping'] as $cb) {
+                    add_action('do_all_pings', $cb, 10, 0);
+                }
+                wp_maybe_disable_outgoing_pings_for_environment();
+                return array_map(static fn($cb) => false !== has_action('do_all_pings', $cb),
+                    ['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping']);
+            }
+        ),
         default => throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

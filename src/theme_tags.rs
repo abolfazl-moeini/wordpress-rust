@@ -260,7 +260,9 @@ fn comment_tag(
         | "get_trackback_url"
         | "trackback_url"
         | "comment_id_fields"
-        | "cancel_comment_reply_link" => Some(usize::MAX),
+        | "cancel_comment_reply_link"
+        | "trackback_rdf"
+        | "comments_popup_link" => Some(usize::MAX),
         "get_comment_id_fields" => Some(0),
         "get_cancel_comment_reply_link" => Some(1),
         _ => None,
@@ -334,6 +336,22 @@ fn comment_tag(
                     ctx,
                     words(0).unwrap_or_default().as_slice(),
                     post.as_ref(),
+                )?;
+                Json::Null
+            }
+            "trackback_rdf" => {
+                t::trackback_rdf(ctx, &need(&post)?)?;
+                Json::Null
+            }
+            "comments_popup_link" => {
+                t::comments_popup_link(
+                    ctx,
+                    &need(&post)?,
+                    words(0).as_deref(),
+                    words(1).as_deref(),
+                    words(2).as_deref(),
+                    words(3).unwrap_or_default().as_slice(),
+                    words(4).as_deref(),
                 )?;
                 Json::Null
             }

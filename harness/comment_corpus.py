@@ -21,6 +21,7 @@ COUNTS = {
     '_close_comments_for_old_post': 128,
     '_close_comments_for_old_posts': 96,
     'get_comment_pages_count': 160,
+    'wp_maybe_disable_outgoing_pings_for_environment': 12,
 }
 SOURCES = {}
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
@@ -211,6 +212,8 @@ def programs(function):
                     'thread_comments': rng.choice([hx('1'), hx('0'), hx(''), 1, 0])}
             item['comments'] = None if item['comments'] is None else [val(c) for c in item['comments']]
             item['query_comments'] = [val(c) for c in item['query_comments']]
+        elif function == 'wp_maybe_disable_outgoing_pings_for_environment':
+            item = {'filter': filter_spec(rng, [True, False, None, 1, 0, hx('')])}
         else:
             raise ValueError(function)
         out.append(item)

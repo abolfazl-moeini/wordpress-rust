@@ -694,3 +694,119 @@ pub fn comment_reply_link<C: ThemeContext>(
     }
     Ok(())
 }
+
+/// trackback_rdf() for the global post, for a request whose user agent is not
+/// the W3C validator.
+pub fn trackback_rdf<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<(), ThemeError> {
+    echo(
+        ctx,
+        b"<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n\t\t\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\t\t\txmlns:trackback=\"http://madskills.com/public/xml/rss/module/trackback/\">\n\t\t<rdf:Description rdf:about=\"",
+    );
+    crate::classic::post::the_permalink(ctx)?;
+    echo(ctx, b"\"\n    dc:identifier=\"");
+    crate::classic::post::the_permalink(ctx)?;
+    echo(ctx, b"\"\n    dc:title=\"");
+    let title = crate::classic::post::get_the_title(ctx)?;
+    let title = wprs_php::tags::strip_tags(&title);
+    let title = wprs_formatting::texturize::wptexturize(ctx, &title)
+        .map_err(|e| ThemeError::Unsupported(format!("wptexturize: {e}")))?;
+    echo(ctx, replace_all(&title, b"--", b"&#x2d;&#x2d;"));
+    echo(ctx, b"\"\n    trackback:ping=\"");
+    let ping = get_trackback_url(ctx, post)?;
+    echo(ctx, ping);
+    echo(ctx, b"\" />\n</rdf:RDF>");
+    Ok(())
+}
+
+/// comments_popup_link( $zero, $one, $more, $css_class, $none ); `None` is PHP `false`.
+pub fn comments_popup_link<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+    zero: Option<&[u8]>,
+    one: Option<&[u8]>,
+    more: Option<&[u8]>,
+    css_class: &[u8],
+    none: Option<&[u8]>,
+) -> Result<(), ThemeError> {
+    let title = crate::classic::post::get_the_title(ctx)?;
+    let number = c::get_comments_number(ctx, Some(post))?.to_int();
+    let with_title = |prefix: &[u8], suffix: &[u8]| [prefix, &title, suffix].concat();
+    let span = b"<span class=\"screen-reader-text\"> on ";
+    let zero = zero.map_or_else(
+        || with_title(&[b"No Comments".as_slice(), span].concat(), b"</span>"),
+        <[u8]>::to_vec,
+    );
+    let one = one.map_or_else(
+        || with_title(&[b"1 Comment".as_slice(), span].concat(), b"</span>"),
+        <[u8]>::to_vec,
+    );
+    let more = more.map_or_else(
+        || {
+            let noun: &[u8] = if number == 1 {
+                b" Comment"
+            } else {
+                b" Comments"
+            };
+            let head = [c::number_format_i18n(number).as_bytes(), noun, span].concat();
+            with_title(&head, b"</span>")
+        },
+        <[u8]>::to_vec,
+    );
+    let none = none.map_or_else(
+        || with_title(&[b"Comments Off".as_slice(), span].concat(), b"</span>"),
+        <[u8]>::to_vec,
+    );
+    let is_closed = number == 0
+        && !c::comments_open(ctx, Some(post))?
+        && !pings_open(ctx, Some(post))?.to_bool();
+    if is_closed {
+        let class = if empty(css_class) {
+            Vec::new()
+        } else {
+            [
+                b" class=\"".as_slice(),
+                &content::esc_attr(ctx, css_class)?,
+                b"\"",
+            ]
+            .concat()
+        };
+        echo(
+            ctx,
+            [b"<span".as_slice(), &class, b">", &none, b"</span>"].concat(),
+        );
+        return Ok(());
+    }
+    if content::post_password_required(ctx, post) {
+        echo(ctx, b"Enter your password to view comments.");
+        return Ok(());
+    }
+    let comments_link = if number == 0 {
+        let respond = [content::get_permalink(ctx, post)?, b"#respond".to_vec()].concat();
+        filter_string(ctx, "respond_link", &respond, &[Value::Int(post_id(post))])?
+    } else {
+        get_comments_link(ctx, post, Value::Int(0))?
+    };
+    let attributes = filter_string(ctx, "comments_popup_link_attributes", b"", &[])?;
+    let class = if empty(css_class) {
+        Vec::new()
+    } else {
+        [b" class=\"".as_slice(), css_class, b"\" "].concat()
+    };
+    let text_out = get_comments_number_text(ctx, Some(&zero), Some(&one), Some(&more), Some(post))?;
+    let href = content::esc_url(ctx, &comments_link)?;
+    echo(
+        ctx,
+        [
+            b"<a href=\"".as_slice(),
+            &href,
+            b"\"",
+            &class,
+            &attributes,
+            b">",
+            &text_out,
+            b"</a>",
+        ]
+        .concat(),
+    );
+    Ok(())
+}

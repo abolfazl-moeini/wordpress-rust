@@ -14,9 +14,9 @@ use wprs_model::{
         get_default_comment_status, modified_cache_keys_to_clear, privacy_ping_filter,
         separate_comments, wp_cache_set_comments_last_changed, wp_check_comment_data_max_lengths,
         wp_check_comment_disallowed_list, wp_get_comment_fields_max_lengths,
-        wp_lazyload_comment_meta, wp_maybe_disable_xmlrpc_pingback_for_environment,
-        wp_should_disable_pings_for_environment, wp_throttle_comment_flood,
-        wp_transition_comment_status,
+        wp_lazyload_comment_meta, wp_maybe_disable_outgoing_pings_for_environment,
+        wp_maybe_disable_xmlrpc_pingback_for_environment, wp_should_disable_pings_for_environment,
+        wp_throttle_comment_flood, wp_transition_comment_status,
     },
     meta_api::{MetaApiContext, MetaRegistry, MetaRow},
     meta_lazyloader::{LazyloaderContext, MetadataLazyloader},
@@ -649,6 +649,48 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 },
             );
             Ok(observed(&result, &calls))
+        }
+        "wp_maybe_disable_outgoing_pings_for_environment" => {
+            install_filter(
+                &mut ctx,
+                "wp_should_disable_pings_for_environment",
+                field(input, "filter")?,
+                2,
+                &calls,
+            )?;
+            let names = [
+                "do_all_pingbacks",
+                "do_all_enclosures",
+                "do_all_trackbacks",
+                "generic_ping",
+            ];
+            for name in names {
+                ctx.hooks.add(
+                    "do_all_pings",
+                    name,
+                    10,
+                    Callback {
+                        function: Arc::new(|_, _| Value::Null),
+                        accepted_args: 0,
+                    },
+                );
+            }
+            wp_maybe_disable_outgoing_pings_for_environment(&mut ctx, b"production");
+            let left: Vec<Value> = names
+                .iter()
+                .map(|n| {
+                    Value::Bool(
+                        ctx.hooks
+                            .has_action("do_all_pings", Some(n), None)
+                            .to_bool(),
+                    )
+                })
+                .collect();
+            let mut list = PhpArray::new();
+            for (i, v) in left.into_iter().enumerate() {
+                list.insert(Key::Int(i as i64), v);
+            }
+            Ok(observed(&Value::Array(list), &calls))
         }
         _ => Err(format!("unknown comment_api vector {function}")),
     }

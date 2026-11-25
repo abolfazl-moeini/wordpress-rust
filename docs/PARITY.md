@@ -3310,7 +3310,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | comments_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comments_link; theme:tags-comments |
 | function | comments_number | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comments_number; theme:tags-comments |
 | function | comments_open | wp-includes/comment-template.php | verified | wprs-theme::comments::comments_open; theme:comment-blocks |
-| function | comments_popup_link | wp-includes/comment-template.php | not started |  |
+| function | comments_popup_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comments_popup_link; theme:tags-comments |
 | function | comments_template | wp-includes/comment-template.php | not started |  |
 | function | get_cancel_comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
 | function | get_comment_ID | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_id; theme:tags-comments |
@@ -3337,7 +3337,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_trackback_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_trackback_url; theme:tags-comments |
 | function | pings_open | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::pings_open; theme:tags-comments |
 | function | post_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::post_reply_link; theme:tags-comments |
-| function | trackback_rdf | wp-includes/comment-template.php | not started |  |
+| function | trackback_rdf | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::trackback_rdf (no W3C_Validator user agent); theme:tags-comments |
 | function | trackback_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::trackback_url; theme:tags-comments |
 | function | wp_comment_form_unfiltered_html_nonce | wp-includes/comment-template.php | not started |  |
 | function | wp_list_comments | wp-includes/comment-template.php | not started |  |
@@ -3399,7 +3399,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_handle_comment_submission | wp-includes/comment.php | verified | src/comment_post.rs::handle_submission; comment:submission |
 | function | wp_insert_comment | wp-includes/comment.php | verified | src/comment_post.rs::insert_comment; wprs_rest::comment_writes::create; src/cli/comment_write.rs (Comment_Command::create); comment:submission, http:rest-comment-create-admin, cli:comment:create |
 | function | wp_lazyload_comment_meta | wp-includes/comment.php | verified | wprs_model::comment_api::wp_lazyload_comment_meta; suite:wp_lazyload_comment_meta |
-| function | wp_maybe_disable_outgoing_pings_for_environment | wp-includes/comment.php | not started |  |
+| function | wp_maybe_disable_outgoing_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_maybe_disable_outgoing_pings_for_environment; suite:wp_maybe_disable_outgoing_pings_for_environment |
 | function | wp_maybe_disable_trackback_for_environment | wp-includes/comment.php | not started |  |
 | function | wp_maybe_disable_xmlrpc_pingback_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_maybe_disable_xmlrpc_pingback_for_environment; suite:wp_maybe_disable_xmlrpc_pingback_for_environment |
 | function | wp_new_comment | wp-includes/comment.php | verified | src/comment_post.rs::new_comment; comment:submission |
@@ -7496,7 +7496,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | comments_array | wp-includes/comment-template.php | not started |  |
 | hook | comments_number | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comments_number_text (filter fired by the tag); theme:tags-comments |
 | hook | comments_open | wp-includes/comment-template.php | verified | wp-includes/wprs-rest/src/comments.rs (dispatches comments_open); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
-| hook | comments_popup_link_attributes | wp-includes/comment-template.php | not started |  |
+| hook | comments_popup_link_attributes | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comments_popup_link (filter fired by the tag); theme:tags-comments |
 | hook | comments_template | wp-includes/comment-template.php | not started |  |
 | hook | comments_template_query_args | wp-includes/comment-template.php | not started |  |
 | hook | comments_template_top_level_query_args | wp-includes/comment-template.php | not started |  |
@@ -7518,7 +7518,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_comments_number | wp-includes/comment-template.php | verified | wprs-theme::comments::get_comments_number; theme:comment-blocks, theme:tags-comments |
 | hook | pings_open | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | post_comments_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_post_reply_link (filter fired by the tag); theme:tags-comments |
-| hook | respond_link | wp-includes/comment-template.php | not started |  |
+| hook | respond_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comments_popup_link (filter fired by the tag); theme:tags-comments |
 | hook | the_permalink | wp-includes/comment-template.php | not started |  |
 | hook | trackback_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_trackback_url (filter fired by the tag); theme:tags-comments |
 | hook | wp_list_comments_args | wp-includes/comment-template.php | not started |  |

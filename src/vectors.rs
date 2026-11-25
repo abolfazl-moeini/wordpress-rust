@@ -577,6 +577,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_close_comments_for_old_post", comment_api),
     ("_close_comments_for_old_posts", comment_api),
     ("get_comment_pages_count", comment_api),
+    (
+        "wp_maybe_disable_outgoing_pings_for_environment",
+        comment_api,
+    ),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),

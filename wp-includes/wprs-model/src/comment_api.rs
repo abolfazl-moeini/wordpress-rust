@@ -553,3 +553,17 @@ pub fn get_comment_pages_count(
     };
     Value::Int((total as f64 / per_page as f64).ceil() as i64)
 }
+
+/// wp-includes/comment.php::wp_maybe_disable_outgoing_pings_for_environment():
+/// outside production the pingback, trackback and generic ping callbacks leave
+/// `do_all_pings`.
+pub fn wp_maybe_disable_outgoing_pings_for_environment<C: HookContext>(
+    ctx: &mut C,
+    environment_type: &[u8],
+) {
+    if wp_should_disable_pings_for_environment(ctx, environment_type).to_bool() {
+        for callback in ["do_all_pingbacks", "do_all_trackbacks", "generic_ping"] {
+            ctx.hooks().remove_action("do_all_pings", callback, 10);
+        }
+    }
+}
