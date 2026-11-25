@@ -607,8 +607,11 @@ fn theme_dir_has(ctx: &mut Ctx, stylesheet: &str, file: &str) -> bool {
     wprs_theme::bundled::by_stylesheet(stylesheet).is_some_and(|bundled| {
         let template = file
             .strip_prefix("templates/")
-            .map(|name| ("templates", name))
-            .or_else(|| file.strip_prefix("parts/").map(|name| ("parts", name)));
+            .map(|name| ("wp_template", name))
+            .or_else(|| {
+                file.strip_prefix("parts/")
+                    .map(|name| ("wp_template_part", name))
+            });
         file == "style.css"
             || bundled.editor_styles.contains(&file)
             || template.is_some_and(|(kind, name)| {
@@ -721,4 +724,31 @@ pub(crate) fn the_custom_header_markup(ctx: &mut Ctx) -> Result<Vec<u8>> {
         return Err("the_custom_header_markup enqueueing wp-custom-header".into());
     }
     Ok(markup)
+}
+
+/// validate_current_theme(): `true` for a valid active theme. An invalid
+/// theme makes WordPress switch to the default theme, which is not supported
+/// here (switching away from an uncompiled theme).
+pub(crate) fn validate_current_theme(ctx: &mut Ctx) -> Result<bool> {
+    let validate = wprs_hooks::apply_filters(ctx, "validate_current_theme", Value::Bool(true), &[]);
+    if !validate.to_bool() {
+        return Ok(true);
+    }
+    let template = String::from_utf8_lossy(&get_template(ctx)?).into_owned();
+    let valid = (theme_dir_has(ctx, &template, "templates/index.html")
+        || theme_dir_has(ctx, &template, "block-templates/index.html")
+        || theme_dir_has(ctx, &template, "index.php"))
+        && theme_dir_has(ctx, &template, "style.css")
+        && {
+            if is_child_theme(ctx)? {
+                let stylesheet = String::from_utf8_lossy(&get_stylesheet(ctx)?).into_owned();
+                theme_dir_has(ctx, &stylesheet, "style.css")
+            } else {
+                true
+            }
+        };
+    if valid {
+        return Ok(true);
+    }
+    Err("validate_current_theme of an invalid active theme (switches themes)".into())
 }

@@ -404,6 +404,18 @@ fn active_op(ctx: &mut Ctx, op: &Json) -> Json {
         _ => None,
     };
     match op["op"].as_str() {
+        Some("validate_current_theme") => {
+            // An invalid theme makes PHP switch themes: only the valid ones run.
+            if crate::theme_functions::get_template(ctx)
+                .is_ok_and(|t| w::wp_get_theme(ctx, &t).is_ok_and(|theme| !theme.exists()))
+            {
+                return json!("__skip__");
+            }
+            match crate::theme_functions::validate_current_theme(ctx) {
+                Ok(b) => json!(b),
+                Err(e) => json!({"error": e}),
+            }
+        }
         Some("wp_is_block_theme") => match w::wp_is_block_theme(ctx) {
             Ok(b) => json!(b),
             Err(e) => json!({"error": e}),

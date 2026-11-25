@@ -222,7 +222,7 @@ ACTIVE_THEMES = [
 
 
 def active_programs():
-    calls = [{'op': 'wp_is_block_theme'}]
+    calls = [{'op': 'wp_is_block_theme'}, {'op': 'validate_current_theme'}]
     for slug in THEME_SLUGS:
         calls.append({'op': 'validate_theme_requirements', 'slug': slug})
     for errors in (False, True, None):

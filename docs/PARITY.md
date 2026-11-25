@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 10 |
 | cli-command | 415 | 0 |
-| function | 4383 | 143 |
+| function | 4383 | 144 |
 | hook | 3110 | 0 |
 | method | 7528 | 211 |
 | rest-route | 257 | 0 |
@@ -5903,7 +5903,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | the_header_image_tag | wp-includes/theme.php | verified | src/custom_header.rs::the_header_image_tag; theme-api:header |
 | function | the_header_video_url | wp-includes/theme.php | verified | src/custom_header.rs::the_header_video_url; theme-api:header |
 | function | unregister_default_headers | wp-includes/theme.php | verified | src/custom_header.rs::unregister_default_headers; theme-api:header |
-| function | validate_current_theme | wp-includes/theme.php | not started |  |
+| function | validate_current_theme | wp-includes/theme.php | verified | src/theme_functions.rs::validate_current_theme (valid themes; an invalid theme that would switch themes is Unsupported); theme-api:active |
 | function | validate_theme_requirements | wp-includes/theme.php | verified | src/wp_theme.rs::validate_theme_requirements; theme-api:active |
 | function | wp_clean_themes_cache | wp-includes/theme.php | verified | src/theme_functions.rs::wp_clean_themes_cache; theme-api:active |
 | function | wp_custom_css_cb | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/customize_preview.rs (custom_css_tag); admin:core-writes |

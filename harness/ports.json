@@ -31354,5 +31354,11 @@
       "theme-api:allowed-7",
       "theme-api:allowed-8"
     ]
+  },
+  "function:wp-includes/theme.php:validate_current_theme": {
+    "rust": "src/theme_functions.rs::validate_current_theme (valid themes; an invalid theme that would switch themes is Unsupported)",
+    "cases": [
+      "theme-api:active"
+    ]
   }
 }

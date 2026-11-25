@@ -134,6 +134,7 @@ function wprs_theme_active_program(array $program): array {
     foreach ($program['ops'] as $c) {
         switch ($c['op']) {
             case 'wp_is_block_theme': $r = wp_is_block_theme(); break;
+            case 'validate_current_theme': $r = wp_get_theme()->exists() ? validate_current_theme() : '__skip__'; break;
             case 'validate_theme_requirements': $r = validate_theme_requirements($c['slug']); break;
             case 'wp_get_themes': $r = array_keys(wp_get_themes(['errors' => $c['errors']])); break;
             case 'wp_get_themes_sorted':
