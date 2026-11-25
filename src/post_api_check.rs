@@ -200,6 +200,14 @@ impl RowId for Value {
     }
 }
 
+/// `name@priority` in a filters map: the hook and the priority (10 by default).
+fn hook_spec(spec: &str) -> (&str, i64) {
+    match spec.rsplit_once('@') {
+        Some((name, priority)) => (name, priority.parse().unwrap_or(10)),
+        None => (spec, 10),
+    }
+}
+
 fn user_arg(value: Option<&Json>) -> crate::user_auth::UserArg {
     match value {
         Some(Json::Null) | None => crate::user_auth::UserArg::None,
@@ -903,6 +911,16 @@ fn write_call(
                 other => other,
             }
         }
+        "update_post_status" => match wprs_rest::wp_update_post_fields(
+            ctx,
+            id,
+            vec![("post_status", bytes_arg(args, 1, ""))],
+        )
+        .map_err(rest)?
+        {
+            Ok(id) => Value::Int(id),
+            Err(_) => Value::Bool(false),
+        },
         "wp_unique_post_slug" => wprs_rest::wp_unique_post_slug_value(
             ctx,
             &bytes_arg(args, 0, ""),
@@ -1221,10 +1239,11 @@ fn run(
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
             let constant = Value::from_json(constant.clone());
+            let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
                 "constant",
-                10,
+                priority,
                 wprs_hooks::Callback {
                     function: Arc::new(move |_, _: &[Value]| constant.clone()),
                     accepted_args: 9,
@@ -1267,10 +1286,11 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
             let constant = Value::from_json(constant.clone());
+            let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
                 "constant",
-                10,
+                priority,
                 wprs_hooks::Callback {
                     function: Arc::new(move |_, _: &[Value]| constant.clone()),
                     accepted_args: 9,

@@ -109,12 +109,13 @@ function wprs_term_list($r) {
     return array_map(static fn($t) => $t instanceof WP_Term ? ['term_id' => (int) $t->term_id, 'name' => $t->name, 'slug' => $t->slug, 'taxonomy' => $t->taxonomy] : $t, $r);
 }
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
+function wprs_hook_spec($spec) { $p = strrpos($spec, '@'); return false === $p ? [$spec, 10] : [substr($spec, 0, $p), (int) substr($spec, $p + 1)]; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
-        foreach (($qc['filters'] ?? []) as $fh => $fc) { add_filter($fh, static fn() => $fc, 10, 9); }
+        foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => $fc, $fp, 9); }
         unset($GLOBALS['comment']);
         foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
@@ -201,7 +202,7 @@ if (isset($input['queries'])) {
                 $results[] = 'php: ' . get_class($error);
             }
         }
-        foreach (array_keys($qc['filters'] ?? []) as $fh) { remove_all_filters($fh); }
+        foreach (array_keys($qc['filters'] ?? []) as $fh) { remove_all_filters(wprs_hook_spec($fh)[0]); }
         $out[] = $results;
     }
     echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -225,9 +226,10 @@ foreach ($input['calls'] as $call) {
     $callFilters = [];
     foreach (($call['filters'] ?? []) as $hook => $constant) {
         $f = static fn() => $constant;
-        add_filter($hook, $f, 10, 9);
+        [$hook, $hookPriority] = wprs_hook_spec($hook);
+        add_filter($hook, $f, $hookPriority, 9);
         if (str_starts_with($hook, 'pre_option_')) { /* constant short-circuits get_option */ }
-        $callFilters[$hook] = $f;
+        $callFilters[] = [$hook, $f, $hookPriority];
     }
     try {
         $value = match ($call['fn']) {
@@ -325,6 +327,7 @@ foreach ($input['calls'] as $call) {
             })(),
             'get_pages' => (function () use ($a) { $r = get_pages($a[0]); return is_array($r) ? array_map(static fn($p) => (int) $p->ID, $r) : $r; })(),
             'wp_count_posts' => (function () use ($a) { $c = wp_count_posts($a[0], $a[1]); if (!empty($a[2])) { $c = wp_count_posts($a[0], $a[1]); } return (array) $c; })(),
+            'update_post_status' => (function () use ($a) { $r = wp_update_post(['ID' => $a[0], 'post_status' => $a[1]], true); return is_wp_error($r) ? false : (int) $r; })(),
             'wp_unique_post_slug' => wp_unique_post_slug($a[0], $a[1], $a[2], $a[3], $a[4]),
             'insert_draft_page' => (function () use ($a) {
                 $r = wp_insert_post(['post_author' => $a[0], 'post_content' => $a[2], 'post_status' => 'draft', 'post_title' => $a[1], 'post_type' => 'page'], true);
@@ -559,7 +562,7 @@ foreach ($input['calls'] as $call) {
         $row['error'] = 'php: ' . get_class($error);
     }
     restore_error_handler();
-    foreach ($callFilters as $hook => $f) { remove_filter($hook, $f, 10); }
+    foreach ($callFilters as [$hook, $f, $hookPriority]) { remove_filter($hook, $f, $hookPriority); }
     if (isset($call['uids'])) { $row['dump'] = wprs_dump_users($call['uids']); }
     if (isset($call['ids'])) { $row['dump'] = wprs_dump($call['ids']); }
     if ($notices) { $row['notices'] = $notices; }

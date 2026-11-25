@@ -228,7 +228,7 @@ def write_setup(rng):
              (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
              (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
              (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post'),
-             (900, 'Twin', 'twin', 'publish', 'post'), (901, 'Twin', 'twin', 'trash', 'post'), (902, 'Pair', 'pair', 'publish', 'post'), (903, 'Pair', 'pair', 'trash', 'post'),
+             (900, 'Twin', 'twin', 'publish', 'post'), (904, 'Soon', 'soon', 'draft', 'post'), (905, 'Soon page', 'soon-page', 'draft', 'page'), (901, 'Twin', 'twin', 'trash', 'post'), (902, 'Pair', 'pair', 'publish', 'post'), (903, 'Pair', 'pair', 'trash', 'post'),
              (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post')]
     values = ','.join(
         f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
@@ -459,6 +459,11 @@ def write_calls(rng, info):
         call('set_option', 'sticky_posts', start)
         for op, pid in (('stick', 5), ('stick', 8), ('stick', '8'), ('unstick', 7), ('unstick', 99), ('stick', 0), ('unstick', 5), ('unstick', 3), ('stick', 3)):
             call('sticky_op', op, pid)
+    # Transition hooks: callbacks after the core ones run; earlier ones are refused.
+    hooked = {'transition_post_status@25': 1, 'draft_to_publish': 1, 'publish_post@15': 1, 'publish_page@10': 1}
+    call('update_post_status', B + 904, 'publish', ids=[904], filters=dict(SITE, **hooked))
+    call('update_post_status', B + 905, 'publish', ids=[905], filters=dict(SITE, **hooked))
+    call('update_post_status', B + 904, 'draft', ids=[904], filters=dict(SITE, publish_to_draft=1, draft_post=1))
     # wp_insert_post() for a draft page, with the insert filters (new IDs follow the fixed posts).
     nid = 223
     for title, content, flt in (('Fresh page', 'Body', {}), ('Parented', 'Body', {'wp_insert_post_parent': B + 1}), ('', '', {}),

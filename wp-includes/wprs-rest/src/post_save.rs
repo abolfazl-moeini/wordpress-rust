@@ -1167,7 +1167,6 @@ fn insert_post_inner<C: RestContext>(
     }
     for hook in [
         "sanitize_title",
-        "transition_post_status",
         "post_updated",
         "wp_after_insert_post",
         "default_category_post_types",
@@ -1528,8 +1527,26 @@ fn transition_post_status<C: RestContext>(
 ) -> Result<(), RestError> {
     let new_name = String::from_utf8_lossy(new).into_owned();
     let old_name = String::from_utf8_lossy(old).into_owned();
-    require_unhooked(ctx, &format!("{old_name}_to_{new_name}"))?;
-    require_unhooked(ctx, &format!("{new_name}_{}", ty.name))?;
+    let type_hook = format!("{new_name}_{}", ty.name);
+    // The core callbacks below run inline; other callbacks run after them,
+    // which matches PHP only when none is registered before the last core one.
+    let core_type_priority = match type_hook.as_str() {
+        "publish_post" | "publish_page" => 10,
+        _ if new == b"future" => 5,
+        _ => i64::MIN,
+    };
+    for (hook, last_core) in [
+        ("transition_post_status", 20),
+        (type_hook.as_str(), core_type_priority),
+    ] {
+        if ctx
+            .hooks()
+            .lowest_priority(hook)
+            .is_some_and(|p| p < last_core)
+        {
+            return unsupported("transition callbacks before the core ones");
+        }
+    }
     // _transition_post_status.
     if old != b"publish" && new == b"publish" {
         let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
@@ -1576,6 +1593,23 @@ fn transition_post_status<C: RestContext>(
             &Value::Null,
         )?;
     }
+    let post_value = wprs_query::post_functions::wp_post_value(
+        &posts::get_post(ctx, id)?.ok_or(RestError::Database)?,
+    );
+    wprs_hooks::do_action(
+        ctx,
+        "transition_post_status",
+        &[
+            Value::String(new.to_vec()),
+            Value::String(old.to_vec()),
+            post_value.clone(),
+        ],
+    );
+    wprs_hooks::do_action(
+        ctx,
+        &format!("{old_name}_to_{new_name}"),
+        std::slice::from_ref(&post_value),
+    );
     if new == b"publish" && matches!(ty.name, "post" | "page") {
         // _delete_option_fresh_site (publish_post and publish_page).
         wprs_options::update(
@@ -1595,6 +1629,11 @@ fn transition_post_status<C: RestContext>(
         cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
         cron::schedule_single_event(ctx, timestamp(&gmt)?, "publish_future_post", &[id])?;
     }
+    wprs_hooks::do_action(
+        ctx,
+        &type_hook,
+        &[Value::Int(id), post_value, Value::String(old.to_vec())],
+    );
     Ok(())
 }
 
