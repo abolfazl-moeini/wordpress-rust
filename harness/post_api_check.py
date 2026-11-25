@@ -499,6 +499,8 @@ def write_calls(rng, info):
             if key in ('', '0') and pid == 214:
                 continue  # raw values: PHP serializes arrays, Rust stores JSON
             call('wp_post_get', p, key)
+    call('wp_delete_post', B + 215, True, ids=[215], filters={'pre_delete_attachment': False})
+    call('wp_delete_post', B + 215, True, ids=[215], filters={'delete_attachment': 1, 'delete_post': 1, 'deleted_post': 1})
     return out
 
 

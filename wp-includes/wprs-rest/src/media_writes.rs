@@ -2901,8 +2901,24 @@ fn delete_attachment_backups(basedir: &Path, meta: &PhpArray, backups: &PhpArray
 
 /// wp_delete_attachment( $id, true ) once checked: the rows, then
 /// wp_delete_attachment_files().
-fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// `Ok(false)` when `pre_delete_attachment` short-circuits.
+fn delete_attachment_rows_and_files<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<bool, RestError> {
     let prefix = ctx.table_prefix();
+    let post_value = posts::get_post(ctx, id)?.map_or(Value::Null, |row| {
+        wprs_query::post_functions::wp_post_value(&row)
+    });
+    let check = wprs_hooks::apply_filters(
+        ctx,
+        "pre_delete_attachment",
+        Value::Null,
+        &[post_value.clone(), Value::Bool(true)],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(false);
+    }
     let file = meta_rows(ctx, id, "_wp_attached_file")?
         .into_iter()
         .next()
@@ -2921,7 +2937,13 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     if recount {
         require_unhooked(ctx, "edit_post_attachment")?;
     }
+    // delete_attachment, with its core callback _delete_attachment_theme_mod().
     delete_attachment_theme_mods(ctx, id)?;
+    wprs_hooks::do_action(
+        ctx,
+        "delete_attachment",
+        &[Value::Int(id), post_value.clone()],
+    );
     // wp_delete_object_term_relationships( $post_id, array( 'category', 'post_tag' ) )
     // and get_object_taxonomies( 'attachment' ) (empty in core).
     for taxonomy in ["category", "post_tag"] {
@@ -2956,7 +2978,9 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     ))?;
     // delete_post runs _wp_delete_post_menu_item before the attachment row goes.
     crate::term_writes::delete_post_menu_items(ctx, id)?;
+    wprs_hooks::do_action(ctx, "delete_post", &[Value::Int(id), post_value.clone()]);
     ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
+    wprs_hooks::do_action(ctx, "deleted_post", &[Value::Int(id), post_value.clone()]);
     // wp_delete_attachment_files.
     let basedir = ctx.uploads_basedir();
     let main = if !file.is_empty() && !file.starts_with(b"/") && !file.contains(&b'\\') {
@@ -3004,7 +3028,7 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     if let Some(main) = main {
         let _ = std::fs::remove_file(main);
     }
-    Ok(())
+    Ok(true)
 }
 
 /// wp_delete_attachment( $id, true ): pre-flight checks before deleting.
@@ -3017,16 +3041,13 @@ pub fn wp_delete_attachment_check<C: RestContext>(ctx: &mut C, id: i64) -> Resul
 
 /// wp_delete_attachment( $id, true ) for an existing attachment, with the
 /// hooks it runs required to be unhooked.
-pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// Returns `Ok(false)` when `pre_delete_attachment` short-circuits.
+pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
     wp_delete_attachment_check(ctx, id)?;
     delete_attachment_rows_and_files(ctx, id)
 }
 
-const DELETE_HOOKS: [&str; 13] = [
-    "pre_delete_attachment",
-    "delete_attachment",
-    "delete_post",
-    "deleted_post",
+const DELETE_HOOKS: [&str; 9] = [
     "delete_postmeta",
     "deleted_postmeta",
     "delete_post_meta",
@@ -3058,10 +3079,6 @@ pub(crate) fn delete<C: RestContext + 'static>(
     for hook in [
         "rest_attachment_trashable",
         "rest_delete_attachment",
-        "pre_delete_attachment",
-        "delete_attachment",
-        "delete_post",
-        "deleted_post",
         "delete_postmeta",
         "deleted_postmeta",
         "delete_post_meta",
@@ -3090,7 +3107,9 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     delete_attachment_checks(ctx, id)?;
     let previous = posts::written_response(ctx, &posts::ATTACHMENT, id)?.data;
-    delete_attachment_rows_and_files(ctx, id)?;
+    if !delete_attachment_rows_and_files(ctx, id)? {
+        return unsupported("REST attachment deletion short-circuited by pre_delete_attachment");
+    }
     Ok(Ok(crate::RestResponse::new(crate::assoc(vec![
         ("deleted", Value::Bool(true)),
         ("previous", previous),

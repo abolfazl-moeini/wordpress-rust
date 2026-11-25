@@ -35343,5 +35343,19 @@
     "cases": [
       "theme-api:header"
     ]
+  },
+  "hook:wp-includes/post.php:pre_delete_attachment": {
+    "rust": "wp-includes/wprs-rest/src/media_writes.rs::delete_attachment_rows_and_files (dispatches pre_delete_attachment)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-media"
+    ]
+  },
+  "hook:wp-includes/post.php:delete_attachment": {
+    "rust": "wp-includes/wprs-rest/src/media_writes.rs::delete_attachment_rows_and_files (dispatches delete_attachment)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-media"
+    ]
   }
 }

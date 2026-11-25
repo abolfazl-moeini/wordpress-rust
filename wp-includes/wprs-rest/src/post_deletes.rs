@@ -129,8 +129,7 @@ pub fn wp_delete_post<C: RestContext>(
         }
         // wp_delete_attachment(): MEDIA_TRASH is off, so it always deletes.
         b"attachment" => {
-            crate::media_writes::wp_delete_attachment(ctx, id)?;
-            return Ok(true);
+            return crate::media_writes::wp_delete_attachment(ctx, id);
         }
         // The font types run their own before/after delete callbacks.
         b"wp_font_family" | b"wp_font_face" => {
