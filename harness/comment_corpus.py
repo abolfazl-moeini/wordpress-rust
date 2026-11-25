@@ -71,6 +71,9 @@ FILTER_CTX = ['rest_filter_response_by_context']
 ROUTE_METHODS_EXTRA = ['register_rest_field']
 WIDGET4_METHODS = ['wp_convert_widget_settings', 'wp_widget_rss_process', 'wp_widget_rss_form']
 WIDGET5_METHODS = ['wp_sidebar_description']
+HTTP_RESP = ['__construct', 'get_data', 'get_headers', 'get_status', 'header', 'jsonSerialize', 'set_data', 'set_headers', 'set_status']
+REST_RESP = ['add_link', 'add_links', 'as_error', 'get_curies', 'get_links', 'get_matched_handler', 'get_matched_route', 'is_error', 'link_header', 'remove_link', 'set_matched_handler', 'set_matched_route']
+RESP_FUNCS = ['WP_HTTP_Response::' + m for m in HTTP_RESP] + ['WP_REST_Response::' + m for m in REST_RESP]
 AUTH_METHODS = ['rest_cookie_collect_status', 'rest_application_password_collect_status',
                 'rest_application_password_check_errors', 'rest_get_authenticated_app_password']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
@@ -80,11 +83,13 @@ COUNTS.update({name: 96 for name in WIDGET4_METHODS})
 COUNTS.update({'register_rest_field': 64})
 COUNTS.update({name: 64 for name in WIDGET5_METHODS})
 COUNTS.update({name: 64 for name in AUTH_METHODS})
+COUNTS.update({name: 40 for name in RESP_FUNCS})
 COUNTS.update({'rest_filter_response_by_context': 160})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
 SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS + WIDGET5_METHODS})
 SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX + ROUTE_METHODS_EXTRA + AUTH_METHODS})
+SOURCES.update({name: ('wp-includes/class-wp-http-response.php' if name.startswith('WP_HTTP') else 'wp-includes/rest-api/class-wp-rest-response.php') for name in RESP_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -736,6 +741,47 @@ def auth_program(rng, function):
     return {'ops': ops}
 
 
+def resp_data(rng):
+    return rng.choice([hx('plain'), None, 5, arr([('code', 'rest_y'), ('message', 'Why'), ('data', None)]),
+                       arr([('code', 'rest_x'), ('message', 'Boom'), ('data', arr([('status', 400)]))]),
+                       arr([('code', 'rest_a'), ('message', 'A'), ('data', arr([('status', 404)])),
+                            ('additional_errors', {'array': [[0, arr([('code', 'rest_b'), ('message', 'B'), ('data', arr([('x', 1)]))])],
+                                                              [1, arr([('code', 'rest_a'), ('message', 'A2'), ('data', None)])]]})])])
+
+
+def resp_op(rng, name):
+    rel = hx(rng.choice(['self', 'collection', 'author', 'https://api.w.org/term', 'x']))
+    href = hx(rng.choice(['http://a.test/1', 'http://a.test/2', '0', '']))
+    attrs = rng.choice([arr([]), arr([('embeddable', True)]), arr([('href', 'ignored'), ('title', 'T')])])
+    ops = {
+        'get_data': ['get_data'], 'set_data': ['set_data', resp_data(rng)], 'get_headers': ['get_headers'],
+        'set_headers': ['set_headers', arr([('X-A', 'a'), ('Link', 'l')]) if rng.random() < .6 else arr([])],
+        'header': ['header', hx(rng.choice(['X-A', 'Link', 'X-B'])), hx(rng.choice(['v1', 'v2', '0'])), rng.choice([True, False])],
+        'get_status': ['get_status'], 'set_status': ['set_status', rng.choice([200, 404, 500, hx('301'), -400, hx('abc'), 0, 399, 400])],
+        'jsonSerialize': ['jsonSerialize'], '__construct': ['get_status'],
+        'add_link': ['add_link', rel, href, attrs], 'remove_link': ['remove_link', rel, rng.choice([href, None, hx(''), hx('http://a.test/1')])],
+        'add_links': ['add_links', {'array': [[rel, rng.choice([arr([('href', 'http://a.test/1'), ('title', 'T')]),
+                                                                {'array': [[0, arr([('href', 'http://a.test/2')])], [1, arr([('href', 'http://a.test/3'), ('x', 1)])]]}])]]}],
+        'get_links': ['get_links'],
+        'link_header': ['link_header', rel, hx('http://a.test/x'), rng.choice([arr([]), arr([('title', 'A title'), ('type', 'text/html')])])],
+        'get_matched_route': ['get_matched_route'], 'set_matched_route': ['set_matched_route', hx(rng.choice(['/wp/v2/posts', '']))],
+        'get_matched_handler': ['get_matched_handler'], 'set_matched_handler': ['set_matched_handler', rng.choice([None, hx('cb'), arr([('callback', 'x')])])],
+        'is_error': ['is_error'], 'as_error': ['as_error'], 'get_curies': ['get_curies'],
+    }
+    return ops[name]
+
+
+def resp_program(rng, function):
+    focus = function.split('::')[1]
+    pool = ['get_data', 'get_status', 'add_link', 'get_links', 'header', 'get_headers', 'is_error', 'set_status', 'set_data']
+    ops = [resp_op(rng, rng.choice(pool)) for _ in range(rng.choice([1, 2, 3, 5]))]
+    ops.append(resp_op(rng, focus))
+    ops.append(resp_op(rng, rng.choice(['get_links', 'get_headers', 'get_data'])))
+    return {'data': resp_data(rng), 'status': rng.choice([200, 200, 404, 500, hx('400'), 400, 301, -404, hx('x')]),
+            'headers': rng.choice([arr([]), arr([('X-A', 'a')]), arr([('Link', 'l')])]), 'ops': ops,
+            'curie_filter': filter_spec(rng, [arr([(0, arr([('name', 'x'), ('href', 'http://x/{rel}')]))]), arr([]), arr([('k', 1)])]) if rng.random() < .3 else None}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -982,6 +1028,8 @@ def programs(function):
             item = filter_context_program(rng)
         elif function in AUTH_METHODS:
             item = auth_program(rng, function)
+        elif function in RESP_FUNCS:
+            item = resp_program(rng, function)
         elif function == 'register_rest_field':
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:

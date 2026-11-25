@@ -5328,7 +5328,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_default_additional_properties_to_false | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_default_additional_properties_to_false; suite:rest_default_additional_properties_to_false |
 | function | rest_do_request | wp-includes/rest-api.php | not started |  |
 | function | rest_ensure_request | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_ensure_request; suite:rest_ensure_request |
-| function | rest_ensure_response | wp-includes/rest-api.php | not started |  |
+| function | rest_ensure_response | wp-includes/rest-api.php | verified | wprs_rest::response::WpRestResponse::new (data wrapped as a 200 response); suite:WP_HTTP_Response::__construct |
 | function | rest_filter_response_by_context | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_filter_response_by_context (array data); suite:rest_filter_response_by_context |
 | function | rest_filter_response_fields | wp-includes/rest-api.php | verified | wprs-rest::params::filter_fields; http:rest-posts-fields, http:rest-post-fields-links |
 | function | rest_find_any_matching_schema | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_find_any_matching_schema; suite:rest_find_any_matching_schema |
@@ -8591,7 +8591,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_rest_server_class | wp-includes/rest-api.php | not started |  |
 | hook | rest_request_from_url | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
 | hook | rest_request_parameter_order | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest::get_parameter_order; suite:WP_REST_Request::get_parameter_order, suite:WP_REST_Request::get_param |
-| hook | rest_response_link_curies | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
+| hook | rest_response_link_curies | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse::get_curies; suite:WP_REST_Response::get_curies |
 | hook | big_image_size_threshold | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | image_max_bit_depth | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | image_strip_meta | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
@@ -12462,15 +12462,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTTP_Requests_Response::set_headers | wp-includes/class-wp-http-requests-response.php | not started |  |
 | method | WP_HTTP_Requests_Response::set_status | wp-includes/class-wp-http-requests-response.php | not started |  |
 | method | WP_HTTP_Requests_Response::to_array | wp-includes/class-wp-http-requests-response.php | not started |  |
-| method | WP_HTTP_Response::__construct | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::get_data | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::get_headers | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::get_status | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::header | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::jsonSerialize | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::set_data | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::set_headers | wp-includes/class-wp-http-response.php | not started |  |
-| method | WP_HTTP_Response::set_status | wp-includes/class-wp-http-response.php | not started |  |
+| method | WP_HTTP_Response::__construct | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::__construct |
+| method | WP_HTTP_Response::get_data | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::get_data |
+| method | WP_HTTP_Response::get_headers | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::get_headers |
+| method | WP_HTTP_Response::get_status | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::get_status |
+| method | WP_HTTP_Response::header | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::header |
+| method | WP_HTTP_Response::jsonSerialize | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::jsonSerialize |
+| method | WP_HTTP_Response::set_data | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::set_data |
+| method | WP_HTTP_Response::set_headers | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::set_headers |
+| method | WP_HTTP_Response::set_status | wp-includes/class-wp-http-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_HTTP_Response::set_status |
 | method | WP_Http_Streams::request | wp-includes/class-wp-http-streams.php | not started |  |
 | method | WP_Http_Streams::test | wp-includes/class-wp-http-streams.php | not started |  |
 | method | WP_Http_Streams::verify_ssl_certificate | wp-includes/class-wp-http-streams.php | not started |  |
@@ -14969,18 +14969,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Request::set_query_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_query_params |
 | method | WP_REST_Request::set_route | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_route |
 | method | WP_REST_Request::set_url_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_url_params |
-| method | WP_REST_Response::add_link | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::add_links | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::as_error | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::get_curies | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::get_links | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::get_matched_handler | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::get_matched_route | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::is_error | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::link_header | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::remove_link | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::set_matched_handler | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
-| method | WP_REST_Response::set_matched_route | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
+| method | WP_REST_Response::add_link | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::add_link |
+| method | WP_REST_Response::add_links | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::add_links |
+| method | WP_REST_Response::as_error | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::as_error |
+| method | WP_REST_Response::get_curies | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::get_curies |
+| method | WP_REST_Response::get_links | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::get_links |
+| method | WP_REST_Response::get_matched_handler | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::get_matched_handler |
+| method | WP_REST_Response::get_matched_route | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::get_matched_route |
+| method | WP_REST_Response::is_error | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::is_error |
+| method | WP_REST_Response::link_header | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::link_header |
+| method | WP_REST_Response::remove_link | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::remove_link |
+| method | WP_REST_Response::set_matched_handler | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::set_matched_handler |
+| method | WP_REST_Response::set_matched_route | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::set_matched_route |
 | method | WP_REST_Server::__construct | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::add_active_theme_link_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::should_add_active_theme_link; http:rest-admin-index, http:rest-subscriber-index, http:rest-index |
 | method | WP_REST_Server::add_image_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::add_image (zero IDs); http:rest-index |

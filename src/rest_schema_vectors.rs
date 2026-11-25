@@ -22,6 +22,7 @@ use wprs_model::rest_schema::{
 };
 use wprs_php::{Key, PhpArray, Value};
 use wprs_rest::request::{RequestError, WpRestRequest};
+use wprs_rest::response::WpRestResponse;
 use wprs_rest::rest_misc::{
     ErrorEntry, rest_convert_error_to_response, rest_ensure_request, rest_get_avatar_sizes,
     rest_get_endpoint_args_for_schema, rest_is_field_included,
@@ -293,7 +294,130 @@ fn request_program(input: &Json) -> Result<Json, String> {
     Ok(observed(&list_value(results), &calls))
 }
 
+/// `['errors' => $e->errors, 'error_data' => $e->error_data]` for the `add()` calls.
+fn error_props(entries: &[ErrorEntry]) -> Value {
+    let mut errors = PhpArray::new();
+    let mut error_data = PhpArray::new();
+    for entry in entries {
+        let k = Key::from_bytes(entry.code.clone());
+        let mut messages = match errors.get(&k) {
+            Some(Value::Array(m)) => m.clone(),
+            _ => PhpArray::new(),
+        };
+        let next = messages.iter().count() as i64;
+        messages.insert(Key::Int(next), Value::String(entry.message.clone()));
+        errors.insert(k.clone(), Value::Array(messages));
+        let non_empty = match &entry.data {
+            Value::Null => false,
+            Value::String(d) => !(d.is_empty() || d == b"0"),
+            Value::Array(a) => a.iter().next().is_some(),
+            other => other.to_bool(),
+        };
+        if non_empty {
+            error_data.insert(k, entry.data.clone());
+        }
+    }
+    let mut out = PhpArray::new();
+    out.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+    out.insert(
+        Key::from_bytes(b"error_data".to_vec()),
+        Value::Array(error_data),
+    );
+    Value::Array(out)
+}
+
+fn response_program(input: &Json) -> Result<Json, String> {
+    let calls: Calls = Arc::default();
+    let mut ctx = CommentVecCtx::default();
+    if !field(input, "curie_filter")?.is_null() {
+        install_filter(
+            &mut ctx,
+            "rest_response_link_curies",
+            field(input, "curie_filter")?,
+            1,
+            &calls,
+        )?;
+    }
+    let mut response = WpRestResponse::new(
+        value_in(field(input, "data")?)?,
+        &value_in(field(input, "status")?)?,
+        value_in(field(input, "headers")?)?,
+    );
+    let mut results = Vec::new();
+    for op in field(input, "ops")?.as_array().ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let array_arg = |i: usize| match arg(i) {
+            Value::Array(arr) => arr,
+            _ => PhpArray::new(),
+        };
+        results.push(match name {
+            "get_data" | "jsonSerialize" => response.get_data().clone(),
+            "set_data" => {
+                response.set_data(arg(0));
+                Value::Null
+            }
+            "get_headers" => response.get_headers().clone(),
+            "set_headers" => {
+                response.set_headers(arg(0));
+                Value::Null
+            }
+            "header" => {
+                response.header(&arg(0), &arg(1), matches!(arg(2), Value::Bool(true)));
+                Value::Null
+            }
+            "get_status" => Value::Int(response.get_status()),
+            "set_status" => {
+                response.set_status(&arg(0));
+                Value::Null
+            }
+            "add_link" => {
+                response.add_link(&arg(0), &arg(1), &arg(2));
+                Value::Null
+            }
+            "remove_link" => {
+                let href = a.get(1).filter(|v| !matches!(v, Value::Null)).cloned();
+                response.remove_link(&arg(0), href.as_ref());
+                Value::Null
+            }
+            "add_links" => {
+                response.add_links(&array_arg(0));
+                Value::Null
+            }
+            "get_links" => Value::Array(response.get_links().clone()),
+            "link_header" => {
+                response.link_header(
+                    &arg(0).to_string_bytes(),
+                    &arg(1).to_string_bytes(),
+                    &array_arg(2),
+                );
+                Value::Null
+            }
+            "get_matched_route" => response.get_matched_route().clone(),
+            "set_matched_route" => {
+                response.set_matched_route(arg(0));
+                Value::Null
+            }
+            "get_matched_handler" => response.get_matched_handler().clone(),
+            "set_matched_handler" => {
+                response.set_matched_handler(arg(0));
+                Value::Null
+            }
+            "is_error" => Value::Bool(response.is_error()),
+            "as_error" => response.as_error().map_or(Value::Null, |e| error_props(&e)),
+            "get_curies" => response.get_curies(&mut ctx),
+            other => return Err(format!("unknown response op {other}")),
+        });
+    }
+    Ok(observed(&list_value(results), &calls))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function.starts_with("WP_REST_Response::") || function.starts_with("WP_HTTP_Response::") {
+        return response_program(input);
+    }
     if function.starts_with("WP_REST_Request::") {
         return request_program(input);
     }

@@ -25,6 +25,7 @@ mod comment_writes;
 mod comments;
 mod cron;
 pub mod request;
+pub mod response;
 pub mod rest_misc;
 pub mod schema;
 pub use cron::wp_cron;
