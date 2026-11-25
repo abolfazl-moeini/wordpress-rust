@@ -536,3 +536,243 @@ pub fn wp_page_menu<C: ThemeContext>(
     }
     Ok(Some(menu))
 }
+
+/// Walker::walk()'s display order: each page with its depth.
+fn walk_order(pages: &[Row], max_depth: i64) -> Vec<(usize, i64)> {
+    let mut order = Vec::new();
+    if max_depth < -1 || pages.is_empty() {
+        return order;
+    }
+    if max_depth == -1 {
+        return (0..pages.len()).map(|i| (i, 0)).collect();
+    }
+    let mut top = Vec::new();
+    let mut children: Vec<(i64, Vec<usize>)> = Vec::new();
+    let add = |children: &mut Vec<(i64, Vec<usize>)>, parent: i64, i: usize| match children
+        .iter_mut()
+        .find(|(p, _)| *p == parent)
+    {
+        Some((_, kids)) => kids.push(i),
+        None => children.push((parent, vec![i])),
+    };
+    for (i, page) in pages.iter().enumerate() {
+        match parent_of(page) {
+            0 => top.push(i),
+            parent => add(&mut children, parent, i),
+        }
+    }
+    if top.is_empty() {
+        let root = parent_of(&pages[0]);
+        children.clear();
+        for (i, page) in pages.iter().enumerate() {
+            let parent = parent_of(page);
+            if parent == root {
+                top.push(i);
+            } else {
+                add(&mut children, parent, i);
+            }
+        }
+    }
+    fn visit(
+        pages: &[Row],
+        i: usize,
+        children: &mut Vec<(i64, Vec<usize>)>,
+        max_depth: i64,
+        depth: i64,
+        order: &mut Vec<(usize, i64)>,
+    ) {
+        order.push((i, depth));
+        let id = post_id(&pages[i]);
+        if (max_depth == 0 || max_depth > depth + 1)
+            && let Some(at) = children.iter().position(|(p, _)| *p == id)
+        {
+            let kids = children[at].1.clone();
+            for kid in kids {
+                visit(pages, kid, children, max_depth, depth + 1, order);
+            }
+            if let Some(at) = children.iter().position(|(p, _)| *p == id) {
+                children.remove(at);
+            }
+        }
+    }
+    for i in top {
+        visit(pages, i, &mut children, max_depth, 0, &mut order);
+    }
+    if max_depth == 0 {
+        let orphans: Vec<usize> = std::mem::take(&mut children)
+            .into_iter()
+            .flat_map(|(_, kids)| kids)
+            .collect();
+        for i in orphans {
+            order.push((i, 0));
+        }
+    }
+    order
+}
+
+/// `walk_page_dropdown_tree( $pages, $depth, $args )` with Walker_PageDropdown.
+pub fn walk_page_dropdown_tree<C: ThemeContext>(
+    ctx: &mut C,
+    pages: &[Row],
+    depth: i64,
+    args: &PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    let value_field = args
+        .get(&key("value_field"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"ID".to_vec());
+    let selected = args.get(&key("selected")).map_or(0, Value::to_int);
+    let mut out = Vec::new();
+    for (i, level) in walk_order(pages, depth) {
+        let page = &pages[i];
+        let id = post_id(page);
+        let field = String::from_utf8_lossy(&value_field).into_owned();
+        let value = if field == "ID" {
+            id.to_string().into_bytes()
+        } else {
+            match wprs_query::wp_query::post_field(page, &field) {
+                Some(v) => v.to_vec(),
+                None => id.to_string().into_bytes(),
+            }
+        };
+        out.extend(format!("\t<option class=\"level-{level}\" value=\"").as_bytes());
+        out.extend(content::esc_attr(ctx, &value)?);
+        out.push(b'"');
+        if id == selected {
+            out.extend(b" selected=\"selected\"");
+        }
+        out.push(b'>');
+        let mut title = content::field(page, "post_title");
+        if title.is_empty() {
+            title = format!("#{id} (no title)").into_bytes();
+        }
+        let title = apply_filters(
+            ctx,
+            "list_pages",
+            Value::String(title),
+            &[wprs_query::post_functions::wp_post_value(page)],
+        );
+        take_hook_error(ctx)?;
+        out.extend(
+            "&nbsp;"
+                .repeat(usize::try_from(level * 3).unwrap_or(0))
+                .as_bytes(),
+        );
+        out.extend(super::general::esc_html(ctx, &title.to_string_bytes())?);
+        out.extend(b"</option>\n");
+    }
+    Ok(out)
+}
+
+/// `wp_dropdown_pages( $args )`: echoed when `echo` is set, and returned.
+pub fn wp_dropdown_pages<C: ThemeContext>(
+    ctx: &mut C,
+    args: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut defaults = PhpArray::new();
+    for (name, value) in [
+        ("depth", Value::Int(0)),
+        ("child_of", Value::Int(0)),
+        ("selected", Value::Int(0)),
+        ("echo", Value::Int(1)),
+        ("name", Value::String(b"page_id".to_vec())),
+        ("id", Value::String(Vec::new())),
+        ("class", Value::String(Vec::new())),
+        ("show_option_none", Value::String(Vec::new())),
+        ("show_option_no_change", Value::String(Vec::new())),
+        ("option_none_value", Value::String(Vec::new())),
+        ("value_field", Value::String(b"ID".to_vec())),
+    ] {
+        defaults.insert(key(name), value);
+    }
+    let mut parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
+    if parsed.get(&key("walker")).is_some_and(Value::to_bool) {
+        return Err(ThemeError::Unsupported(
+            "wp_dropdown_pages with a custom walker".into(),
+        ));
+    }
+    let pages = match wprs_query::post_functions::get_pages(ctx, &Value::Array(parsed.clone()))? {
+        Value::Array(list) => {
+            let mut rows = Vec::new();
+            for (_, page) in list.iter() {
+                let id = match page {
+                    Value::Object { properties, .. } => {
+                        properties.get(&key("ID")).map_or(0, Value::to_int)
+                    }
+                    other => other.to_int(),
+                };
+                if let Some(row) = wprs_query::cache::get_post(ctx, id)? {
+                    rows.push(row);
+                }
+            }
+            rows
+        }
+        _ => Vec::new(),
+    };
+    let arg =
+        |parsed: &PhpArray, name: &str| parsed.get(&key(name)).cloned().unwrap_or(Value::Null);
+    if !arg(&parsed, "id").to_bool() {
+        let name = arg(&parsed, "name");
+        parsed.insert(key("id"), name);
+    }
+    let mut output = Vec::new();
+    if !pages.is_empty() {
+        let class = arg(&parsed, "class");
+        output.extend(b"<select name='");
+        output.extend(content::esc_attr(
+            ctx,
+            &arg(&parsed, "name").to_string_bytes(),
+        )?);
+        output.push(b'\'');
+        if class.to_bool() {
+            output.extend(b" class='");
+            output.extend(content::esc_attr(ctx, &class.to_string_bytes())?);
+            output.push(b'\'');
+        }
+        output.extend(b" id='");
+        output.extend(content::esc_attr(
+            ctx,
+            &arg(&parsed, "id").to_string_bytes(),
+        )?);
+        output.extend(b"'>\n");
+        let no_change = arg(&parsed, "show_option_no_change");
+        if no_change.to_bool() {
+            output.extend(b"\t<option value=\"-1\">");
+            output.extend(no_change.to_string_bytes());
+            output.extend(b"</option>\n");
+        }
+        let none = arg(&parsed, "show_option_none");
+        if none.to_bool() {
+            output.extend(b"\t<option value=\"");
+            output.extend(content::esc_attr(
+                ctx,
+                &arg(&parsed, "option_none_value").to_string_bytes(),
+            )?);
+            output.extend(b"\">");
+            output.extend(none.to_string_bytes());
+            output.extend(b"</option>\n");
+        }
+        let depth = arg(&parsed, "depth").to_int();
+        output.extend(walk_page_dropdown_tree(ctx, &pages, depth, &parsed)?);
+        output.extend(b"</select>\n");
+    }
+    let mut page_list = PhpArray::new();
+    for (i, page) in pages.iter().enumerate() {
+        page_list.insert(
+            Key::Int(i as i64),
+            wprs_query::post_functions::wp_post_value(page),
+        );
+    }
+    let html = apply_filters(
+        ctx,
+        "wp_dropdown_pages",
+        Value::String(output),
+        &[Value::Array(parsed.clone()), Value::Array(page_list)],
+    );
+    take_hook_error(ctx)?;
+    let html = html.to_string_bytes();
+    if arg(&parsed, "echo").to_bool() {
+        echo(ctx, &html);
+    }
+    Ok(html)
+}

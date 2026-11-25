@@ -113,6 +113,12 @@ fn call(
             ctx,
             &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Array(Vec::new()))),
         )?),
+        "wp_dropdown_pages" => text_json(classic::page_list::wp_dropdown_pages(
+            ctx,
+            &wprs_php::Value::from_json(
+                args.first().cloned().unwrap_or(Json::String(String::new())),
+            ),
+        )?),
         "wp_list_pages" => optional(classic::page_list::wp_list_pages(
             ctx,
             &wprs_php::Value::from_json(
