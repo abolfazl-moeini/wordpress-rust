@@ -59,6 +59,7 @@ mod user_auth;
 mod vectors;
 mod widget_class_vectors;
 mod widget_factory_vectors;
+mod widget_runtime_vectors;
 mod widgets_api_vectors;
 mod wp_theme;
 mod wxr;

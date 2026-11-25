@@ -18,6 +18,7 @@ pub mod taxonomy_api;
 pub mod user;
 pub mod widget_class;
 pub mod widget_factory;
+pub mod widget_runtime;
 pub mod widgets_api;
 
 use std::fmt;

@@ -415,6 +415,12 @@ fn response_program(input: &Json) -> Result<Json, String> {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if matches!(
+        function,
+        "register_widget" | "unregister_widget" | "the_widget" | "dynamic_sidebar"
+    ) {
+        return crate::widget_runtime_vectors::replay(input);
+    }
     if function.starts_with("WP_Widget_Factory::") {
         return crate::widget_factory_vectors::replay(input);
     }
