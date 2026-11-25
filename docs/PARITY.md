@@ -7478,15 +7478,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | comment_form_before | wp-includes/comment-template.php | not started |  |
 | hook | comment_form_before_fields | wp-includes/comment-template.php | not started |  |
 | hook | comment_form_comments_closed | wp-includes/comment-template.php | not started |  |
-| hook | comment_form_default_fields | wp-includes/comment-template.php | not started |  |
-| hook | comment_form_defaults | wp-includes/comment-template.php | not started |  |
-| hook | comment_form_field_comment | wp-includes/comment-template.php | not started |  |
-| hook | comment_form_fields | wp-includes/comment-template.php | not started |  |
+| hook | comment_form_default_fields | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
+| hook | comment_form_defaults | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
+| hook | comment_form_field_comment | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
+| hook | comment_form_fields | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
 | hook | comment_form_logged_in | wp-includes/comment-template.php | not started |  |
 | hook | comment_form_logged_in_after | wp-includes/comment-template.php | not started |  |
 | hook | comment_form_must_log_in_after | wp-includes/comment-template.php | not started |  |
-| hook | comment_form_submit_button | wp-includes/comment-template.php | not started |  |
-| hook | comment_form_submit_field | wp-includes/comment-template.php | not started |  |
+| hook | comment_form_submit_button | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
+| hook | comment_form_submit_field | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
 | hook | comment_form_top | wp-includes/comment-template.php | not started |  |
 | hook | comment_id_fields | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_id_fields (filter fired by the tag); theme:tags-comments, theme:comment-blocks |
 | hook | comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_reply_link (filter fired by the tag); theme:tags-comments, theme:comment-blocks |
@@ -7508,7 +7508,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_comment_author_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | get_comment_author_url | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_author_url; theme:comment-blocks, theme:tags-comments |
 | hook | get_comment_author_url_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
-| hook | get_comment_date | wp-includes/comment-template.php | not started |  |
+| hook | get_comment_date | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
 | hook | get_comment_excerpt | wp-includes/comment-template.php | not started |  |
 | hook | get_comment_link | wp-includes/comment-template.php | not started |  |
 | hook | get_comment_text | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_text (filter fired by the tag); theme:tags-comments |
@@ -7519,7 +7519,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pings_open | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | post_comments_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_post_reply_link (filter fired by the tag); theme:tags-comments |
 | hook | respond_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comments_popup_link (filter fired by the tag); theme:tags-comments |
-| hook | the_permalink | wp-includes/comment-template.php | not started |  |
+| hook | the_permalink | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
 | hook | trackback_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_trackback_url (filter fired by the tag); theme:tags-comments |
 | hook | wp_list_comments_args | wp-includes/comment-template.php | not started |  |
 | hook | allow_empty_comment | wp-includes/comment.php | not started |  |
