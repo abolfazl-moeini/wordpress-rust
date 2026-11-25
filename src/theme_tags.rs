@@ -91,6 +91,24 @@ fn call(
             Json::Null
         }
         "get_search_query" => text_json(general::get_search_query(ctx, arg_bool(args, 0, true))?),
+        "body_class" => {
+            general::body_class(ctx)?;
+            Json::Null
+        }
+        "post_class" => {
+            classic::post::post_class(ctx)?;
+            Json::Null
+        }
+        "the_content" => {
+            classic::post::the_content(ctx, None)?;
+            Json::Null
+        }
+        "get_the_content" => text_json(classic::post::get_the_content(ctx, None)?),
+        "the_excerpt" => {
+            classic::post::the_excerpt(ctx)?;
+            Json::Null
+        }
+        "wp_link_pages" => text_json(classic::post_template::wp_link_pages(ctx)?),
         "the_ID" => {
             classic::post_template::the_id(ctx)?;
             Json::Null

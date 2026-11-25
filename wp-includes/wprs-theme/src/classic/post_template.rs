@@ -110,3 +110,12 @@ pub fn post_custom<C: ThemeContext>(ctx: &mut C, key: &[u8]) -> Result<Value, Th
     let current = global(ctx);
     Ok(tpl::post_custom(ctx, key, current.as_ref())?)
 }
+
+/// `wp_link_pages()` with its default arguments: echoed, and returned too.
+pub fn wp_link_pages<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let post = super::post::the_post_row(ctx)?;
+    let html = wprs_feeds::content::wp_link_pages_with(ctx, &post, &[("echo", Value::Int(1))])?;
+    take_hook_error(ctx)?;
+    echo(ctx, &html);
+    Ok(html)
+}

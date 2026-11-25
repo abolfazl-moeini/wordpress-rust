@@ -19,6 +19,7 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
 # count in function statics for the life of its process, so a suite that
 # renders images runs on one path only.
 SUITE_PATHS = {
+    'theme:tags-post-content': ['/?p=5', '/?page_id=12', '/'],
     'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
     'theme:tags-logo-post': ['/?p=5'],
@@ -50,6 +51,9 @@ SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_
          'html_type', 'version', 'language', 'text_direction', 'home', 'siteurl', 'bogus']
 
 SUITES = {
+    'theme:tags-post-content': ([
+        _op('body_class'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
+    ], True),
     'theme:tags-post-template': ([
         _op('get_the_ID'), _op('the_ID'), _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False),
         _op('the_title_attribute'), _op('the_title_attribute', {'before': '<b>A ', 'after': ' &"q"', 'echo': False}),
