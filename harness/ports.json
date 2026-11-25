@@ -36365,5 +36365,11 @@
     "cases": [
       "theme:tags-post-template"
     ]
+  },
+  "function:wp-includes/post-template.php:_wp_link_page": {
+    "rust": "wprs_feeds::content::wp_link_page",
+    "cases": [
+      "theme:tags-post-content"
+    ]
   }
 }

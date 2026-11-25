@@ -68,6 +68,7 @@ SUITES = {
         _op('wp_page_menu', {'echo': False, 'exclude': '2', 'show_home': '1'}),
     ], False),
     'theme:tags-post-content': ([
+        _op('_wp_link_page', 1), _op('_wp_link_page', 2), _op('_wp_link_page', 7),
         _op('body_class'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
     ], True),
     'theme:tags-post-template': ([

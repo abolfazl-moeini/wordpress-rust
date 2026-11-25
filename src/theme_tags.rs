@@ -124,6 +124,24 @@ fn call(
             &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
             arg_bool(args, 1, true),
         )?),
+        "_wp_link_page" => {
+            let post = wprs_feeds::FeedContext::feed_state(ctx).post.clone();
+            match post {
+                Some(post) => text_json(
+                    wprs_feeds::content::wp_link_page(
+                        ctx,
+                        &post,
+                        args.first().and_then(Json::as_i64).unwrap_or(1),
+                    )
+                    .map_err(|e| wprs_theme::ThemeError::Unsupported(format!("{e:?}")))?,
+                ),
+                None => {
+                    return Err(wprs_theme::ThemeError::Unsupported(
+                        "_wp_link_page without a post".into(),
+                    ));
+                }
+            }
+        }
         "the_meta" => {
             classic::post_template::the_meta(ctx)?;
             Json::Null
