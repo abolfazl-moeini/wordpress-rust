@@ -280,7 +280,7 @@ pub fn update_value<C: MetaContext>(
             );
         }
     }
-    ctx.update_rows(
+    let changed = ctx.update_rows(
         ty.table(),
         &[("meta_value", Field::Text(serialized.clone()))],
         &[
@@ -288,6 +288,10 @@ pub fn update_value<C: MetaContext>(
             (ty.object_column(), Field::Int(object_id as i64)),
         ],
     )?;
+    // `$result = $wpdb->update(...); if ( ! $result ) return false;`
+    if changed == 0 {
+        return Ok(Value::Bool(false));
+    }
     for meta_id in &ids {
         do_action(
             ctx,

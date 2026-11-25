@@ -30215,5 +30215,89 @@
     "cases": [
       "post-api:loop"
     ]
+  },
+  "function:wp-includes/user.php:validate_username": {
+    "rust": "wprs_rest::user_api::validate_username",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:wp_get_password_hint": {
+    "rust": "wprs_rest::user_api::wp_get_password_hint",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:wp_get_user_contact_methods": {
+    "rust": "wprs_rest::user_api::wp_get_user_contact_methods",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:_wp_get_user_contactmethods": {
+    "rust": "wprs_rest::user_api::wp_get_user_contact_methods",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:_get_additional_user_keys": {
+    "rust": "wprs_rest::user_api::get_additional_user_keys",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:get_user_count": {
+    "rust": "wprs_rest::user_api::get_user_count",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:wp_is_large_user_count": {
+    "rust": "wprs_rest::user_api::wp_is_large_user_count",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:wp_is_password_reset_allowed_for_user": {
+    "rust": "wprs_rest::user_api::wp_is_password_reset_allowed_for_user",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:get_blogs_of_user": {
+    "rust": "wprs_rest::user_api::get_blogs_of_user",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:is_user_member_of_blog": {
+    "rust": "wprs_rest::user_api::is_user_member_of_blog",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:add_user_meta": {
+    "rust": "wprs_rest::user_api::add_user_meta",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:update_user_meta": {
+    "rust": "wprs_rest::user_api::update_user_meta",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:delete_user_option": {
+    "rust": "wprs_rest::user_api::delete_user_option",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:get_users": {
+    "rust": "wprs_rest::user_api::get_users",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

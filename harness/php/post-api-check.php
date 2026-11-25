@@ -49,6 +49,23 @@ function wprs_dump($ids) {
     }
     return $out;
 }
+function wprs_dump_users($ids) {
+    global $wpdb;
+    $p = $wpdb->prefix;
+    $list = $ids ? implode(',', array_map('intval', $ids)) : '0';
+    $out = [];
+    foreach (["SELECT * FROM {$p}usermeta WHERE user_id IN ($list) ORDER BY umeta_id", "SELECT ID, user_login, user_nicename, user_email FROM {$p}users WHERE ID IN ($list) ORDER BY ID"] as $i => $sql) {
+        $rows = $wpdb->get_results($sql, ARRAY_N);
+        if (0 === $i) {
+            foreach ($rows as &$row) {
+                if (is_serialized($row[3])) { $row[3] = json_encode(unserialize($row[3]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
+            }
+            unset($row);
+        }
+        $out[] = wprs_url_transport($rows);
+    }
+    return $out;
+}
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
@@ -134,6 +151,13 @@ foreach ($input['calls'] as $call) {
     set_error_handler(function ($no, $str) use (&$notices) { $notices[] = $str; return true; });
     $row = [];
     $wpdb->last_error = '';
+    $callFilters = [];
+    foreach (($call['filters'] ?? []) as $hook => $constant) {
+        $f = static fn() => $constant;
+        add_filter($hook, $f, 10, 9);
+        if (str_starts_with($hook, 'pre_option_')) { /* constant short-circuits get_option */ }
+        $callFilters[$hook] = $f;
+    }
     try {
         $value = match ($call['fn']) {
             'get_posts' => get_posts($a[0] ?? null),
@@ -165,6 +189,20 @@ foreach ($input['calls'] as $call) {
             'wp_set_post_tags' => wprs_term_result(wp_set_post_tags($a[0], $a[1], $a[2] ?? false)),
             'wp_add_post_tags' => wprs_term_result(wp_add_post_tags($a[0], $a[1])),
             'wp_set_post_categories' => wprs_term_result(wp_set_post_categories($a[0], $a[1], $a[2] ?? false)),
+            'validate_username' => validate_username($a[0]),
+            'wp_get_password_hint' => wp_get_password_hint(),
+            'wp_get_user_contact_methods' => wp_get_user_contact_methods($a[0] ?? null),
+            '_wp_get_user_contactmethods' => _wp_get_user_contactmethods($a[0] ?? null),
+            '_get_additional_user_keys' => _get_additional_user_keys($a[0] ?? null),
+            'get_user_count' => get_user_count(),
+            'wp_is_large_user_count' => wp_is_large_user_count(),
+            'wp_is_password_reset_allowed_for_user' => wp_is_password_reset_allowed_for_user($a[0]),
+            'get_blogs_of_user' => wprs_plain(get_blogs_of_user($a[0], $a[1] ?? false)),
+            'is_user_member_of_blog' => is_user_member_of_blog($a[0]),
+            'add_user_meta' => add_user_meta($a[0], $a[1], $a[2], $a[3] ?? false),
+            'update_user_meta' => update_user_meta($a[0], $a[1], $a[2]),
+            'delete_user_option' => delete_user_option($a[0], $a[1], $a[2] ?? false),
+            'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));
@@ -173,6 +211,8 @@ foreach ($input['calls'] as $call) {
         $row['error'] = 'php: ' . get_class($error);
     }
     restore_error_handler();
+    foreach ($callFilters as $hook => $f) { remove_filter($hook, $f, 10); }
+    if (isset($call['uids'])) { $row['dump'] = wprs_dump_users($call['uids']); }
     if (isset($call['ids'])) { $row['dump'] = wprs_dump($call['ids']); }
     if ($notices) { $row['notices'] = $notices; }
     $out[] = $row;

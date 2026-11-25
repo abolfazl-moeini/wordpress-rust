@@ -316,8 +316,122 @@ def query_cases(rng):
     return out
 
 
+U = 1000  # generated users 1001..1012; the fixture's users 1..10 stay
+
+
+def user_setup(rng):
+    setup = []
+    for table in ('users', 'usermeta', 'options'):
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'INSERT INTO {{prefix}}api_probe_{table} SELECT * FROM {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    rows, meta = [], []
+    roles = ['subscriber', 'editor', 'author', 'contributor', 'administrator']
+    for n in range(1, 13):
+        uid = U + n
+        login = rng.choice(['alice', 'bob', 'carol', 'dave', 'erin', 'frank']) + str(n)
+        reg = '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(2015, 2025), rng.randint(1, 12), rng.randint(1, 28), 1, 2, 3)
+        rows.append(f"({uid},{esc(login)},'x',{esc(login)},{esc(login + '@example.test')},'',{esc(reg)},'',0,{esc(login.title())})")
+        role = rng.choice(roles)
+        meta.append(f"({uid},'nickname',{esc(login.title())})")
+        meta.append(f"({uid},'first_name',{esc(rng.choice(['Al', 'Bo', '']))})")
+        meta.append(f"({uid},'wp_capabilities',{esc('@@CAPS:' + role + '@@')})")
+        meta.append(f"({uid},'wp_user_level',{esc(str(rng.randint(0, 10)))})")
+    setup.append('INSERT INTO {prefix}users (ID,user_login,user_pass,user_nicename,user_email,user_url,user_registered,'
+                 'user_activation_key,user_status,display_name) VALUES ' + ','.join(rows))
+    setup.append('INSERT INTO {prefix}usermeta (user_id,meta_key,meta_value) VALUES ' + ','.join(meta))
+    return setup
+
+
+def user_calls(rng):
+    out = []
+
+    def call(fn, *args, filters=None, uids=None):
+        item = {'fn': fn, 'args': list(args)}
+        if filters:
+            item['filters'] = filters
+        if uids is not None:
+            item['uids'] = uids
+        out.append(item)
+
+    for name in ['admin', 'ab', 'Admin', 'a b', 'a_b.c-d@e', '', '0', '<b>x</b>', 'a%20b', 'user name', 'x' * 60, 'A@B.com',
+                 'tab\tx', '  lead', 'ok-name_1', "o'neil", 'a&b']:
+        call('validate_username', name)
+        call('validate_username', name, filters={'validate_username': True})
+    call('wp_get_password_hint')
+    call('wp_get_password_hint', filters={'password_hint': 'custom hint'})
+    for user in (None, 1, 5):
+        call('wp_get_user_contact_methods', user)
+        call('_wp_get_user_contactmethods', user)
+        call('_get_additional_user_keys', user)
+        call('wp_get_user_contact_methods', user, filters={'user_contactmethods': {'twitter': 'Twitter', 'url2': 'Site'}})
+        call('_get_additional_user_keys', user, filters={'user_contactmethods': {'twitter': 'Twitter', '7': 'Seven'}})
+    call('get_user_count')
+    call('get_user_count', filters={'pre_option_user_count': 12})
+    call('get_user_count', filters={'pre_option_user_count': '7'})
+    call('wp_is_large_user_count')
+    call('wp_is_large_user_count', filters={'pre_option_user_count': 20000})
+    call('wp_is_large_user_count', filters={'pre_option_user_count': 10000})
+    call('wp_is_large_user_count', filters={'wp_is_large_user_count': True})
+    ids = [1, 2, 4, 10, U + 1, U + 7, 0, 99999, -1, '3', ' 5', 'x']
+    for uid in ids:
+        call('wp_is_password_reset_allowed_for_user', uid)
+        call('is_user_member_of_blog', uid)
+        for all_ in (False, True):
+            call('get_blogs_of_user', uid, all_)
+    call('wp_is_password_reset_allowed_for_user', 2, filters={'allow_password_reset': False})
+    call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': []})
+    call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': {'a': 1}})
+    arg_pool = {
+        'role': ['administrator', 'subscriber', 'editor', 'nope', ''], 'role__in': [['editor', 'author'], ['nope']],
+        'role__not_in': [['administrator'], ['subscriber', 'editor']], 'search': ['alice*', '*bob*', 'wprs_admin', 'carol1', 'nope*', '*@example.test'],
+        'search_columns': [['user_login'], ['user_email'], ['user_login', 'user_nicename']], 'orderby': ['ID', 'login', 'user_login', 'registered', 'display_name', 'nicename', 'email', 'name', 'include', 'user_registered'],
+        'order': ['ASC', 'DESC'], 'include': [[1, 2, 3], [U + 1, U + 2, 9999], '1,2'], 'exclude': [[1, 2, 3], [U + 3]],
+        'number': [3, 5, -1, 0], 'offset': [1, 4], 'paged': [2], 'fields': ['ID', 'all', 'user_login', 'user_email', 'display_name'],
+        'meta_key': ['nickname', 'first_name', 'nope'], 'meta_value': ['Al', 'Bo', 'Alice1'], 'login': ['alice1', 'wprs_admin'],
+        'login__in': [['alice1', 'bob2']], 'nicename': ['bob2'], 'nicename__in': [['carol3', 'wprs_editor']],
+        'who': ['authors'], 'blog_id': [1, 0], 'capability': [['edit_posts'], 'manage_options'],
+        'count_total': [True], 'meta_query': [[{'key': 'first_name', 'value': 'Al'}]],
+    }
+    for _ in range(120):
+        args = {k: rng.choice(v) for k, v in rng.sample(list(arg_pool.items()), rng.randint(0, 4))}
+        call('get_users', args)
+    call('get_users')
+    call('get_users', 'role=administrator&fields=ID')
+    for uid in [U + 1, U + 2, 3]:
+        call('add_user_meta', uid, 'color', 'red', uids=[uid])
+        call('add_user_meta', uid, 'color', 'blue', True, uids=[uid])
+        call('add_user_meta', uid, 'color', 'blue', False, uids=[uid])
+        call('add_user_meta', uid, '', 'x', uids=[uid])
+        call('update_user_meta', uid, 'color', 'green', uids=[uid])
+        call('update_user_meta', uid, 'color', 'green', uids=[uid])
+        call('update_user_meta', uid, 'newkey', {'a': 1, 'b': [1, 2]}, uids=[uid])
+        call('update_user_meta', uid, 'newkey', [], uids=[uid])
+        call('delete_user_option', uid, 'capabilities', uids=[uid])
+        call('delete_user_option', uid, 'nickname', True, uids=[uid])
+        call('delete_user_option', uid, 'missing', uids=[uid])
+    call('add_user_meta', 'x', 'k', 'v', uids=[])
+    call('add_user_meta', 0, 'k', 'v', uids=[])
+    call('update_user_meta', -3, 'k', 'v', uids=[3])
+    call('delete_user_option', 0, 'k', uids=[])
+    return out
+
+
+def run_users(suite, native, root, local, binary, config, selected):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    setup = user_setup(rng)
+    import re
+    payload = {'setup': [re.sub(r'@@CAPS:(\w+)@@', lambda m: 'a:1:{s:%d:\\"%s\\";b:1;}' % (len(m.group(1)), m.group(1)), q) for q in setup],
+               'setup_rust': [re.sub(r'@@CAPS:(\w+)@@', lambda m: '{\\"%s\\":true}' % m.group(1), q) for q in setup],
+               'calls': user_calls(rng)}
+    return run(suite, native, root, local, binary, config, selected, None, payload=payload)
+
+
 def cases(native, root, local, binary, config, selected, fetch=None):
-    return run_queries('post-api:query-tags', native, root, local, binary, config, selected) + \
+    return run_users('post-api:users', native, root, local, binary, config, selected) + \
+        run_queries('post-api:query-tags', native, root, local, binary, config, selected) + \
         run_loop('post-api:loop', native, root, local, binary, config, selected) + \
         run('post-api:reads', native, root, local, binary, config, selected, False) + \
         run('post-api:writes', native, root, local, binary, config, selected, True)
@@ -385,11 +499,13 @@ def run_queries(suite, native, root, local, binary, config, selected, payload=No
              'differences': differences[:int(os.environ.get('WPRS_DIFF_LIMIT', 40))]}]
 
 
-def run(suite, native, root, local, binary, config, selected, writes):
+def run(suite, native, root, local, binary, config, selected, writes, payload=None):
     if selected is not None and selected != suite:
         return []
     rng = random.Random(SEED)
-    if writes:
+    if payload is not None:
+        pass
+    elif writes:
         setup, info = write_setup(rng)
         payload = {'setup': setup, 'calls': write_calls(rng, info), 'writes': True}
     else:

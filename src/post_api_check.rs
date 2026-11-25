@@ -151,8 +151,8 @@ fn call(
 
 fn rest(error: wprs_rest::RestError) -> wprs_query::QueryError {
     match error {
-        wprs_rest::RestError::Unsupported(_) => {
-            wprs_query::QueryError::Unsupported("a REST write branch is not ported")
+        wprs_rest::RestError::Unsupported(why) => {
+            wprs_query::QueryError::Unsupported(Box::leak(why.into_boxed_str()))
         }
         _ => wprs_query::QueryError::Database,
     }
@@ -242,6 +242,51 @@ fn write_call(
             args.get(2).and_then(Json::as_bool).unwrap_or(false),
         )
         .map_err(rest)?,
+        "validate_username" => {
+            wprs_rest::user_api::validate_username(ctx, &bytes_arg(args, 0, "")).map_err(rest)?
+        }
+        "wp_get_password_hint" => wprs_rest::user_api::wp_get_password_hint(ctx),
+        "wp_get_user_contact_methods" | "_wp_get_user_contactmethods" => {
+            wprs_rest::user_api::wp_get_user_contact_methods(ctx, &arg(0))
+        }
+        "_get_additional_user_keys" => wprs_rest::user_api::get_additional_user_keys(ctx, &arg(0)),
+        "get_user_count" => Value::Int(wprs_rest::user_api::get_user_count(ctx).map_err(rest)?),
+        "wp_is_large_user_count" => {
+            wprs_rest::user_api::wp_is_large_user_count(ctx).map_err(rest)?
+        }
+        "wp_is_password_reset_allowed_for_user" => {
+            wprs_rest::user_api::wp_is_password_reset_allowed_for_user(ctx, &arg(0))
+                .map_err(rest)?
+        }
+        "get_blogs_of_user" => wprs_rest::user_api::get_blogs_of_user(
+            ctx,
+            &arg(0),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
+        "is_user_member_of_blog" => {
+            Value::Bool(wprs_rest::user_api::is_user_member_of_blog(ctx, &arg(0)).map_err(rest)?)
+        }
+        "add_user_meta" => wprs_rest::user_api::add_user_meta(
+            ctx,
+            &arg(0),
+            &bytes_arg(args, 1, ""),
+            arg(2),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
+        "update_user_meta" => {
+            wprs_rest::user_api::update_user_meta(ctx, &arg(0), &bytes_arg(args, 1, ""), arg(2))
+                .map_err(rest)?
+        }
+        "delete_user_option" => wprs_rest::user_api::delete_user_option(
+            ctx,
+            &arg(0),
+            &bytes_arg(args, 1, ""),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
+        "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?
@@ -306,7 +351,10 @@ fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
         .get_mut::<wprs_rest::KsesFiltersRemoved>()
         .0 = true;
     let prefix = database.prefix().to_string();
-    for statement in input["setup"].as_array().into_iter().flatten() {
+    let setup = input["setup_rust"]
+        .as_array()
+        .or_else(|| input["setup"].as_array());
+    for statement in setup.into_iter().flatten() {
         let sql = statement
             .as_str()
             .unwrap_or_default()
@@ -319,7 +367,20 @@ fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
     let mut out = Vec::new();
     for case in input["calls"].as_array().into_iter().flatten() {
         ctx.cache = Default::default();
-        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(wprs_hooks::Registry::<Ctx>::default()));
+        let mut registry = wprs_hooks::Registry::<Ctx>::default();
+        for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
+            let constant = Value::from_json(constant.clone());
+            registry.add(
+                hook,
+                "constant",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _: &[Value]| constant.clone()),
+                    accepted_args: 9,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let name = case["fn"].as_str().unwrap_or_default();
         let args: Vec<Json> = case["args"].as_array().cloned().unwrap_or_default();
         let ids: Option<Vec<i64>> = case["ids"]
@@ -335,6 +396,10 @@ fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
         };
         if let Some(ids) = ids {
             row["dump"] = dump(&mut ctx, &ids);
+        }
+        if let Some(uids) = case["uids"].as_array() {
+            let uids: Vec<i64> = uids.iter().filter_map(Json::as_i64).collect();
+            row["dump"] = dump_users(&mut ctx, &uids);
         }
         out.push(row);
     }
@@ -617,4 +682,38 @@ fn globals(
     put("current_post", Value::Int(state.current_post));
     put("in_the_loop", Value::Bool(state.in_the_loop));
     crate::url_vectors::transport(&Value::Array(out))
+}
+
+/// The users and usermeta rows of the given users, as the oracle's `wprs_dump_users`.
+fn dump_users(ctx: &mut Ctx, ids: &[i64]) -> Json {
+    use wprs_query::QueryContext;
+    let prefix = ctx.table_prefix();
+    let list = if ids.is_empty() {
+        "0".to_owned()
+    } else {
+        ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+    };
+    let queries = [
+        format!("SELECT * FROM {prefix}usermeta WHERE user_id IN ({list}) ORDER BY umeta_id"),
+        format!(
+            "SELECT ID, user_login, user_nicename, user_email FROM {prefix}users WHERE ID IN ({list}) ORDER BY ID"
+        ),
+    ];
+    let mut out = Vec::new();
+    for sql in queries {
+        let rows = ctx.query_rows(&sql).unwrap_or_default();
+        let mut table = PhpArray::new();
+        for (i, row) in rows.iter().enumerate() {
+            let mut cells = PhpArray::new();
+            for (j, (_, value)) in row.iter().enumerate() {
+                cells.insert(
+                    Key::Int(j as i64),
+                    value.clone().map_or(Value::Null, Value::String),
+                );
+            }
+            table.insert(Key::Int(i as i64), Value::Array(cells));
+        }
+        out.push(crate::url_vectors::transport(&Value::Array(table)));
+    }
+    Json::Array(out)
 }

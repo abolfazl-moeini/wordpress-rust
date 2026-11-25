@@ -74,6 +74,7 @@ pub mod routes;
 mod search;
 mod settings;
 mod sidebars;
+pub mod user_api;
 pub use sidebars::{registered_sidebars, retrieve_widgets};
 mod site_health;
 mod site_terms;
