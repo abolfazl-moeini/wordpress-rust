@@ -239,6 +239,26 @@ fn cookie_arg(
     })
 }
 
+/// A user given by login (a string) or ID.
+fn login_to_id(
+    ctx: &mut Ctx,
+    arg: Option<&Json>,
+    id: i64,
+) -> std::result::Result<i64, wprs_query::QueryError> {
+    use wprs_query::QueryContext;
+    let Some(login) = arg.and_then(Json::as_str) else {
+        return Ok(id);
+    };
+    let prefix = ctx.table_prefix();
+    let escaped = String::from_utf8_lossy(&wprs_db::esc_sql(login.as_bytes())).into_owned();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}users WHERE user_login = '{escaped}' LIMIT 1"
+        ))?
+        .first()
+        .map_or(0, |v| Value::String(v.clone()).to_int()))
+}
+
 fn write_call(
     ctx: &mut Ctx,
     name: &str,
@@ -372,6 +392,122 @@ fn write_call(
             let logged_in = cookie_arg(ctx, args.get(2), "logged_in")?;
             crate::user_auth::_wp_get_current_user(ctx, &state, &auth, &logged_in)
                 .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "seed_app_passwords" => {
+            let id = login_to_id(ctx, args.first(), id)?;
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let mut items = PhpArray::new();
+            for (i, item) in args
+                .get(1)
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let text = |name: &str| {
+                    Value::String(item[name].as_str().unwrap_or_default().as_bytes().to_vec())
+                };
+                let mut row = PhpArray::new();
+                row.insert(Key::from_bytes(b"uuid".to_vec()), text("uuid"));
+                row.insert(
+                    Key::from_bytes(b"app_id".to_vec()),
+                    Value::String(Vec::new()),
+                );
+                row.insert(Key::from_bytes(b"name".to_vec()), text("name"));
+                row.insert(
+                    Key::from_bytes(b"password".to_vec()),
+                    Value::String(wprs_auth::fast_hash::wp_fast_hash(
+                        item["raw"].as_str().unwrap_or_default().as_bytes(),
+                    )),
+                );
+                row.insert(
+                    Key::from_bytes(b"created".to_vec()),
+                    Value::Int(1_700_000_000),
+                );
+                row.insert(
+                    Key::from_bytes(b"last_used".to_vec()),
+                    item["age"]
+                        .as_i64()
+                        .map_or(Value::Null, |age| Value::Int(now - age)),
+                );
+                row.insert(Key::from_bytes(b"last_ip".to_vec()), Value::Null);
+                items.insert(Key::Int(i as i64), Value::Array(row));
+            }
+            wprs_model::meta::update(
+                ctx,
+                wprs_model::meta::MetaType::User,
+                u64::try_from(id).unwrap_or(0),
+                b"_application_passwords",
+                Value::Array(items),
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
+        "app_password_state" => {
+            use wprs_query::QueryContext;
+            let id = login_to_id(ctx, args.first(), id)?;
+            let prefix = ctx.table_prefix();
+            let rows = ctx.query_column(&format!(
+                "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '_application_passwords' ORDER BY umeta_id ASC LIMIT 1"
+            ))?;
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let mut out = PhpArray::new();
+            if let Some(Value::Array(list)) = rows.first().map(|v| wprs_php::decode_stored(v)) {
+                for (i, (_, item)) in list.iter().enumerate() {
+                    let Value::Array(item) = item else { continue };
+                    let get = |name: &str| {
+                        item.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null)
+                    };
+                    let last_used = match get("last_used") {
+                        Value::Null => Value::Null,
+                        other => {
+                            let age = now - other.to_int();
+                            let label = if age < 10 {
+                                Some("now")
+                            } else if (age - 100).abs() < 10 {
+                                Some("age100")
+                            } else if (age - 200_000).abs() < 10 {
+                                Some("age200000")
+                            } else {
+                                None
+                            };
+                            label.map_or(other, |l| Value::String(l.as_bytes().to_vec()))
+                        }
+                    };
+                    let mut row = PhpArray::new();
+                    row.insert(Key::Int(0), get("uuid"));
+                    row.insert(Key::Int(1), last_used);
+                    row.insert(Key::Int(2), get("last_ip"));
+                    out.insert(Key::Int(i as i64), Value::Array(row));
+                }
+            }
+            Value::Array(out)
+        }
+        "wp_authenticate_application_password" => {
+            ctx.request_ip = Some("10.0.0.9".to_owned());
+            crate::user_auth::wp_authenticate_application_password(
+                ctx,
+                &user_arg(args.first()),
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_validate_application_password" => {
+            ctx.request_ip = Some("10.0.0.9".to_owned());
+            let opt = |i: usize| match args.get(i) {
+                Some(Json::String(text)) => Some(text.as_bytes().to_vec()),
+                _ => None,
+            };
+            crate::user_auth::wp_validate_application_password(
+                ctx,
+                arg(0),
+                opt(1).as_deref(),
+                opt(2).as_deref(),
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?
         }
         "wp_authenticate_cookie" => {
             let user = user_arg(args.first());

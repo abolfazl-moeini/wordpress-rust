@@ -626,6 +626,30 @@ def user_calls(rng):
     import hashlib
     h = lambda t: hashlib.sha256(t.encode()).hexdigest()
     live, dead = 4102444800, 1000000000
+    # Application passwords: seeded per side (the fast hash is keyed, not salted).
+    api = {'application_password_is_api_request': True}
+    avail = {'application_password_is_api_request': True, 'wp_is_application_passwords_available': True}
+    for login in ('wprs_admin', 'wprs_editor'):
+        uid = login
+        items = [{'uuid': 'uuid-%s-a' % login, 'name': 'A', 'raw': 'abcdEFGH1234ijklMNOP5678', 'age': None},
+                 {'uuid': 'uuid-%s-b' % login, 'name': 'B', 'raw': 'qrstUVWX9012yzabCDEF3456', 'age': 100},
+                 {'uuid': 'uuid-%s-c' % login, 'name': 'C', 'raw': 'ghijKLMN7890opqrSTUV1234', 'age': 200000}]
+        call('seed_app_passwords', uid, items)
+        for on in (1, 0, 1):
+            call('set_option', 'using_application_passwords', on)
+            for flt in ({}, api, avail, dict(avail, wp_is_application_passwords_available_for_user=False)):
+                for who in (None, {'user': U + 3}, {'error': [['e', 'm']]}):
+                    for name, pw in ((login, 'abcd EFGH 1234 ijkl MNOP 5678'), ('nobody', 'x'), ('nobody@example.test', 'x'),
+                                     (login + '@example.test', 'qrstUVWX9012yzabCDEF3456'), (login, 'wrong'),
+                                     (login, 'ghij-KLMN-7890-opqr-STUV-1234'), (login, ''), ('', '')):
+                        call('wp_authenticate_application_password', who, name, pw, filters=flt)
+                    call('app_password_state', uid)
+            for inp in (False, 0, '', None, 7):
+                for au, pw in ((None, None), (login, 'abcdEFGH1234ijklMNOP5678'), (login, None), (None, 'x'), (login, 'bad')):
+                    for flt in ({}, avail):
+                        call('wp_validate_application_password', inp, au, pw, filters=flt)
+            call('app_password_state', uid)
+        call('seed_app_passwords', uid, [])  # keep timestamps out of later user dumps
     sess_cookie = {h('tokA'): {'expiration': live, 'login': 5}}
     for uid in (U + 1, U + 2, 3):
         call('update_user_meta', uid, 'session_tokens', sess_cookie, uids=[uid])

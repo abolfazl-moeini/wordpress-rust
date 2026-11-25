@@ -31639,5 +31639,41 @@
     "cases": [
       "post-api:query-tags"
     ]
+  },
+  "function:wp-includes/user.php:wp_authenticate_application_password": {
+    "rust": "src/user_auth.rs::wp_authenticate_application_password",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:wp_validate_application_password": {
+    "rust": "src/user_auth.rs::wp_validate_application_password",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::is_in_use": {
+    "rust": "src/user_auth.rs::wp_authenticate_application_password (using_application_passwords option, single site)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::check_password": {
+    "rust": "src/user_auth.rs::check_application_password",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::hash_password": {
+    "rust": "wprs_auth::fast_hash::wp_fast_hash",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-application-passwords.php:WP_Application_Passwords::record_application_password_usage": {
+    "rust": "src/user_auth.rs::record_application_password_usage",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

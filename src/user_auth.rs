@@ -248,6 +248,231 @@ pub(crate) fn _wp_get_current_user(
     Ok(Value::Array(out))
 }
 
+const APP_PASSWORDS_KEY: &[u8] = b"_application_passwords";
+
+/// A hook the check context cannot run callbacks for.
+fn refuse_hooked(ctx: &mut Ctx, names: &[&str]) -> Result<()> {
+    for name in names {
+        if ctx.hooks.has(name, None, None).to_bool() {
+            return Err(format!("{name} callbacks").into());
+        }
+    }
+    Ok(())
+}
+
+/// `get_user_meta( $user_id, '_application_passwords', true )` as a list.
+fn application_passwords(ctx: &mut Ctx, user_id: i64) -> Result<PhpArray> {
+    use wprs_query::QueryContext;
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {user_id} AND meta_key = '_application_passwords' ORDER BY umeta_id ASC LIMIT 1"
+    ))?;
+    match rows.first().map(|stored| wprs_php::decode_stored(stored)) {
+        Some(Value::Array(list)) => {
+            for (_, item) in list.iter() {
+                let Value::Array(item) = item else {
+                    return Err("non-array application password".into());
+                };
+                if item.get(&Key::from_bytes(b"uuid".to_vec())).is_none()
+                    || item.get(&Key::from_bytes(b"app_id".to_vec())).is_none()
+                {
+                    return Err("application passwords without uuid back-fill".into());
+                }
+            }
+            Ok(list)
+        }
+        _ => Ok(PhpArray::new()),
+    }
+}
+
+/// `WP_Application_Passwords::check_password( $password, $hash )`.
+fn check_application_password(password: &[u8], hash: &[u8]) -> bool {
+    if hash.starts_with(b"$generic$") {
+        wprs_auth::fast_hash::wp_verify_fast_hash(password, hash).unwrap_or(false)
+    } else {
+        wprs_auth::pluggable::check_password(password, hash)
+    }
+}
+
+/// `WP_Application_Passwords::record_application_password_usage( $user_id, $uuid )`.
+fn record_application_password_usage(ctx: &mut Ctx, user_id: i64, uuid: &Value) -> Result<()> {
+    let mut passwords = application_passwords(ctx, user_id)?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let found = passwords.iter().find_map(|(key, item)| match item {
+        Value::Array(item) if item.get(&Key::from_bytes(b"uuid".to_vec())) == Some(uuid) => {
+            Some((key.clone(), item.clone()))
+        }
+        _ => None,
+    });
+    let Some((key, mut item)) = found else {
+        return Ok(());
+    };
+    // Only record activity once a day.
+    let last_used = item
+        .get(&Key::from_bytes(b"last_used".to_vec()))
+        .map_or(0, Value::to_int);
+    if last_used + 86_400 > now {
+        return Ok(());
+    }
+    put(&mut item, "last_used", Value::Int(now));
+    put(
+        &mut item,
+        "last_ip",
+        ctx.request_ip
+            .clone()
+            .map_or(Value::Null, |ip| Value::String(ip.into_bytes())),
+    );
+    passwords.insert(key, Value::Array(item));
+    wprs_model::meta::update(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        u64::try_from(user_id).unwrap_or(0),
+        APP_PASSWORDS_KEY,
+        Value::Array(passwords),
+    )?;
+    Ok(())
+}
+
+/// `wp_authenticate_application_password( $input_user, $username, $password )`.
+pub(crate) fn wp_authenticate_application_password(
+    ctx: &mut Ctx,
+    user: &UserArg,
+    username: &[u8],
+    password: &[u8],
+) -> Result<Value> {
+    if let UserArg::User(_) = user {
+        return Ok(user.value());
+    }
+    // WP_Application_Passwords::is_in_use() on a single site.
+    if !wprs_options::get(ctx, "using_application_passwords", None)?.to_bool() {
+        return Ok(user.value());
+    }
+    // REST_REQUEST and XMLRPC_REQUEST are not defined here.
+    let is_api_request = wprs_hooks::apply_filters(
+        ctx,
+        "application_password_is_api_request",
+        Value::Bool(false),
+        &[],
+    )
+    .to_bool();
+    if !is_api_request {
+        return Ok(user.value());
+    }
+    let mut found = user_row(ctx, "user_login", username)?;
+    let is_email = wprs_formatting::email::is_email(ctx, username) != Value::Bool(false);
+    if found.is_none() && is_email {
+        found = user_row(ctx, "user_email", username)?;
+    }
+    let error = match &found {
+        None if is_email => Some((
+            "invalid_email",
+            b"<strong>Error:</strong> Unknown email address. Check again or try your username."
+                .to_vec(),
+        )),
+        None => Some((
+            "invalid_username",
+            b"<strong>Error:</strong> Unknown username. Check again or try your email address."
+                .to_vec(),
+        )),
+        Some(_) if !wp_is_application_passwords_available(ctx).to_bool() => Some((
+            "application_passwords_disabled",
+            b"Application passwords are not available.".to_vec(),
+        )),
+        Some(_) => {
+            // wp_is_application_passwords_available_for_user( $user ).
+            let available = wp_is_application_passwords_available(ctx).to_bool()
+                && wprs_hooks::apply_filters(
+                    ctx,
+                    "wp_is_application_passwords_available_for_user",
+                    Value::Bool(true),
+                    &[],
+                )
+                .to_bool();
+            (!available).then(|| {
+                (
+                    "application_passwords_disabled_for_user",
+                    b"Application passwords are not available for your account. Please contact the site administrator for assistance.".to_vec(),
+                )
+            })
+        }
+    };
+    if let Some((code, message)) = error {
+        refuse_hooked(ctx, &["application_password_failed_authentication"])?;
+        return Ok(error_value(&[(code, message)]));
+    }
+    let Some((id, _)) = found else {
+        return Ok(user.value());
+    };
+    // Strip everything non-alphanumeric: passwords may be shown in groups.
+    let password: Vec<u8> = password
+        .iter()
+        .copied()
+        .filter(u8::is_ascii_alphanumeric)
+        .collect();
+    let passwords = application_passwords(ctx, id)?;
+    for (_, item) in passwords.iter() {
+        let Value::Array(item) = item else {
+            continue;
+        };
+        let hash = item
+            .get(&Key::from_bytes(b"password".to_vec()))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        if !check_application_password(&password, &hash) {
+            continue;
+        }
+        refuse_hooked(
+            ctx,
+            &[
+                "wp_authenticate_application_password_errors",
+                "application_password_failed_authentication",
+                "application_password_did_authenticate",
+            ],
+        )?;
+        let uuid = item
+            .get(&Key::from_bytes(b"uuid".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null);
+        record_application_password_usage(ctx, id, &uuid)?;
+        return Ok(user_value(id));
+    }
+    refuse_hooked(ctx, &["application_password_failed_authentication"])?;
+    Ok(error_value(&[(
+        "incorrect_password",
+        b"The provided password is an invalid application password.".to_vec(),
+    )]))
+}
+
+/// `wp_validate_application_password( $input_user )`: the user ID it
+/// authenticates, otherwise `$input_user`.
+pub(crate) fn wp_validate_application_password(
+    ctx: &mut Ctx,
+    input_user: Value,
+    auth_user: Option<&[u8]>,
+    auth_pw: Option<&[u8]>,
+) -> Result<Value> {
+    // Don't authenticate twice.
+    if input_user.to_bool() {
+        return Ok(input_user);
+    }
+    if !wp_is_application_passwords_available(ctx).to_bool() {
+        return Ok(input_user);
+    }
+    // Both PHP_AUTH_USER and PHP_AUTH_PW must be set.
+    let (Some(username), Some(password)) = (auth_user, auth_pw) else {
+        return Ok(input_user);
+    };
+    let authenticated =
+        wp_authenticate_application_password(ctx, &UserArg::None, username, password)?;
+    if let Value::Array(map) = &authenticated
+        && map.get(&Key::from_bytes(b"class".to_vec())) == Some(&text(b"WP_User"))
+        && let Some(id) = map.get(&Key::from_bytes(b"id".to_vec()))
+    {
+        return Ok(id.clone());
+    }
+    Ok(input_user)
+}
+
 /// `wp_authenticate_cookie( $user, $username, $password )`; `cookie` is the
 /// request's `AUTH_COOKIE` value (the cookie `wp_validate_auth_cookie()` reads).
 pub(crate) fn wp_authenticate_cookie(

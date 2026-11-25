@@ -375,6 +375,37 @@ foreach ($input['calls'] as $call) {
                 try { $u = _wp_get_current_user(); return [(int) $u->ID, (int) $GLOBALS['current_user']->ID]; }
                 finally { unset($_COOKIE[AUTH_COOKIE], $_COOKIE[LOGGED_IN_COOKIE]); wp_set_current_user(0); }
             })(),
+            'seed_app_passwords' => (function () use ($a) {
+                $a[0] = is_string($a[0]) ? get_user_by('login', $a[0])->ID : $a[0];
+                $items = [];
+                foreach ($a[1] as $it) {
+                    $items[] = ['uuid' => $it['uuid'], 'app_id' => '', 'name' => $it['name'], 'password' => wp_fast_hash($it['raw']), 'created' => 1700000000,
+                        'last_used' => null === $it['age'] ? null : time() - $it['age'], 'last_ip' => null];
+                }
+                update_user_meta($a[0], '_application_passwords', $items);
+                return null;
+            })(),
+            'app_password_state' => (function () use ($a) {
+                $a[0] = is_string($a[0]) ? get_user_by('login', $a[0])->ID : $a[0];
+                $out = [];
+                foreach ((array) get_user_meta($a[0], '_application_passwords', true) as $it) {
+                    $lu = $it['last_used'];
+                    $d = null === $lu ? null : time() - $lu;
+                    $out[] = [$it['uuid'], null === $lu ? null : ($d < 10 ? 'now' : (abs($d - 100) < 10 ? 'age100' : (abs($d - 200000) < 10 ? 'age200000' : $lu))), $it['last_ip']];
+                }
+                return $out;
+            })(),
+            'wp_authenticate_application_password' => (function () use ($a) {
+                $_SERVER['REMOTE_ADDR'] = '10.0.0.9';
+                return wprs_auth_result(wp_authenticate_application_password(wprs_auth_arg($a[0]), $a[1], $a[2]));
+            })(),
+            'wp_validate_application_password' => (function () use ($a) {
+                $_SERVER['REMOTE_ADDR'] = '10.0.0.9';
+                unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']);
+                if (null !== ($a[1] ?? null)) { $_SERVER['PHP_AUTH_USER'] = $a[1]; }
+                if (null !== ($a[2] ?? null)) { $_SERVER['PHP_AUTH_PW'] = $a[2]; }
+                try { return wp_validate_application_password($a[0]); } finally { unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']); }
+            })(),
             'wp_authenticate_cookie' => (function () use ($a) {
                 $c = $a[3] ?? null;
                 unset($_COOKIE[AUTH_COOKIE]);
