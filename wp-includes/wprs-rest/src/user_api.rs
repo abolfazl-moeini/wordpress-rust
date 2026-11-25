@@ -562,3 +562,124 @@ pub fn user_query_info<C: RestContext>(ctx: &mut C, args: &Value) -> Result<Valu
     );
     Ok(Value::Array(out))
 }
+
+/// A `( meta_key, meta_value )` usermeta row.
+type UserMetaPair = (Vec<u8>, Vec<u8>);
+
+/// The usermeta rows of one user, in `umeta_id` order.
+fn user_meta_pairs<C: RestContext>(
+    ctx: &mut C,
+    user_id: i64,
+) -> Result<Vec<UserMetaPair>, RestError> {
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT meta_key, meta_value FROM {prefix}usermeta WHERE user_id = {user_id} ORDER BY umeta_id ASC"
+    ))?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            (
+                user_row_field(row, "meta_key"),
+                user_row_field(row, "meta_value"),
+            )
+        })
+        .collect())
+}
+
+/// `WP_User::$back_compat_keys[ $key ]` for this site's table prefix.
+fn back_compat_key(prefix: &str, key: &[u8]) -> Vec<u8> {
+    let name = String::from_utf8_lossy(key);
+    let mapped = match name.as_ref() {
+        "user_firstname" => "first_name".to_owned(),
+        "user_lastname" => "last_name".to_owned(),
+        "user_description" => "description".to_owned(),
+        "user_level" => format!("{prefix}user_level"),
+        other if other == format!("{prefix}usersettings") => format!("{prefix}user-settings"),
+        other if other == format!("{prefix}usersettingstime") => {
+            format!("{prefix}user-settings-time")
+        }
+        _ => return key.to_vec(),
+    };
+    mapped.into_bytes()
+}
+
+/// `( new WP_User( $id ) )->get( $key )` (no filter context): the `users`
+/// column when `$key` names one, otherwise the user meta value.
+pub fn wp_user_get<C: RestContext>(
+    ctx: &mut C,
+    user_id: i64,
+    key: &[u8],
+) -> Result<Value, RestError> {
+    let Some(row) = wprs_query::cache::get_user(ctx, user_id)? else {
+        return Ok(Value::Null);
+    };
+    if key == b"id" {
+        return Ok(Value::Int(user_id));
+    }
+    if let Some(value) = wprs_query::wp_query::post_field(&row, &String::from_utf8_lossy(key)) {
+        return Ok(Value::String(value.to_vec()));
+    }
+    crate::require_unhooked(ctx, "get_user_metadata")?;
+    let prefix = ctx.table_prefix();
+    let key = back_compat_key(&prefix, key);
+    // get_user_meta( $id, '' ) returns every key; a key is matched as stored.
+    let pairs = user_meta_pairs(ctx, user_id)?;
+    if key.is_empty() || key == b"0" {
+        let mut all = PhpArray::new();
+        for (k, v) in pairs {
+            let slot = Key::from_bytes(k);
+            let mut list = match all.get(&slot) {
+                Some(Value::Array(list)) => list.clone(),
+                _ => PhpArray::new(),
+            };
+            let next = list.iter().count() as i64;
+            list.insert(Key::Int(next), Value::String(v));
+            all.insert(slot, Value::Array(list));
+        }
+        return Ok(Value::Array(all));
+    }
+    Ok(pairs
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or(Value::String(Vec::new()), |(_, v)| {
+            wprs_php::decode_stored(v)
+        }))
+}
+
+/// `( new WP_User( $id ) )->has_prop( $key )` / `__isset( $key )`.
+pub fn wp_user_isset<C: RestContext>(
+    ctx: &mut C,
+    user_id: i64,
+    key: &[u8],
+) -> Result<Value, RestError> {
+    let Some(row) = wprs_query::cache::get_user(ctx, user_id)? else {
+        return Ok(Value::Null);
+    };
+    let key: &[u8] = if key == b"id" { b"ID" } else { key };
+    if wprs_query::wp_query::post_field(&row, &String::from_utf8_lossy(key)).is_some() {
+        return Ok(Value::Bool(true));
+    }
+    crate::require_unhooked(ctx, "get_user_metadata")?;
+    let prefix = ctx.table_prefix();
+    let key = back_compat_key(&prefix, key);
+    Ok(Value::Bool(
+        user_meta_pairs(ctx, user_id)?
+            .iter()
+            .any(|(k, _)| *k == key),
+    ))
+}
+
+/// `( new WP_User( $id ) )->to_array()`: the `users` row as an array.
+pub fn wp_user_to_array<C: RestContext>(ctx: &mut C, user_id: i64) -> Result<Value, RestError> {
+    let Some(row) = wprs_query::cache::get_user(ctx, user_id)? else {
+        return Ok(Value::Null);
+    };
+    let mut out = PhpArray::new();
+    for (name, value) in &row {
+        out.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            value.clone().map_or(Value::Null, Value::String),
+        );
+    }
+    Ok(Value::Array(out))
+}

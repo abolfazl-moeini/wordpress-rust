@@ -280,6 +280,45 @@ foreach ($input['calls'] as $call) {
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
             'wp_add_trashed_suffix_to_post_name_for_post' => wp_add_trashed_suffix_to_post_name_for_post($a[0]),
             'wp_add_trashed_suffix_to_post_name_for_trashed_posts' => (function () use ($a) { wp_add_trashed_suffix_to_post_name_for_trashed_posts($a[0], $a[1]); return null; })(),
+            'cache_users_op' => (function () use ($a) {
+                foreach (($a[2] ?? []) as $pre) { $x = get_userdata($pre); }
+                cache_users($a[0]);
+                $out = [];
+                foreach (array_merge($a[0], $a[1] ?? []) as $id) {
+                    $row = $GLOBALS['wpdb']->get_row($GLOBALS['wpdb']->prepare("SELECT user_nicename, user_email FROM {$GLOBALS['wpdb']->users} WHERE ID = %d", $id));
+                    $out[] = [$id, false !== wp_cache_get($id, 'users'), false !== wp_cache_get($id, 'user_meta'),
+                        $row ? false !== wp_cache_get($row->user_nicename, 'userslugs') : null, $row && $row->user_email ? false !== wp_cache_get($row->user_email, 'useremail') : null];
+                }
+                return $out;
+            })(),
+            'wp_user_get' => (function () use ($a) { $u = new WP_User($a[0]); return $u->exists() ? $u->get($a[1]) : null; })(),
+            'wp_user_isset' => (function () use ($a) { $u = new WP_User($a[0]); return $u->exists() ? $u->has_prop($a[1]) : null; })(),
+            'wp_user_to_array' => (function () use ($a) { $u = new WP_User($a[0]); return $u->exists() ? $u->to_array() : null; })(),
+            'get_data_by' => (function () use ($a) {
+                global $wpdb;
+                $u = WP_User::get_data_by($a[0], $a[1]);
+                return $u ? (int) $u->ID : false;
+            })(),
+            'get_data_by_user' => (function () use ($a) {
+                global $wpdb;
+                $col = ['login' => 'user_login', 'slug' => 'user_nicename', 'email' => 'user_email', 'id' => 'ID', 'ID' => 'ID'][$a[0]];
+                $v = $wpdb->get_var($wpdb->prepare("SELECT $col FROM {$wpdb->users} WHERE ID = %d", $a[1]));
+                $v = match ($a[2]) { 'upper' => strtoupper($v), 'pad' => "  $v \t", 'html' => "<b>$v</b>", default => $v };
+                $u = WP_User::get_data_by($a[0], $v);
+                return $u ? (int) $u->ID : false;
+            })(),
+            'user_caps_op' => (function () use ($a) {
+                $u = new WP_User($a[1]);
+                switch ($a[0]) {
+                    case 'add_role': $u->add_role($a[2]); break;
+                    case 'remove_role': $u->remove_role($a[2]); break;
+                    case 'set_role': $u->set_role($a[2]); break;
+                    case 'add_cap': $u->add_cap($a[2], $a[3] ?? true); break;
+                    case 'remove_cap': $u->remove_cap($a[2]); break;
+                    case 'remove_all_caps': $u->remove_all_caps(); break;
+                }
+                return null;
+            })(),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),

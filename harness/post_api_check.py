@@ -689,6 +689,38 @@ def user_calls(rng):
                         call('wp_validate_application_password', inp, au, pw, filters=flt)
             call('app_password_state', uid)
         call('seed_app_passwords', uid, [])  # keep timestamps out of later user dumps
+    for field in ('login', 'slug', 'email', 'id', 'ID'):
+        for uid in (1, 3, U + 1, U + 5, U + 12):
+            for mode in ('exact', 'upper', 'pad', 'html'):
+                call('get_data_by_user', field, uid, mode)
+        for value in (1, '1', ' 3', '3 ', U + 2, 0, '0', '', -1, 'wprs_admin', 'WPRS_ADMIN', ' wprs_admin ', 'nobody', 'a<b>c', 1.5, True, False, 'x' * 100):
+            call('get_data_by', field, value)
+    call('get_data_by', 'nope', 'wprs_admin')
+    for uid in (1, 3, U + 1, U + 6, U + 12, 999999):
+        call('wp_user_to_array', uid)
+        for key in ('ID', 'id', 'user_login', 'user_email', 'display_name', 'user_pass', 'nickname', 'first_name', 'last_name', 'user_firstname', 'user_lastname',
+                    'description', 'user_description', 'user_level', 'wp_user_level', 'wp_capabilities', 'capabilities', 'roles', 'nope', '0', 'User_Login', 'NICKNAME',
+                    'wp_usersettings', 'wp_user-settings', 'session_tokens', 'color'):
+            if key != '0':  # every meta value raw: PHP serializes arrays, Rust stores JSON
+                call('wp_user_get', uid, key)
+            call('wp_user_isset', uid, key)
+    for ids, extra, pre in (([1, 3], [], []), ([U + 1, U + 2, U + 3], [U + 9], []), ([U + 1, 999999], [], [U + 1]), ([], [U + 1], []), ([1, 1, 3, 3], [], [3]),
+                            ([U + 4, U + 5], [U + 6], [U + 4, U + 5]), ([10, 2, 4], [1], [])):
+        call('cache_users_op', ids, extra, pre)
+    # WP_User role and capability writes over generated users (caps are JSON on the Rust side).
+    for uid in (U + 1, U + 2, U + 3, U + 4):
+        for role in ('editor', 'author', 'nope', '', 'administrator', 'subscriber', 'editor'):
+            call('user_caps_op', 'add_role', uid, role, uids=[uid])
+            call('user_caps_op', 'remove_role', uid, role, uids=[uid])
+        for role in ('editor', 'subscriber', 'nope', 'editor'):
+            call('user_caps_op', 'set_role', uid, role, uids=[uid])
+        for cap, grant in (('edit_posts', True), ('delete_posts', False), ('custom_cap', True), ('edit_posts', False), ('10', True)):
+            call('user_caps_op', 'add_cap', uid, cap, grant, uids=[uid])
+        for cap in ('edit_posts', 'custom_cap', 'nope', 'editor', 'subscriber'):
+            call('user_caps_op', 'remove_cap', uid, cap, uids=[uid])
+        call('user_caps_op', 'add_role', uid, 'author', uids=[uid])
+        call('user_caps_op', 'remove_all_caps', uid, uids=[uid])
+        call('user_caps_op', 'add_role', uid, 'contributor', uids=[uid])
     sess_cookie = {h('tokA'): {'expiration': live, 'login': 5}}
     for uid in (U + 1, U + 2, 3):
         call('update_user_meta', uid, 'session_tokens', sess_cookie, uids=[uid])

@@ -184,6 +184,22 @@ fn post_status(
 }
 
 /// Calls that write: the PHP result is a `WP_Post` (true), `false` or `null`.
+trait RowId {
+    fn from_bool_or_id(row: Option<wprs_query::Row>) -> Value;
+}
+
+impl RowId for Value {
+    /// The user's ID, or `false` for no user.
+    fn from_bool_or_id(row: Option<wprs_query::Row>) -> Value {
+        row.map_or(Value::Bool(false), |row| {
+            Value::Int(
+                wprs_query::wp_query::post_field(&row, "ID")
+                    .map_or(0, |v| Value::String(v.to_vec()).to_int()),
+            )
+        })
+    }
+}
+
 fn user_arg(value: Option<&Json>) -> crate::user_auth::UserArg {
     match value {
         Some(Json::Null) | None => crate::user_auth::UserArg::None,
@@ -719,6 +735,136 @@ fn write_call(
                 args.get(1).and_then(Json::as_i64).unwrap_or(0),
             )
             .map_err(rest)?;
+            Value::Null
+        }
+        "cache_users_op" => {
+            use wprs_query::QueryContext;
+            let ints = |index: usize| -> Vec<i64> {
+                args.get(index)
+                    .and_then(Json::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Json::as_i64)
+                    .collect()
+            };
+            let (ids, extra, pre) = (ints(0), ints(1), ints(2));
+            for id in pre {
+                // get_userdata(): WP_User::get_data_by( 'id' ) caches the slug and email too.
+                wprs_query::user_functions::get_data_by(ctx, b"id", &Value::Int(id))?;
+            }
+            wprs_query::cache::cache_users(ctx, &ids)?;
+            let prefix = ctx.table_prefix();
+            let mut out = PhpArray::new();
+            for (i, id) in ids.iter().chain(extra.iter()).enumerate() {
+                let row = ctx
+                    .query_rows(&format!(
+                        "SELECT user_nicename, user_email FROM {prefix}users WHERE ID = {id}"
+                    ))?
+                    .into_iter()
+                    .next();
+                let found = |ctx: &mut Ctx, key: Vec<u8>, group: &[u8]| {
+                    ctx.cache
+                        .get(&Value::String(key), group, false)
+                        .map(|l| l.found)
+                        .unwrap_or(false)
+                };
+                let mut item = PhpArray::new();
+                item.insert(Key::Int(0), Value::Int(*id));
+                item.insert(Key::Int(1), Value::Bool(ctx.cache.has_user(*id)));
+                item.insert(
+                    Key::Int(2),
+                    Value::Bool(ctx.cache.has_meta(wprs_cache::MetaGroup::User, *id)),
+                );
+                let (slug, email) = match &row {
+                    Some(row) => (
+                        Some(
+                            wprs_query::wp_query::post_field(row, "user_nicename")
+                                .unwrap_or_default()
+                                .to_vec(),
+                        ),
+                        Some(
+                            wprs_query::wp_query::post_field(row, "user_email")
+                                .unwrap_or_default()
+                                .to_vec(),
+                        ),
+                    ),
+                    None => (None, None),
+                };
+                item.insert(
+                    Key::Int(3),
+                    slug.map_or(Value::Null, |s| Value::Bool(found(ctx, s, b"userslugs"))),
+                );
+                item.insert(
+                    Key::Int(4),
+                    match email {
+                        Some(e) if !e.is_empty() => Value::Bool(found(ctx, e, b"useremail")),
+                        _ => Value::Null,
+                    },
+                );
+                out.insert(Key::Int(i as i64), Value::Array(item));
+            }
+            Value::Array(out)
+        }
+        "wp_user_get" => {
+            wprs_rest::user_api::wp_user_get(ctx, id, &bytes_arg(args, 1, "")).map_err(rest)?
+        }
+        "wp_user_isset" => {
+            wprs_rest::user_api::wp_user_isset(ctx, id, &bytes_arg(args, 1, "")).map_err(rest)?
+        }
+        "wp_user_to_array" => wprs_rest::user_api::wp_user_to_array(ctx, id).map_err(rest)?,
+        "get_data_by" => {
+            let field = bytes_arg(args, 0, "");
+            Value::from_bool_or_id(wprs_query::user_functions::get_data_by(
+                ctx,
+                &field,
+                &arg(1),
+            )?)
+        }
+        "get_data_by_user" => {
+            use wprs_query::QueryContext;
+            let field = bytes_arg(args, 0, "");
+            let column = match field.as_slice() {
+                b"login" => "user_login",
+                b"slug" => "user_nicename",
+                b"email" => "user_email",
+                _ => "ID",
+            };
+            let prefix = ctx.table_prefix();
+            let uid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let value = ctx
+                .query_column(&format!(
+                    "SELECT {column} FROM {prefix}users WHERE ID = {uid}"
+                ))?
+                .into_iter()
+                .next()
+                .unwrap_or_default();
+            let value = match args.get(2).and_then(Json::as_str) {
+                Some("upper") => value.to_ascii_uppercase(),
+                Some("pad") => [b"  ".as_slice(), &value, b" \t"].concat(),
+                Some("html") => [b"<b>".as_slice(), &value, b"</b>"].concat(),
+                _ => value,
+            };
+            Value::from_bool_or_id(wprs_query::user_functions::get_data_by(
+                ctx,
+                &field,
+                &Value::String(value),
+            )?)
+        }
+        "user_caps_op" => {
+            use wprs_model::user as wu;
+            let which = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let uid = u64::try_from(args.get(1).and_then(Json::as_i64).unwrap_or(0)).unwrap_or(0);
+            let arg = bytes_arg(args, 2, "");
+            let grant = args.get(3).and_then(Json::as_bool).unwrap_or(true);
+            let done = match which.as_str() {
+                "add_role" => wu::add_role(ctx, uid, &arg),
+                "remove_role" => wu::remove_role(ctx, uid, &arg),
+                "set_role" => wu::set_role(ctx, uid, &arg),
+                "add_cap" => wu::add_cap(ctx, uid, &arg, grant),
+                "remove_cap" => wu::remove_cap(ctx, uid, &arg),
+                _ => wu::remove_all_caps(ctx, uid),
+            };
+            done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
         "wp_post_isset" => {
