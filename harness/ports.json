@@ -5643,7 +5643,8 @@
   "function:wp-includes/post-template.php:wp_get_attachment_link": {
     "rust": "wprs-rest::media::attachment_link (default arguments, medium size)",
     "cases": [
-      "http:rest-media-unattached"
+      "http:rest-media-unattached",
+      "theme:tags-post-template"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items": {
@@ -36370,6 +36371,24 @@
     "rust": "wprs_feeds::content::wp_link_page",
     "cases": [
       "theme:tags-post-content"
+    ]
+  },
+  "function:wp-includes/post-template.php:the_attachment_link": {
+    "rust": "wprs_theme::classic::post_template::the_attachment_link",
+    "cases": [
+      "theme:tags-post-template"
+    ]
+  },
+  "hook:wp-includes/post-template.php:wp_get_attachment_link": {
+    "rust": "wprs_theme::classic::post_template::wp_get_attachment_link (dispatches wp_get_attachment_link)",
+    "cases": [
+      "theme:tags-post-template"
+    ]
+  },
+  "hook:wp-includes/post-template.php:wp_get_attachment_link_attributes": {
+    "rust": "wprs_theme::classic::post_template::wp_get_attachment_link (dispatches wp_get_attachment_link_attributes)",
+    "cases": [
+      "theme:tags-post-template"
     ]
   }
 }

@@ -142,6 +142,22 @@ fn call(
                 }
             }
         }
+        "wp_get_attachment_link" => text_json(classic::post_template::wp_get_attachment_link(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+            arg_str(args, 1, "thumbnail").as_bytes(),
+            arg_bool(args, 2, false),
+            &wprs_php::Value::from_json(args.get(4).cloned().unwrap_or(Json::Bool(false))),
+        )?),
+        "the_attachment_link" => {
+            classic::post_template::the_attachment_link(
+                ctx,
+                &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+                arg_bool(args, 1, false),
+                arg_bool(args, 3, false),
+            )?;
+            Json::Null
+        }
         "the_meta" => {
             classic::post_template::the_meta(ctx)?;
             Json::Null

@@ -218,3 +218,114 @@ pub fn wp_post_revision_title<C: ThemeContext>(
     }
     Ok(Value::String(date))
 }
+
+/// `wp_get_attachment_link( $post, $size, $permalink, $icon = false, $text )`.
+pub fn wp_get_attachment_link<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Value,
+    size: &[u8],
+    permalink: bool,
+    text: &Value,
+) -> Result<Vec<u8>, ThemeError> {
+    let current = global(ctx);
+    let row = match post {
+        p if !p.to_bool() => current,
+        p => wprs_query::cache::get_post(ctx, p.to_int())?,
+    };
+    let missing = b"Missing Attachment".to_vec();
+    let Some(row) = row else {
+        return Ok(missing);
+    };
+    let id = wprs_query::wp_query::post_id(&row);
+    if wprs_feeds::content::field(&row, "post_type") != b"attachment" {
+        return Ok(missing);
+    }
+    let Some(mut url) = crate::attachment::wp_get_attachment_url(ctx, id)? else {
+        return Ok(missing);
+    };
+    if url.is_empty() {
+        return Ok(missing);
+    }
+    if permalink {
+        url = wprs_feeds::permalinks::get_attachment_link(ctx, &row)?;
+    }
+    let mut link_text = if text.to_bool() {
+        text.to_string_bytes()
+    } else if !size.is_empty() && size != b"none" && size != b"0" {
+        crate::attachment::wp_get_attachment_image(ctx, id, size, &[], false)?
+    } else {
+        Vec::new()
+    };
+    if wprs_php::functions::trim_default(&link_text).is_empty() {
+        link_text = wprs_feeds::content::field(&row, "post_title");
+    }
+    if wprs_php::functions::trim_default(&link_text).is_empty() {
+        return Err(ThemeError::Unsupported(
+            "attachment links named after their file".into(),
+        ));
+    }
+    let mut attributes = PhpArray::new();
+    attributes.insert(
+        wprs_php::Key::from_bytes(b"href".to_vec()),
+        Value::String(url),
+    );
+    let attributes = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_link_attributes",
+        Value::Array(attributes),
+        &[Value::Int(id)],
+    );
+    take_hook_error(ctx)?;
+    let Value::Array(attributes) = attributes else {
+        return Err(ThemeError::Unsupported("non-array link attributes".into()));
+    };
+    let mut html = b"<a".to_vec();
+    for (name, value) in attributes.iter() {
+        let name = match name {
+            wprs_php::Key::String(s) => s.clone(),
+            wprs_php::Key::Int(n) => n.to_string().into_bytes(),
+        };
+        let value = value.to_string_bytes();
+        let value = if name == b"href" {
+            wprs_feeds::content::esc_url(ctx, &value)?
+        } else {
+            wprs_feeds::content::esc_attr(ctx, &value)?
+        };
+        html.push(b' ');
+        html.extend(wprs_feeds::content::esc_attr(ctx, &name)?);
+        html.extend(b"='");
+        html.extend(value);
+        html.push(b'\'');
+    }
+    html.push(b'>');
+    html.extend(link_text);
+    html.extend(b"</a>");
+    let html = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_link",
+        Value::String(html),
+        &[
+            Value::Int(id),
+            Value::String(size.to_vec()),
+            Value::Bool(permalink),
+            Value::Bool(false),
+            text.clone(),
+            Value::String(Vec::new()),
+        ],
+    );
+    take_hook_error(ctx)?;
+    Ok(html.to_string_bytes())
+}
+
+/// `the_attachment_link( $post, $fullsize, $deprecated, $permalink )`.
+pub fn the_attachment_link<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Value,
+    fullsize: bool,
+    permalink: bool,
+) -> Result<(), ThemeError> {
+    let size: &[u8] = if fullsize { b"full" } else { b"thumbnail" };
+    let html = wp_get_attachment_link(ctx, post, size, permalink, &Value::Bool(false))?;
+    echo(ctx, html);
+    Ok(())
+}
