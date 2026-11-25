@@ -392,6 +392,13 @@ def query_cases(rng):
         calls.append({'fn': 'get_query_var', 'args': [5, 'x']})
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):
+        calls = [{'fn': 'have_comments', 'args': []}]
+        for _ in range(6):
+            calls += [{'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
+        calls += [{'fn': 'have_comments', 'args': []}, {'fn': 'rewind_comments', 'args': []}, {'fn': 'next_comment', 'args': []},
+                  {'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
+        out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
     return out
 
 

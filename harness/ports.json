@@ -31423,5 +31423,41 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::have_comments": {
+    "rust": "wprs_query::loop_state::have_comments",
+    "cases": [
+      "post-api:query-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::the_comment": {
+    "rust": "wprs_query::loop_state::the_comment",
+    "cases": [
+      "post-api:query-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::next_comment": {
+    "rust": "wprs_query::loop_state::next_comment",
+    "cases": [
+      "post-api:query-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::rewind_comments": {
+    "rust": "wprs_query::loop_state::rewind_comments",
+    "cases": [
+      "post-api:query-tags"
+    ]
+  },
+  "function:wp-includes/query.php:have_comments": {
+    "rust": "wprs_query::loop_state::have_comments",
+    "cases": [
+      "post-api:query-tags"
+    ]
+  },
+  "function:wp-includes/query.php:the_comment": {
+    "rust": "wprs_query::loop_state::the_comment",
+    "cases": [
+      "post-api:query-tags"
+    ]
   }
 }

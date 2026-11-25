@@ -718,6 +718,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
         let snapshot = case["snapshot"].as_bool().unwrap_or(false);
         let mut state = wprs_query::loop_state::LoopState::default();
         let mut data = wprs_query::loop_state::Postdata::default();
+        let mut global_comment: Option<i64> = None;
         let built = if vars.is_empty() {
             Ok(())
         } else {
@@ -758,6 +759,18 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                         }
                         Value::Array(list)
                     })
+                }
+                "have_comments" => Ok(Value::Bool(lp::have_comments(&query, &mut state))),
+                "rewind_comments" => {
+                    lp::rewind_comments(&query, &mut state);
+                    Ok(Value::Null)
+                }
+                "next_comment" => {
+                    Ok(lp::next_comment(&query, &mut state).map_or(Value::Null, Value::Int))
+                }
+                "the_comment" => {
+                    lp::the_comment(ctx, &query, &mut state, &mut global_comment);
+                    Ok(Value::Null)
                 }
                 "have_posts" => Ok(Value::Bool(lp::have_posts(ctx, &query, &mut state))),
                 "in_the_loop" => Ok(Value::Bool(state.in_the_loop)),
@@ -828,7 +841,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
             if snapshot && let Ok(v) = &value {
                 results.push(json!({
                     "v": crate::url_vectors::transport(&plain(v)),
-                    "g": globals(&data, &state),
+                    "g": globals(&data, &state, global_comment),
                 }));
                 continue;
             }
@@ -922,6 +935,7 @@ fn string_list(list: &[Vec<u8>]) -> Value {
 fn globals(
     data: &wprs_query::loop_state::Postdata,
     state: &wprs_query::loop_state::LoopState,
+    comment: Option<i64>,
 ) -> Json {
     let mut out = PhpArray::new();
     let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
@@ -998,6 +1012,8 @@ fn globals(
         },
     );
     put("current_post", Value::Int(state.current_post));
+    put("current_comment", Value::Int(state.current_comment));
+    put("comment", comment.map_or(Value::Null, Value::Int));
     put("in_the_loop", Value::Bool(state.in_the_loop));
     crate::url_vectors::transport(&Value::Array(out))
 }

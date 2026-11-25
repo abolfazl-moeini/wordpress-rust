@@ -111,6 +111,7 @@ if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
+        unset($GLOBALS['comment']);
         foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
         $q = new WP_Query($qc['vars']);
@@ -138,6 +139,10 @@ if (isset($input['queries'])) {
                     '_find_post_by_old_slug' => _find_post_by_old_slug($a[0]),
                     '_find_post_by_old_date' => _find_post_by_old_date($a[0]),
                     'query_posts' => array_map(static fn($p) => (int) $p->ID, query_posts($a[0])),
+                    'have_comments' => have_comments(),
+                    'the_comment' => (function () { the_comment(); return null; })(),
+                    'rewind_comments' => (function () { $GLOBALS['wp_query']->rewind_comments(); return null; })(),
+                    'next_comment' => (function () use ($q) { $c = $GLOBALS['wp_query']->next_comment(); return $c ? (int) $c->comment_ID : null; })(),
                     'have_posts' => have_posts(),
                     'the_post' => (function () { the_post(); return null; })(),
                     'in_the_loop' => in_the_loop(),
@@ -163,7 +168,7 @@ if (isset($input['queries'])) {
                         'currentday' => $g['currentday'] ?? null, 'currentmonth' => $g['currentmonth'] ?? null,
                         'page' => $g['page'] ?? null, 'pages' => $g['pages'] ?? null, 'multipage' => $g['multipage'] ?? null,
                         'more' => $g['more'] ?? null, 'numpages' => $g['numpages'] ?? null,
-                        'current_post' => $GLOBALS['wp_query']->current_post, 'in_the_loop' => $GLOBALS['wp_query']->in_the_loop,
+                        'current_post' => $GLOBALS['wp_query']->current_post, 'current_comment' => $GLOBALS['wp_query']->current_comment, 'comment' => isset($g['comment']) ? (int) $g['comment']->comment_ID : null, 'in_the_loop' => $GLOBALS['wp_query']->in_the_loop,
                     ]);
                     $results[] = ['v' => wprs_url_transport($value), 'g' => $snapshot];
                     continue;
