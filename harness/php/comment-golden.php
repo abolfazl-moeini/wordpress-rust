@@ -424,6 +424,78 @@ function wprs_widget_class_program(array $in) {
     }
 }
 
+
+class Wprs_Factory_A extends WP_Widget {
+    public function __construct() { parent::__construct('wprs_fa', 'FA'); }
+}
+class Wprs_Factory_B extends WP_Widget {
+    public function __construct() { parent::__construct('wprs_fb', 'FB', ['classname' => 'fb']); }
+}
+const WPRS_FACTORY_OPTIONS = ['widget_wprs_fa', 'widget_wprs_fb', 'widget_wprs_a', 'widget_wprs_b', 'widget_wprs_x', 'widget_wprs_test_widget'];
+
+/** One WP_Widget_Factory program against fresh registries and widget options. */
+function wprs_widget_factory_program(array $in) {
+    $saved = [$GLOBALS['wp_registered_widgets'] ?? [], $GLOBALS['wp_registered_widget_controls'] ?? [], $GLOBALS['wp_registered_widget_updates'] ?? [],
+        $GLOBALS['_wp_sidebars_widgets'] ?? null, get_option('sidebars_widgets', '__unset__'), $GLOBALS['wp_actions']['widgets_init'] ?? null];
+    $opts = [];
+    foreach (WPRS_FACTORY_OPTIONS as $name) { $opts[$name] = get_option($name, '__unset__'); delete_option($name); }
+    $GLOBALS['wp_registered_widgets'] = [];
+    $GLOBALS['wp_registered_widget_controls'] = [];
+    $GLOBALS['wp_registered_widget_updates'] = [];
+    $GLOBALS['_wp_sidebars_widgets'] = null;
+    delete_option('sidebars_widgets');
+    unset($GLOBALS['wp_actions']['widgets_init']);
+    try {
+        return wprs_comment_run([], null, null, 1, [], static function () use ($in) {
+            unset($GLOBALS['wp_filter']['widgets_init']);
+            $classes = ['Wprs_Test_Widget', 'Wprs_Default_Widget'];
+            $objs = [];
+            $factory = null;
+            $norm = static function ($key) use (&$objs) {
+                foreach ($objs as $i => $o) { if ('spl_object_id:' . spl_object_id($o) === $key) { return 'spl_object_id:' . $i; } }
+                return $key;
+            };
+            $mark = static function ($o) use (&$objs) {
+                if (null === $o) { return null; }
+                $i = array_search($o, $objs, true);
+                return ['__widget' => false === $i ? $o->id_base : $i];
+            };
+            $out = [];
+            foreach ($in['ops'] as $op) {
+                $name = array_shift($op);
+                $a = array_map('wprs_value_in', $op);
+                $res = null;
+                switch ($name) {
+                    case 'factory_new': $factory = new WP_Widget_Factory(); break;
+                    case 'new': $cls = $classes[$a[0]]; $objs[] = new $cls($a[1], $a[2], [], []); break;
+                    case 'register_obj': $factory->register($objs[$a[0]]); break;
+                    case 'register_class': $factory->register($a[0]); break;
+                    case 'unregister_obj': $factory->unregister($objs[$a[0]]); break;
+                    case 'unregister_class': $factory->unregister($a[0]); break;
+                    case 'preregister': wp_register_sidebar_widget($a[0], 'N', 'wprs_wcb_a'); break;
+                    case 'set_option': update_option($a[0], $a[1]); break;
+                    case 'register_widgets': $factory->_register_widgets(); break;
+                    case 'do_init': do_action('widgets_init'); break;
+                    case 'has_init': $res = has_action('widgets_init', [$factory, '_register_widgets']); break;
+                    case 'get_widget_key': $res = $norm($factory->get_widget_key($a[0])); break;
+                    case 'get_widget_object': $res = $mark($factory->get_widget_object($a[0])); break;
+                    case 'dump': $res = ['keys' => array_map($norm, array_keys($factory->widgets)), 'bases' => array_values(array_map(static fn($w) => $w->id_base, $factory->widgets))]; break;
+                }
+                $out[] = wprs_sconv($res);
+            }
+            $options = [];
+            foreach (WPRS_FACTORY_OPTIONS as $name) { $options[$name] = get_option($name); }
+            return ['results' => $out, 'widgets' => wprs_sconv($GLOBALS['wp_registered_widgets']), 'controls' => wprs_sconv($GLOBALS['wp_registered_widget_controls']),
+                'updates' => wprs_sconv($GLOBALS['wp_registered_widget_updates']), 'options' => $options, 'cache' => $GLOBALS['_wp_sidebars_widgets']];
+        });
+    } finally {
+        [$GLOBALS['wp_registered_widgets'], $GLOBALS['wp_registered_widget_controls'], $GLOBALS['wp_registered_widget_updates'], $GLOBALS['_wp_sidebars_widgets']] = array_slice($saved, 0, 4);
+        if ('__unset__' === $saved[4]) { delete_option('sidebars_widgets'); } else { update_option('sidebars_widgets', $saved[4]); }
+        if (null === $saved[5]) { unset($GLOBALS['wp_actions']['widgets_init']); } else { $GLOBALS['wp_actions']['widgets_init'] = $saved[5]; }
+        foreach ($opts as $name => $v) { if ('__unset__' === $v) { delete_option($name); } else { update_option($name, $v); } }
+    }
+}
+
 /** One WP_REST_Response program. */
 function wprs_response_program(array $in) {
     return wprs_comment_run([], $in['curie_filter'] ?? null, 'rest_response_link_curies', 1, [], static function () use ($in) {
@@ -879,7 +951,7 @@ foreach ($inputs['cases'] as $case) {
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),
-        default => str_starts_with($function, 'WP_Widget::') ? wprs_widget_class_program($in) : (str_starts_with($function, 'WP_Comment::') ? wprs_wpcomment_program($in) : (str_starts_with($function, 'WP_REST_Server::') ? wprs_server_program($in) : ((str_starts_with($function, 'WP_REST_Response::') || str_starts_with($function, 'WP_HTTP_Response::')) ? wprs_response_program($in) : (str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget', 'wp_convert_widget_settings', 'wp_sidebar_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)))))),
+        default => str_starts_with($function, 'WP_Widget_Factory::') ? wprs_widget_factory_program($in) : (str_starts_with($function, 'WP_Widget::') ? wprs_widget_class_program($in) : (str_starts_with($function, 'WP_Comment::') ? wprs_wpcomment_program($in) : (str_starts_with($function, 'WP_REST_Server::') ? wprs_server_program($in) : ((str_starts_with($function, 'WP_REST_Response::') || str_starts_with($function, 'WP_HTTP_Response::')) ? wprs_response_program($in) : (str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget', 'wp_convert_widget_settings', 'wp_sidebar_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function))))))),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }

@@ -112,6 +112,11 @@ WIDGET_CLASS_METHODS = ['__construct', 'get_field_name', 'get_field_id', '_regis
 WIDGET_CLASS_FUNCS = ['WP_Widget::' + m for m in WIDGET_CLASS_METHODS]
 COUNTS.update({name: 48 for name in WIDGET_CLASS_FUNCS})
 SOURCES.update({name: WIDGET_CLASS for name in WIDGET_CLASS_FUNCS})
+WFACTORY = 'wp-includes/class-wp-widget-factory.php'
+WFACTORY_METHODS = ['__construct', 'register', 'unregister', '_register_widgets', 'get_widget_object', 'get_widget_key']
+WFACTORY_FUNCS = ['WP_Widget_Factory::' + m for m in WFACTORY_METHODS]
+COUNTS.update({name: 48 for name in WFACTORY_FUNCS})
+SOURCES.update({name: WFACTORY for name in WFACTORY_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1032,6 +1037,39 @@ def wclass_program(rng, function):
     return {'ops': ops, 'filter_hook': hook if spec else None, 'filter': spec}
 
 
+def wfactory_program(rng, function):
+    focus = function.split('::')[1]
+    bases = ['wprs_a', 'wprs_b', 'wprs_x', 'wprs_fa']
+    ops = [['factory_new']]
+    n = 0
+    for _ in range(rng.choice([1, 2, 3])):
+        ops.append(['new', rng.randrange(2), hx(rng.choice(bases)), hx('N')])
+        n += 1
+    if rng.random() < .4:
+        ops.append(['set_option', hx(rng.choice(['widget_wprs_a', 'widget_wprs_fa', 'widget_wprs_b'])),
+                    arr([(1, arr([('title', 'One')])), (4, arr([('title', 'Four')])), ('_multiwidget', 1)])])
+    for _ in range(rng.choice([0, 1, 2, 3])):
+        kind = rng.random()
+        if kind < .5:
+            ops.append(['register_obj', rng.randrange(n)])
+        elif kind < .8:
+            ops.append(['register_class', hx(rng.choice(['Wprs_Factory_A', 'Wprs_Factory_B']))])
+        elif kind < .9:
+            ops.append(['unregister_obj', rng.randrange(n)])
+        else:
+            ops.append(['unregister_class', hx(rng.choice(['Wprs_Factory_A', 'Wprs_Factory_B', 'Missing']))])
+    if rng.random() < .4:
+        ops.append(['preregister', hx(rng.choice(['wprs_a-1', 'wprs_fb-3', 'wprs_x', 'other-2']))])
+    ids = [hx(b) for b in bases + ['wprs_fb', 'nope', '']]
+    ops.append({'__construct': ['has_init'], 'register': ['register_obj', rng.randrange(n)],
+                'unregister': ['unregister_obj', rng.randrange(n)], '_register_widgets': rng.choice([['register_widgets'], ['do_init']]),
+                'get_widget_object': ['get_widget_object', rng.choice(ids)], 'get_widget_key': ['get_widget_key', rng.choice(ids)]}[focus])
+    if focus in ('get_widget_object', 'get_widget_key', 'register', 'unregister'):
+        ops.append(['get_widget_key', rng.choice(ids)])
+    ops.append(['dump'])
+    return {'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1284,6 +1322,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in WFACTORY_FUNCS:
+            item = wfactory_program(rng, function)
         elif function in WIDGET_CLASS_FUNCS:
             item = wclass_program(rng, function)
         elif function in WPC_FUNCS:

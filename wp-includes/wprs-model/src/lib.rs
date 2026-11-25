@@ -17,6 +17,7 @@ pub mod rest_schema;
 pub mod taxonomy_api;
 pub mod user;
 pub mod widget_class;
+pub mod widget_factory;
 pub mod widgets_api;
 
 use std::fmt;

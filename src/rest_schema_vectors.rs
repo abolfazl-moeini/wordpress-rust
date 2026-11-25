@@ -415,6 +415,9 @@ fn response_program(input: &Json) -> Result<Json, String> {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function.starts_with("WP_Widget_Factory::") {
+        return crate::widget_factory_vectors::replay(input);
+    }
     if function.starts_with("WP_Widget::") {
         return crate::widget_class_vectors::replay(input);
     }

@@ -13356,12 +13356,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Walker::unset_children | wp-includes/class-wp-walker.php | not started |  |
 | method | Walker::walk | wp-includes/class-wp-walker.php | verified | src/admin/terms.rs::walk; admin:edit-tags, admin:term-writes |
 | method | WP_Widget_Factory::WP_Widget_Factory | wp-includes/class-wp-widget-factory.php | not started |  |
-| method | WP_Widget_Factory::__construct | wp-includes/class-wp-widget-factory.php | not started |  |
-| method | WP_Widget_Factory::_register_widgets | wp-includes/class-wp-widget-factory.php | not started |  |
-| method | WP_Widget_Factory::get_widget_key | wp-includes/class-wp-widget-factory.php | not started |  |
-| method | WP_Widget_Factory::get_widget_object | wp-includes/class-wp-widget-factory.php | not started |  |
-| method | WP_Widget_Factory::register | wp-includes/class-wp-widget-factory.php | not started |  |
-| method | WP_Widget_Factory::unregister | wp-includes/class-wp-widget-factory.php | not started |  |
+| method | WP_Widget_Factory::__construct | wp-includes/class-wp-widget-factory.php | verified | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::__construct |
+| method | WP_Widget_Factory::_register_widgets | wp-includes/class-wp-widget-factory.php | verified | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::_register_widgets |
+| method | WP_Widget_Factory::get_widget_key | wp-includes/class-wp-widget-factory.php | verified | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::get_widget_key |
+| method | WP_Widget_Factory::get_widget_object | wp-includes/class-wp-widget-factory.php | verified | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::get_widget_object |
+| method | WP_Widget_Factory::register | wp-includes/class-wp-widget-factory.php | verified | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::register |
+| method | WP_Widget_Factory::unregister | wp-includes/class-wp-widget-factory.php | verified | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::unregister |
 | method | WP_Widget::WP_Widget | wp-includes/class-wp-widget.php | not started |  |
 | method | WP_Widget::__construct | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::__construct |
 | method | WP_Widget::_get_display_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_get_display_callback |
