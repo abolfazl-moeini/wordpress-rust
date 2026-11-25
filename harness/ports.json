@@ -30814,5 +30814,65 @@
     "cases": [
       "theme-api:active"
     ]
+  },
+  "function:wp-includes/blocks.php:remove_block_asset_path_prefix": {
+    "rust": "wprs-blocks::block_functions::remove_block_asset_path_prefix",
+    "cases": [
+      "suite:remove_block_asset_path_prefix"
+    ]
+  },
+  "function:wp-includes/blocks.php:generate_block_asset_handle": {
+    "rust": "wprs-blocks::block_functions::generate_block_asset_handle",
+    "cases": [
+      "suite:generate_block_asset_handle"
+    ]
+  },
+  "function:wp-includes/blocks.php:get_comment_delimited_block_content": {
+    "rust": "wprs-blocks::serialize::get_comment_delimited_block_content",
+    "cases": [
+      "suite:get_comment_delimited_block_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:has_block": {
+    "rust": "wprs-feeds::content::has_block",
+    "cases": [
+      "suite:has_block"
+    ]
+  },
+  "function:wp-includes/blocks.php:remove_serialized_parent_block": {
+    "rust": "wprs-blocks::block_functions::remove_serialized_parent_block",
+    "cases": [
+      "suite:remove_serialized_parent_block"
+    ]
+  },
+  "function:wp-includes/blocks.php:extract_serialized_parent_block": {
+    "rust": "wprs-blocks::block_functions::extract_serialized_parent_block",
+    "cases": [
+      "suite:extract_serialized_parent_block"
+    ]
+  },
+  "function:wp-includes/blocks.php:wp_migrate_old_typography_shape": {
+    "rust": "wprs-blocks::block_functions::wp_migrate_old_typography_shape",
+    "cases": [
+      "suite:wp_migrate_old_typography_shape"
+    ]
+  },
+  "function:wp-includes/blocks.php:get_block_metadata_i18n_schema": {
+    "rust": "wprs-blocks::block_functions::get_block_metadata_i18n_schema",
+    "cases": [
+      "suite:get_block_metadata_i18n_schema"
+    ]
+  },
+  "function:wp-includes/blocks.php:traverse_and_serialize_block": {
+    "rust": "wprs-blocks::serialize::traverse_and_serialize_block",
+    "cases": [
+      "suite:traverse_and_serialize_block"
+    ]
+  },
+  "function:wp-includes/blocks.php:traverse_and_serialize_blocks": {
+    "rust": "wprs-blocks::serialize::traverse_and_serialize_blocks",
+    "cases": [
+      "suite:traverse_and_serialize_blocks"
+    ]
   }
 }

@@ -232,3 +232,83 @@ pub fn blocks(blocks: &[Block]) -> Result<Vec<u8>, SerializeError> {
     }
     Ok(out)
 }
+
+/// A pre or post callback of traverse_and_serialize_block(s): the block (by
+/// reference), its parent (by reference; none at the top level) and the
+/// previous (pre) or next (post) sibling.
+pub type Visitor<'a> = &'a mut dyn FnMut(&mut Block, Option<&mut Block>, Option<&Block>) -> Vec<u8>;
+
+/// blocks.php::traverse_and_serialize_block
+pub fn traverse_and_serialize_block(
+    block: &Block,
+    mut pre: Option<Visitor<'_>>,
+    mut post: Option<Visitor<'_>>,
+) -> Result<Vec<u8>, SerializeError> {
+    traverse_block(block.clone(), &mut pre, &mut post)
+}
+
+fn traverse_block(
+    mut block: Block,
+    pre: &mut Option<Visitor<'_>>,
+    post: &mut Option<Visitor<'_>>,
+) -> Result<Vec<u8>, SerializeError> {
+    let mut content = Vec::new();
+    let mut index = 0;
+    // The foreach iterates a copy of innerContent.
+    let chunks = block.inner_content.clone();
+    for chunk in chunks {
+        if let Some(html) = chunk {
+            content.extend_from_slice(&html);
+            continue;
+        }
+        let mut inner = block
+            .inner_blocks
+            .get(index)
+            .ok_or(SerializeError::MissingInnerBlock)?
+            .clone();
+        if let Some(pre) = pre.as_mut() {
+            let prev = (index > 0).then(|| block.inner_blocks[index - 1].clone());
+            content.extend(pre(&mut inner, Some(&mut block), prev.as_ref()));
+        }
+        let mut post_markup = Vec::new();
+        if let Some(post) = post.as_mut() {
+            let next = (block.inner_blocks.len() - 1 != index)
+                .then(|| block.inner_blocks[index + 1].clone());
+            post_markup = post(&mut inner, Some(&mut block), next.as_ref());
+        }
+        content.extend(traverse_block(inner, pre, post)?);
+        content.extend(post_markup);
+        index += 1;
+    }
+    let empty = PhpArray::new();
+    let attrs = if let Value::Array(attrs) = &block.attrs {
+        attrs
+    } else {
+        &empty
+    };
+    comment_delimited(block.name.as_deref(), attrs, &content)
+}
+
+/// blocks.php::traverse_and_serialize_blocks
+pub fn traverse_and_serialize_blocks(
+    blocks: &[Block],
+    mut pre: Option<Visitor<'_>>,
+    mut post: Option<Visitor<'_>>,
+) -> Result<Vec<u8>, SerializeError> {
+    let mut result = Vec::new();
+    for (index, original) in blocks.iter().enumerate() {
+        let mut block = original.clone();
+        if let Some(pre) = pre.as_mut() {
+            let prev = (index > 0).then(|| blocks[index - 1].clone());
+            result.extend(pre(&mut block, None, prev.as_ref()));
+        }
+        let mut post_markup = Vec::new();
+        if let Some(post) = post.as_mut() {
+            let next = (blocks.len() - 1 != index).then(|| blocks[index + 1].clone());
+            post_markup = post(&mut block, None, next.as_ref());
+        }
+        result.extend(traverse_block(block, &mut pre, &mut post)?);
+        result.extend(post_markup);
+    }
+    Ok(result)
+}

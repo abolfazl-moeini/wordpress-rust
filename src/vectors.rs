@@ -115,6 +115,63 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("remove_block_asset_path_prefix", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "remove_block_asset_path_prefix",
+            input,
+        )?)
+    }),
+    ("generate_block_asset_handle", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "generate_block_asset_handle",
+            input,
+        )?)
+    }),
+    ("get_comment_delimited_block_content", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_comment_delimited_block_content",
+            input,
+        )?)
+    }),
+    ("has_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay("has_block", input)?)
+    }),
+    ("remove_serialized_parent_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "remove_serialized_parent_block",
+            input,
+        )?)
+    }),
+    ("extract_serialized_parent_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "extract_serialized_parent_block",
+            input,
+        )?)
+    }),
+    ("wp_migrate_old_typography_shape", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "wp_migrate_old_typography_shape",
+            input,
+        )?)
+    }),
+    ("get_block_metadata_i18n_schema", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_block_metadata_i18n_schema",
+            input,
+        )?)
+    }),
+    ("traverse_and_serialize_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "traverse_and_serialize_block",
+            input,
+        )?)
+    }),
+    ("traverse_and_serialize_blocks", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "traverse_and_serialize_blocks",
+            input,
+        )?)
+    }),
     ("do_blocks", |_, input| {
         Ok(crate::render_vectors::replay(input)?)
     }),
