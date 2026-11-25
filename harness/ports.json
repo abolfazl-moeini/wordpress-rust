@@ -36659,5 +36659,11 @@
     "cases": [
       "general-template:loader"
     ]
+  },
+  "function:wp-includes/general-template.php:wp_enqueue_code_editor": {
+    "rust": "src/script_loader.rs::wp_enqueue_code_editor (over wprs_scripts::deps::WpDeps)",
+    "cases": [
+      "general-template:loader"
+    ]
   }
 }

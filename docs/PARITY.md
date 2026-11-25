@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 14 |
 | cli-command | 415 | 0 |
-| function | 4383 | 242 |
+| function | 4383 | 243 |
 | hook | 3110 | 0 |
 | method | 7528 | 347 |
 | rest-route | 257 | 0 |
@@ -4249,7 +4249,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_default_editor | wp-includes/general-template.php | verified | src/vars.rs::wp_default_editor; theme-api:vars |
 | function | wp_dependencies_unique_hosts | wp-includes/general-template.php | verified | src/general_template.rs::wp_dependencies_unique_hosts; general-template:funcs |
 | function | wp_editor | wp-includes/general-template.php | not started |  |
-| function | wp_enqueue_code_editor | wp-includes/general-template.php | not started |  |
+| function | wp_enqueue_code_editor | wp-includes/general-template.php | verified | src/script_loader.rs::wp_enqueue_code_editor (over wprs_scripts::deps::WpDeps); general-template:loader |
 | function | wp_enqueue_editor | wp-includes/general-template.php | not started |  |
 | function | wp_footer | wp-includes/general-template.php | verified | wprs-theme::classic::head::wp_footer; http:home |
 | function | wp_generator | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/page.rs::generator; http:home |

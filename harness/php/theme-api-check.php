@@ -216,6 +216,12 @@ function wprs_general_program(array $program): array {
                         case 'format': wp_enqueue_editor_format_library_assets(); break;
                         case 'directory': wp_enqueue_editor_block_directory_assets(); break;
                         case 'should': $v = wp_should_load_block_editor_scripts_and_styles(); break;
+                        case 'code_editor':
+                            $saved_user = get_current_user_id();
+                            wp_set_current_user($s[2]);
+                            $v = wp_enqueue_code_editor($s[1]);
+                            wp_set_current_user($saved_user);
+                            break;
                         case 'thickbox':
                             if ($s[1]) {
                                 $GLOBALS['current_screen'] = new class() { public function in_admin($admin = null) { return empty($admin) || 'network' === $admin; } };

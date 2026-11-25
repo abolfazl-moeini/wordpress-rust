@@ -241,6 +241,22 @@ fn loader_inner(ctx: &mut Ctx, op: &Json) -> Result<Json, String> {
                     step[3].as_bool().unwrap_or(false),
                 )?;
             }
+            "code_editor" => {
+                let saved = ctx.current_user;
+                ctx.current_user = step[2].as_u64().unwrap_or(0);
+                let args = match Value::from_json(step[1].clone()) {
+                    Value::Array(a) => a,
+                    _ => wprs_php::PhpArray::new(),
+                };
+                let r = crate::script_loader::wp_enqueue_code_editor(
+                    ctx,
+                    &mut scripts,
+                    &mut styles,
+                    &args,
+                );
+                ctx.current_user = saved;
+                value = crate::theme_api_check::json_of_value(&r?);
+            }
             other => return Err(format!("unknown loader step {other}")),
         }
         rows.push(json!([value, String::from_utf8_lossy(&echo)]));

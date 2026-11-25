@@ -257,3 +257,99 @@ pub(crate) fn wp_admin_css(
     // is_rtl() is false for en_US.
     Ok(out.to_string_bytes())
 }
+
+/// wp_enqueue_code_editor( $args ): the settings, or `false`.
+pub(crate) fn wp_enqueue_code_editor(
+    ctx: &mut Ctx,
+    scripts: &mut WpDeps,
+    styles: &mut WpDeps,
+    args: &PhpArray,
+) -> Result<Value> {
+    let user = ctx.current_user;
+    if user != 0 {
+        // wp_get_current_user()->syntax_highlighting: the user meta.
+        let value =
+            crate::admin::page::user_option(ctx, user, "syntax_highlighting").map_err(err)?;
+        if value == text("false") {
+            return Ok(Value::Bool(false));
+        }
+    }
+    let settings = crate::code_editor::wp_get_code_editor_settings(ctx, args)?;
+    let codemirror = match &settings {
+        Value::Array(a) => a
+            .get(&Key::from_bytes(b"codemirror".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    let empty = |v: &Value| match v {
+        Value::Array(a) => a.is_empty(),
+        other => !other.to_bool(),
+    };
+    if empty(&settings) || empty(&codemirror) {
+        return Ok(Value::Bool(false));
+    }
+    scripts.enqueue(&["code-editor".to_string()]);
+    styles.enqueue(&["code-editor".to_string()]);
+    if let Value::Array(cm) = &codemirror
+        && let Some(mode) = cm.get(&Key::from_bytes(b"mode".to_vec()))
+    {
+        let name = match mode {
+            Value::String(s) => Some(s.clone()),
+            Value::Array(m) => match m.get(&Key::from_bytes(b"name".to_vec())) {
+                Some(Value::String(s)) => Some(s.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let lint = cm
+            .get(&Key::from_bytes(b"lint".to_vec()))
+            .is_some_and(|v| !empty(v));
+        if lint && let Some(name) = name {
+            let enqueue = |scripts: &mut WpDeps, h: &str| scripts.enqueue(&[h.to_string()]);
+            match name.as_slice() {
+                b"css" | b"text/css" | b"text/x-scss" | b"text/x-less" => {
+                    enqueue(scripts, "csslint")
+                }
+                b"htmlmixed"
+                | b"text/html"
+                | b"php"
+                | b"application/x-httpd-php"
+                | b"text/x-php" => {
+                    enqueue(scripts, "htmlhint");
+                    enqueue(scripts, "csslint");
+                    let can =
+                        wprs_auth::capabilities::current_user_can(ctx, b"unfiltered_html", &[])
+                            .map_err(err)?;
+                    if !can {
+                        enqueue(scripts, "htmlhint-kses");
+                    }
+                }
+                b"javascript"
+                | b"application/ecmascript"
+                | b"application/json"
+                | b"application/javascript"
+                | b"application/ld+json"
+                | b"text/typescript"
+                | b"application/typescript" => enqueue(scripts, "jsonlint"),
+                _ => {}
+            }
+        }
+    }
+    // JSON_HEX_TAG | JSON_UNESCAPED_SLASHES
+    let encoded =
+        wprs_php::functions_php::wp_json_encode(&settings, 1 | 64, 512).unwrap_or_default();
+    let script = [
+        b"jQuery.extend( wp.codeEditor.defaultSettings, ".as_slice(),
+        &encoded,
+        b" );",
+    ]
+    .concat();
+    scripts.add_inline_script("code-editor", Value::String(script), "after");
+    wprs_hooks::do_action(
+        ctx,
+        "wp_enqueue_code_editor",
+        std::slice::from_ref(&settings),
+    );
+    Ok(settings)
+}
