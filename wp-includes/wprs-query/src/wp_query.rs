@@ -815,16 +815,28 @@ impl WpQuery {
         }
         // apply_filters( 'wp_allow_query_attachment_by_filename', false ),
         // then remove_all_filters().
+        let mut by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
         if ctx
             .hooks()
             .has("wp_allow_query_attachment_by_filename", None, None)
             .to_bool()
         {
-            return Err(QueryError::Unsupported(
-                "wp_allow_query_attachment_by_filename callbacks",
-            ));
+            if by_filename {
+                // The caller's __return_true sits among other callbacks.
+                return Err(QueryError::Unsupported(
+                    "wp_allow_query_attachment_by_filename callbacks",
+                ));
+            }
+            by_filename = apply_filters(
+                ctx,
+                "wp_allow_query_attachment_by_filename",
+                Value::Bool(false),
+                &[],
+            )
+            .to_bool();
+            ctx.hooks()
+                .remove_all("wp_allow_query_attachment_by_filename", None);
         }
-        let by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
         // Parse meta query.
         self.meta_query = MetaQuery::parse_query_vars(&self.vars)?;
         // Set a flag if a 'pre_get_posts' hook changed the query vars.

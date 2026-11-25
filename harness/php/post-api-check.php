@@ -140,7 +140,7 @@ if (isset($input['queries'])) {
                     'get_query_var' => count($a) > 1 ? get_query_var($a[0], $a[1]) : get_query_var($a[0]),
                     'set_query_var' => (function () use ($a) { set_query_var($a[0], $a[1]); return null; })(),
                     'query_vars_serialized' => serialize($q->query_vars),
-                    'query_request' => null === $q->request ? null : trim(preg_replace('/\s+/', ' ', $q->request)),
+                    'query_request' => null === $q->request ? null : trim(preg_replace('/\s+/', ' ', $GLOBALS['wpdb']->remove_placeholder_escape($q->request))),
                     'query_post_ids' => array_map(static fn($p) => is_object($p) ? (int) $p->ID : $p, (array) $q->posts),
                     'query_found_posts' => (int) $q->found_posts,
                     '__get' => $q->{$a[0]},

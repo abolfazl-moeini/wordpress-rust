@@ -35605,5 +35605,11 @@
     "cases": [
       "post-api:loop"
     ]
+  },
+  "hook:wp-includes/class-wp-query.php:wp_allow_query_attachment_by_filename": {
+    "rust": "wprs-query::wp_query::WpQuery::get_posts (dispatches wp_allow_query_attachment_by_filename)",
+    "cases": [
+      "post-api:query-tags"
+    ]
   }
 }
