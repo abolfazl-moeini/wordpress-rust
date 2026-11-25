@@ -583,6 +583,18 @@ def query_cases(rng):
                   {'fn': 'is_main_query', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    clause_calls = [{'fn': 'query_request', 'args': []}, {'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]
+    base = {'post_type': 'post', 'posts_per_page': 3, 'orderby': 'ID', 'order': 'ASC'}
+    for flt in ({'posts_where': ' AND wp_posts.ID > 100025'}, {'posts_join': ''}, {'posts_where_paged': " AND wp_posts.post_status = 'publish'"},
+                {'posts_groupby': 'wp_posts.ID'}, {'posts_join_paged': ''}, {'posts_orderby': 'wp_posts.ID DESC'}, {'posts_distinct': 'DISTINCT'},
+                {'post_limits': 'LIMIT 2'}, {'posts_fields': 'wp_posts.*'}, {'posts_where_request': ' AND wp_posts.ID < 100030'},
+                {'posts_groupby_request': ''}, {'posts_join_request': ''}, {'posts_orderby_request': 'wp_posts.post_title ASC'},
+                {'posts_distinct_request': ''}, {'posts_fields_request': 'wp_posts.*'}, {'post_limits_request': 'LIMIT 0, 1'},
+                {'posts_clauses': {'where': " AND wp_posts.post_type = 'page'", 'join': '', 'orderby': 'wp_posts.ID DESC', 'limits': 'LIMIT 4',
+                                   'fields': 'wp_posts.*', 'groupby': '', 'distinct': ''}},
+                {'posts_clauses_request': {'where': " AND wp_posts.ID = 100001", 'fields': 'wp_posts.*'}}, {'posts_selection': 1}):
+        out.append({'vars': base, 'main': False, 'filters': flt, 'calls': clause_calls})
+        out.append({'vars': dict(base, suppress_filters=True), 'main': False, 'filters': flt, 'calls': clause_calls})
     for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):
         calls = [{'fn': 'have_comments', 'args': []}]
         for _ in range(6):

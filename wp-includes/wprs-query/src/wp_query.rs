@@ -1808,6 +1808,11 @@ impl WpQuery {
             where_ += &post_type_where;
         }
 
+        // Filters on WHERE and JOIN prior to paging.
+        if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
+            where_ = filter_clause(ctx, "posts_where", where_)?;
+            join = filter_clause(ctx, "posts_join", join)?;
+        }
         let q = &self.vars;
         let mut limits = String::new();
         if !get(q, "nopaging").is_some_and(Value::to_bool) && !self.flags.is_singular {
@@ -1891,6 +1896,75 @@ impl WpQuery {
             };
         }
 
+        let mut distinct = String::new();
+        let mut fields = fields;
+        let pieces = |where_: &str,
+                      groupby: &str,
+                      join: &str,
+                      orderby: &str,
+                      distinct: &str,
+                      fields: &str,
+                      limits: &str| {
+            let mut a = PhpArray::new();
+            for (name, value) in [
+                ("where", where_),
+                ("groupby", groupby),
+                ("join", join),
+                ("orderby", orderby),
+                ("distinct", distinct),
+                ("fields", fields),
+                ("limits", limits),
+            ] {
+                a.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    text(value.as_bytes()),
+                );
+            }
+            Value::Array(a)
+        };
+        if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
+            where_ = filter_clause(ctx, "posts_where_paged", where_)?;
+            groupby = filter_clause(ctx, "posts_groupby", groupby)?;
+            join = filter_clause(ctx, "posts_join_paged", join)?;
+            orderby = filter_clause(ctx, "posts_orderby", orderby)?;
+            distinct = filter_clause(ctx, "posts_distinct", distinct)?;
+            limits = filter_clause(ctx, "post_limits", limits)?;
+            fields = filter_clause(ctx, "posts_fields", fields)?;
+            let clauses = apply_filters(
+                ctx,
+                "posts_clauses",
+                pieces(
+                    &where_, &groupby, &join, &orderby, &distinct, &fields, &limits,
+                ),
+                &[],
+            );
+            [where_, groupby, join, orderby, distinct, fields, limits] = read_clauses(clauses)?;
+        }
+        do_action(
+            ctx,
+            "posts_selection",
+            &[text(
+                format!("{where_}{groupby}{orderby}{limits}{join}").as_bytes(),
+            )],
+        );
+        if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
+            where_ = filter_clause(ctx, "posts_where_request", where_)?;
+            groupby = filter_clause(ctx, "posts_groupby_request", groupby)?;
+            join = filter_clause(ctx, "posts_join_request", join)?;
+            orderby = filter_clause(ctx, "posts_orderby_request", orderby)?;
+            distinct = filter_clause(ctx, "posts_distinct_request", distinct)?;
+            fields = filter_clause(ctx, "posts_fields_request", fields)?;
+            limits = filter_clause(ctx, "post_limits_request", limits)?;
+            let clauses = apply_filters(
+                ctx,
+                "posts_clauses_request",
+                pieces(
+                    &where_, &groupby, &join, &orderby, &distinct, &fields, &limits,
+                ),
+                &[],
+            );
+            [where_, groupby, join, orderby, distinct, fields, limits] = read_clauses(clauses)?;
+        }
         let groupby = if groupby.is_empty() {
             groupby
         } else {
@@ -1906,7 +1980,6 @@ impl WpQuery {
         } else {
             ""
         };
-        let distinct = "";
         let old_request = format!(
             "SELECT {found_rows} {distinct} {fields}\n\t\t\t\t\t FROM {posts} {join}\n\t\t\t\t\t WHERE 1=1 {where_}\n\t\t\t\t\t {groupby}\n\t\t\t\t\t {orderby}\n\t\t\t\t\t {limits}"
         );
@@ -2344,6 +2417,38 @@ impl WpQuery {
             format!("(CASE {order}ELSE 6 END)")
         })
     }
+}
+
+/// apply_filters_ref_array( $name, array( $clause, &$this ) ) on an SQL clause.
+fn filter_clause<C: QueryContext>(
+    ctx: &mut C,
+    name: &str,
+    clause: String,
+) -> Result<String, QueryError> {
+    match apply_filters(ctx, name, text(clause.as_bytes()), &[]) {
+        Value::String(v) => sql_text(&v),
+        Value::Int(n) => Ok(n.to_string()),
+        Value::Null | Value::Bool(false) => Ok(String::new()),
+        _ => Err(QueryError::Unsupported("non-string SQL clause filters")),
+    }
+}
+
+/// `(array) posts_clauses` read back as `$clauses['where'] ?? ''` and so on.
+fn read_clauses(clauses: Value) -> Result<[String; 7], QueryError> {
+    let Value::Array(clauses) = clauses else {
+        return Err(QueryError::Unsupported("non-array posts_clauses"));
+    };
+    let mut out: [String; 7] = Default::default();
+    for (slot, name) in out.iter_mut().zip([
+        "where", "groupby", "join", "orderby", "distinct", "fields", "limits",
+    ]) {
+        *slot = match clauses.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+            Some(Value::String(v)) => sql_text(v)?,
+            Some(Value::Null) | None => String::new(),
+            Some(other) => sql_text(&other.to_string_bytes())?,
+        };
+    }
+    Ok(out)
 }
 
 /// The comment_feed_* filters WP_Query applies unless filters are suppressed.

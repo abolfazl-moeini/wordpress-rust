@@ -1398,6 +1398,25 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                     tags::set_query_var(&mut query, &arg(0), arg(1));
                     Ok(Value::Null)
                 }
+                "query_request" => Ok(query.request.as_ref().map_or(Value::Null, |r| {
+                    Value::String(
+                        r.split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                            .into_bytes(),
+                    )
+                })),
+                "query_post_ids" => {
+                    let mut out = PhpArray::new();
+                    for (i, post) in query.posts.iter().enumerate() {
+                        out.insert(
+                            Key::Int(i as i64),
+                            Value::Int(wprs_query::wp_query::post_id(post)),
+                        );
+                    }
+                    Ok(Value::Array(out))
+                }
+                "query_found_posts" => Ok(Value::Int(query.found_posts)),
                 "query_vars_serialized" => Ok(Value::String(
                     wprs_php::storage::php_serialize(&Value::Array(query.vars.clone()))
                         .unwrap_or_default(),
