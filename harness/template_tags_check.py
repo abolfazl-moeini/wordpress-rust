@@ -19,6 +19,7 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
 # count in function statics for the life of its process, so a suite that
 # renders images runs on one path only.
 SUITE_PATHS = {
+    'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
     'theme:tags-logo-post': ['/?p=5'],
     'theme:tags-logo-page': ['/?page_id=12'],
@@ -49,6 +50,14 @@ SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_
          'html_type', 'version', 'language', 'text_direction', 'home', 'siteurl', 'bogus']
 
 SUITES = {
+    'theme:tags-post-template': ([
+        _op('get_the_ID'), _op('the_ID'), _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False),
+        _op('the_title_attribute'), _op('the_title_attribute', {'before': '<b>A ', 'after': ' &"q"', 'echo': False}),
+        _op('the_title_attribute', 'echo=0&before=x'), _op('the_title_attribute', {'post': 12, 'echo': False}),
+        _op('the_title_attribute', {'post': 999999, 'echo': False}), _op('has_excerpt'), _op('has_excerpt', 5), _op('has_excerpt', 12),
+        _op('has_post_parent'), _op('has_post_parent', 12), _op('has_post_parent', 0), _op('get_page_template_slug'),
+        _op('get_page_template_slug', 12), _op('get_page_template_slug', 999999), _op('post_custom', 'nope'), _op('post_custom', '_edit_lock'),
+    ], True),
     'theme:tags-bloginfo': ([
         *[_op('get_bloginfo', show) for show in SHOWS],
         *[_op('get_bloginfo', show, 'display') for show in SHOWS],

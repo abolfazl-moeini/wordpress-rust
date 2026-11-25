@@ -1,0 +1,112 @@
+//! post-template.php tags over the global post: `the_ID`, `the_title`,
+//! `the_title_attribute`, `has_excerpt`, `has_post_parent`,
+//! `get_page_template_slug`, `is_page_template` and `post_custom`.
+
+use super::{echo, take_hook_error};
+use crate::{ThemeContext, ThemeError};
+use wprs_php::{PhpArray, Value};
+use wprs_query::{Row, post_template as tpl};
+
+/// The global post, if any.
+fn global<C: ThemeContext>(ctx: &mut C) -> Option<Row> {
+    ctx.feed_state().post.clone()
+}
+
+/// `the_ID()`: echoes get_the_ID() (nothing for `false`).
+pub fn the_id<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let post = global(ctx);
+    let id = tpl::get_the_id(post.as_ref());
+    if let Value::Int(id) = id {
+        echo(ctx, id.to_string());
+    }
+    Ok(())
+}
+
+/// `get_the_title( $post )` for a post row, or the empty string without one.
+fn title_of<C: ThemeContext>(ctx: &mut C, post: Option<&Row>) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = post else {
+        return Ok(Vec::new());
+    };
+    let title = wprs_feeds::content::get_the_title(ctx, post)?;
+    take_hook_error(ctx)?;
+    Ok(title)
+}
+
+/// `the_title( $before, $after, $display )`: None when it echoes or the
+/// title is empty.
+pub fn the_title<C: ThemeContext>(
+    ctx: &mut C,
+    before: &[u8],
+    after: &[u8],
+    display: bool,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let post = global(ctx);
+    let title = title_of(ctx, post.as_ref())?;
+    if title.is_empty() {
+        return Ok(None);
+    }
+    let title = [before, &title, after].concat();
+    if display {
+        echo(ctx, title);
+        return Ok(None);
+    }
+    Ok(Some(title))
+}
+
+/// `the_title_attribute( $args )` with `before`, `after`, `echo` and `post`.
+pub fn the_title_attribute<C: ThemeContext>(
+    ctx: &mut C,
+    args: &Value,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let parsed =
+        wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(PhpArray::new()));
+    let get = |name: &str| parsed.get_bytes(name.as_bytes()).cloned();
+    let post = match get("post") {
+        None => global(ctx),
+        Some(Value::Object { properties, .. }) => {
+            let id = properties.get_bytes(b"ID").map_or(0, Value::to_int);
+            wprs_query::cache::get_post(ctx, id)?
+        }
+        Some(other) if !other.to_bool() => global(ctx),
+        Some(other) => wprs_query::cache::get_post(ctx, other.to_int())?,
+    };
+    let title = title_of(ctx, post.as_ref())?;
+    if title.is_empty() {
+        return Ok(None);
+    }
+    let text = |v: Option<Value>| v.map(|v| v.to_string_bytes()).unwrap_or_default();
+    let title = [text(get("before")).as_slice(), &title, &text(get("after"))].concat();
+    let title = wprs_feeds::content::esc_attr(ctx, &wprs_php::tags::strip_tags(&title))?;
+    if get("echo").is_none_or(|v| v.to_bool()) {
+        echo(ctx, title);
+        return Ok(None);
+    }
+    Ok(Some(title))
+}
+
+/// `has_excerpt( $post )`.
+pub fn has_excerpt<C: ThemeContext>(ctx: &mut C, post: &Value) -> Result<bool, ThemeError> {
+    let current = global(ctx);
+    Ok(tpl::has_excerpt(ctx, post, current.as_ref())?)
+}
+
+/// `has_post_parent( $post )`.
+pub fn has_post_parent<C: ThemeContext>(ctx: &mut C, post: &Value) -> Result<bool, ThemeError> {
+    let current = global(ctx);
+    Ok(tpl::has_post_parent(ctx, post, current.as_ref())?)
+}
+
+/// `get_page_template_slug( $post )`.
+pub fn get_page_template_slug<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Value,
+) -> Result<Value, ThemeError> {
+    let current = global(ctx);
+    Ok(tpl::get_page_template_slug(ctx, post, current.as_ref())?)
+}
+
+/// `post_custom( $key )`.
+pub fn post_custom<C: ThemeContext>(ctx: &mut C, key: &[u8]) -> Result<Value, ThemeError> {
+    let current = global(ctx);
+    Ok(tpl::post_custom(ctx, key, current.as_ref())?)
+}

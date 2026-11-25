@@ -90,6 +90,42 @@ fn call(
             Json::Null
         }
         "get_search_query" => text_json(general::get_search_query(ctx, arg_bool(args, 0, true))?),
+        "the_ID" => {
+            classic::post_template::the_id(ctx)?;
+            Json::Null
+        }
+        "get_the_ID" => {
+            let post = wprs_feeds::FeedContext::feed_state(ctx).post.clone();
+            value_json(wprs_query::post_template::get_the_id(post.as_ref()))
+        }
+        "the_title" => optional(classic::post_template::the_title(
+            ctx,
+            arg_str(args, 0, "").as_bytes(),
+            arg_str(args, 1, "").as_bytes(),
+            arg_bool(args, 2, true),
+        )?),
+        "the_title_attribute" => optional(classic::post_template::the_title_attribute(
+            ctx,
+            &wprs_php::Value::from_json(
+                args.first().cloned().unwrap_or(Json::String(String::new())),
+            ),
+        )?),
+        "has_excerpt" => json!(classic::post_template::has_excerpt(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+        )?),
+        "has_post_parent" => json!(classic::post_template::has_post_parent(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+        )?),
+        "get_page_template_slug" => value_json(classic::post_template::get_page_template_slug(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+        )?),
+        "post_custom" => value_json(classic::post_template::post_custom(
+            ctx,
+            arg_str(args, 0, "").as_bytes(),
+        )?),
         "the_search_query" => {
             general::the_search_query(ctx)?;
             Json::Null
