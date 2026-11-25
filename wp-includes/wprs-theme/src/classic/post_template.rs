@@ -478,3 +478,173 @@ pub fn prepend_attachment_callback<C: ThemeContext + 'static>() -> wprs_hooks::C
         }),
     }
 }
+
+/// `wp_post_revision_title_expanded( $revision, $link )`: avatar, author,
+/// age and date of a revision, marked as current or autosave, through the
+/// `wp_post_revision_title_expanded` filter.
+pub fn wp_post_revision_title_expanded<C: ThemeContext>(
+    ctx: &mut C,
+    revision: &Value,
+    link: bool,
+) -> Result<Value, ThemeError> {
+    let Some(post) = wprs_query::cache::get_post(ctx, revision.to_int())? else {
+        return Ok(Value::Null);
+    };
+    let field = |name: &str| wprs_feeds::content::field(&post, name);
+    let post_type = field("post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page" | b"revision") {
+        return Ok(Value::Bool(false));
+    }
+    let id = wprs_query::wp_query::post_id(&post);
+    let author_id = Value::String(field("post_author")).to_int();
+    let author = super::general::get_the_author_meta(ctx, author_id, "display_name")?;
+    let gravatar = super::general::get_avatar_for_user(ctx, author_id, 24)?;
+    let modified = crate::date::post_datetime(ctx, &field("post_modified"))?;
+    let date = crate::date::format(ctx, &modified, "F j, Y @ H:i:s")?.into_bytes();
+    if link && ctx.theme_can("edit_post", &[Value::Int(id)])? {
+        return Err(ThemeError::Unsupported(
+            "linked revision titles for editors".into(),
+        ));
+    }
+    // strtotime( $revision->post_modified_gmt ) in UTC.
+    let gmt = String::from_utf8_lossy(&field("post_modified_gmt")).into_owned();
+    let Ok(gmt) = chrono::NaiveDateTime::parse_from_str(&gmt, "%Y-%m-%d %H:%M:%S") else {
+        return Err(ThemeError::Unsupported(
+            "revisions without a valid GMT date".into(),
+        ));
+    };
+    let now = ctx.request_time()?;
+    let age = wprs_formatting::time::human_time_diff(ctx, gmt.and_utc().timestamp(), 0, || now);
+    take_hook_error(ctx)?;
+    let mut title = [
+        gravatar.as_slice(),
+        b" ",
+        &author,
+        b", ",
+        &age.to_string_bytes(),
+        b" ago (",
+        &date,
+        b")",
+    ]
+    .concat();
+    if post_type != b"revision" {
+        title = [title.as_slice(), b" [Current Revision]"].concat();
+    } else if field("post_name") == [field("post_parent").as_slice(), b"-autosave-v1"].concat() {
+        title = [title.as_slice(), b" [Autosave]"].concat();
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_post_revision_title_expanded",
+        Value::String(title),
+        &[
+            wprs_query::post_functions::wp_post_value(&post),
+            Value::Bool(link),
+        ],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered)
+}
+
+/// `wp_list_post_revisions( $post, $type )`: the revisions the user may read
+/// as a list (echoed; nothing without a post or revisions).
+pub fn wp_list_post_revisions<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Value,
+    kind: &[u8],
+) -> Result<(), ThemeError> {
+    let row = match post {
+        p if !p.to_bool() => global(ctx),
+        p => wprs_query::cache::get_post(ctx, p.to_int())?,
+    };
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let id = wprs_query::wp_query::post_id(&row);
+    // wp_get_post_revisions(): wp_revisions_enabled() for types that
+    // support revisions, with WP_POST_REVISIONS at its default.
+    let post_type = wprs_feeds::content::field(&row, "post_type");
+    let type_name = String::from_utf8_lossy(&post_type).into_owned();
+    for hook in [
+        "wp_revisions_to_keep".to_owned(),
+        format!("wp_{type_name}_revisions_to_keep"),
+    ] {
+        if ctx.hooks().callback_count(&hook) > 0 {
+            return Err(ThemeError::Unsupported(format!("{hook} callbacks")));
+        }
+    }
+    // post_type_supports( $type, 'revisions' ) over the core registrations.
+    match type_name.as_str() {
+        "post" | "page" | "wp_block" | "wp_template" | "wp_template_part" | "wp_global_styles"
+        | "wp_navigation" | "custom_css" => {}
+        "attachment"
+        | "revision"
+        | "nav_menu_item"
+        | "customize_changeset"
+        | "oembed_cache"
+        | "user_request"
+        | "wp_font_family"
+        | "wp_font_face" => return Ok(()),
+        _ => {
+            return Err(ThemeError::Unsupported(
+                "revisions of custom post types".into(),
+            ));
+        }
+    }
+    let mut args = PhpArray::new();
+    for (name, value) in [
+        ("order", Value::String(b"DESC".to_vec())),
+        ("orderby", Value::String(b"date ID".to_vec())),
+        ("check_enabled", Value::Bool(true)),
+        ("post_parent", Value::Int(id)),
+        ("post_type", Value::String(b"revision".to_vec())),
+        ("post_status", Value::String(b"inherit".to_vec())),
+    ] {
+        args.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    }
+    let revisions = wprs_query::post_functions::get_children(
+        ctx,
+        &Value::Array(args),
+        wprs_query::post_functions::Output::Object,
+        None,
+    )?;
+    let ids: Vec<i64> = match revisions {
+        Value::Array(list) => list
+            .iter()
+            .map(|(k, _)| match k {
+                wprs_php::Key::Int(i) => *i,
+                wprs_php::Key::String(s) => Value::String(s.clone()).to_int(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut rows = Vec::new();
+    for revision in ids {
+        if !ctx.theme_can("read_post", &[Value::Int(revision)])? {
+            continue;
+        }
+        let Some(rev) = wprs_query::cache::get_post(ctx, revision)? else {
+            continue;
+        };
+        let name = wprs_feeds::content::field(&rev, "post_name");
+        let parent = wprs_feeds::content::field(&rev, "post_parent");
+        let autosave = name == [parent.as_slice(), b"-autosave-v1"].concat();
+        if (kind == b"revision" && autosave) || (kind == b"autosave" && !autosave) {
+            continue;
+        }
+        let title = wp_post_revision_title_expanded(ctx, &Value::Int(revision), true)?;
+        rows.extend(b"\t<li>");
+        rows.extend(title.to_string_bytes());
+        rows.extend(b"</li>\n");
+    }
+    echo(
+        ctx,
+        b"<div class='hide-if-js'><p>JavaScript must be enabled to use this feature.</p></div>\n",
+    );
+    echo(ctx, b"<ul class='post-revisions hide-if-no-js'>\n");
+    echo(ctx, rows);
+    echo(ctx, b"</ul>");
+    Ok(())
+}

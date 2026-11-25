@@ -36437,5 +36437,23 @@
       "theme:tags-attachment-content",
       "http:rest-media"
     ]
+  },
+  "function:wp-includes/post-template.php:wp_post_revision_title_expanded": {
+    "rust": "wprs_theme::classic::post_template::wp_post_revision_title_expanded (edit links for editors refuse)",
+    "cases": [
+      "theme:tags-revisions"
+    ]
+  },
+  "function:wp-includes/post-template.php:wp_list_post_revisions": {
+    "rust": "wprs_theme::classic::post_template::wp_list_post_revisions (revisions filters and custom types refuse)",
+    "cases": [
+      "theme:tags-revisions"
+    ]
+  },
+  "hook:wp-includes/post-template.php:wp_post_revision_title_expanded": {
+    "rust": "wprs_theme::classic::post_template::wp_post_revision_title_expanded (dispatches wp_post_revision_title_expanded)",
+    "cases": [
+      "theme:tags-revisions"
+    ]
   }
 }

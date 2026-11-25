@@ -24,6 +24,7 @@ SUITE_PATHS = {
     # Attachment content first: once a block post renders, PHP's do_blocks moves
     # wpautop after prepend_attachment for the rest of the process.
     'theme:tags-attachment-content': ['/?attachment_id=28'],
+    'theme:tags-revisions': ['/?p=5'],
     'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
     'theme:tags-logo-post': ['/?p=5'],
@@ -73,6 +74,11 @@ SUITES = {
         _op('wp_page_menu', {'echo': False, 'item_spacing': 'preserve', 'fallback_cb': 'wp_page_menu', 'container': ''}),
         _op('wp_page_menu', {'echo': False, 'before': '<ol>', 'after': '</ol>', 'link_before': '[', 'link_after': ']', 'show_home': 1}),
         _op('wp_page_menu', {'echo': False, 'exclude': '2', 'show_home': '1'}),
+    ], False),
+    # Avatars carry PHP's per-process loading-optimization count: one path.
+    # Only fixture posts with fixed dates: human_time_diff reads the clock.
+    'theme:tags-revisions': ([
+        *[_op('wp_post_revision_title_expanded', i) for i in (5, 12, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 28, 999999)], _op('wp_post_revision_title_expanded', 5, False), *[_op('wp_list_post_revisions', i) for i in (5, 12, 1, 4, 999999)], _op('wp_list_post_revisions', 5, 'revision'), _op('wp_list_post_revisions', 5, 'autosave'), _op('wp_list_post_revisions'), _op('add_filter', 'wp_post_revision_title_expanded', '__return_empty_string'), _op('wp_post_revision_title_expanded', 5), _op('remove_filter', 'wp_post_revision_title_expanded', '__return_empty_string'),
     ], False),
     'theme:tags-attachment-content': ([
         _op('get_the_content'), _op('the_content'),
