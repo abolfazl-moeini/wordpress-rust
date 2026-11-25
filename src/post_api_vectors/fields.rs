@@ -11,7 +11,7 @@ use wprs_hooks::{Callback, HookContext, Hooks, apply_filters};
 use wprs_model::post_api::PostStatusRegistry;
 use wprs_model::post_attachments::{
     AttachmentContext, get_attached_file, wp_attachment_is, wp_get_attachment_caption,
-    wp_get_attachment_metadata,
+    wp_get_attachment_metadata, wp_get_attachment_url, wp_get_original_image_url,
 };
 use wprs_model::post_cache::{clean_attachment_cache, update_post_cache};
 use wprs_model::post_read::{
@@ -115,6 +115,10 @@ impl PostApiContext for FieldCtx {
 }
 
 impl AttachmentContext for FieldCtx {
+    fn set_front_end_url_scheme(&mut self, url: Vec<u8>) -> Vec<u8> {
+        // The oracle runs without TLS or a wp-admin screen.
+        url
+    }
     fn wp_get_upload_dir(&mut self) -> PhpArray {
         self.upload.clone()
     }
@@ -362,6 +366,14 @@ pub(super) fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "wp_get_attachment_caption" => {
             let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
             wp_get_attachment_caption(&mut ctx, id)
+        }
+        "wp_get_attachment_url" => {
+            let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
+            wp_get_attachment_url(&mut ctx, id)
+        }
+        "wp_get_original_image_url" => {
+            let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
+            wp_get_original_image_url(&mut ctx, id)
         }
         "wp_get_attachment_metadata" => {
             let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);

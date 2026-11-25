@@ -3564,7 +3564,7 @@ foreach ($inputs['cases'] as $case) {
         'get_post_mime_type', 'wp_get_post_parent_id', 'get_attached_file', 'wp_get_attachment_caption',
         'wp_get_attachment_metadata', 'wp_attachment_is', 'get_post_custom_keys', 'get_post_custom_values',
         'get_enclosed', 'get_pung', 'is_post_publicly_viewable', 'wp_transition_post_status', 'get_page_uri',
-        'get_post_ancestors', 'get_to_ping' => (static function () use ($in, $function) {
+        'get_post_ancestors', 'get_to_ping', 'wp_get_attachment_url', 'wp_get_original_image_url' => (static function () use ($in, $function) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $GLOBALS['wp_filter'] = [];
             $had_rich = array_key_exists('wp_rich_edit', $GLOBALS);
@@ -3653,6 +3653,12 @@ foreach ($inputs['cases'] as $case) {
                         return ['calls' => $calls];
                     case 'get_attached_file':
                         $res = get_attached_file((int) $in['id'], (bool) ($in['unfiltered'] ?? false));
+                        break;
+                    case 'wp_get_attachment_url':
+                        $res = wp_get_attachment_url((int) $in['id']);
+                        break;
+                    case 'wp_get_original_image_url':
+                        $res = wp_get_original_image_url((int) $in['id']);
                         break;
                     case 'wp_get_attachment_caption':
                         $res = wp_get_attachment_caption((int) $in['id']);
@@ -4356,6 +4362,7 @@ $post_fns = [
     'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
     'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
+    'wp_get_attachment_url', 'wp_get_original_image_url',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

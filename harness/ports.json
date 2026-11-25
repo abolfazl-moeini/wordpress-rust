@@ -29602,5 +29602,17 @@
     "cases": [
       "suite:wp_create_initial_post_meta"
     ]
+  },
+  "function:wp-includes/post.php:wp_get_attachment_url": {
+    "rust": "wprs_model::post_attachments::wp_get_attachment_url",
+    "cases": [
+      "suite:wp_get_attachment_url"
+    ]
+  },
+  "function:wp-includes/post.php:wp_get_original_image_url": {
+    "rust": "wprs_model::post_attachments::wp_get_original_image_url",
+    "cases": [
+      "suite:wp_get_original_image_url"
+    ]
   }
 }

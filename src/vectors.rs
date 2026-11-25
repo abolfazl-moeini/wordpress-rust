@@ -537,6 +537,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("get_post_ancestors", post_api),
     ("get_to_ping", post_api),
     ("update_post_cache", post_api),
+    ("wp_get_attachment_url", post_api),
+    ("wp_get_original_image_url", post_api),
     ("clean_attachment_cache", post_api),
     ("update_postmeta_cache", post_api),
     ("wp_create_initial_post_meta", post_api),

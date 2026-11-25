@@ -553,6 +553,8 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         | "get_post_ancestors"
         | "get_to_ping"
         | "update_post_cache"
+        | "wp_get_attachment_url"
+        | "wp_get_original_image_url"
         | "clean_attachment_cache"
         | "is_post_publicly_viewable"
         | "wp_transition_post_status" => fields::replay(function, input),

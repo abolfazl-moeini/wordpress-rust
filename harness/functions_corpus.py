@@ -148,6 +148,7 @@ COUNTS = {
     'is_post_publicly_viewable': 96, 'wp_transition_post_status': 96,
     'get_page_uri': 96, 'get_post_ancestors': 96, 'get_to_ping': 64,
     'update_post_cache': 64, 'clean_attachment_cache': 48, 'update_postmeta_cache': 48, 'wp_create_initial_post_meta': 2,
+    'wp_get_attachment_url': 128, 'wp_get_original_image_url': 96,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -211,6 +212,7 @@ POST = {
     'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
     'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
+    'wp_get_attachment_url', 'wp_get_original_image_url',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -629,6 +631,37 @@ def page_set(rng):
                                                  post_name=hx(rng.choice(['about', 'team', '', '0', 'x-y', 'caf\u00e9'])),
                                                  to_ping=hx(rng.choice(TO_PING))),
                       'trash_status': None})
+    return posts, ids
+
+
+URL_FILES = ['2026/11/pic.jpg', '/srv/uploads/2026/11/abs.png', '/var/www/wp-content/uploads/2024/01/in.jpg', 'old/wp-content/uploads/2019/05/p.png',
+             'wp-content/uploads/z.gif', 'a/wp-content/uploads//b/c.webp', 'doc.pdf', '', '0', 'x/y/Ünï cödé.jpg', '/srv/uploadsX/near.jpg',
+             '/srv/uploads/2026/11/dup/srv/uploads/x.jpg', 'noext']
+GUIDS = ['http://guid.test/a.jpg', '', '0', 'http://guid.test/wp-content/uploads/g.png']
+
+
+def url_upload(rng):
+    return tarr([('basedir', hx(rng.choice(['/srv/uploads', '/var/www/wp-content/uploads', '']))),
+                 ('baseurl', hx(rng.choice(['http://site.test/wp-content/uploads', 'https://cdn.test/up/', '']))),
+                 ('error', rng.choice([False, False, False, hx('cannot create')]))])
+
+
+def url_set(rng):
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 3)))
+    for pid in ids:
+        meta = []
+        if rng.random() < .9:
+            meta.append([b'_wp_attached_file'.hex(), hx(rng.choice(URL_FILES))])
+        if rng.random() < .6:
+            meta.append([b'_wp_attachment_metadata'.hex(), rng.choice([
+                tarr([('width', 10), ('original_image', hx('orig-big.jpg'))]),
+                tarr([('width', 10), ('original_image', hx(''))]),
+                tarr([('width', 10)]), tarr([('original_image', hx('sub/o.png'))]), tarr([])])])
+        row = post_row(rng, pid, post_type=hx(rng.choice(['attachment', 'attachment', 'attachment', 'post'])),
+                       post_status=hx('inherit'), post_mime_type=hx(rng.choice(['image/jpeg', 'image/png', 'application/pdf', 'import', ''])),
+                       guid=hx(rng.choice(GUIDS)))
+        posts.append({'id': pid, 'row': row, 'trash_status': None, 'meta': meta})
     return posts, ids
 
 
@@ -2841,6 +2874,10 @@ def programs(function):
             item = {'ids': ids, 'primed': primed, 'touched': [9100001, 9100002, 9100003]}
         elif function == 'wp_create_initial_post_meta':
             item = {'pre': len(out) == 1}
+        elif function in ('wp_get_attachment_url', 'wp_get_original_image_url'):
+            posts, ids = url_set(rng)
+            item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
+                    'global': post_object(rng, ids) if rng.random() < .25 else None}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
