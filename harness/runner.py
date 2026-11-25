@@ -513,8 +513,12 @@ def http_case(case):
                 if not json.loads((LOCAL / 'rest-write-before.json').read_text())['passed']:
                     raise RuntimeError('REST write precondition snapshots differ')
                 time.sleep(1.05 - time.time() % 1)
-            reference = normalized(fetch(instance.reference_base(), case['path'], headers, method, data))
-            actual = normalized(fetch(instance.wprs_base(), case['path'], headers, method, data))
+            # families.normalize compares a body that does not parse as its
+            # declared type (an empty XML feed) as raw text instead of aborting.
+            import families
+            runner = sys.modules[__name__]
+            reference = families.normalize(runner, fetch(instance.reference_base(), case['path'], headers, method, data))
+            actual = families.normalize(runner, fetch(instance.wprs_base(), case['path'], headers, method, data))
             if method != 'GET':
                 native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'rest-write-after.json'))
                 state = json.loads((LOCAL / 'rest-write-after.json').read_text())

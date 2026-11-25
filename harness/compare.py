@@ -261,9 +261,7 @@ def normalized(response):
         body = site_health_result(json.loads(body))
     elif 'html' in content_type:
         body = html_body(theme_editor_tree(site_health_info(body)))
-    elif body and ('xml' in content_type or 'rss' in content_type or 'atom' in content_type):
-        # Only a non-empty XML body is canonicalised. An empty one (a 304 or a
-        # redirect) is compared as the empty string, so both sides must match.
+    elif (body or response['status'] != 304) and ('xml' in content_type or 'rss' in content_type or 'atom' in content_type):
         body = ET.canonicalize(body, with_comments=True)
     return {'status': response['status'], 'headers': headers, 'body': body}
 
