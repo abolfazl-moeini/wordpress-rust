@@ -182,3 +182,222 @@ pub(crate) fn locale_stylesheet(ctx: &mut Ctx) -> Result<Vec<u8>> {
 pub(crate) fn is_child_theme(ctx: &mut Ctx) -> Result<bool> {
     Ok(get_stylesheet_directory(ctx)? != get_template_directory(ctx)?)
 }
+
+// --- Theme mods and the header/background getters ---------------------------
+
+use wprs_php::PhpArray;
+use wprs_theme::classic::{mods, supports};
+
+fn theme_err(e: wprs_theme::ThemeError) -> String {
+    e.to_string()
+}
+
+/// get_theme_mods()
+pub(crate) fn get_theme_mods(ctx: &mut Ctx) -> Result<PhpArray> {
+    mods::get_theme_mods(ctx).map_err(theme_err)
+}
+
+/// A PHP `sprintf( $format, $template_uri, $stylesheet_uri )` for formats that
+/// only use `%s`, `%N$s` and `%%`.
+fn sprintf_uris(format: &[u8], args: &[Vec<u8>; 2]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut next = 0;
+    let mut i = 0;
+    while i < format.len() {
+        if format[i] != b'%' {
+            out.push(format[i]);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        match format.get(i) {
+            Some(b'%') => {
+                out.push(b'%');
+                i += 1;
+            }
+            Some(b's') => {
+                out.extend_from_slice(args.get(next).ok_or("ArgumentCountError")?);
+                next += 1;
+                i += 1;
+            }
+            Some(d) if d.is_ascii_digit() => {
+                let start = i;
+                while format.get(i).is_some_and(u8::is_ascii_digit) {
+                    i += 1;
+                }
+                let n: usize = std::str::from_utf8(&format[start..i])
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                if format.get(i) == Some(&b'$') && format.get(i + 1) == Some(&b's') && n >= 1 {
+                    out.extend_from_slice(args.get(n - 1).ok_or("ArgumentCountError")?);
+                    i += 2;
+                } else if format.get(i) == Some(&b's') {
+                    // `%5s`: the next argument, padded on the left to the width.
+                    let arg = args.get(next).ok_or("ArgumentCountError")?;
+                    next += 1;
+                    out.extend(std::iter::repeat_n(b' ', n.saturating_sub(arg.len())));
+                    out.extend_from_slice(arg);
+                    i += 1;
+                } else {
+                    return Err("sprintf specifier in a theme mod default".into());
+                }
+            }
+            // A trailing lone `%` was already removed by get_theme_mod().
+            _ => return Err("sprintf specifier in a theme mod default".into()),
+        }
+    }
+    Ok(out)
+}
+
+/// get_theme_mod( $name, $default_value )
+pub(crate) fn get_theme_mod(ctx: &mut Ctx, name: &str, default: Value) -> Result<Value> {
+    let default = match default {
+        Value::String(text) if mods::has_uri_placeholder(&text) => {
+            // Only reached for the default: a stored mod is returned as is.
+            let stored = get_theme_mods(ctx)?
+                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some_and(|v| *v != Value::Null);
+            if stored {
+                Value::String(text)
+            } else {
+                // preg_replace( '#(?<!%)%$#', '', $default )
+                let mut text = text;
+                if text.last() == Some(&b'%') && (text.len() < 2 || text[text.len() - 2] != b'%') {
+                    text.pop();
+                }
+                let template = get_template_directory_uri(ctx)?;
+                let stylesheet = get_stylesheet_directory_uri(ctx)?;
+                Value::String(sprintf_uris(&text, &[template, stylesheet])?)
+            }
+        }
+        other => other,
+    };
+    mods::get_theme_mod(ctx, name, default).map_err(theme_err)
+}
+
+/// set_theme_mod( $name, $value )
+pub(crate) fn set_theme_mod(ctx: &mut Ctx, name: &str, value: Value) -> Result<bool> {
+    mods::set_theme_mod(ctx, name, value).map_err(theme_err)
+}
+
+/// remove_theme_mod( $name )
+pub(crate) fn remove_theme_mod(ctx: &mut Ctx, name: &str) -> Result<()> {
+    mods::remove_theme_mod(ctx, name).map_err(theme_err)
+}
+
+/// remove_theme_mods()
+pub(crate) fn remove_theme_mods(ctx: &mut Ctx) -> Result<()> {
+    mods::remove_theme_mods(ctx).map_err(theme_err)
+}
+
+fn support(ctx: &mut Ctx, feature: &str, arg: &str) -> Value {
+    supports::get_theme_support(ctx, feature, &[Value::String(arg.as_bytes().to_vec())])
+}
+
+/// get_header_textcolor()
+pub(crate) fn get_header_textcolor(ctx: &mut Ctx) -> Result<Value> {
+    let default = support(ctx, "custom-header", "default-text-color");
+    get_theme_mod(ctx, "header_textcolor", default)
+}
+
+/// display_header_text()
+pub(crate) fn display_header_text(ctx: &mut Ctx) -> Result<bool> {
+    let header_text = [Value::String(b"header-text".to_vec())];
+    if !supports::current_theme_supports(ctx, "custom-header", &header_text).map_err(theme_err)? {
+        return Ok(false);
+    }
+    Ok(get_header_textcolor(ctx)? != Value::String(b"blank".to_vec()))
+}
+
+/// get_background_image()
+pub(crate) fn get_background_image(ctx: &mut Ctx) -> Result<Value> {
+    let default = support(ctx, "custom-background", "default-image");
+    get_theme_mod(ctx, "background_image", default)
+}
+
+/// get_background_color()
+pub(crate) fn get_background_color(ctx: &mut Ctx) -> Result<Value> {
+    let default = support(ctx, "custom-background", "default-color");
+    get_theme_mod(ctx, "background_color", default)
+}
+
+/// echo of a theme mod value: PHP string conversion.
+pub(crate) fn echo_value(value: &Value) -> Result<Vec<u8>> {
+    match value {
+        Value::String(s) => Ok(s.clone()),
+        Value::Bool(false) | Value::Null => Ok(Vec::new()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        _ => Err("echo of a non-scalar theme mod".into()),
+    }
+}
+
+/// _get_random_header_data() and get_random_header_image() when no default or
+/// uploaded headers exist: an empty object, so ''.
+pub(crate) fn get_random_header_image(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let header_image_mod = get_theme_mod(ctx, "header_image", Value::String(Vec::new()))?;
+    if header_image_mod == Value::String(b"random-uploaded-image".to_vec()) {
+        return Err("get_uploaded_header_images()".into());
+    }
+    Ok(Vec::new())
+}
+
+/// is_random_header_image( $type )
+pub(crate) fn is_random_header_image(ctx: &mut Ctx, kind: &str) -> Result<bool> {
+    let default = support(ctx, "custom-header", "default-image");
+    let header_image_mod = get_theme_mod(ctx, "header_image", default)?;
+    let empty = !header_image_mod.to_bool();
+    let named = |n: &str| header_image_mod == Value::String(n.as_bytes().to_vec());
+    if kind == "any" {
+        if named("random-default-image")
+            || named("random-uploaded-image")
+            || (empty && !get_random_header_image(ctx)?.is_empty())
+        {
+            return Ok(true);
+        }
+    } else if named(&format!("random-{kind}-image"))
+        || (kind == "default" && empty && !get_random_header_image(ctx)?.is_empty())
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// get_header_image(): `None` is PHP's false.
+pub(crate) fn get_header_image(ctx: &mut Ctx) -> Result<Option<Vec<u8>>> {
+    let default = support(ctx, "custom-header", "default-image");
+    let mut url = get_theme_mod(ctx, "header_image", default)?;
+    if url == Value::String(b"remove-header".to_vec()) {
+        return Ok(None);
+    }
+    if is_random_header_image(ctx, "any")? {
+        url = Value::String(get_random_header_image(ctx)?);
+    }
+    let url = wprs_hooks::apply_filters(ctx, "get_header_image", url, &[]);
+    let Value::String(url) = url else {
+        return Ok(None);
+    };
+    // trim(): " \n\r\t\v\0"
+    let is_trim = |c: &u8| b" \n\r\t\x0b\0".contains(c);
+    let start = url.iter().position(|c| !is_trim(c)).unwrap_or(url.len());
+    let end = url
+        .iter()
+        .rposition(|c| !is_trim(c))
+        .map_or(start, |p| p + 1);
+    let url = crate::login::set_url_scheme(ctx, &url[start..end], None)?;
+    Ok(Some(crate::login::sanitize_url(ctx, &url)?))
+}
+
+/// has_header_image()
+pub(crate) fn has_header_image(ctx: &mut Ctx) -> Result<bool> {
+    Ok(get_header_image(ctx)?.is_some_and(|url| !url.is_empty() && url != b"0"))
+}
+
+/// header_image(): the markup it prints.
+pub(crate) fn header_image(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    match get_header_image(ctx)? {
+        Some(image) if !image.is_empty() && image != b"0" => crate::login::esc_url(ctx, &image),
+        _ => Ok(Vec::new()),
+    }
+}

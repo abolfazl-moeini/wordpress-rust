@@ -55,7 +55,46 @@ function wprs_theme_features_program(array $program): array {
     }
     return $results;
 }
+function wprs_theme_mods_program(array $program): array {
+    $GLOBALS['_wp_theme_features'] = [];
+    $slug = get_option('stylesheet');
+    delete_option("theme_mods_$slug");
+    delete_option('mods_' . wp_get_theme()->get('Name'));
+    $results = [];
+    foreach ($program['ops'] as $c) {
+        switch ($c['op']) {
+            case 'add_support': add_theme_support($c['feature'], ...$c['args']); $r = null; break;
+            case 'set': $r = set_theme_mod($c['name'], $c['value']); break;
+            case 'remove': $r = remove_theme_mod($c['name']); break;
+            case 'remove_all': $r = remove_theme_mods(); break;
+            case 'get': $r = get_theme_mod($c['name'], $c['default']); break;
+            case 'mods': $r = get_theme_mods(); break;
+            case 'get_header_textcolor': $r = get_header_textcolor(); break;
+            case 'display_header_text': $r = display_header_text(); break;
+            case 'has_header_image': $r = has_header_image(); break;
+            case 'get_header_image': $r = get_header_image(); break;
+            case 'is_random_header_image': $r = is_random_header_image($c['type']); break;
+            case 'get_background_image': $r = get_background_image(); break;
+            case 'get_background_color': $r = get_background_color(); break;
+            case 'get_random_header_image': $r = get_random_header_image(); break;
+            case 'header_textcolor': ob_start(); header_textcolor(); $r = ob_get_clean(); break;
+            case 'header_image': ob_start(); header_image(); $r = ob_get_clean(); break;
+            case 'background_image': ob_start(); background_image(); $r = ob_get_clean(); break;
+            case 'background_color': ob_start(); background_color(); $r = ob_get_clean(); break;
+            default: $r = '__skip__';
+        }
+        $results[] = wprs_theme_plain($r);
+    }
+    return $results;
+}
 $out = [];
+if ('theme-api:mods' === $suite) {
+    $features = $GLOBALS['_wp_theme_features'];
+    foreach ($programs as $program) { $out[] = wprs_theme_mods_program($program); }
+    $GLOBALS['_wp_theme_features'] = $features;
+    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    return;
+}
 if ('theme-api:features' === $suite) {
     $registered = $GLOBALS['_wp_registered_theme_features'];
     foreach ($programs as $program) { $out[] = wprs_theme_features_program($program); }

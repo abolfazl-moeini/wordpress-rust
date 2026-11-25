@@ -143,9 +143,104 @@ fn features_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
+fn mods_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use crate::theme_functions as t;
+    let name = op["name"].as_str().unwrap_or("").to_string();
+    let value = |r: Result<Value, String>| match r {
+        Ok(v) => json_of(&v),
+        Err(e) => json!({"error": e}),
+    };
+    let echoed = |r: Result<Vec<u8>, String>| match r {
+        Ok(v) => text(v),
+        Err(e) => json!({"error": e}),
+    };
+    let flag = |r: Result<bool, String>| match r {
+        Ok(v) => json!(v),
+        Err(e) => json!({"error": e}),
+    };
+    let unit = |r: Result<(), String>| match r {
+        Ok(()) => Json::Null,
+        Err(e) => json!({"error": e}),
+    };
+    match op["op"].as_str() {
+        Some("add_support") => {
+            let args: Vec<Value> = op["args"]
+                .as_array()
+                .map(|a| a.iter().cloned().map(Value::from_json).collect())
+                .unwrap_or_default();
+            let feature = op["feature"].as_str().unwrap_or("");
+            match wprs_theme::classic::supports::add_theme_support(ctx, feature, args) {
+                Ok(_) => Json::Null,
+                Err(e) => json!({"error": e.to_string()}),
+            }
+        }
+        Some("set") => {
+            let v = Value::from_json(op["value"].clone());
+            // set_theme_mod() returns update_option()'s result.
+            match t::set_theme_mod(ctx, &name, v) {
+                Ok(changed) => json!(changed),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("remove") => unit(t::remove_theme_mod(ctx, &name)),
+        Some("remove_all") => unit(t::remove_theme_mods(ctx)),
+        Some("get") => value(t::get_theme_mod(
+            ctx,
+            &name,
+            Value::from_json(op["default"].clone()),
+        )),
+        Some("mods") => match t::get_theme_mods(ctx) {
+            Ok(m) if m.is_empty() => json!([]),
+            Ok(m) => json_of(&Value::Array(m)),
+            Err(e) => json!({"error": e}),
+        },
+        Some("get_header_textcolor") => value(t::get_header_textcolor(ctx)),
+        Some("display_header_text") => flag(t::display_header_text(ctx)),
+        Some("has_header_image") => flag(t::has_header_image(ctx)),
+        Some("get_header_image") => match t::get_header_image(ctx) {
+            Ok(Some(url)) => text(url),
+            Ok(None) => json!(false),
+            Err(e) => json!({"error": e}),
+        },
+        Some("is_random_header_image") => flag(t::is_random_header_image(
+            ctx,
+            op["type"].as_str().unwrap_or("any"),
+        )),
+        Some("get_background_image") => value(t::get_background_image(ctx)),
+        Some("get_background_color") => value(t::get_background_color(ctx)),
+        Some("get_random_header_image") => echoed(t::get_random_header_image(ctx)),
+        Some("header_textcolor") => {
+            echoed(t::get_header_textcolor(ctx).and_then(|v| t::echo_value(&v)))
+        }
+        Some("header_image") => echoed(t::header_image(ctx)),
+        Some("background_image") => {
+            echoed(t::get_background_image(ctx).and_then(|v| t::echo_value(&v)))
+        }
+        Some("background_color") => {
+            echoed(t::get_background_color(ctx).and_then(|v| t::echo_value(&v)))
+        }
+        other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
+    if input["suite"].as_str() == Some("theme-api:mods") {
+        wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved = ctx.theme_state().classic.supports.clone();
+        let out = programs
+            .iter()
+            .map(|program| {
+                ctx.theme_state().classic.supports.clear();
+                let _ = wprs_theme::classic::mods::remove_theme_mods(ctx);
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(ops.iter().map(|op| mods_op(ctx, op)).collect())
+            })
+            .collect();
+        ctx.theme_state().classic.supports = saved;
+        return Json::Array(out);
+    }
     if input["suite"].as_str() == Some("theme-api:features") {
         let out = programs
             .iter()

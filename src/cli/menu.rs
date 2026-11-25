@@ -109,6 +109,7 @@ fn set_nav_menu_locations(cli: &mut Cli, locations: PhpArray) -> Result<(), Halt
         "nav_menu_locations",
         Value::Array(locations),
     )
+    .map(|_| ())
     .map_err(theme_error)
 }
 

@@ -112,19 +112,64 @@ def feature_programs():
     return out
 
 
+MOD_NAMES = ['header_textcolor', 'header_image', 'background_image', 'background_color', 'custom_x', 'n']
+MOD_VALUES = ['blank', 'remove-header', 'random-default-image', 'random-uploaded-image', 'abc', ' https://x.test/a.png \n',
+              '', '0', 0, 5, True, False, None, ['a'], 'http://x.test/b.jpg', '//x.test/c.jpg', 'javascript:alert(1)',
+              'random-x-image', 'ffffff']
+MOD_DEFAULTS = [False, '', 'abc', '%s/images/h.jpg', '%2$s/i.png', '%1$s|%2$s|%s', '100%', '%s%', '%%s', 'a%b', 5, None,
+                '%1s', '%s %%']
+SUPPORT_SETUP = [
+    [], [('custom-header', [{'default-image': '%s/images/header.jpg', 'default-text-color': '000000', 'header-text': True}])],
+    [('custom-header', [{'default-text-color': 'blank', 'header-text': False, 'default-image': 'http://x.test/d.png'}])],
+    [('custom-background', [{'default-color': 'f1f1f1', 'default-image': '%2$s/bg.png'}])],
+    [('custom-header', [{'default-image': 'random-default-image'}]), ('custom-background', [])],
+]
+
+
+def mods_programs():
+    rng = random.Random(20261203)
+    out = []
+    for i in range(120):
+        ops = []
+        for feature, args in rng.choice(SUPPORT_SETUP):
+            ops.append({'op': 'add_support', 'feature': feature, 'args': args})
+        for _ in range(rng.randrange(3, 12)):
+            kind = rng.choice(['set', 'set', 'remove', 'remove_all', 'get', 'get', 'mods', 'getter', 'getter', 'getter'])
+            if kind == 'set':
+                ops.append({'op': 'set', 'name': rng.choice(MOD_NAMES), 'value': rng.choice(MOD_VALUES)})
+            elif kind == 'remove':
+                ops.append({'op': 'remove', 'name': rng.choice(MOD_NAMES)})
+            elif kind == 'get':
+                ops.append({'op': 'get', 'name': rng.choice(MOD_NAMES), 'default': rng.choice(MOD_DEFAULTS)})
+            elif kind == 'getter':
+                ops.append({'op': rng.choice(['get_header_textcolor', 'header_textcolor', 'display_header_text',
+                                              'has_header_image', 'get_header_image', 'header_image',
+                                              'is_random_header_image', 'get_background_image', 'background_image',
+                                              'get_background_color', 'background_color', 'get_random_header_image']),
+                            'type': rng.choice(['any', 'default', 'uploaded', 'x'])})
+            else:
+                ops.append({'op': kind})
+        ops.append({'op': 'mods'})
+        out.append({'ops': ops})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
                         key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:mods', mods_programs(), key='ops',
+                        options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
                         key='ops'))
 
 
-def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls'):
+def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls', options=()):
     if selected is not None and selected != suite:
         return []
     names = ['template', 'stylesheet']
     originals = {n: native.wp('option', 'get', n, check_missing=True) for n in names}
+    stored = {n: native.wp('option', 'get', n, '--format=json', check_missing=True) for n in options}
     inputs = local / f'theme-api-check-{os.getpid()}.json'
     inputs.write_text(json.dumps({'suite': suite, 'programs': corpus}))
     try:
@@ -135,6 +180,11 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus, key=
         inputs.unlink(missing_ok=True)
         for n, v in originals.items():
             native.wp('option', 'update', n, v or '')
+        for n, v in stored.items():
+            if v:
+                native.wp('option', 'update', n, v, '--format=json')
+            else:
+                native.wp('option', 'delete', n)
     if result.returncode:
         raise RuntimeError('Theme check probe failed: ' + result.stderr)
     actual = json.loads(result.stdout)

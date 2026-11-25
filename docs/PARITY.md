@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 10 |
 | cli-command | 415 | 0 |
-| function | 4383 | 21 |
+| function | 4383 | 32 |
 | hook | 3110 | 0 |
 | method | 7528 | 174 |
 | rest-route | 257 | 0 |
@@ -5842,24 +5842,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_keep_alive_customize_changeset_dependent_auto_drafts | wp-includes/theme.php | not started |  |
 | function | add_editor_style | wp-includes/theme.php | not started |  |
 | function | add_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::add_theme_support; theme-api:supports |
-| function | background_color | wp-includes/theme.php | not started |  |
-| function | background_image | wp-includes/theme.php | not started |  |
+| function | background_color | wp-includes/theme.php | verified | src/theme_functions.rs::background_color; theme-api:mods |
+| function | background_image | wp-includes/theme.php | verified | src/theme_functions.rs::background_image; theme-api:mods |
 | function | check_theme_switched | wp-includes/theme.php | implemented | src/admin/theme_switch.rs (check_theme_switched); cli:theme:activate |
 | function | create_initial_theme_features | wp-includes/theme.php | verified | wprs-theme::theme_features::create_initial_theme_features; theme-api:features |
 | function | current_theme_supports | wp-includes/theme.php | verified | wprs-theme::classic::supports::current_theme_supports; theme-api:supports |
-| function | display_header_text | wp-includes/theme.php | not started |  |
-| function | get_background_color | wp-includes/theme.php | not started |  |
-| function | get_background_image | wp-includes/theme.php | not started |  |
+| function | display_header_text | wp-includes/theme.php | verified | src/theme_functions.rs::display_header_text; theme-api:mods |
+| function | get_background_color | wp-includes/theme.php | verified | src/theme_functions.rs::get_background_color; theme-api:mods |
+| function | get_background_image | wp-includes/theme.php | verified | src/theme_functions.rs::get_background_image; theme-api:mods |
 | function | get_custom_header | wp-includes/theme.php | not started |  |
 | function | get_custom_header_markup | wp-includes/theme.php | not started |  |
 | function | get_editor_stylesheets | wp-includes/theme.php | not started |  |
-| function | get_header_image | wp-includes/theme.php | implemented | wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup); media:upload |
+| function | get_header_image | wp-includes/theme.php | implemented | wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup); media:upload, theme-api:mods |
 | function | get_header_image_tag | wp-includes/theme.php | not started |  |
-| function | get_header_textcolor | wp-includes/theme.php | not started |  |
+| function | get_header_textcolor | wp-includes/theme.php | verified | src/theme_functions.rs::get_header_textcolor; theme-api:mods |
 | function | get_header_video_settings | wp-includes/theme.php | not started |  |
 | function | get_header_video_url | wp-includes/theme.php | not started |  |
 | function | get_locale_stylesheet_uri | wp-includes/theme.php | verified | src/theme_functions.rs::get_locale_stylesheet_uri; theme-api:paths |
-| function | get_random_header_image | wp-includes/theme.php | not started |  |
+| function | get_random_header_image | wp-includes/theme.php | verified | src/theme_functions.rs (no registered or uploaded default headers)::get_random_header_image; theme-api:mods |
 | function | get_raw_theme_root | wp-includes/theme.php | verified | src/theme_functions.rs::get_raw_theme_root; theme-api:paths |
 | function | get_registered_theme_feature | wp-includes/theme.php | verified | wprs-theme::theme_features::get_registered_theme_feature; theme-api:features |
 | function | get_registered_theme_features | wp-includes/theme.php | implemented | wp-includes/wprs-rest/src/themes.rs::theme_supports; http:rest-themes-all, http:rest-themes-active-item, theme-api:features |
@@ -5870,8 +5870,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_template | wp-includes/theme.php | verified | src/theme_functions.rs::get_template; theme-api:paths |
 | function | get_template_directory | wp-includes/theme.php | verified | src/theme_functions.rs::get_template_directory; theme-api:paths |
 | function | get_template_directory_uri | wp-includes/theme.php | implemented | wprs-theme::patterns::template_directory_uri; theme:dynamic-blocks, theme-api:paths |
-| function | get_theme_mod | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod); http:rest-index, http:rest-namespace-wp, cli:theme:mod |
-| function | get_theme_mods | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods); cli:theme:mod |
+| function | get_theme_mod | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod); http:rest-index, http:rest-namespace-wp, cli:theme:mod, theme-api:mods |
+| function | get_theme_mods | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods); cli:theme:mod, theme-api:mods |
 | function | get_theme_root | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_root; theme-api:paths |
 | function | get_theme_root_uri | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_root_uri; theme-api:paths |
 | function | get_theme_roots | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_roots; theme-api:paths |
@@ -5879,25 +5879,25 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::get_theme_support; theme-api:supports |
 | function | get_uploaded_header_images | wp-includes/theme.php | not started |  |
 | function | has_custom_header | wp-includes/theme.php | not started |  |
-| function | has_header_image | wp-includes/theme.php | not started |  |
+| function | has_header_image | wp-includes/theme.php | verified | src/theme_functions.rs::has_header_image; theme-api:mods |
 | function | has_header_video | wp-includes/theme.php | not started |  |
-| function | header_image | wp-includes/theme.php | not started |  |
-| function | header_textcolor | wp-includes/theme.php | not started |  |
+| function | header_image | wp-includes/theme.php | verified | src/theme_functions.rs::header_image; theme-api:mods |
+| function | header_textcolor | wp-includes/theme.php | verified | src/theme_functions.rs::header_textcolor; theme-api:mods |
 | function | is_child_theme | wp-includes/theme.php | verified | src/theme_functions.rs::is_child_theme; theme-api:paths |
 | function | is_customize_preview | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/customize_preview.rs (is_active); admin:core-writes |
 | function | is_header_video_active | wp-includes/theme.php | not started |  |
-| function | is_random_header_image | wp-includes/theme.php | not started |  |
+| function | is_random_header_image | wp-includes/theme.php | verified | src/theme_functions.rs::is_random_header_image; theme-api:mods |
 | function | locale_stylesheet | wp-includes/theme.php | verified | src/theme_functions.rs::locale_stylesheet; theme-api:paths |
 | function | register_default_headers | wp-includes/theme.php | not started |  |
 | function | register_theme_directory | wp-includes/theme.php | not started |  |
 | function | register_theme_feature | wp-includes/theme.php | verified | wprs-theme::theme_features::register_theme_feature; theme-api:features |
 | function | remove_editor_styles | wp-includes/theme.php | not started |  |
-| function | remove_theme_mod | wp-includes/theme.php | implemented | wprs-theme::classic::mods::remove_theme_mod (attachment cleanup); media:upload |
-| function | remove_theme_mods | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods); cli:theme:mod |
+| function | remove_theme_mod | wp-includes/theme.php | implemented | wprs-theme::classic::mods::remove_theme_mod (attachment cleanup); media:upload, theme-api:mods |
+| function | remove_theme_mods | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods); cli:theme:mod, theme-api:mods |
 | function | remove_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::remove_theme_support; theme-api:supports |
 | function | require_if_theme_supports | wp-includes/theme.php | not started |  |
 | function | search_theme_directories | wp-includes/theme.php | implemented | src/admin/themes.rs::installed; admin:core, admin:core-writes |
-| function | set_theme_mod | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod); http:rest-term-create-category, http:rest-term-update-category, cli:theme:mod |
+| function | set_theme_mod | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod); http:rest-term-create-category, http:rest-term-update-category, cli:theme:mod, theme-api:mods |
 | function | switch_theme | wp-includes/theme.php | implemented | src/admin/theme_switch.rs (switch_theme); cli:theme:activate |
 | function | the_custom_header_markup | wp-includes/theme.php | not started |  |
 | function | the_header_image_tag | wp-includes/theme.php | not started |  |
