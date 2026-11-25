@@ -30455,5 +30455,17 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/user.php:wp_validate_user_request_key": {
+    "rust": "src/user_auth.rs::wp_validate_user_request_key",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:wp_generate_user_request_key": {
+    "rust": "src/user_auth.rs::wp_generate_user_request_key",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

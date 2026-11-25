@@ -278,6 +278,22 @@ foreach ($input['calls'] as $call) {
                 return ['key_length' => strlen($key), 'check' => wprs_auth_result(check_password_reset_key($key, $user->user_login))];
             })(),
             'reset_password' => (function () use ($a) { reset_password(get_userdata($a[0]), $a[1]); return null; })(),
+            'set_request_key' => (function () use ($a) {
+                global $wpdb;
+                $wpdb->update($wpdb->posts, ['post_password' => wp_fast_hash($a[1]), 'post_modified_gmt' => gmdate('Y-m-d H:i:s', time() - (int) ($a[2] ?? 0)),
+                    'post_status' => $a[3] ?? 'request-pending'], ['ID' => $a[0]]);
+                clean_post_cache($a[0]);
+                return null;
+            })(),
+            'wp_validate_user_request_key' => (function () use ($a) {
+                $r = wp_validate_user_request_key($a[0], $a[1]);
+                return $r instanceof WP_Error ? ['class' => 'WP_Error', 'errors' => $r->errors] : $r;
+            })(),
+            'wp_generate_user_request_key' => (function () use ($a) {
+                $key = wp_generate_user_request_key($a[0]);
+                $r = wp_validate_user_request_key($a[0], $key);
+                return ['key_length' => strlen($key), 'valid' => $r instanceof WP_Error ? ['class' => 'WP_Error', 'errors' => $r->errors] : $r];
+            })(),
             'wp_authenticate_spam_check' => wprs_auth_result(wp_authenticate_spam_check(wprs_auth_arg($a[0]))),
             'wp_is_application_passwords_supported' => wp_is_application_passwords_supported(),
             'wp_is_application_passwords_available' => wp_is_application_passwords_available(),
