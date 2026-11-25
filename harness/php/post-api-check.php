@@ -223,6 +223,19 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
             'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
+            'use_block_editor_for_post_type' => use_block_editor_for_post_type($a[0]),
+            'use_block_editor_for_post' => use_block_editor_for_post($a[0]),
+            'is_post_embeddable' => is_post_embeddable($a[0]),
+            'wp_untrash_post_set_previous_status' => wp_untrash_post_set_previous_status($a[0], $a[1], $a[2]),
+            'get_private_posts_cap_sql' => get_private_posts_cap_sql($a[0]),
+            'set_option' => (function () use ($a) { update_option($a[0], $a[1]); return null; })(),
+            'reset_settings_and_read' => (function () use ($a) {
+                _reset_front_page_settings_for_post($a[0]);
+                _reset_privacy_policy_page_for_post((int) $a[0]);
+                $out = [];
+                foreach (['show_on_front', 'page_on_front', 'page_for_posts', 'wp_page_for_privacy_policy', 'sticky_posts'] as $n) { $out[$n] = get_option($n); }
+                return $out;
+            })(),
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
             'cache_op' => (function () use ($a) {
                 global $wpdb;

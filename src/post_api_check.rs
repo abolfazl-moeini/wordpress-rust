@@ -478,6 +478,51 @@ fn write_call(
             wprs_rest::post_api_writes::wp_delete_auto_drafts(ctx).map_err(rest)?;
             Value::Null
         }
+        "use_block_editor_for_post_type" => {
+            wprs_rest::post_api_writes::use_block_editor_for_post_type(ctx, &arg(0))
+        }
+        "use_block_editor_for_post" => {
+            wprs_rest::post_api_writes::use_block_editor_for_post(ctx, id).map_err(rest)?
+        }
+        "is_post_embeddable" => {
+            wprs_rest::post_api_writes::is_post_embeddable(ctx, id).map_err(rest)?
+        }
+        "wp_untrash_post_set_previous_status" => {
+            wprs_rest::post_api_writes::wp_untrash_post_set_previous_status(&arg(2))
+        }
+        "get_private_posts_cap_sql" => {
+            wprs_rest::post_api_writes::get_private_posts_cap_sql(ctx, &arg(0)).map_err(rest)?
+        }
+        "set_option" => {
+            wprs_options::update(
+                ctx,
+                &String::from_utf8_lossy(&bytes_arg(args, 0, "")),
+                arg(1),
+                &Value::Null,
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
+        "reset_settings_and_read" => {
+            // _reset_front_page_settings_for_post / _reset_privacy_policy_page_for_post, then the options.
+            wprs_rest::post_api_writes::reset_front_page_settings_for_post(ctx, id)
+                .map_err(rest)?;
+            wprs_rest::post_api_writes::reset_privacy_policy_page_for_post(ctx, id)
+                .map_err(rest)?;
+            let mut out = PhpArray::new();
+            for name in [
+                "show_on_front",
+                "page_on_front",
+                "page_for_posts",
+                "wp_page_for_privacy_policy",
+                "sticky_posts",
+            ] {
+                let value = wprs_options::get(ctx, name, None)
+                    .map_err(|_| wprs_query::QueryError::Database)?;
+                out.insert(Key::from_bytes(name.as_bytes().to_vec()), value);
+            }
+            Value::Array(out)
+        }
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?

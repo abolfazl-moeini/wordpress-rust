@@ -221,8 +221,11 @@ def write_calls(rng, info):
     rng.shuffle(posts)
     out = []
 
-    def call(fn, *args, ids=()):
-        out.append({'fn': fn, 'args': list(args), 'ids': [B + i if i < B else i for i in ids] or []})
+    def call(fn, *args, ids=(), filters=None):
+        item = {'fn': fn, 'args': list(args), 'ids': [B + i if i < B else i for i in ids] or []}
+        if filters:
+            item['filters'] = filters
+        out.append(item)
 
     for pid in posts[:8] + pages[:4]:
         call('wp_trash_post', B + pid, ids=[pid])
@@ -292,6 +295,28 @@ def write_calls(rng, info):
     autos = [i['id'] for i in info if i['status'] == 'auto-draft']
     call('wp_delete_auto_drafts', ids=autos)
     call('wp_delete_auto_drafts', ids=autos)
+    for pt in ('post', 'page', 'attachment', 'revision', 'nav_menu_item', 'custom_css', 'wp_block', 'wp_template', 'wp_font_family', 'nope', '', 5, ['post']):
+        call('use_block_editor_for_post_type', pt)
+        call('use_block_editor_for_post_type', pt, filters={'use_block_editor_for_post_type': False})
+        call('get_private_posts_cap_sql', pt)
+    for pt in (['post', 'page'], ['post', 'nope'], ['nope'], [], 'wp_block', 'attachment'):
+        call('get_private_posts_cap_sql', pt)
+    for pid in [B + 20, B + 1, B + 60, B + 85, 999999, 0]:
+        call('use_block_editor_for_post', pid)
+        call('is_post_embeddable', pid)
+        call('use_block_editor_for_post', pid, filters={'use_block_editor_for_post': True})
+        call('is_post_embeddable', pid, filters={'is_post_embeddable': True})
+    call('wp_untrash_post_set_previous_status', 'draft', 5, 'publish')
+    call('wp_untrash_post_set_previous_status', 'draft', 5, '')
+    pg = B + 1
+    for case in range(4):
+        call('set_option', 'page_on_front', pg if case % 2 == 0 else 0)
+        call('set_option', 'show_on_front', 'page')
+        call('set_option', 'page_for_posts', pg if case in (1, 2) else B + 2)
+        call('set_option', 'wp_page_for_privacy_policy', pg if case in (2, 3) else B + 4)
+        call('set_option', 'sticky_posts', [pg, B + 20, pg] if case < 3 else [B + 20])
+        call('reset_settings_and_read', pg, ids=[])
+        call('reset_settings_and_read', B + 20, ids=[])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
     return out

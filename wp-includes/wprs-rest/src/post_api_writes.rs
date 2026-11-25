@@ -9,6 +9,10 @@ use wprs_hooks::apply_filters;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
+fn text(s: &str) -> Value {
+    Value::String(s.as_bytes().to_vec())
+}
+
 fn int_value(rows: u64) -> Value {
     Value::Int(rows as i64)
 }
@@ -497,4 +501,201 @@ pub fn wp_delete_auto_drafts<C: RestContext>(ctx: &mut C) -> Result<(), RestErro
         crate::wp_delete_post(ctx, Value::String(id).to_int(), true)?;
     }
     Ok(())
+}
+
+/// `( name, supports editor, show_in_rest, embeddable )` for the core post types.
+const CORE_TYPES: &[(&str, bool, bool, bool)] = &[
+    ("post", true, true, true),
+    ("page", true, true, true),
+    ("attachment", false, true, true),
+    ("revision", false, false, false),
+    ("nav_menu_item", true, true, false),
+    ("custom_css", false, false, false),
+    ("customize_changeset", false, false, false),
+    ("oembed_cache", true, false, false),
+    ("user_request", true, false, false),
+    ("wp_block", true, true, false),
+    ("wp_template", true, true, false),
+    ("wp_template_part", true, true, false),
+    ("wp_global_styles", true, true, false),
+    ("wp_navigation", true, true, false),
+    ("wp_font_family", false, true, false),
+    ("wp_font_face", false, true, false),
+];
+
+fn core_type(post_type: &Value) -> Option<&'static (&'static str, bool, bool, bool)> {
+    let Value::String(name) = post_type else {
+        return None;
+    };
+    CORE_TYPES
+        .iter()
+        .find(|t| t.0.as_bytes() == name.as_slice())
+}
+
+/// `use_block_editor_for_post_type( $post_type )`.
+pub fn use_block_editor_for_post_type<C: RestContext>(ctx: &mut C, post_type: &Value) -> Value {
+    let Some(&(_, editor, show_in_rest, _)) = core_type(post_type) else {
+        return Value::Bool(false);
+    };
+    if !editor || !show_in_rest {
+        return Value::Bool(false);
+    }
+    apply_filters(
+        ctx,
+        "use_block_editor_for_post_type",
+        Value::Bool(true),
+        std::slice::from_ref(post_type),
+    )
+}
+
+fn post_type_of<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Option<Value>, RestError> {
+    Ok(crate::posts::get_post(ctx, post_id)?.map(|row| {
+        Value::String(
+            row.iter()
+                .find(|(k, _)| k == "post_type")
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default(),
+        )
+    }))
+}
+
+/// `use_block_editor_for_post( $post )` for a post ID outside wp-admin.
+pub fn use_block_editor_for_post<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Value, RestError> {
+    let Some(post_type) = post_type_of(ctx, post_id)? else {
+        return Ok(Value::Bool(false));
+    };
+    let use_block_editor = use_block_editor_for_post_type(ctx, &post_type);
+    Ok(apply_filters(
+        ctx,
+        "use_block_editor_for_post",
+        use_block_editor,
+        &[Value::Int(post_id)],
+    ))
+}
+
+/// `is_post_embeddable( $post )` for a post ID.
+pub fn is_post_embeddable<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Value, RestError> {
+    let Some(post_type) = post_type_of(ctx, post_id)? else {
+        return Ok(Value::Bool(false));
+    };
+    let Some(&(_, _, _, embeddable)) = core_type(&post_type) else {
+        return Ok(Value::Bool(false));
+    };
+    Ok(apply_filters(
+        ctx,
+        "is_post_embeddable",
+        Value::Bool(embeddable),
+        &[Value::Int(post_id)],
+    ))
+}
+
+/// `wp_untrash_post_set_previous_status( $new_status, $post_id, $previous_status )`.
+pub fn wp_untrash_post_set_previous_status(previous_status: &Value) -> Value {
+    previous_status.clone()
+}
+
+/// `_reset_front_page_settings_for_post( $post_id )` for an existing post.
+pub fn reset_front_page_settings_for_post<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<(), RestError> {
+    let Some(post_type) = post_type_of(ctx, post_id)? else {
+        return Ok(());
+    };
+    let none = Value::Null;
+    if matches!(&post_type, Value::String(t) if t == b"page") {
+        if wprs_options::get(ctx, "page_on_front", None)?.to_int() == post_id {
+            wprs_options::update(ctx, "show_on_front", text("posts"), &none)?;
+            wprs_options::update(ctx, "page_on_front", Value::Int(0), &none)?;
+        }
+        if wprs_options::get(ctx, "page_for_posts", None)?.to_int() == post_id {
+            wprs_options::update(ctx, "page_for_posts", Value::Int(0), &none)?;
+        }
+    }
+    // unstick_post( $post->ID )
+    if let Value::Array(stickies) = wprs_options::get(ctx, "sticky_posts", None)? {
+        let mut ids: Vec<i64> = Vec::new();
+        for (_, value) in stickies.iter() {
+            let n = value.to_int();
+            if !ids.contains(&n) {
+                ids.push(n);
+            }
+        }
+        if let Some(at) = ids.iter().position(|n| *n == post_id) {
+            ids.remove(at);
+            let mut list = PhpArray::new();
+            for (i, n) in ids.into_iter().enumerate() {
+                list.insert(Key::Int(i as i64), Value::Int(n));
+            }
+            wprs_options::update(ctx, "sticky_posts", Value::Array(list), &none)?;
+        }
+    }
+    Ok(())
+}
+
+/// `_reset_privacy_policy_page_for_post( $post_id )`.
+pub fn reset_privacy_policy_page_for_post<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<(), RestError> {
+    let is_page = matches!(post_type_of(ctx, post_id)?, Some(Value::String(t)) if t == b"page");
+    if is_page && wprs_options::get(ctx, "wp_page_for_privacy_policy", None)?.to_int() == post_id {
+        wprs_options::update(
+            ctx,
+            "wp_page_for_privacy_policy",
+            Value::Int(0),
+            &Value::Null,
+        )?;
+    }
+    Ok(())
+}
+
+/// `get_private_posts_cap_sql( $post_type )`: `get_posts_by_author_sql( $post_type, false )`.
+pub fn get_private_posts_cap_sql<C: RestContext>(
+    ctx: &mut C,
+    post_type: &Value,
+) -> Result<Value, RestError> {
+    let types: Vec<Value> = match post_type {
+        Value::Array(list) => list.iter().map(|(_, v)| v.clone()).collect(),
+        other => vec![other.clone()],
+    };
+    let user = i64::try_from(wprs_auth::capabilities::CapabilityContext::current_user_id(
+        ctx,
+    ))
+    .unwrap_or(0);
+    let mut clauses: Vec<String> = Vec::new();
+    for post_type in types {
+        let Value::String(name) = &post_type else {
+            continue;
+        };
+        let Some(caps) = wprs_auth::capabilities::post_type(name) else {
+            continue;
+        };
+        let read_private = caps
+            .get("read_private_posts")
+            .unwrap_or("read_private_posts");
+        let can = wprs_auth::capabilities::current_user_can(ctx, read_private.as_bytes(), &[])
+            .map_err(|_| RestError::Database)?;
+        let mut status_sql = "post_status = 'publish'".to_owned();
+        if can {
+            status_sql.push_str(" OR post_status = 'private'");
+        } else if user != 0 {
+            status_sql.push_str(&format!(
+                " OR post_status = 'private' AND post_author = {user}"
+            ));
+        }
+        clauses.push(format!(
+            "( post_type = '{}' AND ( {status_sql} ) )",
+            String::from_utf8_lossy(name)
+        ));
+    }
+    if clauses.is_empty() {
+        return Ok(text("1 = 0"));
+    }
+    Ok(Value::String(
+        format!("( {} )", clauses.join(" OR ")).into_bytes(),
+    ))
 }
