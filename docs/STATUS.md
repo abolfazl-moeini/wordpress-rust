@@ -362,3 +362,4 @@ bench (c=10) measured home 84.15, single 65.21 and REST posts 244.64 req/s.
   Setup, checks and credentials handling: `harness/README.md`.
 
 - link-template.php: 8 differential suites (`link-template:*`, harness/link_template_check.py) verify all but 8 comment/bookmark rows (edit_bookmark_link and the comments navigation/pagination get+echo functions need comment-query and links state not ported outside TT1 wrappers); theme file paths are recorded in DEVIATIONS.md.
+- post.php function API (port/post-api): readers, sanitizers, labels/caps, attachment readers and post caches live in `wprs-model` (`post_read`, `post_types`, `post_attachments`, `post_cache`) with golden proofs; still open: DB-bound rows (`get_posts`, `get_page_by_path`, trash/untrash, `wp_insert_attachment`, `wp_count_attachments`, `clean_post_cache`) and the `register_post_type` family (needs a WP_Post_Type registry).
