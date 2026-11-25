@@ -330,6 +330,17 @@ fn write_call(
         "wp_is_application_passwords_available" => {
             crate::user_auth::wp_is_application_passwords_available(ctx)
         }
+        "wp_check_for_changed_slugs" | "wp_check_for_changed_dates" => {
+            let post = Value::from_json(args.get(1).cloned().unwrap_or(Json::Null));
+            let before = Value::from_json(args.get(2).cloned().unwrap_or(Json::Null));
+            if name == "wp_check_for_changed_slugs" {
+                wprs_rest::post_api_writes::wp_check_for_changed_slugs(ctx, id, &post, &before)
+            } else {
+                wprs_rest::post_api_writes::wp_check_for_changed_dates(ctx, id, &post, &before)
+            }
+            .map_err(rest)?;
+            Value::Null
+        }
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?
@@ -548,6 +559,14 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 "get_queried_object_id" => wprs_query::wp_query::get_queried_object(ctx, &query)
                     .map(|(_, id)| Value::Int(id)),
                 "get_queried_object" => tags::queried_object_value(ctx, &query).map(identify),
+                "_find_post_by_old_slug" => {
+                    tags::find_post_by_old_slug(ctx, &query, &arg(0).to_string_bytes())
+                        .map(Value::Int)
+                }
+                "_find_post_by_old_date" => {
+                    tags::find_post_by_old_date(ctx, &query, &arg(0).to_string_bytes())
+                        .map(Value::Int)
+                }
                 flagged => Ok(Value::Bool(tags::flag(&query, flagged))),
             };
             if snapshot && let Ok(v) = &value {

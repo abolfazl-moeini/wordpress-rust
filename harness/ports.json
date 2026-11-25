@@ -30329,5 +30329,29 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/post.php:wp_check_for_changed_slugs": {
+    "rust": "wprs_rest::post_api_writes::wp_check_for_changed_slugs",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post.php:wp_check_for_changed_dates": {
+    "rust": "wprs_rest::post_api_writes::wp_check_for_changed_dates",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/query.php:_find_post_by_old_slug": {
+    "rust": "wprs_query::query_tags::find_post_by_old_slug",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:_find_post_by_old_date": {
+    "rust": "wprs_query::query_tags::find_post_by_old_date",
+    "cases": [
+      "post-api:loop"
+    ]
   }
 }

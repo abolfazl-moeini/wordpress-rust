@@ -366,3 +366,123 @@ pub fn wp_set_post_categories<C: RestContext>(
     }
     wp_set_post_terms(ctx, post_id, &Value::Array(array), "category", append)
 }
+
+fn object_field(post: &Value, name: &str) -> Value {
+    match post {
+        Value::Object { properties, .. } | Value::Array(properties) => properties
+            .get_bytes(name.as_bytes())
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::Null,
+    }
+}
+
+fn is_text(value: &Value, expected: &[u8]) -> bool {
+    matches!(value, Value::String(s) if s == expected)
+}
+
+/// The meta values as `(array) get_post_meta( $post_id, $key )`.
+fn meta_list<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    key: &str,
+) -> Result<Vec<Value>, RestError> {
+    let prefix = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '{key}' ORDER BY meta_id ASC"
+        ))?
+        .into_iter()
+        .map(|v| wprs_php::decode_stored(&v))
+        .collect())
+}
+
+/// `is_post_type_hierarchical( $post_type )` for the core types.
+fn hierarchical(post_type: &Value) -> bool {
+    wprs_model::post_api::is_post_type_hierarchical(post_type)
+}
+
+fn publishable(post: &Value) -> bool {
+    let status = object_field(post, "post_status");
+    let post_type = object_field(post, "post_type");
+    (is_text(&status, b"publish")
+        || (is_text(&post_type, b"attachment") && is_text(&status, b"inherit")))
+        && !hierarchical(&post_type)
+}
+
+/// `wp_check_for_changed_slugs( $post_id, $post, $post_before )`.
+pub fn wp_check_for_changed_slugs<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    post: &Value,
+    post_before: &Value,
+) -> Result<(), RestError> {
+    let name = object_field(post, "post_name");
+    let before = object_field(post_before, "post_name");
+    if name == before {
+        return Ok(());
+    }
+    if !publishable(post) {
+        return Ok(());
+    }
+    let old_slugs = meta_list(ctx, post_id, "_wp_old_slug")?;
+    let uid = u64::try_from(post_id).unwrap_or(0);
+    if before.to_bool() && !old_slugs.contains(&before) {
+        meta::add(ctx, MetaType::Post, uid, b"_wp_old_slug", before, false).map_err(model_error)?;
+    }
+    if old_slugs.contains(&name) {
+        meta::delete_matching(ctx, MetaType::Post, uid, b"_wp_old_slug", Some(&name))
+            .map_err(model_error)?;
+    }
+    Ok(())
+}
+
+/// `gmdate( 'Y-m-d', strtotime( $date ) )` for a `Y-m-d H:i:s` string.
+fn date_part(date: &Value) -> Result<Vec<u8>, RestError> {
+    let text = date.to_string_bytes();
+    let ok = text.len() >= 10
+        && text[..10].iter().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                *b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    let year = Value::String(text.get(..4).unwrap_or_default().to_vec()).to_int();
+    let month = Value::String(text.get(5..7).unwrap_or_default().to_vec()).to_int();
+    let day = Value::String(text.get(8..10).unwrap_or_default().to_vec()).to_int();
+    if !ok || year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Err(RestError::Unsupported(
+            "strtotime outside valid Y-m-d dates".into(),
+        ));
+    }
+    Ok(text[..10].to_vec())
+}
+
+/// `wp_check_for_changed_dates( $post_id, $post, $post_before )`.
+pub fn wp_check_for_changed_dates<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    post: &Value,
+    post_before: &Value,
+) -> Result<(), RestError> {
+    let previous = Value::String(date_part(&object_field(post_before, "post_date"))?);
+    let new = Value::String(date_part(&object_field(post, "post_date"))?);
+    if new == previous {
+        return Ok(());
+    }
+    if !publishable(post) {
+        return Ok(());
+    }
+    let old_dates = meta_list(ctx, post_id, "_wp_old_date")?;
+    let uid = u64::try_from(post_id).unwrap_or(0);
+    if previous.to_bool() && !old_dates.contains(&previous) {
+        meta::add(ctx, MetaType::Post, uid, b"_wp_old_date", previous, false)
+            .map_err(model_error)?;
+    }
+    if old_dates.contains(&new) {
+        meta::delete_matching(ctx, MetaType::Post, uid, b"_wp_old_date", Some(&new))
+            .map_err(model_error)?;
+    }
+    Ok(())
+}

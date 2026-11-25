@@ -65,6 +65,11 @@ def dataset(rng):
             meta.append(f"({B + pid},'color',{esc(rng.choice(['red', 'blue', 'green']))})")
         if rng.random() < .4:
             meta.append(f"({B + pid},'rating',{esc(str(rng.randint(1, 5)))})")
+    for pid in range(20, 32):
+        if rng.random() < .6:
+            meta.append(f"({B + pid},'_wp_old_slug',{esc(rng.choice(['old-a', 'old-b', 'post-%d' % (pid + 1)]))})")
+        if rng.random() < .6:
+            meta.append(f"({B + pid},'_wp_old_date',{esc('%04d-%02d-%02d' % (rng.choice([2020, 2021]), rng.choice([1, 2]), rng.choice([1, 5, 9])))})")
     setup = []
     for table in ('posts', 'postmeta'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
@@ -259,6 +264,18 @@ def write_calls(rng, info):
     for pid in pages[:2] + by('book', ('publish',))[:1]:
         call('wp_set_post_categories', B + pid, [], False, ids=[pid])
         call('wp_set_post_terms', B + pid, 'x', 'post_tag', False, ids=[pid])
+    pubs = by('post', ('publish',))
+    for pid in pubs[:14]:
+        before = {'post_name': rng.choice(['old-a', 'old-b', 'brand-new', '', 'post-%d' % (pid + 1)]), 'post_date': '2021-02-0%d 10:00:00' % rng.randint(1, 9)}
+        post = {'post_name': rng.choice(['old-a', 'old-b', 'post-%d' % pid, before['post_name']]), 'post_status': rng.choice(['publish', 'publish', 'draft']),
+                'post_type': rng.choice(['post', 'post', 'page']), 'post_date': rng.choice(['2021-02-0%d 10:00:00' % rng.randint(1, 9), before['post_date']])}
+        call('wp_check_for_changed_slugs', B + pid, post, before, ids=[pid])
+        call('wp_check_for_changed_dates', B + pid, post, before, ids=[pid])
+    for pid in by('attachment', ('inherit',))[:3]:
+        post = {'post_name': 'img-new', 'post_status': 'inherit', 'post_type': 'attachment', 'post_date': '2021-03-03 00:00:00'}
+        before = {'post_name': 'img-old', 'post_date': '2021-03-04 00:00:00'}
+        call('wp_check_for_changed_slugs', B + pid, post, before, ids=[pid])
+        call('wp_check_for_changed_dates', B + pid, post, before, ids=[pid])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
     return out
@@ -470,6 +487,13 @@ def loop_cases(rng, setup_info):
             calls += [{'fn': 'generate_postdata', 'args': [B + pid if pid < B else pid]},
                       {'fn': 'setup_postdata', 'args': [B + pid if pid < B else pid]}]
         out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
+    old = []
+    for name in ('old-a', 'old-b', 'post-21', 'nope', ''):
+        for extra in ({}, {'year': 2020}, {'year': 2021, 'monthnum': 2}, {'year': 2021, 'monthnum': 1, 'day': 5}, {'monthnum': 2}, {'day': 9}):
+            vars_ = dict(extra, name=name)
+            old.append({'vars': vars_, 'main': True, 'snapshot': False,
+                        'calls': [{'fn': f, 'args': [t]} for f in ('_find_post_by_old_slug', '_find_post_by_old_date') for t in ('post', 'page', 'attachment', 'book')]})
+    out.extend(old)
     return out
 
 

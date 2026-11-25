@@ -375,3 +375,88 @@ pub fn queried_object_value<C: QueryContext>(
         None => Value::Null,
     })
 }
+
+fn query_var_int(query: &WpQuery, name: &str) -> Option<i64> {
+    let value = get_query_var(
+        query,
+        &Value::String(name.as_bytes().to_vec()),
+        &Value::Null,
+    );
+    value.to_bool().then(|| value.to_int())
+}
+
+/// `_find_post_by_old_slug( $post_type )` without the `post-queries` cache.
+pub fn find_post_by_old_slug<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    post_type: &[u8],
+) -> Result<i64, QueryError> {
+    let prefix = ctx.table_prefix();
+    let name = get_query_var(query, &Value::String(b"name".to_vec()), &Value::Null);
+    let mut sql = format!(
+        "SELECT post_id FROM {prefix}postmeta, {prefix}posts WHERE ID = post_id AND post_type = {} AND meta_key = '_wp_old_slug' AND meta_value = {}",
+        crate::quote(post_type)?,
+        crate::quote(&name.to_string_bytes())?,
+    );
+    if let Some(year) = query_var_int(query, "year") {
+        sql.push_str(&format!(" AND YEAR(post_date) = {year}"));
+    }
+    if let Some(month) = query_var_int(query, "monthnum") {
+        sql.push_str(&format!(" AND MONTH(post_date) = {month}"));
+    }
+    if let Some(day) = query_var_int(query, "day") {
+        sql.push_str(&format!(" AND DAYOFMONTH(post_date) = {day}"));
+    }
+    Ok(ctx
+        .query_column(&sql)?
+        .into_iter()
+        .next()
+        .map_or(0, |id| Value::String(id).to_int()))
+}
+
+/// `_find_post_by_old_date( $post_type )` without the `post-queries` cache.
+pub fn find_post_by_old_date<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    post_type: &[u8],
+) -> Result<i64, QueryError> {
+    let mut date_query = String::new();
+    if let Some(year) = query_var_int(query, "year") {
+        date_query.push_str(&format!(" AND YEAR(pm_date.meta_value) = {year}"));
+    }
+    if let Some(month) = query_var_int(query, "monthnum") {
+        date_query.push_str(&format!(" AND MONTH(pm_date.meta_value) = {month}"));
+    }
+    if let Some(day) = query_var_int(query, "day") {
+        date_query.push_str(&format!(" AND DAYOFMONTH(pm_date.meta_value) = {day}"));
+    }
+    if date_query.is_empty() {
+        return Ok(0);
+    }
+    let prefix = ctx.table_prefix();
+    let name =
+        get_query_var(query, &Value::String(b"name".to_vec()), &Value::Null).to_string_bytes();
+    let first = format!(
+        "SELECT post_id FROM {prefix}postmeta AS pm_date, {prefix}posts WHERE ID = post_id AND post_type = {} AND meta_key = '_wp_old_date' AND post_name = {}{date_query}",
+        crate::quote(post_type)?,
+        crate::quote(&name)?,
+    );
+    let mut id = ctx
+        .query_column(&first)?
+        .into_iter()
+        .next()
+        .map_or(0, |v| Value::String(v).to_int());
+    if id == 0 {
+        let second = format!(
+            "SELECT ID FROM {prefix}posts, {prefix}postmeta AS pm_slug, {prefix}postmeta AS pm_date WHERE ID = pm_slug.post_id AND ID = pm_date.post_id AND post_type = {} AND pm_slug.meta_key = '_wp_old_slug' AND pm_slug.meta_value = {} AND pm_date.meta_key = '_wp_old_date'{date_query}",
+            crate::quote(post_type)?,
+            crate::quote(&name)?,
+        );
+        id = ctx
+            .query_column(&second)?
+            .into_iter()
+            .next()
+            .map_or(0, |v| Value::String(v).to_int());
+    }
+    Ok(id)
+}
