@@ -32017,5 +32017,11 @@
     "cases": [
       "suite:register_rest_field"
     ]
+  },
+  "function:wp-includes/widgets.php:wp_sidebar_description": {
+    "rust": "wprs_model::widgets_api::wp_sidebar_description",
+    "cases": [
+      "suite:wp_sidebar_description"
+    ]
   }
 }

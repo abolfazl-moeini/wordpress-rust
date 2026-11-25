@@ -104,6 +104,7 @@ pub(crate) struct CommentVecCtx {
     meta_registry: MetaRegistry,
     lazyloader: MetadataLazyloader,
     utf8: Option<bool>,
+    kses: wprs_formatting::kses::KsesState<VecErr>,
     protocols: wprs_formatting::protocols::ProtocolState,
     entities: wprs_formatting::entities::EntityTables,
 }
@@ -136,6 +137,12 @@ impl wprs_formatting::protocols::ProtocolContext for CommentVecCtx {
 impl wprs_formatting::url::UrlContext for CommentVecCtx {
     fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
         &self.entities
+    }
+}
+
+impl wprs_formatting::kses::KsesContext for CommentVecCtx {
+    fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<VecErr> {
+        &mut self.kses
     }
 }
 

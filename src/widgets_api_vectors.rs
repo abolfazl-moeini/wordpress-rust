@@ -163,6 +163,10 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
             "wp_get_widget_defaults" => Value::Array(wp_get_widget_defaults(&registry)),
             "_get_widget_id_base" => Value::String(get_widget_id_base(&arg(0).to_string_bytes())),
             "wp_parse_widget_id" => Value::Array(wp_parse_widget_id(&arg(0).to_string_bytes())),
+            "wp_sidebar_description" => {
+                wprs_model::widgets_api::wp_sidebar_description(&mut ctx, &registry, &arg(0))
+                    .unwrap_or(Value::Null)
+            }
             "wp_widget_description" => {
                 wp_widget_description(&mut ctx, &registry, &arg(0)).unwrap_or(Value::Null)
             }

@@ -6053,7 +6053,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_render_widget_control | wp-includes/widgets.php | not started |  |
 | function | wp_set_sidebars_widgets | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_set_sidebars_widgets; suite:wp_set_sidebars_widgets |
 | function | wp_setup_widgets_block_editor | wp-includes/widgets.php | not started |  |
-| function | wp_sidebar_description | wp-includes/widgets.php | not started |  |
+| function | wp_sidebar_description | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_sidebar_description; suite:wp_sidebar_description |
 | function | wp_unregister_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_unregister_sidebar_widget; suite:wp_unregister_sidebar_widget |
 | function | wp_unregister_widget_control | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_unregister_widget_control; suite:wp_unregister_widget_control |
 | function | wp_use_widgets_block_editor | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_use_widgets_block_editor; suite:wp_use_widgets_block_editor |

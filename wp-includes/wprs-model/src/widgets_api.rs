@@ -1347,3 +1347,28 @@ pub fn wp_widget_rss_form<C: wprs_formatting::url::UrlContext + EscapeContext>(
     }
     out
 }
+
+/// wp-includes/widgets.php::wp_sidebar_description( $id ): `None` is null.
+pub fn wp_sidebar_description<C: wprs_formatting::kses::KsesContext>(
+    ctx: &mut C,
+    registry: &WidgetRegistry,
+    id: &Value,
+) -> Option<Value> {
+    if matches!(id, Value::Array(_) | Value::Null | Value::Object { .. }) {
+        return None;
+    }
+    let Some(Value::Array(sidebar)) = registry.sidebars.get(&array_key(id)) else {
+        return None;
+    };
+    let description = sidebar
+        .get_bytes(b"description")
+        .filter(|v| !matches!(v, Value::Null))?;
+    wprs_formatting::kses::kses(
+        ctx,
+        &description.to_string_bytes(),
+        &bytes("sidebar_description"),
+        None,
+    )
+    .ok()
+    .map(Value::String)
+}

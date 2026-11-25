@@ -70,15 +70,17 @@ COUNTS.update({name: 48 for name in WIDGET2_METHODS})
 FILTER_CTX = ['rest_filter_response_by_context']
 ROUTE_METHODS_EXTRA = ['register_rest_field']
 WIDGET4_METHODS = ['wp_convert_widget_settings', 'wp_widget_rss_process', 'wp_widget_rss_form']
+WIDGET5_METHODS = ['wp_sidebar_description']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
                  'rest_get_route_for_term']
 COUNTS.update({name: 64 for name in ROUTE_METHODS})
 COUNTS.update({name: 96 for name in WIDGET4_METHODS})
 COUNTS.update({'register_rest_field': 64})
+COUNTS.update({name: 64 for name in WIDGET5_METHODS})
 COUNTS.update({'rest_filter_response_by_context': 160})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
-SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS})
+SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS + WIDGET5_METHODS})
 SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX + ROUTE_METHODS_EXTRA})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
@@ -660,6 +662,15 @@ def rss_args(rng):
 
 
 def widget4_program(rng, function):
+    if function == 'wp_sidebar_description':
+        ops = []
+        for _ in range(rng.choice([1, 2, 3])):
+            desc = rng.choice(['A <b>bold</b> & <script>x</script> desc', 'plain', '', 'x &amp; y &lt;', '<a href="http://x.test">l</a>', '0',
+                               '<em>em</em> <p>p</p>', 'caf\xc3\xa9 <b>\xe2\x82\xac</b>'])
+            ops.append(['register_sidebar', {'array': [[hx('id'), hx(rng.choice(['s1', 's2', 'sidebar-1']))], [hx('description'), hx(desc)]]}])
+        for _ in range(rng.choice([1, 2])):
+            ops.append(['wp_sidebar_description', rng.choice([hx('s1'), hx('s2'), hx('sidebar-1'), hx('zz'), 1, None, {'array': []}])])
+        return {'ops': ops, 'defaults_filter': None}
     if function == 'wp_widget_rss_process':
         return {'rss': {'array': [[hx(k), v] for k, v in rss_args(rng) if k != 'number']}}
     if function == 'wp_widget_rss_form':
@@ -947,7 +958,7 @@ def programs(function):
             item = route_program(rng, function)
         elif function in WIDGET3_METHODS:
             item = widget3_program(rng, function)
-        elif function in WIDGET4_METHODS:
+        elif function in WIDGET4_METHODS or function in WIDGET5_METHODS:
             item = widget4_program(rng, function)
         else:
             raise ValueError(function)
