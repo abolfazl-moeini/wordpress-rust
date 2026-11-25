@@ -5367,12 +5367,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_parse_date | wp-includes/rest-api.php | verified | wp-includes/wprs-query/src/date_query.rs::rest_date_shape; query:main |
 | function | rest_parse_embed_param | wp-includes/rest-api.php | verified | wprs-rest::parse_embed; http:rest-post-embed, http:rest-posts-embed, http:rest-comment-embed, http:rest-post-embed-author |
 | function | rest_parse_hex_color | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_parse_hex_color; suite:rest_parse_hex_color |
-| function | rest_parse_request_arg | wp-includes/rest-api.php | not started |  |
+| function | rest_parse_request_arg | wp-includes/rest-api.php | verified | wprs_rest::request::WpRestRequest::call (argument callbacks); suite:WP_REST_Request::sanitize_params, suite:WP_REST_Request::has_valid_params |
 | function | rest_preload_api_request | wp-includes/rest-api.php | not started |  |
 | function | rest_sanitize_array | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_sanitize_array; suite:rest_sanitize_array |
 | function | rest_sanitize_boolean | wp-includes/rest-api.php | verified | wprs-rest::params Bool; http:rest-posts-not-sticky, http:rest-posts-ignore-sticky-false |
 | function | rest_sanitize_object | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_sanitize_object; suite:rest_sanitize_object |
-| function | rest_sanitize_request_arg | wp-includes/rest-api.php | not started |  |
+| function | rest_sanitize_request_arg | wp-includes/rest-api.php | verified | wprs_rest::request::WpRestRequest::call (argument callbacks); suite:WP_REST_Request::sanitize_params, suite:WP_REST_Request::has_valid_params |
 | function | rest_sanitize_value_from_schema | wp-includes/rest-api.php | verified | wp-includes/wprs-rest/src/themes.rs::sanitize_scalar; http:rest-themes-all, http:rest-themes-active-item |
 | function | rest_send_allow_header | wp-includes/rest-api.php | verified | wprs-rest::allowed_methods (anonymous permissions of ported routes); http:rest-users, http:rest-post, http:rest-posts |
 | function | rest_send_cors_headers | wp-includes/rest-api.php | verified | wprs-rest::serve (no Origin header; Origin requests unsupported); http:rest-unknown, http:rest-users, http:rest-post, http:rest-posts |
@@ -5387,7 +5387,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_validate_null_value_from_schema | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_validate_null_value_from_schema; suite:rest_validate_null_value_from_schema |
 | function | rest_validate_number_value_from_schema | wp-includes/rest-api.php | verified | wprs-rest::params::validate_int (minimum/maximum); http:rest-posts-per-page-zero |
 | function | rest_validate_object_value_from_schema | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_validate_object_value_from_schema; suite:rest_validate_object_value_from_schema |
-| function | rest_validate_request_arg | wp-includes/rest-api.php | not started |  |
+| function | rest_validate_request_arg | wp-includes/rest-api.php | verified | wprs_rest::request::WpRestRequest::call (argument callbacks); suite:WP_REST_Request::sanitize_params, suite:WP_REST_Request::has_valid_params |
 | function | rest_validate_string_value_from_schema | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_validate_string_value_from_schema; suite:rest_validate_string_value_from_schema |
 | function | rest_validate_value_from_schema | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_validate_value_from_schema; wprs_rest::schema::rest_validate_value_from_schema; suite:rest_validate_value_from_schema, suite:rest_validate_value_from_schema |
 | function | wp_is_rest_endpoint | wp-includes/rest-api.php | not started |  |
@@ -14924,51 +14924,51 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Translations::translate | wp-includes/pomo/translations.php | not started |  |
 | method | Translations::translate_entry | wp-includes/pomo/translations.php | not started |  |
 | method | Translations::translate_plural | wp-includes/pomo/translations.php | not started |  |
-| method | WP_REST_Request::__construct | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::add_header | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::canonicalize_header_name | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
+| method | WP_REST_Request::__construct | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::__construct |
+| method | WP_REST_Request::add_header | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::add_header |
+| method | WP_REST_Request::canonicalize_header_name | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::canonicalize_header_name |
 | method | WP_REST_Request::from_url | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs-rest::embed_request/target_hints (plain permalinks); http:rest-post-embed, http:rest-posts-embed, http:rest-comment-embed |
-| method | WP_REST_Request::get_attributes | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_body | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_body_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_content_type | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_default_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_file_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_header | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_header_as_array | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_headers | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_json_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_method | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_param | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_parameter_order | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_query_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_route | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::get_url_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::has_param | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
+| method | WP_REST_Request::get_attributes | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_attributes |
+| method | WP_REST_Request::get_body | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_body |
+| method | WP_REST_Request::get_body_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_body_params |
+| method | WP_REST_Request::get_content_type | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_content_type |
+| method | WP_REST_Request::get_default_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_default_params |
+| method | WP_REST_Request::get_file_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_file_params |
+| method | WP_REST_Request::get_header | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_header |
+| method | WP_REST_Request::get_header_as_array | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_header_as_array |
+| method | WP_REST_Request::get_headers | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_headers |
+| method | WP_REST_Request::get_json_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_json_params |
+| method | WP_REST_Request::get_method | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_method |
+| method | WP_REST_Request::get_param | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_param |
+| method | WP_REST_Request::get_parameter_order | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_parameter_order |
+| method | WP_REST_Request::get_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_params |
+| method | WP_REST_Request::get_query_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_query_params |
+| method | WP_REST_Request::get_route | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_route |
+| method | WP_REST_Request::get_url_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::get_url_params |
+| method | WP_REST_Request::has_param | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::has_param |
 | method | WP_REST_Request::has_valid_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs-rest::params::validate (page, per_page, context=view; other registered args unsupported); http:rest-posts-per-page-zero, http:rest-posts-per-page-type |
-| method | WP_REST_Request::is_json_content_type | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::is_method | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::offsetExists | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::offsetGet | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::offsetSet | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::offsetUnset | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::parse_body_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::parse_json_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::remove_header | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
+| method | WP_REST_Request::is_json_content_type | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::is_json_content_type |
+| method | WP_REST_Request::is_method | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::is_method |
+| method | WP_REST_Request::offsetExists | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::offsetExists |
+| method | WP_REST_Request::offsetGet | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::offsetGet |
+| method | WP_REST_Request::offsetSet | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::offsetSet |
+| method | WP_REST_Request::offsetUnset | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::offsetUnset |
+| method | WP_REST_Request::parse_body_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::parse_body_params |
+| method | WP_REST_Request::parse_json_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::parse_json_params |
+| method | WP_REST_Request::remove_header | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::remove_header |
 | method | WP_REST_Request::sanitize_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs-rest::params::validate (integer sanitizing); http:rest-posts-page-two |
-| method | WP_REST_Request::set_attributes | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_body | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_body_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_default_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_file_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_header | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_headers | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_method | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_param | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_query_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_route | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
-| method | WP_REST_Request::set_url_params | wp-includes/rest-api/class-wp-rest-request.php | not started |  |
+| method | WP_REST_Request::set_attributes | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_attributes |
+| method | WP_REST_Request::set_body | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_body |
+| method | WP_REST_Request::set_body_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_body_params |
+| method | WP_REST_Request::set_default_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_default_params |
+| method | WP_REST_Request::set_file_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_file_params |
+| method | WP_REST_Request::set_header | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_header |
+| method | WP_REST_Request::set_headers | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_headers |
+| method | WP_REST_Request::set_method | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_method |
+| method | WP_REST_Request::set_param | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_param |
+| method | WP_REST_Request::set_query_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_query_params |
+| method | WP_REST_Request::set_route | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_route |
+| method | WP_REST_Request::set_url_params | wp-includes/rest-api/class-wp-rest-request.php | verified | wprs_rest::request::WpRestRequest; suite:WP_REST_Request::set_url_params |
 | method | WP_REST_Response::add_link | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
 | method | WP_REST_Response::add_links | wp-includes/rest-api/class-wp-rest-response.php | not started |  |
 | method | WP_REST_Response::as_error | wp-includes/rest-api/class-wp-rest-response.php | not started |  |

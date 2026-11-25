@@ -24,6 +24,7 @@ mod comment_note_meta;
 mod comment_writes;
 mod comments;
 mod cron;
+pub mod request;
 pub mod schema;
 pub use cron::wp_cron;
 mod abilities;

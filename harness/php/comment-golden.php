@@ -38,6 +38,76 @@ function wprs_conv($v) {
     return $v;
 }
 
+
+/** Run one WP_REST_Request program: build the request, apply each op, record every result. */
+function wprs_request_program(array $in) {
+    $opts = ['permalink_structure' => $in['permalink'] ? '/%postname%/' : ''];
+    return wprs_comment_run($opts, $in['order_filter'], 'rest_request_parameter_order', 1, [], static function () use ($in) {
+        $req = new WP_REST_Request(hex2bin($in['method']['hex']), hex2bin($in['route']['hex']), wprs_value_in($in['attributes']));
+        $protected = static function (string $name) use ($req) {
+            $m = new ReflectionMethod($req, $name);
+            $m->setAccessible(true);
+            return $m->invoke($req);
+        };
+        $out = [];
+        foreach ($in['ops'] as $op) {
+            $name = array_shift($op);
+            $a = array_map('wprs_value_in', $op);
+            try {
+                $res = match ($name) {
+                    'get_method' => $req->get_method(),
+                    'set_method' => $req->set_method($a[0]),
+                    'is_method' => $req->is_method($a[0]),
+                    'get_headers' => $req->get_headers(),
+                    'canonicalize_header_name' => WP_REST_Request::canonicalize_header_name($a[0]),
+                    'get_header' => $req->get_header($a[0]),
+                    'get_header_as_array' => $req->get_header_as_array($a[0]),
+                    'set_header' => $req->set_header($a[0], $a[1]),
+                    'add_header' => $req->add_header($a[0], $a[1]),
+                    'remove_header' => $req->remove_header($a[0]),
+                    'set_headers' => $req->set_headers($a[0], $a[1]),
+                    'get_content_type' => $req->get_content_type(),
+                    'is_json_content_type' => $req->is_json_content_type(),
+                    'get_parameter_order' => $protected('get_parameter_order'),
+                    'parse_json_params' => $protected('parse_json_params'),
+                    'parse_body_params' => $protected('parse_body_params'),
+                    'get_param' => $req->get_param($a[0]),
+                    'has_param' => $req->has_param($a[0]),
+                    'set_param' => $req->set_param($a[0], $a[1]),
+                    'get_params' => $req->get_params(),
+                    'get_url_params' => $req->get_url_params(),
+                    'set_url_params' => $req->set_url_params($a[0]),
+                    'get_query_params' => $req->get_query_params(),
+                    'set_query_params' => $req->set_query_params($a[0]),
+                    'get_body_params' => $req->get_body_params(),
+                    'set_body_params' => $req->set_body_params($a[0]),
+                    'get_file_params' => $req->get_file_params(),
+                    'set_file_params' => $req->set_file_params($a[0]),
+                    'get_default_params' => $req->get_default_params(),
+                    'set_default_params' => $req->set_default_params($a[0]),
+                    'get_body' => $req->get_body(),
+                    'set_body' => $req->set_body($a[0]),
+                    'get_json_params' => $req->get_json_params(),
+                    'get_route' => $req->get_route(),
+                    'set_route' => $req->set_route($a[0]),
+                    'get_attributes' => $req->get_attributes(),
+                    'set_attributes' => $req->set_attributes($a[0]),
+                    'sanitize_params' => $req->sanitize_params(),
+                    'has_valid_params' => $req->has_valid_params(),
+                    'offsetExists' => $req->offsetExists($a[0]),
+                    'offsetGet' => $req->offsetGet($a[0]),
+                    'offsetSet' => $req->offsetSet($a[0], $a[1]),
+                    'offsetUnset' => $req->offsetUnset($a[0]),
+                };
+            } catch (Throwable $e) {
+                $res = ['__throw' => get_class($e)];
+            }
+            $out[] = wprs_conv($res);
+        }
+        return $out;
+    });
+}
+
 /** Run $fn with the given pre_option_* values, a filter spec on $hook and observers on actions; restore all after. */
 function wprs_comment_run(array $options, ?array $spec, ?string $hook, int $accepted, array $actions, callable $fn): array {
     $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
@@ -342,7 +412,7 @@ foreach ($inputs['cases'] as $case) {
         'rest_handle_multi_type_schema' => wprs_url_transport(rest_handle_multi_type_schema(
             wprs_value_in($in['value']), wprs_value_in($in['schema']), hex2bin($in['param']['hex'])
         )),
-        default => throw new RuntimeException('Unknown comment-golden function ' . $function),
+        default => str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }

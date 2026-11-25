@@ -17,6 +17,7 @@ use wprs_model::rest_schema::{
     rest_validate_null_value_from_schema,
 };
 use wprs_php::{Key, PhpArray, Value};
+use wprs_rest::request::{RequestError, WpRestRequest};
 use wprs_rest::schema::{
     WpError, rest_find_any_matching_schema, rest_find_one_matching_schema,
     rest_handle_multi_type_schema, rest_sanitize_value_from_schema,
@@ -123,7 +124,166 @@ fn schema_result(result: Result<PhpArray, WpError>) -> Json {
     }
 }
 
+fn list_value(items: Vec<Value>) -> Value {
+    let mut out = PhpArray::new();
+    for (i, v) in items.into_iter().enumerate() {
+        out.insert(Key::Int(i as i64), v);
+    }
+    Value::Array(out)
+}
+
+fn error_or_true(result: Result<(), WpError>) -> Value {
+    match result {
+        Ok(()) => Value::Bool(true),
+        Err(error) => error.to_value(),
+    }
+}
+
+/// Runs one `WP_REST_Request` program and returns every op's result.
+fn request_program(input: &Json) -> Result<Json, String> {
+    let calls: Calls = Arc::default();
+    let mut ctx = CommentVecCtx::default();
+    if !field(input, "order_filter")?.is_null() {
+        install_filter(
+            &mut ctx,
+            "rest_request_parameter_order",
+            field(input, "order_filter")?,
+            1,
+            &calls,
+        )?;
+    }
+    let permalink = field(input, "permalink")?.as_bool().unwrap_or(false);
+    let mut req = WpRestRequest::new(
+        &hex_bytes(field(input, "method")?)?,
+        value_in(field(input, "route")?)?,
+        value_in(field(input, "attributes")?)?,
+    );
+    let mut results = Vec::new();
+    let unsupported = |e: RequestError| match e {
+        RequestError::Unsupported(part) => format!("unsupported: {part}"),
+    };
+    for op in field(input, "ops")?.as_array().ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let text = |i: usize| arg(i).to_string_bytes();
+        let optional = |v: Option<Vec<u8>>| v.map_or(Value::Null, Value::String);
+        let result = match name {
+            "get_method" => Value::String(req.get_method().to_vec()),
+            "set_method" => {
+                req.set_method(&text(0));
+                Value::Null
+            }
+            "is_method" => Value::Bool(req.is_method(&text(0))),
+            "get_headers" => Value::Array(req.get_headers().clone()),
+            "canonicalize_header_name" => {
+                Value::String(WpRestRequest::canonicalize_header_name(&text(0)))
+            }
+            "get_header" => optional(req.get_header(&text(0))),
+            "get_header_as_array" => req
+                .get_header_as_array(&text(0))
+                .map_or(Value::Null, Value::Array),
+            "set_header" => {
+                req.set_header(&text(0), &arg(1));
+                Value::Null
+            }
+            "add_header" => {
+                req.add_header(&text(0), &arg(1));
+                Value::Null
+            }
+            "remove_header" => {
+                req.remove_header(&text(0));
+                Value::Null
+            }
+            "set_headers" => {
+                let Value::Array(headers) = arg(0) else {
+                    return Err("headers".into());
+                };
+                req.set_headers(&headers, matches!(arg(1), Value::Bool(true)));
+                Value::Null
+            }
+            "get_content_type" => req.get_content_type().map_or(Value::Null, Value::Array),
+            "is_json_content_type" => Value::Bool(req.is_json_content_type()),
+            "get_parameter_order" => list_value(
+                req.get_parameter_order(&mut ctx)
+                    .into_iter()
+                    .map(Value::String)
+                    .collect(),
+            ),
+            "parse_json_params" => error_or_true(req.parse_json_params()),
+            "parse_body_params" => {
+                req.parse_body_params();
+                Value::Null
+            }
+            "get_param" | "offsetGet" => req.get_param(&mut ctx, &arg(0)),
+            "has_param" => Value::Bool(req.has_param(&mut ctx, &arg(0))),
+            "offsetExists" => Value::Bool(req.offset_exists(&mut ctx, &arg(0))),
+            "set_param" | "offsetSet" => {
+                req.set_param(&mut ctx, &arg(0), &arg(1));
+                Value::Null
+            }
+            "offsetUnset" => {
+                req.unset_param(&mut ctx, &arg(0));
+                Value::Null
+            }
+            "get_params" => Value::Array(req.get_params(&mut ctx, permalink)),
+            "get_url_params" => req.get_url_params().clone(),
+            "set_url_params" => {
+                req.set_url_params(arg(0));
+                Value::Null
+            }
+            "get_query_params" => req.get_query_params().clone(),
+            "set_query_params" => {
+                req.set_query_params(arg(0));
+                Value::Null
+            }
+            "get_body_params" => req.get_body_params().clone(),
+            "set_body_params" => {
+                req.set_body_params(arg(0));
+                Value::Null
+            }
+            "get_file_params" => req.get_file_params().clone(),
+            "set_file_params" => {
+                req.set_file_params(arg(0));
+                Value::Null
+            }
+            "get_default_params" => req.get_default_params().clone(),
+            "set_default_params" => {
+                req.set_default_params(arg(0));
+                Value::Null
+            }
+            "get_body" => req.get_body().clone(),
+            "set_body" => {
+                req.set_body(arg(0));
+                Value::Null
+            }
+            "get_json_params" => req.get_json_params(),
+            "get_route" => req.get_route().clone(),
+            "set_route" => {
+                req.set_route(arg(0));
+                Value::Null
+            }
+            "get_attributes" => req.get_attributes().clone(),
+            "set_attributes" => {
+                req.set_attributes(arg(0));
+                Value::Null
+            }
+            "sanitize_params" => error_or_true(req.sanitize_params(&mut ctx).map_err(unsupported)?),
+            "has_valid_params" => {
+                error_or_true(req.has_valid_params(&mut ctx).map_err(unsupported)?)
+            }
+            other => return Err(format!("unknown request op {other}")),
+        };
+        results.push(conv(&result));
+    }
+    Ok(observed(&list_value(results), &calls))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function.starts_with("WP_REST_Request::") {
+        return request_program(input);
+    }
     let value = || value_in(field(input, "value")?);
     match function {
         "rest_is_array" => Ok(json!(rest_is_array(&value()?))),

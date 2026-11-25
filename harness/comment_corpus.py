@@ -42,8 +42,19 @@ REST_COUNTS.update({
     'rest_validate_object_value_from_schema': 128, 'rest_handle_multi_type_schema': 64,
     'rest_find_any_matching_schema': 96, 'rest_find_one_matching_schema': 96,
 })
+REQ = 'wp-includes/rest-api/class-wp-rest-request.php'
+REQ_METHODS = ['__construct', 'add_header', 'canonicalize_header_name', 'get_attributes', 'get_body', 'get_body_params',
+               'get_content_type', 'get_default_params', 'get_file_params', 'get_header', 'get_header_as_array',
+               'get_headers', 'get_json_params', 'get_method', 'get_param', 'get_parameter_order', 'get_params',
+               'get_query_params', 'get_route', 'get_url_params', 'has_param', 'has_valid_params',
+               'is_json_content_type', 'is_method', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset',
+               'parse_body_params', 'parse_json_params', 'remove_header', 'sanitize_params', 'set_attributes',
+               'set_body', 'set_body_params', 'set_default_params', 'set_file_params', 'set_header', 'set_headers',
+               'set_method', 'set_param', 'set_query_params', 'set_route', 'set_url_params']
+REQ_FUNCS = {'WP_REST_Request::' + m: 40 for m in REQ_METHODS}
+REST_COUNTS.update(REQ_FUNCS)
 COUNTS.update(REST_COUNTS)
-SOURCES = {name: REST for name in REST_COUNTS}
+SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -300,6 +311,107 @@ def pick_schema_value(rng):
     return schema, value
 
 
+HEADER_NAMES = ['Content-Type', 'content-type', 'X-Foo-Bar', 'x_foo_bar', 'Accept', 'ACCEPT', 'X-Empty']
+HEADER_VALUES = ['application/json', 'application/json; charset=utf-8', 'application/x-www-form-urlencoded',
+                 'text/plain', 'APPLICATION/JSON ;x=1', 'application/vnd.api+json', 'application/ld+json', '', ';charset',
+                 'notamime', 'multipart/form-data; boundary=x', 'application/json+oembed', 'a', 'b', '0', 'Text/HTML ; A=b']
+BODIES = ['{"a":1,"b":[1,2]}', 'a=1&b[]=2&c[x]=y', '', '0', 'not json', '{"a":', '[1,2,3]', 'null',
+          '{"a":{"b":2},"c":"d"}', 'a=5&b=hello', '{"a":"7","b":"x"}', 'x=1&x=2', 'rest_route=/x&a=1']
+PARAM_KEYS = ['a', 'b', 'c', 'x', 'rest_route', 0, '1']
+REQ_ATTRIBUTES = [
+    None,
+    [('args', [('a', [('type', 'integer')]), ('b', [('type', 'string')])])],
+    [('args', [('a', [('type', 'integer'), ('required', True)]), ('b', [('type', 'string'), ('minLength', 2)])])],
+    [('args', [('a', [('validate_callback', '__return_false')]), ('c', [('sanitize_callback', 'absint')])])],
+    [('args', [('a', [('sanitize_callback', '__return_true'), ('validate_callback', 'rest_validate_request_arg'), ('type', 'integer')]),
+               ('b', [('required', True)])])],
+    [('args', [('c', [('type', 'array'), ('items', [('type', 'integer')])]), ('x', [('type', 'boolean')])])],
+    [('args', [('a', [('type', 'integer')])]), ('validate_callback', '__return_false')],
+    [('args', [('b', [('type', 'string'), ('enum', ['hello', 'x'])])]), ('validate_callback', '__return_true')],
+    [('callback', 'x')],
+]
+
+
+def nest(pairs):
+    if pairs and not all(isinstance(p, tuple) for p in pairs):
+        pairs = list(enumerate(pairs))
+    return {'array': [[hx(k) if isinstance(k, str) else k,
+                       nest(v) if isinstance(v, list) else (hx(v) if isinstance(v, str) else v)] for k, v in pairs]}
+
+
+def req_values(rng):
+    kind = rng.random()
+    if kind < .4:
+        return hx(rng.choice(['x', '1', 'abc', '5', '']))
+    if kind < .6:
+        return rng.choice([1, 5, 0, True, False, None])
+    if kind < .8:
+        return {'array': [[i, hx(rng.choice(['p', 'q', '3']))] for i in range(rng.choice([0, 1, 2]))]}
+    return {'array': [[hx(rng.choice(['a', 'b'])), hx('v')]]}
+
+
+def req_group(rng, name, n):
+    k = rng.choice(PARAM_KEYS)
+    key_ = hx(k) if isinstance(k, str) else k
+    ops = {
+        'add_header': ['add_header', hx(rng.choice(HEADER_NAMES)), rng.choice([hx(rng.choice(HEADER_VALUES)), {'array': [[0, hx('m')], [1, hx('n')]]}])],
+        'set_header': ['set_header', hx(rng.choice(HEADER_NAMES)), rng.choice([hx(rng.choice(HEADER_VALUES)), {'array': [[0, hx('m')], [1, hx('n')]]}, 5])],
+        'remove_header': ['remove_header', hx(rng.choice(HEADER_NAMES))],
+        'set_headers': ['set_headers', {'array': [[hx(rng.choice(HEADER_NAMES)), hx(rng.choice(HEADER_VALUES))] for _ in range(rng.choice([0, 1, 2]))]}, rng.choice([True, False, 1, None])],
+        'canonicalize_header_name': ['canonicalize_header_name', hx(rng.choice(HEADER_NAMES + ['A-B-C', 'a_b']))],
+        'get_header': ['get_header', hx(rng.choice(HEADER_NAMES))],
+        'get_header_as_array': ['get_header_as_array', hx(rng.choice(HEADER_NAMES))],
+        'get_headers': ['get_headers'], 'get_content_type': ['get_content_type'], 'is_json_content_type': ['is_json_content_type'],
+        'get_method': ['get_method'], 'set_method': ['set_method', hx(rng.choice(['get', 'POST', 'put', 'Patch', '', 'delete']))],
+        'is_method': ['is_method', hx(rng.choice(['get', 'POST', 'put', 'GET', '']))],
+        'get_route': ['get_route'], 'set_route': ['set_route', hx(rng.choice(['/wp/v2/posts', '', '/x']))],
+        'get_attributes': ['get_attributes'], 'set_attributes': ['set_attributes', nest(rng.choice([a for a in REQ_ATTRIBUTES if a] ))],
+        'get_body': ['get_body'], 'set_body': ['set_body', rng.choice([hx(rng.choice(BODIES)), None])],
+        'get_json_params': ['get_json_params'], 'parse_json_params': ['parse_json_params'],
+        'parse_body_params': ['parse_body_params'], 'get_parameter_order': ['get_parameter_order'],
+        'get_param': ['get_param', key_], 'has_param': ['has_param', key_], 'set_param': ['set_param', key_, req_values(rng)],
+        'offsetExists': ['offsetExists', key_], 'offsetGet': ['offsetGet', key_], 'offsetSet': ['offsetSet', key_, req_values(rng)],
+        'offsetUnset': ['offsetUnset', key_], 'get_params': ['get_params'],
+        'get_url_params': ['get_url_params'], 'get_query_params': ['get_query_params'], 'get_body_params': ['get_body_params'],
+        'get_file_params': ['get_file_params'], 'get_default_params': ['get_default_params'],
+        'set_url_params': ['set_url_params', {'array': [[hx(rng.choice(['a', 'b', 'x'])), req_values(rng)]]}],
+        'set_query_params': ['set_query_params', {'array': [[hx(rng.choice(['a', 'b', 'rest_route'])), req_values(rng)] for _ in range(rng.choice([0, 1, 2]))]}],
+        'set_body_params': ['set_body_params', {'array': [[hx(rng.choice(['a', 'c', 'x'])), req_values(rng)]]}],
+        'set_file_params': ['set_file_params', {'array': [[hx('file'), {'array': [[hx('name'), hx('f.txt')]]}]]}],
+        'set_default_params': ['set_default_params', {'array': [[hx(rng.choice(['a', 'b', 'x'])), req_values(rng)]]}],
+        'sanitize_params': ['sanitize_params'], 'has_valid_params': ['has_valid_params'],
+        '__construct': ['get_method'],
+    }
+    return ops[name]
+
+
+def req_program(rng, method_name):
+    focus = method_name.split('::')[1]
+    setup = []
+    if rng.random() < .8:
+        setup.append(['set_header', hx('Content-Type'), hx(rng.choice(HEADER_VALUES))])
+    if rng.random() < .6:
+        setup.append(['set_body', hx(rng.choice(BODIES))])
+    for name in ['set_query_params', 'set_url_params', 'set_default_params', 'set_body_params']:
+        if rng.random() < .5:
+            setup.append(req_group(rng, name, 0))
+    ops = list(setup)
+    pool = ['get_param', 'has_param', 'set_param', 'get_params', 'get_parameter_order', 'get_json_params', 'get_header',
+            'get_content_type', 'offsetGet', 'offsetExists', 'get_body_params', 'sanitize_params', 'has_valid_params']
+    for _ in range(rng.choice([2, 3, 4, 6])):
+        ops.append(req_group(rng, focus if rng.random() < .5 else rng.choice(pool), 0))
+    ops.append(req_group(rng, focus, 0))
+    ops.append(['get_params'])
+    attrs = rng.choice(REQ_ATTRIBUTES)
+    return {'method': hx(rng.choice(['GET', 'post', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'POST', 'get'])),
+            'route': hx(rng.choice(['/wp/v2/posts', '/x/(?P<id>\\d+)', ''])),
+            'attributes': nest(attrs) if attrs else {'array': []}, 'permalink': rng.random() < .5,
+            'order_filter': filter_spec(rng, [{'array': [[0, hx('GET'), ][:2]]}] if False else [
+                {'array': [[0, hx('GET')], [1, hx('URL')]]}, {'array': [[0, hx('POST')], [1, hx('GET')], [2, hx('defaults')]]},
+                {'array': [[0, hx('defaults')], [1, hx('GET')]]}, {'array': [[0, hx('JSON')], [1, hx('POST')]]}]) if rng.random() < .2 else None,
+            'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -494,6 +606,8 @@ def programs(function):
             keyword = 'anyOf' if 'any' in function else 'oneOf'
             item = {'value': vval(rng, rng.choice(['string', 'integer', 'number', 'boolean', 'array'])),
                     'schema': combo_schema(rng, keyword), 'param': hx(rng.choice(['p', 'q']))}
+        elif function.startswith('WP_REST_Request::'):
+            item = req_program(rng, function)
         else:
             raise ValueError(function)
         out.append(item)
