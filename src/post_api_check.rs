@@ -341,6 +341,7 @@ fn write_call(
             .map_err(rest)?;
             Value::Null
         }
+        "cache_op" => cache_op(ctx, args)?,
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?
@@ -778,4 +779,135 @@ fn dump_users(ctx: &mut Ctx, ids: &[i64]) -> Json {
         out.push(crate::url_vectors::transport(&Value::Array(table)));
     }
     Json::Array(out)
+}
+
+/// `{ prep, probe, pages, type, term, meta }` around one cache function.
+fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::{QueryContext, cache, post_functions as pf};
+    let name = args
+        .first()
+        .and_then(Json::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let ids: Vec<i64> = args
+        .get(1)
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_i64)
+        .collect();
+    let opts = args.get(2).cloned().unwrap_or(Json::Null);
+    let list = |key: &str| -> Vec<i64> {
+        opts[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_i64)
+            .collect()
+    };
+    let prep = list("prep");
+    for id in &prep {
+        let post = cache::get_post(ctx, *id)?;
+        cache::get_meta_all(ctx, wprs_cache::MetaGroup::Post, *id)?;
+        if let Some(post) = post {
+            let author = wprs_query::wp_query::post_field(&post, "post_author")
+                .map_or(0, |v| Value::String(v.to_vec()).to_int());
+            cache::cache_users(ctx, &[author])?;
+        }
+        for taxonomy in ["category", "post_tag", "post_format"] {
+            ctx.cache.set_object_terms(taxonomy, *id, Vec::new());
+        }
+    }
+    if opts["pages"].as_bool().unwrap_or(false) {
+        pf::get_all_page_ids(ctx)?;
+    }
+    let before = ctx.cache.get_last_changed(b"posts");
+    let prefix = ctx.table_prefix();
+    let rows = if ids.is_empty() {
+        Vec::new()
+    } else {
+        let joined = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        ctx.query_rows(&format!(
+            "SELECT * FROM {prefix}posts WHERE ID IN ({joined}) ORDER BY ID"
+        ))?
+    };
+    let flag = |key: &str| opts[key].as_bool().unwrap_or(true);
+    match name.as_str() {
+        "clean_post_cache" => {
+            for id in &ids {
+                pf::clean_post_cache(ctx, &Value::Int(*id))?;
+            }
+        }
+        "update_post_caches" => {
+            let post_type = Value::from_json(
+                opts.get("type")
+                    .cloned()
+                    .unwrap_or(Json::String("post".into())),
+            );
+            pf::update_post_caches(ctx, &rows, &post_type, flag("term"), flag("meta"))?;
+        }
+        "update_post_author_caches" => cache::update_post_author_caches(ctx, &rows)?,
+        "update_post_parent_caches" => pf::update_post_parent_caches(ctx, &rows)?,
+        "_prime_post_caches" => pf::prime_post_caches_full(ctx, &ids, flag("term"), flag("meta"))?,
+        _ => return Err(wprs_query::QueryError::Unsupported("unknown cache_op")),
+    }
+    let mut probe_ids = ids.clone();
+    probe_ids.extend(prep.iter().copied());
+    probe_ids.extend(list("probe"));
+    let mut unique: Vec<i64> = Vec::new();
+    for id in probe_ids {
+        if !unique.contains(&id) {
+            unique.push(id);
+        }
+    }
+    let mut out = PhpArray::new();
+    for (i, id) in unique.iter().enumerate() {
+        let author = ctx
+            .query_column(&format!(
+                "SELECT post_author FROM {prefix}posts WHERE ID = {id}"
+            ))?
+            .into_iter()
+            .next()
+            .map_or(0, |v| Value::String(v).to_int());
+        let mut item = PhpArray::new();
+        let cache_ref = &mut ctx.cache;
+        item.insert(Key::Int(0), Value::Int(*id));
+        item.insert(Key::Int(1), Value::Bool(cache_ref.has_post(*id)));
+        item.insert(
+            Key::Int(2),
+            Value::Bool(cache_ref.has_meta(wprs_cache::MetaGroup::Post, *id)),
+        );
+        item.insert(
+            Key::Int(3),
+            if author != 0 {
+                Value::Bool(cache_ref.has_user(author))
+            } else {
+                Value::Null
+            },
+        );
+        for (n, taxonomy) in ["category", "post_tag", "post_format"].iter().enumerate() {
+            item.insert(
+                Key::Int(4 + n as i64),
+                Value::Bool(cache_ref.has_object_terms(taxonomy, *id)),
+            );
+        }
+        out.insert(Key::Int(i as i64), Value::Array(item));
+    }
+    let after = ctx.cache.get_last_changed(b"posts");
+    let all_pages = ctx
+        .cache
+        .get(&Value::String(b"all_page_ids".to_vec()), b"posts", false)
+        .map(|l| l.found)
+        .unwrap_or(false);
+    let mut result = PhpArray::new();
+    result.insert(Key::from_bytes(b"probe".to_vec()), Value::Array(out));
+    result.insert(
+        Key::from_bytes(b"all_page_ids".to_vec()),
+        Value::Bool(all_pages),
+    );
+    result.insert(
+        Key::from_bytes(b"last_changed_updated".to_vec()),
+        Value::Bool(after != before),
+    );
+    Ok(Value::Array(result))
 }

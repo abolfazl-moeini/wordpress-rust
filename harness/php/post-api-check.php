@@ -78,6 +78,29 @@ function wprs_auth_result($r) {
     if ($r instanceof WP_Error) { return ['class' => 'WP_Error', 'errors' => $r->errors]; }
     return $r;
 }
+function wprs_cache_prep($ids, $pages) {
+    foreach ($ids as $id) {
+        $p = get_post($id);
+        get_post_meta($id, 'x');
+        if ($p) { get_userdata($p->post_author); }
+        foreach (['category', 'post_tag', 'post_format'] as $t) { wp_cache_set($id, [], "{$t}_relationships"); }
+    }
+    if ($pages) { get_all_page_ids(); }
+    wp_cache_set('last_changed', 'before', 'posts');
+}
+function wprs_cache_probe($ids) {
+    global $wpdb;
+    $out = [];
+    foreach ($ids as $id) {
+        $author = (int) $wpdb->get_var($wpdb->prepare("SELECT post_author FROM {$wpdb->posts} WHERE ID = %d", $id));
+        $out[] = [$id, false !== wp_cache_get($id, 'posts'), false !== wp_cache_get($id, 'post_meta'),
+            $author ? (false !== wp_cache_get($author, 'users')) : null,
+            false !== wp_cache_get($id, 'category_relationships'), false !== wp_cache_get($id, 'post_tag_relationships'),
+            false !== wp_cache_get($id, 'post_format_relationships')];
+    }
+    return ['probe' => $out, 'all_page_ids' => false !== wp_cache_get('all_page_ids', 'posts'),
+        'last_changed_updated' => wp_cache_get('last_changed', 'posts') !== 'before'];
+}
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
@@ -199,6 +222,20 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
             'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
+            'cache_op' => (function () use ($a) {
+                global $wpdb;
+                wprs_cache_prep($a[2]['prep'] ?? [], !empty($a[2]['pages']));
+                $ids = $a[1];
+                $rows = $ids ? $wpdb->get_results("SELECT * FROM {$wpdb->posts} WHERE ID IN (" . implode(',', array_map('intval', $ids)) . ') ORDER BY ID') : [];
+                switch ($a[0]) {
+                    case 'clean_post_cache': foreach ($ids as $id) { clean_post_cache($id); } break;
+                    case 'update_post_caches': update_post_caches($rows, $a[2]['type'] ?? 'post', $a[2]['term'] ?? true, $a[2]['meta'] ?? true); break;
+                    case 'update_post_author_caches': update_post_author_caches($rows); break;
+                    case 'update_post_parent_caches': update_post_parent_caches($rows); break;
+                    case '_prime_post_caches': _prime_post_caches($ids, $a[2]['term'] ?? true, $a[2]['meta'] ?? true); break;
+                }
+                return wprs_cache_probe(array_values(array_unique(array_merge($ids, $a[2]['prep'] ?? [], $a[2]['probe'] ?? []))));
+            })(),
             'wp_check_for_changed_slugs' => (function () use ($a) { wp_check_for_changed_slugs($a[0], (object) $a[1], (object) $a[2]); return null; })(),
             'wp_check_for_changed_dates' => (function () use ($a) { wp_check_for_changed_dates($a[0], (object) $a[1], (object) $a[2]); return null; })(),
             'wp_set_post_terms' => wprs_term_result(wp_set_post_terms($a[0], $a[1], $a[2], $a[3] ?? false)),

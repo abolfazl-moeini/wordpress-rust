@@ -164,6 +164,14 @@ def calls(rng):
         for post_type in ('page', 'post', 'attachment', 'book', ['page', 'post'], ['page']):
             out.append({'fn': 'get_page_by_path', 'args': [path, rng.choice(['OBJECT', 'ARRAY_A', 'ARRAY_N']), post_type]})
         out.append({'fn': 'get_page_by_path', 'args': [path]})
+    posts_ids = [B + i for i in (20, 21, 22, 30)]
+    page_ids = [B + 1, B + 2, B + 4]
+    att_ids = [B + 60, B + 61]
+    for name in ('clean_post_cache', 'update_post_caches', 'update_post_author_caches', 'update_post_parent_caches', '_prime_post_caches'):
+        for ids in (posts_ids[:2], posts_ids, page_ids, att_ids + posts_ids[:1], [B + 20, 999999], [], page_ids + posts_ids[:1]):
+            for opts in ({}, {'prep': ids[:2], 'pages': True}, {'prep': posts_ids, 'probe': page_ids}, {'term': False}, {'meta': False},
+                         {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids}):
+                out.append({'fn': 'cache_op', 'args': [name, ids, opts]})
     out.append({'fn': 'get_all_page_ids', 'args': []})
     for kind in ('attachment', 'post', 'page', 'nope', '', 'book'):
         out.append({'fn': 'get_available_post_mime_types', 'args': [kind]})

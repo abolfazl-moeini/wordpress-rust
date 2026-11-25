@@ -673,3 +673,207 @@ pub fn get_lastpostmodified<C: QueryContext>(
         &[Value::String(timezone), Value::String(post_type.to_vec())],
     ))
 }
+
+/// `get_object_taxonomies( $post_type )` for the core types: the taxonomies
+/// registered for `post`; none for the others.
+fn object_taxonomies(post_type: &[u8]) -> &'static [&'static str] {
+    if post_type == b"post" {
+        &["category", "post_tag", "post_format"]
+    } else {
+        &[]
+    }
+}
+
+/// `wp-includes/post.php::clean_post_cache( $post )` for a post ID.
+pub fn clean_post_cache<C: QueryContext>(ctx: &mut C, post: &Value) -> Result<(), QueryError> {
+    let Some(row) = cache::get_post(ctx, post.to_int())? else {
+        return Ok(());
+    };
+    let id = crate::wp_query::post_id(&row);
+    let post_type = post_field(&row, "post_type").unwrap_or_default().to_vec();
+    {
+        let cache = ctx.cache();
+        cache.clean_post_cache(&[]);
+        let _ = cache.delete(
+            &Value::String(format!("post_parent:{id}").into_bytes()),
+            b"posts",
+        );
+    }
+    cache::clean_post_cache(ctx, &[id]);
+    // clean_object_term_cache( $post->ID, $post->post_type )
+    for taxonomy in object_taxonomies(&post_type) {
+        ctx.cache().clean_object_term_cache(&[id], Some(taxonomy));
+    }
+    let _ = ctx
+        .cache()
+        .delete(&Value::String(b"wp_get_archives".to_vec()), b"general");
+    wprs_hooks::do_action(
+        ctx,
+        "clean_post_cache",
+        &[Value::Int(id), wp_post_value(&row)],
+    );
+    if post_type == b"page" {
+        let _ = ctx
+            .cache()
+            .delete(&Value::String(b"all_page_ids".to_vec()), b"posts");
+        wprs_hooks::do_action(ctx, "clean_page_cache", &[Value::Int(id)]);
+    }
+    ctx.cache().set_last_changed(b"posts");
+    Ok(())
+}
+
+/// `wp-includes/taxonomy.php::update_object_term_cache( $object_ids, $object_type )`:
+/// the relationship caches (and the term rows they name) for objects whose
+/// relationships are not cached yet.
+pub fn update_object_term_cache<C: QueryContext>(
+    ctx: &mut C,
+    object_ids: &[i64],
+    object_types: &[Vec<u8>],
+) -> Result<(), QueryError> {
+    if object_ids.is_empty() {
+        return Ok(());
+    }
+    let mut taxonomies: Vec<&'static str> = Vec::new();
+    for post_type in object_types {
+        for taxonomy in object_taxonomies(post_type) {
+            if !taxonomies.contains(taxonomy) {
+                taxonomies.push(taxonomy);
+            }
+        }
+    }
+    let mut non_cached: Vec<i64> = Vec::new();
+    for taxonomy in &taxonomies {
+        for id in object_ids {
+            if !ctx.cache().has_object_terms(taxonomy, *id) && !non_cached.contains(id) {
+                non_cached.push(*id);
+            }
+        }
+    }
+    if non_cached.is_empty() || taxonomies.is_empty() {
+        return Ok(());
+    }
+    let prefix = ctx.table_prefix();
+    let ids = non_cached
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let list = taxonomies
+        .iter()
+        .map(|t| format!("'{t}'"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.*, tt.*, tr.object_id FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON tt.term_id = t.term_id INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ({list}) AND tr.object_id IN ({ids})"
+    ))?;
+    let mut related: std::collections::HashMap<(String, i64), Vec<i64>> =
+        std::collections::HashMap::new();
+    let mut term_rows = Vec::new();
+    for row in rows {
+        let int =
+            |name: &str| post_field(&row, name).map_or(0, |v| Value::String(v.to_vec()).to_int());
+        let taxonomy =
+            String::from_utf8_lossy(post_field(&row, "taxonomy").unwrap_or_default()).into_owned();
+        related
+            .entry((taxonomy, int("object_id")))
+            .or_default()
+            .push(int("term_id"));
+        term_rows.push(row);
+    }
+    for id in &non_cached {
+        for taxonomy in &taxonomies {
+            let terms = related
+                .remove(&((*taxonomy).to_owned(), *id))
+                .unwrap_or_default();
+            ctx.cache().set_object_terms(taxonomy, *id, terms);
+        }
+    }
+    cache::update_term_cache(ctx, &term_rows);
+    Ok(())
+}
+
+/// `wp-includes/post.php::_prime_post_caches( $ids, $update_term_cache, $update_meta_cache )`.
+pub fn prime_post_caches_full<C: QueryContext>(
+    ctx: &mut C,
+    ids: &[i64],
+    update_term_cache: bool,
+    update_meta_cache: bool,
+) -> Result<(), QueryError> {
+    cache::prime_post_caches(ctx, ids, update_meta_cache)?;
+    if update_term_cache {
+        let mut types: Vec<Vec<u8>> = Vec::new();
+        for id in ids {
+            if let Some(row) = cache::get_post(ctx, *id)? {
+                let t = post_field(&row, "post_type").unwrap_or_default().to_vec();
+                if !types.contains(&t) {
+                    types.push(t);
+                }
+            }
+        }
+        update_object_term_cache(ctx, ids, &types)?;
+    }
+    Ok(())
+}
+
+/// `wp-includes/post.php::update_post_caches( &$posts, $post_type, $update_term_cache, $update_meta_cache )`.
+pub fn update_post_caches<C: QueryContext>(
+    ctx: &mut C,
+    posts: &[Row],
+    post_type: &Value,
+    update_term_cache: bool,
+    update_meta_cache: bool,
+) -> Result<(), QueryError> {
+    if posts.is_empty() {
+        return Ok(());
+    }
+    cache::update_post_cache(ctx, posts);
+    let ids: Vec<i64> = posts.iter().map(crate::wp_query::post_id).collect();
+    let post_type = if post_type.to_bool() {
+        post_type.clone()
+    } else {
+        Value::String(b"any".to_vec())
+    };
+    if update_term_cache {
+        let types: Vec<Vec<u8>> = match &post_type {
+            Value::Array(list) => list.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+            Value::String(t) if t == b"any" => {
+                let mut types: Vec<Vec<u8>> = Vec::new();
+                for row in posts {
+                    let t = post_field(row, "post_type").unwrap_or_default().to_vec();
+                    if !types.contains(&t) {
+                        types.push(t);
+                    }
+                }
+                types
+            }
+            other => vec![other.to_string_bytes()],
+        };
+        if !types.is_empty() {
+            update_object_term_cache(ctx, &ids, &types)?;
+        }
+    }
+    if update_meta_cache {
+        cache::update_meta_cache(ctx, wprs_cache::MetaGroup::Post, &ids)?;
+    }
+    Ok(())
+}
+
+/// `wp-includes/post.php::update_post_parent_caches( $posts )`.
+pub fn update_post_parent_caches<C: QueryContext>(
+    ctx: &mut C,
+    posts: &[Row],
+) -> Result<(), QueryError> {
+    let mut parents: Vec<i64> = Vec::new();
+    for post in posts {
+        let parent =
+            post_field(post, "post_parent").map_or(0, |v| Value::String(v.to_vec()).to_int().abs());
+        if parent != 0 && !parents.contains(&parent) {
+            parents.push(parent);
+        }
+    }
+    if parents.is_empty() {
+        return Ok(());
+    }
+    // _prime_post_caches( $parent_ids, false ): terms off, meta on.
+    prime_post_caches_full(ctx, &parents, false, true)
+}
