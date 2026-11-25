@@ -121,3 +121,36 @@ pub(crate) fn default_supports(ctx: &mut Ctx) -> Json {
     }
     Json::Object(out)
 }
+
+/// The `theme_files` op: WP_Theme::get_post_templates() and
+/// get_page_templates().
+pub(crate) fn theme_files(ctx: &mut Ctx, op: &Json) -> Json {
+    match theme_files_inner(ctx, op) {
+        Ok(v) => v,
+        Err(e) => json!({"error": e}),
+    }
+}
+
+fn theme_files_inner(ctx: &mut Ctx, op: &Json) -> Result<Json, String> {
+    let stylesheet = op["stylesheet"].as_str().unwrap_or("").as_bytes().to_vec();
+    let theme = crate::wp_theme::wp_get_theme(ctx, &stylesheet)?;
+    let mut post = serde_json::Map::new();
+    for (kind, list) in crate::wp_theme_files::get_post_templates(ctx, &theme)? {
+        let mut m = serde_json::Map::new();
+        for (k, v) in list {
+            m.insert(k, crate::theme_api_check::json_of_value(&v));
+        }
+        post.insert(kind, Json::Object(m));
+    }
+    let post_type = op["post_type"].as_str().unwrap_or("page");
+    let page = crate::wp_theme_files::get_page_templates(ctx, &theme, post_type)?;
+    let post = if post.is_empty() {
+        json!([])
+    } else {
+        Json::Object(post)
+    };
+    Ok(json!([
+        post,
+        crate::theme_api_check::json_of_value(&wprs_php::Value::Array(page))
+    ]))
+}

@@ -75,6 +75,7 @@ mod widget_factory_vectors;
 mod widget_runtime_vectors;
 mod widgets_api_vectors;
 mod wp_theme;
+mod wp_theme_files;
 mod wpdb_check;
 mod wpdb_db;
 mod wpdb_vectors;
@@ -195,6 +196,10 @@ enum Command {
     ThemeApiCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
+        /// The installation root (`wprs serve --root`); the configuration
+        /// file's directory when omitted.
+        #[arg(long)]
+        root: Option<PathBuf>,
         /// JSON array of programs: `setup` options plus `calls`.
         programs: PathBuf,
     },
@@ -1042,9 +1047,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
         }
-        Command::ThemeApiCheck { config, programs } => {
-            tooling::theme_api_check(&config, &programs)?
-        }
+        Command::ThemeApiCheck {
+            config,
+            root,
+            programs,
+        } => tooling::theme_api_check(&config, root.as_deref(), &programs)?,
         Command::LinkTemplateCheck { config, programs } => {
             tooling::link_template_check(&config, &programs)?
         }

@@ -204,8 +204,8 @@ pub fn date_query_check_file(config: &Path, input: &Path) -> Result<()> {
 }
 
 /// `wprs theme-api-check`: see `theme_api_check.rs`.
-pub fn theme_api_check(config: &Path, programs: &Path) -> Result<()> {
-    if let Some(root) = config.parent() {
+pub fn theme_api_check(config: &Path, install_root: Option<&Path>, programs: &Path) -> Result<()> {
+    if let Some(root) = install_root.or(config.parent()) {
         let _ = crate::login::INSTALL_ROOT.set(root.to_path_buf());
     }
     let config = config::Config::read(config)?;

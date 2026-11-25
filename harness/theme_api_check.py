@@ -544,6 +544,10 @@ def cases(native, root, local, binary, config, selected):
             + custom_css_suite(native, root, local, binary, config, selected)
             + wpdb_suite(native, root, local, binary, config, selected)
             + category_template_suite(native, root, local, binary, config, selected)
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:theme-files',
+                        [{'ops': [{'op': 'theme_files', 'stylesheet': st, 'post_type': pt}]}
+                         for st in ('', 'twentytwentyfive', 'twentytwentyfour', 'twentytwentythree', 'missing-theme')
+                         for pt in ('page', 'post', 'attachment', 'nope', 'wp_block')], key='ops', install_root=True)
             + run_suite(native, root, local, binary, config, selected, 'theme-api:vars',
                         __import__('vars_programs').programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
@@ -552,7 +556,7 @@ def cases(native, root, local, binary, config, selected):
                         key='ops'))
 
 
-def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls', options=()):
+def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls', options=(), install_root=False):
     if selected is not None and selected != suite:
         return []
     names = ['template', 'stylesheet']
@@ -562,7 +566,8 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus, key=
     inputs.write_text(json.dumps({'suite': suite, 'programs': corpus}))
     try:
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-api-check.php'), str(inputs)))
-        result = subprocess.run([str(binary), 'theme-api-check', '--config', str(config), str(inputs)],
+        extra = ['--root', str(root)] if install_root else []
+        result = subprocess.run([str(binary), 'theme-api-check', '--config', str(config), *extra, str(inputs)],
                                 text=True, capture_output=True, timeout=300)
     finally:
         inputs.unlink(missing_ok=True)

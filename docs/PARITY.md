@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 234 |
 | hook | 3110 | 0 |
-| method | 7528 | 346 |
+| method | 7528 | 347 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -13237,9 +13237,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::get_core_default_theme | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_core_default_theme; theme-api:theme |
 | method | WP_Theme::get_file_path | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_file_path; theme-api:theme |
 | method | WP_Theme::get_files | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_page_templates | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::get_page_templates | wp-includes/class-wp-theme.php | verified | src/wp_theme_files.rs::get_page_templates; theme-api:theme-files |
 | method | WP_Theme::get_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_post_templates | wp-includes/class-wp-theme.php | implemented | src/admin/edit.rs::classic_has_page_templates; admin:screen:administrator:/wp-admin/edit.php |
+| method | WP_Theme::get_post_templates | wp-includes/class-wp-theme.php | implemented | src/admin/edit.rs::classic_has_page_templates; src/wp_theme_files.rs::get_post_templates; admin:screen:administrator:/wp-admin/edit.php, theme-api:theme-files |
 | method | WP_Theme::get_screenshot | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_screenshot; theme-api:theme |
 | method | WP_Theme::get_stylesheet | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_stylesheet; theme-api:theme |
 | method | WP_Theme::get_stylesheet_directory | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_stylesheet_directory; theme-api:theme |

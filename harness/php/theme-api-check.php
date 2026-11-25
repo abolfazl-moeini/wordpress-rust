@@ -181,6 +181,10 @@ function wprs_general_program(array $program): array {
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
                 break;
+            case 'theme_files':
+                $theme = wp_get_theme($c['stylesheet']);
+                $r = [$theme->get_post_templates(), $theme->get_page_templates(null, $c['post_type'])];
+                break;
             case 'vars':
                 // vars.php's request block, run from the pinned file for this $_SERVER.
                 static $vars_code = null;
@@ -561,7 +565,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template', 'theme-api:vars'], true)) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template', 'theme-api:vars', 'theme-api:theme-files'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;
