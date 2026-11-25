@@ -241,6 +241,26 @@ def write_calls(rng, info):
     call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
     for key in ('color', 'rating', 'nope', '', '0'):
         call('delete_post_meta_by_key', key, ids=posts[:10])
+    tag_inputs = ['alpha,beta', ' alpha , gamma ,, ', '', [], ['one', 'two', 'two'], [5, 'seven'], ',,', 'a b', '0', ['0'], 'x' * 3,
+                  'Tag with, comma', ["Q'uote", 'amp&amp'], None, [''], ['  ']]
+    cat_inputs = [[1], ['1', '1', '2'], [], '', [''], ['News'], 'Uncategorized', [0], [999], '1,2', [1, 2, 3], None, ['5', 'x'], [3]]
+    fresh = [i for i in posts[15:]]
+    for n, pid in enumerate(fresh[:12]):
+        call('wp_set_post_tags', B + pid, rng.choice(tag_inputs), rng.random() < .4, ids=[pid])
+    for pid in fresh[12:16]:
+        call('wp_add_post_tags', B + pid, rng.choice(tag_inputs), ids=[pid])
+    for pid in fresh[16:26]:
+        call('wp_set_post_terms', B + pid, rng.choice(tag_inputs), rng.choice(['post_tag', 'category']), rng.random() < .4, ids=[pid])
+    for pid in fresh[:10]:
+        call('wp_set_post_tags', B + pid, rng.choice(tag_inputs), rng.random() < .5, ids=[pid])  # again, over existing relationships
+    drafts = by('post', ('auto-draft',)) + by('post', ('draft',))
+    for pid in fresh[26:] + drafts[:3]:
+        call('wp_set_post_categories', B + pid, rng.choice(cat_inputs), rng.random() < .4, ids=[pid])
+    for pid in pages[:2] + by('book', ('publish',))[:1]:
+        call('wp_set_post_categories', B + pid, [], False, ids=[pid])
+        call('wp_set_post_terms', B + pid, 'x', 'post_tag', False, ids=[pid])
+    call('wp_set_post_tags', 0, 'x', ids=[])
+    call('wp_set_post_categories', 999999, [], ids=[])
     return out
 
 

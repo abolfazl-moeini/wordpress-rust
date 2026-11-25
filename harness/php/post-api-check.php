@@ -30,7 +30,8 @@ function wprs_dump($ids) {
         "SELECT * FROM {$p}posts WHERE ID IN ($list) OR post_parent IN ($list) ORDER BY ID",
         "SELECT * FROM {$p}postmeta WHERE post_id IN ($list) OR post_id IN (SELECT ID FROM {$p}posts WHERE post_parent IN ($list)) ORDER BY meta_id",
         "SELECT * FROM {$p}term_relationships WHERE object_id IN ($list) ORDER BY object_id, term_taxonomy_id",
-        "SELECT term_taxonomy_id, count FROM {$p}term_taxonomy ORDER BY term_taxonomy_id",
+        "SELECT * FROM {$p}term_taxonomy ORDER BY term_taxonomy_id",
+        "SELECT * FROM {$p}terms ORDER BY term_id",
     ];
     $out = [];
     foreach ($queries as $i => $sql) {
@@ -48,6 +49,7 @@ function wprs_dump($ids) {
     }
     return $out;
 }
+function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 $outputs = ['OBJECT' => OBJECT, 'ARRAY_A' => ARRAY_A, 'ARRAY_N' => ARRAY_N];
 $out = [];
@@ -85,6 +87,10 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
             'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
+            'wp_set_post_terms' => wprs_term_result(wp_set_post_terms($a[0], $a[1], $a[2], $a[3] ?? false)),
+            'wp_set_post_tags' => wprs_term_result(wp_set_post_tags($a[0], $a[1], $a[2] ?? false)),
+            'wp_add_post_tags' => wprs_term_result(wp_add_post_tags($a[0], $a[1])),
+            'wp_set_post_categories' => wprs_term_result(wp_set_post_categories($a[0], $a[1], $a[2] ?? false)),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));

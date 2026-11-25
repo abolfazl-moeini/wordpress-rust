@@ -217,6 +217,31 @@ fn write_call(
             wprs_rest::post_api_writes::wp_update_attachment_metadata(ctx, id, &arg(1))
                 .map_err(rest)?
         }
+        "wp_set_post_terms" => wprs_rest::post_api_writes::wp_set_post_terms(
+            ctx,
+            &arg(0),
+            &arg(1),
+            &String::from_utf8_lossy(&bytes_arg(args, 2, "post_tag")),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
+        "wp_set_post_tags" => wprs_rest::post_api_writes::wp_set_post_tags(
+            ctx,
+            &arg(0),
+            &arg(1),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
+        "wp_add_post_tags" => {
+            wprs_rest::post_api_writes::wp_add_post_tags(ctx, &arg(0), &arg(1)).map_err(rest)?
+        }
+        "wp_set_post_categories" => wprs_rest::post_api_writes::wp_set_post_categories(
+            ctx,
+            &arg(0),
+            &arg(1),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?
@@ -248,9 +273,8 @@ fn dump(ctx: &mut Ctx, ids: &[i64]) -> Json {
         format!(
             "SELECT * FROM {prefix}term_relationships WHERE object_id IN ({list}) ORDER BY object_id, term_taxonomy_id"
         ),
-        format!(
-            "SELECT term_taxonomy_id, count FROM {prefix}term_taxonomy ORDER BY term_taxonomy_id"
-        ),
+        format!("SELECT * FROM {prefix}term_taxonomy ORDER BY term_taxonomy_id"),
+        format!("SELECT * FROM {prefix}terms ORDER BY term_id"),
     ];
     let mut out = Vec::new();
     for sql in queries {

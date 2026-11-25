@@ -200,3 +200,169 @@ pub fn delete_post_meta_by_key<C: RestContext>(
     wprs_hooks::do_action(ctx, "deleted_postmeta", std::slice::from_ref(&meta_ids));
     Ok(Value::Bool(true))
 }
+
+fn php_empty(value: &Value) -> bool {
+    !value.to_bool()
+}
+
+/// `new WP_Error( $code, $message )` as `get_object_vars()` shows it.
+fn wp_error(code: &str, message: &str) -> Value {
+    let mut messages = PhpArray::new();
+    messages.insert(Key::Int(0), Value::String(message.as_bytes().to_vec()));
+    let mut errors = PhpArray::new();
+    errors.insert(
+        Key::from_bytes(code.as_bytes().to_vec()),
+        Value::Array(messages),
+    );
+    let mut properties = PhpArray::new();
+    properties.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+    properties.insert(
+        Key::from_bytes(b"error_data".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+    Value::Object {
+        class: "WP_Error".to_owned(),
+        properties,
+    }
+}
+
+/// `wp_set_post_terms( $post_id, $terms, $taxonomy, $append )` for the core
+/// post taxonomies (`category`, `post_tag`, `post_format`).
+pub fn wp_set_post_terms<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    terms: &Value,
+    taxonomy: &str,
+    append: bool,
+) -> Result<Value, RestError> {
+    let post_id = post_id.to_int();
+    if post_id == 0 {
+        return Ok(Value::Bool(false));
+    }
+    let mut list: Vec<Value> = if php_empty(terms) {
+        Vec::new()
+    } else if let Value::Array(items) = terms {
+        items.iter().map(|(_, v)| v.clone()).collect()
+    } else {
+        let text = terms.to_string_bytes();
+        let trimmed: &[u8] = {
+            let is_trim = |b: &u8| matches!(*b, b' ' | b'\n' | b'\t' | b'\r' | 0 | 0x0b | b',');
+            let start = text.iter().position(|b| !is_trim(b)).unwrap_or(text.len());
+            let end = text
+                .iter()
+                .rposition(|b| !is_trim(b))
+                .map_or(start, |i| i + 1);
+            &text[start..end]
+        };
+        trimmed
+            .split(|b| *b == b',')
+            .map(|part| Value::String(part.to_vec()))
+            .collect()
+    };
+    if taxonomy == "category" {
+        // is_taxonomy_hierarchical(): array_unique( array_map( 'intval', ... ) ).
+        let mut ids: Vec<i64> = Vec::new();
+        for term in &list {
+            let id = term.to_int();
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        list = ids.into_iter().map(Value::Int).collect();
+    }
+    let terms: Vec<crate::object_terms::ObjectTerm> = list
+        .iter()
+        .map(|term| match term {
+            Value::Int(id) => crate::object_terms::ObjectTerm::Id(*id),
+            other => crate::object_terms::ObjectTerm::Name(other.to_string_bytes()),
+        })
+        .collect();
+    match crate::object_terms::wp_set_object_terms_typed(ctx, post_id, &terms, taxonomy, append)? {
+        Ok(ids) => {
+            let mut out = PhpArray::new();
+            for (i, (id, inserted)) in ids.into_iter().enumerate() {
+                // wp_insert_term() gives ints; term_exists() gives database strings.
+                let id = if inserted {
+                    Value::Int(id)
+                } else {
+                    Value::String(id.to_string().into_bytes())
+                };
+                out.insert(Key::Int(i as i64), id);
+            }
+            Ok(Value::Array(out))
+        }
+        Err(error) => Ok(wp_error(error.code, &error.message)),
+    }
+}
+
+/// `wp_set_post_tags( $post_id, $tags, $append )`.
+pub fn wp_set_post_tags<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    tags: &Value,
+    append: bool,
+) -> Result<Value, RestError> {
+    wp_set_post_terms(ctx, post_id, tags, "post_tag", append)
+}
+
+/// `wp_add_post_tags( $post_id, $tags )`.
+pub fn wp_add_post_tags<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    tags: &Value,
+) -> Result<Value, RestError> {
+    wp_set_post_tags(ctx, post_id, tags, true)
+}
+
+/// `wp_set_post_categories( $post_id, $post_categories, $append )`.
+pub fn wp_set_post_categories<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    categories: &Value,
+    append: bool,
+) -> Result<Value, RestError> {
+    let id = post_id.to_int();
+    let (post_type, post_status) = match crate::posts::get_post(ctx, id)? {
+        Some(row) => {
+            let field = |name: &str| {
+                row.iter()
+                    .find(|(k, _)| k == name)
+                    .and_then(|(_, v)| v.clone())
+                    .unwrap_or_default()
+            };
+            (field("post_type"), field("post_status"))
+        }
+        None => (Vec::new(), Vec::new()),
+    };
+    let mut list: Vec<Value> = match categories {
+        Value::Array(items) => items.iter().map(|(_, v)| v.clone()).collect(),
+        Value::Null => Vec::new(),
+        other => vec![other.clone()],
+    };
+    let mut append = append;
+    if list.is_empty() {
+        let extra = apply_filters(
+            ctx,
+            "default_category_post_types",
+            Value::Array(PhpArray::new()),
+            &[],
+        );
+        let mut types: Vec<Vec<u8>> = match extra {
+            Value::Array(items) => items.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+            _ => Vec::new(),
+        };
+        types.push(b"post".to_vec());
+        if types.contains(&post_type) && post_type == b"post" && post_status != b"auto-draft" {
+            let default = wprs_options::get(ctx, "default_category", None)?;
+            list = vec![default];
+            append = false;
+        }
+    } else if list.len() == 1 && list[0] == Value::String(Vec::new()) {
+        return Ok(Value::Bool(true));
+    }
+    let mut array = PhpArray::new();
+    for (i, v) in list.into_iter().enumerate() {
+        array.insert(Key::Int(i as i64), v);
+    }
+    wp_set_post_terms(ctx, post_id, &Value::Array(array), "category", append)
+}
