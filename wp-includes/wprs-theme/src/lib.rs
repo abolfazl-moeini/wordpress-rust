@@ -23,6 +23,7 @@ pub mod canvas;
 mod categories;
 pub mod classic;
 pub mod comment_feed;
+pub mod comment_tags;
 pub mod comments;
 pub mod custom_css;
 pub mod customize_preview;

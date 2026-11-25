@@ -378,7 +378,10 @@ pub(crate) fn get_comments_number<C: ThemeContext>(
 }
 
 /// get_comment_type.
-fn comment_type<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn comment_type<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
     let mut kind = field(comment, "comment_type");
     if kind.is_empty() {
         kind = b"comment".to_vec();

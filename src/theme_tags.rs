@@ -55,8 +55,12 @@ fn call(
     ctx: &mut Ctx,
     name: &str,
     args: &[Json],
+    current: Option<&wprs_query::Row>,
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
+        _ if name.contains("comment") || name == "pings_open" => {
+            comment_tag(ctx, name, args, current)?
+        }
         "get_bloginfo" => text_json(general::get_bloginfo_filtered(
             ctx,
             &arg_str(args, 0, ""),
@@ -222,6 +226,127 @@ fn call(
     })
 }
 
+/// comment-template.php tags: the comment is the argument at `index` (an ID) or
+/// the global `$comment`.
+fn comment_tag(
+    ctx: &mut Ctx,
+    name: &str,
+    args: &[Json],
+    current: Option<&wprs_query::Row>,
+) -> std::result::Result<Json, wprs_theme::ThemeError> {
+    use wprs_theme::comment_tags as t;
+    let unsupported = |part: &str| wprs_theme::ThemeError::Unsupported(part.into());
+    let index = match name {
+        "get_comment_author_email_link"
+        | "comment_author_email_link"
+        | "get_comment_author_url_link"
+        | "comment_author_url_link" => 3,
+        "comment_type" => 3,
+        "comment_date" => 1,
+        "pings_open" => 0,
+        "get_comment_ID" | "comment_ID" => usize::MAX,
+        _ => 0,
+    };
+    if name == "pings_open" {
+        let post = match post_arg(args, 0) {
+            Some(id) => wprs_theme::comments::get_post(ctx, id)?,
+            None => ctx.feed.post.clone(),
+        };
+        return Ok(value_json(t::pings_open(ctx, post.as_ref())?));
+    }
+    let comment = match args.get(index).and_then(Json::as_i64).filter(|id| *id > 0) {
+        Some(id) => wprs_theme::comments::get_comment(ctx, id)?
+            .ok_or_else(|| unsupported("comment tag on a missing comment"))?,
+        None => current
+            .cloned()
+            .ok_or_else(|| unsupported("comment tag without a current comment"))?,
+    };
+    let text = |i: usize| arg_str(args, i, "");
+    let optional_text = |i: usize| match args.get(i) {
+        Some(Json::String(s)) => Some(s.clone().into_bytes()),
+        _ => None,
+    };
+    Ok(match name {
+        "get_comment_ID" => text_json(t::get_comment_id(ctx, &comment)?),
+        "comment_ID" => {
+            t::comment_id(ctx, &comment)?;
+            Json::Null
+        }
+        "get_comment_author_IP" => text_json(t::get_comment_author_ip(ctx, &comment)?),
+        "comment_author_IP" => {
+            t::comment_author_ip(ctx, &comment)?;
+            Json::Null
+        }
+        "get_comment_author_email" => text_json(t::get_comment_author_email(ctx, &comment)?),
+        "comment_author_email" => {
+            t::comment_author_email(ctx, &comment)?;
+            Json::Null
+        }
+        "get_comment_author_email_link" => text_json(t::get_comment_author_email_link(
+            ctx,
+            text(0).as_bytes(),
+            text(1).as_bytes(),
+            text(2).as_bytes(),
+            &comment,
+        )?),
+        "comment_author_email_link" => {
+            t::comment_author_email_link(
+                ctx,
+                text(0).as_bytes(),
+                text(1).as_bytes(),
+                text(2).as_bytes(),
+                &comment,
+            )?;
+            Json::Null
+        }
+        "get_comment_author_url_link" => text_json(t::get_comment_author_url_link(
+            ctx,
+            text(0).as_bytes(),
+            text(1).as_bytes(),
+            text(2).as_bytes(),
+            &comment,
+        )?),
+        "comment_author_url_link" => {
+            t::comment_author_url_link(
+                ctx,
+                text(0).as_bytes(),
+                text(1).as_bytes(),
+                text(2).as_bytes(),
+                &comment,
+            )?;
+            Json::Null
+        }
+        "comment_author_url" => {
+            t::comment_author_url_echo(ctx, &comment)?;
+            Json::Null
+        }
+        "comment_author" => {
+            t::comment_author_echo(ctx, &comment)?;
+            Json::Null
+        }
+        "get_comment_author_link" => text_json(t::get_comment_author_link(ctx, &comment)?),
+        "comment_author_link" => {
+            t::comment_author_link(ctx, &comment)?;
+            Json::Null
+        }
+        "comment_type" => {
+            t::comment_type(
+                ctx,
+                &comment,
+                optional_text(0).as_deref(),
+                optional_text(1).as_deref(),
+                optional_text(2).as_deref(),
+            )?;
+            Json::Null
+        }
+        "comment_date" => {
+            t::comment_date(ctx, &text(0), &comment)?;
+            Json::Null
+        }
+        other => return Err(unsupported(&format!("tag {other}"))),
+    })
+}
+
 fn probe(ctx: &mut Ctx, item: &Json) -> Json {
     let path = item["path"].as_str().unwrap_or("/");
     let query = path.split_once('?').map_or("", |(_, q)| q);
@@ -252,12 +377,18 @@ fn probe(ctx: &mut Ctx, item: &Json) -> Json {
     ctx.theme.main = Some(main.clone());
     // WP::register_globals() leaves the first post as the global $post.
     ctx.feed.post = main.posts.first().cloned();
+    let current = match item["comment"].as_i64() {
+        Some(id) => wprs_theme::comments::get_comment(ctx, id).ok().flatten(),
+        None => None,
+    };
     let mut rows = Vec::new();
     for op in item["ops"].as_array().map_or(&[][..], Vec::as_slice) {
         let name = op["fn"].as_str().unwrap_or_default();
         let args = op["args"].as_array().cloned().unwrap_or_default();
         classic::ob_start(ctx);
-        let result = call(ctx, name, &args);
+        // The oracle seeds mt_rand() the same way before each call.
+        wprs_theme::comment_tags::seed_rng(ctx, 7);
+        let result = call(ctx, name, &args, current.as_ref());
         let out = classic::ob_get_clean(ctx).unwrap_or_default();
         let mut row = match result {
             Ok(ret) => json!({"ret": ret}),
@@ -292,6 +423,7 @@ pub fn check(config: &Path, input: &Path, user: u64) -> Result<()> {
         wprs_formatting::kses::register_defaults(&mut hooks);
         wprs_blocks::render::register_defaults(&mut hooks);
         wprs_feeds::content::register_defaults(&mut hooks);
+        wprs_theme::comment_tags::register_defaults(&mut hooks);
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
         out.push(probe(&mut ctx, &item));
     }

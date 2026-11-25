@@ -3289,16 +3289,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_block_wrapper_attributes | wp-includes/class-wp-block-supports.php | verified | wp-includes/wprs-theme/src/blocks.rs::wrapper_attributes; theme:dynamic-blocks, http:home |
 | function | _get_comment_reply_id | wp-includes/comment-template.php | verified | wprs-theme::comments::reply_id; theme:comment-blocks |
 | function | cancel_comment_reply_link | wp-includes/comment-template.php | not started |  |
-| function | comment_ID | wp-includes/comment-template.php | not started |  |
-| function | comment_author | wp-includes/comment-template.php | not started |  |
-| function | comment_author_IP | wp-includes/comment-template.php | not started |  |
-| function | comment_author_email | wp-includes/comment-template.php | not started |  |
-| function | comment_author_email_link | wp-includes/comment-template.php | not started |  |
-| function | comment_author_link | wp-includes/comment-template.php | not started |  |
-| function | comment_author_url | wp-includes/comment-template.php | not started |  |
-| function | comment_author_url_link | wp-includes/comment-template.php | not started |  |
+| function | comment_ID | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_id; theme:tags-comments |
+| function | comment_author | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_echo; theme:tags-comments |
+| function | comment_author_IP | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_ip; theme:tags-comments |
+| function | comment_author_email | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_email; theme:tags-comments |
+| function | comment_author_email_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_email_link; theme:tags-comments |
+| function | comment_author_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_link; theme:tags-comments |
+| function | comment_author_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_url_echo; theme:tags-comments |
+| function | comment_author_url_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_author_url_link; theme:tags-comments |
 | function | comment_class | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_class; theme:comment-blocks |
-| function | comment_date | wp-includes/comment-template.php | not started |  |
+| function | comment_date | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_date; theme:tags-comments |
 | function | comment_excerpt | wp-includes/comment-template.php | verified | src/admin/dashboard.rs::comment_excerpt; admin:core, admin:core-writes |
 | function | comment_form | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form (anonymous, html5); wprs-theme::comments::comment_form (anonymous and authenticated single-site TT5 forms, profile/logout and unfiltered HTML nonce); theme:comment-blocks, http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | comment_form_title | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
@@ -3306,21 +3306,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | comment_reply_link | wp-includes/comment-template.php | not started |  |
 | function | comment_text | wp-includes/comment-template.php | not started |  |
 | function | comment_time | wp-includes/comment-template.php | not started |  |
-| function | comment_type | wp-includes/comment-template.php | not started |  |
+| function | comment_type | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::comment_type; theme:tags-comments |
 | function | comments_link | wp-includes/comment-template.php | not started |  |
 | function | comments_number | wp-includes/comment-template.php | not started |  |
 | function | comments_open | wp-includes/comment-template.php | verified | wprs-theme::comments::comments_open; theme:comment-blocks |
 | function | comments_popup_link | wp-includes/comment-template.php | not started |  |
 | function | comments_template | wp-includes/comment-template.php | not started |  |
 | function | get_cancel_comment_reply_link | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
-| function | get_comment_ID | wp-includes/comment-template.php | not started |  |
+| function | get_comment_ID | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_id; theme:tags-comments |
 | function | get_comment_author | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_author; theme:comment-blocks |
-| function | get_comment_author_IP | wp-includes/comment-template.php | not started |  |
-| function | get_comment_author_email | wp-includes/comment-template.php | not started |  |
-| function | get_comment_author_email_link | wp-includes/comment-template.php | not started |  |
+| function | get_comment_author_IP | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_author_ip; theme:tags-comments |
+| function | get_comment_author_email | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_author_email; theme:tags-comments |
+| function | get_comment_author_email_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_author_email_link; theme:tags-comments |
 | function | get_comment_author_link | wp-includes/comment-template.php | verified | src/admin/dashboard.rs::comment_author_link; admin:core, admin:core-writes |
 | function | get_comment_author_url | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_author_url (http/https URLs); theme:comment-blocks |
-| function | get_comment_author_url_link | wp-includes/comment-template.php | not started |  |
+| function | get_comment_author_url_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::get_comment_author_url_link; theme:tags-comments |
 | function | get_comment_class | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_class (guest comments); theme:comment-blocks |
 | function | get_comment_date | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_date; theme:comment-blocks |
 | function | get_comment_excerpt | wp-includes/comment-template.php | verified | src/admin/dashboard.rs::comment_excerpt; admin:core, admin:core-writes |
@@ -3335,7 +3335,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_comments_number_text | wp-includes/comment-template.php | not started |  |
 | function | get_post_reply_link | wp-includes/comment-template.php | not started |  |
 | function | get_trackback_url | wp-includes/comment-template.php | not started |  |
-| function | pings_open | wp-includes/comment-template.php | not started |  |
+| function | pings_open | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::pings_open; theme:tags-comments |
 | function | post_reply_link | wp-includes/comment-template.php | not started |  |
 | function | trackback_rdf | wp-includes/comment-template.php | not started |  |
 | function | trackback_url | wp-includes/comment-template.php | not started |  |
@@ -7464,12 +7464,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pre_get_col_charset | wp-includes/class-wpdb.php | not started |  |
 | hook | pre_get_table_charset | wp-includes/class-wpdb.php | not started |  |
 | hook | query | wp-includes/class-wpdb.php | not started |  |
-| hook | author_email | wp-includes/comment-template.php | not started |  |
+| hook | author_email | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | cancel_comment_reply_link | wp-includes/comment-template.php | not started |  |
-| hook | comment_author | wp-includes/comment-template.php | not started |  |
+| hook | comment_author | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | comment_author_link_rel | wp-includes/comment-template.php | not started |  |
 | hook | comment_class | wp-includes/comment-template.php | not started |  |
-| hook | comment_email | wp-includes/comment-template.php | not started |  |
+| hook | comment_email | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | comment_excerpt | wp-includes/comment-template.php | not started |  |
 | hook | comment_excerpt_length | wp-includes/comment-template.php | not started |  |
 | hook | comment_form | wp-includes/comment-template.php | not started |  |
@@ -7492,7 +7492,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | comment_reply_link | wp-includes/comment-template.php | not started |  |
 | hook | comment_reply_link_args | wp-includes/comment-template.php | not started |  |
 | hook | comment_text | wp-includes/comment-template.php | not started |  |
-| hook | comment_url | wp-includes/comment-template.php | not started |  |
+| hook | comment_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | comments_array | wp-includes/comment-template.php | not started |  |
 | hook | comments_number | wp-includes/comment-template.php | not started |  |
 | hook | comments_open | wp-includes/comment-template.php | verified | wp-includes/wprs-rest/src/comments.rs (dispatches comments_open); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
@@ -7501,13 +7501,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | comments_template_query_args | wp-includes/comment-template.php | not started |  |
 | hook | comments_template_top_level_query_args | wp-includes/comment-template.php | not started |  |
 | hook | dynamic: "comment_form_field_{$name}", $field ) . "\n"; if ( $last_field === $name ) { /** * Fires after the comment fields in the comment form, excluding the textarea. * * @since 3.0.0 */ do_action( 'comment_form_after_fields' | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_ID | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_author | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_author_IP | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_author_email | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_author_link | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_author_url | wp-includes/comment-template.php | not started |  |
-| hook | get_comment_author_url_link | wp-includes/comment-template.php | not started |  |
+| hook | get_comment_ID | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
+| hook | get_comment_author | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_author; theme:comment-blocks, theme:tags-comments |
+| hook | get_comment_author_IP | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
+| hook | get_comment_author_email | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
+| hook | get_comment_author_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
+| hook | get_comment_author_url | wp-includes/comment-template.php | verified | wprs-theme::comments::comment_author_url; theme:comment-blocks, theme:tags-comments |
+| hook | get_comment_author_url_link | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | get_comment_date | wp-includes/comment-template.php | not started |  |
 | hook | get_comment_excerpt | wp-includes/comment-template.php | not started |  |
 | hook | get_comment_link | wp-includes/comment-template.php | not started |  |
@@ -7516,7 +7516,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_comment_type | wp-includes/comment-template.php | verified | wp-includes/wprs-rest/src/comments.rs (dispatches get_comment_type); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | get_comments_link | wp-includes/comment-template.php | not started |  |
 | hook | get_comments_number | wp-includes/comment-template.php | not started |  |
-| hook | pings_open | wp-includes/comment-template.php | not started |  |
+| hook | pings_open | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::(filter fired by the tag); theme:tags-comments |
 | hook | post_comments_link | wp-includes/comment-template.php | not started |  |
 | hook | respond_link | wp-includes/comment-template.php | not started |  |
 | hook | the_permalink | wp-includes/comment-template.php | not started |  |
@@ -7552,7 +7552,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | edit_comment | wp-includes/comment.php | not started |  |
 | hook | edit_post | wp-includes/comment.php | not started |  |
 | hook | get_comment | wp-includes/comment.php | not started |  |
-| hook | get_default_comment_status | wp-includes/comment.php | not started |  |
+| hook | get_default_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::get_default_comment_status; suite:get_default_comment_status |
 | hook | get_page_of_comment | wp-includes/comment.php | not started |  |
 | hook | get_page_of_comment_query_args | wp-includes/comment.php | not started |  |
 | hook | notify_moderator | wp-includes/comment.php | verified | src/comment_notify.rs (comment_post); comment:submission |
@@ -7584,15 +7584,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | untrashed_comment | wp-includes/comment.php | not started |  |
 | hook | wp_anonymize_comment | wp-includes/comment.php | not started |  |
 | hook | wp_auto_approve_ping | wp-includes/comment.php | not started |  |
-| hook | wp_blacklist_check | wp-includes/comment.php | not started |  |
-| hook | wp_check_comment_disallowed_list | wp-includes/comment.php | not started |  |
+| hook | wp_blacklist_check | wp-includes/comment.php | verified | wprs_model::comment_api::wp_check_comment_disallowed_list; suite:wp_check_comment_disallowed_list |
+| hook | wp_check_comment_disallowed_list | wp-includes/comment.php | verified | wprs_model::comment_api::wp_check_comment_disallowed_list; suite:wp_check_comment_disallowed_list |
 | hook | wp_count_comments | wp-includes/comment.php | not started |  |
-| hook | wp_get_comment_fields_max_lengths | wp-includes/comment.php | not started |  |
+| hook | wp_get_comment_fields_max_lengths | wp-includes/comment.php | verified | wprs_model::comment_api::wp_get_comment_fields_max_lengths; suite:wp_get_comment_fields_max_lengths |
 | hook | wp_get_current_commenter | wp-includes/comment.php | not started |  |
 | hook | wp_insert_comment | wp-includes/comment.php | not started |  |
 | hook | wp_is_comment_flood | wp-includes/comment.php | not started |  |
 | hook | wp_set_comment_status | wp-includes/comment.php | not started |  |
-| hook | wp_should_disable_pings_for_environment | wp-includes/comment.php | not started |  |
+| hook | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
 | hook | wp_update_comment_count | wp-includes/comment.php | not started |  |
 | hook | wp_update_comment_data | wp-includes/comment.php | not started |  |
 | hook | wp_update_comment_type_batch_size | wp-includes/comment.php | not started |  |

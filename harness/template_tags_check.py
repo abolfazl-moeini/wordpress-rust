@@ -86,17 +86,39 @@ SUITES = {
 }
 
 
+# Comment tags run once per fixture comment with that comment as the global $comment.
+COMMENT_IDS = list(range(1, 11))
+COMMENT_OPS = [
+    _op('get_comment_ID'), _op('comment_ID'),
+    *[_op(fn, cid) for fn in ('get_comment_author_IP', 'comment_author_IP', 'get_comment_author_email',
+                              'comment_author_email', 'comment_author_url', 'comment_author',
+                              'get_comment_author_link', 'comment_author_link') for cid in (0, 1, 3, 6)],
+    *[_op(fn, *args) for fn in ('get_comment_author_email_link', 'comment_author_email_link',
+                                'get_comment_author_url_link', 'comment_author_url_link')
+      for args in ((), ('Mail <me>',), ('', '[', ']'), ('Go', '<p>', '</p>'), ('http://www.example.com/', '', ''),
+                   ('http://example.com/', '', ''), ('0', '', ''), ('x', '', '', 1), ('', '', '', 3), ('', '', '', 6))],
+    _op('comment_type'), _op('comment_type', 'C', 'T', 'P'), _op('comment_type', False, 'T', False),
+    _op('comment_type', '<b>c</b>'),
+    _op('comment_date'), _op('comment_date', 'Y-m-d'), _op('comment_date', 'l, F jS, Y \\a\\t g:i a'),
+    _op('comment_date', 'c', 1), _op('comment_date', 'H:i:s', 6),
+    *[_op('pings_open', post) for post in (1, 5, 11, 14, 999999)], _op('pings_open'),
+]
+
+
 def cases(native, root, local, binary, config, selected):
     out = []
     for suite, (ops, the_post) in SUITES.items():
         if selected is not None and selected != suite:
             continue
         out.append(_run(native, root, local, binary, config, suite, ops, the_post))
+    if selected is None or selected == 'theme:tags-comments':
+        items = [{'path': '/', 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid} for cid in COMMENT_IDS]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comments', COMMENT_OPS, False, items))
     return out
 
 
-def _run(native, root, local, binary, config, suite, ops, the_post):
-    items = [{'path': path, 'ops': ops, 'the_post': the_post} for path in PATHS]
+def _run(native, root, local, binary, config, suite, ops, the_post, items=None):
+    items = items or [{'path': path, 'ops': ops, 'the_post': the_post} for path in PATHS]
     inputs = local / f'theme-tags-{os.getpid()}-{suite.split(":")[1]}.json'
     inputs.write_text(json.dumps(items))
     try:
