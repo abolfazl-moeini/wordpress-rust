@@ -537,6 +537,16 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("code_editor") => {
+            let args = match value("args") {
+                Value::Array(a) => a,
+                _ => wprs_php::PhpArray::new(),
+            };
+            match crate::code_editor::wp_get_code_editor_settings(ctx, &args) {
+                Ok(settings) => json_of(&settings),
+                Err(e) => json!({"error": e}),
+            }
+        }
         Some("script_tag") => {
             let attrs: Vec<(String, Value)> = match &op["attrs"] {
                 Json::Object(map) => map

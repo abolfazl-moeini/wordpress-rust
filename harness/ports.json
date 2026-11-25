@@ -32389,5 +32389,11 @@
     "cases": [
       "general-template:funcs"
     ]
+  },
+  "function:wp-includes/general-template.php:wp_get_code_editor_settings": {
+    "rust": "src/code_editor.rs::wp_get_code_editor_settings",
+    "cases": [
+      "general-template:funcs"
+    ]
   }
 }

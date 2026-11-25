@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 177 |
+| function | 4383 | 178 |
 | hook | 3110 | 0 |
 | method | 7528 | 214 |
 | rest-route | 257 | 0 |
@@ -4254,7 +4254,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_footer | wp-includes/general-template.php | verified | wprs-theme::classic::head::wp_footer; http:home |
 | function | wp_generator | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/page.rs::generator; http:home |
 | function | wp_get_archives | wp-includes/general-template.php | verified | wprs-theme::archives::wp_get_archives (type/format/show_post_count); theme:tags-archives |
-| function | wp_get_code_editor_settings | wp-includes/general-template.php | not started |  |
+| function | wp_get_code_editor_settings | wp-includes/general-template.php | verified | src/code_editor.rs::wp_get_code_editor_settings; general-template:funcs |
 | function | wp_get_document_title | wp-includes/general-template.php | implemented | wprs-feeds::rss2 (posts feed branch only); http:feed |
 | function | wp_get_toggletip | wp-includes/general-template.php | implemented | src/general_template.rs::wp_get_tooltip (toggletip type); src/login.rs toggletip; general-template:funcs, http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_get_tooltip | wp-includes/general-template.php | verified | src/general_template.rs::wp_get_tooltip; general-template:funcs |

@@ -267,6 +267,22 @@ def resource_programs():
     return out
 
 
+CODE_EDITOR_ARGS = [
+    {}, {'type': 'text/css'}, {'type': 'text/x-scss'}, {'type': 'text/x-less'}, {'type': 'text/x-sass'}, {'type': 'application/x-patch'},
+    {'type': 'text/x-patch'}, {'type': 'text/x-diff'}, {'type': 'text/html'}, {'type': 'text/x-gfm'}, {'type': 'application/javascript'},
+    {'type': 'text/javascript'}, {'type': 'application/json'}, {'type': 'application/ld+json'}, {'type': 'text/jsx'}, {'type': 'text/x-markdown'},
+    {'type': 'text/nginx'}, {'type': 'application/x-httpd-php'}, {'type': 'text/x-sql'}, {'type': 'text/x-mysql'}, {'type': 'text/xml'},
+    {'type': 'application/svg+xml'}, {'type': 'text/x-yaml'}, {'type': 'text/plain'}, {'type': 'weird/type'}, {'type': ''},
+    {'file': 'style.css'}, {'file': 'a/b/theme.JSON'}, {'file': 'x.js'}, {'file': 'm.mjs'}, {'file': 'index.php'}, {'file': 'README.md'},
+    {'file': 'q.sql'}, {'file': 'conf.conf'}, {'file': 'my.yml'}, {'file': 'f.xml'}, {'file': 'noext'}, {'file': 'dir.d/'}, {'file': 'x.unknownext'},
+    {'file': 'a.html'}, {'file': 'a.htm'}, {'file': 'x.patch'}, {'file': 'x.jsx'}, {'file': 'x.scss'}, {'file': 'x.sh'}, {'file': 'x.txt'}, {'file': 'trailing.'},
+    {'file': 'x.js', 'type': 'text/css'},
+    {'type': 'text/html', 'htmlhint': {'tag-pair': False, 'custom': 1}}, {'type': 'text/css', 'csslint': {'errors': False}},
+    {'type': 'text/javascript', 'jshint': {'esversion': 6, 'globals': {'x': True}}},
+    {'type': 'text/javascript', 'codemirror': {'indentUnit': 2, 'gutters': ['extra'], 'mode': 'override'}},
+    {'type': 'application/json', 'codemirror': {'lint': False}}, {'file': 'a.php', 'codemirror': {'lineNumbers': False}},
+]
+
 SCRIPT_DATA = ['var a = 1;', '  \n\r padded \r\n ', '', 'x</script>y', 'a<!--b', 'a<script>b', 'a</SCRIPT >b', '<scripts', '{"k":"</script>"}',
                'multi\nline();\n', 'é', '0', '</script', '<!-- <script> --></script>']
 SCRIPT_ATTRS = [
@@ -307,6 +323,8 @@ def general_programs():
     for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
         ops.append({'op': 'week_mod', 'num': num})
     ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    for args in CODE_EDITOR_ARGS:
+        ops.append({'op': 'code_editor', 'args': args})
     rng_tags = random.Random(20261208)
     for data in SCRIPT_DATA:
         for fn in ('wp_get_inline_script_tag', 'wp_print_inline_script_tag'):

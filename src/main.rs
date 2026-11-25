@@ -8,6 +8,7 @@ mod blocks_pure_vectors;
 mod cache_vectors;
 mod cap_check;
 mod cli;
+mod code_editor;
 mod comment_notify;
 mod comment_post;
 pub mod config;

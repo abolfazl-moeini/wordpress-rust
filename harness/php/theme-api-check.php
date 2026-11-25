@@ -171,6 +171,7 @@ function wprs_general_program(array $program): array {
                 $echo = ob_get_clean();
                 $r = [$r, $echo];
                 break;
+            case 'code_editor': $r = wp_get_code_editor_settings($c['args']); break;
             case 'script_tag':
                 switch ($c['fn']) {
                     case 'wp_get_script_tag': $r = wp_get_script_tag($c['attrs']); break;
