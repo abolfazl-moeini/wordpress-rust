@@ -35751,5 +35751,41 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "hook:wp-includes/user.php:user_request_action_description": {
+    "rust": "src/login/confirm_action.rs::action_description (dispatches user_request_action_description)",
+    "cases": [
+      "login:confirm-action"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_to": {
+    "rust": "src/login/confirm_action.rs::send_confirmation_notification (dispatches user_request_confirmed_email_to)",
+    "cases": [
+      "login:confirm-action"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_subject": {
+    "rust": "src/login/confirm_action.rs::send_confirmation_notification (dispatches user_request_confirmed_email_subject)",
+    "cases": [
+      "login:confirm-action"
+    ]
+  },
+  "hook:wp-includes/user.php:user_confirmed_action_email_content": {
+    "rust": "src/login/confirm_action.rs::send_confirmation_notification (dispatches user_confirmed_action_email_content)",
+    "cases": [
+      "login:confirm-action"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_content": {
+    "rust": "src/login/confirm_action.rs::send_confirmation_notification (dispatches user_request_confirmed_email_content)",
+    "cases": [
+      "login:confirm-action"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_headers": {
+    "rust": "src/login/confirm_action.rs::send_confirmation_notification (dispatches user_request_confirmed_email_headers)",
+    "cases": [
+      "login:confirm-action"
+    ]
   }
 }
