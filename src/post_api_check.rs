@@ -867,6 +867,15 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "wp_unique_post_slug" => wprs_rest::wp_unique_post_slug_value(
+            ctx,
+            &bytes_arg(args, 0, ""),
+            args.get(1).and_then(Json::as_i64).unwrap_or(0),
+            &bytes_arg(args, 2, ""),
+            &bytes_arg(args, 3, ""),
+            args.get(4).and_then(Json::as_i64).unwrap_or(0),
+        )
+        .map_err(rest)?,
         "wp_post_isset" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);
@@ -1012,6 +1021,16 @@ fn write_call(
         }
         "get_private_posts_cap_sql" => {
             wprs_rest::post_api_writes::get_private_posts_cap_sql(ctx, &arg(0)).map_err(rest)?
+        }
+        "sticky_op" => {
+            let post_id = arg(1).to_int();
+            if bytes_arg(args, 0, "") == b"stick" {
+                wprs_rest::post_api_writes::stick_post(ctx, post_id).map_err(rest)?;
+            } else {
+                wprs_rest::post_api_writes::unstick_post(ctx, post_id).map_err(rest)?;
+            }
+            wprs_options::get(ctx, "sticky_posts", None)
+                .map_err(|_| wprs_query::QueryError::Database)?
         }
         "set_option" => {
             wprs_options::update(

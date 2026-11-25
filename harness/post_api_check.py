@@ -440,6 +440,22 @@ def write_calls(rng, info):
         call('wp_check_post_hierarchy_for_loops', parent, pid, ids=[i - B for i in loop_ids])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
+    for start in ([], [5, 7, '7', 9], 'notarray', [3, 3]):
+        call('set_option', 'sticky_posts', start)
+        for op, pid in (('stick', 5), ('stick', 8), ('stick', '8'), ('unstick', 7), ('unstick', 99), ('stick', 0), ('unstick', 5), ('unstick', 3), ('stick', 3)):
+            call('sticky_op', op, pid)
+    slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
+             'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
+    for slug in slugs:
+        for pid, status, ptype, parent in ((0, 'publish', 'post', 0), (B + 21, 'publish', 'post', 0), (0, 'publish', 'page', 0), (0, 'publish', 'page', B + 1),
+                                          (0, 'publish', 'page', B + 4), (0, 'inherit', 'attachment', 0), (B + 60, 'inherit', 'attachment', B + 1),
+                                          (0, 'publish', 'book', 0), (0, 'draft', 'post', 0), (0, 'inherit', 'revision', 0), (0, 'publish', 'nav_menu_item', 0),
+                                          (0, 'private', 'post', 0), (0, 'future', 'page', 0), (0, 'publish', 'user_request', 0)):
+            call('wp_unique_post_slug', slug, pid, status, ptype, parent)
+    for flt in ({'pre_wp_unique_post_slug': 'forced'}, {'wp_unique_post_slug': 'final'}, {'wp_unique_post_slug_is_bad_flat_slug': True},
+                {'wp_unique_post_slug_is_bad_hierarchical_slug': True}, {'wp_unique_post_slug_is_bad_attachment_slug': True}):
+        for slug, ptype in (('fresh', 'post'), ('fresh', 'page'), ('fresh', 'attachment'), ('post-21', 'post')):
+            call('wp_unique_post_slug', slug, 0, 'publish' if ptype != 'attachment' else 'inherit', ptype, 0, filters=flt)
     # WP_Post magic accessors over posts with terms, parents and meta.
     call('wp_set_post_categories', B + 217, [1], False, ids=[217])
     for pid in [217, 1, 2, 4, 5, 6, 9, 14, 20, 21, 22, 30, 60, 61, 80, 85, 200, 214, 215, 999999, 0]:

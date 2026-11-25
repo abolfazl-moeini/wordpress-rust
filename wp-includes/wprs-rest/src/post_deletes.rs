@@ -568,9 +568,6 @@ fn delete_checks_with<C: RestContext>(
     {
         return unsupported("deleting sticky posts");
     }
-    if resets {
-        crate::require_unhooked(ctx, "post_unstuck")?;
-    }
     let prefix = ctx.table_prefix();
     // wp_delete_post force-deletes the post's comments.
     for comment in ctx.query_rows(&format!(
@@ -677,24 +674,7 @@ fn reset_settings_for_post<C: RestContext>(
             wprs_options::update(ctx, "page_for_posts", Value::Int(0), &Value::Null)?;
         }
     }
-    // unstick_post().
-    if let Value::Array(stickies) = wprs_options::get(ctx, "sticky_posts", None)? {
-        let mut ids: Vec<i64> = Vec::new();
-        for (_, value) in stickies.iter() {
-            let n = value.to_int();
-            if !ids.contains(&n) {
-                ids.push(n);
-            }
-        }
-        if let Some(at) = ids.iter().position(|n| *n == id) {
-            ids.remove(at);
-            let mut list = PhpArray::new();
-            for (i, n) in ids.into_iter().enumerate() {
-                list.insert(wprs_php::Key::Int(i as i64), Value::Int(n));
-            }
-            wprs_options::update(ctx, "sticky_posts", Value::Array(list), &Value::Null)?;
-        }
-    }
+    crate::post_api_writes::unstick_post(ctx, id)?;
     if deleting && ty.name == "page" && int(ctx, "wp_page_for_privacy_policy")? == id {
         wprs_options::update(
             ctx,

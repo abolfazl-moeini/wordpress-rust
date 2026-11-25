@@ -453,84 +453,156 @@ pub(crate) fn unique_post_slug<C: RestContext>(
     ty: &posts::PostType,
     parent: i64,
 ) -> Result<Vec<u8>, RestError> {
-    if matches!(status, b"draft" | b"pending" | b"auto-draft") {
-        return Ok(slug);
-    }
-    for hook in [
-        "pre_wp_unique_post_slug",
-        "wp_unique_post_slug",
-        "wp_unique_post_slug_is_bad_flat_slug",
-        "wp_unique_post_slug_is_bad_hierarchical_slug",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let prefix = ctx.table_prefix();
-    let feeds: [&[u8]; 5] = [b"feed", b"rdf", b"rss", b"rss2", b"atom"];
-    let check = |ctx: &mut C, candidate: &[u8]| -> Result<bool, RestError> {
-        let sql = if ty.hierarchical {
-            format!(
-                "SELECT post_name FROM {prefix}posts WHERE post_name = {} AND post_type IN ('{}', 'attachment') AND ID != {id} AND post_parent = {parent} LIMIT 1",
-                quoted(candidate),
-                ty.name
-            )
-        } else {
-            format!(
-                "SELECT post_name FROM {prefix}posts WHERE post_name = {} AND post_type = '{}' AND ID != {id} LIMIT 1",
-                quoted(candidate),
-                ty.name
-            )
-        };
-        // $wpdb->get_var: a found '' or '0' slug is falsy.
-        Ok(ctx
-            .query_column(&sql)?
-            .first()
-            .is_some_and(|found| !found.is_empty() && found != b"0"))
-    };
-    let taken = check(ctx, &slug)?;
-    let bad = if ty.hierarchical {
-        let rest = slug.strip_prefix(b"page").unwrap_or(&slug);
-        !rest.is_empty() && rest.iter().all(u8::is_ascii_digit)
-    } else if ty.name == "post" {
-        conflicts_with_date_archive(ctx, &slug, id)?
-    } else {
-        false
-    };
-    if !(taken || feeds.contains(&slug.as_slice()) || slug == b"embed" || bad) {
-        return Ok(slug);
-    }
-    let mut suffix = 2;
-    loop {
-        let suffix_text = suffix.to_string();
-        let limit = 200 - (suffix_text.len() + 1);
-        let mut base = slug[..slug.len().min(limit)].to_vec();
-        if slug.len() > limit {
-            while base.last() == Some(&b'-') {
-                base.pop();
-            }
-        }
-        base.push(b'-');
-        base.extend_from_slice(suffix_text.as_bytes());
-        if !check(ctx, &base)? {
-            return Ok(base);
-        }
-        suffix += 1;
-    }
+    Ok(
+        wp_unique_post_slug_value(ctx, &slug, id, status, ty.name.as_bytes(), parent)?
+            .to_string_bytes(),
+    )
 }
 
-/// The numeric-slug date archive conflict of wp_unique_post_slug for posts.
-fn conflicts_with_date_archive<C: RestContext>(
+/// `wp-includes/post.php::wp_unique_post_slug( $slug, $post_id, $post_status,
+/// $post_type, $post_parent )` with the default rewrite feeds and pagination base.
+pub fn wp_unique_post_slug_value<C: RestContext>(
     ctx: &mut C,
     slug: &[u8],
     id: i64,
-) -> Result<bool, RestError> {
-    if slug.is_empty() || !slug.iter().all(u8::is_ascii_digit) {
-        return Ok(false);
-    }
-    if let Some(post) = posts::get_post(ctx, id)?
-        && field(&post, "post_name") == slug
+    status: &[u8],
+    post_type: &[u8],
+    parent: i64,
+) -> Result<Value, RestError> {
+    if matches!(status, b"draft" | b"pending" | b"auto-draft")
+        || (status == b"inherit" && post_type == b"revision")
+        || post_type == b"user_request"
     {
-        return Ok(false);
+        return Ok(Value::String(slug.to_vec()));
     }
+    let text = |v: &[u8]| Value::String(v.to_vec());
+    let override_slug = wprs_hooks::apply_filters(
+        ctx,
+        "pre_wp_unique_post_slug",
+        Value::Null,
+        &[
+            text(slug),
+            Value::Int(id),
+            text(status),
+            text(post_type),
+            Value::Int(parent),
+        ],
+    );
+    if !matches!(override_slug, Value::Null) {
+        return Ok(override_slug);
+    }
+    let prefix = ctx.table_prefix();
+    let feeds: [&[u8]; 5] = [b"feed", b"rdf", b"rss", b"rss2", b"atom"];
+    let hierarchical =
+        wprs_model::post_api::is_post_type_hierarchical(&Value::String(post_type.to_vec()));
+    if post_type != b"attachment" && hierarchical && post_type == b"nav_menu_item" {
+        return Ok(text(slug));
+    }
+    let kind = if post_type == b"attachment" {
+        0
+    } else if hierarchical {
+        1
+    } else {
+        2
+    };
+    // $wpdb->get_var( $check_sql ): the found post_name, if any.
+    let check = |ctx: &mut C, candidate: &[u8]| -> Result<Option<Vec<u8>>, RestError> {
+        let sql = match kind {
+            0 => format!(
+                "SELECT post_name FROM {prefix}posts WHERE post_name = {} AND ID != {id} LIMIT 1",
+                quoted(candidate)
+            ),
+            1 => format!(
+                "SELECT post_name FROM {prefix}posts WHERE post_name = {} AND post_type IN ({}, 'attachment') AND ID != {id} AND post_parent = {parent} LIMIT 1",
+                quoted(candidate),
+                quoted(post_type)
+            ),
+            _ => format!(
+                "SELECT post_name FROM {prefix}posts WHERE post_name = {} AND post_type = {} AND ID != {id} LIMIT 1",
+                quoted(candidate),
+                quoted(post_type)
+            ),
+        };
+        Ok(ctx.query_column(&sql)?.into_iter().next())
+    };
+    let truthy =
+        |found: &Option<Vec<u8>>| found.as_ref().is_some_and(|f| !f.is_empty() && f != b"0");
+    let found = check(ctx, slug)?;
+    let reserved = feeds.contains(&slug) || slug == b"embed";
+    let bad = match kind {
+        0 => wprs_hooks::apply_filters(
+            ctx,
+            "wp_unique_post_slug_is_bad_attachment_slug",
+            Value::Bool(false),
+            &[text(slug)],
+        )
+        .to_bool(),
+        1 => {
+            let rest = slug.strip_prefix(b"page").unwrap_or(slug);
+            let paged = !rest.is_empty() && rest.iter().all(u8::is_ascii_digit);
+            let filtered = wprs_hooks::apply_filters(
+                ctx,
+                "wp_unique_post_slug_is_bad_hierarchical_slug",
+                Value::Bool(false),
+                &[text(slug), text(post_type), Value::Int(parent)],
+            )
+            .to_bool();
+            paged || filtered
+        }
+        _ => {
+            let mut conflicts = false;
+            if post_type == b"post"
+                && (!truthy(&found) || found.as_deref() != Some(slug))
+                && !slug.is_empty()
+                && slug.iter().all(u8::is_ascii_digit)
+            {
+                conflicts = date_archive_conflict(ctx, slug)?;
+            }
+            let filtered = wprs_hooks::apply_filters(
+                ctx,
+                "wp_unique_post_slug_is_bad_flat_slug",
+                Value::Bool(false),
+                &[text(slug), text(post_type)],
+            )
+            .to_bool();
+            conflicts || filtered
+        }
+    };
+    let mut result = slug.to_vec();
+    if truthy(&found) || reserved || bad {
+        let mut suffix = 2;
+        loop {
+            let suffix_text = suffix.to_string();
+            let mut alt = wprs_model::post_api::_truncate_post_slug(
+                slug,
+                200 - (suffix_text.len() as i64 + 1),
+            );
+            alt.push(b'-');
+            alt.extend_from_slice(suffix_text.as_bytes());
+            let taken = truthy(&check(ctx, &alt)?);
+            suffix += 1;
+            if !taken {
+                result = alt;
+                break;
+            }
+        }
+    }
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "wp_unique_post_slug",
+        Value::String(result),
+        &[
+            Value::Int(id),
+            text(status),
+            text(post_type),
+            Value::Int(parent),
+            text(slug),
+        ],
+    ))
+}
+
+/// The numeric-slug date archive conflict of wp_unique_post_slug for posts.
+fn date_archive_conflict<C: RestContext>(ctx: &mut C, slug: &[u8]) -> Result<bool, RestError> {
     let number = Value::String(slug.to_vec()).to_int();
     if number == 0 {
         return Ok(false);
@@ -539,6 +611,7 @@ fn conflicts_with_date_archive<C: RestContext>(
         wprs_options::get(ctx, "permalink_structure", None)?,
         "permalink_structure",
     )?;
+    // array_values( array_filter( explode( '/', ... ) ) ).
     let parts: Vec<&[u8]> = structure
         .split(|b| *b == b'/')
         .filter(|part| !part.is_empty() && *part != b"0")
@@ -1835,8 +1908,7 @@ pub fn wp_insert_draft_page<C: RestContext>(
     Ok(insert_post_with(ctx, &posts::PAGE, None, &prepared, false, false)?.ok())
 }
 
-/// wp_unique_post_slug() for a post type by name (`post`, `page`, `wp_block`,
-/// `wp_navigation`).
+/// wp_unique_post_slug() for a post type by name, as a string.
 pub fn wp_unique_post_slug<C: RestContext>(
     ctx: &mut C,
     slug: Vec<u8>,
@@ -1845,14 +1917,7 @@ pub fn wp_unique_post_slug<C: RestContext>(
     post_type: &[u8],
     parent: i64,
 ) -> Result<Vec<u8>, RestError> {
-    let ty = match post_type {
-        b"post" => &posts::POST,
-        b"page" => &posts::PAGE,
-        b"wp_block" => &posts::WP_BLOCK,
-        b"wp_navigation" => &posts::WP_NAVIGATION,
-        _ => return unsupported("wp_unique_post_slug for other post types"),
-    };
-    unique_post_slug(ctx, slug, id, status, ty, parent)
+    Ok(wp_unique_post_slug_value(ctx, &slug, id, status, post_type, parent)?.to_string_bytes())
 }
 
 /// wp_set_object_terms() for integer term IDs on an object.

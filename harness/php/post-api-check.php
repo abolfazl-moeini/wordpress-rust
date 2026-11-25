@@ -269,6 +269,7 @@ foreach ($input['calls'] as $call) {
             'is_post_embeddable' => is_post_embeddable($a[0]),
             'wp_untrash_post_set_previous_status' => wp_untrash_post_set_previous_status($a[0], $a[1], $a[2]),
             'get_private_posts_cap_sql' => get_private_posts_cap_sql($a[0]),
+            'sticky_op' => (function () use ($a) { ('stick' === $a[0] ? 'stick_post' : 'unstick_post')($a[1]); return get_option('sticky_posts'); })(),
             'set_option' => (function () use ($a) { update_option($a[0], $a[1]); return null; })(),
             'reset_settings_and_read' => (function () use ($a) {
                 _reset_front_page_settings_for_post($a[0]);
@@ -319,6 +320,7 @@ foreach ($input['calls'] as $call) {
                 }
                 return null;
             })(),
+            'wp_unique_post_slug' => wp_unique_post_slug($a[0], $a[1], $a[2], $a[3], $a[4]),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),
