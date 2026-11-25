@@ -244,6 +244,8 @@ function wprs_sconv($v) {
     return $v;
 }
 
+function wprs_server_schema() { return ['title' => 'S', 'type' => 'object']; }
+
 /** One WP_REST_Server registry program against a fresh server. */
 function wprs_server_program(array $in) {
     $calls = [];
@@ -251,12 +253,13 @@ function wprs_server_program(array $in) {
     $spec = $in['filter'];
     $r = wprs_comment_run([], null, null, 1, [], static function () use ($in, $hook, $spec, &$calls) {
         if (null !== $spec && null !== $hook) {
-            $accepted = 'rest_json_encode_options' === $hook ? 2 : 1;
+            $accepted = 'rest_json_encode_options' === $hook ? 2 : ('rest_route_data' === $hook ? 2 : 1);
             add_filter($hook, static function (...$args) use (&$calls, $spec, $accepted) {
                 $calls[] = array_map(static fn($a) => wprs_url_transport(wprs_sconv($a)), array_slice($args, 0, $accepted));
                 return array_key_exists('ret', $spec) ? wprs_value_in($spec['ret']) : $args[0];
             }, 10, $accepted);
         }
+        add_filter('rest_url', static fn($url, $path) => 'rest:' . $path, 10, 2);
         $server = new WP_REST_Server();
         $out = [];
         foreach ($in['ops'] as $op) {
@@ -266,6 +269,9 @@ function wprs_server_program(array $in) {
                 'register_route' => $server->register_route($a[0], $a[1], $a[2], $a[3]),
                 'get_routes' => $server->get_routes($a[0]),
                 'get_namespaces' => $server->get_namespaces(),
+                'get_headers' => $server->get_headers($a[0]),
+                'get_data_for_route' => $server->get_data_for_route($a[0], $server->get_routes()[$a[0]] ?? [], $a[1]),
+                'get_data_for_routes' => $server->get_data_for_routes($server->get_routes($a[0]), $a[1]),
                 'get_route_options' => $server->get_route_options($a[0]),
                 'is_dispatching' => $server->is_dispatching(),
                 'set_dispatching' => (static function () use ($server, $a) {

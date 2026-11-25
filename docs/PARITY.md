@@ -8599,13 +8599,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | rest_authentication_errors | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | rest_dispatch_request | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | rest_enabled | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| hook | rest_endpoints | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| hook | rest_endpoints_description | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| hook | rest_endpoints | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry::get_routes; suite:WP_REST_Server::get_routes |
+| hook | rest_endpoints_description | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry::get_data_for_routes; suite:WP_REST_Server::get_data_for_routes |
 | hook | rest_envelope_response | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | rest_exposed_cors_headers | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| hook | rest_get_max_batch_size | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| hook | rest_get_max_batch_size | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry::new; suite:WP_REST_Server::__construct |
 | hook | rest_index | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| hook | rest_json_encode_options | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| hook | rest_json_encode_options | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::get_json_encode_options; suite:WP_REST_Server::get_json_encode_options |
 | hook | rest_jsonp_enabled | wp-includes/rest-api/class-wp-rest-server.php | verified | wp-includes/wprs-rest/src/lib.rs (dispatches rest_jsonp_enabled); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | rest_namespace_index | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | rest_post_dispatch | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
@@ -8614,7 +8614,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | rest_pre_serve_request | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | rest_request_after_callbacks | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | hook | rest_request_before_callbacks | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| hook | rest_route_data | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| hook | rest_route_data | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry::get_data_for_routes; suite:WP_REST_Server::get_data_for_routes |
 | hook | rest_send_nocache_headers | wp-includes/rest-api/class-wp-rest-server.php | verified | wp-includes/wprs-rest/src/lib.rs (dispatches rest_send_nocache_headers); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | rest_abilities_collection_params | wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-list-controller.php | not started |  |
 | hook | rest_after_insert_application_password | wp-includes/rest-api/endpoints/class-wp-rest-application-passwords-controller.php | not started |  |
@@ -14992,9 +14992,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Server::envelope_response | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::error_to_response | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::RestErrorResponse (single error, array status data); http:rest-unknown |
 | method | WP_REST_Server::get_compact_response_links | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::compact_links (default wp curie); http:rest-users, http:rest-post, http:rest-posts |
-| method | WP_REST_Server::get_data_for_route | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::get_data_for_route | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_data_for_route |
 | method | WP_REST_Server::get_data_for_routes | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::data_for_routes (generated per-route data, runtime self links); http:rest-index, http:rest-index-fields, http:rest-index-routes-field, http:rest-namespace-wp |
-| method | WP_REST_Server::get_headers | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::get_headers | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_headers |
 | method | WP_REST_Server::get_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::get_index (anonymous, view context); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
 | method | WP_REST_Server::get_json_encode_options | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_json_encode_options |
 | method | WP_REST_Server::get_json_last_error | wp-includes/rest-api/class-wp-rest-server.php | not started |  |

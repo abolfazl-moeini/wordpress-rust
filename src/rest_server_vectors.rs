@@ -7,7 +7,9 @@ use serde_json::{Value as Json, json};
 use std::sync::{Arc, Mutex};
 use wprs_hooks::Callback;
 use wprs_php::{Key, PhpArray, Value};
-use wprs_rest::server_registry::{RestServerRegistry, get_json_encode_options};
+use wprs_rest::server_registry::{
+    RestServerRegistry, RouteDescribers, get_headers, get_json_encode_options,
+};
 
 /// `wprs_sconv()`: a `WP_Error` becomes `__wp_error`, any other object `['__object' => class]`.
 fn sconv(value: &Value) -> Value {
@@ -55,6 +57,35 @@ fn list_value(items: Vec<Value>) -> Value {
     Value::Array(out)
 }
 
+fn schema_callback(callback: &Value) -> Value {
+    match callback {
+        Value::String(name) if name == b"wprs_server_schema" => {
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"title".to_vec()),
+                Value::String(b"S".to_vec()),
+            );
+            out.insert(
+                Key::from_bytes(b"type".to_vec()),
+                Value::String(b"object".to_vec()),
+            );
+            Value::Array(out)
+        }
+        _ => Value::Null,
+    }
+}
+
+/// The oracle swaps `rest_url` for `'rest:' . $path`; `rest_url` itself is proven by the HTTP corpus.
+fn stub_rest_url(path: &[u8]) -> Vec<u8> {
+    let trimmed: &[u8] = match path.iter().position(|b| *b != b'/') {
+        Some(first) => &path[first..],
+        None => &[],
+    };
+    let mut url = b"rest:/".to_vec();
+    url.extend_from_slice(trimmed);
+    url
+}
+
 pub fn replay(input: &Json) -> Result<Json, String> {
     let calls: Arc<Mutex<Vec<Json>>> = Arc::default();
     let mut ctx = CommentVecCtx::default();
@@ -63,7 +94,7 @@ pub fn replay(input: &Json) -> Result<Json, String> {
         .as_str()
         .filter(|_| !spec.is_null())
     {
-        let accepted = if hook == "rest_json_encode_options" {
+        let accepted = if matches!(hook, "rest_json_encode_options" | "rest_route_data") {
             2
         } else {
             1
@@ -111,6 +142,30 @@ pub fn replay(input: &Json) -> Result<Json, String> {
             }
             "get_routes" => Value::Array(server.get_routes(&mut ctx, &arg(0))),
             "get_namespaces" => Value::Array(server.get_namespaces()),
+            "get_headers" => match arg(0) {
+                Value::Array(server) => Value::Array(get_headers(&server)),
+                _ => Value::Array(PhpArray::new()),
+            },
+            "get_data_for_route" => {
+                let routes = server.get_routes(&mut ctx, &Value::String(Vec::new()));
+                let callbacks = routes
+                    .get(&Key::from_bytes(arg(0).to_string_bytes()))
+                    .cloned()
+                    .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                let mut describers = RouteDescribers {
+                    schema: &mut schema_callback,
+                    rest_url: &mut stub_rest_url,
+                };
+                server.get_data_for_route(&arg(0), &callbacks, &arg(1), &mut describers)
+            }
+            "get_data_for_routes" => {
+                let routes = server.get_routes(&mut ctx, &arg(0));
+                let mut describers = RouteDescribers {
+                    schema: &mut schema_callback,
+                    rest_url: &mut stub_rest_url,
+                };
+                server.get_data_for_routes(&mut ctx, &routes, &arg(1), &mut describers)
+            }
             "get_route_options" => server.get_route_options(&arg(0)),
             "is_dispatching" => Value::Bool(server.is_dispatching()),
             "set_dispatching" => {

@@ -350,6 +350,228 @@ impl RestServerRegistry {
     }
 }
 
+/// `$schema_callback( )`/`rest_url( )` stand-ins for the parts the registry only calls out to.
+pub struct RouteDescribers<'a> {
+    pub schema: &'a mut dyn FnMut(&Value) -> Value,
+    pub rest_url: &'a mut dyn FnMut(&[u8]) -> Vec<u8>,
+}
+
+/// `preg_replace( '#\(\?P<(\w+?)>.*?\)#', '{$1}', $route )`.
+fn braces_for_named_groups(route: &[u8]) -> Vec<u8> {
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < route.len() {
+        if route[i..].starts_with(b"(?P<") {
+            let name_start = i + 4;
+            let mut j = name_start;
+            while j < route.len() && is_word(route[j]) {
+                j += 1;
+            }
+            if j > name_start && route.get(j) == Some(&b'>') {
+                let mut k = j + 1;
+                while k < route.len() && route[k] != b')' && route[k] != b'\n' {
+                    k += 1;
+                }
+                if route.get(k) == Some(&b')') {
+                    out.push(b'{');
+                    out.extend_from_slice(&route[name_start..j]);
+                    out.push(b'}');
+                    i = k + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(route[i]);
+        i += 1;
+    }
+    out
+}
+
+fn key_value(k: &Key) -> Value {
+    match k {
+        Key::Int(n) => Value::Int(*n),
+        Key::String(s) => Value::String(s.clone()),
+    }
+}
+
+impl RestServerRegistry {
+    /// `get_data_for_route( $route, $callbacks, $context )`: `Null` hides the route.
+    pub fn get_data_for_route(
+        &self,
+        route: &Value,
+        callbacks: &Value,
+        context: &Value,
+        describers: &mut RouteDescribers<'_>,
+    ) -> Value {
+        let mut data = PhpArray::new();
+        data.insert(key("namespace"), text(""));
+        data.insert(key("methods"), Value::Array(PhpArray::new()));
+        data.insert(key("endpoints"), Value::Array(PhpArray::new()));
+        let mut allow_batch = Value::Bool(false);
+        if let Some(Value::Array(options)) = self.route_options.get(&array_key(route)) {
+            if let Some(ns) = options
+                .get_bytes(b"namespace")
+                .filter(|v| !matches!(v, Value::Null))
+            {
+                data.insert(key("namespace"), ns.clone());
+            }
+            allow_batch = options
+                .get_bytes(b"allow_batch")
+                .filter(|v| !matches!(v, Value::Null))
+                .cloned()
+                .unwrap_or(Value::Bool(false));
+            let help = matches!(context, Value::String(c) if c == b"help");
+            let schema = options
+                .get_bytes(b"schema")
+                .filter(|v| !matches!(v, Value::Null));
+            if let (Some(schema), true) = (schema, help) {
+                data.insert(key("schema"), (describers.schema)(schema));
+            }
+        }
+        let allowed: Vec<Vec<u8>> = allowed_keyword_names();
+        let route = braces_for_named_groups(&route.to_string_bytes());
+        let callbacks = match callbacks {
+            Value::Array(a) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        let mut methods: Vec<Value> = Vec::new();
+        let mut endpoints: Vec<Value> = Vec::new();
+        let mut links: Option<Value> = None;
+        for (_, callback) in callbacks.iter() {
+            let Value::Array(callback) = callback else {
+                continue;
+            };
+            if !callback.get_bytes(b"show_in_index").is_some_and(truthy) {
+                continue;
+            }
+            let method_keys: Vec<Value> = match callback.get_bytes(b"methods") {
+                Some(Value::Array(m)) => m.iter().map(|(k, _)| key_value(k)).collect(),
+                _ => Vec::new(),
+            };
+            methods.extend(method_keys.iter().cloned());
+            let mut endpoint = PhpArray::new();
+            endpoint.insert(key("methods"), list(method_keys));
+            let callback_batch = callback
+                .get_bytes(b"allow_batch")
+                .filter(|v| !matches!(v, Value::Null))
+                .cloned()
+                .unwrap_or_else(|| allow_batch.clone());
+            if truthy(&callback_batch) {
+                endpoint.insert(key("allow_batch"), callback_batch);
+            }
+            if let Some(args) = callback
+                .get_bytes(b"args")
+                .filter(|v| !matches!(v, Value::Null))
+            {
+                let mut described = PhpArray::new();
+                if let Value::Array(args) = args {
+                    for (arg_key, opts) in args.iter() {
+                        let opts: PhpArray = match opts {
+                            Value::String(s) => {
+                                let mut o = PhpArray::new();
+                                o.insert(Key::from_bytes(s.clone()), Value::Int(0));
+                                o
+                            }
+                            Value::Array(a) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut arg_data = PhpArray::new();
+                        for (k, v) in opts.iter() {
+                            let name = match k {
+                                Key::Int(n) => n.to_string().into_bytes(),
+                                Key::String(s) => s.clone(),
+                            };
+                            if matches!(k, Key::String(_)) && allowed.contains(&name) {
+                                arg_data.insert(k.clone(), v.clone());
+                            }
+                        }
+                        arg_data.insert(
+                            key("required"),
+                            Value::Bool(opts.get_bytes(b"required").is_some_and(truthy)),
+                        );
+                        described.insert(arg_key.clone(), Value::Array(arg_data));
+                    }
+                }
+                endpoint.insert(key("args"), Value::Array(described));
+            }
+            endpoints.push(Value::Array(endpoint));
+            if !route.contains(&b'{') {
+                let href = (describers.rest_url)(&route);
+                links = Some(pairs(vec![(
+                    "self",
+                    list(vec![pairs(vec![("href", Value::String(href))])]),
+                )]));
+            }
+        }
+        data.insert(key("methods"), list(methods.clone()));
+        data.insert(key("endpoints"), list(endpoints));
+        if let Some(links) = links {
+            data.insert(key("_links"), links);
+        }
+        if methods.is_empty() {
+            return Value::Null;
+        }
+        Value::Array(data)
+    }
+
+    /// `get_data_for_routes( $routes, $context )`.
+    pub fn get_data_for_routes<C: EscapeContext>(
+        &self,
+        ctx: &mut C,
+        routes: &PhpArray,
+        context: &Value,
+        describers: &mut RouteDescribers<'_>,
+    ) -> Value {
+        let mut available = PhpArray::new();
+        for (route, callbacks) in routes.iter() {
+            let data = self.get_data_for_route(&key_value(route), callbacks, context, describers);
+            if !truthy(&data) {
+                continue;
+            }
+            let data = apply_filters(ctx, "rest_endpoints_description", data, &[]);
+            available.insert(route.clone(), data);
+        }
+        apply_filters(
+            ctx,
+            "rest_route_data",
+            Value::Array(available),
+            &[Value::Array(routes.clone())],
+        )
+    }
+}
+
+/// `get_headers( $server )`.
+pub fn get_headers(server: &PhpArray) -> PhpArray {
+    let mut headers = PhpArray::new();
+    for (k, value) in server.iter() {
+        let name = match k {
+            Key::Int(n) => n.to_string().into_bytes(),
+            Key::String(s) => s.clone(),
+        };
+        if name.starts_with(b"HTTP_") {
+            headers.insert(Key::from_bytes(name[5..].to_vec()), value.clone());
+        } else if name == b"REDIRECT_HTTP_AUTHORIZATION"
+            && !server.get_bytes(b"HTTP_AUTHORIZATION").is_some_and(truthy)
+        {
+            headers.insert(key("AUTHORIZATION"), value.clone());
+        } else if matches!(
+            name.as_slice(),
+            b"CONTENT_LENGTH" | b"CONTENT_MD5" | b"CONTENT_TYPE"
+        ) {
+            headers.insert(Key::from_bytes(name), value.clone());
+        }
+    }
+    headers
+}
+
+fn allowed_keyword_names() -> Vec<Vec<u8>> {
+    wprs_model::rest_schema::rest_get_allowed_schema_keywords()
+        .iter()
+        .map(|(_, v)| v.to_string_bytes())
+        .collect()
+}
+
 /// `get_json_encode_options( $request )`: `JSON_PRETTY_PRINT` (128) for `_pretty`, filtered.
 pub fn get_json_encode_options<C: EscapeContext>(ctx: &mut C, has_pretty_param: bool) -> Value {
     let options = if has_pretty_param { 128 } else { 0 };

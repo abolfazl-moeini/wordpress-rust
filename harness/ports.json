@@ -5183,12 +5183,9 @@
     ]
   },
   "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_data_for_routes": {
-    "rust": "wprs-rest::index::data_for_routes (generated per-route data, runtime self links)",
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
     "cases": [
-      "http:rest-index",
-      "http:rest-index-fields",
-      "http:rest-index-routes-field",
-      "http:rest-namespace-wp"
+      "suite:WP_REST_Server::get_data_for_routes"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_items": {
@@ -32226,6 +32223,48 @@
     "rust": "wprs_rest::server_registry::RestServerRegistry",
     "cases": [
       "suite:WP_REST_Server::get_json_encode_options"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_headers": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::get_headers"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_data_for_route": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::get_data_for_route"
+    ]
+  },
+  "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_endpoints": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry::get_routes",
+    "cases": [
+      "suite:WP_REST_Server::get_routes"
+    ]
+  },
+  "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_get_max_batch_size": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry::new",
+    "cases": [
+      "suite:WP_REST_Server::__construct"
+    ]
+  },
+  "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_json_encode_options": {
+    "rust": "wprs_rest::server_registry::get_json_encode_options",
+    "cases": [
+      "suite:WP_REST_Server::get_json_encode_options"
+    ]
+  },
+  "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_endpoints_description": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry::get_data_for_routes",
+    "cases": [
+      "suite:WP_REST_Server::get_data_for_routes"
+    ]
+  },
+  "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_route_data": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry::get_data_for_routes",
+    "cases": [
+      "suite:WP_REST_Server::get_data_for_routes"
     ]
   }
 }
