@@ -313,6 +313,9 @@ fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
             .replace("{prefix}", &prefix);
         database.query_rows(&mut ctx.connection, &sql)?;
     }
+    if input["queries"].is_array() {
+        return Ok(run_queries(&mut ctx, input));
+    }
     let mut out = Vec::new();
     for case in input["calls"].as_array().into_iter().flatten() {
         ctx.cache = Default::default();
@@ -337,4 +340,124 @@ fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
     }
     let _ = pf::wp_post_value;
     Ok(Json::Array(out))
+}
+
+/// `{ vars, main, calls }`: build the query, then call the template tags.
+fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
+    use wprs_query::query_tags as tags;
+    let mut out = Vec::new();
+    for case in input["queries"].as_array().into_iter().flatten() {
+        ctx.cache = Default::default();
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(wprs_hooks::Registry::<Ctx>::default()));
+        let vars = match Value::from_json(case["vars"].clone()) {
+            Value::Array(vars) => vars,
+            _ => PhpArray::new(),
+        };
+        let mut query = if case["main"].as_bool().unwrap_or(true) {
+            wprs_query::wp_query::WpQuery::new_main(false)
+        } else {
+            wprs_query::wp_query::WpQuery::default()
+        };
+        // WP_Query::__construct() runs the query only for a non-empty argument.
+        let built = if vars.is_empty() {
+            Ok(())
+        } else {
+            query.query(ctx, vars)
+        };
+        let mut results = Vec::new();
+        for call in case["calls"].as_array().into_iter().flatten() {
+            let name = call["fn"].as_str().unwrap_or_default();
+            let args: Vec<Value> = call["args"]
+                .as_array()
+                .map(|list| list.iter().map(|v| Value::from_json(v.clone())).collect())
+                .unwrap_or_default();
+            let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::String(Vec::new()));
+            if let Err(error) = &built {
+                results.push(match error {
+                    wprs_query::QueryError::Database => json!("database error"),
+                    other => json!({ "refused": other.to_string() }),
+                });
+                continue;
+            }
+            let value: std::result::Result<Value, wprs_query::QueryError> = match name {
+                "is_single" => tags::is_single(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_page" => tags::is_page(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_attachment" => tags::is_attachment(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_author" => tags::is_author(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_category" => tags::is_category(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_tag" => tags::is_tag(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_tax" => tags::is_tax(ctx, &query, &arg(0), &arg(1)).map(Value::Bool),
+                "is_post_type_archive" => {
+                    Ok(Value::Bool(tags::is_post_type_archive(&query, &arg(0))))
+                }
+                "is_singular" => tags::is_singular(ctx, &query, &arg(0)).map(Value::Bool),
+                "is_feed" => Ok(Value::Bool(tags::is_feed(&query, &arg(0)))),
+                "is_main_query" => Ok(Value::Bool(tags::is_main_query(&query))),
+                "get_query_var" => Ok(tags::get_query_var(
+                    &query,
+                    &arg(0),
+                    &args.get(1).cloned().unwrap_or(Value::String(Vec::new())),
+                )),
+                "set_query_var" => {
+                    tags::set_query_var(&mut query, &arg(0), arg(1));
+                    Ok(Value::Null)
+                }
+                "get_queried_object_id" => wprs_query::wp_query::get_queried_object(ctx, &query)
+                    .map(|(_, id)| Value::Int(id)),
+                "get_queried_object" => tags::queried_object_value(ctx, &query).map(identify),
+                flagged => Ok(Value::Bool(tags::flag(&query, flagged))),
+            };
+            results.push(match value {
+                Ok(v) => crate::url_vectors::transport(&plain(&v)),
+                Err(wprs_query::QueryError::Database) => json!("database error"),
+                Err(other) => json!({ "refused": other.to_string() }),
+            });
+        }
+        out.push(Json::Array(results));
+    }
+    Json::Array(out)
+}
+
+/// The identity of a queried object, as the PHP oracle's `wprs_identity`.
+fn identify(value: Value) -> Value {
+    let Value::Object { class, properties } = &value else {
+        return match value {
+            Value::Int(id) => {
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"class".to_vec()),
+                    Value::String(b"WP_User".to_vec()),
+                );
+                out.insert(Key::from_bytes(b"id".to_vec()), Value::Int(id));
+                Value::Array(out)
+            }
+            other => other,
+        };
+    };
+    let text = |name: &str| {
+        properties
+            .get_bytes(name.as_bytes())
+            .map(Value::to_string_bytes)
+            .unwrap_or_default()
+    };
+    let int = |name: &str| {
+        properties
+            .get_bytes(name.as_bytes())
+            .map_or(0, Value::to_int)
+    };
+    let mut out = PhpArray::new();
+    let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    put("class", Value::String(class.as_bytes().to_vec()));
+    if class == "WP_Term" {
+        put("id", Value::Int(int("term_id")));
+        put("taxonomy", Value::String(text("taxonomy")));
+        put("slug", Value::String(text("slug")));
+        put("name", Value::String(text("name")));
+    } else {
+        put("id", Value::Int(int("ID")));
+        put("title", Value::String(text("post_title")));
+        put("name", Value::String(text("post_name")));
+        put("type", Value::String(text("post_type")));
+    }
+    Value::Array(out)
 }

@@ -8,6 +8,7 @@ pub mod cache;
 pub mod date_query;
 pub mod meta_query;
 pub mod post_functions;
+pub mod query_tags;
 pub mod rewrite;
 pub mod tax_query;
 pub mod user_query;

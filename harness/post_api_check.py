@@ -264,9 +264,92 @@ def write_calls(rng, info):
     return out
 
 
+QUERIES = [
+    {}, {'p': 1}, {'p': 2}, {'p': 9999}, {'page_id': 2}, {'page_id': 12}, {'pagename': 'sample-page'}, {'pagename': 'wprs-page'},
+    {'pagename': 'privacy-policy'}, {'pagename': 'nope'}, {'name': 'hello-world'}, {'name': 'nope'}, {'attachment_id': 28},
+    {'attachment': 'wprs-cap-att-unattached'}, {'cat': 1}, {'cat': 2}, {'cat': 999}, {'category_name': 'wprs-category'},
+    {'category_name': 'nope'}, {'tag': 'wprs-tag'}, {'tag_id': 3}, {'tag': 'nope'}, {'author': 1}, {'author': 4},
+    {'author_name': 'wprs_admin'}, {'author': 99999}, {'s': 'hello'}, {'s': ''}, {'year': 2020}, {'m': '202011'},
+    {'year': 2024, 'monthnum': 3, 'day': 5}, {'hour': 5}, {'hour': 5, 'minute': 3}, {'feed': 'rss2'}, {'feed': 'feed'},
+    {'feed': 'atom', 'p': 1}, {'feed': 'comments-rss2', 'withcomments': 1}, {'post_type': 'page'}, {'post_type': ['post', 'page']},
+    {'post_type': 'attachment'}, {'paged': 2}, {'taxonomy': 'category', 'term': 'uncategorized'},
+    {'taxonomy': 'post_tag', 'term': 'wprs-tag'}, {'post_format': 'post-format-aside'}, {'embed': 'true', 'p': 1},
+    {'robots': 1}, {'favicon': 1}, {'sitemap': 'posts'}, {'error': 404}, {'trackback': 1, 'p': 1},
+    {'preview': 'true', 'p': 1}, {'post_type': 'post', 'name': 'hello-world'}, {'post_type': 'page', 'name': 'sample-page'},
+    {'cat': 1, 'tag': 'wprs-tag'}, {'category_name': 'wprs-category', 'author': 1}, {'static': 'true'},
+    {'p': 1, 'cpage': 2}, {'page': 2, 'name': 'hello-world'}, {'post_type': 'nope'},
+]
+TAG_ARGS = {
+    'is_single': ['', 1, '1', 'hello-world', 'Hello world!', [1, 5], 'nope', 'a/b', '/x', 0, '0', [2, 'hello-world'], 'hello-world/x'],
+    'is_page': ['', 2, '2', 'sample-page', 'Sample Page', [2, 12], 'sample-page/x', 'parent/child', 'wprs-page', 12, '/sample-page', 0],
+    'is_attachment': ['', 28, '28', 'wprs-cap-att-unattached', 'Capability att-unattached', [28, 29], 'nope'],
+    'is_author': ['', 1, '1', 'wprs_admin', ['wprs_admin'], 'nope', [4, 1], 0],
+    'is_category': ['', 1, '1', 'Uncategorized', 'uncategorized', [2, 'wprs-category'], 'Harness category', 'nope', 0],
+    'is_tag': ['', 3, '3', 'wprs-tag', 'Harness tag', ['x', 3], 'nope'],
+    'is_tax': [['', ''], ['category', ''], ['post_tag', ''], [['category', 'post_tag'], ''], ['category', 1], ['category', 'uncategorized'],
+               ['post_tag', 'wprs-tag'], ['post_format', 'post-format-aside'], ['nope', ''], ['category', ['x', 'wprs-category']],
+               ['wprs_unregistered_tax', ''], [['category'], 0], ['post_format', 4]],
+    'is_post_type_archive': ['', 'post', 'page', ['post', 'page'], 'nope', 'attachment'],
+    'is_singular': ['', 'post', 'page', ['post', 'page'], 'attachment', 'nope', 0],
+    'is_feed': ['', 'rss2', 'atom', ['rss2', 'atom'], 'feed', 'rdf', 'comments-rss2'],
+}
+ZERO = ['is_archive', 'is_date', 'is_day', 'is_embed', 'is_favicon', 'is_home', 'is_month', 'is_paged', 'is_preview',
+        'is_privacy_policy', 'is_robots', 'is_search', 'is_sitemap', 'is_time', 'is_trackback', 'is_year', 'is_404',
+        'is_comment_feed', 'is_main_query', 'get_queried_object_id', 'get_queried_object']
+
+
+def query_cases(rng):
+    out = []
+    for vars_ in QUERIES:
+        calls = [{'fn': fn, 'args': []} for fn in ZERO]
+        for fn, argsets in TAG_ARGS.items():
+            for a in argsets:
+                calls.append({'fn': fn, 'args': a if isinstance(a, list) and fn == 'is_tax' else [a]})
+        for var in ('p', 'name', 'cat', 'nope', 'posts_per_page', 'post_type', 'paged', 'feed', 'author', 's'):
+            calls.append({'fn': 'get_query_var', 'args': [var]})
+        calls.append({'fn': 'get_query_var', 'args': ['nope', 'fallback']})
+        calls.append({'fn': 'set_query_var', 'args': ['nope', 'now-set']})
+        calls.append({'fn': 'get_query_var', 'args': ['nope', 'fallback']})
+        calls.append({'fn': 'get_query_var', 'args': [5, 'x']})
+        out.append({'vars': vars_, 'main': True, 'calls': calls})
+    out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    return out
+
+
 def cases(native, root, local, binary, config, selected, fetch=None):
-    return run('post-api:reads', native, root, local, binary, config, selected, False) + \
+    return run_queries('post-api:query-tags', native, root, local, binary, config, selected) + \
+        run('post-api:reads', native, root, local, binary, config, selected, False) + \
         run('post-api:writes', native, root, local, binary, config, selected, True)
+
+
+def run_queries(suite, native, root, local, binary, config, selected):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    payload = {'queries': query_cases(rng)}
+    inputs = local / f'post-api-q-{os.getpid()}.json'
+    inputs.write_text(json.dumps(payload))
+    try:
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/post-api-check.php'), str(inputs)))
+        result = subprocess.run([str(binary), 'post-api-check', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=600)
+    finally:
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError('post-api-check failed: ' + result.stderr)
+    actual = json.loads(result.stdout)
+    differences = []
+    for case, want, got in zip(payload['queries'], expected, actual):
+        for call, a, b in zip(case['calls'], want, got):
+            if a != b:
+                differences.append({'call': {'fn': call['fn'], 'args': call['args'], 'vars': case['vars'], 'main': case['main']},
+                                    'reference': {'value': a}, 'wprs': {'value': b}})
+    if len(expected) != len(actual):
+        differences.append({'count': [len(expected), len(actual)]})
+    calls = sum(len(c['calls']) for c in payload['queries'])
+    return [{'id': suite, 'kind': 'post-api', 'passed': not differences, 'programs': calls,
+             'nonempty_reference': sum(1 for w in expected for x in w if x not in (False, None, '', 0)),
+             'differences': differences[:int(os.environ.get('WPRS_DIFF_LIMIT', 40))]}]
 
 
 def run(suite, native, root, local, binary, config, selected, writes):

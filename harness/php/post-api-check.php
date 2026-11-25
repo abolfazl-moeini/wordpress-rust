@@ -51,6 +51,52 @@ function wprs_dump($ids) {
 }
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
+if (isset($input['queries'])) {
+    $out = [];
+    foreach ($input['queries'] as $qc) {
+        wp_cache_flush();
+        $GLOBALS['wp_the_query'] = new WP_Query();
+        $q = new WP_Query($qc['vars']);
+        if ($qc['main']) { $GLOBALS['wp_the_query'] = $q; }
+        $GLOBALS['wp_query'] = $q;
+        $results = [];
+        foreach ($qc['calls'] as $call) {
+            $a = $call['args'] ?? [];
+            $wpdb->last_error = '';
+            try {
+                $value = match ($call['fn']) {
+                    'is_single' => is_single($a[0] ?? ''), 'is_page' => is_page($a[0] ?? ''),
+                    'is_attachment' => is_attachment($a[0] ?? ''), 'is_author' => is_author($a[0] ?? ''),
+                    'is_category' => is_category($a[0] ?? ''), 'is_tag' => is_tag($a[0] ?? ''),
+                    'is_tax' => is_tax($a[0] ?? '', $a[1] ?? ''), 'is_post_type_archive' => is_post_type_archive($a[0] ?? ''),
+                    'is_singular' => is_singular($a[0] ?? ''), 'is_feed' => is_feed($a[0] ?? ''),
+                    'is_archive' => is_archive(), 'is_date' => is_date(), 'is_day' => is_day(), 'is_embed' => is_embed(),
+                    'is_favicon' => is_favicon(), 'is_home' => is_home(), 'is_month' => is_month(), 'is_paged' => is_paged(),
+                    'is_preview' => is_preview(), 'is_privacy_policy' => is_privacy_policy(), 'is_robots' => is_robots(),
+                    'is_search' => is_search(), 'is_sitemap' => is_sitemap(), 'is_time' => is_time(), 'is_trackback' => is_trackback(),
+                    'is_year' => is_year(), 'is_404' => is_404(), 'is_comment_feed' => is_comment_feed(), 'is_main_query' => is_main_query(),
+                    'get_query_var' => count($a) > 1 ? get_query_var($a[0], $a[1]) : get_query_var($a[0]),
+                    'set_query_var' => (function () use ($a) { set_query_var($a[0], $a[1]); return null; })(),
+                    'get_queried_object_id' => get_queried_object_id(),
+                    'get_queried_object' => wprs_identity(get_queried_object()),
+                    default => throw new RuntimeException('unknown call'),
+                };
+                $results[] = $wpdb->last_error ? 'database error' : wprs_url_transport($value);
+            } catch (Throwable $error) {
+                $results[] = 'php: ' . get_class($error);
+            }
+        }
+        $out[] = $results;
+    }
+    echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    return;
+}
+function wprs_identity($o) {
+    if ($o instanceof WP_User) { return ['class' => 'WP_User', 'id' => (int) $o->ID]; }
+    if ($o instanceof WP_Term) { return ['class' => 'WP_Term', 'id' => (int) $o->term_id, 'taxonomy' => $o->taxonomy, 'slug' => $o->slug, 'name' => $o->name]; }
+    if ($o instanceof WP_Post) { return ['class' => 'WP_Post', 'id' => (int) $o->ID, 'title' => $o->post_title, 'name' => $o->post_name, 'type' => $o->post_type]; }
+    return $o;
+}
 $outputs = ['OBJECT' => OBJECT, 'ARRAY_A' => ARRAY_A, 'ARRAY_N' => ARRAY_N];
 $out = [];
 foreach ($input['calls'] as $call) {
