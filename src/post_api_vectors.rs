@@ -1,6 +1,7 @@
 //! Differential vector replay for `wp-includes/post.php` core API helpers.
 
 mod fields;
+mod types;
 
 use crate::url_vectors::transport;
 use serde_json::{Value as Json, json};
@@ -27,7 +28,7 @@ use wprs_model::{
 };
 use wprs_php::{Key, PhpArray, Value};
 
-fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
+pub(super) fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
     if !s.len().is_multiple_of(2) {
         return Err("odd hex length".into());
     }
@@ -540,6 +541,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         | "get_post_type"
         | "get_post_mime_type"
         | "wp_get_post_parent_id" => fields::replay(function, input),
+        "get_post_type_labels" | "get_post_type_capabilities" | "_post_type_meta_capabilities" => {
+            types::replay(function, input)
+        }
         _ => Err(format!("unknown post_api vector {function}")),
     }
 }

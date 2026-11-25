@@ -3590,6 +3590,51 @@ foreach ($inputs['cases'] as $case) {
                 if ($had_post) { $GLOBALS['post'] = $saved_post; } else { unset($GLOBALS['post']); }
             }
         })(),
+        'get_post_type_labels' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            try {
+                $name = hex2bin($in['name']);
+                $obj = (object) ['name' => $name, 'hierarchical' => (bool) $in['hierarchical'], 'labels' => wprs_value_in($in['labels'])];
+                if (null !== $in['label']) { $obj->label = hex2bin($in['label']); }
+                $mode = $in['mode'];
+                if ('extend' === $mode) {
+                    add_filter("post_type_labels_$name", static function ($l) { $l->name = 'Filtered'; $l->extra = 'x'; return $l; });
+                } elseif ('drop' === $mode) {
+                    add_filter("post_type_labels_$name", static fn($l) => (object) ['name' => 'Only']);
+                } elseif ('array' === $mode) {
+                    add_filter("post_type_labels_$name", static fn($l) => ['archives' => 'Arr', 'zzz' => 'z']);
+                }
+                return wprs_url_transport((array) get_post_type_labels($obj));
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'get_post_type_capabilities' => (static function () use ($in) {
+            $had = array_key_exists('post_type_meta_caps', $GLOBALS);
+            $saved = $GLOBALS['post_type_meta_caps'] ?? null;
+            try {
+                $GLOBALS['post_type_meta_caps'] = wprs_value_in($in['prior']);
+                $args = (object) ['capability_type' => wprs_value_in($in['capability_type']),
+                    'map_meta_cap' => (bool) $in['map_meta_cap'], 'capabilities' => wprs_value_in($in['capabilities'])];
+                $caps = get_post_type_capabilities($args);
+                return ['caps' => wprs_url_transport((array) $caps), 'capability_type' => wprs_url_transport($args->capability_type),
+                    'meta_caps' => wprs_url_transport($GLOBALS['post_type_meta_caps'])];
+            } finally {
+                if ($had) { $GLOBALS['post_type_meta_caps'] = $saved; } else { unset($GLOBALS['post_type_meta_caps']); }
+            }
+        })(),
+        '_post_type_meta_capabilities' => (static function () use ($in) {
+            $had = array_key_exists('post_type_meta_caps', $GLOBALS);
+            $saved = $GLOBALS['post_type_meta_caps'] ?? null;
+            try {
+                $GLOBALS['post_type_meta_caps'] = wprs_value_in($in['prior']);
+                _post_type_meta_capabilities(wprs_value_in($in['capabilities']));
+                return wprs_url_transport($GLOBALS['post_type_meta_caps']);
+            } finally {
+                if ($had) { $GLOBALS['post_type_meta_caps'] = $saved; } else { unset($GLOBALS['post_type_meta_caps']); }
+            }
+        })(),
         'taxonomy_exists' => taxonomy_exists(wprs_value_in($in['taxonomy'])),
         'is_taxonomy_hierarchical' => is_taxonomy_hierarchical(wprs_value_in($in['taxonomy'])),
         'is_taxonomy_viewable' => (static function () use ($in) {
@@ -4139,6 +4184,7 @@ $post_fns = [
     '_get_custom_object_labels',
     'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
     'get_post_mime_type', 'wp_get_post_parent_id',
+    'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

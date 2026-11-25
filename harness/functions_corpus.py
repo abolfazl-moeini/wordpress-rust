@@ -142,6 +142,7 @@ COUNTS = {
     'sanitize_post_field': 128, 'sanitize_post': 64, 'get_post_field': 64,
     'get_post_status': 128, 'get_post_type': 48, 'get_post_mime_type': 48,
     'wp_get_post_parent_id': 48,
+    'get_post_type_labels': 64, 'get_post_type_capabilities': 64, '_post_type_meta_capabilities': 48,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -200,6 +201,7 @@ POST = {
     '_get_custom_object_labels',
     'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status',
     'get_post_type', 'get_post_mime_type', 'wp_get_post_parent_id',
+    'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -2650,6 +2652,33 @@ def programs(function):
         elif function in ('get_post_field', 'get_post_status', 'get_post_type', 'get_post_mime_type',
                           'wp_get_post_parent_id'):
             item = post_read_item(rng, function)
+        elif function == 'get_post_type_labels':
+            keys = ['name', 'singular_name', 'menu_name', 'all_items', 'archives', 'template_name', 'name_admin_bar',
+                    'add_new_item', 'edit_item', 'not_found']
+            labels = [(k, rng.choice([hx(rng.choice(['Books', 'Book', 'Livres', '', '0', 'A & B'])), None]))
+                      for k in rng.sample(keys, rng.randint(0, 6))]
+            item = {'name': rng.choice(['post', 'page', 'book', 'my_cpt']).encode().hex(),
+                    'label': rng.choice([None, hx('Library')['hex'], '', b'0'.hex()]),
+                    'hierarchical': rng.random() < .5, 'labels': tarr(labels),
+                    'mode': rng.choice([None, None, 'extend', 'drop', 'array'])}
+        elif function == 'get_post_type_capabilities':
+            ctype = rng.choice([hx('post'), hx('page'), hx('book'), hx(''),
+                                {'array': [[0, hx('story')], [1, hx('stories')]]},
+                                {'array': [[0, hx('movie')], [1, hx('films')]]}])
+            names = ['edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts',
+                     'read', 'create_posts', 'delete_private_posts', 'custom_cap', 'edit_published_posts']
+            caps = [(k, hx(rng.choice(['x_' + k, 'manage_options', 'edit_theme_options', 'read']))) for k in rng.sample(names, rng.randint(0, 5))]
+            prior = [(rng.choice(['old_edit', 'edit_book', '7']), hx(rng.choice(['edit_post', 'read_post'])))
+                     for _ in range(rng.randint(0, 2))]
+            item = {'capability_type': ctype, 'map_meta_cap': rng.random() < .6, 'capabilities': tarr(caps),
+                    'prior': tarr(prior)}
+        elif function == '_post_type_meta_capabilities':
+            core = ['read_post', 'delete_post', 'edit_post', 'edit_posts', 'read', 'create_posts']
+            caps = [(rng.choice(core), hx(rng.choice(['edit_book', 'read_book', 'delete_book', '5', 'edit_book', 'x']))) for _ in range(rng.randint(0, 6))]
+            caps = list({k: v for k, v in caps}.items()) if rng.random() < .5 else caps
+            prior = [(rng.choice(['old_edit', 'edit_book', '7']), hx(rng.choice(['edit_post', 'read_post'])))
+                     for _ in range(rng.randint(0, 2))]
+            item = {'capabilities': tarr(caps), 'prior': tarr(prior)}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
