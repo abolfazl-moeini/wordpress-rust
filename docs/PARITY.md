@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 203 |
 | hook | 3110 | 0 |
-| method | 7528 | 315 |
+| method | 7528 | 337 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -13506,7 +13506,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | wpdb::_do_query | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::_escape | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (_escape; connected utf8mb4 wpdb); suite:wpdb::_escape |
 | method | wpdb::_escape_identifier_value | wp-includes/class-wpdb.php | verified | wprs-php::wpdb::quote_identifier; suite:wpdb::quote_identifier |
-| method | wpdb::_insert_replace_helper | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::_insert_replace_helper | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::insert_replace; theme-api:wpdb |
 | method | wpdb::_real_escape | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (_real_escape; connected utf8mb4 wpdb); suite:wpdb::_real_escape |
 | method | wpdb::_weak_escape | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (_weak_escape; connected utf8mb4 wpdb); suite:wpdb::_weak_escape |
 | method | wpdb::add_placeholder_escape | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (placeholder escape added and removed: identity); suite:wpdb::prepare |
@@ -13514,62 +13514,62 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | wpdb::check_ascii | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (check_ascii; connected utf8mb4 wpdb); suite:wpdb::check_ascii |
 | method | wpdb::check_connection | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::check_database_version | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::check_safe_collation | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::check_safe_collation | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::check_safe_collation; theme-api:wpdb |
 | method | wpdb::close | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::db_connect | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::db_server_info | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::db_version | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::delete | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::delete | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::delete; theme-api:wpdb |
 | method | wpdb::determine_charset | wp-includes/class-wpdb.php | implemented | wprs-db::determine_charset (supported server baseline); suite:wpdb-determine-charset |
 | method | wpdb::esc_like | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (esc_like; connected utf8mb4 wpdb); suite:wpdb::esc_like |
 | method | wpdb::escape | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (escape; connected utf8mb4 wpdb); suite:wpdb::escape |
 | method | wpdb::escape_by_ref | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (escape_by_ref; connected utf8mb4 wpdb); suite:wpdb::escape_by_ref |
-| method | wpdb::flush | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::flush | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::flush; theme-api:wpdb |
 | method | wpdb::get_blog_prefix | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::get_caller | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::get_charset_collate | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::get_col | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::get_col_charset | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::get_col | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_col; theme-api:wpdb |
+| method | wpdb::get_col_charset | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_col_charset; theme-api:wpdb |
 | method | wpdb::get_col_info | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::get_col_length | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::get_results | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::get_row | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::get_table_charset | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::get_col_length | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_col_length; theme-api:wpdb |
+| method | wpdb::get_results | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_results; theme-api:wpdb |
+| method | wpdb::get_row | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_row; theme-api:wpdb |
+| method | wpdb::get_table_charset | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_table_charset; theme-api:wpdb |
 | method | wpdb::get_table_from_query | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (get_table_from_query; connected utf8mb4 wpdb); suite:wpdb::get_table_from_query |
-| method | wpdb::get_var | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::get_var | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::get_var; theme-api:wpdb |
 | method | wpdb::has_cap | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::hide_errors | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::init_charset | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::insert | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::insert | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::insert; theme-api:wpdb |
 | method | wpdb::load_col_info | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::log_query | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::parse_db_host | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::placeholder_escape | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::prepare | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (prepare; connected utf8mb4 wpdb); suite:wpdb::prepare |
 | method | wpdb::print_error | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::process_field_charsets | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::process_field_formats | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::process_field_lengths | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::process_fields | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::query | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::process_field_charsets | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::process_fields; theme-api:wpdb |
+| method | wpdb::process_field_formats | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::process_fields; theme-api:wpdb |
+| method | wpdb::process_field_lengths | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::process_fields; theme-api:wpdb |
+| method | wpdb::process_fields | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::process_fields; theme-api:wpdb |
+| method | wpdb::query | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::query; theme-api:wpdb |
 | method | wpdb::quote_identifier | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (quote_identifier; connected utf8mb4 wpdb); suite:wpdb::quote_identifier |
 | method | wpdb::remove_placeholder_escape | wp-includes/class-wpdb.php | verified | wprs-php::wpdb (placeholder escape added and removed: identity); suite:wpdb::prepare |
-| method | wpdb::replace | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::replace | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::replace; theme-api:wpdb |
 | method | wpdb::select | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::set_blog_id | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::set_charset | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::set_prefix | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::set_sql_mode | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::show_errors | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::strip_invalid_text | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::strip_invalid_text_for_column | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::strip_invalid_text_from_query | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::strip_invalid_text | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::strip_invalid_text; theme-api:wpdb |
+| method | wpdb::strip_invalid_text_for_column | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::strip_invalid_text_for_column; theme-api:wpdb |
+| method | wpdb::strip_invalid_text_from_query | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::strip_invalid_text_from_query; theme-api:wpdb |
 | method | wpdb::supports_collation | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::suppress_errors | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::tables | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::timer_start | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::timer_stop | wp-includes/class-wpdb.php | not started |  |
-| method | wpdb::update | wp-includes/class-wpdb.php | not started |  |
+| method | wpdb::update | wp-includes/class-wpdb.php | verified | src/wpdb_db.rs::Wpdb::update; theme-api:wpdb |
 | method | anonymous@4586::remove_token | wp-includes/comment.php | not started |  |
 | method | WP_Customize_Background_Image_Control::__construct | wp-includes/customize/class-wp-customize-background-image-control.php | not started |  |
 | method | WP_Customize_Background_Image_Control::enqueue | wp-includes/customize/class-wp-customize-background-image-control.php | not started |  |

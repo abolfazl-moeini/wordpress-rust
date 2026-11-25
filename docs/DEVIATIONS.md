@@ -351,3 +351,17 @@ wprs instance run from different directories, so the bytes can never agree and
 the harness has no normalisation for them. They are not ported as comparable
 functions; `get_theme_file_uri()` and `get_parent_theme_file_uri()` are, and are
 verified by `link-template:site-urls`.
+
+## wpdb queries with bytes that are not UTF-8
+
+wpdb::query() hands mysqli the query bytes as they are. The Rust MySQL driver
+only sends query text as `&str`, and the workspace forbids unsafe code, so
+`wprs_db::Database::raw_query` sends each quoted literal that is not UTF-8 as
+`_binary X'..'`. A binary or blob column then stores the same bytes PHP
+stores, and comparisons match. A latin1 or utf8 column differs: the server
+truncates PHP's ill-formed utf8mb4 literal at its first bad byte, while the
+binary literal is stored whole. A server error message that quotes such a
+literal also shows the hex form. wpdb's own field checks strip these bytes
+before they reach a utf8 column, so only latin1 columns and hand-written
+queries are affected. `theme-api:wpdb` therefore sends ill-formed values to
+binary columns only (`harness/wpdb_programs.py`, `LATIN1_COLUMNS`).

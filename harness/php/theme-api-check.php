@@ -157,6 +157,9 @@ function wprs_theme_active_program(array $program): array {
     }
     return $results;
 }
+class Wprs_Wpdb_Probe extends wpdb {
+    public function probe_table_charset($table) { return $this->get_table_charset($table); }
+}
 function wprs_general_program(array $program): array {
     $results = [];
     foreach ($program['ops'] as $c) {
@@ -177,6 +180,46 @@ function wprs_general_program(array $program): array {
                 _custom_header_background_just_in_time();
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
+                break;
+            case 'wpdb':
+                global $wpdb;
+                $db = new Wprs_Wpdb_Probe(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+                $db->field_types = $wpdb->field_types;
+                $db->suppress_errors(true);
+                $db->show_errors = false;
+                $dec = static function ($v) use (&$dec) {
+                    if (is_array($v) && 1 === count($v) && isset($v['hex'])) { return hex2bin($v['hex']); }
+                    return is_array($v) ? array_map($dec, $v) : $v;
+                };
+                $plain = static function ($v) use (&$plain) {
+                    if (is_string($v) && !mb_check_encoding($v, 'UTF-8')) { return ['hex', bin2hex($v)]; }
+                    if (is_wp_error($v)) { return ['error', $v->get_error_code()]; }
+                    if (is_object($v)) { return ['object', $plain((array) $v)]; }
+                    if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[$k] = $plain($x); } return $o; }
+                    return $v;
+                };
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    $s = $dec($s);
+                    switch ($s[0]) {
+                        case 'query': $v = $db->query($s[1]); break;
+                        case 'insert': $v = $db->insert($s[1], $s[2], $s[3]); break;
+                        case 'replace': $v = $db->replace($s[1], $s[2], $s[3]); break;
+                        case 'update': $v = $db->update($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'delete': $v = $db->delete($s[1], $s[2], $s[3]); break;
+                        case 'get_var': $v = $db->get_var($s[1], $s[2], $s[3]); break;
+                        case 'get_row': $v = $db->get_row($s[1], $s[2], $s[3]); break;
+                        case 'get_col': $v = $db->get_col($s[1], $s[2]); break;
+                        case 'get_results': $v = $db->get_results($s[1], $s[2]); break;
+                        case 'table_charset': $v = $db->probe_table_charset($s[1]); break;
+                        case 'col_charset': $v = $db->get_col_charset($s[1], $s[2]); break;
+                        case 'col_length': $v = $db->get_col_length($s[1], $s[2]); break;
+                        case 'strip_col': $v = $db->strip_invalid_text_for_column($s[1], $s[2], $s[3]); break;
+                    }
+                    $rows[] = [$plain($v), $plain($db->last_query), $plain(str_replace(DB_NAME, 'DB', $db->last_error)), (int) $db->insert_id, (int) $db->rows_affected, (int) $db->num_rows];
+                }
+                $db->close();
+                $r = $rows;
                 break;
             case 'cron':
                 $plain = static function ($v) {
@@ -393,7 +436,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron'], true)) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;

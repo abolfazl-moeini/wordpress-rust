@@ -499,6 +499,18 @@ def custom_css_suite(native, root, local, binary, config, selected):
         seed_custom_css(native, False)
 
 
+def wpdb_suite(native, root, local, binary, config, selected):
+    if selected is not None and selected != 'theme-api:wpdb':
+        return []
+    import wpdb_programs
+    wpdb_programs.setup(native, True)
+    try:
+        return run_suite(native, root, local, binary, config, selected, 'theme-api:wpdb',
+                         [{'ops': [p]} for p in wpdb_programs.programs()], key='ops')
+    finally:
+        wpdb_programs.setup(native, False)
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -518,6 +530,7 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'general-template:deps',
                         [{'ops': [p]} for p in __import__('deps_programs').programs()], key='ops')
             + custom_css_suite(native, root, local, binary, config, selected)
+            + wpdb_suite(native, root, local, binary, config, selected)
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
