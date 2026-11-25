@@ -699,3 +699,149 @@ pub fn get_private_posts_cap_sql<C: RestContext>(
         format!("( {} )", clauses.join(" OR ")).into_bytes(),
     ))
 }
+
+/// `wp_get_post_parent_id( $id )`: the parent, or `None` for `false`.
+fn post_parent_of<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<i64>, RestError> {
+    Ok(crate::posts::get_post(ctx, id)?.map(|row| {
+        Value::String(
+            row.iter()
+                .find(|(k, _)| k == "post_parent")
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default(),
+        )
+        .to_int()
+    }))
+}
+
+/// `wp_find_hierarchy_loop_tortoise_hare()` over the post parent callback.
+fn tortoise_hare<C: RestContext>(
+    ctx: &mut C,
+    start: i64,
+    override_: &[(i64, i64)],
+    return_loop: bool,
+) -> Result<(Option<i64>, Vec<i64>), RestError> {
+    let step = |ctx: &mut C, id: i64| -> Result<Option<i64>, RestError> {
+        // `$override[ $id ] ?? callback( $id )`: false and 0 both end the walk.
+        if let Some((_, parent)) = override_.iter().find(|(k, _)| *k == id) {
+            return Ok(Some(*parent).filter(|p| *p != 0));
+        }
+        Ok(post_parent_of(ctx, id)?.filter(|p| *p != 0))
+    };
+    let (mut tortoise, mut hare) = (start, start);
+    let mut found: Vec<i64> = Vec::new();
+    while tortoise != 0 {
+        let Some(evanescent) = step(ctx, hare)? else {
+            break;
+        };
+        let Some(next_hare) = step(ctx, evanescent)? else {
+            break;
+        };
+        hare = next_hare;
+        if return_loop {
+            for id in [tortoise, evanescent, hare] {
+                if !found.contains(&id) {
+                    found.push(id);
+                }
+            }
+        }
+        if tortoise == evanescent || tortoise == hare {
+            return Ok((Some(tortoise), found));
+        }
+        tortoise = step(ctx, tortoise)?.unwrap_or(0);
+    }
+    Ok((None, found))
+}
+
+/// `wp_find_hierarchy_loop( 'wp_get_post_parent_id', $start, $start_parent )`: the
+/// IDs in the loop (in discovery order), empty for none.
+pub fn wp_find_hierarchy_loop<C: RestContext>(
+    ctx: &mut C,
+    start: i64,
+    start_parent: i64,
+) -> Result<Vec<i64>, RestError> {
+    let override_ = [(start, start_parent)];
+    let (member, _) = tortoise_hare(ctx, start, &override_, false)?;
+    let Some(member) = member.filter(|m| *m != 0) else {
+        return Ok(Vec::new());
+    };
+    Ok(tortoise_hare(ctx, member, &override_, true)?.1)
+}
+
+/// `wp_check_post_hierarchy_for_loops( $post_parent, $post_id )`. Breaking a loop
+/// moves its members to the top level (`wp_update_post` with `post_parent` 0).
+pub fn wp_check_post_hierarchy_for_loops<C: RestContext>(
+    ctx: &mut C,
+    post_parent: i64,
+    post_id: i64,
+) -> Result<i64, RestError> {
+    if post_parent == 0 {
+        return Ok(0);
+    }
+    if post_id == 0 {
+        return Ok(post_parent);
+    }
+    if post_parent == post_id {
+        return Ok(0);
+    }
+    let members = wp_find_hierarchy_loop(ctx, post_id, post_parent)?;
+    if members.is_empty() {
+        return Ok(post_parent);
+    }
+    if members.contains(&post_id) {
+        return Ok(0);
+    }
+    for member in members {
+        let Some(mut post) = crate::posts::get_post(ctx, member)? else {
+            continue;
+        };
+        let field = |post: &wprs_query::Row, name: &str| {
+            post.iter()
+                .find(|(k, _)| k == name)
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        if field(&post, "post_type") != b"page" {
+            return Err(RestError::Unsupported(
+                "loop members other than pages".into(),
+            ));
+        }
+        let now = wprs_auth::cookie::AuthContext::now(ctx);
+        let slug = crate::post_save::unique_post_slug(
+            ctx,
+            field(&post, "post_name"),
+            member,
+            &field(&post, "post_status"),
+            &crate::posts::PAGE,
+            0,
+        )?;
+        let local = crate::post_writes::site_time(ctx, now)?;
+        ctx.update_rows(
+            "posts",
+            &[
+                ("post_parent", Field::Int(0)),
+                ("post_name", Field::Text(slug)),
+                ("post_modified", Field::Text(local)),
+                (
+                    "post_modified_gmt",
+                    Field::Text(wprs_php::date::gmdate_mysql(now).into_bytes()),
+                ),
+            ],
+            &[("ID", Field::Int(member))],
+        )
+        .map_err(model_error)?;
+        for (name, value) in [
+            ("post_parent", b"0".to_vec()),
+            ("post_modified", crate::post_writes::site_time(ctx, now)?),
+            (
+                "post_modified_gmt",
+                wprs_php::date::gmdate_mysql(now).into_bytes(),
+            ),
+        ] {
+            crate::post_writes::set(&mut post, name, value);
+        }
+        // wp_update_post() -> wp_save_post_revision(): pages keep revisions.
+        crate::post_updates::save_revision(ctx, member, &post)?;
+        wprs_query::cache::clean_post_cache(ctx, &[member]);
+    }
+    Ok(post_parent)
+}

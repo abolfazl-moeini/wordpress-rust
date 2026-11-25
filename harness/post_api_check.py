@@ -317,6 +317,10 @@ def write_calls(rng, info):
         call('set_option', 'sticky_posts', [pg, B + 20, pg] if case < 3 else [B + 20])
         call('reset_settings_and_read', pg, ids=[])
         call('reset_settings_and_read', B + 20, ids=[])
+    loop_ids = [B + 14, B + 15, B + 4, B + 5, B + 9, B + 13, B + 2, B + 6]
+    for parent, pid in ((0, B + 2), (B + 1, 0), (B + 2, B + 2), (B + 1, B + 2), (B + 6, B + 2), (B + 2, B + 6), (B + 14, B + 4), (B + 15, B + 5),
+                        (B + 4, B + 14), (B + 13, B + 3), (999999, B + 4), (B + 9, B + 4), (B + 5, B + 9), (B + 1, B + 4), (B + 14, B + 15)):
+        call('wp_check_post_hierarchy_for_loops', parent, pid, ids=[i - B for i in loop_ids])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
     return out

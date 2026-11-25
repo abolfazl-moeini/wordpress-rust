@@ -478,6 +478,14 @@ fn write_call(
             wprs_rest::post_api_writes::wp_delete_auto_drafts(ctx).map_err(rest)?;
             Value::Null
         }
+        "wp_check_post_hierarchy_for_loops" => Value::Int(
+            wprs_rest::post_api_writes::wp_check_post_hierarchy_for_loops(
+                ctx,
+                arg(0).to_int(),
+                arg(1).to_int(),
+            )
+            .map_err(rest)?,
+        ),
         "use_block_editor_for_post_type" => {
             wprs_rest::post_api_writes::use_block_editor_for_post_type(ctx, &arg(0))
         }

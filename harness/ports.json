@@ -24671,15 +24671,15 @@
     ]
   },
   "function:wp-includes/functions.php:wp_find_hierarchy_loop_tortoise_hare": {
-    "rust": "wprs-php::functions_php::wp_find_hierarchy_loop_tortoise_hare",
+    "rust": "wprs_rest::post_api_writes::tortoise_hare",
     "cases": [
-      "suite:wp_find_hierarchy_loop_tortoise_hare"
+      "post-api:writes"
     ]
   },
   "function:wp-includes/functions.php:wp_find_hierarchy_loop": {
-    "rust": "wprs-php::functions_php::wp_find_hierarchy_loop",
+    "rust": "wprs_rest::post_api_writes::wp_find_hierarchy_loop",
     "cases": [
-      "suite:wp_find_hierarchy_loop"
+      "post-api:writes"
     ]
   },
   "function:wp-includes/functions.php:_validate_cache_id": {
@@ -30506,6 +30506,12 @@
   },
   "function:wp-includes/post.php:get_private_posts_cap_sql": {
     "rust": "wprs_rest::post_api_writes::get_private_posts_cap_sql",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post.php:wp_check_post_hierarchy_for_loops": {
+    "rust": "wprs_rest::post_api_writes::wp_check_post_hierarchy_for_loops",
     "cases": [
       "post-api:writes"
     ]

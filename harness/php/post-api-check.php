@@ -223,6 +223,7 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
             'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
+            'wp_check_post_hierarchy_for_loops' => wp_check_post_hierarchy_for_loops($a[0], $a[1]),
             'use_block_editor_for_post_type' => use_block_editor_for_post_type($a[0]),
             'use_block_editor_for_post' => use_block_editor_for_post($a[0]),
             'is_post_embeddable' => is_post_embeddable($a[0]),
