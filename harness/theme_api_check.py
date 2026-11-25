@@ -214,6 +214,30 @@ def active_programs():
     return [{'setup': setup, 'ops': calls} for setup in ACTIVE_THEMES]
 
 
+HELPER_VALUES = ['a', 'b', '', '0', 0, 1, True, False, None, 1.5, '1', 'x y', 'é']
+
+
+def general_programs():
+    rng = random.Random(20261204)
+    ops = []
+    for fn in ('__checked_selected_helper', 'wp_readonly', 'checked', 'selected', 'disabled'):
+        for helper in HELPER_VALUES:
+            for current in rng.sample(HELPER_VALUES, 5):
+                ops.append({'op': 'helper', 'fn': fn, 'helper': helper, 'current': current,
+                            'display': rng.choice([True, False]), 'type': rng.choice(['checked', 'selected', 'disabled', 'readonly'])})
+    for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
+        ops.append({'op': 'week_mod', 'num': num})
+    ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    # get_header/get_footer/get_sidebar fall back to wp-includes/theme-compat, whose output
+    # is not part of this suite.
+    for fn, slug in (('get_template_part', 'content'),
+                     ('get_template_part', 'parts/x'), ('get_template_part', '')):
+        for name in (None, '', 'x', '0', 'a b'):
+            for args in ({}, {'k': 'v'}):
+                ops.append({'op': 'part', 'fn': fn, 'slug': slug, 'name': name, 'args': args})
+    return [{'ops': ops}]
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -222,6 +246,7 @@ def cases(native, root, local, binary, config, selected):
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
                         key='ops'))
 

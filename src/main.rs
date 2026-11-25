@@ -17,6 +17,7 @@ mod deprecated_vectors;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;
+mod general_template;
 mod hook_vectors;
 mod html_processor_vectors;
 mod html_vectors;

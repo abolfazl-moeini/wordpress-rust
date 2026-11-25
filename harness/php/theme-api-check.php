@@ -150,7 +150,58 @@ function wprs_theme_active_program(array $program): array {
     }
     return $results;
 }
+function wprs_general_program(array $program): array {
+    $results = [];
+    foreach ($program['ops'] as $c) {
+        switch ($c['op']) {
+            case 'helper':
+                ob_start();
+                switch ($c['fn']) {
+                    case '__checked_selected_helper': $r = __checked_selected_helper($c['helper'], $c['current'], $c['display'], $c['type']); break;
+                    case 'wp_readonly': $r = wp_readonly($c['helper'], $c['current'], $c['display']); break;
+                    case 'checked': $r = checked($c['helper'], $c['current'], $c['display']); break;
+                    case 'selected': $r = selected($c['helper'], $c['current'], $c['display']); break;
+                    default: $r = disabled($c['helper'], $c['current'], $c['display']);
+                }
+                $echo = ob_get_clean();
+                $r = [$r, $echo];
+                break;
+            case 'week_mod': $r = calendar_week_mod($c['num']); break;
+            case 'allowed_tags': $r = allowed_tags(); break;
+            case 'strict_referrer': ob_start(); wp_strict_cross_origin_referrer(); $r = ob_get_clean(); break;
+            case 'calendar_cache':
+                wp_cache_set('get_calendar', 'cached', 'calendar');
+                $before = wp_cache_get('get_calendar', 'calendar');
+                delete_get_calendar_cache();
+                $r = [$before, wp_cache_get('get_calendar', 'calendar')];
+                break;
+            case 'part':
+                $seen = [];
+                $hooks = ['get_header', 'get_footer', 'get_sidebar', 'get_template_part', 'get_template_part_' . $c['slug']];
+                $cb = [];
+                foreach ($hooks as $hook) {
+                    $cb[$hook] = static function (...$args) use ($hook, &$seen) { $seen[] = [$hook, $args]; };
+                    add_action($hook, $cb[$hook], 10, 4);
+                }
+                ob_start();
+                if ('get_template_part' === $c['fn']) { $ret = get_template_part($c['slug'], $c['name'], $c['args']); }
+                else { $ret = ($c['fn'])($c['name'], $c['args']); }
+                $echo = ob_get_clean();
+                foreach ($hooks as $hook) { remove_action($hook, $cb[$hook], 10); }
+                $r = [false === $ret ? false : null, $echo, $seen];
+                break;
+            default: $r = '__skip__';
+        }
+        $results[] = wprs_theme_plain($r);
+    }
+    return $results;
+}
 $out = [];
+if ('general-template:funcs' === $suite) {
+    foreach ($programs as $program) { $out[] = wprs_general_program($program); }
+    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    return;
+}
 if ('theme-api:active' === $suite) {
     $saved = [get_option('template'), get_option('stylesheet')];
     foreach ($programs as $program) { $out[] = wprs_theme_active_program($program); }

@@ -348,9 +348,136 @@ fn active_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
+fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use crate::general_template as g;
+    let value = |key: &str| Value::from_json(op[key].clone());
+    match op["op"].as_str() {
+        Some("helper") => {
+            let kind = match op["fn"].as_str() {
+                Some("checked") => "checked",
+                Some("selected") => "selected",
+                Some("disabled") => "disabled",
+                Some("wp_readonly") => "readonly",
+                _ => op["type"].as_str().unwrap_or("checked"),
+            };
+            match g::checked_selected_helper(&value("helper"), &value("current"), kind) {
+                Ok(result) => {
+                    let echoed = if op["display"].as_bool().unwrap_or(false) {
+                        result.clone()
+                    } else {
+                        String::new()
+                    };
+                    json!([result, echoed])
+                }
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("week_mod") => {
+            let num = op["num"].as_f64().unwrap_or(0.0);
+            json!(g::calendar_week_mod(num))
+        }
+        Some("allowed_tags") => json!(g::allowed_tags()),
+        Some("strict_referrer") => json!(g::wp_strict_cross_origin_referrer()),
+        Some("calendar_cache") => {
+            use wprs_options::OptionsContext;
+            let key = Value::String(b"get_calendar".to_vec());
+            let _ = ctx
+                .cache()
+                .set(&key, Value::String(b"cached".to_vec()), b"calendar", 0);
+            let hit = |ctx: &mut Ctx| match ctx.cache().get(&key, b"calendar", false) {
+                Ok(lookup) => lookup.found,
+                Err(_) => false,
+            };
+            let before = hit(ctx);
+            match g::delete_get_calendar_cache(ctx) {
+                Ok(()) => {
+                    let after = hit(ctx);
+                    json!([
+                        if before {
+                            json!("cached")
+                        } else {
+                            json!(false)
+                        },
+                        after
+                    ])
+                }
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("part") => part_op(ctx, op),
+        other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
+type FilterFn = std::sync::Arc<dyn Fn(&mut Ctx, &[Value]) -> Value + Send + Sync>;
+
+fn part_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use std::sync::{Arc, Mutex};
+    use wprs_hooks::{Callback, HookContext};
+    let seen: Arc<Mutex<Vec<Json>>> = Arc::new(Mutex::new(Vec::new()));
+    let slug = op["slug"].as_str().unwrap_or("").to_string();
+    let hooks = [
+        "get_header".to_string(),
+        "get_footer".to_string(),
+        "get_sidebar".to_string(),
+        "get_template_part".to_string(),
+        format!("get_template_part_{slug}"),
+    ];
+    for hook in &hooks {
+        let seen = Arc::clone(&seen);
+        let name = hook.clone();
+        let function: FilterFn = Arc::new(move |_, args| {
+            seen.lock()
+                .expect("lock")
+                .push(json!([name, args.iter().map(json_of).collect::<Vec<_>>()]));
+            Value::Null
+        });
+        ctx.hooks().add(
+            hook,
+            "general-test",
+            10,
+            Callback {
+                accepted_args: 4,
+                function,
+            },
+        );
+    }
+    let name = op["name"].as_str();
+    let args = match Value::from_json(op["args"].clone()) {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    use wprs_theme::classic::tags;
+    let result = match op["fn"].as_str() {
+        Some("get_header") => tags::get_header(ctx, name, &args),
+        Some("get_footer") => tags::get_footer(ctx, name, &args),
+        Some("get_sidebar") => tags::get_sidebar(ctx, name, &args),
+        _ => tags::get_template_part(ctx, &slug, name, &args),
+    };
+    for hook in &hooks {
+        ctx.hooks().remove(hook, "general-test", 10);
+    }
+    let seen = seen.lock().expect("lock").clone();
+    match result {
+        Ok(found) => json!([if found { Json::Null } else { json!(false) }, "", seen]),
+        Err(e) => json!({"error": e.to_string()}),
+    }
+}
+
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
+    if input["suite"].as_str() == Some("general-template:funcs") {
+        return Json::Array(
+            programs
+                .iter()
+                .map(|program| {
+                    let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                    Json::Array(ops.iter().map(|op| general_op(ctx, op)).collect())
+                })
+                .collect(),
+        );
+    }
     if input["suite"].as_str() == Some("theme-api:active") {
         let saved: Vec<(&str, Value)> = ["template", "stylesheet"]
             .iter()

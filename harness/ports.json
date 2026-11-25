@@ -20174,14 +20174,16 @@
     "rust": "src/admin/profile.rs::checked",
     "cases": [
       "admin:users",
-      "admin:user-writes"
+      "admin:user-writes",
+      "general-template:funcs"
     ]
   },
   "function:wp-includes/general-template.php:disabled": {
     "rust": "src/admin/nav_menus.rs::disabled",
     "cases": [
       "admin:nav-menus:create-menu",
-      "admin:nav-menus:save-existing-menu"
+      "admin:nav-menus:save-existing-menu",
+      "general-template:funcs"
     ]
   },
   "function:wp-includes/general-template.php:get_post_time": {
@@ -20209,7 +20211,8 @@
     "rust": "src/admin/profile.rs::selected",
     "cases": [
       "admin:users",
-      "admin:user-writes"
+      "admin:user-writes",
+      "general-template:funcs"
     ]
   },
   "function:wp-includes/general-template.php:wp_generator": {
@@ -30921,6 +30924,48 @@
     "rust": "wprs-blocks::registry (is_dynamic)::get_dynamic_block_names",
     "cases": [
       "suite:get_dynamic_block_names"
+    ]
+  },
+  "function:wp-includes/general-template.php:__checked_selected_helper": {
+    "rust": "src/general_template.rs::__checked_selected_helper",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_readonly": {
+    "rust": "src/general_template.rs::wp_readonly",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:calendar_week_mod": {
+    "rust": "src/general_template.rs::calendar_week_mod",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:allowed_tags": {
+    "rust": "src/general_template.rs::allowed_tags",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_strict_cross_origin_referrer": {
+    "rust": "src/general_template.rs::wp_strict_cross_origin_referrer",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:delete_get_calendar_cache": {
+    "rust": "src/general_template.rs::delete_get_calendar_cache",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_template_part": {
+    "rust": "wprs-theme::classic::tags::get_template_part",
+    "cases": [
+      "general-template:funcs"
     ]
   }
 }
