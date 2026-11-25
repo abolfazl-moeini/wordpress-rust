@@ -214,9 +214,6 @@ pub fn serve<C: ThemeContext>(
     } else {
         None
     };
-    if ctx.current_user_id() != 0 {
-        return unsupported("logged-in comment feeds");
-    }
     require_supported_visitor(ctx)?;
     require_unhooked(
         ctx,
@@ -649,7 +646,7 @@ fn atom_body<C: ThemeContext>(
 
 /// WP::send_headers: X-Pingback when pings_open( $post ), with
 /// get_bloginfo( 'pingback_url', 'display' ).
-pub(crate) fn pingback_header<C: ThemeContext>(
+pub fn pingback_header<C: ThemeContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Option<(String, String)>, ThemeError> {

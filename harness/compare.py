@@ -261,7 +261,7 @@ def normalized(response):
         body = site_health_result(json.loads(body))
     elif 'html' in content_type:
         body = html_body(theme_editor_tree(site_health_info(body)))
-    elif 'xml' in content_type or 'rss' in content_type or 'atom' in content_type:
+    elif (body or response['status'] != 304) and ('xml' in content_type or 'rss' in content_type or 'atom' in content_type):
         body = ET.canonicalize(body, with_comments=True)
     return {'status': response['status'], 'headers': headers, 'body': body}
 

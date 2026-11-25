@@ -287,3 +287,10 @@ Personal data export archives (owner delegated to the integrator, approved
   inside `<a href="mailto:...">...</a>` are decoded before canonicalisation.
   Every other element, attribute, entity and response stays exact
   (owner-delegated 2026-11-19).
+- Empty XML-typed bodies: a conditional-GET `304` feed response keeps the feed
+  `Content-Type` but has no body, which XML canonicalisation cannot parse. An
+  empty body of a `304` response is compared as the empty string instead of
+  canonicalised (an empty body on any other status still fails to parse and is
+  reported as `unparsed` by the family comparison); status
+  and headers stay exact, and any non-empty body is canonicalised as before
+  (owner-delegated to the integrator 2026-11-19).

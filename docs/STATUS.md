@@ -145,7 +145,8 @@ capabilities) and M5 (REST reads).
   audio-only MP4/M4A/mov/webm, other udta items, HEVC/other codecs, version-1 headers.
 - Feeds: posts RSS2, Atom, RDF and RSS 0.92 with archive/search titles; RSS2
   and Atom comment feeds (post/page, site-wide, archive; RSS2 search), 404
-  feeds, emoji staticizing; XML sitemaps and XSL; robots.txt; canonical redirects.
+  feeds, emoji staticizing; conditional GET 304s (If-None-Match/If-Modified-Since,
+  logged-in viewers refuse); XML sitemaps and XSL; robots.txt; canonical redirects.
 - Cron: wp-cron.php and an in-process scheduler (once a minute, off with
   DISABLE_WP_CRON): lock, reschedule, publish_future_post, transients, trash,
   comment, auto-draft, export-file, personal-data-cleanup-requests,
@@ -280,6 +281,17 @@ capabilities) and M5 (REST reads).
   `wprs.toml` `[themes] installed` names it. Done; leftovers: nav-menus.php's
   other write actions (add/update/delete menu, menu items), customize.php,
   and the block-types and block-patterns REST routes refuse for classic themes.
+
+REST site-building (rest-site lane, 2026-11-22): Area 1 has nothing unported left
+except `GET /wp-block-editor/v1/export` (a permitted request refuses: ZipArchive
+bytes are nondeterministic and the harness decodes bodies as UTF-8) and
+`/wp/v2/pattern-directory/patterns` (asks wordpress.org); both deny correctly
+for every role. Area 2 (permission matrix): `editor:<role>:matrix-*` in
+editor_check.py covers about 50 site routes x 6 roles for reads and 25 writes x 5
+non-admin roles, plus `matrix-real-*` (8 item routes with real ids, view/edit/update/
+delete, all roles) and context=edit on 19 collections (the wp_pattern_category list
+resolves shared terms to the last taxonomy row, as PHP's primed term cache does). Area 3 (feeds, sitemaps, robots): nothing unported left except
+fetch_feed/core/rss/atomlib (SimplePie, loopback HTTP) and sitemap provider hooks.
 
 ## Gate (smoke family)
 

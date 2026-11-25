@@ -513,8 +513,17 @@ def http_case(case):
                 if not json.loads((LOCAL / 'rest-write-before.json').read_text())['passed']:
                     raise RuntimeError('REST write precondition snapshots differ')
                 time.sleep(1.05 - time.time() % 1)
-            reference = normalized(fetch(instance.reference_base(), case['path'], headers, method, data))
-            actual = normalized(fetch(instance.wprs_base(), case['path'], headers, method, data))
+            elif case.get('same_second'):
+                # The response carries time()-derived headers (Expires on an
+                # unapproved-comment preview): start both requests at the top
+                # of a second so they share it. The comparison is unchanged.
+                time.sleep(1.05 - time.time() % 1)
+            # families.normalize compares a body that does not parse as its
+            # declared type (an empty XML feed) as raw text instead of aborting.
+            import families
+            runner = sys.modules[__name__]
+            reference = families.normalize(runner, fetch(instance.reference_base(), case['path'], headers, method, data))
+            actual = families.normalize(runner, fetch(instance.wprs_base(), case['path'], headers, method, data))
             if method != 'GET':
                 native.wp('eval-file', str(ROOT / 'harness/php/snapshot.php'), 'compare', str(LOCAL / 'rest-write-after.json'))
                 state = json.loads((LOCAL / 'rest-write-after.json').read_text())
@@ -1361,6 +1370,7 @@ def http_run(cases):
             workers = max(1, int(os.environ.get('WPRS_HTTP_WORKERS', '8')))
             parallel = [i for i, c in enumerate(cases)
                         if c.get('method', 'GET') == 'GET' and not c.get('option_overrides')
+                        and not c.get('same_second')
                         and not c['path'].startswith('/wp-login.php')]
             results = [None] * len(cases)
             with ThreadPoolExecutor(workers) as pool:

@@ -112,6 +112,10 @@ pub trait FeedContext:
     + wprs_blocks::render::RenderContext
 {
     fn feed_state(&mut self) -> &mut FeedState;
+    /// `$_SERVER['HTTP_IF_NONE_MATCH']` and `$_SERVER['HTTP_IF_MODIFIED_SINCE']`.
+    fn conditional_headers(&self) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
+        (None, None)
+    }
     /// `$_SERVER['REQUEST_URI']`.
     fn request_uri(&self) -> Vec<u8>;
     /// The HTTP Host header, used as the requested authority in canonical URLs.

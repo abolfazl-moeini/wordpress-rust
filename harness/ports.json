@@ -2191,14 +2191,26 @@
     "rust": "wprs-rest::terms::prepare_links",
     "cases": [
       "http:rest-categories",
-      "http:rest-tags"
+      "http:rest-tags",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_item_for_response": {
     "rust": "wprs-rest::terms::prepare_item (view context)",
     "cases": [
       "http:rest-categories",
-      "http:rest-tags"
+      "http:rest-tags",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/comments": {
@@ -5270,7 +5282,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items": {
-    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed)",
+    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed); shared terms resolve to the last taxonomy row (edit-context list)",
     "cases": [
       "http:rest-categories-search",
       "http:rest-categories-search-miss",
@@ -5293,7 +5305,13 @@
       "http:rest-tags-search-desc",
       "http:rest-tags-include-missing",
       "http:rest-categories-hide-empty-invalid",
-      "http:rest-categories-orderby-invalid"
+      "http:rest-categories-orderby-invalid",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
     ]
   },
   "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_terms": {
@@ -6975,6 +6993,7 @@
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/menu-items/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::menu_items (WP_REST_Menu_Items_Controller)",
     "cases": [
+      "editor:administrator:matrix-real-menu-item-delete",
       "editor:administrator:menu-item-delete",
       "editor:administrator:menu-item-delete-draft",
       "editor:administrator:menu-item-delete-edit",
@@ -6983,14 +7002,23 @@
       "editor:administrator:menu-item-delete-not-menu-item",
       "editor:administrator:menu-item-delete-page-link",
       "editor:administrator:menu-item-delete-unforced",
-      "editor:editor:menu-item-delete"
+      "editor:author:matrix-real-menu-item-delete",
+      "editor:contributor:matrix-real-menu-item-delete",
+      "editor:editor:matrix-real-menu-item-delete",
+      "editor:editor:menu-item-delete",
+      "editor:subscriber:matrix-real-menu-item-delete"
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/menus/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::terms/term_writes (WP_REST_Menus_Controller on the nav_menu taxonomy)",
     "cases": [
+      "editor:administrator:matrix-real-menu-delete",
       "editor:administrator:menu-delete",
-      "editor:administrator:menu-delete-unforced"
+      "editor:administrator:menu-delete-unforced",
+      "editor:author:matrix-real-menu-delete",
+      "editor:contributor:matrix-real-menu-delete",
+      "editor:editor:matrix-real-menu-delete",
+      "editor:subscriber:matrix-real-menu-delete"
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/users/(?P<user_id>(?:[\\d]+|me))/application-passwords": {
@@ -7021,7 +7049,12 @@
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/wp_pattern_category/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::terms/term_writes (wp_pattern_category taxonomy controller)",
     "cases": [
+      "editor:administrator:matrix-real-pattern-category-delete",
       "editor:administrator:pattern-category-delete",
+      "editor:author:matrix-real-pattern-category-delete",
+      "editor:contributor:matrix-real-pattern-category-delete",
+      "editor:editor:matrix-real-pattern-category-delete",
+      "editor:subscriber:matrix-real-pattern-category-delete",
       "editor:subscriber:pattern-category-delete"
     ]
   },
@@ -7111,6 +7144,18 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/font-families/(?P<font_family_id>[\\d]+)/font-faces/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Families_Controller, WP_REST_Font_Faces_Controller)",
     "cases": [
+      "editor:administrator:matrix-real-font-face",
+      "editor:administrator:matrix-real-font-face-edit",
+      "editor:anonymous:matrix-real-font-face",
+      "editor:anonymous:matrix-real-font-face-edit",
+      "editor:author:matrix-real-font-face",
+      "editor:author:matrix-real-font-face-edit",
+      "editor:contributor:matrix-real-font-face",
+      "editor:contributor:matrix-real-font-face-edit",
+      "editor:editor:matrix-real-font-face",
+      "editor:editor:matrix-real-font-face-edit",
+      "editor:subscriber:matrix-real-font-face",
+      "editor:subscriber:matrix-real-font-face-edit",
       "site-editor:administrator:fonts:font-face",
       "site-editor:administrator:fonts:font-face-fields",
       "site-editor:administrator:fonts:font-face-mismatch",
@@ -7123,6 +7168,18 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/font-families/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Families_Controller, WP_REST_Font_Faces_Controller)",
     "cases": [
+      "editor:administrator:matrix-real-font-family",
+      "editor:administrator:matrix-real-font-family-edit",
+      "editor:anonymous:matrix-real-font-family",
+      "editor:anonymous:matrix-real-font-family-edit",
+      "editor:author:matrix-real-font-family",
+      "editor:author:matrix-real-font-family-edit",
+      "editor:contributor:matrix-real-font-family",
+      "editor:contributor:matrix-real-font-family-edit",
+      "editor:editor:matrix-real-font-family",
+      "editor:editor:matrix-real-font-family-edit",
+      "editor:subscriber:matrix-real-font-family",
+      "editor:subscriber:matrix-real-font-family-edit",
       "site-editor:administrator:fonts:font-family",
       "site-editor:administrator:fonts:font-family-missing",
       "site-editor:administrator:fonts:font-family-not-font",
@@ -7210,12 +7267,24 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/menu-items/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::menu_items (WP_REST_Menu_Items_Controller)",
     "cases": [
+      "editor:administrator:matrix-real-menu-item",
+      "editor:administrator:matrix-real-menu-item-edit",
       "editor:administrator:menu-items-get-item",
       "editor:administrator:menu-items-get-item-draft",
       "editor:administrator:menu-items-get-item-missing",
       "editor:administrator:menu-items-get-item-not-menu-item",
       "editor:administrator:menu-items-get-item-view",
-      "editor:administrator:menu-items-get-texts-view"
+      "editor:administrator:menu-items-get-texts-view",
+      "editor:anonymous:matrix-real-menu-item",
+      "editor:anonymous:matrix-real-menu-item-edit",
+      "editor:author:matrix-real-menu-item",
+      "editor:author:matrix-real-menu-item-edit",
+      "editor:contributor:matrix-real-menu-item",
+      "editor:contributor:matrix-real-menu-item-edit",
+      "editor:editor:matrix-real-menu-item",
+      "editor:editor:matrix-real-menu-item-edit",
+      "editor:subscriber:matrix-real-menu-item",
+      "editor:subscriber:matrix-real-menu-item-edit"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/menus": {
@@ -7247,6 +7316,18 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/menus/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::terms/term_writes (WP_REST_Menus_Controller on the nav_menu taxonomy)",
     "cases": [
+      "editor:administrator:matrix-real-menu",
+      "editor:administrator:matrix-real-menu-edit",
+      "editor:anonymous:matrix-real-menu",
+      "editor:anonymous:matrix-real-menu-edit",
+      "editor:author:matrix-real-menu",
+      "editor:author:matrix-real-menu-edit",
+      "editor:contributor:matrix-real-menu",
+      "editor:contributor:matrix-real-menu-edit",
+      "editor:editor:matrix-real-menu",
+      "editor:editor:matrix-real-menu-edit",
+      "editor:subscriber:matrix-real-menu",
+      "editor:subscriber:matrix-real-menu-edit",
       "site-editor:administrator:menu",
       "site-editor:administrator:menu-edit",
       "site-editor:administrator:menu-embed",
@@ -7277,6 +7358,18 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/navigation/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::posts (wp_navigation post type controller)",
     "cases": [
+      "editor:administrator:matrix-real-navigation",
+      "editor:administrator:matrix-real-navigation-edit",
+      "editor:anonymous:matrix-real-navigation",
+      "editor:anonymous:matrix-real-navigation-edit",
+      "editor:author:matrix-real-navigation",
+      "editor:author:matrix-real-navigation-edit",
+      "editor:contributor:matrix-real-navigation",
+      "editor:contributor:matrix-real-navigation-edit",
+      "editor:editor:matrix-real-navigation",
+      "editor:editor:matrix-real-navigation-edit",
+      "editor:subscriber:matrix-real-navigation",
+      "editor:subscriber:matrix-real-navigation-edit",
       "site-editor:administrator:navigation-4"
     ]
   },
@@ -7326,6 +7419,8 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/templates/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)": {
     "rust": "wprs-rest::templates, revisions (WP_REST_Templates_Controller)",
     "cases": [
+      "editor:administrator:matrix-real-user-template",
+      "editor:administrator:matrix-real-user-template-edit",
       "editor:administrator:template-lookup-404",
       "editor:administrator:template-lookup-archive",
       "editor:administrator:template-lookup-author-admin",
@@ -7354,14 +7449,24 @@
       "editor:administrator:template-lookup-single-page",
       "editor:administrator:template-lookup-single-post-hello-world",
       "editor:administrator:template-lookup-taxonomy-post_format",
+      "editor:anonymous:matrix-real-user-template",
+      "editor:anonymous:matrix-real-user-template-edit",
       "editor:anonymous:template-lookup-front-page",
       "editor:anonymous:template-lookup-single",
+      "editor:author:matrix-real-user-template",
+      "editor:author:matrix-real-user-template-edit",
       "editor:author:template-lookup-front-page",
       "editor:author:template-lookup-single",
+      "editor:contributor:matrix-real-user-template",
+      "editor:contributor:matrix-real-user-template-edit",
       "editor:contributor:template-lookup-front-page",
       "editor:contributor:template-lookup-single",
+      "editor:editor:matrix-real-user-template",
+      "editor:editor:matrix-real-user-template-edit",
       "editor:editor:template-lookup-front-page",
       "editor:editor:template-lookup-single",
+      "editor:subscriber:matrix-real-user-template",
+      "editor:subscriber:matrix-real-user-template-edit",
       "editor:subscriber:template-lookup-front-page",
       "editor:subscriber:template-lookup-single",
       "site-editor:administrator:lookup-front-page",
@@ -7521,8 +7626,20 @@
   "rest-route:wp-includes/rest-api/:GET /wp/v2/wp_pattern_category/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::terms/term_writes (wp_pattern_category taxonomy controller)",
     "cases": [
+      "editor:administrator:matrix-real-pattern-category",
+      "editor:administrator:matrix-real-pattern-category-edit",
       "editor:administrator:pattern-category-get-missing",
-      "editor:anonymous:pattern-category-get-missing"
+      "editor:anonymous:matrix-real-pattern-category",
+      "editor:anonymous:matrix-real-pattern-category-edit",
+      "editor:anonymous:pattern-category-get-missing",
+      "editor:author:matrix-real-pattern-category",
+      "editor:author:matrix-real-pattern-category-edit",
+      "editor:contributor:matrix-real-pattern-category",
+      "editor:contributor:matrix-real-pattern-category-edit",
+      "editor:editor:matrix-real-pattern-category",
+      "editor:editor:matrix-real-pattern-category-edit",
+      "editor:subscriber:matrix-real-pattern-category",
+      "editor:subscriber:matrix-real-pattern-category-edit"
     ]
   },
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/users/(?P<user_id>(?:[\\d]+|me))/application-passwords/(?P<uuid>[\\w\\-]+)": {
@@ -7567,6 +7684,7 @@
   "rest-route:wp-includes/rest-api/:POST /wp/v2/menu-items/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::menu_items (WP_REST_Menu_Items_Controller)",
     "cases": [
+      "editor:administrator:matrix-real-menu-item-update",
       "editor:administrator:menu-item-update",
       "editor:administrator:menu-item-update-fields",
       "editor:administrator:menu-item-update-missing",
@@ -7584,7 +7702,11 @@
       "editor:administrator:menu-item-update-texts-kept",
       "editor:administrator:menu-item-update-to-page",
       "editor:administrator:menu-item-update-unpublish",
-      "editor:editor:menu-item-update"
+      "editor:author:matrix-real-menu-item-update",
+      "editor:contributor:matrix-real-menu-item-update",
+      "editor:editor:matrix-real-menu-item-update",
+      "editor:editor:menu-item-update",
+      "editor:subscriber:matrix-real-menu-item-update"
     ]
   },
   "rest-route:wp-includes/rest-api/:POST /wp/v2/menus": {
@@ -7604,6 +7726,7 @@
   "rest-route:wp-includes/rest-api/:POST /wp/v2/menus/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::terms/term_writes (WP_REST_Menus_Controller on the nav_menu taxonomy)",
     "cases": [
+      "editor:administrator:matrix-real-menu-update",
       "editor:administrator:menu-update-auto-add-off",
       "editor:administrator:menu-update-conflict",
       "editor:administrator:menu-update-description",
@@ -7611,7 +7734,11 @@
       "editor:administrator:menu-update-missing",
       "editor:administrator:menu-update-nothing",
       "editor:administrator:menu-update-rename",
-      "editor:administrator:menu-update-same-name"
+      "editor:administrator:menu-update-same-name",
+      "editor:author:matrix-real-menu-update",
+      "editor:contributor:matrix-real-menu-update",
+      "editor:editor:matrix-real-menu-update",
+      "editor:subscriber:matrix-real-menu-update"
     ]
   },
   "rest-route:wp-includes/rest-api/:POST /wp/v2/settings": {
@@ -7740,7 +7867,12 @@
   "rest-route:wp-includes/rest-api/:POST /wp/v2/wp_pattern_category/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::terms/term_writes (wp_pattern_category taxonomy controller)",
     "cases": [
+      "editor:administrator:matrix-real-pattern-category-update",
       "editor:administrator:pattern-category-update",
+      "editor:author:matrix-real-pattern-category-update",
+      "editor:contributor:matrix-real-pattern-category-update",
+      "editor:editor:matrix-real-pattern-category-update",
+      "editor:subscriber:matrix-real-pattern-category-update",
       "editor:subscriber:pattern-category-update"
     ]
   },
@@ -8542,13 +8674,23 @@
     "rust": "wprs-rest::menu_items::update_item (WP_REST_Menu_Items_Controller)",
     "cases": [
       "editor:administrator:batch-update-menu-items",
-      "editor:administrator:menu-item-put"
+      "editor:administrator:matrix-real-menu-item-update",
+      "editor:administrator:menu-item-put",
+      "editor:author:matrix-real-menu-item-update",
+      "editor:contributor:matrix-real-menu-item-update",
+      "editor:editor:matrix-real-menu-item-update",
+      "editor:subscriber:matrix-real-menu-item-update"
     ]
   },
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/menu-items/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::menu_items::update_item (WP_REST_Menu_Items_Controller)",
     "cases": [
-      "editor:administrator:menu-item-patch"
+      "editor:administrator:matrix-real-menu-item-update",
+      "editor:administrator:menu-item-patch",
+      "editor:author:matrix-real-menu-item-update",
+      "editor:contributor:matrix-real-menu-item-update",
+      "editor:editor:matrix-real-menu-item-update",
+      "editor:subscriber:matrix-real-menu-item-update"
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-autosaves-controller.php:rest_prepare_autosave": {
@@ -14396,30 +14538,62 @@
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/blocks/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::delete_item, wp_block)",
     "cases": [
+      "editor:administrator:matrix-real-block-delete",
+      "editor:author:matrix-real-block-delete",
+      "editor:contributor:matrix-real-block-delete",
+      "editor:editor:matrix-real-block-delete",
+      "editor:subscriber:matrix-real-block-delete",
       "site-editor:administrator:method-blocks"
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/font-families/(?P<font_family_id>[\\d]+)/font-faces/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Faces_Controller::delete_item)",
     "cases": [
+      "editor:administrator:matrix-real-font-face-delete",
+      "editor:author:matrix-real-font-face-delete",
+      "editor:contributor:matrix-real-font-face-delete",
+      "editor:editor:matrix-real-font-face-delete",
+      "editor:subscriber:matrix-real-font-face-delete",
       "site-editor:administrator:fonts:font-face-delete"
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/font-families/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Families_Controller::delete_item)",
     "cases": [
+      "editor:administrator:matrix-real-font-family-delete",
+      "editor:author:matrix-real-font-family-delete",
+      "editor:contributor:matrix-real-font-family-delete",
+      "editor:editor:matrix-real-font-family-delete",
+      "editor:subscriber:matrix-real-font-family-delete",
       "site-editor:administrator:fonts:font-delete"
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/navigation/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::delete_item, wp_navigation)",
     "cases": [
+      "editor:administrator:matrix-real-navigation-delete",
+      "editor:author:matrix-real-navigation-delete",
+      "editor:contributor:matrix-real-navigation-delete",
+      "editor:editor:matrix-real-navigation-delete",
+      "editor:subscriber:matrix-real-navigation-delete",
       "site-editor:administrator:method-navigation"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/blocks/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::get_item, wp_block)",
     "cases": [
+      "editor:administrator:matrix-real-block",
+      "editor:administrator:matrix-real-block-edit",
+      "editor:anonymous:matrix-real-block",
+      "editor:anonymous:matrix-real-block-edit",
+      "editor:author:matrix-real-block",
+      "editor:author:matrix-real-block-edit",
+      "editor:contributor:matrix-real-block",
+      "editor:contributor:matrix-real-block-edit",
+      "editor:editor:matrix-real-block",
+      "editor:editor:matrix-real-block-edit",
+      "editor:subscriber:matrix-real-block",
+      "editor:subscriber:matrix-real-block-edit",
       "site-editor:administrator:method-blocks"
     ]
   },
@@ -14433,12 +14607,22 @@
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/blocks/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_block)",
     "cases": [
+      "editor:administrator:matrix-real-block-update",
+      "editor:author:matrix-real-block-update",
+      "editor:contributor:matrix-real-block-update",
+      "editor:editor:matrix-real-block-update",
+      "editor:subscriber:matrix-real-block-update",
       "site-editor:administrator:method-blocks"
     ]
   },
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/font-families/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Families_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-font-family-update",
+      "editor:author:matrix-real-font-family-update",
+      "editor:contributor:matrix-real-font-family-update",
+      "editor:editor:matrix-real-font-family-update",
+      "editor:subscriber:matrix-real-font-family-update",
       "site-editor:administrator:fonts:font-methods"
     ]
   },
@@ -14451,12 +14635,22 @@
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/menus/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::term_writes (WP_REST_Menus_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-menu-update",
+      "editor:author:matrix-real-menu-update",
+      "editor:contributor:matrix-real-menu-update",
+      "editor:editor:matrix-real-menu-update",
+      "editor:subscriber:matrix-real-menu-update",
       "site-editor:administrator:method-menus"
     ]
   },
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/navigation/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_navigation)",
     "cases": [
+      "editor:administrator:matrix-real-navigation-update",
+      "editor:author:matrix-real-navigation-update",
+      "editor:contributor:matrix-real-navigation-update",
+      "editor:editor:matrix-real-navigation-update",
+      "editor:subscriber:matrix-real-navigation-update",
       "site-editor:administrator:method-navigation"
     ]
   },
@@ -14482,6 +14676,11 @@
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/wp_pattern_category/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::term_writes (WP_REST_Terms_Controller::update_item, wp_pattern_category)",
     "cases": [
+      "editor:administrator:matrix-real-pattern-category-update",
+      "editor:author:matrix-real-pattern-category-update",
+      "editor:contributor:matrix-real-pattern-category-update",
+      "editor:editor:matrix-real-pattern-category-update",
+      "editor:subscriber:matrix-real-pattern-category-update",
       "site-editor:administrator:method-pattern-categories"
     ]
   },
@@ -14494,6 +14693,11 @@
   "rest-route:wp-includes/rest-api/:POST /wp/v2/blocks/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_block)",
     "cases": [
+      "editor:administrator:matrix-real-block-update",
+      "editor:author:matrix-real-block-update",
+      "editor:contributor:matrix-real-block-update",
+      "editor:editor:matrix-real-block-update",
+      "editor:subscriber:matrix-real-block-update",
       "site-editor:administrator:method-blocks"
     ]
   },
@@ -14514,6 +14718,11 @@
   "rest-route:wp-includes/rest-api/:POST /wp/v2/font-families/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Families_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-font-family-update",
+      "editor:author:matrix-real-font-family-update",
+      "editor:contributor:matrix-real-font-family-update",
+      "editor:editor:matrix-real-font-family-update",
+      "editor:subscriber:matrix-real-font-family-update",
       "site-editor:administrator:fonts:font-update"
     ]
   },
@@ -14533,6 +14742,11 @@
   "rest-route:wp-includes/rest-api/:POST /wp/v2/navigation/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_navigation)",
     "cases": [
+      "editor:administrator:matrix-real-navigation-update",
+      "editor:author:matrix-real-navigation-update",
+      "editor:contributor:matrix-real-navigation-update",
+      "editor:editor:matrix-real-navigation-update",
+      "editor:subscriber:matrix-real-navigation-update",
       "site-editor:administrator:method-navigation"
     ]
   },
@@ -14560,12 +14774,22 @@
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/blocks/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_block)",
     "cases": [
+      "editor:administrator:matrix-real-block-update",
+      "editor:author:matrix-real-block-update",
+      "editor:contributor:matrix-real-block-update",
+      "editor:editor:matrix-real-block-update",
+      "editor:subscriber:matrix-real-block-update",
       "site-editor:administrator:method-blocks"
     ]
   },
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/font-families/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::font_families (WP_REST_Font_Families_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-font-family-update",
+      "editor:author:matrix-real-font-family-update",
+      "editor:contributor:matrix-real-font-family-update",
+      "editor:editor:matrix-real-font-family-update",
+      "editor:subscriber:matrix-real-font-family-update",
       "site-editor:administrator:fonts:font-update"
     ]
   },
@@ -14578,47 +14802,82 @@
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/menus/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::term_writes (WP_REST_Menus_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-menu-update",
+      "editor:author:matrix-real-menu-update",
+      "editor:contributor:matrix-real-menu-update",
+      "editor:editor:matrix-real-menu-update",
+      "editor:subscriber:matrix-real-menu-update",
       "site-editor:administrator:method-menus"
     ]
   },
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/navigation/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::post_writes (WP_REST_Posts_Controller::update_item, wp_navigation)",
     "cases": [
+      "editor:administrator:matrix-real-navigation-update",
+      "editor:author:matrix-real-navigation-update",
+      "editor:contributor:matrix-real-navigation-update",
+      "editor:editor:matrix-real-navigation-update",
+      "editor:subscriber:matrix-real-navigation-update",
       "site-editor:administrator:method-navigation"
     ]
   },
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/wp_pattern_category/(?P<id>[\\d]+)": {
     "rust": "wprs-rest::term_writes (WP_REST_Terms_Controller::update_item, wp_pattern_category)",
     "cases": [
+      "editor:administrator:matrix-real-pattern-category-update",
+      "editor:author:matrix-real-pattern-category-update",
+      "editor:contributor:matrix-real-pattern-category-update",
+      "editor:editor:matrix-real-pattern-category-update",
+      "editor:subscriber:matrix-real-pattern-category-update",
       "site-editor:administrator:method-pattern-categories"
     ]
   },
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/templates/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)": {
     "rust": "wprs-rest::templates (WP_REST_Templates_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-user-template-update",
+      "editor:author:matrix-real-user-template-update",
+      "editor:contributor:matrix-real-user-template-update",
+      "editor:editor:matrix-real-user-template-update",
+      "editor:subscriber:matrix-real-user-template-update",
       "site-editor:administrator:method-templates"
     ]
   },
   "rest-route:wp-includes/rest-api/:PATCH /wp/v2/templates/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)": {
     "rust": "wprs-rest::templates (WP_REST_Templates_Controller::update_item)",
     "cases": [
+      "editor:administrator:matrix-real-user-template-update",
+      "editor:author:matrix-real-user-template-update",
+      "editor:contributor:matrix-real-user-template-update",
+      "editor:editor:matrix-real-user-template-update",
+      "editor:subscriber:matrix-real-user-template-update",
       "site-editor:administrator:method-templates"
     ]
   },
   "rest-route:wp-includes/rest-api/:POST /wp/v2/templates/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)": {
     "rust": "wprs-rest::templates (WP_REST_Templates_Controller::update_item)",
     "cases": [
-      "site-editor:administrator:method-templates",
+      "editor:administrator:matrix-real-user-template-update",
+      "editor:author:matrix-real-user-template-update",
+      "editor:contributor:matrix-real-user-template-update",
+      "editor:editor:matrix-real-user-template-update",
+      "editor:subscriber:matrix-real-user-template-update",
       "site-editor:administrator:add-template",
+      "site-editor:administrator:method-templates",
       "site-editor:administrator:save-home-template"
     ]
   },
   "rest-route:wp-includes/rest-api/:DELETE /wp/v2/templates/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)": {
     "rust": "wprs-rest::templates (WP_REST_Templates_Controller::delete_item)",
     "cases": [
+      "editor:administrator:matrix-real-user-template-delete",
+      "editor:author:matrix-real-user-template-delete",
+      "editor:contributor:matrix-real-user-template-delete",
+      "editor:editor:matrix-real-user-template-delete",
+      "editor:subscriber:matrix-real-user-template-delete",
+      "site-editor:administrator:create-template",
       "site-editor:administrator:method-templates",
-      "site-editor:administrator:trash-template",
-      "site-editor:administrator:create-template"
+      "site-editor:administrator:trash-template"
     ]
   },
   "rest-route:wp-includes/rest-api/:PUT /wp/v2/template-parts/(?P<id>([^\\/:<>\\*\\?\"\\|]+(?:\\/[^\\/:<>\\*\\?\"\\|]+)?)[\\/\\w%-]+)": {
@@ -19772,9 +20031,14 @@
     ]
   },
   "function:wp-includes/functions.php:do_feed": {
-    "rust": "wp-includes/wprs-feeds/src/rss2.rs::invalid_feed",
+    "rust": "wprs-feeds::rss2 (do_feed template dispatch; wp_die for unknown types)",
     "cases": [
-      "http:feed"
+      "http:feed",
+      "http:feed-atom",
+      "http:feed-rdf",
+      "http:feed-rss092",
+      "http:comments-feed",
+      "http:feed-invalid-type"
     ]
   },
   "function:wp-includes/functions.php:mysql2date": {
@@ -28013,6 +28277,8 @@
   "function:wp-includes/link-template.php:get_post_comments_feed_link": {
     "rust": "wprs-feeds::permalinks::get_post_comments_feed_link_for",
     "cases": [
+      "http:comments-feed",
+      "http:comments-feed-atom-post",
       "link-template:urls"
     ]
   },
@@ -28037,6 +28303,11 @@
   "function:wp-includes/link-template.php:get_feed_link": {
     "rust": "wprs-feeds::permalinks::get_feed_link",
     "cases": [
+      "http:home",
+      "http:category",
+      "http:feed",
+      "http:feed-atom",
+      "http:comments-feed-site",
       "link-template:urls"
     ]
   },
@@ -28049,18 +28320,24 @@
   "function:wp-includes/link-template.php:get_search_feed_link": {
     "rust": "wprs-feeds::permalinks::get_search_feed_link",
     "cases": [
+      "http:search",
+      "http:search-private",
       "link-template:urls"
     ]
   },
   "function:wp-includes/link-template.php:get_author_feed_link": {
     "rust": "wprs-feeds::permalinks::get_author_feed_link",
     "cases": [
+      "http:author",
       "link-template:urls"
     ]
   },
   "function:wp-includes/link-template.php:get_term_feed_link": {
     "rust": "wprs-feeds::permalinks::get_term_feed_link",
     "cases": [
+      "http:category",
+      "http:tag",
+      "http:feed-atom-category",
       "link-template:urls"
     ]
   },
@@ -28335,15 +28612,18 @@
     ]
   },
   "function:wp-includes/link-template.php:get_category_feed_link": {
-    "rust": "wprs-feeds::permalinks::get_category_feed_link",
+    "rust": "wprs-feeds::permalinks::get_term_feed_link (category)",
     "cases": [
-      "link-template:urls"
+      "link-template:urls",
+      "http:category",
+      "http:feed-atom-category"
     ]
   },
   "function:wp-includes/link-template.php:get_tag_feed_link": {
-    "rust": "wprs-feeds::permalinks::get_tag_feed_link",
+    "rust": "wprs-feeds::permalinks::get_term_feed_link (post_tag)",
     "cases": [
-      "link-template:urls"
+      "link-template:urls",
+      "http:tag"
     ]
   },
   "function:wp-includes/link-template.php:get_search_comments_feed_link": {
@@ -29116,6 +29396,49 @@
     "rust": "wprs_model::taxonomy_api::create_initial_taxonomies",
     "cases": [
       "suite:create_initial_taxonomies"
+    ]
+  },
+  "function:wp-includes/functions.php:do_feed_rss2": {
+    "rust": "wprs-feeds::rss2 / wprs-theme::comment_feed",
+    "cases": [
+      "http:feed",
+      "http:comments-feed",
+      "http:comments-feed-site"
+    ]
+  },
+  "function:wp-includes/functions.php:do_feed_atom": {
+    "rust": "wprs-feeds::formats / wprs-theme::comment_feed",
+    "cases": [
+      "http:feed-atom",
+      "http:comments-feed-atom-post"
+    ]
+  },
+  "function:wp-includes/functions.php:do_feed_rdf": {
+    "rust": "wprs-feeds::formats",
+    "cases": [
+      "http:feed-rdf",
+      "http:feed-rdf-author"
+    ]
+  },
+  "function:wp-includes/functions.php:do_feed_rss": {
+    "rust": "wprs-feeds::formats",
+    "cases": [
+      "http:feed-rss092"
+    ]
+  },
+  "function:wp-includes/robots-template.php:wp_robots_noindex": {
+    "rust": "wprs-theme::page::robots",
+    "cases": [
+      "http:home-private",
+      "http:post-private-site",
+      "http:search-private"
+    ]
+  },
+  "function:wp-includes/robots-template.php:wp_robots_no_robots": {
+    "rust": "wprs-theme::page::robots (replytocom, unapproved comment preview)",
+    "cases": [
+      "http:post-replytocom",
+      "http:post-unapproved-preview"
     ]
   }
 }
