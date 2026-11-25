@@ -47,6 +47,11 @@ SUITES = {
         _op('get_the_archive_description'), _op('the_archive_description'),
         _op('the_archive_description', '<div>', '</div>'),
     ], False),
+    'theme:tags-titles2': ([
+        _op('wp_title'), _op('wp_title', '|', False), _op('wp_title', '|', False, 'right'), _op('wp_title', '', False),
+        _op('wp_title', ' - ', True, 'right'), _op('wp_title', 'x', False, 'bogus'), _op('wp_title', '&raquo;', True, 'left'),
+        _op('post_type_archive_title'), _op('post_type_archive_title', 'P: ', False), _op('get_the_post_type_description'),
+    ], False),
     'theme:tags-datetime': ([
         _op('get_the_date'), _op('get_the_date', 'Y-m-d'), _op('get_the_date', 'l, F jS, Y \\a\\t g:i a'),
         _op('get_the_date', '0'), _op('get_the_date', '', 1), _op('get_the_date', 'c', 5), _op('get_the_date', 'Y', 999999),

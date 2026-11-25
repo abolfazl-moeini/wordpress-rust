@@ -79,6 +79,14 @@ fn call(
             general::the_search_query(ctx)?;
             Json::Null
         }
+        "wp_title" => optional(general::wp_title(
+            ctx,
+            arg_str(args, 0, "&raquo;").as_bytes(),
+            arg_bool(args, 1, true),
+            arg_str(args, 2, "").as_bytes(),
+        )?),
+        "post_type_archive_title" => optional(general::post_type_archive_title(ctx)?),
+        "get_the_post_type_description" => text_json(general::get_the_post_type_description(ctx)?),
         "get_the_archive_title" => text_json(general::get_the_archive_title(ctx)?),
         "get_the_archive_description" => text_json(general::get_the_archive_description(ctx)?),
         "the_archive_title" => {
