@@ -460,3 +460,139 @@ pub fn find_post_by_old_date<C: QueryContext>(
     }
     Ok(id)
 }
+
+/// PHP 8 `sort()` ordering of two scalars: numeric strings compare as numbers,
+/// everything else as strings.
+fn php_compare(a: &Value, b: &Value) -> std::cmp::Ordering {
+    match (a.numeric_value(), b.numeric_value()) {
+        (Some(x), Some(y)) => x
+            .to_float()
+            .partial_cmp(&y.to_float())
+            .unwrap_or(std::cmp::Ordering::Equal),
+        _ => a.to_string_bytes().cmp(&b.to_string_bytes()),
+    }
+}
+
+fn sorted_list(values: Vec<Value>) -> Value {
+    let mut values = values;
+    values.sort_by(php_compare);
+    let mut out = PhpArray::new();
+    for (i, v) in values.into_iter().enumerate() {
+        out.insert(wprs_php::Key::Int(i as i64), v);
+    }
+    Value::Array(out)
+}
+
+fn as_list(value: &Value) -> Vec<Value> {
+    match value {
+        Value::Array(list) => list.iter().map(|(_, v)| v.clone()).collect(),
+        other => vec![other.clone()],
+    }
+}
+
+/// `WP_Query::generate_cache_key( $args, $sql )`: `wp_query:<md5>`.
+pub fn generate_cache_key(
+    query: &WpQuery,
+    args: &PhpArray,
+    sql: &[u8],
+) -> Result<String, QueryError> {
+    let mut args = args.clone();
+    for name in [
+        "cache_results",
+        "fields",
+        "lazy_load_term_meta",
+        "update_post_meta_cache",
+        "update_post_term_cache",
+        "update_menu_item_cache",
+        "suppress_filters",
+    ] {
+        args.remove(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()));
+    }
+    let key = |name: &str| wprs_php::Key::from_bytes(name.as_bytes().to_vec());
+    let post_type = args.get(&key("post_type")).cloned();
+    let post_type = match post_type {
+        Some(v) if v.to_bool() => {
+            if matches!(&v, Value::String(s) if s == b"any") {
+                // array_values( get_post_types( [ 'exclude_from_search' => false ] ) )
+                Value::Array(
+                    ["post", "page", "attachment"]
+                        .iter()
+                        .enumerate()
+                        .map(|(i, n)| {
+                            (
+                                wprs_php::Key::Int(i as i64),
+                                Value::String(n.as_bytes().to_vec()),
+                            )
+                        })
+                        .fold(PhpArray::new(), |mut a, (k, v)| {
+                            a.insert(k, v);
+                            a
+                        }),
+                )
+            } else {
+                v
+            }
+        }
+        _ => Value::String(if query.flags.is_attachment {
+            b"attachment".to_vec()
+        } else if query.flags.is_page {
+            b"page".to_vec()
+        } else {
+            b"post".to_vec()
+        }),
+    };
+    args.insert(key("post_type"), sorted_list(as_list(&post_type)));
+    for name in ["post__in", "post_parent__in"] {
+        if let Some(Value::Array(list)) = args.get(&key(name)).cloned() {
+            let mut ids: Vec<i64> = Vec::new();
+            for (_, v) in list.iter() {
+                let id = v.to_int().abs();
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            args.insert(
+                key(name),
+                sorted_list(ids.into_iter().map(Value::Int).collect()),
+            );
+        }
+    }
+    if let Some(Value::Array(list)) = args.get(&key("post_name__in")).cloned() {
+        let mut names: Vec<Value> = Vec::new();
+        for (_, v) in list.iter() {
+            if !names.contains(v) {
+                names.push(v.clone());
+            }
+        }
+        args.insert(key("post_name__in"), sorted_list(names));
+    }
+    if let Some(status) = args.get(&key("post_status")).cloned()
+        && !matches!(status, Value::Null)
+    {
+        args.insert(key("post_status"), sorted_list(as_list(&status)));
+    }
+    if !args.iter().any(|(k, _)| k == &key("orderby")) {
+        args.insert(key("orderby"), Value::String(b"date".to_vec()));
+    }
+    // ksort( $args )
+    let mut entries: Vec<(wprs_php::Key, Value)> =
+        args.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    entries.sort_by(|a, b| {
+        let text = |k: &wprs_php::Key| match k {
+            wprs_php::Key::Int(n) => n.to_string().into_bytes(),
+            wprs_php::Key::String(s) => s.clone(),
+        };
+        match (&a.0, &b.0) {
+            (wprs_php::Key::Int(x), wprs_php::Key::Int(y)) => x.cmp(y),
+            _ => text(&a.0).cmp(&text(&b.0)),
+        }
+    });
+    let mut sorted = PhpArray::new();
+    for (k, v) in entries {
+        sorted.insert(k, v);
+    }
+    let mut data = wprs_php::php_serialize(&Value::Array(sorted))
+        .map_err(|_| QueryError::Unsupported("serializing query arguments"))?;
+    data.extend_from_slice(sql);
+    Ok(format!("wp_query:{}", wprs_php::functions::md5_hex(&data)))
+}

@@ -172,11 +172,21 @@ def calls(rng):
     posts_ids = [B + i for i in (20, 21, 22, 30)]
     page_ids = [B + 1, B + 2, B + 4]
     att_ids = [B + 60, B + 61]
-    for name in ('clean_post_cache', 'update_post_caches', 'update_post_author_caches', 'update_post_parent_caches', '_prime_post_caches'):
+    for name in ('clean_post_cache', 'update_post_caches', 'update_post_author_caches', 'update_post_parent_caches', '_prime_post_caches', '_prime_post_parent_id_caches'):
         for ids in (posts_ids[:2], posts_ids, page_ids, att_ids + posts_ids[:1], [B + 20, 999999], [], page_ids + posts_ids[:1]):
             for opts in ({}, {'prep': ids[:2], 'pages': True}, {'prep': posts_ids, 'probe': page_ids}, {'term': False}, {'meta': False},
-                         {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids}):
+                         {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids},
+                         {'preparent': ids[:1]}, {'preparent': ids[1:], 'prep': ids[:1]}):
                 out.append({'fn': 'cache_op', 'args': [name, ids, opts]})
+    for _ in range(80):
+        args = get_posts_args(rng)
+        if rng.random() < .3:
+            args['post_name__in'] = rng.choice([['b', 'a', 'a'], ['x'], [], ['10', '9']])
+        if rng.random() < .3:
+            args['post_parent__in'] = rng.choice([['3', 1, -2, 1], [], [5]])
+        if rng.random() < .2:
+            args.update({'cache_results': True, 'fields': 'ids', 'lazy_load_term_meta': False, 'update_post_meta_cache': False, 'suppress_filters': True})
+        out.append({'fn': 'generate_cache_key', 'args': [args, rng.choice(['SELECT 1', 'SELECT * FROM x WHERE a LIKE "%b%"', '']), rng.random() < .3, rng.random() < .3]})
     out.append({'fn': 'get_all_page_ids', 'args': []})
     for kind in ('attachment', 'post', 'page', 'nope', '', 'book'):
         out.append({'fn': 'get_available_post_mime_types', 'args': [kind]})
@@ -209,6 +219,35 @@ def write_setup(rng):
     for table in EMPTY:
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
         setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    # Fixed posts for the trashed-suffix and trashed-comment functions.
+    fixed = [(200, 'Cmt', 'cmt-200', 'publish', 'post'), (201, 'Cmt', 'cmt-201', 'publish', 'post'),
+             (202, 'Cmt', 'cmt-202', 'draft', 'post'), (203, 'Cmt', 'cmt-203', 'publish', 'page'),
+             (206, 'Long', 'x' * 200, 'publish', 'post'), (207, 'Long', '%e4%bd%a0' * 30, 'publish', 'post'),
+             (208, 'Plain', 'plain', 'publish', 'post'), (209, 'Dup', 'dup-slug', 'trash', 'post'),
+             (210, 'Dup', 'dup-slug', 'trash', 'page'), (211, 'Dup', 'dup-slug', 'publish', 'post'),
+             (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
+             (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
+             (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post')]
+    values = ','.join(
+        f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
+        f"{esc(name)},'','','2022-01-02 00:00:00','2022-01-02 00:00:00','',0,{esc('http://example.test/?p=%d' % (B + pid))},0,"
+        f"{esc(ptype)},{esc((rest or [''])[0])},0)" for pid, title, name, status, ptype, *rest in fixed)
+    setup.append('INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+                 'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+                 'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,'
+                 'comment_count) VALUES ' + values)
+    setup.append("UPDATE {prefix}posts SET post_date = '2030-05-06 07:08:09', post_date_gmt = '2030-05-06 07:08:09' WHERE ID = %d" % (B + 216))
+    setup.append("UPDATE {prefix}posts SET to_ping = 'http://a.test/ping\nnot-a-url  https://b.test/x?y=1 ftp://c.test/' WHERE ID = %d" % (B + 217))
+    setup.append("UPDATE {prefix}posts SET guid = '' WHERE ID IN (%d, %d)" % (B + 216, B + 218))
+    setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,'_wp_page_template','templates/wide.php'),(%d,'_wp_page_template','default'),"
+                 "(%d,'extra','one'),(%d,'extra','two'),(%d,'Mixed','c')" % (B + 215, B + 214, B + 215, B + 215, B + 214))
+    comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
+                (7, 202, '1'), (8, 203, '0')]
+    setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
+                 'comment_author_url,comment_author_IP,comment_date,comment_date_gmt,comment_content,comment_karma,'
+                 'comment_approved,comment_agent,comment_type,comment_parent,user_id) VALUES ' + ','.join(
+                     f"({B + cid},{B + pid},'a','','','','2022-01-01 00:00:00','2022-01-01 00:00:00','c',0,{esc(st)},'','comment',0,0)"
+                     for cid, pid, st in comments))
     return setup, info
 
 
@@ -260,6 +299,53 @@ def write_calls(rng, info):
              rng.choice([{'width': 10, 'height': 5}, {'file': 'a.jpg', 'sizes': {'thumbnail': {'file': 'a-150x150.jpg'}}}, [], '', 'x', None]), ids=[pid])
     call('wp_update_attachment_metadata', 999999, {'a': 1}, ids=[])
     call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
+    pic = B + 214
+    seeds = [['lastpostmodified:server', 'timeinfo'], ['lastpostdate:gmt', 'timeinfo'], ['lastpostdate:blog:post', 'timeinfo'],
+             ['posts-post', 'counts'], ['posts-post_readable', 'counts'], ['posts-page', 'counts'], ['other', 'timeinfo']]
+    for flag in (0, 1, 0):
+        call('set_option', 'default_pingback_flag', flag)
+        for pid in (217, 218, 217, 999999):
+            call('transition_op', '_publish_post_hook', 'publish', 'draft', B + pid if pid < B else pid, {}, ids=[pid])
+            call('cron_events', 'do_pings')
+    call('wp_set_post_tags', B + 217, 'alpha,beta', False, ids=[217])
+    for new, old in (('publish', 'draft'), ('draft', 'publish'), ('publish', 'publish'), ('pending', 'draft'), ('trash', 'publish'), ('future', 'draft'), ('publish', 'future')):
+        for pid in (217, 216, 218):
+            p = B + pid
+            call('transition_op', '_transition_post_status', new, old, p, {'seed': seeds}, ids=[pid], filters=SITE)
+            call('transition_op', '_update_term_count_on_transition_post_status', new, old, p, {}, ids=[pid])
+            call('cron_events', 'publish_future_post')
+    for pid in (216, 217, 218):
+        call('transition_op', '_future_post_hook', 'future', 'draft', B + pid if pid < B else pid, {}, ids=[pid], filters=SITE)
+        call('cron_events', 'publish_future_post')
+    for clear in (False, True, False, True, True, False):
+        call('wp_schedule_update_user_counts', clear)
+    call('wp_get_attachment_thumb_url', pic, ids=[214])
+    call('update_attached_file', pic, '/srv/uploads/2026/11/pic.jpg', '/srv/uploads', ids=[214])
+    call('wp_get_attachment_thumb_url', pic, ids=[214])
+    call('wp_update_attachment_metadata', pic, {'width': 300, 'height': 200, 'file': '2026/11/pic.jpg', 'sizes': {
+        'thumbnail': {'file': 'pic-150x150.jpg', 'width': 150, 'height': 150, 'mime-type': 'image/jpeg'}}}, ids=[214])
+    call('wp_get_attachment_thumb_url', pic, ids=[214])
+    call('wp_get_attachment_thumb_url', pic, ids=[214], filters={'wp_get_attachment_thumb_url': 'http://x.test/t.jpg'})
+    call('wp_get_attachment_thumb_url', B + 215, ids=[215])
+    call('wp_get_attachment_thumb_url', 999999, ids=[])
+    call('wp_get_attachment_thumb_url', 0, ids=[])
+    call('wp_get_attachment_thumb_url', B + 20, ids=[20])
+    mimes = ['image/jpeg', 'image/png', 'audio/mpeg', 'video/mp4', 'application/pdf', 'text/plain', 'application/zip', 'application/x-gzip',
+             'application/vnd.ms-excel', 'application/msword', 'application/octet-stream', 'text/html', 'application/javascript', 'image', 'audio',
+             'foo', 'bar/baz', 'x-spreadsheet/y', '', '0', 'application/x-shockwave-flash', 'application/vnd.oasis.opendocument.text']
+    for m in mimes + [B + 214, B + 215, B + 60, B + 61, B + 20, 999999, 0, '5', 7, 1.5, True]:
+        # Other extensions list both formats and pick by directory read order, which Rust refuses.
+        for ext in (None, '.svg', '.png', 'svg', 'PNG'):
+            if ext is None:
+                call('wp_mime_type_icon', m, filters=SITE)
+            else:
+                call('wp_mime_type_icon', m, ext, filters=SITE)
+    for pid in (B + 20, B + 1, pic, 999999, 0):
+        call('get_page', pid)
+    for url in ('http://site.test/?attachment_id=%d' % pic, 'http://site.test/?p=%d' % (B + 20), 'http://site.test/?p=%d' % pic,
+                'http://other.test/?attachment_id=5', 'http://site.test/', 'http://site.test/about/', 'http://site.test/?page_id=%d' % (B + 1),
+                'site.test', '', 'http://site.test/?attachment_id=', 'http://site.test/pic/', 'http://site.test/post-21/'):
+        call('is_local_attachment', url, filters=SITE)
     for key in ('color', 'rating', 'nope', '', '0'):
         call('delete_post_meta_by_key', key, ids=posts[:10])
     tag_inputs = ['alpha,beta', ' alpha , gamma ,, ', '', [], ['one', 'two', 'two'], [5, 'seven'], ',,', 'a b', '0', ['0'], 'x' * 3,
@@ -274,6 +360,14 @@ def write_calls(rng, info):
         call('wp_set_post_terms', B + pid, rng.choice(tag_inputs), rng.choice(['post_tag', 'category']), rng.random() < .4, ids=[pid])
     for pid in fresh[:10]:
         call('wp_set_post_tags', B + pid, rng.choice(tag_inputs), rng.random() < .5, ids=[pid])  # again, over existing relationships
+    for pid in fresh[:12]:
+        for tax in ('post_tag', 'category', 'post_format', 'nope'):
+            for args in ({}, {'fields': 'ids'}, {'fields': 'names'}, {'fields': 'slugs'}, {'fields': 'tt_ids'},
+                         {'orderby': 'term_id', 'order': 'DESC'}, {'orderby': 'slug', 'fields': 'slugs'}, {'orderby': 'count', 'fields': 'ids', 'order': 'desc'}):
+                call('wp_get_post_terms', B + pid, tax, args)
+        call('wp_get_post_tags', B + pid)
+        call('wp_get_post_tags', B + pid, {'fields': 'names'})
+    call('wp_get_post_terms', 999999, 'post_tag')
     drafts = by('post', ('auto-draft',)) + by('post', ('draft',))
     for pid in fresh[26:] + drafts[:3]:
         call('wp_set_post_categories', B + pid, rng.choice(cat_inputs), rng.random() < .4, ids=[pid])
@@ -295,6 +389,16 @@ def write_calls(rng, info):
     autos = [i['id'] for i in info if i['status'] == 'auto-draft']
     call('wp_delete_auto_drafts', ids=autos)
     call('wp_delete_auto_drafts', ids=autos)
+    for pid in (200, 201, 202, 203, 200, 999999):
+        call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
+        call('wp_untrash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
+        call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
+    for pid in (200, 201, 202, 203):
+        call('wp_untrash_post_comments', B + pid, ids=[pid])
+    for pid in (206, 207, 208, 208, 212, 213, 211):
+        call('wp_add_trashed_suffix_to_post_name_for_post', B + pid, ids=[pid])
+    for name, skip in (('dup-slug', 209), ('dup-slug', 0), ('none-slug', 0), ('dup-slug', 999999), ('post-%d' % (B + 1), 0)):
+        call('wp_add_trashed_suffix_to_post_name_for_trashed_posts', name, B + skip if 0 < skip < B else skip, ids=[209, 210, 211, 212])
     for pt in ('post', 'page', 'attachment', 'revision', 'nav_menu_item', 'custom_css', 'wp_block', 'wp_template', 'wp_font_family', 'nope', '', 5, ['post']):
         call('use_block_editor_for_post_type', pt)
         call('use_block_editor_for_post_type', pt, filters={'use_block_editor_for_post_type': False})
@@ -323,6 +427,17 @@ def write_calls(rng, info):
         call('wp_check_post_hierarchy_for_loops', parent, pid, ids=[i - B for i in loop_ids])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
+    # WP_Post magic accessors over posts with terms, parents and meta.
+    call('wp_set_post_categories', B + 217, [1], False, ids=[217])
+    for pid in [217, 1, 2, 4, 5, 6, 9, 14, 20, 21, 22, 30, 60, 61, 80, 85, 200, 214, 215, 999999, 0]:
+        p = B + pid if 0 < pid < B else pid
+        call('wp_post_to_array', p)
+        for key in ('ancestors', 'page_template', 'post_category', 'tags_input', '_wp_page_template', 'color', 'extra', 'Mixed', 'mixed', 'EXTRA', 'nope', '', '0',
+                    'post_title', 'rating', '_wp_attached_file'):
+            call('wp_post_isset', p, key)
+            if key in ('', '0') and pid == 214:
+                continue  # raw values: PHP serializes arrays, Rust stores JSON
+            call('wp_post_get', p, key)
     return out
 
 
@@ -373,8 +488,28 @@ def query_cases(rng):
         calls.append({'fn': 'set_query_var', 'args': ['nope', 'now-set']})
         calls.append({'fn': 'get_query_var', 'args': ['nope', 'fallback']})
         calls.append({'fn': 'get_query_var', 'args': [5, 'x']})
+        # A search puts a random per-process placeholder into the vars; its hash cannot match.
+        hashable = 's' not in vars_
+        if hashable:
+            calls.append({'fn': 'query_vars_serialized', 'args': []})
+        for name in ('query_vars_hash', 'query_vars_changed', 'nope', ''):
+            if hashable or name != 'query_vars_hash':
+                calls += [{'fn': '__get', 'args': [name]}, {'fn': '__isset', 'args': [name]}]
+        calls += [{'fn': 'parse_query_vars', 'args': []}, {'fn': '__get', 'args': ['query_vars_changed']},
+                  *([{'fn': '__get', 'args': ['query_vars_hash']}] if hashable else []),
+                  {'fn': 'is_comments_popup', 'args': []}, {'fn': 'lazyload_term_meta', 'args': ['chk']}, {'fn': 'lazyload_comment_meta', 'args': [None]},
+                  {'fn': '__call', 'args': ['nope']}, {'fn': '__call', 'args': ['init_query_flags']}, {'fn': 'is_home', 'args': []},
+                  {'fn': 'is_single', 'args': []}, {'fn': 'is_404', 'args': []}, {'fn': 'is_embed', 'args': []}, {'fn': 'is_singular', 'args': []},
+                  {'fn': 'is_main_query', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):
+        calls = [{'fn': 'have_comments', 'args': []}]
+        for _ in range(6):
+            calls += [{'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
+        calls += [{'fn': 'have_comments', 'args': []}, {'fn': 'rewind_comments', 'args': []}, {'fn': 'next_comment', 'args': []},
+                  {'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
+        out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
     return out
 
 
@@ -452,6 +587,12 @@ def user_calls(rng):
     call('wp_is_password_reset_allowed_for_user', 2, filters={'allow_password_reset': False})
     call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': []})
     call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': {'a': 1}})
+    def single_usermeta_join(a):
+        # The tables are TEMPORARY here, and MySQL cannot join one to itself: a second usermeta join fails on both sides.
+        groups = [bool(a.get('meta_key') or a.get('meta_value')), 'meta_query' in a, bool(a.get('role')), 'role__in' in a, 'role__not_in' in a,
+                  a.get('who') == 'authors', 'capability' in a]
+        return sum(groups) < 2 and a.get('fields') in (None, 'all', 'ID')
+
     arg_pool = {
         'role': ['administrator', 'subscriber', 'editor', 'nope', ''], 'role__in': [['editor', 'author'], ['nope']],
         'role__not_in': [['administrator'], ['subscriber', 'editor']], 'search': ['alice*', '*bob*', 'wprs_admin', 'carol1', 'nope*', '*@example.test'],
@@ -466,8 +607,20 @@ def user_calls(rng):
     for _ in range(120):
         args = {k: rng.choice(v) for k, v in rng.sample(list(arg_pool.items()), rng.randint(0, 4))}
         call('get_users', args)
+        if args and single_usermeta_join(args):  # new WP_User_Query( [] ) does not query
+            call('user_query_info', args)
+        if single_usermeta_join(args):
+            call('user_query_info', dict(args, count_total=False))
+            call('user_query_info', dict(args, number=2, orderby='ID', fields='ID'))
+    for extra in ({'meta_value': 'Al'}, {'meta_key': 'first_name', 'meta_value': 'Al'}, {'meta_key': 'first_name'}, {'meta_key': 'first_name', 'meta_value': 'Al', 'meta_compare': '!='},
+                  {'meta_value': 'Al', 'role': 'editor'}, {'meta_value': 'Al', 'meta_query': [{'key': 'first_name', 'value': 'Al'}]},
+                  {'meta_key': 'first_name', 'meta_value': 'Al', 'role': 'editor', 'who': 'authors'}, {'meta_value': 'Al', 'who': 'authors'}):
+        if single_usermeta_join(extra):
+            call('user_query_info', extra)
     call('get_users')
     call('get_users', 'role=administrator&fields=ID')
+    for uid in (U + 1, U + 2, 1, 2, 3, str(U + 1), ' %d' % (U + 2), '%d.5' % (U + 1), float(U + 1) + .5, 0, -1, '-3', 'abc', '', None, True, False, 999999999, '1e1', [1], '0x1A'):
+        call('get_user', uid)
     for uid in [U + 1, U + 2, 3]:
         call('add_user_meta', uid, 'color', 'red', uids=[uid])
         call('add_user_meta', uid, 'color', 'blue', True, uids=[uid])
@@ -512,6 +665,45 @@ def user_calls(rng):
     import hashlib
     h = lambda t: hashlib.sha256(t.encode()).hexdigest()
     live, dead = 4102444800, 1000000000
+    # Application passwords: seeded per side (the fast hash is keyed, not salted).
+    api = {'application_password_is_api_request': True}
+    avail = {'application_password_is_api_request': True, 'wp_is_application_passwords_available': True}
+    for login in ('wprs_admin', 'wprs_editor'):
+        uid = login
+        items = [{'uuid': 'uuid-%s-a' % login, 'name': 'A', 'raw': 'abcdEFGH1234ijklMNOP5678', 'age': None},
+                 {'uuid': 'uuid-%s-b' % login, 'name': 'B', 'raw': 'qrstUVWX9012yzabCDEF3456', 'age': 100},
+                 {'uuid': 'uuid-%s-c' % login, 'name': 'C', 'raw': 'ghijKLMN7890opqrSTUV1234', 'age': 200000}]
+        call('seed_app_passwords', uid, items)
+        for on in (1, 0, 1):
+            call('set_option', 'using_application_passwords', on)
+            for flt in ({}, api, avail, dict(avail, wp_is_application_passwords_available_for_user=False)):
+                for who in (None, {'user': U + 3}, {'error': [['e', 'm']]}):
+                    for name, pw in ((login, 'abcd EFGH 1234 ijkl MNOP 5678'), ('nobody', 'x'), ('nobody@example.test', 'x'),
+                                     (login + '@example.test', 'qrstUVWX9012yzabCDEF3456'), (login, 'wrong'),
+                                     (login, 'ghij-KLMN-7890-opqr-STUV-1234'), (login, ''), ('', '')):
+                        call('wp_authenticate_application_password', who, name, pw, filters=flt)
+                    call('app_password_state', uid)
+            for inp in (False, 0, '', None, 7):
+                for au, pw in ((None, None), (login, 'abcdEFGH1234ijklMNOP5678'), (login, None), (None, 'x'), (login, 'bad')):
+                    for flt in ({}, avail):
+                        call('wp_validate_application_password', inp, au, pw, filters=flt)
+            call('app_password_state', uid)
+        call('seed_app_passwords', uid, [])  # keep timestamps out of later user dumps
+    sess_cookie = {h('tokA'): {'expiration': live, 'login': 5}}
+    for uid in (U + 1, U + 2, 3):
+        call('update_user_meta', uid, 'session_tokens', sess_cookie, uids=[uid])
+        for spec in ({'uid': uid, 'exp': 3600, 'token': 'tokA'}, {'uid': uid, 'exp': -100, 'token': 'tokA'}, {'uid': uid, 'exp': 3600, 'token': 'nope'},
+                     'garbage', 'a|b|c', '0', '', None):
+            for user, name, pw in ((None, '', ''), (None, 'x', ''), (None, '', 'x'), ({'user': U + 4}, '', ''), ({'error': [['e', 'm']]}, '', ''),
+                                   ({'error': [['e', 'm']]}, 0, '0')):
+                call('wp_authenticate_cookie', user, name, pw, spec, uids=[uid])
+        for state in (None, {'kind': 'user', 'id': uid}, {'kind': 'object', 'id': uid}, {'kind': 'object', 'id': 999999}, {'kind': 'junk'}):
+            for auth, logged in (({'uid': uid, 'exp': 3600, 'token': 'tokA'}, None), (None, {'uid': uid, 'exp': 3600, 'token': 'tokA'}),
+                                 ({'uid': uid, 'exp': -100, 'token': 'tokA'}, None), ({'uid': uid, 'exp': 3600, 'token': 'nope'}, None),
+                                 ('junk', 'junk'), (None, None)):
+                call('_wp_get_current_user', state or {}, auth, logged, uids=[uid])
+        call('update_user_meta', uid, 'session_tokens', {}, uids=[uid])
+        call('wp_authenticate_cookie', None, '', '', {'uid': uid, 'exp': 3600, 'token': 'tokA'}, uids=[uid])
     for uid in (U + 1, U + 2, 3, U + 3):
         sess = {h('tokA'): {'expiration': live, 'ip': '1.2.3.4', 'ua': 'UA', 'login': 5}, h('tokB'): {'expiration': live, 'login': 6},
                 h('tokOld'): {'expiration': dead, 'login': 1}, h('tokC'): live}
@@ -562,8 +754,27 @@ def user_calls(rng):
     call('wp_validate_user_request_key', 1304, '', ids=[1304])
     call('set_request_key', 1305, 'k', 5, 'request-pending', ids=[1305])
     call('wp_validate_user_request_key', 1305, 'k', ids=[1305], filters={'user_request_key_expiration': 2})
-    for rid in (1301, 1302, 1306):
+    for rid in (1306,):
         call('wp_generate_user_request_key', rid, ids=[rid])
+    for rid in (1301, 1302, 1303, 1304, 999999):
+        call('_wp_privacy_account_request_confirmed_message', rid, ids=[rid])
+    call('_wp_privacy_account_request_confirmed_message', 1301, filters={'user_request_action_confirmed_message': 'x'})
+    for rid, status in ((1301, 'request-pending'), (1302, 'request-failed'), (1303, 'request-completed'), (1304, 'request-confirmed'), (999999, 'x')):
+        if rid < 9999:
+            call('set_request_key', rid, 'k', 5, status, ids=[rid])
+        call('_wp_privacy_account_request_confirmed', rid, ids=[rid])
+        call('_wp_privacy_account_request_confirmed', rid, ids=[rid])
+    for opts in ({}, {'html': False}, {'style': 'plain'}, {'show_fullname': True}, {'exclude_admin': False}, {'orderby': 'ID', 'order': 'DESC', 'number': 5},
+                 {'include': [1, 2, 3, U + 1]}, {'exclude': [1, 2]}, {'show_fullname': True, 'html': False, 'number': 4},
+                 {'orderby': 'registered', 'style': 'x'}, {'orderby': 'login', 'number': 3}):
+        call('wp_list_users', opts)
+        call('wp_list_users', opts, filters={'wp_list_users_args': {'fields': 'ID', 'orderby': 'ID', 'number': 2}})
+    for name in ('clean_user_cache', 'update_user_caches'):
+        for ids in ([1], [1, 2, 3], [U + 1, U + 2], [99999], [1, 99999, U + 1], []):
+            for opts in ({}, {'prep': ids}, {'prep': [1, 2, 3, U + 1]}, {'prep': [2]}):
+                call('user_cache_op', name, ids, opts)
+    for opts in ({}, {'prep': [1, 2]}):
+        call('user_cache_op', 'wp_cache_set_users_last_changed', [1, 2], opts)
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')
@@ -596,6 +807,7 @@ def cases(native, root, local, binary, config, selected, fetch=None):
         run('post-api:writes', native, root, local, binary, config, selected, True)
 
 
+SITE = {'pre_option_home': 'http://site.test', 'pre_option_siteurl': 'http://site.test'}
 LOOP_VARS = [{'post_type': 'post', 'posts_per_page': 5}, {'post_type': 'page', 'posts_per_page': -1},
              {'p': B + 20}, {'p': B + 21, 'page': 2}, {'post_type': 'any', 'post_status': 'any', 'posts_per_page': 3, 'orderby': 'ID'},
              {'page_id': B + 1}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
@@ -627,6 +839,9 @@ def loop_cases(rng, setup_info):
     for name in ('old-a', 'old-b', 'post-21', 'nope', ''):
         for extra in ({}, {'year': 2020}, {'year': 2021, 'monthnum': 2}, {'year': 2021, 'monthnum': 1, 'day': 5}, {'monthnum': 2}, {'day': 9}):
             vars_ = dict(extra, name=name)
+            old.append({'vars': dict(vars_, **({'post_type': 'post'} if rng.random() < .3 else {})), 'main': True, 'snapshot': False, 'force_404': True, 'filters': SITE,
+                        'calls': [{'fn': 'wp_old_slug_redirect', 'args': []}]})
+            old.append({'vars': dict(vars_, paged=2), 'main': True, 'snapshot': False, 'force_404': True, 'filters': SITE, 'calls': [{'fn': 'wp_old_slug_redirect', 'args': []}]})
             old.append({'vars': vars_, 'main': True, 'snapshot': False,
                         'calls': [{'fn': f, 'args': [t]} for f in ('_find_post_by_old_slug', '_find_post_by_old_date') for t in ('post', 'page', 'attachment', 'book')]})
     out.extend(old)

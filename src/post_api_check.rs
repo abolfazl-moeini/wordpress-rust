@@ -19,7 +19,7 @@ pub fn post_api_check_file(config: &Path, input: &Path) -> Result<()> {
     let config = config::Config::read(config)?;
     let database = Arc::new(wprs_db::Database::connect(&config.database)?);
     let input: Json = serde_json::from_str(&std::fs::read_to_string(input)?)?;
-    println!("{}", run(&database, &input)?);
+    println!("{}", run(&database, &input, Arc::new(config.secrets()))?);
     Ok(())
 }
 
@@ -145,6 +145,20 @@ fn call(
             &bytes_arg(args, 0, "server"),
             &bytes_arg(args, 1, "any"),
         )?,
+        "generate_cache_key" => {
+            let mut query = wprs_query::wp_query::WpQuery::default();
+            query.flags.is_attachment = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            query.flags.is_page = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            let key = wprs_query::query_tags::generate_cache_key(
+                &query,
+                &match arg(0) {
+                    Value::Array(a) => a,
+                    _ => PhpArray::new(),
+                },
+                &bytes_arg(args, 1, ""),
+            )?;
+            Value::String(key.into_bytes())
+        }
         _ => return write_call(ctx, name, args),
     })
 }
@@ -170,6 +184,81 @@ fn post_status(
 }
 
 /// Calls that write: the PHP result is a `WP_Post` (true), `false` or `null`.
+fn user_arg(value: Option<&Json>) -> crate::user_auth::UserArg {
+    match value {
+        Some(Json::Null) | None => crate::user_auth::UserArg::None,
+        Some(value) if value.get("user").is_some() => {
+            crate::user_auth::UserArg::User(value["user"].as_i64().unwrap_or(0))
+        }
+        Some(value) => crate::user_auth::UserArg::Error(
+            value["error"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|pair| {
+                    (
+                        pair[0].as_str().unwrap_or_default().to_owned(),
+                        pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
+                    )
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// A cookie given as text, or generated from `{uid, exp, token}` for a scheme.
+fn cookie_arg(
+    ctx: &mut Ctx,
+    spec: Option<&Json>,
+    scheme: &'static str,
+) -> std::result::Result<Vec<u8>, wprs_query::QueryError> {
+    use wprs_auth::cookie::SessionStore;
+    Ok(match spec {
+        Some(Json::Object(spec)) => {
+            let uid = spec["uid"].as_i64().unwrap_or(0);
+            let login = ctx_login(ctx, uid);
+            let record = ctx
+                .user_by_login(&login)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            let exp =
+                wprs_auth::cookie::AuthContext::now(ctx) + spec["exp"].as_i64().unwrap_or(3600);
+            match record {
+                Some(record) => wprs_auth::cookie::wp_generate_auth_cookie(
+                    ctx,
+                    &record,
+                    exp,
+                    scheme,
+                    spec["token"].as_str().unwrap_or("").as_bytes(),
+                )
+                .map_err(|_| wprs_query::QueryError::Database)?,
+                None => Vec::new(),
+            }
+        }
+        Some(Json::String(text)) => text.as_bytes().to_vec(),
+        _ => Vec::new(),
+    })
+}
+
+/// A user given by login (a string) or ID.
+fn login_to_id(
+    ctx: &mut Ctx,
+    arg: Option<&Json>,
+    id: i64,
+) -> std::result::Result<i64, wprs_query::QueryError> {
+    use wprs_query::QueryContext;
+    let Some(login) = arg.and_then(Json::as_str) else {
+        return Ok(id);
+    };
+    let prefix = ctx.table_prefix();
+    let escaped = String::from_utf8_lossy(&wprs_db::esc_sql(login.as_bytes())).into_owned();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}users WHERE user_login = '{escaped}' LIMIT 1"
+        ))?
+        .first()
+        .map_or(0, |v| Value::String(v.clone()).to_int()))
+}
+
 fn write_call(
     ctx: &mut Ctx,
     name: &str,
@@ -286,27 +375,155 @@ fn write_call(
             args.get(2).and_then(Json::as_bool).unwrap_or(false),
         )
         .map_err(rest)?,
+        "get_user" => wprs_rest::user_api::get_user(ctx, &arg(0)).map_err(rest)?,
+        "user_query_info" => wprs_rest::user_api::user_query_info(ctx, &arg(0)).map_err(rest)?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
-        "wp_authenticate_username_password" | "wp_authenticate_email_password" => {
-            let user = match args.first() {
-                Some(Json::Null) | None => crate::user_auth::UserArg::None,
-                Some(value) if value.get("user").is_some() => {
-                    crate::user_auth::UserArg::User(value["user"].as_i64().unwrap_or(0))
+        "_wp_get_current_user" => {
+            let state = match args.first().and_then(|v| v["kind"].as_str()) {
+                Some("user") => {
+                    crate::user_auth::CurrentUser::User(args[0]["id"].as_i64().unwrap_or(0))
                 }
-                Some(value) => crate::user_auth::UserArg::Error(
-                    value["error"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|pair| {
-                            (
-                                pair[0].as_str().unwrap_or_default().to_owned(),
-                                pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
-                            )
-                        })
-                        .collect(),
-                ),
+                Some("object") => {
+                    crate::user_auth::CurrentUser::Object(args[0]["id"].as_i64().unwrap_or(0))
+                }
+                Some("junk") => crate::user_auth::CurrentUser::Junk,
+                _ => crate::user_auth::CurrentUser::Unset,
             };
+            let auth = cookie_arg(ctx, args.get(1), "auth")?;
+            let logged_in = cookie_arg(ctx, args.get(2), "logged_in")?;
+            crate::user_auth::_wp_get_current_user(ctx, &state, &auth, &logged_in)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "seed_app_passwords" => {
+            let id = login_to_id(ctx, args.first(), id)?;
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let mut items = PhpArray::new();
+            for (i, item) in args
+                .get(1)
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let text = |name: &str| {
+                    Value::String(item[name].as_str().unwrap_or_default().as_bytes().to_vec())
+                };
+                let mut row = PhpArray::new();
+                row.insert(Key::from_bytes(b"uuid".to_vec()), text("uuid"));
+                row.insert(
+                    Key::from_bytes(b"app_id".to_vec()),
+                    Value::String(Vec::new()),
+                );
+                row.insert(Key::from_bytes(b"name".to_vec()), text("name"));
+                row.insert(
+                    Key::from_bytes(b"password".to_vec()),
+                    Value::String(wprs_auth::fast_hash::wp_fast_hash(
+                        item["raw"].as_str().unwrap_or_default().as_bytes(),
+                    )),
+                );
+                row.insert(
+                    Key::from_bytes(b"created".to_vec()),
+                    Value::Int(1_700_000_000),
+                );
+                row.insert(
+                    Key::from_bytes(b"last_used".to_vec()),
+                    item["age"]
+                        .as_i64()
+                        .map_or(Value::Null, |age| Value::Int(now - age)),
+                );
+                row.insert(Key::from_bytes(b"last_ip".to_vec()), Value::Null);
+                items.insert(Key::Int(i as i64), Value::Array(row));
+            }
+            wprs_model::meta::update(
+                ctx,
+                wprs_model::meta::MetaType::User,
+                u64::try_from(id).unwrap_or(0),
+                b"_application_passwords",
+                Value::Array(items),
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
+        "app_password_state" => {
+            use wprs_query::QueryContext;
+            let id = login_to_id(ctx, args.first(), id)?;
+            let prefix = ctx.table_prefix();
+            let rows = ctx.query_column(&format!(
+                "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '_application_passwords' ORDER BY umeta_id ASC LIMIT 1"
+            ))?;
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let mut out = PhpArray::new();
+            if let Some(Value::Array(list)) = rows.first().map(|v| wprs_php::decode_stored(v)) {
+                for (i, (_, item)) in list.iter().enumerate() {
+                    let Value::Array(item) = item else { continue };
+                    let get = |name: &str| {
+                        item.get(&Key::from_bytes(name.as_bytes().to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null)
+                    };
+                    let last_used = match get("last_used") {
+                        Value::Null => Value::Null,
+                        other => {
+                            let age = now - other.to_int();
+                            let label = if age < 10 {
+                                Some("now")
+                            } else if (age - 100).abs() < 10 {
+                                Some("age100")
+                            } else if (age - 200_000).abs() < 10 {
+                                Some("age200000")
+                            } else {
+                                None
+                            };
+                            label.map_or(other, |l| Value::String(l.as_bytes().to_vec()))
+                        }
+                    };
+                    let mut row = PhpArray::new();
+                    row.insert(Key::Int(0), get("uuid"));
+                    row.insert(Key::Int(1), last_used);
+                    row.insert(Key::Int(2), get("last_ip"));
+                    out.insert(Key::Int(i as i64), Value::Array(row));
+                }
+            }
+            Value::Array(out)
+        }
+        "wp_authenticate_application_password" => {
+            ctx.request_ip = Some("10.0.0.9".to_owned());
+            crate::user_auth::wp_authenticate_application_password(
+                ctx,
+                &user_arg(args.first()),
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_validate_application_password" => {
+            ctx.request_ip = Some("10.0.0.9".to_owned());
+            let opt = |i: usize| match args.get(i) {
+                Some(Json::String(text)) => Some(text.as_bytes().to_vec()),
+                _ => None,
+            };
+            crate::user_auth::wp_validate_application_password(
+                ctx,
+                arg(0),
+                opt(1).as_deref(),
+                opt(2).as_deref(),
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_authenticate_cookie" => {
+            let user = user_arg(args.first());
+            let cookie = cookie_arg(ctx, args.get(3), "auth")?;
+            crate::user_auth::wp_authenticate_cookie(
+                ctx,
+                &user,
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+                &cookie,
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_authenticate_username_password" | "wp_authenticate_email_password" => {
+            let user = user_arg(args.first());
             let login = bytes_arg(args, 1, "");
             let password = bytes_arg(args, 2, "");
             let result = if name == "wp_authenticate_email_password" {
@@ -448,6 +665,22 @@ fn write_call(
             out.insert(Key::from_bytes(b"valid".to_vec()), valid);
             Value::Array(out)
         }
+        "wp_list_users" => {
+            let mut list = match arg(0) {
+                Value::Array(list) => list,
+                _ => PhpArray::new(),
+            };
+            list.insert(Key::from_bytes(b"echo".to_vec()), Value::Bool(false));
+            wprs_rest::user_api::wp_list_users(ctx, &Value::Array(list)).map_err(rest)?
+        }
+        "_wp_privacy_account_request_confirmed_message" => {
+            wprs_rest::user_api::wp_privacy_account_request_confirmed_message(ctx, id)
+                .map_err(rest)?
+        }
+        "_wp_privacy_account_request_confirmed" => {
+            wprs_rest::user_api::wp_privacy_account_request_confirmed(ctx, id).map_err(rest)?;
+            Value::Null
+        }
         "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
             .first()
             .and_then(|v| v.get("user"))
@@ -474,6 +707,122 @@ fn write_call(
             Value::Null
         }
         "cache_op" => cache_op(ctx, args)?,
+        "user_cache_op" => user_cache_op(ctx, args)?,
+        "wp_add_trashed_suffix_to_post_name_for_post" => Value::String(
+            wprs_rest::post_api_writes::wp_add_trashed_suffix_to_post_name_for_post(ctx, id)
+                .map_err(rest)?,
+        ),
+        "wp_add_trashed_suffix_to_post_name_for_trashed_posts" => {
+            wprs_rest::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                args.get(1).and_then(Json::as_i64).unwrap_or(0),
+            )
+            .map_err(rest)?;
+            Value::Null
+        }
+        "wp_post_isset" => {
+            if wprs_query::cache::get_post(ctx, id)?.is_none() {
+                return Ok(Value::Null);
+            }
+            Value::Bool(
+                wprs_rest::post_api_writes::wp_post_isset(ctx, id, &bytes_arg(args, 1, ""))
+                    .map_err(rest)?,
+            )
+        }
+        "wp_post_get" => wprs_rest::post_api_writes::wp_post_get(ctx, id, &bytes_arg(args, 1, ""))
+            .map_err(rest)?,
+        "wp_post_to_array" => {
+            wprs_rest::post_api_writes::wp_post_to_array(ctx, id).map_err(rest)?
+        }
+        "wp_mime_type_icon" => wprs_rest::query_api::wp_mime_type_icon(
+            ctx,
+            &arg(0),
+            &args.get(1).map_or_else(
+                || Value::String(b".png".to_vec()),
+                |v| Value::from_json(v.clone()),
+            ),
+        )
+        .map_err(rest)?,
+        "wp_get_attachment_thumb_url" => {
+            wprs_rest::query_api::wp_get_attachment_thumb_url(ctx, id).map_err(rest)?
+        }
+        "get_page" => {
+            if wprs_query::cache::get_post(ctx, id)?.is_some() {
+                Value::Bool(true)
+            } else {
+                Value::Null
+            }
+        }
+        "is_local_attachment" => Value::Bool(
+            wprs_rest::query_api::is_local_attachment(ctx, &bytes_arg(args, 0, ""))
+                .map_err(rest)?,
+        ),
+        "wp_schedule_update_user_counts" => {
+            if args.first().and_then(Json::as_bool).unwrap_or(false) {
+                wprs_rest::cron_clear_hook(ctx, "wp_update_user_counts").map_err(rest)?;
+            }
+            let before = matches!(
+                wprs_rest::cron_scheduled_events(ctx, "wp_update_user_counts").map_err(rest)?,
+                Value::Array(list) if list.iter().next().is_some()
+            );
+            wprs_rest::wp_schedule_update_user_counts(ctx).map_err(rest)?;
+            let events =
+                wprs_rest::cron_scheduled_events(ctx, "wp_update_user_counts").map_err(rest)?;
+            let mut out = PhpArray::new();
+            out.insert(Key::Int(0), Value::Bool(before));
+            out.insert(Key::Int(1), events);
+            Value::Array(out)
+        }
+        "cron_events" => {
+            wprs_rest::cron_scheduled_events(ctx, &String::from_utf8_lossy(&bytes_arg(args, 0, "")))
+                .map_err(rest)?
+        }
+        "transition_op" => {
+            let which = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let new = bytes_arg(args, 1, "");
+            let old = bytes_arg(args, 2, "");
+            let post_id = args.get(3).and_then(Json::as_i64).unwrap_or(0);
+            let seed: Vec<(Vec<u8>, Vec<u8>)> = args
+                .get(4)
+                .and_then(|o| o["seed"].as_array())
+                .into_iter()
+                .flatten()
+                .map(|pair| {
+                    (
+                        pair[0].as_str().unwrap_or_default().as_bytes().to_vec(),
+                        pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
+                    )
+                })
+                .collect();
+            for (key, group) in &seed {
+                ctx.cache
+                    .set(
+                        &Value::String(key.clone()),
+                        Value::String(b"seed".to_vec()),
+                        group,
+                        0,
+                    )
+                    .ok();
+            }
+            let api = wprs_rest::post_api_writes::wp_transition_hooks;
+            api(ctx, &which, &new, &old, post_id).map_err(rest)?;
+            let mut out = PhpArray::new();
+            for (i, (key, group)) in seed.iter().enumerate() {
+                let value = ctx
+                    .cache
+                    .get(&Value::String(key.clone()), group, false)
+                    .map_or(Value::Bool(false), |l| l.value);
+                out.insert(Key::Int(i as i64), value);
+            }
+            Value::Array(out)
+        }
+        "wp_trash_post_comments" => {
+            wprs_rest::post_api_writes::wp_trash_post_comments(ctx, id).map_err(rest)?
+        }
+        "wp_untrash_post_comments" => {
+            wprs_rest::post_api_writes::wp_untrash_post_comments(ctx, id).map_err(rest)?
+        }
         "wp_delete_auto_drafts" => {
             wprs_rest::post_api_writes::wp_delete_auto_drafts(ctx).map_err(rest)?;
             Value::Null
@@ -486,6 +835,23 @@ fn write_call(
             )
             .map_err(rest)?,
         ),
+        "wp_get_post_terms" => wprs_rest::post_api_writes::wp_get_post_terms(
+            ctx,
+            &arg(0),
+            &bytes_arg(args, 1, "post_tag"),
+            &args
+                .get(2)
+                .map_or(Value::Array(PhpArray::new()), |_| arg(2)),
+        )
+        .map_err(rest)?,
+        "wp_get_post_tags" => wprs_rest::post_api_writes::wp_get_post_tags(
+            ctx,
+            &arg(0),
+            &args
+                .get(1)
+                .map_or(Value::Array(PhpArray::new()), |_| arg(1)),
+        )
+        .map_err(rest)?,
         "use_block_editor_for_post_type" => {
             wprs_rest::post_api_writes::use_block_editor_for_post_type(ctx, &arg(0))
         }
@@ -564,6 +930,9 @@ fn dump(ctx: &mut Ctx, ids: &[i64]) -> Json {
         ),
         format!("SELECT * FROM {prefix}term_taxonomy ORDER BY term_taxonomy_id"),
         format!("SELECT * FROM {prefix}terms ORDER BY term_id"),
+        format!(
+            "SELECT * FROM {prefix}comments WHERE comment_post_ID IN ({list}) ORDER BY comment_ID"
+        ),
     ];
     let mut out = Vec::new();
     for sql in queries {
@@ -584,9 +953,14 @@ fn dump(ctx: &mut Ctx, ids: &[i64]) -> Json {
     Json::Array(out)
 }
 
-fn run(database: &Arc<wprs_db::Database>, input: &Json) -> Result<Json> {
+fn run(
+    database: &Arc<wprs_db::Database>,
+    input: &Json,
+    secrets: Arc<wprs_auth::cookie::Secrets>,
+) -> Result<Json> {
     let mut ctx = Ctx {
         request_uri: b"/".to_vec(),
+        secrets,
         ..Ctx::new("GET", Arc::clone(database), database.connection()?)
     };
     // WP-CLI without --user: kses_remove_filters() on init.
@@ -657,7 +1031,20 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
     let mut out = Vec::new();
     for case in input["queries"].as_array().into_iter().flatten() {
         ctx.cache = Default::default();
-        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(wprs_hooks::Registry::<Ctx>::default()));
+        let mut registry = wprs_hooks::Registry::<Ctx>::default();
+        for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
+            let constant = Value::from_json(constant.clone());
+            registry.add(
+                hook,
+                "constant",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _: &[Value]| constant.clone()),
+                    accepted_args: 9,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let vars = match Value::from_json(case["vars"].clone()) {
             Value::Array(vars) => vars,
             _ => PhpArray::new(),
@@ -671,6 +1058,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
         let snapshot = case["snapshot"].as_bool().unwrap_or(false);
         let mut state = wprs_query::loop_state::LoopState::default();
         let mut data = wprs_query::loop_state::Postdata::default();
+        let mut global_comment: Option<i64> = None;
         let built = if vars.is_empty() {
             Ok(())
         } else {
@@ -711,6 +1099,18 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                         }
                         Value::Array(list)
                     })
+                }
+                "have_comments" => Ok(Value::Bool(lp::have_comments(&query, &mut state))),
+                "rewind_comments" => {
+                    lp::rewind_comments(&query, &mut state);
+                    Ok(Value::Null)
+                }
+                "next_comment" => {
+                    Ok(lp::next_comment(&query, &mut state).map_or(Value::Null, Value::Int))
+                }
+                "the_comment" => {
+                    lp::the_comment(ctx, &query, &mut state, &mut global_comment);
+                    Ok(Value::Null)
                 }
                 "have_posts" => Ok(Value::Bool(lp::have_posts(ctx, &query, &mut state))),
                 "in_the_loop" => Ok(Value::Bool(state.in_the_loop)),
@@ -765,9 +1165,28 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                     tags::set_query_var(&mut query, &arg(0), arg(1));
                     Ok(Value::Null)
                 }
+                "query_vars_serialized" => Ok(Value::String(
+                    wprs_php::storage::php_serialize(&Value::Array(query.vars.clone()))
+                        .unwrap_or_default(),
+                )),
+                "__get" => Ok(query.compat_get(&arg(0).to_string_bytes())),
+                "__isset" => Ok(Value::Bool(query.compat_isset(&arg(0).to_string_bytes()))),
+                "__call" => query.compat_call(ctx, &arg(0).to_string_bytes()),
+                "parse_query_vars" => query.parse_query_vars(ctx).map(|()| Value::Null),
+                "is_comments_popup" => Ok(Value::Bool(query.is_comments_popup(ctx))),
+                "lazyload_term_meta" => Ok(query.lazyload_term_meta(ctx, arg(0))),
+                "lazyload_comment_meta" => Ok(query.lazyload_comment_meta(ctx, arg(0))),
                 "get_queried_object_id" => wprs_query::wp_query::get_queried_object(ctx, &query)
                     .map(|(_, id)| Value::Int(id)),
                 "get_queried_object" => tags::queried_object_value(ctx, &query).map(identify),
+                "wp_old_slug_redirect" => {
+                    if case["force_404"].as_bool().unwrap_or(false) && !query.flags.is_404 {
+                        query.set_404(ctx);
+                    }
+                    wprs_rest::query_api::wp_old_slug_redirect_link(ctx, &query)
+                        .map(|link| link.map_or(Value::Null, Value::String))
+                        .map_err(|_| wprs_query::QueryError::Database)
+                }
                 "_find_post_by_old_slug" => {
                     tags::find_post_by_old_slug(ctx, &query, &arg(0).to_string_bytes())
                         .map(Value::Int)
@@ -781,7 +1200,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
             if snapshot && let Ok(v) = &value {
                 results.push(json!({
                     "v": crate::url_vectors::transport(&plain(v)),
-                    "g": globals(&data, &state),
+                    "g": globals(&data, &state, global_comment),
                 }));
                 continue;
             }
@@ -875,6 +1294,7 @@ fn string_list(list: &[Vec<u8>]) -> Value {
 fn globals(
     data: &wprs_query::loop_state::Postdata,
     state: &wprs_query::loop_state::LoopState,
+    comment: Option<i64>,
 ) -> Json {
     let mut out = PhpArray::new();
     let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
@@ -951,6 +1371,8 @@ fn globals(
         },
     );
     put("current_post", Value::Int(state.current_post));
+    put("current_comment", Value::Int(state.current_comment));
+    put("comment", comment.map_or(Value::Null, Value::Int));
     put("in_the_loop", Value::Bool(state.in_the_loop));
     crate::url_vectors::transport(&Value::Array(out))
 }
@@ -1014,6 +1436,16 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
             .collect()
     };
     let prep = list("prep");
+    for id in list("preparent") {
+        ctx.cache
+            .add(
+                &Value::String(format!("post_parent:{id}").into_bytes()),
+                Value::Int(777),
+                b"posts",
+                0,
+            )
+            .ok();
+    }
     for id in &prep {
         let post = cache::get_post(ctx, *id)?;
         cache::get_meta_all(ctx, wprs_cache::MetaGroup::Post, *id)?;
@@ -1057,6 +1489,10 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
         "update_post_author_caches" => cache::update_post_author_caches(ctx, &rows)?,
         "update_post_parent_caches" => pf::update_post_parent_caches(ctx, &rows)?,
         "_prime_post_caches" => pf::prime_post_caches_full(ctx, &ids, flag("term"), flag("meta"))?,
+        "_prime_post_parent_id_caches" => {
+            let values: Vec<Value> = ids.iter().map(|id| Value::Int(*id)).collect();
+            pf::prime_post_parent_id_caches(ctx, &values)?;
+        }
         _ => return Err(wprs_query::QueryError::Unsupported("unknown cache_op")),
     }
     let mut probe_ids = ids.clone();
@@ -1113,6 +1549,19 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
         Key::from_bytes(b"all_page_ids".to_vec()),
         Value::Bool(all_pages),
     );
+    let mut parents = PhpArray::new();
+    for id in &unique {
+        let value = ctx
+            .cache
+            .get(
+                &Value::String(format!("post_parent:{id}").into_bytes()),
+                b"posts",
+                false,
+            )
+            .map_or(Value::Bool(false), |l| l.value);
+        parents.insert(Key::Int(*id), value);
+    }
+    result.insert(Key::from_bytes(b"parents".to_vec()), Value::Array(parents));
     result.insert(
         Key::from_bytes(b"last_changed_updated".to_vec()),
         Value::Bool(after != before),
@@ -1129,4 +1578,115 @@ fn ctx_login(ctx: &mut Ctx, id: i64) -> Vec<u8> {
     .ok()
     .and_then(|rows| rows.into_iter().next())
     .unwrap_or_default()
+}
+
+/// `{ prep }` around one user cache function; reports which cache entries exist.
+fn user_cache_op(
+    ctx: &mut Ctx,
+    args: &[Json],
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::{QueryContext, cache, user_functions as uf};
+    let name = args
+        .first()
+        .and_then(Json::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let ids: Vec<i64> = args
+        .get(1)
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_i64)
+        .collect();
+    let prep: Vec<i64> = args
+        .get(2)
+        .and_then(|o| o["prep"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_i64)
+        .collect();
+    for id in &prep {
+        cache::get_user(ctx, *id)?;
+        cache::get_meta_all(ctx, wprs_cache::MetaGroup::User, *id)?;
+        // WP_User::get_data_by() also fills the slug and email groups.
+        if let Some(row) = cache::get_user(ctx, *id)? {
+            uf::update_user_caches(ctx, &row);
+        }
+    }
+    let before = ctx.cache.get_last_changed(b"users");
+    let prefix = ctx.table_prefix();
+    match name.as_str() {
+        "clean_user_cache" => {
+            for id in &ids {
+                uf::clean_user_cache(ctx, &Value::Int(*id))?;
+            }
+        }
+        "update_user_caches" => {
+            for id in &ids {
+                if let Some(row) = ctx
+                    .query_rows(&format!("SELECT * FROM {prefix}users WHERE ID = {id}"))?
+                    .into_iter()
+                    .next()
+                {
+                    uf::update_user_caches(ctx, &row);
+                }
+            }
+        }
+        "wp_cache_set_users_last_changed" => uf::wp_cache_set_users_last_changed(ctx),
+        _ => return Err(wprs_query::QueryError::Unsupported("unknown user_cache_op")),
+    }
+    let mut probe: Vec<i64> = ids.clone();
+    probe.extend(prep.iter().copied());
+    let mut seen: Vec<i64> = Vec::new();
+    let mut out = PhpArray::new();
+    for id in probe {
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        let row = ctx
+            .query_rows(&format!("SELECT * FROM {prefix}users WHERE ID = {id}"))?
+            .into_iter()
+            .next();
+        let (login, nicename, email) =
+            row.as_ref()
+                .map_or((Vec::new(), Vec::new(), Vec::new()), |r| {
+                    let f = |n: &str| {
+                        wprs_query::wp_query::post_field(r, n)
+                            .unwrap_or_default()
+                            .to_vec()
+                    };
+                    (f("user_login"), f("user_nicename"), f("user_email"))
+                });
+        let mut item = PhpArray::new();
+        item.insert(Key::Int(0), Value::Int(id));
+        item.insert(Key::Int(1), Value::Bool(ctx.cache.has_user(id)));
+        item.insert(
+            Key::Int(2),
+            Value::Bool(ctx.cache.get_user_id_by_login(&login).is_some()),
+        );
+        let found = |ctx: &mut Ctx, key: &[u8], group: &[u8]| {
+            ctx.cache
+                .get(&Value::String(key.to_vec()), group, false)
+                .map(|l| l.found)
+                .unwrap_or(false)
+        };
+        item.insert(
+            Key::Int(3),
+            Value::Bool(found(ctx, &nicename, b"userslugs")),
+        );
+        item.insert(Key::Int(4), Value::Bool(found(ctx, &email, b"useremail")));
+        item.insert(
+            Key::Int(5),
+            Value::Bool(ctx.cache.has_meta(wprs_cache::MetaGroup::User, id)),
+        );
+        out.insert(Key::Int(seen.len() as i64 - 1), Value::Array(item));
+    }
+    let mut result = PhpArray::new();
+    result.insert(Key::from_bytes(b"probe".to_vec()), Value::Array(out));
+    result.insert(
+        Key::from_bytes(b"last_changed_updated".to_vec()),
+        Value::Bool(ctx.cache.get_last_changed(b"users") != before),
+    );
+    Ok(Value::Array(result))
 }

@@ -845,3 +845,622 @@ pub fn wp_check_post_hierarchy_for_loops<C: RestContext>(
     }
     Ok(post_parent)
 }
+
+/// `wp_get_post_terms( $post_id, $taxonomy, $args )` for a single post with
+/// `fields` of `all` (term rows), `ids`, `names`, `slugs` or `tt_ids` and
+/// `orderby` of name, slug, term_id or count.
+pub fn wp_get_post_terms<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    taxonomy: &[u8],
+    args: &Value,
+) -> Result<Value, RestError> {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::from_bytes(b"fields".to_vec()), text("all"));
+    let parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
+    let get = |name: &str| parsed.get_bytes(name.as_bytes()).cloned();
+    let fields = match get("fields") {
+        Some(Value::String(f)) => String::from_utf8_lossy(&f).into_owned(),
+        _ => "all".to_owned(),
+    };
+    let orderby = match get("orderby") {
+        Some(Value::String(o)) => String::from_utf8_lossy(&o).to_ascii_lowercase(),
+        _ => "name".to_owned(),
+    };
+    let order = match get("order") {
+        Some(Value::String(o)) if o.eq_ignore_ascii_case(b"desc") => "DESC",
+        _ => "ASC",
+    };
+    let column = match orderby.as_str() {
+        "name" => "t.name",
+        "slug" => "t.slug",
+        "term_id" | "id" => "t.term_id",
+        "count" => "tt.count",
+        _ => return Err(RestError::Unsupported("wp_get_post_terms orderby".into())),
+    };
+    if !matches!(
+        fields.as_str(),
+        "all" | "ids" | "names" | "slugs" | "tt_ids"
+    ) || (get("number").is_some()
+        || get("offset").is_some()
+        || get("hide_empty").is_some()
+        || get("include").is_some()
+        || get("exclude").is_some()
+        || get("search").is_some())
+    {
+        return Err(RestError::Unsupported("wp_get_post_terms arguments".into()));
+    }
+    let taxonomy_name = String::from_utf8_lossy(taxonomy).into_owned();
+    if !matches!(
+        taxonomy_name.as_str(),
+        "category" | "post_tag" | "post_format" | "nav_menu" | "link_category"
+    ) {
+        let mut messages = PhpArray::new();
+        messages.insert(Key::Int(0), text("Invalid taxonomy."));
+        let mut errors = PhpArray::new();
+        errors.insert(
+            Key::from_bytes(b"invalid_taxonomy".to_vec()),
+            Value::Array(messages),
+        );
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+        properties.insert(
+            Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        return Ok(Value::Object {
+            class: "WP_Error".to_owned(),
+            properties,
+        });
+    }
+    let prefix = ctx.table_prefix();
+    let id = post_id.to_int();
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON tt.term_id = t.term_id INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('{taxonomy_name}') AND tr.object_id IN ({id}) ORDER BY {column} {order}"
+    ))?;
+    let field = |row: &wprs_query::Row, name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let mut out = PhpArray::new();
+    for (i, row) in rows.iter().enumerate() {
+        let value = match fields.as_str() {
+            "ids" => Value::Int(Value::String(field(row, "term_id")).to_int()),
+            "tt_ids" => Value::Int(Value::String(field(row, "term_taxonomy_id")).to_int()),
+            "names" => Value::String(field(row, "name")),
+            "slugs" => Value::String(field(row, "slug")),
+            _ => {
+                let mut term = PhpArray::new();
+                for (k, v) in [
+                    (
+                        "term_id",
+                        Value::Int(Value::String(field(row, "term_id")).to_int()),
+                    ),
+                    ("name", Value::String(field(row, "name"))),
+                    ("slug", Value::String(field(row, "slug"))),
+                    ("taxonomy", Value::String(field(row, "taxonomy"))),
+                ] {
+                    term.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                }
+                Value::Array(term)
+            }
+        };
+        out.insert(Key::Int(i as i64), value);
+    }
+    Ok(Value::Array(out))
+}
+
+/// `wp_get_post_tags( $post_id, $args )`.
+pub fn wp_get_post_tags<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    args: &Value,
+) -> Result<Value, RestError> {
+    wp_get_post_terms(ctx, post_id, b"post_tag", args)
+}
+
+/// `wp_add_trashed_suffix_to_post_name_for_post( $post )`: the post's new
+/// slug. A missing post leaves only the bare suffix, as in PHP.
+pub fn wp_add_trashed_suffix_to_post_name_for_post<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Vec<u8>, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(b"__trashed".to_vec());
+    };
+    let name = wprs_query::wp_query::post_field(&post, "post_name")
+        .unwrap_or_default()
+        .to_vec();
+    if name.ends_with(b"__trashed") {
+        return Ok(name);
+    }
+    let id = wprs_query::wp_query::post_id(&post);
+    meta::add(
+        ctx,
+        MetaType::Post,
+        u64::try_from(id).unwrap_or(0),
+        b"_wp_desired_post_slug",
+        Value::String(name.clone()),
+        false,
+    )
+    .map_err(model_error)?;
+    let mut new_name = wprs_model::post_api::_truncate_post_slug(&name, 191);
+    new_name.extend_from_slice(b"__trashed");
+    ctx.update_rows(
+        "posts",
+        &[("post_name", Field::Text(new_name.clone()))],
+        &[("ID", Field::Int(id))],
+    )
+    .map_err(model_error)?;
+    wprs_query::post_functions::clean_post_cache(ctx, &Value::Int(id))?;
+    Ok(new_name)
+}
+
+/// `wp_add_trashed_suffix_to_post_name_for_trashed_posts( $post_name, $post_id )`.
+pub fn wp_add_trashed_suffix_to_post_name_for_trashed_posts<C: RestContext>(
+    ctx: &mut C,
+    post_name: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let mut exclude = PhpArray::new();
+    exclude.insert(Key::Int(0), Value::Int(post_id));
+    let mut args = PhpArray::new();
+    args.insert(key("name"), Value::String(post_name.to_vec()));
+    args.insert(key("post_status"), Value::String(b"trash".to_vec()));
+    args.insert(key("post_type"), Value::String(b"any".to_vec()));
+    args.insert(key("nopaging"), Value::Bool(true));
+    args.insert(key("post__not_in"), Value::Array(exclude));
+    let posts = wprs_query::post_functions::get_posts(ctx, &Value::Array(args))?;
+    for post in posts {
+        let id = wprs_query::wp_query::post_id(&post);
+        wp_add_trashed_suffix_to_post_name_for_post(ctx, id)?;
+    }
+    Ok(())
+}
+
+/// `wp_trash_post_comments( $post )`: `Null` when there is nothing to do,
+/// otherwise the rows `$wpdb->update` reports.
+pub fn wp_trash_post_comments<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    wprs_hooks::do_action(ctx, "trash_post_comments", &[Value::Int(id)]);
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT comment_ID, comment_approved FROM {prefix}comments WHERE comment_post_ID = {id}"
+    ))?;
+    if rows.is_empty() {
+        return Ok(Value::Null);
+    }
+    let mut statuses = PhpArray::new();
+    let mut comment_ids = Vec::new();
+    for row in &rows {
+        let comment_id = Value::String(
+            wprs_query::wp_query::post_field(row, "comment_ID")
+                .unwrap_or_default()
+                .to_vec(),
+        )
+        .to_int();
+        let approved = wprs_query::wp_query::post_field(row, "comment_approved")
+            .unwrap_or_default()
+            .to_vec();
+        statuses.insert(Key::Int(comment_id), Value::String(approved));
+        comment_ids.push(comment_id);
+    }
+    meta::add(
+        ctx,
+        MetaType::Post,
+        u64::try_from(id).unwrap_or(0),
+        b"_wp_trash_meta_comments_status",
+        Value::Array(statuses.clone()),
+        false,
+    )
+    .map_err(model_error)?;
+    let updated = ctx
+        .update_rows(
+            "comments",
+            &[("comment_approved", Field::text("post-trashed"))],
+            &[("comment_post_ID", Field::Int(id))],
+        )
+        .map_err(model_error)?;
+    crate::require_unhooked(ctx, "clean_comment_cache")?;
+    wprs_query::cache::clean_comment_cache(ctx, &comment_ids);
+    wprs_hooks::do_action(
+        ctx,
+        "trashed_post_comments",
+        &[Value::Int(id), Value::Array(statuses)],
+    );
+    Ok(int_value(updated))
+}
+
+/// `wp_untrash_post_comments( $post )`: `Null` for a missing post or after
+/// restoring, `true` when no statuses were saved.
+pub fn wp_untrash_post_comments<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    crate::require_unhooked(ctx, "get_post_metadata")?;
+    let statuses = meta_list(ctx, id, "_wp_trash_meta_comments_status")?
+        .into_iter()
+        .next()
+        .unwrap_or(Value::Bool(false));
+    let Value::Array(statuses) = statuses else {
+        return Ok(Value::Bool(true));
+    };
+    if statuses.iter().next().is_none() {
+        return Ok(Value::Bool(true));
+    }
+    wprs_hooks::do_action(ctx, "untrash_post_comments", &[Value::Int(id)]);
+    // Group the comment IDs by their saved status, in first-seen order.
+    let mut groups: Vec<(Vec<u8>, Vec<i64>)> = Vec::new();
+    let mut comment_ids = Vec::new();
+    for (comment_id, status) in statuses.iter() {
+        let comment_id = match comment_id {
+            Key::Int(n) => *n,
+            Key::String(s) => Value::String(s.clone()).to_int(),
+        };
+        comment_ids.push(comment_id);
+        let status = status.to_string_bytes();
+        match groups.iter_mut().find(|(s, _)| *s == status) {
+            Some((_, list)) => list.push(comment_id),
+            None => groups.push((status, vec![comment_id])),
+        }
+    }
+    for (status, list) in groups {
+        let status = if status == b"post-trashed" {
+            b"0".to_vec()
+        } else {
+            status
+        };
+        // UPDATE comments SET comment_approved = %s WHERE comment_ID IN (...)
+        for comment_id in list {
+            ctx.update_rows(
+                "comments",
+                &[("comment_approved", Field::Text(status.clone()))],
+                &[("comment_ID", Field::Int(comment_id))],
+            )
+            .map_err(model_error)?;
+        }
+    }
+    crate::require_unhooked(ctx, "clean_comment_cache")?;
+    wprs_query::cache::clean_comment_cache(ctx, &comment_ids);
+    meta::delete(
+        ctx,
+        MetaType::Post,
+        u64::try_from(id).unwrap_or(0),
+        b"_wp_trash_meta_comments_status",
+    )
+    .map_err(model_error)?;
+    wprs_hooks::do_action(ctx, "untrashed_post_comments", &[Value::Int(id)]);
+    Ok(Value::Null)
+}
+
+fn row_text(row: &wprs_query::Row, name: &str) -> Vec<u8> {
+    wprs_query::wp_query::post_field(row, name)
+        .unwrap_or_default()
+        .to_vec()
+}
+
+/// `_transition_post_status( $new_status, $old_status, $post )`.
+pub fn _transition_post_status<C: RestContext>(
+    ctx: &mut C,
+    new_status: &[u8],
+    old_status: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    // A missing post still clears the status caches, with an empty post type.
+    let post = crate::posts::get_post(ctx, post_id)?;
+    let id = post.as_ref().map_or(0, wprs_query::wp_query::post_id);
+    let post_type = post
+        .as_ref()
+        .map(|post| row_text(post, "post_type"))
+        .unwrap_or_default();
+    if let (Some(post), true) = (&post, old_status != b"publish" && new_status == b"publish") {
+        // Reset GUID if transitioning to publish and it is empty.
+        if row_text(post, "guid").is_empty() {
+            let link = wprs_feeds::permalinks::get_permalink(ctx, post)
+                .map_err(|_| RestError::Database)?;
+            ctx.update_rows(
+                "posts",
+                &[("guid", Field::Text(link))],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(model_error)?;
+        }
+        crate::require_unhooked(ctx, "private_to_published")?;
+    }
+    // If published posts changed clear the lastpostmodified cache.
+    if new_status == b"publish" || old_status == b"publish" {
+        for timezone in ["server", "gmt", "blog"] {
+            for key in [
+                format!("lastpostmodified:{timezone}"),
+                format!("lastpostdate:{timezone}"),
+                format!(
+                    "lastpostdate:{timezone}:{}",
+                    String::from_utf8_lossy(&post_type)
+                ),
+            ] {
+                let _ = ctx
+                    .cache()
+                    .delete(&Value::String(key.into_bytes()), b"timeinfo");
+            }
+        }
+    }
+    if new_status != old_status {
+        for perm in [&b""[..], b"readable"] {
+            // `readable` only differs for a logged-in user without read_private_posts.
+            let uid = wprs_query::QueryContext::current_user_id(ctx);
+            let can_read = match wprs_auth::capabilities::post_type(&post_type) {
+                Some(caps) => wprs_auth::capabilities::current_user_can(
+                    ctx,
+                    caps.get("read_private_posts")
+                        .unwrap_or("read_private_posts")
+                        .as_bytes(),
+                    &[],
+                )
+                .map_err(|_| RestError::Database)?,
+                None => false,
+            };
+            let key = wprs_model::post_api::_count_posts_cache_key(&post_type, perm, uid, can_read);
+            let _ = ctx.cache().delete(&Value::String(key), b"counts");
+        }
+    }
+    // Always clears the hook in case the post status bounced from future to draft.
+    if post.is_some() {
+        crate::cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+    }
+    Ok(())
+}
+
+/// `_publish_post_hook( $post_id )` outside XML-RPC and imports.
+pub fn _publish_post_hook<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), RestError> {
+    let uid = u64::try_from(post_id).unwrap_or(0);
+    if wprs_options::get(ctx, "default_pingback_flag", None)?.to_bool() {
+        meta::add(
+            ctx,
+            MetaType::Post,
+            uid,
+            b"_pingme",
+            Value::String(b"1".to_vec()),
+            true,
+        )
+        .map_err(model_error)?;
+    }
+    meta::add(
+        ctx,
+        MetaType::Post,
+        uid,
+        b"_encloseme",
+        Value::String(b"1".to_vec()),
+        true,
+    )
+    .map_err(model_error)?;
+    // get_to_ping( $post_id ): the sanitized to_ping URLs, filtered.
+    let to_ping = match crate::posts::get_post(ctx, post_id)? {
+        None => Value::Bool(false),
+        Some(post) => {
+            let raw = row_text(&post, "to_ping");
+            let sanitized = wprs_formatting::links::sanitize_trackback_urls(ctx, &raw)
+                .map_err(|_| RestError::Database)?
+                .to_string_bytes();
+            let mut list = PhpArray::new();
+            for part in sanitized
+                .split(|b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
+                .filter(|part| !part.is_empty())
+            {
+                let next = list.iter().count() as i64;
+                list.insert(Key::Int(next), Value::String(part.to_vec()));
+            }
+            apply_filters(ctx, "get_to_ping", Value::Array(list), &[])
+        }
+    };
+    if matches!(&to_ping, Value::Array(list) if list.iter().next().is_some()) {
+        meta::add(
+            ctx,
+            MetaType::Post,
+            uid,
+            b"_trackbackme",
+            Value::String(b"1".to_vec()),
+            false,
+        )
+        .map_err(model_error)?;
+    }
+    if !crate::cron::next_scheduled(ctx, "do_pings", &[])? {
+        let now = wprs_auth::cookie::AuthContext::now(ctx);
+        crate::cron::schedule_single_event(ctx, now, "do_pings", &[])?;
+    }
+    Ok(())
+}
+
+/// `_future_post_hook( $deprecated, $post )`.
+pub fn _future_post_hook<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(());
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    crate::cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+    let gmt = crate::post_save::gmt_from_date(ctx, &row_text(&post, "post_date"))?;
+    let at = crate::post_save::timestamp(&gmt)?;
+    crate::cron::schedule_single_event(ctx, at, "publish_future_post", &[id])
+}
+
+/// `_update_term_count_on_transition_post_status( $new_status, $old_status, $post )`.
+pub fn _update_term_count_on_transition_post_status<C: RestContext>(
+    ctx: &mut C,
+    new_status: &[u8],
+    old_status: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    if new_status == old_status {
+        return Ok(());
+    }
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(());
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let post_type = String::from_utf8_lossy(&row_text(&post, "post_type")).into_owned();
+    crate::require_unhooked(ctx, "update_post_term_count_statuses")?;
+    for taxonomy in wprs_model::registry::object_taxonomies(&post_type) {
+        // The default counted statuses are just `publish`.
+        if (old_status == b"publish") == (new_status == b"publish") {
+            continue;
+        }
+        let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
+        crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+    }
+    Ok(())
+}
+
+/// Check support: the named post.php transition callback.
+pub fn wp_transition_hooks<C: RestContext>(
+    ctx: &mut C,
+    which: &str,
+    new_status: &[u8],
+    old_status: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    match which {
+        "_transition_post_status" => _transition_post_status(ctx, new_status, old_status, post_id),
+        "_publish_post_hook" => _publish_post_hook(ctx, post_id),
+        "_future_post_hook" => _future_post_hook(ctx, post_id),
+        "_update_term_count_on_transition_post_status" => {
+            _update_term_count_on_transition_post_status(ctx, new_status, old_status, post_id)
+        }
+        _ => Err(RestError::Unsupported("unknown transition callback".into())),
+    }
+}
+
+/// `( meta_key, meta_value )` of one postmeta row.
+type MetaPair = (Vec<u8>, Vec<u8>);
+
+fn post_meta_pairs<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Vec<MetaPair>, RestError> {
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT meta_key, meta_value FROM {prefix}postmeta WHERE post_id = {post_id} ORDER BY meta_id ASC"
+    ))?;
+    Ok(rows
+        .iter()
+        .map(|row| (row_text(row, "meta_key"), row_text(row, "meta_value")))
+        .collect())
+}
+
+/// `WP_Post::__isset( $key )`.
+pub fn wp_post_isset<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    key: &[u8],
+) -> Result<bool, RestError> {
+    if matches!(
+        key,
+        b"ancestors" | b"page_template" | b"post_category" | b"tags_input"
+    ) {
+        return Ok(true);
+    }
+    crate::require_unhooked(ctx, "get_post_metadata")?;
+    // metadata_exists( 'post', $this->ID, $key ): the key as the cache holds it.
+    Ok(post_meta_pairs(ctx, post_id)?.iter().any(|(k, _)| k == key))
+}
+
+/// `get_post_meta( $post_id, $key, true )` from the pairs of one post.
+fn single_meta(pairs: &[MetaPair], key: &[u8]) -> Value {
+    pairs
+        .iter()
+        .find(|(k, _)| k == key)
+        .map_or(Value::String(Vec::new()), |(_, v)| {
+            wprs_php::decode_stored(v)
+        })
+}
+
+/// `WP_Post::__get( $key )` on a post fetched with `get_post()` (filter `raw`).
+pub fn wp_post_get<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    key: &[u8],
+) -> Result<Value, RestError> {
+    crate::require_unhooked(ctx, "get_post_metadata")?;
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let post_type = row_text(&post, "post_type");
+    if key.is_empty() || key == b"0" {
+        // get_post_meta( $id, '' ): every key with its raw values.
+        let mut all = PhpArray::new();
+        for (k, v) in post_meta_pairs(ctx, id)? {
+            let slot = Key::from_bytes(k);
+            let mut list = match all.get(&slot) {
+                Some(Value::Array(list)) => list.clone(),
+                _ => PhpArray::new(),
+            };
+            let next = list.iter().count() as i64;
+            list.insert(Key::Int(next), Value::String(v));
+            all.insert(slot, Value::Array(list));
+        }
+        return Ok(Value::Array(all));
+    }
+    match key {
+        // __isset( 'page_template' ) is always true.
+        b"page_template" => Ok(single_meta(
+            &post_meta_pairs(ctx, id)?,
+            b"_wp_page_template",
+        )),
+        b"post_category" | b"tags_input" => {
+            let (taxonomy, fields): (&[u8], &str) = if key == b"post_category" {
+                (b"category", "ids")
+            } else {
+                (b"post_tag", "names")
+            };
+            let in_taxonomy =
+                wprs_model::registry::object_taxonomies(&String::from_utf8_lossy(&post_type))
+                    .iter()
+                    .any(|name| name.as_bytes() == taxonomy);
+            if !in_taxonomy {
+                return Ok(Value::Array(PhpArray::new()));
+            }
+            let mut args = PhpArray::new();
+            args.insert(Key::from_bytes(b"fields".to_vec()), text(fields));
+            let terms = wp_get_post_terms(ctx, &Value::Int(id), taxonomy, &Value::Array(args))?;
+            Ok(match terms {
+                Value::Array(list) => Value::Array(list),
+                _ => Value::Array(PhpArray::new()),
+            })
+        }
+        b"ancestors" => {
+            let mut out = PhpArray::new();
+            for (i, ancestor) in wprs_query::post_functions::post_ancestors(ctx, &post)?
+                .into_iter()
+                .enumerate()
+            {
+                out.insert(Key::Int(i as i64), Value::Int(ancestor));
+            }
+            Ok(Value::Array(out))
+        }
+        _ => Ok(single_meta(&post_meta_pairs(ctx, id)?, key)),
+    }
+}
+
+/// `get_post( $id )->to_array()`.
+pub fn wp_post_to_array<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let mut vars =
+        wprs_query::post_functions::post_vars(&wprs_query::post_functions::wp_post_value(&post));
+    for key in ["ancestors", "page_template", "post_category", "tags_input"] {
+        let value = wp_post_get(ctx, id, key.as_bytes())?;
+        vars.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
+    }
+    Ok(Value::Array(vars))
+}

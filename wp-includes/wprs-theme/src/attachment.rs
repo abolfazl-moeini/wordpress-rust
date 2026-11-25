@@ -1307,6 +1307,124 @@ fn mime_type_icon_for_attachment<C: ThemeContext>(
     Ok(site)
 }
 
+/// post.php::wp_mime_type_icon( $mime = 0, $preferred_ext = '.png' ): the
+/// icon URL. Only the two formats the media directory holds (`.png`,
+/// `.svg`) are supported, and a mime type that several icons match is
+/// refused, since PHP then picks by directory read order.
+pub fn wp_mime_type_icon<C: ThemeContext>(
+    ctx: &mut C,
+    mime: &Value,
+    preferred_ext: &Value,
+) -> Result<Value, ThemeError> {
+    const ICONS: [&str; 9] = [
+        "archive",
+        "audio",
+        "code",
+        "default",
+        "document",
+        "interactive",
+        "spreadsheet",
+        "text",
+        "video",
+    ];
+    require_unhooked(
+        ctx,
+        &[
+            "wp_mime_type_icon",
+            "icon_dir",
+            "icon_dir_uri",
+            "icon_dirs",
+            "includes_url",
+        ],
+    )?;
+    // A preferred extension without its leading dot gets one (lower-cased).
+    let preferred = match preferred_ext {
+        Value::String(text) if !text.is_empty() && text != b"0" => {
+            if text.starts_with(b".") {
+                text.clone()
+            } else {
+                [b".".as_slice(), &text.to_ascii_lowercase()].concat()
+            }
+        }
+        _ => return unsupported("mime type icons without a preferred extension"),
+    };
+    let ext = match preferred.as_slice() {
+        b".png" => "png",
+        b".svg" => "svg",
+        _ => return unsupported("mime type icons of other preferred extensions"),
+    };
+    let mut post_mimes: Vec<Vec<u8>> = Vec::new();
+    let mime_text: Vec<u8>;
+    if let Some(numeric) = mime.numeric_value() {
+        let id = numeric.to_int();
+        let mut found_mime = Vec::new();
+        if let Some(post) = crate::comments::get_post(ctx, id)? {
+            let post_id = Value::String(content::field(&post, "ID")).to_int();
+            require_unhooked(ctx, &["get_attached_file"])?;
+            let file = post_meta(ctx, post_id, "_wp_attached_file")?.unwrap_or_default();
+            if file.starts_with(b"/") || file.get(1) == Some(&b':') {
+                return unsupported("absolute attached file paths");
+            }
+            // preg_replace( '/^.+?\.([^.]+)$/', '$1', $file ).
+            let found = file
+                .iter()
+                .enumerate()
+                .skip(1)
+                .find(|(i, b)| {
+                    **b == b'.' && !file[i + 1..].is_empty() && !file[i + 1..].contains(&b'.')
+                })
+                .map(|(i, _)| file[i + 1..].to_vec());
+            let ext_found = found.unwrap_or(file);
+            if !ext_found.is_empty() && ext_found != b"0" {
+                post_mimes.push(ext_found.clone());
+                if let Some(group) = wprs_media::mime::ext2type(&ext_found) {
+                    post_mimes.push(group.as_bytes().to_vec());
+                }
+            }
+            found_mime = content::field(&post, "post_mime_type");
+        }
+        mime_text = found_mime;
+    } else {
+        mime_text = mime.to_string_bytes();
+        post_mimes.push(mime_text.clone());
+    }
+    if !mime_text.is_empty() && mime_text != b"0" {
+        // substr( $mime, 0, strpos( $mime, '/' ) ) and substr( $mime, strpos + 1 ):
+        // a missing slash reads as false, i.e. 0 and 1.
+        let slash = mime_text.iter().position(|b| *b == b'/');
+        post_mimes.push(mime_text[..slash.unwrap_or(0)].to_vec());
+        post_mimes.push(mime_text[slash.map_or(1, |at| at + 1).min(mime_text.len())..].to_vec());
+        post_mimes.push(
+            mime_text
+                .iter()
+                .map(|b| if *b == b'/' { b'_' } else { *b })
+                .collect(),
+        );
+    }
+    // wp_match_mime_types( icon names, $post_mimes ) lists the candidates each
+    // icon name matches; an icon is only used when such a candidate is the icon
+    // name itself (`isset( $types[ $wild ] )`).
+    let matched: Vec<&str> = ICONS
+        .iter()
+        .copied()
+        .filter(|icon| icon != &"default")
+        .filter(|icon| {
+            post_mimes
+                .iter()
+                .any(|real| real.as_slice() == icon.as_bytes())
+        })
+        .collect();
+    if matched.len() > 1 {
+        return unsupported("mime type icons with several matches");
+    }
+    let icon = matched.first().copied().unwrap_or("default");
+    let Value::String(mut site) = wprs_options::get(ctx, "siteurl", None)? else {
+        return unsupported("non-string siteurl");
+    };
+    site.extend(format!("/wp-includes/images/media/{icon}.{ext}").as_bytes());
+    Ok(Value::String(site))
+}
+
 /// `(url, width, height, is_intermediate)` returned by `image_downsize()` and
 /// `wp_get_attachment_image_src()`.
 pub type ImageSrc = (Vec<u8>, i64, i64, bool);

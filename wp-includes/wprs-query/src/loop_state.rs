@@ -20,6 +20,9 @@ pub struct LoopState {
     pub before_loop: bool,
     /// `$this->post`.
     pub post: Option<Row>,
+    /// `$this->current_comment` and `$this->comment` (the comment ID).
+    pub current_comment: i64,
+    pub comment: Option<i64>,
 }
 
 impl Default for LoopState {
@@ -29,6 +32,8 @@ impl Default for LoopState {
             in_the_loop: false,
             before_loop: true,
             post: None,
+            current_comment: -1,
+            comment: None,
         }
     }
 }
@@ -314,4 +319,45 @@ pub fn reset_postdata<C: QueryContext>(
         setup_postdata(ctx, query, data, &post)?;
     }
     Ok(())
+}
+
+/// `WP_Query::have_comments()`.
+pub fn have_comments(query: &WpQuery, state: &mut LoopState) -> bool {
+    let count = query.comments.len() as i64;
+    if state.current_comment + 1 < count {
+        return true;
+    } else if state.current_comment + 1 == count {
+        rewind_comments(query, state);
+    }
+    false
+}
+
+/// `WP_Query::rewind_comments()`.
+pub fn rewind_comments(query: &WpQuery, state: &mut LoopState) {
+    state.current_comment = -1;
+    if !query.comments.is_empty() {
+        state.comment = query.comments.first().copied();
+    }
+}
+
+/// `WP_Query::next_comment()`: the comment ID.
+pub fn next_comment(query: &WpQuery, state: &mut LoopState) -> Option<i64> {
+    state.current_comment += 1;
+    state.comment = usize::try_from(state.current_comment)
+        .ok()
+        .and_then(|i| query.comments.get(i).copied());
+    state.comment
+}
+
+/// `WP_Query::the_comment()`: `$comment` becomes the next comment.
+pub fn the_comment<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    state: &mut LoopState,
+    global_comment: &mut Option<i64>,
+) {
+    *global_comment = next_comment(query, state);
+    if state.current_comment == 0 {
+        do_action(ctx, "comment_loop_start", &[]);
+    }
 }
