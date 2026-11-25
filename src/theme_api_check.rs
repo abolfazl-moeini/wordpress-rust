@@ -194,6 +194,8 @@ fn header_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("get_custom_header_markup") => echoed(h::get_custom_header_markup(ctx)),
         Some("get_uploaded_header_images") => value(h::get_uploaded_header_images(ctx)),
         Some("get_header_image") => optional(t::get_header_image(ctx)),
+        Some("_custom_background_cb") => echoed(t::custom_background_cb(ctx)),
+        Some("_custom_logo_header_styles") => echoed(t::custom_logo_header_styles(ctx)),
         _ => mods_op(ctx, op),
     }
 }

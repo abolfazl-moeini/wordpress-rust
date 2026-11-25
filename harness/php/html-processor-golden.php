@@ -147,6 +147,26 @@ function wprs_doctype_case(array $in): array {
     ]];
 }
 
+function wprs_text_case(array $in): array {
+    $p = new WP_HTML_Tag_Processor(hex2bin($in['hex']));
+    if ('html' !== $in['namespace']) { $p->change_parsing_namespace($in['namespace']); }
+    $index = 0;
+    $result = null;
+    $reached = false;
+    while ($p->next_token()) {
+        if ($index === $in['index']) { $reached = true; break; }
+        ++$index;
+    }
+    $out = ['reached' => $reached, 'type' => $p->get_token_type()];
+    if ($reached) {
+        $out['result'] = $p->set_modifiable_text(hex2bin(bin2hex($in['text'])));
+        if (null !== $in['again']) { $out['again'] = $p->set_modifiable_text($in['again']); }
+        $out['text'] = bin2hex($p->get_modifiable_text());
+    }
+    $out['html'] = bin2hex($p->get_updated_html());
+    return $out;
+}
+
 $diagnostics = [];
 add_action('doing_it_wrong_run', static function ($f, $m, $v) use (&$diagnostics) { $diagnostics[] = [$f, $m]; }, 10, 3);
 add_action('wp_trigger_error_always_run', static function ($f, $m, $l) use (&$diagnostics) { $diagnostics[] = [$f, $m]; }, 10, 3);
@@ -162,6 +182,7 @@ foreach ($inputs['cases'] as $case) {
     $value = match ($function) {
         'WP_HTML_Processor::next_token' => wprs_hp_case($in),
         'WP_HTML_Doctype_Info::from_doctype_token' => wprs_doctype_case($in),
+        'WP_HTML_Tag_Processor::set_modifiable_text' => wprs_text_case($in),
         'WP_HTML_Processor::is_special' => [
             'special' => WP_HTML_Processor::is_special($in['name']),
             'void' => WP_HTML_Processor::is_void($in['name']),
@@ -169,6 +190,10 @@ foreach ($inputs['cases'] as $case) {
         ],
     };
     restore_error_handler();
+    if ('WP_HTML_Tag_Processor::set_modifiable_text' === $function) {
+        $value['diagnostics'] = $diagnostics;
+        $value['warnings'] = $warnings;
+    }
     if ('WP_HTML_Processor::next_token' === $function) {
         $value['diagnostics'] = $diagnostics;
         $value['warnings'] = $warnings;
@@ -178,5 +203,6 @@ foreach ($inputs['cases'] as $case) {
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => match ($function) {
         'WP_HTML_Doctype_Info::from_doctype_token' => 'wp-includes/html-api/class-wp-html-doctype-info.php::',
+        'WP_HTML_Tag_Processor::set_modifiable_text' => 'wp-includes/html-api/class-wp-html-tag-processor.php::',
         default => 'wp-includes/html-api/class-wp-html-processor.php::',
     } . $function, 'cases' => $output]);

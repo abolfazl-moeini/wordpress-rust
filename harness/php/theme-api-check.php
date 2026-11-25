@@ -258,6 +258,8 @@ function wprs_theme_header_program(array $program): array {
             case 'get_custom_header_markup': $r = get_custom_header_markup(); break;
             case 'get_uploaded_header_images': $r = get_uploaded_header_images(); break;
             case 'get_header_image': $r = get_header_image(); break;
+            case '_custom_background_cb': ob_start(); _custom_background_cb(); $r = ob_get_clean(); break;
+            case '_custom_logo_header_styles': ob_start(); _custom_logo_header_styles(); $r = ob_get_clean(); break;
             default: $r = '__skip__';
         }
         $results[] = wprs_theme_plain($r);

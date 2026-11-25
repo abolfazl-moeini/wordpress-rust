@@ -426,3 +426,172 @@ pub(crate) fn wp_clean_themes_cache(ctx: &mut Ctx, clear_update_cache: bool) -> 
     crate::admin::themes::installed(ctx)?;
     Ok(())
 }
+
+/// sanitize_html_class( $classname )
+fn sanitize_html_class(value: &[u8]) -> Vec<u8> {
+    // Remove percent-encoded octets, then keep [A-Za-z0-9_-].
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'%'
+            && value.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && value.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            i += 3;
+            continue;
+        }
+        if value[i].is_ascii_alphanumeric() || value[i] == b'_' || value[i] == b'-' {
+            out.push(value[i]);
+        }
+        i += 1;
+    }
+    out
+}
+
+fn value_text(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    }
+}
+
+/// _custom_background_cb(): the markup it prints.
+pub(crate) fn custom_background_cb(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let image = get_background_image(ctx)?;
+    let background = crate::login::set_url_scheme(ctx, &value_text(&image), None)?;
+    let background_present = !background.is_empty() && background != b"0";
+    let mut color = get_background_color(ctx)?;
+    if support(ctx, "custom-background", "default-color") == color {
+        color = Value::Bool(false);
+    }
+    if !background_present && !color.to_bool() {
+        if wprs_theme::customize_preview::is_active(ctx) {
+            return Ok(b"<style id=\"custom-background-css\"></style>".to_vec());
+        }
+        return Ok(Vec::new());
+    }
+    let mut style = Vec::new();
+    if color.to_bool() {
+        style.extend_from_slice(b"background-color: ");
+        style.extend(wprs_formatting::strings::maybe_hash_hex_color(&value_text(
+            &color,
+        )));
+        style.push(b';');
+    }
+    if background_present {
+        style.extend_from_slice(b" background-image: url(\"");
+        style.extend(crate::login::sanitize_url(ctx, &background)?);
+        style.extend_from_slice(b"\");");
+        let choose = |ctx: &mut Ctx,
+                      name: &str,
+                      support_key: &str,
+                      allowed: &[&str],
+                      fallback: &str|
+         -> Result<String> {
+            let default = support(ctx, "custom-background", support_key);
+            let value = get_theme_mod(ctx, name, default)?;
+            Ok(match &value {
+                Value::String(s) if allowed.iter().any(|a| a.as_bytes() == s.as_slice()) => {
+                    String::from_utf8_lossy(s).into_owned()
+                }
+                _ => fallback.to_string(),
+            })
+        };
+        let x = choose(
+            ctx,
+            "background_position_x",
+            "default-position-x",
+            &["left", "center", "right"],
+            "left",
+        )?;
+        let y = choose(
+            ctx,
+            "background_position_y",
+            "default-position-y",
+            &["top", "center", "bottom"],
+            "top",
+        )?;
+        style.extend(format!(" background-position: {x} {y};").into_bytes());
+        let size = choose(
+            ctx,
+            "background_size",
+            "default-size",
+            &["auto", "contain", "cover"],
+            "auto",
+        )?;
+        style.extend(format!(" background-size: {size};").into_bytes());
+        let repeat = choose(
+            ctx,
+            "background_repeat",
+            "default-repeat",
+            &["repeat-x", "repeat-y", "repeat", "no-repeat"],
+            "repeat",
+        )?;
+        style.extend(format!(" background-repeat: {repeat};").into_bytes());
+        let default = support(ctx, "custom-background", "default-attachment");
+        let attachment = get_theme_mod(ctx, "background_attachment", default)?;
+        let attachment = if attachment == Value::String(b"fixed".to_vec()) {
+            "fixed"
+        } else {
+            "scroll"
+        };
+        style.extend(format!(" background-attachment: {attachment};").into_bytes());
+    }
+    let trim = |bytes: &[u8]| {
+        let ws = b" \n\r\t\x0b\0";
+        let start = bytes
+            .iter()
+            .position(|c| !ws.contains(c))
+            .unwrap_or(bytes.len());
+        let end = bytes
+            .iter()
+            .rposition(|c| !ws.contains(c))
+            .map_or(start, |p| p + 1);
+        bytes[start..end].to_vec()
+    };
+    let content = [
+        b"body.custom-background { ".as_slice(),
+        &trim(&style),
+        b" }",
+    ]
+    .concat();
+    let mut processor = wprs_html::tag_processor::TagProcessor::new(
+        &b"<style id=\"custom-background-css\"></style>"[..],
+    );
+    processor.next_tag(None);
+    processor.set_modifiable_text(&[b"\n".as_slice(), &content, b"\n"].concat());
+    let mut html = processor.get_updated_html();
+    html.push(b'\n');
+    Ok(html)
+}
+
+/// _custom_logo_header_styles(): the markup it prints.
+pub(crate) fn custom_logo_header_styles(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let header_text = [Value::String(b"header-text".to_vec())];
+    let supports_text =
+        supports::current_theme_supports(ctx, "custom-header", &header_text).map_err(theme_err)?;
+    let logo_text = supports::get_theme_support(ctx, "custom-logo", &header_text);
+    if supports_text
+        || !logo_text.to_bool()
+        || get_theme_mod(ctx, "header_text", Value::Bool(true))?.to_bool()
+    {
+        return Ok(Vec::new());
+    }
+    let classes: Vec<Vec<u8>> = match &logo_text {
+        Value::Array(list) => list
+            .iter()
+            .map(|(_, v)| sanitize_html_class(&value_text(v)))
+            .collect(),
+        other => vec![sanitize_html_class(&value_text(other))],
+    };
+    let mut selector = b".".to_vec();
+    selector.extend(classes.join(&b", ."[..]));
+    // The template's own whitespace around the tags.
+    Ok([
+        b"\n\t\t<!-- Custom Logo: hide header text -->\n\t\t<style id=\"custom-logo-css\">\n\t\t\t".as_slice(),
+        &selector,
+        b" {\n\t\t\t\tposition: absolute;\n\t\t\t\tclip-path: inset(50%);\n\t\t\t}\n\t\t</style>\n\t\t",
+    ]
+    .concat())
+}

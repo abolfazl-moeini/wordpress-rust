@@ -271,6 +271,10 @@ HEADER_SUPPORTS = [
     [('custom-header', [{'default-image': 'http://x.test/d.png', 'width': 20, 'header-text': True}])],
     [('custom-header', [{'video': True, 'width': 640, 'height': 360}])],
     [('custom-header', [{'default-image': '%2$s/b.jpg'}])],
+    [('custom-background', [{'default-color': 'f1f1f1', 'default-image': '%s/bg.png', 'default-position-x': 'center', 'default-repeat': 'no-repeat'}])],
+    [('custom-background', [])],
+    [('custom-logo', [{'header-text': ['site-title', 'a b']}])],
+    [('custom-logo', [{'header-text': 'solo'}]), ('custom-background', [{'default-color': 'abc', 'default-attachment': 'fixed', 'default-size': 'cover'}])],
 ]
 DEFAULT_HEADERS = [
     {'one': {'url': '%s/img/a.jpg', 'thumbnail_url': '%s/img/a-thumb.jpg', 'description': 'One'}},
@@ -301,7 +305,7 @@ def header_programs():
             kind = rng.choice(['get_custom_header', 'has_custom_header', 'has_header_video', 'get_header_video_url',
                                'the_header_video_url', 'is_header_video_active', 'get_header_video_settings',
                                'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
-                               'get_uploaded_header_images', 'get_header_image', 'unregister'])
+                               'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles'])
             op = {'op': kind}
             if kind in ('get_header_image_tag', 'the_header_image_tag'):
                 op['attr'] = rng.choice(HEADER_ATTRS)

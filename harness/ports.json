@@ -1210,267 +1210,267 @@
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::__construct": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::next_token": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::next_tag": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::paused_at_incomplete_token": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::class_list": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::has_class": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::set_bookmark": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::release_bookmark": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::has_bookmark": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::seek": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_attribute": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_attribute_names_with_prefix": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_tag": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::has_self_closing_flag": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::is_tag_closer": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_token_type": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_token_name": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_comment_type": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_full_comment_text": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::subdivide_text_appropriately": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_modifiable_text": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::set_attribute": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::remove_attribute": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::add_class": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::remove_class": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_updated_html": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::change_parsing_namespace": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_namespace": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::base_class_next_token": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::skip_rcdata": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::skip_rawtext": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::skip_script_data": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::parse_next_tag": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::parse_next_attribute": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::skip_whitespace": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::after_tag": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::class_name_updates_to_attributes_updates": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::apply_attributes_updates": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::sort_start_ascending": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_enqueued_attribute_value": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_decoded_attribute_value": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::parse_query": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::matches": {
-    "rust": "wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending)",
+    "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
     ]
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::set_modifiable_text": {
-    "rust": "wprs-html::tag_processor::TagProcessor::set_modifiable_text (text nodes and HTML comments; other branches return false explicitly)",
+    "rust": "wprs-html::tag_processor::TagProcessor::set_modifiable_text",
     "cases": [
-      "suite:WP_HTML_Tag_Processor::next_token"
+      "suite:WP_HTML_Tag_Processor::set_modifiable_text"
     ]
   },
   "function:wp-includes/blocks.php:do_blocks": {
@@ -31156,6 +31156,30 @@
   },
   "function:wp-includes/theme.php:_get_random_header_data": {
     "rust": "src/custom_header.rs (no uploaded header attachments, no random pick)::_get_random_header_data",
+    "cases": [
+      "theme-api:header"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_script_content_type": {
+    "rust": "wprs-html::tag_processor::TagProcessor::get_script_content_type",
+    "cases": [
+      "suite:WP_HTML_Tag_Processor::set_modifiable_text"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::escape_javascript_script_contents": {
+    "rust": "wprs-html::tag_processor::TagProcessor::escape_javascript_script_contents",
+    "cases": [
+      "suite:WP_HTML_Tag_Processor::set_modifiable_text"
+    ]
+  },
+  "function:wp-includes/theme.php:_custom_background_cb": {
+    "rust": "src/theme_functions.rs::custom_background_cb",
+    "cases": [
+      "theme-api:header"
+    ]
+  },
+  "function:wp-includes/theme.php:_custom_logo_header_styles": {
+    "rust": "src/theme_functions.rs::custom_logo_header_styles",
     "cases": [
       "theme-api:header"
     ]

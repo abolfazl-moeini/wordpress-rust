@@ -103,6 +103,12 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("WP_HTML_Tag_Processor::set_modifiable_text", |_, input| {
+        Ok(crate::html_processor_vectors::replay(
+            "WP_HTML_Tag_Processor::set_modifiable_text",
+            input,
+        )?)
+    }),
     ("WP_HTML_Doctype_Info::from_doctype_token", |_, input| {
         Ok(crate::html_processor_vectors::replay(
             "WP_HTML_Doctype_Info::from_doctype_token",
