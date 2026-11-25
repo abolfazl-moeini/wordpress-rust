@@ -213,7 +213,7 @@ pub(crate) fn get_theme_mods(ctx: &mut Ctx) -> Result<PhpArray> {
 
 /// A PHP `sprintf( $format, $template_uri, $stylesheet_uri )` for formats that
 /// only use `%s`, `%N$s` and `%%`.
-fn sprintf_uris(format: &[u8], args: &[Vec<u8>; 2]) -> Result<Vec<u8>> {
+pub(crate) fn sprintf_uris(format: &[u8], args: &[Vec<u8>; 2]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     let mut next = 0;
     let mut i = 0;

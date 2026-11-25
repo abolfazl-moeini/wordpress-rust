@@ -143,6 +143,61 @@ fn features_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
+fn header_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use crate::custom_header as h;
+    use crate::theme_functions as t;
+    let attr = || match Value::from_json(op["attr"].clone()) {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let echoed = |r: Result<Vec<u8>, String>| match r {
+        Ok(v) => text(v),
+        Err(e) => json!({"error": e}),
+    };
+    let optional = |r: Result<Option<Vec<u8>>, String>| match r {
+        Ok(Some(v)) => text(v),
+        Ok(None) => json!(false),
+        Err(e) => json!({"error": e}),
+    };
+    let flag = |r: Result<bool, String>| match r {
+        Ok(v) => json!(v),
+        Err(e) => json!({"error": e}),
+    };
+    let value = |r: Result<Value, String>| match r {
+        Ok(v) => json_of(&v),
+        Err(e) => json!({"error": e}),
+    };
+    match op["op"].as_str() {
+        Some("register_default_headers") => {
+            h::register_default_headers(ctx, &Value::from_json(op["headers"].clone()));
+            Json::Null
+        }
+        Some("unregister_default_headers") => {
+            match h::unregister_default_headers(ctx, &Value::from_json(op["header"].clone())) {
+                Some(b) => json!(b),
+                None => Json::Null,
+            }
+        }
+        Some("get_custom_header") => match h::get_custom_header(ctx) {
+            Ok(header) => json_of(&Value::Array(header)),
+            Err(e) => json!({"error": e}),
+        },
+        Some("has_custom_header") => flag(h::has_custom_header(ctx)),
+        Some("has_header_video") => flag(h::has_header_video(ctx)),
+        Some("get_header_video_url") => optional(h::get_header_video_url(ctx)),
+        Some("the_header_video_url") => echoed(h::the_header_video_url(ctx)),
+        Some("is_header_video_active") => value(h::is_header_video_active(ctx)),
+        Some("get_header_video_settings") => value(h::get_header_video_settings(ctx)),
+        Some("get_header_image_tag" | "the_header_image_tag") => {
+            echoed(h::get_header_image_tag(ctx, &attr()))
+        }
+        Some("get_custom_header_markup") => echoed(h::get_custom_header_markup(ctx)),
+        Some("get_uploaded_header_images") => value(h::get_uploaded_header_images(ctx)),
+        Some("get_header_image") => optional(t::get_header_image(ctx)),
+        _ => mods_op(ctx, op),
+    }
+}
+
 fn mods_op(ctx: &mut Ctx, op: &Json) -> Json {
     use crate::theme_functions as t;
     let name = op["name"].as_str().unwrap_or("").to_string();
@@ -570,6 +625,24 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
                 })
                 .collect(),
         );
+    }
+    if input["suite"].as_str() == Some("theme-api:header") {
+        wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved = ctx.theme_state().classic.supports.clone();
+        let out = programs
+            .iter()
+            .map(|program| {
+                ctx.theme_state().classic.supports.clear();
+                crate::custom_header::register_default_headers(ctx, &Value::Null);
+                crate::custom_header::reset_default_headers(ctx);
+                let _ = wprs_theme::classic::mods::remove_theme_mods(ctx);
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(ops.iter().map(|op| header_op(ctx, op)).collect())
+            })
+            .collect();
+        ctx.theme_state().classic.supports = saved;
+        crate::custom_header::reset_default_headers(ctx);
+        return Json::Array(out);
     }
     if input["suite"].as_str() == Some("theme-api:mods") {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);

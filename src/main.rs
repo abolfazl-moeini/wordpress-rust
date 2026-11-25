@@ -13,6 +13,7 @@ mod comment_post;
 pub mod config;
 mod cron;
 mod ctx;
+mod custom_header;
 mod deprecated_vectors;
 mod escaping_vectors;
 mod front;

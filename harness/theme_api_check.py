@@ -266,6 +266,52 @@ def general_programs():
     return [{'ops': ops}]
 
 
+HEADER_SUPPORTS = [
+    [], [('custom-header', [{'default-image': '%s/img/a.jpg', 'width': 100, 'height': 50, 'video': True}])],
+    [('custom-header', [{'default-image': 'http://x.test/d.png', 'width': 20, 'header-text': True}])],
+    [('custom-header', [{'video': True, 'width': 640, 'height': 360}])],
+    [('custom-header', [{'default-image': '%2$s/b.jpg'}])],
+]
+DEFAULT_HEADERS = [
+    {'one': {'url': '%s/img/a.jpg', 'thumbnail_url': '%s/img/a-thumb.jpg', 'description': 'One'}},
+    {'two': {'url': '%2$s/img/b.jpg', 'thumbnail_url': '%2$s/img/b-thumb.jpg'}, 'three': {'url': 'http://x.test/c.jpg', 'thumbnail_url': 'http://x.test/c-t.jpg'}},
+]
+HEADER_MODS = [
+    ('header_image', ['http://x.test/a.jpg', 'remove-header', '', ' http://x.test/b.jpg ', 'javascript:x', '/rel/h.jpg', 'x y.jpg']),
+    ('header_image_data', [{'url': 'http://x.test/data.jpg', 'width': 10, 'height': 5}, {'url': 'http://x.test/d2.jpg', 'thumbnail_url': 't'}, 'str', False]),
+    ('header_video', [0, 5, 999999, '7', -3]), ('external_header_video', ['https://www.youtube.com/watch?v=x', 'https://youtu.be/abc', 'http://x.test/v.mp4', 'v.webm', '', 'ftp://x.test/v.ogv', 'http://x.test/v.MOV']),
+]
+HEADER_ATTRS = [{}, {'class': 'hdr'}, {'alt': 'Logo "q"', 'loading': 'eager'}, {'width': 5, 'sizes': 'x'}, {'src': 'http://other.test/o.jpg'}]
+
+
+def header_programs():
+    rng = random.Random(20261206)
+    out = []
+    for i in range(80):
+        ops = []
+        for feature, args in rng.choice(HEADER_SUPPORTS):
+            ops.append({'op': 'add_support', 'feature': feature, 'args': args})
+        with_headers = rng.random() < 0.4
+        if with_headers:
+            ops.append({'op': 'register_default_headers', 'headers': rng.choice(DEFAULT_HEADERS)})
+        for _ in range(rng.randrange(1, 4)):
+            name, values = rng.choice(HEADER_MODS)
+            ops.append({'op': 'set', 'name': name, 'value': rng.choice(values)})
+        for _ in range(rng.randrange(4, 10)):
+            kind = rng.choice(['get_custom_header', 'has_custom_header', 'has_header_video', 'get_header_video_url',
+                               'the_header_video_url', 'is_header_video_active', 'get_header_video_settings',
+                               'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
+                               'get_uploaded_header_images', 'get_header_image', 'unregister'])
+            op = {'op': kind}
+            if kind in ('get_header_image_tag', 'the_header_image_tag'):
+                op['attr'] = rng.choice(HEADER_ATTRS)
+            if kind == 'unregister':
+                op = {'op': 'unregister_default_headers', 'header': rng.choice(['one', 'two', 'zzz', ['one', 'three']])}
+            ops.append(op)
+        out.append({'ops': ops})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -275,6 +321,8 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
+                        options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
                         key='ops'))
 
@@ -316,4 +364,5 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus, key=
         differences.append({'count': [len(expected), len(actual)]})
     return [{'id': suite, 'kind': 'theme-api', 'passed': not differences,
              'programs': len(corpus) * len(corpus[0][key]), 'skipped_undefined': skipped,
+             'nonempty_reference': sum(1 for w in expected for x in w if x not in ('', False, None, [], {}, '__skip__')),
              'differences': differences[:3000]}]
