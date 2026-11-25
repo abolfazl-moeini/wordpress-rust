@@ -406,11 +406,18 @@ def custom_css_programs():
     return out
 
 
+_COUNTERS = {}
+
+
 def seed_custom_css(native, insert):
+    import db_seed
     import instance
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        if insert:
+            _COUNTERS[database] = db_seed.auto_increment(native, database, 'wp_posts')
         native.sql(f"DELETE FROM `{database}`.wp_posts WHERE ID BETWEEN 900001 AND 900005")
         if not insert:
+            db_seed.restore_auto_increment(native, database, 'wp_posts', _COUNTERS[database])
             continue
         for post_id, name, status, date, content in CUSTOM_CSS_POSTS:
             native.sql(

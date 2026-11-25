@@ -699,6 +699,33 @@ fn part_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
+/// The theme-mod options the header, custom CSS and mods suites rewrite.
+const MODS_OPTIONS: &[&str] = &["theme_mods_twentytwentyfive", "mods_Twenty Twenty-Five"];
+
+/// The stored value of each option, `false` when it is absent.
+fn snapshot_options(ctx: &mut Ctx, names: &[&'static str]) -> Vec<(&'static str, Value)> {
+    names
+        .iter()
+        .map(|name| {
+            (
+                *name,
+                wprs_options::get(ctx, name, None).unwrap_or(Value::Bool(false)),
+            )
+        })
+        .collect()
+}
+
+/// Puts the options back as `snapshot_options` read them.
+fn restore_options(ctx: &mut Ctx, saved: Vec<(&'static str, Value)>) {
+    for (name, value) in saved {
+        if value == Value::Bool(false) {
+            let _ = wprs_options::delete(ctx, name);
+        } else {
+            let _ = wprs_options::update(ctx, name, value, &Value::Null);
+        }
+    }
+}
+
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
@@ -819,6 +846,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
         Some("theme-api:header" | "theme-api:custom-css")
     ) {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved_options = snapshot_options(ctx, MODS_OPTIONS);
         let saved = ctx.theme_state().classic.supports.clone();
         let out = programs
             .iter()
@@ -834,10 +862,12 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
             .collect();
         ctx.theme_state().classic.supports = saved;
         crate::custom_header::reset_default_headers(ctx);
+        restore_options(ctx, saved_options);
         return Json::Array(out);
     }
     if input["suite"].as_str() == Some("theme-api:mods") {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved_options = snapshot_options(ctx, MODS_OPTIONS);
         let saved = ctx.theme_state().classic.supports.clone();
         let out = programs
             .iter()
@@ -849,6 +879,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
             })
             .collect();
         ctx.theme_state().classic.supports = saved;
+        restore_options(ctx, saved_options);
         return Json::Array(out);
     }
     if input["suite"].as_str() == Some("theme-api:features") {

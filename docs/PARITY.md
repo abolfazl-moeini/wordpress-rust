@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 166 |
+| function | 4383 | 171 |
 | hook | 3110 | 0 |
 | method | 7528 | 214 |
 | rest-route | 257 | 0 |
@@ -2789,7 +2789,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | unregister_block_template | wp-includes/block-template.php | implemented | wprs-theme::block_templates::unregister_block_template; theme:block-template-api |
 | function | wp_render_empty_block_template_warning | wp-includes/block-template.php | implemented | wprs-theme::block_templates::render_empty_block_template_warning; theme:block-template-api |
 | function | _excerpt_render_inner_blocks | wp-includes/blocks.php | not started |  |
-| function | _filter_block_content_callback | wp-includes/blocks.php | not started |  |
+| function | _filter_block_content_callback | wp-includes/blocks.php | verified | wprs-formatting::kses::repair_block_comments; suite:filter_block_content |
 | function | _restore_wpautop_hook | wp-includes/blocks.php | implemented | wprs-feeds::content; http:feed |
 | function | _wp_apply_block_content_filters | wp-includes/blocks.php | not started |  |
 | function | _wp_enqueue_auto_register_blocks | wp-includes/blocks.php | not started |  |
@@ -2808,10 +2808,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | excerpt_remove_blocks | wp-includes/blocks.php | implemented | wprs-feeds::content (wrapper-block inner rendering pending); http:feed |
 | function | excerpt_remove_footnotes | wp-includes/blocks.php | implemented | wprs-feeds::content; http:feed |
 | function | extract_serialized_parent_block | wp-includes/blocks.php | verified | wprs-blocks::block_functions::extract_serialized_parent_block; suite:extract_serialized_parent_block |
-| function | filter_block_content | wp-includes/blocks.php | implemented | wprs-formatting::kses::filter_block_content (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
-| function | filter_block_core_template_part_attributes | wp-includes/blocks.php | implemented | wprs-formatting::kses::template_part_attribute (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
-| function | filter_block_kses | wp-includes/blocks.php | implemented | wprs-formatting::kses::block (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
-| function | filter_block_kses_value | wp-includes/blocks.php | implemented | wprs-formatting::kses::block_value (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_content | wp-includes/blocks.php | verified | wprs-formatting::kses::filter_block_content (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_core_template_part_attributes | wp-includes/blocks.php | verified | wprs-formatting::kses::template_part_attribute (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_kses | wp-includes/blocks.php | verified | wprs-formatting::kses::block (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
+| function | filter_block_kses_value | wp-includes/blocks.php | verified | wprs-formatting::kses::block_value (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
 | function | generate_block_asset_handle | wp-includes/blocks.php | verified | wprs-blocks::block_functions::generate_block_asset_handle; suite:generate_block_asset_handle |
 | function | get_block_asset_url | wp-includes/blocks.php | not started |  |
 | function | get_block_metadata_i18n_schema | wp-includes/blocks.php | verified | wprs-blocks::block_functions::get_block_metadata_i18n_schema; suite:get_block_metadata_i18n_schema |
@@ -2837,7 +2837,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | remove_block_asset_path_prefix | wp-includes/blocks.php | verified | wprs-blocks::block_functions::remove_block_asset_path_prefix; suite:remove_block_asset_path_prefix |
 | function | remove_serialized_parent_block | wp-includes/blocks.php | verified | wprs-blocks::block_functions::remove_serialized_parent_block; suite:remove_serialized_parent_block |
 | function | render_block | wp-includes/blocks.php | implemented | wprs-blocks::render::render_block (no context providers); suite:do_blocks |
-| function | resolve_pattern_blocks | wp-includes/blocks.php | not started |  |
+| function | resolve_pattern_blocks | wp-includes/blocks.php | implemented | wprs-rest::templates::resolve_pattern_blocks; editor:administrator:template-lookup-single, editor:editor:template-lookup-single, editor:author:template-lookup-single, editor:administrator:part-lookup-header, editor:editor:part-lookup-header, editor:author:part-lookup-header |
 | function | serialize_block | wp-includes/blocks.php | implemented | wprs-blocks::serialize::block (parsed block trees; innerContent authoritative); suite:parse_blocks |
 | function | serialize_block_attributes | wp-includes/blocks.php | implemented | wprs-blocks::serialize::attributes (valid UTF-8 JSON values; UTF-8 repair adapter remains explicit); suite:parse_blocks |
 | function | serialize_blocks | wp-includes/blocks.php | implemented | wprs-blocks::serialize::blocks (parsed block trees; raw HTML bytes preserved); suite:parse_blocks |

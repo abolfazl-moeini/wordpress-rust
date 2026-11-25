@@ -163,11 +163,17 @@ SEED_ROWS = {
 }
 
 
+_COUNTERS = {}
+
+
 def _seed(suite, insert):
+    import db_seed
     import instance
     import runner
     rows = SEED_ROWS['theme:tags-logo'] if suite.startswith('theme:tags-logo') else []
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        if rows and insert:
+            _COUNTERS[database] = db_seed.auto_increment(runner.native, database, 'wp_postmeta')
         for post, key, value in rows:
             runner.native.sql(f"DELETE FROM `{database}`.wp_postmeta WHERE post_id = {post} AND meta_key = '{key}'")
             if insert:
@@ -175,6 +181,8 @@ def _seed(suite, insert):
                 if isinstance(value, dict):
                     value = json.dumps(value, separators=(',', ':')) if database == instance.TARGET_DB else _ser(value)
                 runner.native.sql(f"INSERT INTO `{database}`.wp_postmeta (post_id, meta_key, meta_value) VALUES ({post}, '{key}', '{value}')")
+        if rows and not insert:
+            db_seed.restore_auto_increment(runner.native, database, 'wp_postmeta', _COUNTERS[database])
 
 
 def _run(native, root, local, binary, config, suite, ops, the_post):

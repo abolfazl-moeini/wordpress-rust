@@ -31433,5 +31433,22 @@
     "cases": [
       "suite:_wp_customize_changeset_filter_insert_post_data"
     ]
+  },
+  "function:wp-includes/blocks.php:resolve_pattern_blocks": {
+    "rust": "wprs-rest::templates::resolve_pattern_blocks",
+    "cases": [
+      "editor:administrator:template-lookup-single",
+      "editor:editor:template-lookup-single",
+      "editor:author:template-lookup-single",
+      "editor:administrator:part-lookup-header",
+      "editor:editor:part-lookup-header",
+      "editor:author:part-lookup-header"
+    ]
+  },
+  "function:wp-includes/blocks.php:_filter_block_content_callback": {
+    "rust": "wprs-formatting::kses::repair_block_comments",
+    "cases": [
+      "suite:filter_block_content"
+    ]
   }
 }
