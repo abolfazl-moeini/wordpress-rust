@@ -585,3 +585,268 @@ pub fn get_json_encode_options<C: EscapeContext>(ctx: &mut C, has_pretty_param: 
         }],
     )
 }
+
+fn trim_slashes(bytes: &[u8]) -> &[u8] {
+    let start = bytes.iter().position(|b| *b != b'/').unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .rposition(|b| *b != b'/')
+        .map_or(start, |p| p + 1);
+    &bytes[start..end.max(start)]
+}
+
+fn code(text: &[u8]) -> Vec<u8> {
+    [b"<code>".as_slice(), text, b"</code>"].concat()
+}
+
+fn is_numeric_key(key: &Key) -> bool {
+    match key {
+        Key::Int(_) => true,
+        Key::String(s) => Value::String(s.clone()).numeric_value().is_some(),
+    }
+}
+
+/// `register_rest_route( $route_namespace, $route, $args, $override )` against `server`;
+/// `rest_api_init_done` is `did_action( 'rest_api_init' )`.
+pub fn register_rest_route<C: EscapeContext>(
+    ctx: &mut C,
+    server: &mut RestServerRegistry,
+    route_namespace: &Value,
+    route: &Value,
+    args: &Value,
+    override_existing: bool,
+    rest_api_init_done: bool,
+) -> bool {
+    use wprs_hooks::doing_it_wrong;
+    let ns = route_namespace.to_string_bytes();
+    let rt = route.to_string_bytes();
+    if !truthy(route_namespace) {
+        let message = [
+            b"Routes must be namespaced with plugin or theme name and version. Instead there seems to be an empty namespace '".as_slice(),
+            &code(&ns),
+            b"' for route '",
+            &code(&rt),
+            b"'.",
+        ]
+        .concat();
+        doing_it_wrong(ctx, b"register_rest_route", &message, b"4.4.0", false);
+        return false;
+    }
+    if !truthy(route) {
+        let message = [
+            b"Route must be specified. Instead within the namespace '".as_slice(),
+            &code(&ns),
+            b"', there seems to be an empty route '",
+            &code(&rt),
+            b"'.",
+        ]
+        .concat();
+        doing_it_wrong(ctx, b"register_rest_route", &message, b"4.4.0", false);
+        return false;
+    }
+    let clean_namespace = trim_slashes(&ns).to_vec();
+    if !matches!(route_namespace, Value::String(s) if *s == clean_namespace) {
+        let message = [
+            b"Namespace must not start or end with a slash. Instead namespace '".as_slice(),
+            &code(&ns),
+            b"' for route '",
+            &code(&rt),
+            b"' seems to contain a slash.",
+        ]
+        .concat();
+        doing_it_wrong(ctx, b"register_rest_route", &message, b"5.4.2", false);
+    }
+    if !rest_api_init_done {
+        let message = [
+            b"REST API routes must be registered on the ".as_slice(),
+            &code(b"rest_api_init"),
+            b" action. Instead route '",
+            &code(&rt),
+            b"' with namespace '",
+            &code(&ns),
+            b"' was not registered on this action.",
+        ]
+        .concat();
+        doing_it_wrong(ctx, b"register_rest_route", &message, b"5.1.0", false);
+    }
+    let mut args = match args {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let common_args = match args
+        .get_bytes(b"args")
+        .filter(|v| !matches!(v, Value::Null))
+    {
+        Some(common) => {
+            let common = common.clone();
+            args.remove(&key("args"));
+            common
+        }
+        None => Value::Array(PhpArray::new()),
+    };
+    if args
+        .get_bytes(b"callback")
+        .is_some_and(|v| !matches!(v, Value::Null))
+    {
+        let mut wrapped = PhpArray::new();
+        wrapped.insert(Key::Int(0), Value::Array(args));
+        args = wrapped;
+    }
+    let mut defaults = PhpArray::new();
+    defaults.insert(key("methods"), text("GET"));
+    defaults.insert(key("callback"), Value::Null);
+    defaults.insert(key("args"), Value::Array(PhpArray::new()));
+    let full_name = [clean_namespace.as_slice(), b"/", trim_slashes(&rt)].concat();
+    let keys: Vec<Key> = args.iter().map(|(k, _)| k.clone()).collect();
+    for group_key in keys {
+        if !is_numeric_key(&group_key) {
+            continue;
+        }
+        let group = match args.get(&group_key) {
+            Some(Value::Array(g)) => g.clone(),
+            _ => PhpArray::new(),
+        };
+        let mut merged = array_merge(&defaults, &group);
+        let group_args = match merged.get_bytes(b"args") {
+            Some(Value::Array(a)) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        let common = match &common_args {
+            Value::Array(a) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        let merged_args = array_merge(&common, &group_args);
+        merged.insert(key("args"), Value::Array(merged_args.clone()));
+        if !merged
+            .get_bytes(b"permission_callback")
+            .is_some_and(|v| !matches!(v, Value::Null))
+        {
+            let message = [
+                b"The REST API route definition for ".as_slice(),
+                &code(&full_name),
+                b" is missing the required ",
+                &code(b"permission_callback"),
+                b" argument. For REST API routes that are intended to be public, use ",
+                &code(b"__return_true"),
+                b" as the permission callback.",
+            ]
+            .concat();
+            doing_it_wrong(ctx, b"register_rest_route", &message, b"5.5.0", false);
+        }
+        if merged_args
+            .iter()
+            .any(|(_, a)| !matches!(a, Value::Array(_)))
+        {
+            let message = [
+                b"REST API ".as_slice(),
+                &code(b"$args"),
+                b" should be an array of arrays. Non-array value detected for ",
+                &code(&full_name),
+                b".",
+            ]
+            .concat();
+            doing_it_wrong(ctx, b"register_rest_route", &message, b"6.1.0", false);
+        }
+        args.insert(group_key, Value::Array(merged));
+    }
+    let full_route = [b"/".as_slice(), &full_name].concat();
+    server.register_route(
+        &Value::String(clean_namespace),
+        &Value::String(full_route),
+        &Value::Array(args),
+        override_existing,
+    );
+    true
+}
+
+/// `WP_REST_Server::check_authentication()`.
+pub fn check_authentication<C: EscapeContext>(ctx: &mut C) -> Value {
+    apply_filters(ctx, "rest_authentication_errors", Value::Null, &[])
+}
+
+/// `wp_is_rest_endpoint()`: `serving` is `wp_is_serving_rest_request()`, `dispatching` the
+/// global server's `is_dispatching()` (`None` without a server).
+pub fn wp_is_rest_endpoint<C: EscapeContext>(
+    ctx: &mut C,
+    serving: bool,
+    dispatching: Option<bool>,
+) -> bool {
+    let is = serving || dispatching.unwrap_or(false);
+    truthy(&apply_filters(
+        ctx,
+        "wp_is_rest_endpoint",
+        Value::Bool(is),
+        &[],
+    ))
+}
+
+/// What `rest_handle_options_request()` returns.
+pub enum OptionsOutcome {
+    /// The filtered `$response`, unchanged.
+    Unchanged,
+    /// A new `WP_REST_Response`: its data and matched route.
+    Response { data: Value, matched_route: Value },
+}
+
+/// `rest_handle_options_request( $response, $handler, $request )`.
+pub fn rest_handle_options_request<C: EscapeContext>(
+    ctx: &mut C,
+    response: &Value,
+    server: &mut RestServerRegistry,
+    request: &mut crate::request::WpRestRequest,
+    describers: &mut RouteDescribers<'_>,
+) -> Result<OptionsOutcome, crate::schema::WpError> {
+    if truthy(response) || request.get_method() != b"OPTIONS" {
+        return Ok(OptionsOutcome::Unchanged);
+    }
+    let routes = server.get_routes(ctx, &Value::String(Vec::new()));
+    let path = request.get_route().to_string_bytes();
+    for (route, endpoints) in routes.iter() {
+        let route_text = match route {
+            Key::Int(n) => n.to_string().into_bytes(),
+            Key::String(s) => s.clone(),
+        };
+        let pattern = [b"@^".as_slice(), &route_text, b"$@i"].concat();
+        let Ok(regex) = wprs_php::pcre::compile(&pattern) else {
+            continue;
+        };
+        let Ok(Some(caps)) = regex.captures(&path) else {
+            continue;
+        };
+        let last = (0..caps.len())
+            .rev()
+            .find(|i| caps.get(*i).is_some())
+            .unwrap_or(0);
+        let mut url_params = PhpArray::new();
+        for (i, name) in regex.capture_names().iter().enumerate() {
+            if let Some(name) = name
+                && i <= last
+            {
+                let value = caps.get(i).map_or_else(Vec::new, |m| m.as_bytes().to_vec());
+                url_params.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    Value::String(value),
+                );
+            }
+        }
+        if let Value::Array(endpoints) = endpoints {
+            for (_, endpoint) in endpoints.iter() {
+                request.set_url_params(Value::Array(url_params.clone()));
+                request.set_attributes(endpoint.clone());
+            }
+        }
+        let route_value = match route {
+            Key::Int(n) => Value::Int(*n),
+            Key::String(s) => Value::String(s.clone()),
+        };
+        let data = server.get_data_for_route(&route_value, endpoints, &text("help"), describers);
+        return Ok(OptionsOutcome::Response {
+            data,
+            matched_route: route_value,
+        });
+    }
+    Ok(OptionsOutcome::Response {
+        data: Value::Array(PhpArray::new()),
+        matched_route: text(""),
+    })
+}

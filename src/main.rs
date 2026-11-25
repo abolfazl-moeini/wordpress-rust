@@ -37,6 +37,7 @@ mod parity;
 mod post_api_check;
 mod post_api_vectors;
 mod render_vectors;
+mod rest_route_vectors;
 mod rest_schema_vectors;
 mod rest_server_vectors;
 mod sanitize_option_vectors;

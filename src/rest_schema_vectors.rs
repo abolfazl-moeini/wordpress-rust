@@ -417,6 +417,15 @@ fn response_program(input: &Json) -> Result<Json, String> {
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if matches!(
         function,
+        "register_rest_route"
+            | "rest_handle_options_request"
+            | "wp_is_rest_endpoint"
+            | "WP_REST_Server::check_authentication"
+    ) {
+        return crate::rest_route_vectors::replay(input);
+    }
+    if matches!(
+        function,
         "register_widget" | "unregister_widget" | "the_widget" | "dynamic_sidebar"
     ) {
         return crate::widget_runtime_vectors::replay(input);

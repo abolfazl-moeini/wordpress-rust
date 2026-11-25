@@ -120,6 +120,9 @@ SOURCES.update({name: WFACTORY for name in WFACTORY_FUNCS})
 WRUNTIME_FUNCS = ['register_widget', 'unregister_widget', 'the_widget', 'dynamic_sidebar']
 COUNTS.update({name: 64 for name in WRUNTIME_FUNCS})
 SOURCES.update({name: WIDGETS for name in WRUNTIME_FUNCS})
+RROUTE_FUNCS = ['register_rest_route', 'rest_handle_options_request', 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication']
+COUNTS.update({name: 64 for name in RROUTE_FUNCS})
+SOURCES.update({name: (SERVER if name.startswith('WP_REST_Server') else REST) for name in RROUTE_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1134,6 +1137,49 @@ def wruntime_program(rng, function):
     return {'ops': ops, 'filter_hook': hook, 'filter': spec}
 
 
+def rroute_program(rng, function):
+    nss = ['my/v1', 'my/v1', '/my/v1/', '', '0', 'x/', 'x']
+    routes = ['/items', 'items/(?P<id>[\\d]+)', '', '/a/(?P<x>[a-z]+)(?:/(?P<y>\\d+))?', '/', 'items/']
+
+    def handler():
+        h = [('methods', hx(rng.choice(['GET', 'POST, PUT', 'OPTIONS', 'GET,DELETE']))), ('callback', hx('cb'))]
+        if rng.random() < .7:
+            h.append(('permission_callback', hx('__return_true')))
+        if rng.random() < .5:
+            h.append(('args', rng.choice([arr([('id', arr([('type', hx('integer')), ('required', True)]))]), arr([(0, arr([('type', 'x')]))]),
+                                          arr([('bad', hx('notarray'))]), arr([])])))
+        return arr(h)
+
+    def route_args():
+        pick = rng.random()
+        if pick < .35:
+            items = handler()['array']
+        elif pick < .7:
+            items = [[0, handler()]] + ([[1, handler()]] if rng.random() < .5 else [])
+        else:
+            items = [[0, handler()], [{'hex': b'schema'.hex()}, hx('wprs_server_schema')]]
+        if rng.random() < .4:
+            items = items + [[{'hex': b'args'.hex()}, rng.choice([arr([('page', arr([('type', 'integer'), ('default', 1)]))]), arr([('z', 5)])])]]
+        return {'array': items}
+    ops = []
+    for _ in range(rng.choice([1, 2, 3, 4])):
+        ops.append(['register_rest_route', hx(rng.choice(nss)), hx(rng.choice(routes)), route_args(), rng.choice([False, False, True])])
+    if function == 'rest_handle_options_request':
+        for _ in range(rng.choice([1, 2])):
+            ops.append(['options', rng.choice([None, None, hx(''), hx('x'), 0]), hx(rng.choice(['OPTIONS', 'OPTIONS', 'GET'])),
+                        hx(rng.choice(['/my/v1/items', '/my/v1/items/5', '/x/a/q', '/x/a/q/7', '/nope', '/my/v1', '/MY/V1/ITEMS', '/0/items']))])
+    elif function == 'wp_is_rest_endpoint':
+        ops.append(['is_rest_endpoint', rng.choice([0, 1, 2])])
+    elif function == 'WP_REST_Server::check_authentication':
+        ops.append(['check_authentication'])
+    ops.append(['get_routes'])
+    hook = {'wp_is_rest_endpoint': 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication': 'rest_authentication_errors'}.get(function)
+    spec = None
+    if hook and rng.random() < .6:
+        spec = filter_spec(rng, [True, False, hx('x'), arr([('code', 'e')]), 0, None]) or {'pass': True}
+    return {'ops': ops, 'init': rng.random() < .7, 'filter_hook': hook if spec else None, 'filter': spec}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1386,6 +1432,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in RROUTE_FUNCS:
+            item = rroute_program(rng, function)
         elif function in WRUNTIME_FUNCS:
             item = wruntime_program(rng, function)
         elif function in WFACTORY_FUNCS:
