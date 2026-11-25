@@ -29506,5 +29506,184 @@
     "cases": [
       "suite:wp_lazyload_comment_meta"
     ]
+  },
+  "function:wp-includes/comment.php:wp_trash_comment": {
+    "rust": "wprs_rest::comment_deletes::trash_comment (EMPTY_TRASH_DAYS set; hooked callbacks refused explicitly)",
+    "cases": [
+      "cli:comment:status",
+      "http:rest-comment-delete-trash",
+      "http:rest-comment-note-delete-trash"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_untrash_comment": {
+    "rust": "wprs_rest::comment_deletes::untrash_comment",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_spam_comment": {
+    "rust": "wprs_rest::comment_deletes::spam_comment",
+    "cases": [
+      "cli:comment:status",
+      "http:rest-comment-update-spam"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_unspam_comment": {
+    "rust": "wprs_rest::comment_deletes::unspam_comment",
+    "cases": [
+      "cli:comment:status"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_set_comment_status": {
+    "rust": "wprs_rest::comment_deletes::set_comment_status (core callbacks only; other hooked callbacks refused explicitly)",
+    "cases": [
+      "cli:comment:status",
+      "http:rest-comment-update-spam",
+      "admin:comment-moderation"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_update_comment_count": {
+    "rust": "wprs_rest::comment_deletes::update_comment_count",
+    "cases": [
+      "cli:comment:status",
+      "cli:comment:create",
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_update_comment_count_now": {
+    "rust": "wprs_rest::comment_deletes::update_comment_count_now; src/comment_post.rs::update_comment_count",
+    "cases": [
+      "cli:comment:status",
+      "http:rest-comment-delete-force",
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:add_comment_meta": {
+    "rust": "wprs_rest::comment_deletes::add_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command)",
+    "cases": [
+      "cli:comment:meta",
+      "http:rest-comment-note-update-meta"
+    ]
+  },
+  "function:wp-includes/comment.php:delete_comment_meta": {
+    "rust": "wprs_rest::comment_deletes::delete_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command)",
+    "cases": [
+      "cli:comment:meta",
+      "http:rest-comment-note-clear-unset-meta"
+    ]
+  },
+  "function:wp-includes/comment.php:update_comment_meta": {
+    "rust": "src/cli/comment_meta.rs (Comment_Meta_Command::update); wprs_rest::post_save::update_metadata (comment notes)",
+    "cases": [
+      "cli:comment:meta",
+      "http:rest-comment-note-update-meta"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_insert_comment": {
+    "rust": "src/comment_post.rs::insert_comment; wprs_rest::comment_writes::create; src/cli/comment_write.rs (Comment_Command::create)",
+    "cases": [
+      "comment:submission",
+      "http:rest-comment-create-admin",
+      "cli:comment:create"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_update_comment": {
+    "rust": "wprs_rest::comment_writes::update; src/comment_post.rs::{update_rest_comment, update_admin_comment}; src/cli/comment_write.rs (Comment_Command::update)",
+    "cases": [
+      "http:rest-comment-update-content",
+      "cli:comment:update",
+      "admin:comment-moderation"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_new_comment": {
+    "rust": "src/comment_post.rs::new_comment",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_allow_comment": {
+    "rust": "src/comment_post.rs::allow_comment",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:check_comment": {
+    "rust": "src/comment_post.rs::check_comment",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_check_comment_flood": {
+    "rust": "src/comment_post.rs::check_flood",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_check_comment_data": {
+    "rust": "src/comment_post.rs::check_comment_data",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_filter_comment": {
+    "rust": "src/comment_post.rs::filter_comment",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_handle_comment_submission": {
+    "rust": "src/comment_post.rs::handle_submission",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_set_comment_cookies": {
+    "rust": "src/comment_post.rs::set_comment_cookies",
+    "cases": [
+      "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_get_unapproved_comment_author_email": {
+    "rust": "wprs-theme::comments::unapproved_comment_author_email",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  },
+  "function:wp-includes/comment.php:get_comment": {
+    "rust": "wprs_query::cache::get_comment; wprs-theme::comments::get_comment",
+    "cases": [
+      "theme:comment-blocks",
+      "http:rest-comment",
+      "http:rest-comment-reply"
+    ]
+  },
+  "function:wp-includes/comment.php:get_comments": {
+    "rust": "wprs-theme::comments::query_comments (WP_Comment_Query::get_comments); wprs-rest::comments::get_items",
+    "cases": [
+      "theme:comment-blocks",
+      "http:rest-comments",
+      "http:rest-comments-search"
+    ]
+  },
+  "function:wp-includes/comment.php:clean_comment_cache": {
+    "rust": "wprs_query::cache::clean_comment_cache",
+    "cases": [
+      "http:rest-comment-update-spam",
+      "cli:comment:status"
+    ]
+  },
+  "function:wp-includes/comment.php:update_comment_cache": {
+    "rust": "wprs_query::cache::update_comment_cache (no eager meta priming, as lazy-loaded since 6.3)",
+    "cases": [
+      "http:rest-comments",
+      "cli:comment:list"
+    ]
+  },
+  "function:wp-includes/comment.php:_prime_comment_caches": {
+    "rust": "wprs_query::cache::prime_comment_caches",
+    "cases": [
+      "http:rest-comments",
+      "cli:comment:list"
+    ]
   }
 }
