@@ -583,3 +583,166 @@ impl TrimPhp for Vec<u8> {
         self.as_slice().trim_ascii_matching()
     }
 }
+
+/// `$_wp_admin_css_colors`: key => the scheme's name, url, colors and
+/// icon_colors (a stdClass in PHP), `None` while it is unset.
+#[derive(Debug, Default)]
+struct AdminCssColors {
+    colors: Option<PhpArray>,
+}
+
+fn admin_css_colors(ctx: &mut Ctx) -> &mut AdminCssColors {
+    use wprs_theme::ThemeContext;
+    ctx.theme_state().features.get_mut::<AdminCssColors>()
+}
+
+/// Unsets `$_wp_admin_css_colors`.
+pub(crate) fn reset_admin_css_colors(ctx: &mut Ctx) {
+    admin_css_colors(ctx).colors = None;
+}
+
+/// wp_admin_css_color( $key, $name, $url, $colors, $icons )
+pub(crate) fn wp_admin_css_color(
+    ctx: &mut Ctx,
+    key: &Value,
+    name: Value,
+    url: Value,
+    colors: Value,
+    icons: Value,
+) -> Result<()> {
+    let key = match key {
+        Value::String(s) => Key::from_bytes(s.clone()),
+        Value::Int(n) => Key::Int(*n),
+        _ => return Err("a non-string admin color key".into()),
+    };
+    let mut scheme = PhpArray::new();
+    for (field, value) in [
+        ("name", name),
+        ("url", url),
+        ("colors", colors),
+        ("icon_colors", icons),
+    ] {
+        scheme.insert(Key::String(field.as_bytes().to_vec()), value);
+    }
+    let state = admin_css_colors(ctx);
+    let mut all = state.colors.take().unwrap_or_default();
+    all.insert(key, Value::Array(scheme));
+    state.colors = Some(all);
+    Ok(())
+}
+
+/// register_admin_color_schemes(): the nine core schemes.
+pub(crate) fn register_admin_color_schemes(ctx: &mut Ctx) -> Result<()> {
+    for (key, name, dir, palette, icons) in crate::admin::profile::SCHEMES {
+        let url = match dir {
+            Some(dir) => Value::String(crate::login::admin_url(
+                ctx,
+                &format!("css/colors/{dir}/colors.min.css"),
+                "admin",
+            )?),
+            None => Value::Bool(false),
+        };
+        let palette = {
+            let mut list = PhpArray::new();
+            for (index, color) in palette.iter().enumerate() {
+                list.insert(
+                    Key::Int(index as i64),
+                    Value::String(color.as_bytes().to_vec()),
+                );
+            }
+            Value::Array(list)
+        };
+        let icons = {
+            let mut map = PhpArray::new();
+            for (field, color) in ["base", "focus", "current"].iter().zip(icons.iter()) {
+                map.insert(
+                    Key::String(field.as_bytes().to_vec()),
+                    Value::String(color.as_bytes().to_vec()),
+                );
+            }
+            Value::Array(map)
+        };
+        wp_admin_css_color(
+            ctx,
+            &Value::String(key.as_bytes().to_vec()),
+            Value::String(name.as_bytes().to_vec()),
+            url,
+            palette,
+            icons,
+        )?;
+    }
+    Ok(())
+}
+
+/// `$_wp_admin_css_colors` as it stands.
+pub(crate) fn admin_css_colors_value(ctx: &mut Ctx) -> Value {
+    admin_css_colors(ctx)
+        .colors
+        .clone()
+        .map_or(Value::Null, Value::Array)
+}
+
+/// wp_style_loader_src( $src, $handle ): WP_INSTALLING is not defined.
+pub(crate) fn wp_style_loader_src(ctx: &mut Ctx, src: &[u8], handle: &[u8]) -> Result<Value> {
+    use wprs_auth::capabilities::CapabilityContext;
+    if handle != b"colors" {
+        return Ok(Value::String(src.to_vec()));
+    }
+    let user = ctx.current_user_id();
+    let chosen = if user == 0 {
+        Value::Bool(false)
+    } else {
+        crate::admin::page::user_option(ctx, user, "admin_color")?
+    };
+    let registered = admin_css_colors(ctx).colors.clone();
+    let scheme_key = |value: &Value| match value {
+        Value::String(s) => Some(Key::from_bytes(s.clone())),
+        Value::Int(n) => Some(Key::Int(*n)),
+        _ => None,
+    };
+    let known = chosen.to_bool()
+        && scheme_key(&chosen)
+            .is_some_and(|k| registered.as_ref().is_some_and(|all| all.get(&k).is_some()));
+    let key = if known {
+        scheme_key(&chosen).ok_or("an unusable admin color")?
+    } else {
+        Key::String(b"modern".to_vec())
+    };
+    let url = registered
+        .as_ref()
+        .and_then(|all| all.get(&key))
+        .and_then(|scheme| match scheme {
+            Value::Array(scheme) => scheme.get(&Key::String(b"url".to_vec())).cloned(),
+            _ => None,
+        })
+        .unwrap_or(Value::String(Vec::new()));
+    if !url.to_bool() {
+        return Ok(Value::Bool(false));
+    }
+    let Value::String(url) = url else {
+        return Err("a non-string admin color url".into());
+    };
+    let query = wprs_formatting::url_parse::wp_parse_url(src, 6);
+    if let Value::String(query) = query
+        && !query.is_empty()
+        && query != b"0"
+    {
+        let Value::Array(args) = wprs_formatting::query_arg::wp_parse_str(ctx, &query) else {
+            return Err("a non-array wp_parse_str result".into());
+        };
+        let args: Vec<(Vec<u8>, Value)> = args
+            .iter()
+            .map(|(k, v)| {
+                let name = match k {
+                    Key::String(s) => s.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                (name, v.clone())
+            })
+            .collect();
+        let out = wprs_formatting::query_arg::add_query_arg(ctx, &args, &url)
+            .map_err(|e| e.0.to_string())?;
+        return Ok(Value::String(out));
+    }
+    Ok(Value::String(url))
+}

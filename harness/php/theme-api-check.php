@@ -171,6 +171,15 @@ function wprs_general_program(array $program): array {
                 $echo = ob_get_clean();
                 $r = [$r, $echo];
                 break;
+            case 'admin_colors':
+                switch ($c['step']) {
+                    case 'reset': unset($GLOBALS['_wp_admin_css_colors']); $r = null; break;
+                    case 'add': wp_admin_css_color($c['key'], $c['name'], $c['url'], $c['colors'], $c['icons']); $r = null; break;
+                    case 'register': register_admin_color_schemes(); $r = null; break;
+                    default: $r = isset($GLOBALS['_wp_admin_css_colors']) ? json_decode(json_encode($GLOBALS['_wp_admin_css_colors']), true) : null;
+                }
+                break;
+            case 'style_loader_src': $r = wp_style_loader_src($c['src'], $c['handle']); break;
             case 'tooltip':
                 switch ($c['fn']) {
                     case 'wp_get_tooltip': $r = wp_get_tooltip($c['content'], $c['args']); break;

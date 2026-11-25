@@ -46,7 +46,7 @@ mod pre_admin;
 mod privacy;
 mod privacy_export;
 mod privacy_requests;
-mod profile;
+pub(crate) mod profile;
 mod revision;
 mod routes;
 mod screen_ajax;

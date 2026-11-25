@@ -267,6 +267,9 @@ def resource_programs():
     return out
 
 
+ADMIN_SRCS = ['wp-admin/css/colors.css', 'wp-admin/css/colors.css?ver=7.1.4', 'colors.css?a=1&b=two&a=3', 'http://h.test/p?x[]=1&x[]=2#f',
+              '?only=q', 'colors.css?', 'a b?c=d e&f=%20g+h', '', '//cdn.test/c.css?v=1', 'colors.css?k']
+
 TOOLTIP_ARGS = [
     {}, {'id': 'my-id'}, {'id': ''}, {'class': 'extra cls'}, {'class': ''}, {'icon': 'dashicons-info'}, {'icon': '  padded  '}, {'icon': ''},
     {'label': 'Custom label'}, {'label': ''}, {'close_label': 'Dismiss'}, {'type': 'toggletip'}, {'type': 'tooltip'}, {'type': 'other'},
@@ -288,6 +291,19 @@ def general_programs():
     for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
         ops.append({'op': 'week_mod', 'num': num})
     ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    ops += [{'op': 'admin_colors', 'step': 'reset'}, {'op': 'admin_colors', 'step': 'dump'}]
+    for src in ADMIN_SRCS:
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
+    ops += [{'op': 'admin_colors', 'step': 'add', 'key': 'modern', 'name': 'Mine', 'url': 'http://x.test/c.css', 'colors': ['#111'], 'icons': {}},
+            {'op': 'admin_colors', 'step': 'dump'}]
+    for src in ADMIN_SRCS:
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
+    ops += [{'op': 'admin_colors', 'step': 'register'}, {'op': 'admin_colors', 'step': 'dump'},
+            {'op': 'admin_colors', 'step': 'add', 'key': 'zzz', 'name': 'Z', 'url': False, 'colors': [], 'icons': []},
+            {'op': 'admin_colors', 'step': 'dump'}]
+    for src in ADMIN_SRCS:
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'dashicons'})
     for content in ('Help text', '  padded  ', '', '   ', '0', 'a <b>bold</b> & "q"', 'multi\nline', 0, None, 'é', '<script>x</script>'):
         for fn in ('wp_get_tooltip', 'wp_get_toggletip', 'wp_get_tooltip_helper'):
             for args in TOOLTIP_ARGS:

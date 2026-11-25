@@ -32351,5 +32351,23 @@
     "cases": [
       "suite:filter_block_content"
     ]
+  },
+  "function:wp-includes/general-template.php:wp_admin_css_color": {
+    "rust": "src/general_template.rs::wp_admin_css_color",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:register_admin_color_schemes": {
+    "rust": "src/general_template.rs::register_admin_color_schemes (src/admin/profile.rs SCHEMES)",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_style_loader_src": {
+    "rust": "src/general_template.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session)",
+    "cases": [
+      "general-template:funcs"
+    ]
   }
 }

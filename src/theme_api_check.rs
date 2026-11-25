@@ -537,6 +537,36 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("admin_colors") => match op["step"].as_str() {
+            Some("reset") => {
+                g::reset_admin_css_colors(ctx);
+                Json::Null
+            }
+            Some("add") => match g::wp_admin_css_color(
+                ctx,
+                &value("key"),
+                value("name"),
+                value("url"),
+                value("colors"),
+                value("icons"),
+            ) {
+                Ok(()) => Json::Null,
+                Err(e) => json!({"error": e}),
+            },
+            Some("register") => match g::register_admin_color_schemes(ctx) {
+                Ok(()) => Json::Null,
+                Err(e) => json!({"error": e}),
+            },
+            _ => json_of(&g::admin_css_colors_value(ctx)),
+        },
+        Some("style_loader_src") => {
+            let src = value("src").to_string_bytes();
+            let handle = value("handle").to_string_bytes();
+            match g::wp_style_loader_src(ctx, &src, &handle) {
+                Ok(result) => json_of(&result),
+                Err(e) => json!({"error": e}),
+            }
+        }
         Some("tooltip") => {
             let args = match value("args") {
                 Value::Array(a) => a,
