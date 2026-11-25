@@ -17,7 +17,7 @@ def esc(s):
     return "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 
-def dataset(rng):
+def dataset(rng, templates=False):
     def stamp(lo=2018, hi=2025):
         return '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(lo, hi), rng.randint(1, 12), rng.randint(1, 28),
                                                 rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59))
@@ -70,6 +70,9 @@ def dataset(rng):
             meta.append(f"({B + pid},'_wp_old_slug',{esc(rng.choice(['old-a', 'old-b', 'post-%d' % (pid + 1)]))})")
         if rng.random() < .6:
             meta.append(f"({B + pid},'_wp_old_date',{esc('%04d-%02d-%02d' % (rng.choice([2020, 2021]), rng.choice([1, 2]), rng.choice([1, 5, 9])))})")
+    if templates:  # page templates; the write suite trashes pages, which a template would refuse
+        meta.append(f"({B + 2},'_wp_page_template','tpl/wide.php')")
+        meta.append(f"({B + 4},'_wp_page_template','default')")
     setup = []
     for table in ('posts', 'postmeta'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
@@ -953,7 +956,7 @@ def cases(native, root, local, binary, config, selected, fetch=None):
 SITE = {'pre_option_home': 'http://site.test', 'pre_option_siteurl': 'http://site.test'}
 LOOP_VARS = [{'post_type': 'post', 'posts_per_page': 5}, {'post_type': 'page', 'posts_per_page': -1},
              {'p': B + 20}, {'p': B + 21, 'page': 2}, {'post_type': 'any', 'post_status': 'any', 'posts_per_page': 3, 'orderby': 'ID'},
-             {'page_id': B + 1}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
+             {'page_id': B + 1}, {'page_id': B + 2}, {'page_id': B + 4}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
              {'s': 'alpha', 'post_type': 'post'}, {'post_type': 'nope'}, {'feed': 'rss2', 'post_type': 'post', 'posts_per_page': 2},
              {'post_type': 'post', 'posts_per_page': 1, 'post_status': 'any', 'author': 2}, {'p': B + 99999}]
 
@@ -965,6 +968,14 @@ def loop_cases(rng, setup_info):
         calls = [{'fn': 'in_the_loop', 'args': []}]
         for _ in range(8):
             calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+            calls += [{'fn': 'get_the_ID', 'args': []}, {'fn': 'has_excerpt', 'args': []}, {'fn': 'get_post_parent', 'args': []},
+                      {'fn': 'has_post_parent', 'args': []}, {'fn': 'get_page_template_slug', 'args': []}, {'fn': 'post_custom', 'args': ['color']},
+                      {'fn': 'post_custom', 'args': ['nope']}, {'fn': 'post_custom', 'args': ['_wp_old_slug']}]
+        for a in (B + 20, B + 2, B + 6, B + 9, B + 60, 0, 999999, str(B + 4)):
+            calls += [{'fn': 'has_excerpt', 'args': [a]}, {'fn': 'get_post_parent', 'args': [a]}, {'fn': 'has_post_parent', 'args': [a]},
+                      {'fn': 'get_page_template_slug', 'args': [a]}]
+        for tpl in ('', 'default', 'tpl/wide.php', ['default'], ['tpl/wide.php', 'x.php'], ['x.php'], 'x.php'):
+            calls.append({'fn': 'is_page_template', 'args': [tpl]})
         calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'in_the_loop', 'args': []}, {'fn': 'rewind_posts', 'args': []},
                   {'fn': 'next_post', 'args': []}, {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'the_post', 'args': []},
                   {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'wp_reset_query', 'args': []}]
@@ -995,7 +1006,7 @@ def run_loop(suite, native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     rng = random.Random(SEED)
-    setup, info = dataset(rng)
+    setup, info = dataset(rng, templates=True)
     return run_queries(suite, native, root, local, binary, config, selected, payload={'setup': setup, 'queries': loop_cases(rng, info)})
 
 

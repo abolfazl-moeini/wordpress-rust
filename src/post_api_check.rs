@@ -1418,6 +1418,37 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                     tags::set_query_var(&mut query, &arg(0), arg(1));
                     Ok(Value::Null)
                 }
+                "get_the_ID" => Ok(wprs_query::post_template::get_the_id(data.post.as_ref())),
+                "has_excerpt" => {
+                    wprs_query::post_template::has_excerpt(ctx, &arg(0), data.post.as_ref())
+                        .map(Value::Bool)
+                }
+                "get_post_parent" => {
+                    wprs_query::post_template::get_post_parent(ctx, &arg(0), data.post.as_ref())
+                        .map(|p| {
+                            p.map_or(Value::Null, |row| {
+                                Value::Int(wprs_query::wp_query::post_id(&row))
+                            })
+                        })
+                }
+                "has_post_parent" => {
+                    wprs_query::post_template::has_post_parent(ctx, &arg(0), data.post.as_ref())
+                        .map(Value::Bool)
+                }
+                "get_page_template_slug" => wprs_query::post_template::get_page_template_slug(
+                    ctx,
+                    &arg(0),
+                    data.post.as_ref(),
+                ),
+                "is_page_template" => {
+                    wprs_query::post_template::is_page_template(ctx, &query, &arg(0))
+                        .map(Value::Bool)
+                }
+                "post_custom" => wprs_query::post_template::post_custom(
+                    ctx,
+                    &arg(0).to_string_bytes(),
+                    data.post.as_ref(),
+                ),
                 "query_request" => Ok(query.request.as_ref().map_or(Value::Null, |r| {
                     Value::String(
                         r.split_whitespace()
