@@ -514,6 +514,25 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
             }
             use wprs_query::loop_state as lp;
             let value: std::result::Result<Value, wprs_query::QueryError> = match name {
+                "query_posts" => {
+                    // $GLOBALS['wp_query'] = new WP_Query(); ->query( $query )
+                    query = wprs_query::wp_query::WpQuery::default();
+                    state = lp::LoopState::default();
+                    let vars = match arg(0) {
+                        Value::Array(vars) => vars,
+                        _ => PhpArray::new(),
+                    };
+                    query.query(ctx, vars).map(|()| {
+                        let mut list = PhpArray::new();
+                        for (i, row) in query.posts.iter().enumerate() {
+                            list.insert(
+                                Key::Int(i as i64),
+                                Value::Int(wprs_query::wp_query::post_id(row)),
+                            );
+                        }
+                        Value::Array(list)
+                    })
+                }
                 "have_posts" => Ok(Value::Bool(lp::have_posts(ctx, &query, &mut state))),
                 "in_the_loop" => Ok(Value::Bool(state.in_the_loop)),
                 "rewind_posts" => {

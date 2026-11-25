@@ -517,6 +517,12 @@ def loop_cases(rng, setup_info):
             calls += [{'fn': 'generate_postdata', 'args': [B + pid if pid < B else pid]},
                       {'fn': 'setup_postdata', 'args': [B + pid if pid < B else pid]}]
         out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
+    for vars_ in LOOP_VARS[:8]:
+        calls = [{'fn': 'query_posts', 'args': [vars_]}, {'fn': 'is_main_query', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+        for _ in range(4):
+            calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+        calls += [{'fn': 'is_single', 'args': []}, {'fn': 'is_home', 'args': []}, {'fn': 'is_page', 'args': []}]
+        out.append({'vars': {'post_type': 'page', 'posts_per_page': 2}, 'main': True, 'snapshot': True, 'calls': calls})
     old = []
     for name in ('old-a', 'old-b', 'post-21', 'nope', ''):
         for extra in ({}, {'year': 2020}, {'year': 2021, 'monthnum': 2}, {'year': 2021, 'monthnum': 1, 'day': 5}, {'monthnum': 2}, {'day': 9}):

@@ -30401,5 +30401,11 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/query.php:query_posts": {
+    "rust": "wprs_query::wp_query::WpQuery::query",
+    "cases": [
+      "post-api:loop"
+    ]
   }
 }
