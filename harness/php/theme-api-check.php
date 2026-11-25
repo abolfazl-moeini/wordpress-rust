@@ -120,6 +120,8 @@ function wprs_theme_object_program(array $program): array {
             case 'cache_delete': $t->cache_delete(); $r = null; break;
             case 'offset_set': $t->offsetSet('Name', 'x'); $r = null; break;
             case 'offset_unset': $t->offsetUnset('Name'); $r = null; break;
+            case 'load_textdomain': $r = $t->load_textdomain(); break;
+            case 'network_disable_theme': WP_Theme::network_disable_theme(['twentytwentyfive']); $r = null; break;
             case 'network_enable_theme': WP_Theme::network_enable_theme(['twentytwentyfive']); $r = null; break;
             default: $r = '__skip__';
         }
@@ -171,6 +173,21 @@ function wprs_general_program(array $program): array {
                 $echo = ob_get_clean();
                 $r = [$r, $echo];
                 break;
+            case 'jit':
+                _custom_header_background_just_in_time();
+                $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
+                remove_action('wp_head', '_custom_background_cb');
+                break;
+            case 'code_editor': $r = wp_get_code_editor_settings($c['args']); break;
+            case 'script_tag':
+                switch ($c['fn']) {
+                    case 'wp_get_script_tag': $r = wp_get_script_tag($c['attrs']); break;
+                    case 'wp_print_script_tag': ob_start(); wp_print_script_tag($c['attrs']); $r = ob_get_clean(); break;
+                    case 'wp_get_inline_script_tag': $r = wp_get_inline_script_tag($c['data'], $c['attrs']); break;
+                    default: ob_start(); wp_print_inline_script_tag($c['data'], $c['attrs']); $r = ob_get_clean();
+                }
+                break;
+            case 'polyfill': $r = wp_get_script_polyfill(wp_scripts(), $c['tests']); break;
             case 'admin_colors':
                 switch ($c['step']) {
                     case 'reset': unset($GLOBALS['_wp_admin_css_colors']); $r = null; break;

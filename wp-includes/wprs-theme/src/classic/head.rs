@@ -1120,7 +1120,7 @@ fn post_preview_js<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 
 /// _custom_header_background_just_in_time(): completes the custom header
 /// and background registrations and hooks their wp_head callbacks.
-fn custom_header_background_just_in_time<C: ThemeContext + 'static>(
+pub fn custom_header_background_just_in_time<C: ThemeContext + 'static>(
     ctx: &mut C,
 ) -> Result<(), ThemeError> {
     if super::supports::current_theme_supports(ctx, "custom-header", &[])? {

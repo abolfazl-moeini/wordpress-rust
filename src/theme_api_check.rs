@@ -391,6 +391,11 @@ fn theme_op(ctx: &mut Ctx, theme: &mut crate::wp_theme::WpTheme, op: &Json) -> J
             theme.offset_unset();
             Json::Null
         }
+        Some("network_disable_theme") => {
+            WpTheme::network_enable_theme();
+            Json::Null
+        }
+        Some("load_textdomain") => json!(theme.load_textdomain()),
         Some("network_enable_theme") => {
             WpTheme::network_enable_theme();
             Json::Null
@@ -534,6 +539,67 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                     };
                     json!([result, echoed])
                 }
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("jit") => {
+            let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
+            if let Err(e) = result {
+                return json!({"error": e.to_string()});
+            }
+            use wprs_theme::classic::supports as s;
+            let header = s::get_theme_support(ctx, "custom-header", &[]);
+            let background = s::get_theme_support(ctx, "custom-background", &[]);
+            use wprs_hooks::HookContext;
+            let hooked = ctx
+                .hooks()
+                .has("wp_head", Some("_custom_background_cb"), None);
+            ctx.hooks().remove("wp_head", "_custom_background_cb", 10);
+            json!([json_of(&header), json_of(&background), json_of(&hooked)])
+        }
+        Some("code_editor") => {
+            let args = match value("args") {
+                Value::Array(a) => a,
+                _ => wprs_php::PhpArray::new(),
+            };
+            match crate::code_editor::wp_get_code_editor_settings(ctx, &args) {
+                Ok(settings) => json_of(&settings),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("script_tag") => {
+            let attrs: Vec<(String, Value)> = match &op["attrs"] {
+                Json::Object(map) => map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::from_json(v.clone())))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let inline = op["fn"].as_str().is_some_and(|f| f.contains("inline"));
+            let result = if inline {
+                wprs_scripts::wp_get_inline_script_tag(
+                    ctx,
+                    op["data"].as_str().unwrap_or(""),
+                    attrs,
+                )
+            } else {
+                wprs_scripts::wp_get_script_tag(ctx, attrs)
+            };
+            match result {
+                Ok(html) => text(html),
+                Err(e) => json!({"error": e.to_string()}),
+            }
+        }
+        Some("polyfill") => {
+            let tests: Vec<(String, String)> = match &op["tests"] {
+                Json::Object(map) => map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            match g::wp_get_script_polyfill(ctx, &tests) {
+                Ok(out) => text(out),
                 Err(e) => json!({"error": e}),
             }
         }

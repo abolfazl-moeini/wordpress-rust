@@ -808,6 +808,12 @@ impl WpTheme {
         Ok(union)
     }
 
+    /// load_textdomain(): true for an installed theme that declares a
+    /// TextDomain; the site locale is en_US, which needs no translation file.
+    pub(crate) fn load_textdomain(&self) -> bool {
+        self.exists && self.raw_header("TextDomain").is_some_and(truthy)
+    }
+
     /// WP_Theme::network_enable_theme(): a single site has no network.
     pub(crate) fn network_enable_theme() {}
 }

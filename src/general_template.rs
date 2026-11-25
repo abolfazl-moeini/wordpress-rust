@@ -746,3 +746,30 @@ pub(crate) fn wp_style_loader_src(ctx: &mut Ctx, src: &[u8], handle: &[u8]) -> R
     }
     Ok(Value::String(url))
 }
+
+/// wp_get_script_polyfill( wp_scripts(), $tests ) over the default script
+/// registry wprs registers.
+pub(crate) fn wp_get_script_polyfill(ctx: &mut Ctx, tests: &[(String, String)]) -> Result<Vec<u8>> {
+    use wprs_auth::capabilities::CapabilityContext;
+    use wprs_feeds::FeedContext;
+    let site = String::from_utf8_lossy(&crate::login::site_url(ctx, "", None)?).into_owned();
+    let version = ctx.version().to_string();
+    let zxcvbn = crate::login::includes_url(ctx, "/js/zxcvbn.min.js")?;
+    let ajax = crate::login::admin_url(ctx, "admin-ajax.php", "relative")?;
+    let scripts = wprs_scripts::defaults::scripts(&wprs_scripts::defaults::ScriptData {
+        base_url: site,
+        version,
+        zxcvbn_src: String::from_utf8_lossy(&zxcvbn).into_owned(),
+        ajax_url: String::from_utf8_lossy(&ajax).into_owned(),
+        user_id: 0,
+        reset_password_nonce: String::new(),
+        site_cookie_path: "/".into(),
+        current_user: ctx.current_user_id(),
+        time: 0,
+        secure: false,
+    })
+    .map_err(|e| e.to_string())?;
+    let polyfill =
+        wprs_scripts::wp_get_script_polyfill(ctx, &scripts, tests).map_err(|e| e.to_string())?;
+    Ok(polyfill.into_bytes())
+}

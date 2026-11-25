@@ -186,7 +186,7 @@ def theme_programs():
             calls.append({'op': 'get_screenshot', 'uri': uri})
         for file in ('', '/', 'style.css', '/templates/index.html', '0', 'a/b'):
             calls.append({'op': 'get_file_path', 'file': file})
-        for name in ('offset_set', 'offset_unset', 'network_enable_theme', 'cache_delete', 'exists', 'errors', 'get_stylesheet',
+        for name in ('offset_set', 'offset_unset', 'network_enable_theme', 'network_disable_theme', 'load_textdomain', 'cache_delete', 'exists', 'errors', 'get_stylesheet',
                      'is_block_theme', 'get_screenshot'):
             calls.append({'op': name, 'uri': 'uri'})
         calls += [{'op': 'get', 'header': 'Name'}, {'op': 'get', 'header': 'Version'}]
@@ -267,6 +267,38 @@ def resource_programs():
     return out
 
 
+CODE_EDITOR_ARGS = [
+    {}, {'type': 'text/css'}, {'type': 'text/x-scss'}, {'type': 'text/x-less'}, {'type': 'text/x-sass'}, {'type': 'application/x-patch'},
+    {'type': 'text/x-patch'}, {'type': 'text/x-diff'}, {'type': 'text/html'}, {'type': 'text/x-gfm'}, {'type': 'application/javascript'},
+    {'type': 'text/javascript'}, {'type': 'application/json'}, {'type': 'application/ld+json'}, {'type': 'text/jsx'}, {'type': 'text/x-markdown'},
+    {'type': 'text/nginx'}, {'type': 'application/x-httpd-php'}, {'type': 'text/x-sql'}, {'type': 'text/x-mysql'}, {'type': 'text/xml'},
+    {'type': 'application/svg+xml'}, {'type': 'text/x-yaml'}, {'type': 'text/plain'}, {'type': 'weird/type'}, {'type': ''},
+    {'file': 'style.css'}, {'file': 'a/b/theme.JSON'}, {'file': 'x.js'}, {'file': 'm.mjs'}, {'file': 'index.php'}, {'file': 'README.md'},
+    {'file': 'q.sql'}, {'file': 'conf.conf'}, {'file': 'my.yml'}, {'file': 'f.xml'}, {'file': 'noext'}, {'file': 'dir.d/'}, {'file': 'x.unknownext'},
+    {'file': 'a.html'}, {'file': 'a.htm'}, {'file': 'x.patch'}, {'file': 'x.jsx'}, {'file': 'x.scss'}, {'file': 'x.sh'}, {'file': 'x.txt'}, {'file': 'trailing.'},
+    {'file': 'x.js', 'type': 'text/css'},
+    {'type': 'text/html', 'htmlhint': {'tag-pair': False, 'custom': 1}}, {'type': 'text/css', 'csslint': {'errors': False}},
+    {'type': 'text/javascript', 'jshint': {'esversion': 6, 'globals': {'x': True}}},
+    {'type': 'text/javascript', 'codemirror': {'indentUnit': 2, 'gutters': ['extra'], 'mode': 'override'}},
+    {'type': 'application/json', 'codemirror': {'lint': False}}, {'file': 'a.php', 'codemirror': {'lineNumbers': False}},
+]
+
+SCRIPT_DATA = ['var a = 1;', '  \n\r padded \r\n ', '', 'x</script>y', 'a<!--b', 'a<script>b', 'a</SCRIPT >b', '<scripts', '{"k":"</script>"}',
+               'multi\nline();\n', 'é', '0', '</script', '<!-- <script> --></script>']
+SCRIPT_ATTRS = [
+    {}, {'type': 'module'}, {'type': 'text/javascript'}, {'type': 'application/json'}, {'type': 'application/ld+json'},
+    {'type': 'importmap'}, {'type': 'speculationrules'}, {'type': 'text/plain'}, {'type': 'TEXT/JAVASCRIPT'}, {'language': 'javascript'},
+    {'id': 'x'}, {'src': 'a.js', 'async': True}, {'defer': None}, {'data-x': '<>&"\''}, {'src': 'http://x.test/a?b=1&c=2'},
+    {'ID': 'up', 'Id': 'dup'}, {'nonce': 'abc', 'id': 'n'}, {'async': False, 'src': 's.js'}, {'type': 'application/x-foo', 'id': 'q'},
+    {'type': ''}, {'class': 'a b', 'type': 'module', 'src': 'm.js'},
+]
+
+POLYFILL_TESTS = [
+    {}, {'window.fetch': 'wp-hooks'}, {'a': 'wp-i18n', 'b': 'wp-a11y', 'c': 'nonexistent-handle'},
+    {"'x' in window": 'jquery-core', 'y': 'jquery-migrate'}, {'z': 'utils', 'w': 'wp-dom-ready'},
+    {'t&u': 'wp-hooks', 'q"r': 'wp-i18n'}, {'k': 'jquery'},
+]
+
 ADMIN_SRCS = ['wp-admin/css/colors.css', 'wp-admin/css/colors.css?ver=7.1.4', 'colors.css?a=1&b=two&a=3', 'http://h.test/p?x[]=1&x[]=2#f',
               '?only=q', 'colors.css?', 'a b?c=d e&f=%20g+h', '', '//cdn.test/c.css?v=1', 'colors.css?k']
 
@@ -291,6 +323,18 @@ def general_programs():
     for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
         ops.append({'op': 'week_mod', 'num': num})
     ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    for args in CODE_EDITOR_ARGS:
+        ops.append({'op': 'code_editor', 'args': args})
+    rng_tags = random.Random(20261208)
+    for data in SCRIPT_DATA:
+        for fn in ('wp_get_inline_script_tag', 'wp_print_inline_script_tag'):
+            for attrs in rng_tags.sample(SCRIPT_ATTRS, 8):
+                ops.append({'op': 'script_tag', 'fn': fn, 'data': data, 'attrs': attrs})
+    for attrs in SCRIPT_ATTRS:
+        for fn in ('wp_get_script_tag', 'wp_print_script_tag'):
+            ops.append({'op': 'script_tag', 'fn': fn, 'data': '', 'attrs': attrs})
+    for tests in POLYFILL_TESTS:
+        ops.append({'op': 'polyfill', 'tests': tests})
     ops += [{'op': 'admin_colors', 'step': 'reset'}, {'op': 'admin_colors', 'step': 'dump'}]
     for src in ADMIN_SRCS:
         ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
@@ -383,7 +427,7 @@ def header_programs():
                                'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
                                'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles',
                                'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets', 'get_theme_starter_content', 'get_theme_starter_content',
-                               'the_custom_header_markup', 'require_if_theme_supports'])
+                               'the_custom_header_markup', 'require_if_theme_supports', 'jit'])
             op = {'op': kind}
             if kind in ('get_header_image_tag', 'the_header_image_tag'):
                 op['attr'] = rng.choice(HEADER_ATTRS)

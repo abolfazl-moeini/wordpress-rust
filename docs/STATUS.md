@@ -54,8 +54,18 @@ capabilities) and M5 (REST reads).
   breadcrumbs, seek, serialize/normalize, same bailouts as PHP). Replayed from
   pinned PHP by the `WP_HTML_Processor::next_token`, `::is_special` and
   `WP_HTML_Doctype_Info::from_doctype_token` goldens. PHP's `_doing_it_wrong`
-  notices are recorded in `Processor::diagnostics()`, not raised. Not ported:
-  `__wakeup` guards and the deprecated `has_element_in_select_scope`.
+  notices are recorded in `Processor::diagnostics()`, not raised.
+  `WP_HTML_Tag_Processor::set_modifiable_text` (raw-text elements, script
+  types, processing instructions) has its own golden. Not ported: `__wakeup`
+  guards and the deprecated `has_element_in_select_scope`.
+- Theme and template tags: theme.php paths, supports, mods, custom header,
+  background, logo, editor styles, starter content and custom CSS;
+  class-wp-theme.php object API for the bundled themes; general-template.php
+  dates, custom logo, tooltips, admin colour schemes; script-loader.php tag
+  printers and polyfills. Proven by the `theme-api:*`, `theme:tags-*` and
+  `general-template:funcs` suites. Left: dynamic block type registration,
+  theme-compat header/footer/sidebar, theme file scans, the editor and TinyMCE
+  registrations.
 - Main queries handle dates, page paths, authors, attachments, tax and meta
   queries, and title, comment count, password, comment status and ping status.
   WP_User_Query backs the REST users collection.
