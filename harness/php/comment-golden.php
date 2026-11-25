@@ -146,6 +146,108 @@ foreach ($inputs['cases'] as $case) {
                 $GLOBALS['wp_filter'] = $saved_filters;
             }
         })(),
+        'wp_throttle_comment_flood' => wprs_url_transport(wp_throttle_comment_flood(
+            wprs_value_in($in['block']), wprs_value_in($in['last']), wprs_value_in($in['new'])
+        )),
+        'wp_transition_comment_status' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $calls = [];
+            try {
+                add_action('all', static function (...$args) use (&$calls) {
+                    $hook = array_shift($args);
+                    $calls[] = [$hook, array_map(
+                        static fn($a) => is_object($a) ? ['comment' => (string) $a->comment_ID] : wprs_url_transport($a),
+                        $args
+                    )];
+                }, 10, 99);
+                $comment = new WP_Comment((object) [
+                    'comment_ID' => wprs_value_in($in['comment_id']),
+                    'comment_type' => hex2bin($in['comment_type']['hex']),
+                ]);
+                wp_transition_comment_status(wprs_value_in($in['new']), wprs_value_in($in['old']), $comment);
+                return $calls;
+            } finally {
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        '_clear_modified_cache_on_transition_comment_status' => (static function () use ($in) {
+            $zones = ['server', 'gmt', 'blog', 'other'];
+            foreach ($zones as $zone) { wp_cache_delete("lastcommentmodified:$zone", 'timeinfo'); }
+            try {
+                foreach ($in['primed'] as $zone) { wp_cache_set("lastcommentmodified:$zone", 'X', 'timeinfo'); }
+                _clear_modified_cache_on_transition_comment_status(wprs_value_in($in['new']), wprs_value_in($in['old']));
+                $left = [];
+                foreach ($zones as $zone) { $left[] = false !== wp_cache_get("lastcommentmodified:$zone", 'timeinfo'); }
+                return $left;
+            } finally {
+                foreach ($zones as $zone) { wp_cache_delete("lastcommentmodified:$zone", 'timeinfo'); }
+            }
+        })(),
+        '_close_comments_for_old_post' => (static function () use ($in) {
+            $id = 990001;
+            wp_cache_set($id, (object) [
+                'ID' => $id, 'post_type' => hex2bin($in['post_type']['hex']),
+                'post_date_gmt' => hex2bin($in['post_date_gmt']['hex']), 'filter' => 'raw',
+            ], 'posts');
+            try {
+                return wprs_comment_run(
+                    ['close_comments_for_old_posts' => wprs_value_in($in['close_old']), 'close_comments_days_old' => wprs_value_in($in['days'])],
+                    $in['filter'], 'close_comments_for_post_types', 1, [],
+                    static fn() => _close_comments_for_old_post(wprs_value_in($in['open']), $id)
+                );
+            } finally {
+                wp_cache_delete($id, 'posts');
+            }
+        })(),
+        '_close_comments_for_old_posts' => (static function () use ($in) {
+            $posts = [];
+            foreach ($in['posts'] as $p) {
+                $posts[] = (object) [
+                    'post_type' => hex2bin($p['post_type']['hex']), 'post_date_gmt' => hex2bin($p['post_date_gmt']['hex']),
+                    'comment_status' => hex2bin($p['comment_status']['hex']), 'ping_status' => hex2bin($p['ping_status']['hex']),
+                ];
+            }
+            $query = new WP_Query();
+            $query->is_singular = (bool) $in['singular'];
+            return wprs_comment_run(
+                ['close_comments_for_old_posts' => wprs_value_in($in['close_old']), 'close_comments_days_old' => wprs_value_in($in['days'])],
+                $in['filter'], 'close_comments_for_post_types', 1, [],
+                static function () use ($posts, $query) {
+                    $res = _close_comments_for_old_posts($posts, $query);
+                    return array_map(static fn($p) => [$p->comment_status, $p->ping_status], $res);
+                }
+            );
+        })(),
+        'get_comment_pages_count' => (static function () use ($in) {
+            $saved_query = $GLOBALS['wp_query'];
+            $q = new WP_Query();
+            $q->max_num_comment_pages = wprs_value_in($in['max_pages']);
+            $to_comments = static function ($list) {
+                $out = [];
+                foreach ($list as $i => $parent) { $out[] = (object) ['comment_ID' => $i + 1, 'comment_parent' => wprs_value_in($parent)]; }
+                return $out;
+            };
+            if ($in['query_comments']) { $q->comments = $to_comments($in['query_comments']); }
+            if (null !== $in['query_per_page']) { $q->query_vars['comments_per_page'] = wprs_value_in($in['query_per_page']); }
+            $GLOBALS['wp_query'] = $q;
+            try {
+                return wprs_comment_run(
+                    [
+                        'page_comments' => wprs_value_in($in['page_comments']),
+                        'comments_per_page' => wprs_value_in($in['option_per_page']),
+                        'thread_comments' => wprs_value_in($in['thread_comments']),
+                    ],
+                    null, null, 0, [],
+                    static fn() => get_comment_pages_count(
+                        null === $in['comments'] ? null : $to_comments($in['comments']),
+                        $in['per_page'],
+                        $in['threaded']
+                    )
+                );
+            } finally {
+                $GLOBALS['wp_query'] = $saved_query;
+            }
+        })(),
         default => throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

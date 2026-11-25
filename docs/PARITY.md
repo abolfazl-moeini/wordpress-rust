@@ -3341,9 +3341,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | trackback_url | wp-includes/comment-template.php | verified | wprs-theme::comment_tags::trackback_url; theme:tags-comments |
 | function | wp_comment_form_unfiltered_html_nonce | wp-includes/comment-template.php | not started |  |
 | function | wp_list_comments | wp-includes/comment-template.php | not started |  |
-| function | _clear_modified_cache_on_transition_comment_status | wp-includes/comment.php | not started |  |
-| function | _close_comments_for_old_post | wp-includes/comment.php | not started |  |
-| function | _close_comments_for_old_posts | wp-includes/comment.php | not started |  |
+| function | _clear_modified_cache_on_transition_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::_clear_modified_cache_on_transition_comment_status; suite:_clear_modified_cache_on_transition_comment_status |
+| function | _close_comments_for_old_post | wp-includes/comment.php | verified | wprs_model::comment_api::_close_comments_for_old_post; suite:_close_comments_for_old_post |
+| function | _close_comments_for_old_posts | wp-includes/comment.php | verified | wprs_model::comment_api::_close_comments_for_old_posts; suite:_close_comments_for_old_posts |
 | function | _prime_comment_caches | wp-includes/comment.php | verified | wprs_query::cache::prime_comment_caches; http:rest-comments, cli:comment:list |
 | function | _wp_batch_update_comment_type | wp-includes/comment.php | not started |  |
 | function | _wp_check_for_scheduled_update_comment_type | wp-includes/comment.php | not started |  |
@@ -3363,7 +3363,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_comment | wp-includes/comment.php | verified | wprs_query::cache::get_comment; wprs-theme::comments::get_comment; theme:comment-blocks, http:rest-comment, http:rest-comment-reply |
 | function | get_comment_count | wp-includes/comment.php | not started |  |
 | function | get_comment_meta | wp-includes/comment.php | verified | src/admin/comments_list.rs::trash_meta_status; admin:edit-comments, admin:comment-moderation |
-| function | get_comment_pages_count | wp-includes/comment.php | not started |  |
+| function | get_comment_pages_count | wp-includes/comment.php | verified | wprs_model::comment_api::get_comment_pages_count; suite:get_comment_pages_count |
 | function | get_comment_statuses | wp-includes/comment.php | verified | wprs_model::comment_api::get_comment_statuses; suite:get_comment_statuses |
 | function | get_comments | wp-includes/comment.php | verified | wprs-theme::comments::query_comments (WP_Comment_Query::get_comments); wprs-rest::comments::get_items; theme:comment-blocks, http:rest-comments, http:rest-comments-search |
 | function | get_default_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::get_default_comment_status; suite:get_default_comment_status |
@@ -3415,8 +3415,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
 | function | wp_spam_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::spam_comment; cli:comment:status, http:rest-comment-update-spam |
 | function | wp_strip_inline_note_markers | wp-includes/comment.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
-| function | wp_throttle_comment_flood | wp-includes/comment.php | not started |  |
-| function | wp_transition_comment_status | wp-includes/comment.php | not started |  |
+| function | wp_throttle_comment_flood | wp-includes/comment.php | verified | wprs_model::comment_api::wp_throttle_comment_flood; suite:wp_throttle_comment_flood |
+| function | wp_transition_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::wp_transition_comment_status; suite:wp_transition_comment_status |
 | function | wp_trash_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::trash_comment (EMPTY_TRASH_DAYS set; hooked callbacks refused explicitly); cli:comment:status, http:rest-comment-delete-trash, http:rest-comment-note-delete-trash |
 | function | wp_unspam_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::unspam_comment; cli:comment:status |
 | function | wp_untrash_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::untrash_comment; cli:comment:status |
@@ -7525,7 +7525,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | allow_empty_comment | wp-includes/comment.php | not started |  |
 | hook | check_comment_flood | wp-includes/comment.php | not started |  |
 | hook | clean_comment_cache | wp-includes/comment.php | not started |  |
-| hook | close_comments_for_post_types | wp-includes/comment.php | not started |  |
+| hook | close_comments_for_post_types | wp-includes/comment.php | verified | wprs_model::comment_api::close_comments_for_old_post; suite:_close_comments_for_old_post, suite:_close_comments_for_old_posts |
 | hook | comment_closed | wp-includes/comment.php | not started |  |
 | hook | comment_cookie_lifetime | wp-includes/comment.php | not started |  |
 | hook | comment_duplicate_message | wp-includes/comment.php | not started |  |
@@ -7575,7 +7575,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | the_content | wp-includes/comment.php | not started |  |
 | hook | the_excerpt | wp-includes/comment.php | not started |  |
 | hook | the_title | wp-includes/comment.php | verified | src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title); admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
-| hook | transition_comment_status | wp-includes/comment.php | not started |  |
+| hook | transition_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::wp_transition_comment_status; suite:wp_transition_comment_status |
 | hook | trash_comment | wp-includes/comment.php | not started |  |
 | hook | trashed_comment | wp-includes/comment.php | not started |  |
 | hook | unspam_comment | wp-includes/comment.php | not started |  |

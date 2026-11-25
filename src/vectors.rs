@@ -568,6 +568,15 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     ("wp_cache_set_comments_last_changed", comment_api),
     ("wp_lazyload_comment_meta", comment_api),
+    ("wp_throttle_comment_flood", comment_api),
+    ("wp_transition_comment_status", comment_api),
+    (
+        "_clear_modified_cache_on_transition_comment_status",
+        comment_api,
+    ),
+    ("_close_comments_for_old_post", comment_api),
+    ("_close_comments_for_old_posts", comment_api),
+    ("get_comment_pages_count", comment_api),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),

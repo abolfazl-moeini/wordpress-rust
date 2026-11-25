@@ -320,3 +320,236 @@ pub fn wp_lazyload_comment_meta<C: LazyloaderContext>(ctx: &mut C, comment_ids: 
     }
     let _ = MetadataLazyloader::queue_objects(ctx, "comment", comment_ids);
 }
+
+/// PHP numeric value of an argument used in arithmetic.
+fn number(value: &Value) -> f64 {
+    value.to_float()
+}
+
+/// wp-includes/comment.php::wp_throttle_comment_flood( $block, $time_lastcomment, $time_newcomment ).
+pub fn wp_throttle_comment_flood(
+    block: &Value,
+    time_lastcomment: &Value,
+    time_newcomment: &Value,
+) -> Value {
+    if block.to_bool() {
+        return block.clone();
+    }
+    Value::Bool(number(time_newcomment) - number(time_lastcomment) < 15.0)
+}
+
+/// The array key PHP derives from a status value for `$comment_statuses[ $status ]`.
+fn status_key(status: &Value) -> Option<Key> {
+    match status {
+        Value::Int(i) => Some(Key::Int(*i)),
+        Value::String(s) => Some(Key::from_bytes(s.clone())),
+        Value::Bool(b) => Some(Key::Int(i64::from(*b))),
+        _ => None,
+    }
+}
+
+/// wp-includes/comment.php::wp_transition_comment_status( $new_status, $old_status, $comment ).
+/// `comment` is the `WP_Comment` object the actions receive.
+pub fn wp_transition_comment_status<C: HookContext>(
+    ctx: &mut C,
+    new_status: &Value,
+    old_status: &Value,
+    comment: &Value,
+) {
+    let rename = |status: &Value| -> Value {
+        match status_key(status) {
+            Some(Key::Int(0)) => bytes("unapproved"),
+            Some(Key::Int(1)) => bytes("approved"),
+            Some(Key::String(ref s)) if s == b"hold" => bytes("unapproved"),
+            Some(Key::String(ref s)) if s == b"approve" => bytes("approved"),
+            _ => status.clone(),
+        }
+    };
+    let new_status = rename(new_status);
+    let old_status = rename(old_status);
+    let (new_name, old_name) = (new_status.to_string_bytes(), old_status.to_string_bytes());
+    let property = |name: &[u8]| match comment {
+        Value::Object { properties, .. } => {
+            properties.get_bytes(name).cloned().unwrap_or(Value::Null)
+        }
+        _ => Value::Null,
+    };
+    let name = |parts: &[&[u8]]| String::from_utf8_lossy(&parts.concat()).into_owned();
+    if new_name != old_name {
+        do_action(
+            ctx,
+            "transition_comment_status",
+            &[new_status.clone(), old_status.clone(), comment.clone()],
+        );
+        do_action(
+            ctx,
+            &name(&[b"comment_", &old_name, b"_to_", &new_name]),
+            std::slice::from_ref(comment),
+        );
+    }
+    let comment_type = property(b"comment_type").to_string_bytes();
+    do_action(
+        ctx,
+        &name(&[b"comment_", &new_name, b"_", &comment_type]),
+        &[property(b"comment_ID"), comment.clone()],
+    );
+}
+
+/// wp-includes/comment.php::_clear_modified_cache_on_transition_comment_status(
+/// $new_status, $old_status ): the cache keys to delete from the `timeinfo` group.
+pub fn modified_cache_keys_to_clear(new_status: &Value, old_status: &Value) -> Vec<&'static str> {
+    let approved = |v: &Value| matches!(v, Value::String(s) if s == b"approved");
+    if approved(new_status) || approved(old_status) {
+        vec![
+            "lastcommentmodified:server",
+            "lastcommentmodified:gmt",
+            "lastcommentmodified:blog",
+        ]
+    } else {
+        Vec::new()
+    }
+}
+
+/// The post columns the close-old-posts callbacks read.
+#[derive(Clone, Debug)]
+pub struct CloseCheckPost<'a> {
+    pub post_type: &'a [u8],
+    pub post_date_gmt: &'a [u8],
+}
+
+/// How many seconds `time() - strtotime( $post_date_gmt )` is (`strtotime`
+/// false counts as 0).
+fn seconds_since(now: i64, post_date_gmt: &[u8]) -> i64 {
+    now - wprs_php::date::parse_mysql_gmt(post_date_gmt).unwrap_or(0)
+}
+
+fn in_close_post_types<C: HookContext>(ctx: &mut C, post_type: &[u8]) -> bool {
+    let mut default = PhpArray::new();
+    default.insert(Key::Int(0), bytes("post"));
+    match apply_filters(
+        ctx,
+        "close_comments_for_post_types",
+        Value::Array(default),
+        &[],
+    ) {
+        Value::Array(types) => types
+            .iter()
+            .any(|(_, t)| matches!(t, Value::String(s) if s == post_type)),
+        _ => false,
+    }
+}
+
+/// wp-includes/comment.php::_close_comments_for_old_post( $open, $post_id ).
+/// `now` is `time()`.
+pub fn close_comments_for_old_post<C: HookContext>(
+    ctx: &mut C,
+    open: Value,
+    post: &CloseCheckPost<'_>,
+    close_comments_for_old_posts: &Value,
+    close_comments_days_old: &Value,
+    now: i64,
+) -> Value {
+    if !open.to_bool() || !close_comments_for_old_posts.to_bool() {
+        return open;
+    }
+    let days_old = close_comments_days_old.to_int();
+    if days_old == 0 {
+        return open;
+    }
+    if !in_close_post_types(ctx, post.post_type) {
+        return open;
+    }
+    if post.post_date_gmt == b"0000-00-00 00:00:00" {
+        return open;
+    }
+    if seconds_since(now, post.post_date_gmt) > days_old.saturating_mul(86_400) {
+        return Value::Bool(false);
+    }
+    open
+}
+
+/// wp-includes/comment.php::_close_comments_for_old_posts( $posts, $query ):
+/// whether the first post's comment and ping status become `closed`.
+pub fn close_comments_for_old_posts<C: HookContext>(
+    ctx: &mut C,
+    first_post: Option<&CloseCheckPost<'_>>,
+    is_singular: bool,
+    close_comments_for_old_posts: &Value,
+    close_comments_days_old: &Value,
+    now: i64,
+) -> bool {
+    let Some(post) = first_post else {
+        return false;
+    };
+    if !is_singular || !close_comments_for_old_posts.to_bool() {
+        return false;
+    }
+    if !in_close_post_types(ctx, post.post_type) {
+        return false;
+    }
+    let days_old = close_comments_days_old.to_int();
+    if days_old == 0 {
+        return false;
+    }
+    seconds_since(now, post.post_date_gmt) > days_old.saturating_mul(86_400)
+}
+
+/// What `get_comment_pages_count()` reads besides the options.
+pub struct CommentPagesInput<'a> {
+    /// `$comments` (`None` is null).
+    pub comments: Option<&'a [Value]>,
+    /// `$per_page` (`None` is null).
+    pub per_page: Option<i64>,
+    /// `$threaded` (`None` is null).
+    pub threaded: Option<&'a Value>,
+    /// `$wp_query->max_num_comment_pages`.
+    pub query_max_num_comment_pages: &'a Value,
+    /// `$wp_query->comments`, each given as its `comment_parent`.
+    pub query_comments: &'a [Value],
+    /// `get_query_var( 'comments_per_page' )`.
+    pub query_var_comments_per_page: &'a Value,
+}
+
+/// wp-includes/comment.php::get_comment_pages_count(); comments are given by
+/// their `comment_parent` (what `Walker_Comment::get_number_of_root_elements` reads).
+pub fn get_comment_pages_count(
+    input: &CommentPagesInput<'_>,
+    get_option: impl Fn(&str) -> Value,
+) -> Value {
+    if input.comments.is_none()
+        && input.per_page.is_none()
+        && input.threaded.is_none()
+        && input.query_max_num_comment_pages.to_bool()
+    {
+        return input.query_max_num_comment_pages.clone();
+    }
+    let mut comments = input.comments.unwrap_or(&[]);
+    if comments.is_empty() && !input.query_comments.is_empty() {
+        comments = input.query_comments;
+    }
+    if comments.is_empty() {
+        return Value::Int(0);
+    }
+    if !get_option("page_comments").to_bool() {
+        return Value::Int(1);
+    }
+    let mut per_page = input
+        .per_page
+        .unwrap_or_else(|| input.query_var_comments_per_page.to_int());
+    if per_page == 0 {
+        per_page = get_option("comments_per_page").to_int();
+    }
+    if per_page == 0 {
+        return Value::Int(1);
+    }
+    let threaded = match input.threaded {
+        Some(v) => v.to_bool(),
+        None => get_option("thread_comments").to_bool(),
+    };
+    let total = if threaded {
+        comments.iter().filter(|c| !c.to_bool()).count()
+    } else {
+        comments.len()
+    };
+    Value::Int((total as f64 / per_page as f64).ceil() as i64)
+}

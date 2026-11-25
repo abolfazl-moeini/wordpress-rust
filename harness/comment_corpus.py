@@ -15,6 +15,12 @@ COUNTS = {
     'wp_maybe_disable_xmlrpc_pingback_for_environment': 24,
     'wp_cache_set_comments_last_changed': 8,
     'wp_lazyload_comment_meta': 16,
+    'wp_throttle_comment_flood': 96,
+    'wp_transition_comment_status': 128,
+    '_clear_modified_cache_on_transition_comment_status': 48,
+    '_close_comments_for_old_post': 128,
+    '_close_comments_for_old_posts': 96,
+    'get_comment_pages_count': 160,
 }
 SOURCES = {}
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
@@ -64,6 +70,21 @@ def string_of(rng, length):
     """A string of exactly `length` bytes mixing ASCII and two-byte characters."""
     wide = rng.randint(0, length // 2) if rng.random() < .5 else 0
     return ('é' * wide + 'a' * (length - 2 * wide)).encode()
+
+
+def val(x):
+    return hx(x) if isinstance(x, (str, bytes)) else x
+
+
+STATUS_POOL = ['hold', 'approve', 'approved', 'unapproved', 'spam', 'trash', 'post-trashed', 0, 1, '0', '1', '', 'x y',
+               2, True, False, None, 'Approved', 'HOLD', ' 1']
+OLD_DATES = ['2000-01-01 00:00:00', '1970-01-01 00:00:00', '2010-06-15 12:30:00', '2999-12-31 23:59:59',
+             '0000-00-00 00:00:00', 'garbage', '', '2038-01-19 03:14:08', '1999-12-31 23:59:59']
+CLOSE_POST_TYPES = ['post', 'page', 'attachment', 'custom', '', 'Post']
+CLOSE_OPTIONS = ['1', '0', '', 1, 0, None, 'yes']
+CLOSE_DAYS = ['0', '', '1', '30', 1, 365, 100000, 5000000, None, 'abc', '-5', -1]
+TYPE_FILTERS = [None, {'pass': True}, {'ret': arr([(0, 'post'), (1, 'page')])}, {'ret': arr([])},
+                {'ret': arr([(0, 'attachment')])}, {'ret': arr([(0, 'custom'), (1, 'post')])}]
 
 
 def programs(function):
@@ -147,6 +168,49 @@ def programs(function):
             item = {'prev': prev.encode().hex() if prev is not None else None}
         elif function == 'wp_lazyload_comment_meta':
             item = {'comment_ids': rng.choice([[], [1], [1, 2, 3], [5, 2, 5, 8]])}
+        elif function == 'wp_throttle_comment_flood':
+            last = 1_700_000_000 + rng.randint(0, 5)
+            delta = rng.choice([-5, 0, 1, 14, 15, 16, 100, 14.9, 15.0, 15.1, 14.999, 3600])
+            new = last + delta
+            conv = lambda x: rng.choice([x, hx(str(x)), x]) if isinstance(x, int) else x
+            item = {'block': rng.choice([False, True, 0, 1, hx('x'), hx(''), hx('0'), None, 2.5, hx('false'), 0.0]),
+                    'last': conv(last), 'new': conv(new)}
+        elif function == 'wp_transition_comment_status':
+            item = {'new': val(rng.choice(STATUS_POOL)), 'old': val(rng.choice(STATUS_POOL)),
+                    'comment_type': hx(rng.choice(['comment', 'pingback', 'trackback', '', 'note', 'a b', 'review'])),
+                    'comment_id': rng.choice([1, 5, 99, 0, hx('7'), hx('')])}
+        elif function == '_clear_modified_cache_on_transition_comment_status':
+            primed = [tz for tz in ('server', 'gmt', 'blog', 'other') if rng.random() < .7]
+            item = {'primed': primed, 'new': val(rng.choice(STATUS_POOL + ['approved'] * 6)),
+                    'old': val(rng.choice(STATUS_POOL + ['approved'] * 3))}
+        elif function == '_close_comments_for_old_post':
+            item = {'open': rng.choice([True, False, True, True, hx('open'), 1, 0, None]),
+                    'close_old': val(rng.choice(CLOSE_OPTIONS)), 'days': val(rng.choice(CLOSE_DAYS)),
+                    'post_type': hx(rng.choice(CLOSE_POST_TYPES)), 'post_date_gmt': hx(rng.choice(OLD_DATES)),
+                    'filter': filter_spec(rng, [arr([(0, 'post'), (1, 'page')]), arr([]), arr([(0, 'attachment')]),
+                                                arr([(0, 'custom'), (1, 'post')])])}
+        elif function == '_close_comments_for_old_posts':
+            posts = [{'post_type': hx(rng.choice(CLOSE_POST_TYPES)), 'post_date_gmt': hx(rng.choice(OLD_DATES)),
+                      'comment_status': hx(rng.choice(['open', 'closed'])), 'ping_status': hx(rng.choice(['open', 'closed']))}
+                     for _ in range(rng.choice([0, 1, 1, 1, 2, 3]))]
+            item = {'posts': posts, 'singular': rng.random() < .75, 'close_old': val(rng.choice(CLOSE_OPTIONS)),
+                    'days': val(rng.choice(CLOSE_DAYS)),
+                    'filter': filter_spec(rng, [arr([(0, 'post'), (1, 'page')]), arr([]), arr([(0, 'attachment')])])}
+        elif function == 'get_comment_pages_count':
+            parents = [0, 0, 0, 0, 1, 2, 0, hx('0'), hx(''), hx('3'), None, 5, 0, 7]
+            comments = [rng.choice(parents) for _ in range(rng.choice([0, 1, 2, 5, 8, 11, 20]))]
+            query_comments = [rng.choice(parents) for _ in range(rng.choice([0, 0, 3, 7]))]
+            item = {'comments': rng.choice([None, comments, comments, []]) if rng.random() < .8 else None,
+                    'per_page': rng.choice([None, None, 0, 1, 2, 3, 5, 10, -1, -3]),
+                    'threaded': rng.choice([None, None, True, False, 0, 1]),
+                    'max_pages': rng.choice([0, 0, 0, 0, 0, 3, 7, hx('4')]),
+                    'query_comments': query_comments,
+                    'query_per_page': rng.choice([None, None, 0, 2, 4, 20, hx('3'), hx('')]),
+                    'page_comments': rng.choice([hx('1')] * 6 + [hx('0'), hx(''), 1, 0, None]),
+                    'option_per_page': rng.choice([hx('2'), hx('3'), hx('4'), hx('10'), hx('0'), hx(''), 5, 0, hx('3')]),
+                    'thread_comments': rng.choice([hx('1'), hx('0'), hx(''), 1, 0])}
+            item['comments'] = None if item['comments'] is None else [val(c) for c in item['comments']]
+            item['query_comments'] = [val(c) for c in item['query_comments']]
         else:
             raise ValueError(function)
         out.append(item)

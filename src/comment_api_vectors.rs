@@ -9,11 +9,14 @@ use wprs_cache::ObjectCache;
 use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_model::{
     comment_api::{
-        DisallowedListSubject, get_comment_statuses, get_default_comment_status,
-        privacy_ping_filter, separate_comments, wp_cache_set_comments_last_changed,
-        wp_check_comment_data_max_lengths, wp_check_comment_disallowed_list,
-        wp_get_comment_fields_max_lengths, wp_lazyload_comment_meta,
-        wp_maybe_disable_xmlrpc_pingback_for_environment, wp_should_disable_pings_for_environment,
+        CloseCheckPost, CommentPagesInput, DisallowedListSubject, close_comments_for_old_post,
+        close_comments_for_old_posts, get_comment_pages_count, get_comment_statuses,
+        get_default_comment_status, modified_cache_keys_to_clear, privacy_ping_filter,
+        separate_comments, wp_cache_set_comments_last_changed, wp_check_comment_data_max_lengths,
+        wp_check_comment_disallowed_list, wp_get_comment_fields_max_lengths,
+        wp_lazyload_comment_meta, wp_maybe_disable_xmlrpc_pingback_for_environment,
+        wp_should_disable_pings_for_environment, wp_throttle_comment_flood,
+        wp_transition_comment_status,
     },
     meta_api::{MetaApiContext, MetaRegistry, MetaRow},
     meta_lazyloader::{LazyloaderContext, MetadataLazyloader},
@@ -205,6 +208,12 @@ fn install_action(ctx: &mut CommentVecCtx, hook: &'static str, accepted: usize, 
             accepted_args: accepted as i64,
         },
     );
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 fn observed(result: &Value, calls: &Calls) -> Json {
@@ -427,6 +436,219 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                     Value::Bool(true)
                 ),
             }))
+        }
+        "wp_throttle_comment_flood" => {
+            let result = wp_throttle_comment_flood(
+                &value_in(field(input, "block")?)?,
+                &value_in(field(input, "last")?)?,
+                &value_in(field(input, "new")?)?,
+            );
+            Ok(transport(&result))
+        }
+        "wp_transition_comment_status" => {
+            let log: Calls = Arc::default();
+            let sink = Arc::clone(&log);
+            ctx.hooks.add(
+                "all",
+                "oracle_all",
+                10,
+                Callback {
+                    function: Arc::new(move |_, args| {
+                        let hook = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let rest: Vec<Json> = args
+                            .iter()
+                            .skip(1)
+                            .map(|a| match a {
+                                Value::Object { properties, .. } => json!({"comment": String::from_utf8_lossy(
+                                    &properties.get_bytes(b"comment_ID").map(Value::to_string_bytes).unwrap_or_default()
+                                )}),
+                                other => transport(other),
+                            })
+                            .collect();
+                        sink.lock()
+                            .expect("calls")
+                            .push(json!([String::from_utf8_lossy(&hook), rest]));
+                        Value::Null
+                    }),
+                    accepted_args: 99,
+                },
+            );
+            let mut properties = PhpArray::new();
+            put(
+                &mut properties,
+                "comment_ID",
+                value_in(field(input, "comment_id")?)?,
+            );
+            put(
+                &mut properties,
+                "comment_type",
+                Value::String(hex_bytes(field(input, "comment_type")?)?),
+            );
+            let comment = Value::Object {
+                class: "WP_Comment".into(),
+                properties,
+            };
+            wp_transition_comment_status(
+                &mut ctx,
+                &value_in(field(input, "new")?)?,
+                &value_in(field(input, "old")?)?,
+                &comment,
+            );
+            let calls = log.lock().expect("calls").clone();
+            Ok(Json::Array(calls))
+        }
+        "_clear_modified_cache_on_transition_comment_status" => {
+            let zones = ["server", "gmt", "blog", "other"];
+            let primed: Vec<&str> = field(input, "primed")?
+                .as_array()
+                .ok_or("primed")?
+                .iter()
+                .filter_map(Json::as_str)
+                .collect();
+            let key =
+                |zone: &str| Value::String(format!("lastcommentmodified:{zone}").into_bytes());
+            for zone in &primed {
+                let _ = ctx
+                    .cache
+                    .set(&key(zone), Value::String(b"X".to_vec()), b"timeinfo", 0);
+            }
+            let clear = modified_cache_keys_to_clear(
+                &value_in(field(input, "new")?)?,
+                &value_in(field(input, "old")?)?,
+            );
+            for name in clear {
+                let _ = ctx
+                    .cache
+                    .delete(&Value::String(name.as_bytes().to_vec()), b"timeinfo");
+            }
+            let left: Vec<bool> = zones
+                .iter()
+                .map(|zone| {
+                    ctx.cache
+                        .get(&key(zone), b"timeinfo", false)
+                        .map(|lookup| lookup.found)
+                        .unwrap_or(false)
+                })
+                .collect();
+            Ok(json!(left))
+        }
+        "_close_comments_for_old_post" => {
+            install_filter(
+                &mut ctx,
+                "close_comments_for_post_types",
+                field(input, "filter")?,
+                1,
+                &calls,
+            )?;
+            let post_type = hex_bytes(field(input, "post_type")?)?;
+            let post_date_gmt = hex_bytes(field(input, "post_date_gmt")?)?;
+            let result = close_comments_for_old_post(
+                &mut ctx,
+                value_in(field(input, "open")?)?,
+                &CloseCheckPost {
+                    post_type: &post_type,
+                    post_date_gmt: &post_date_gmt,
+                },
+                &value_in(field(input, "close_old")?)?,
+                &value_in(field(input, "days")?)?,
+                now(),
+            );
+            Ok(observed(&result, &calls))
+        }
+        "_close_comments_for_old_posts" => {
+            install_filter(
+                &mut ctx,
+                "close_comments_for_post_types",
+                field(input, "filter")?,
+                1,
+                &calls,
+            )?;
+            let mut posts = Vec::new();
+            for post in field(input, "posts")?.as_array().ok_or("posts")? {
+                posts.push((
+                    hex_bytes(field(post, "post_type")?)?,
+                    hex_bytes(field(post, "post_date_gmt")?)?,
+                    hex_bytes(field(post, "comment_status")?)?,
+                    hex_bytes(field(post, "ping_status")?)?,
+                ));
+            }
+            let first = posts.first().map(|p| CloseCheckPost {
+                post_type: &p.0,
+                post_date_gmt: &p.1,
+            });
+            let closed = close_comments_for_old_posts(
+                &mut ctx,
+                first.as_ref(),
+                field(input, "singular")?.as_bool().unwrap_or(false),
+                &value_in(field(input, "close_old")?)?,
+                &value_in(field(input, "days")?)?,
+                now(),
+            );
+            let mut out = PhpArray::new();
+            for (n, post) in posts.iter().enumerate() {
+                let (comment_status, ping_status) = if n == 0 && closed {
+                    (b"closed".to_vec(), b"closed".to_vec())
+                } else {
+                    (post.2.clone(), post.3.clone())
+                };
+                let mut pair = PhpArray::new();
+                pair.insert(Key::Int(0), Value::String(comment_status));
+                pair.insert(Key::Int(1), Value::String(ping_status));
+                out.insert(Key::Int(n as i64), Value::Array(pair));
+            }
+            Ok(observed(&Value::Array(out), &calls))
+        }
+        "get_comment_pages_count" => {
+            let list = |name: &str| -> Result<Vec<Value>, String> {
+                field(input, name)?
+                    .as_array()
+                    .ok_or_else(|| format!("{name} must be a list"))?
+                    .iter()
+                    .map(value_in)
+                    .collect()
+            };
+            let comments = match field(input, "comments")? {
+                Json::Null => None,
+                _ => Some(list("comments")?),
+            };
+            let query_comments = list("query_comments")?;
+            let threaded = match field(input, "threaded")? {
+                Json::Null => None,
+                v => Some(value_in(v)?),
+            };
+            let query_max = value_in(field(input, "max_pages")?)?;
+            let query_var = match field(input, "query_per_page")? {
+                Json::Null => Value::String(Vec::new()),
+                v => value_in(v)?,
+            };
+            let options = [
+                ("page_comments", value_in(field(input, "page_comments")?)?),
+                (
+                    "comments_per_page",
+                    value_in(field(input, "option_per_page")?)?,
+                ),
+                (
+                    "thread_comments",
+                    value_in(field(input, "thread_comments")?)?,
+                ),
+            ];
+            let result = get_comment_pages_count(
+                &CommentPagesInput {
+                    comments: comments.as_deref(),
+                    per_page: field(input, "per_page")?.as_i64(),
+                    threaded: threaded.as_ref(),
+                    query_max_num_comment_pages: &query_max,
+                    query_comments: &query_comments,
+                    query_var_comments_per_page: &query_var,
+                },
+                |name| {
+                    options
+                        .iter()
+                        .find(|(n, _)| *n == name)
+                        .map_or(Value::Bool(false), |(_, v)| v.clone())
+                },
+            );
+            Ok(observed(&result, &calls))
         }
         _ => Err(format!("unknown comment_api vector {function}")),
     }
