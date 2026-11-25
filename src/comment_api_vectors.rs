@@ -25,7 +25,7 @@ use wprs_model::{
 };
 use wprs_php::{Key, PhpArray, Value};
 
-fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
     if !s.len().is_multiple_of(2) {
         return Err("odd hex length".into());
     }
@@ -35,7 +35,7 @@ fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
         .collect()
 }
 
-fn hex_bytes(v: &Json) -> Result<Vec<u8>, String> {
+pub(crate) fn hex_bytes(v: &Json) -> Result<Vec<u8>, String> {
     decode_hex(
         v.get("hex")
             .and_then(Json::as_str)
@@ -43,7 +43,7 @@ fn hex_bytes(v: &Json) -> Result<Vec<u8>, String> {
     )
 }
 
-fn hex_out(b: &[u8]) -> Json {
+pub(crate) fn hex_out(b: &[u8]) -> Json {
     let mut s = String::with_capacity(b.len() * 2);
     for &byte in b {
         use std::fmt::Write;
@@ -52,11 +52,11 @@ fn hex_out(b: &[u8]) -> Json {
     Json::String(s)
 }
 
-fn put(arr: &mut PhpArray, key: &str, value: Value) {
+pub(crate) fn put(arr: &mut PhpArray, key: &str, value: Value) {
     arr.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
 }
 
-fn value_in(v: &Json) -> Result<Value, String> {
+pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     match v {
         Json::Null => Ok(Value::Null),
         Json::Bool(b) => Ok(Value::Bool(*b)),
@@ -93,12 +93,12 @@ fn value_in(v: &Json) -> Result<Value, String> {
     }
 }
 
-fn field<'a>(input: &'a Json, name: &str) -> Result<&'a Json, String> {
+pub(crate) fn field<'a>(input: &'a Json, name: &str) -> Result<&'a Json, String> {
     input.get(name).ok_or_else(|| format!("missing {name}"))
 }
 
 #[derive(Default)]
-struct CommentVecCtx {
+pub(crate) struct CommentVecCtx {
     hooks: Hooks<Self>,
     cache: ObjectCache,
     meta_registry: MetaRegistry,
@@ -154,14 +154,14 @@ impl LazyloaderContext for CommentVecCtx {
 }
 
 /// Hook calls the PHP oracle records: filter arguments, or `[action, args]`.
-type Calls = Arc<Mutex<Vec<Json>>>;
+pub(crate) type Calls = Arc<Mutex<Vec<Json>>>;
 
 fn args_json(args: &[Value], accepted: usize) -> Json {
     Json::Array(args.iter().take(accepted).map(transport).collect())
 }
 
 /// `{"ret": v}` returns v, `{"pass": true}` returns the first argument; both record their arguments.
-fn install_filter(
+pub(crate) fn install_filter(
     ctx: &mut CommentVecCtx,
     hook: &str,
     spec: &Json,
@@ -217,7 +217,7 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-fn observed(result: &Value, calls: &Calls) -> Json {
+pub(crate) fn observed(result: &Value, calls: &Calls) -> Json {
     json!({"result": transport(result), "calls": calls.lock().expect("calls").clone()})
 }
 

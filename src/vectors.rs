@@ -608,6 +608,24 @@ const VECTORS: &[(&str, Replay)] = &[
     ("get_comment_pages_count", comment_api),
     ("wp_defer_comment_counting", comment_api),
     ("wp_update_comment_count", comment_api),
+    // REST schema helpers (wp-includes/rest-api.php).
+    ("rest_is_array", rest_schema),
+    ("rest_is_object", rest_schema),
+    ("rest_is_ip_address", rest_schema),
+    ("rest_parse_hex_color", rest_schema),
+    ("rest_are_values_equal", rest_schema),
+    ("rest_stabilize_value", rest_schema),
+    ("rest_get_best_type_for_value", rest_schema),
+    ("rest_sanitize_array", rest_schema),
+    ("rest_sanitize_object", rest_schema),
+    ("rest_validate_array_contains_unique_items", rest_schema),
+    ("rest_get_allowed_schema_keywords", rest_schema),
+    ("rest_default_additional_properties_to_false", rest_schema),
+    ("rest_validate_json_schema_pattern", rest_schema),
+    ("rest_find_matching_pattern_property_schema", rest_schema),
+    ("rest_get_url_prefix", rest_schema),
+    ("rest_validate_null_value_from_schema", rest_schema),
+    ("rest_validate_boolean_value_from_schema", rest_schema),
     (
         "wp_maybe_disable_outgoing_pings_for_environment",
         comment_api,
@@ -775,6 +793,10 @@ fn meta_api(function: &str, input: Json) -> Result<Json> {
 
 fn post_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::post_api_vectors::replay(function, &input)?)
+}
+
+fn rest_schema(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::rest_schema_vectors::replay(function, &input)?)
 }
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {

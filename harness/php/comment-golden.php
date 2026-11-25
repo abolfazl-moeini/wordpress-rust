@@ -17,6 +17,15 @@ function wprs_value_in($v) {
     return $array;
 }
 
+
+/** A validator result: true, or the WP_Error's code, message and data. */
+function wprs_rest_result($r) {
+    if (is_wp_error($r)) {
+        return wprs_url_transport(['code' => $r->get_error_code(), 'message' => $r->get_error_message(), 'data' => $r->get_error_data()]);
+    }
+    return wprs_url_transport($r);
+}
+
 /** Run $fn with the given pre_option_* values, a filter spec on $hook and observers on actions; restore all after. */
 function wprs_comment_run(array $options, ?array $spec, ?string $hook, int $accepted, array $actions, callable $fn): array {
     $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
@@ -286,6 +295,27 @@ foreach ($inputs['cases'] as $case) {
                 foreach ($ids as $id) { wp_cache_delete($id, 'posts'); }
             }
         })(),
+        'rest_is_array' => rest_is_array(wprs_value_in($in['value'])),
+        'rest_is_object' => rest_is_object(wprs_value_in($in['value'])),
+        'rest_sanitize_array' => wprs_url_transport(rest_sanitize_array(wprs_value_in($in['value']))),
+        'rest_sanitize_object' => wprs_url_transport(rest_sanitize_object(wprs_value_in($in['value']))),
+        'rest_is_ip_address' => wprs_url_transport(rest_is_ip_address(hex2bin($in['ip']['hex']))),
+        'rest_parse_hex_color' => wprs_url_transport(rest_parse_hex_color(hex2bin($in['color']['hex']))),
+        'rest_are_values_equal' => rest_are_values_equal(wprs_value_in($in['a']), wprs_value_in($in['b'])),
+        'rest_stabilize_value' => wprs_url_transport(rest_stabilize_value(wprs_value_in($in['value']))),
+        'rest_get_best_type_for_value' => rest_get_best_type_for_value(
+            wprs_value_in($in['value']), array_map(static fn($t) => hex2bin($t['hex']), $in['types'])
+        ),
+        'rest_validate_array_contains_unique_items' => rest_validate_array_contains_unique_items(wprs_value_in($in['items'])),
+        'rest_get_allowed_schema_keywords' => wprs_url_transport(rest_get_allowed_schema_keywords()),
+        'rest_default_additional_properties_to_false' => wprs_url_transport(rest_default_additional_properties_to_false(wprs_value_in($in['schema']))),
+        'rest_validate_json_schema_pattern' => rest_validate_json_schema_pattern(hex2bin($in['pattern']['hex']), hex2bin($in['value']['hex'])),
+        'rest_find_matching_pattern_property_schema' => wprs_url_transport(
+            rest_find_matching_pattern_property_schema(hex2bin($in['property']['hex']), wprs_value_in($in['args']))
+        ),
+        'rest_get_url_prefix' => wprs_comment_run([], $in['filter'], 'rest_url_prefix', 1, [], static fn() => rest_get_url_prefix()),
+        'rest_validate_null_value_from_schema' => wprs_rest_result(rest_validate_null_value_from_schema(wprs_value_in($in['value']), hex2bin($in['param']['hex']))),
+        'rest_validate_boolean_value_from_schema' => wprs_rest_result(rest_validate_boolean_value_from_schema(wprs_value_in($in['value']), hex2bin($in['param']['hex']))),
         default => throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

@@ -31,6 +31,7 @@ mod option_vectors;
 mod parity;
 mod post_api_vectors;
 mod render_vectors;
+mod rest_schema_vectors;
 mod sanitize_option_vectors;
 mod setup_config;
 mod shortcodes_vectors;

@@ -12,6 +12,7 @@ pub mod post_cache;
 pub mod post_read;
 pub mod post_types;
 pub mod registry;
+pub mod rest_schema;
 pub mod taxonomy_api;
 pub mod user;
 
