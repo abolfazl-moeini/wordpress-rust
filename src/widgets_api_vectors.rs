@@ -10,11 +10,11 @@ use wprs_model::widgets_api::{
     WidgetArgs, WidgetRegistry, get_widget_id_base, is_active_sidebar, is_active_widget,
     is_dynamic_sidebar, is_registered_sidebar, register_sidebar, register_sidebars,
     register_widget_form_callback, register_widget_update_callback, unregister_sidebar,
-    wp_assign_widget_to_sidebar, wp_get_sidebar, wp_get_sidebars_widgets, wp_get_widget_defaults,
-    wp_map_sidebars_widgets, wp_parse_widget_id, wp_register_sidebar_widget,
-    wp_register_widget_control, wp_remove_unregistered_widgets, wp_set_sidebars_widgets,
-    wp_unregister_sidebar_widget, wp_unregister_widget_control, wp_use_widgets_block_editor,
-    wp_widget_description,
+    wp_assign_widget_to_sidebar, wp_convert_widget_settings, wp_get_sidebar,
+    wp_get_sidebars_widgets, wp_get_widget_defaults, wp_map_sidebars_widgets, wp_parse_widget_id,
+    wp_register_sidebar_widget, wp_register_widget_control, wp_remove_unregistered_widgets,
+    wp_set_sidebars_widgets, wp_unregister_sidebar_widget, wp_unregister_widget_control,
+    wp_use_widgets_block_editor, wp_widget_description,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -232,6 +232,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 wp_assign_widget_to_sidebar(&mut ctx, &mut registry, &arg(0), &arg(1));
                 Value::Null
             }
+            "wp_convert_widget_settings" => {
+                wp_convert_widget_settings(&mut registry, &arg(0).to_string_bytes(), &arg(2))
+            }
             "is_dynamic_sidebar" => Value::Bool(is_dynamic_sidebar(&registry)),
             "is_active_sidebar" => is_active_sidebar(&mut ctx, &mut registry, &arg(0)),
             "is_active_widget" => is_active_widget(
@@ -278,6 +281,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         out.insert(
             Key::from_bytes(b"option".to_vec()),
             registry.sidebars_widgets_option.clone(),
+        );
+    }
+    if ext && input.get("ext2").and_then(Json::as_bool).unwrap_or(false) {
+        out.insert(
+            Key::from_bytes(b"cache".to_vec()),
+            registry.sidebars_widgets_cache.clone(),
         );
     }
     let _ = hex_bytes;

@@ -6040,7 +6040,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | unregister_widget | wp-includes/widgets.php | not started |  |
 | function | wp_assign_widget_to_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_assign_widget_to_sidebar; suite:wp_assign_widget_to_sidebar |
 | function | wp_check_widget_editor_deps | wp-includes/widgets.php | not started |  |
-| function | wp_convert_widget_settings | wp-includes/widgets.php | not started |  |
+| function | wp_convert_widget_settings | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_convert_widget_settings (front-end path); suite:wp_convert_widget_settings |
 | function | wp_find_widgets_sidebar | wp-includes/widgets.php | verified | wp-includes/wprs-theme/src/legacy_widget.rs::find_widgets_sidebar; theme:dynamic-blocks |
 | function | wp_get_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_get_sidebar; suite:wp_get_sidebar |
 | function | wp_get_sidebars_widgets | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_get_sidebars_widgets; suite:wp_get_sidebars_widgets |

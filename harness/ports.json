@@ -31073,5 +31073,11 @@
       "editor:administrator:sidebar-update-inactive",
       "editor:administrator:sidebar-update-unknown-widgets"
     ]
+  },
+  "function:wp-includes/widgets.php:wp_convert_widget_settings": {
+    "rust": "wprs_model::widgets_api::wp_convert_widget_settings (front-end path)",
+    "cases": [
+      "suite:wp_convert_widget_settings"
+    ]
   }
 }

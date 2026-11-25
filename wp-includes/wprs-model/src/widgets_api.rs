@@ -1067,3 +1067,63 @@ pub fn wp_map_sidebars_widgets(
 pub fn wp_use_widgets_block_editor<C: EscapeContext>(ctx: &mut C, theme_support: Value) -> Value {
     apply_filters(ctx, "use_widgets_block_editor", theme_support, &[])
 }
+
+/// wp-includes/widgets.php::wp_convert_widget_settings() for a front-end request: the
+/// in-memory `$_wp_sidebars_widgets` is updated, nothing is saved.
+pub fn wp_convert_widget_settings(
+    registry: &mut WidgetRegistry,
+    base_name: &[u8],
+    settings: &Value,
+) -> Value {
+    let mut single = false;
+    match settings {
+        s if php_empty(s) => single = true,
+        Value::Array(a) => {
+            for (k, _) in a.iter() {
+                let name = key_text(k);
+                if name == b"number" {
+                    continue;
+                }
+                let numeric =
+                    matches!(k, Key::Int(_)) || Value::String(name).numeric_value().is_some();
+                if !numeric {
+                    single = true;
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+    let mut settings = settings.clone();
+    if single {
+        let mut wrapped = PhpArray::new();
+        wrapped.insert(Key::Int(2), settings);
+        settings = Value::Array(wrapped);
+        if php_empty(&registry.sidebars_widgets_cache) {
+            registry.sidebars_widgets_cache = match &registry.sidebars_widgets_option {
+                Value::Bool(false) | Value::Null => Value::Array(PhpArray::new()),
+                other => other.clone(),
+            };
+        }
+        if let Value::Array(sidebars) = &mut registry.sidebars_widgets_cache {
+            let indexes: Vec<Key> = sidebars.iter().map(|(k, _)| k.clone()).collect();
+            'sidebars: for index in indexes {
+                let Some(Value::Array(sidebar)) = sidebars.get(&index).cloned() else {
+                    continue;
+                };
+                for (i, name) in sidebar.iter() {
+                    if matches!(name, Value::String(n) if n == base_name) {
+                        let mut updated = sidebar.clone();
+                        updated.insert(i.clone(), Value::String([base_name, b"-2"].concat()));
+                        sidebars.insert(index.clone(), Value::Array(updated));
+                        break 'sidebars;
+                    }
+                }
+            }
+        }
+    }
+    if let Value::Array(a) = &mut settings {
+        a.insert(key("_multiwidget"), Value::Int(1));
+    }
+    settings
+}

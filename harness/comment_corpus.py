@@ -68,13 +68,15 @@ COUNTS.update({name: 48 for name in WIDGET_METHODS})
 WIDGET3_METHODS = ['_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor']
 COUNTS.update({name: 48 for name in WIDGET2_METHODS})
 FILTER_CTX = ['rest_filter_response_by_context']
+WIDGET4_METHODS = ['wp_convert_widget_settings']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
                  'rest_get_route_for_term']
 COUNTS.update({name: 64 for name in ROUTE_METHODS})
+COUNTS.update({name: 96 for name in WIDGET4_METHODS})
 COUNTS.update({'rest_filter_response_by_context': 160})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
-SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS})
+SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS})
 SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
@@ -637,6 +639,20 @@ def filter_context_program(rng):
     return {'data': ctx_value(rng, kind), 'schema': schema, 'context': hx(rng.choice(['view', 'edit', 'embed', 'other']))}
 
 
+def widget4_program(rng, function):
+    ops = []
+    if rng.random() < .8:
+        ops.append(['set_option', sidebars_widgets_value(rng)])
+    for _ in range(rng.choice([1, 2, 3])):
+        settings = rng.choice([
+            {'array': []}, {'array': [[hx('title'), hx('T')], [hx('count'), 3]]}, {'array': [[2, {'array': [[hx('title'), hx('a')]]}], [3, {'array': []}]]},
+            {'array': [[hx('number'), 4], [5, {'array': []}]]}, {'array': [[hx('1'), {'array': []}], [hx('x'), 1]]}, None, hx(''), {'array': [[0, {'array': []}]]},
+            {'array': [[hx('1.5'), 1]]}])
+        ops.append(['wp_convert_widget_settings', hx(rng.choice(['text', 'rss', 'calendar', 'meta'])), hx('widget_x'), settings])
+    ops.append(['wp_get_sidebars_widgets'])
+    return {'ops': ops, 'defaults_filter': None, 'ext': True, 'ext2': True}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -885,6 +901,8 @@ def programs(function):
             item = route_program(rng, function)
         elif function in WIDGET3_METHODS:
             item = widget3_program(rng, function)
+        elif function in WIDGET4_METHODS:
+            item = widget4_program(rng, function)
         else:
             raise ValueError(function)
         out.append(item)
