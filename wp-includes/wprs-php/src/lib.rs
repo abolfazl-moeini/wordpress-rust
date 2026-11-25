@@ -3,6 +3,7 @@
 pub mod date;
 pub mod functions;
 pub mod functions_php;
+pub mod json;
 pub mod pcre;
 pub mod storage;
 pub mod tags;
