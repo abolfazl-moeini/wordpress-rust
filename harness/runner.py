@@ -37,6 +37,7 @@ from feedtext_corpus import programs as feedtext_programs, FUNCTIONS as FEEDTEXT
 from strings_corpus import programs as strings_programs, FUNCTIONS as STRINGS_FUNCTIONS
 from functions_corpus import programs as functions_programs, FUNCTIONS as FUNCTIONS_PHP_FUNCTIONS
 from deprecated_corpus import programs as deprecated_programs, FUNCTIONS as DEPRECATED_FUNCTIONS
+import html_processor_corpus
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -80,6 +81,7 @@ GOLDENS = {
     **STRINGS_FUNCTIONS,
     **FUNCTIONS_PHP_FUNCTIONS,
     **DEPRECATED_FUNCTIONS,
+    **html_processor_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
@@ -323,6 +325,14 @@ def prepare():
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/functions-golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in html_processor_corpus.GOLDENS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value}
+            for i, value in enumerate(html_processor_corpus.programs_for(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/html-processor-golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
     for function in DEPRECATED_FUNCTIONS:
         inputs = {'function': function, 'cases': [
@@ -1404,6 +1414,7 @@ def suite_groups():
     from media_check import cases as media
     from template_tags_check import cases as template_tags_cases
     from link_template_check import cases as link_template
+    from theme_api_check import cases as theme_api
     from assets_check import cases as assets
     from admin_check import cases as admin
     config = target_config()
@@ -1424,6 +1435,7 @@ def suite_groups():
         'comment_block': lambda: comment_block(native, ROOT, LOCAL, BINARY, config, None),
         'media': lambda: media(native, ROOT, LOCAL, BINARY, config, None),
         'link_template': lambda: link_template(native, ROOT, LOCAL, BINARY, config, None),
+        'theme_api': lambda: theme_api(native, ROOT, LOCAL, BINARY, config, None),
         'assets': lambda: assets(config, None),
         'admin': lambda: admin(native, ROOT, LOCAL, BINARY, config, None, fetch),
         'golden': lambda: golden_cases(None), 'storage': lambda: storage_cases(None),
@@ -1436,7 +1448,7 @@ def suite_groups():
 
 SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'database_vectors', 'schema', 'install',
                 'option_live', 'transient_live', 'registry', 'block_registry', 'query', 'query_args',
-                'theme', 'template_tags', 'comment_block', 'media', 'link_template', 'assets', 'admin', 'golden', 'storage', 'hook',
+                'theme', 'template_tags', 'comment_block', 'media', 'link_template', 'theme_api', 'assets', 'admin', 'golden', 'storage', 'hook',
                 'cache', 'option', 'autoload', 'sanitize_option', 'transient']
 
 
@@ -1585,6 +1597,9 @@ def run(command, selected=None):
         from link_template_check import cases as link_template_cases
         with stage('cases: link_template_cases'):
             report['cases'].extend(link_template_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
+        from theme_api_check import cases as theme_api_cases
+        with stage('cases: theme_api_cases'):
+            report['cases'].extend(theme_api_cases(native, ROOT, LOCAL, BINARY, target_config(), selected))
         from assets_check import cases as asset_cases
         with stage('cases: asset_cases'):
             report['cases'].extend(asset_cases(target_config(), selected))
