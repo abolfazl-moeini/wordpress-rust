@@ -2,7 +2,7 @@
 //!
 //! Byte-oriented port of WP_HTML_Tag_Processor: tokenizing, attribute and
 //! class reads/updates, lexical updates, bookmarks and modifiable text. Not yet
-//! ported: qualified (foreign-content) names, doctype info, and setting the
+//! ported: setting the
 //! modifiable text of SCRIPT/STYLE/TEXTAREA/TITLE/IFRAME/NOEMBED/NOFRAMES/XMP
 //! elements and processing instructions (those return `false` with
 //! `unsupported_modifiable_text` set). URI attribute escaping is delegated to
@@ -87,6 +87,11 @@ enum UpdateKey {
     Index,
 }
 
+pub(crate) enum SeekPrep {
+    Return(bool),
+    Advance,
+}
+
 /// An attribute read: absent, boolean (`true`), or a decoded string.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Attribute {
@@ -139,6 +144,7 @@ pub struct TagProcessor {
     lexical_updates: Vec<(UpdateKey, Replacement)>,
     seek_count: usize,
     skip_newline_at: Option<usize>,
+    max_bookmarks: usize,
     /// Set when set_modifiable_text reached an unported branch.
     pub unsupported_modifiable_text: bool,
 }
@@ -242,6 +248,7 @@ impl TagProcessor {
             lexical_updates: Vec::new(),
             seek_count: 0,
             skip_newline_at: None,
+            max_bookmarks: MAX_BOOKMARKS,
             unsupported_modifiable_text: false,
         }
     }
@@ -427,7 +434,7 @@ impl TagProcessor {
             return false;
         }
         let exists = self.bookmarks.iter().any(|(n, _)| n == name);
-        if !exists && self.bookmarks.len() >= MAX_BOOKMARKS {
+        if !exists && self.bookmarks.len() >= self.max_bookmarks {
             return false;
         }
         let span = Span {
@@ -498,6 +505,27 @@ impl TagProcessor {
     /// wp_hoist_late_printed_styles() reads through `get_span()`.
     pub fn current_token_span(&self) -> Option<(usize, usize)> {
         Some((self.token_starts_at?, self.token_length?))
+    }
+    /// WP_HTML_Processor::MAX_BOOKMARKS overrides the base class constant.
+    pub(crate) fn set_max_bookmarks(&mut self, max: usize) {
+        self.max_bookmarks = max;
+    }
+    pub(crate) fn raw_html(&self) -> &[u8] {
+        &self.html
+    }
+    /// `$this->bookmarks[ $name ] = new WP_HTML_Span( $start, $length )`.
+    pub(crate) fn put_bookmark(&mut self, name: &[u8], start: usize, length: usize) {
+        let span = Span { start, length };
+        match self.bookmarks.iter_mut().find(|(n, _)| n == name) {
+            Some(entry) => entry.1 = span,
+            None => self.bookmarks.push((name.to_vec(), span)),
+        }
+    }
+    pub(crate) fn quirks_mode(&self) -> bool {
+        self.quirks_mode
+    }
+    pub(crate) fn set_quirks_mode(&mut self, quirks: bool) {
+        self.quirks_mode = quirks;
     }
     pub fn has_bookmark(&self, name: &[u8]) -> bool {
         self.bookmarks.iter().any(|(n, _)| n == name)
@@ -1248,22 +1276,31 @@ impl TagProcessor {
     }
 
     pub fn seek(&mut self, name: &[u8]) -> bool {
+        match self.seek_prepare(name) {
+            SeekPrep::Return(result) => result,
+            SeekPrep::Advance => self.next_token(),
+        }
+    }
+
+    /// Everything seek() does before its final `$this->next_token()`, which
+    /// subclasses override (WP_HTML_Processor::next_token runs the parser).
+    pub(crate) fn seek_prepare(&mut self, name: &[u8]) -> SeekPrep {
         let Some(bookmark) = self
             .bookmarks
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, s)| *s)
         else {
-            return false;
+            return SeekPrep::Return(false);
         };
         if self.token_starts_at == Some(bookmark.start)
             && self.token_length == Some(bookmark.length)
         {
-            return true;
+            return SeekPrep::Return(true);
         }
         self.seek_count += 1;
         if self.seek_count > MAX_SEEK_OPS {
-            return false;
+            return SeekPrep::Return(false);
         }
         self.get_updated_html();
         let Some(bookmark) = self
@@ -1272,11 +1309,11 @@ impl TagProcessor {
             .find(|(n, _)| n == name)
             .map(|(_, s)| *s)
         else {
-            return false;
+            return SeekPrep::Return(false);
         };
         self.bytes_already_parsed = bookmark.start;
         self.parser_state = State::Ready;
-        self.next_token()
+        SeekPrep::Advance
     }
 
     fn get_enqueued_attribute_value(&self, comparable: &[u8]) -> Enqueued {
@@ -1373,13 +1410,46 @@ impl TagProcessor {
 
     pub fn get_tag(&self) -> Option<Vec<u8>> {
         let start = self.tag_name_starts_at?;
-        let name = replace_null_fffd(&self.html[start..start + self.tag_name_length]);
+        // substr() truncates at the end of the document instead of failing.
+        let from = start.min(self.html.len());
+        let to = (start + self.tag_name_length).min(self.html.len());
+        let name = replace_null_fffd(&self.html[from..to]);
         match self.parser_state {
             State::MatchedTag => Some(name.to_ascii_uppercase()),
             State::ProcessingInstruction => Some(name),
             State::Comment if self.comment_type == Some(CommentType::PiNodeLookalike) => Some(name),
             _ => None,
         }
+    }
+
+    /// get_qualified_tag_name
+    pub fn get_qualified_tag_name(&self) -> Option<Vec<u8>> {
+        let tag = self.get_tag()?;
+        Some(crate::qualified::qualified_tag_name(
+            self.get_namespace(),
+            &tag,
+        ))
+    }
+
+    /// get_qualified_attribute_name
+    pub fn get_qualified_attribute_name(&self, attribute_name: &[u8]) -> Option<Vec<u8>> {
+        if self.parser_state != State::MatchedTag {
+            return None;
+        }
+        Some(crate::qualified::qualified_attribute_name(
+            self.get_namespace(),
+            attribute_name,
+        ))
+    }
+
+    /// get_doctype_info
+    pub fn get_doctype_info(&self) -> Option<crate::doctype::DoctypeInfo> {
+        if self.parser_state != State::Doctype {
+            return None;
+        }
+        let start = self.token_starts_at?;
+        let length = self.token_length?;
+        crate::doctype::DoctypeInfo::from_doctype_token(self.html.get(start..start + length)?)
     }
 
     pub fn has_self_closing_flag(&self) -> bool {

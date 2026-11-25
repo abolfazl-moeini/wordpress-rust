@@ -17,6 +17,7 @@ mod escaping_vectors;
 mod front;
 mod functions_php_vectors;
 mod hook_vectors;
+mod html_processor_vectors;
 mod html_vectors;
 mod install;
 mod link_template;

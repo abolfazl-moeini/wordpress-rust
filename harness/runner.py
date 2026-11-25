@@ -37,6 +37,7 @@ from feedtext_corpus import programs as feedtext_programs, FUNCTIONS as FEEDTEXT
 from strings_corpus import programs as strings_programs, FUNCTIONS as STRINGS_FUNCTIONS
 from functions_corpus import programs as functions_programs, FUNCTIONS as FUNCTIONS_PHP_FUNCTIONS
 from deprecated_corpus import programs as deprecated_programs, FUNCTIONS as DEPRECATED_FUNCTIONS
+import html_processor_corpus
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -80,6 +81,7 @@ GOLDENS = {
     **STRINGS_FUNCTIONS,
     **FUNCTIONS_PHP_FUNCTIONS,
     **DEPRECATED_FUNCTIONS,
+    **html_processor_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
@@ -323,6 +325,14 @@ def prepare():
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/functions-golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function in html_processor_corpus.GOLDENS:
+        inputs = {'function': function, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value}
+            for i, value in enumerate(html_processor_corpus.programs_for(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/html-processor-golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
     for function in DEPRECATED_FUNCTIONS:
         inputs = {'function': function, 'cases': [
