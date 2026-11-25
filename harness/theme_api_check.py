@@ -511,6 +511,8 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:cron',
+                        [{'ops': [p]} for p in __import__('cron_programs').programs()], key='ops', options=('cron',))
             + run_suite(native, root, local, binary, config, selected, 'general-template:modules',
                         [{'ops': [p]} for p in __import__('modules_programs').programs()], key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:deps',

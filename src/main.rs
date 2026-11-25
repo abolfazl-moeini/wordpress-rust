@@ -16,6 +16,8 @@ mod comment_object_vectors;
 mod comment_post;
 pub mod config;
 mod cron;
+mod cron_api;
+mod cron_check;
 mod ctx;
 mod custom_header;
 mod deprecated_vectors;

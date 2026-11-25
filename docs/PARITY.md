@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 12 |
 | cli-command | 415 | 0 |
-| function | 4383 | 182 |
+| function | 4383 | 196 |
 | hook | 3110 | 0 |
 | method | 7528 | 315 |
 | rest-route | 257 | 0 |
@@ -3472,23 +3472,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_connector | wp-includes/connectors.php | not started |  |
 | function | wp_get_connectors | wp-includes/connectors.php | not started |  |
 | function | wp_is_connector_registered | wp-includes/connectors.php | not started |  |
-| function | _get_cron_array | wp-includes/cron.php | not started |  |
-| function | _set_cron_array | wp-includes/cron.php | not started |  |
-| function | _upgrade_cron_array | wp-includes/cron.php | not started |  |
+| function | _get_cron_array | wp-includes/cron.php | verified | src/cron_api.rs::get_cron_array; theme-api:cron |
+| function | _set_cron_array | wp-includes/cron.php | verified | src/cron_api.rs::set_cron_array; theme-api:cron |
+| function | _upgrade_cron_array | wp-includes/cron.php | verified | src/cron_api.rs::upgrade_cron_array; theme-api:cron |
 | function | _wp_cron | wp-includes/cron.php | not started |  |
 | function | spawn_cron | wp-includes/cron.php | not started |  |
-| function | wp_clear_scheduled_hook | wp-includes/cron.php | not started |  |
+| function | wp_clear_scheduled_hook | wp-includes/cron.php | verified | src/cron_api.rs::wp_clear_scheduled_hook (array arguments); theme-api:cron |
 | function | wp_cron | wp-includes/cron.php | not started |  |
-| function | wp_get_ready_cron_jobs | wp-includes/cron.php | not started |  |
-| function | wp_get_schedule | wp-includes/cron.php | not started |  |
-| function | wp_get_scheduled_event | wp-includes/cron.php | not started |  |
-| function | wp_get_schedules | wp-includes/cron.php | not started |  |
-| function | wp_next_scheduled | wp-includes/cron.php | not started |  |
-| function | wp_reschedule_event | wp-includes/cron.php | not started |  |
-| function | wp_schedule_event | wp-includes/cron.php | not started |  |
-| function | wp_schedule_single_event | wp-includes/cron.php | not started |  |
-| function | wp_unschedule_event | wp-includes/cron.php | not started |  |
-| function | wp_unschedule_hook | wp-includes/cron.php | not started |  |
+| function | wp_get_ready_cron_jobs | wp-includes/cron.php | verified | src/cron_api.rs::wp_get_ready_cron_jobs; theme-api:cron |
+| function | wp_get_schedule | wp-includes/cron.php | verified | src/cron_api.rs::wp_get_schedule; theme-api:cron |
+| function | wp_get_scheduled_event | wp-includes/cron.php | verified | src/cron_api.rs::wp_get_scheduled_event; theme-api:cron |
+| function | wp_get_schedules | wp-includes/cron.php | verified | src/cron_api.rs::wp_get_schedules; theme-api:cron |
+| function | wp_next_scheduled | wp-includes/cron.php | verified | src/cron_api.rs::wp_next_scheduled; theme-api:cron |
+| function | wp_reschedule_event | wp-includes/cron.php | verified | src/cron_api.rs::wp_reschedule_event (failure paths compared; the success path reads time()); theme-api:cron |
+| function | wp_schedule_event | wp-includes/cron.php | verified | src/cron_api.rs::wp_schedule_event; theme-api:cron |
+| function | wp_schedule_single_event | wp-includes/cron.php | verified | src/cron_api.rs::wp_schedule_single_event; theme-api:cron |
+| function | wp_unschedule_event | wp-includes/cron.php | verified | src/cron_api.rs::wp_unschedule_event; theme-api:cron |
+| function | wp_unschedule_hook | wp-includes/cron.php | verified | src/cron_api.rs::wp_unschedule_hook; theme-api:cron |
 | function | wp_cookie_constants | wp-includes/default-constants.php | not started |  |
 | function | wp_functionality_constants | wp-includes/default-constants.php | not started |  |
 | function | wp_initial_constants | wp-includes/default-constants.php | not started |  |

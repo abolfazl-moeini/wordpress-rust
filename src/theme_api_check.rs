@@ -544,6 +544,7 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
         }
         Some("deps") => crate::deps_check::run(ctx, op),
         Some("modules") => crate::deps_check::run_modules(ctx, op),
+        Some("cron") => crate::cron_check::run(ctx, op),
         Some("jit") => {
             let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
             if let Err(e) = result {
@@ -829,7 +830,12 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
     if matches!(
         input["suite"].as_str(),
-        Some("general-template:funcs" | "general-template:deps" | "general-template:modules")
+        Some(
+            "general-template:funcs"
+                | "general-template:deps"
+                | "general-template:modules"
+                | "theme-api:cron"
+        )
     ) {
         return Json::Array(
             programs

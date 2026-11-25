@@ -178,6 +178,43 @@ function wprs_general_program(array $program): array {
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
                 break;
+            case 'cron':
+                $plain = static function ($v) {
+                    if (is_wp_error($v)) { return ['error', $v->get_error_code(), $v->get_error_message()]; }
+                    if (is_object($v)) { return ['object', (array) $v]; }
+                    return $v;
+                };
+                $filters = [];
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    switch ($s[0]) {
+                        case 'set_cron': update_option('cron', $s[1], true); $v = null; break;
+                        case 'single': $v = wp_schedule_single_event($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'event': $v = wp_schedule_event($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'reschedule': $v = wp_reschedule_event($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'unschedule': $v = wp_unschedule_event($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'clear': $v = wp_clear_scheduled_hook($s[1], $s[2], $s[3]); break;
+                        case 'unschedule_hook': $v = wp_unschedule_hook($s[1], $s[2]); break;
+                        case 'get_event': $v = wp_get_scheduled_event($s[1], $s[2], $s[3]); break;
+                        case 'next': $v = wp_next_scheduled($s[1], $s[2]); break;
+                        case 'get_schedule': $v = wp_get_schedule($s[1], $s[2]); break;
+                        case 'ready': $v = wp_get_ready_cron_jobs(); break;
+                        case 'schedules': $v = wp_get_schedules(); break;
+                        case 'get_array': $v = _get_cron_array(); break;
+                        case 'dump': $v = get_option('cron'); break;
+                        case 'filter':
+                            $value = 'wp_error' === $s[2] ? new WP_Error('x', 'y') : $s[2];
+                            remove_all_filters($s[1]);
+                            if (null !== $s[2]) { add_filter($s[1], static fn() => $value); }
+                            $filters[] = $s[1];
+                            $v = null;
+                            break;
+                    }
+                    $rows[] = $plain($v);
+                }
+                foreach ($filters as $h) { remove_all_filters($h); }
+                $r = $rows;
+                break;
             case 'modules':
                 $saved_scripts = $GLOBALS['wp_scripts'] ?? null;
                 $saved_default = $GLOBALS['wp_filter']['wp_default_scripts'] ?? null;
@@ -356,7 +393,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules'], true)) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;
