@@ -11,6 +11,7 @@
 //! `wp_before_load_template`, ...) are the paths the template files would have
 //! under ABSPATH; no file is read from them.
 pub mod comment_template;
+pub mod comment_walker;
 pub mod conditional;
 pub mod datetime;
 pub mod general;

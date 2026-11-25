@@ -217,6 +217,33 @@ const VECTORS: &[(&str, Replay)] = &[
             )?)
         },
     ),
+    ("WP_Block_Processor::next_token", |_, input| {
+        Ok(crate::block_processor_vectors::replay(
+            "WP_Block_Processor::next_token",
+            input,
+        )?)
+    }),
+    (
+        "WP_Block_Processor::allocate_and_return_parsed_attributes",
+        |_, input| {
+            Ok(crate::block_processor_vectors::replay(
+                "WP_Block_Processor::allocate_and_return_parsed_attributes",
+                input,
+            )?)
+        },
+    ),
+    ("WP_Block_Processor::are_equal_block_types", |_, input| {
+        Ok(crate::block_processor_vectors::replay(
+            "WP_Block_Processor::are_equal_block_types",
+            input,
+        )?)
+    }),
+    ("WP_Block_Processor::normalize_block_type", |_, input| {
+        Ok(crate::block_processor_vectors::replay(
+            "WP_Block_Processor::normalize_block_type",
+            input,
+        )?)
+    }),
     ("wp_js_dataset_name", |_, input| {
         Ok(crate::scripts_pure_vectors::replay(
             "wp_js_dataset_name",
@@ -862,6 +889,18 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Widget_Factory::_register_widgets", rest_schema),
     ("WP_Widget_Factory::get_widget_object", rest_schema),
     ("WP_Widget_Factory::get_widget_key", rest_schema),
+    ("register_widget", rest_schema),
+    ("unregister_widget", rest_schema),
+    ("the_widget", rest_schema),
+    ("dynamic_sidebar", rest_schema),
+    ("register_rest_route", rest_schema),
+    ("rest_handle_options_request", rest_schema),
+    ("wp_is_rest_endpoint", rest_schema),
+    ("WP_REST_Server::check_authentication", rest_schema),
+    ("WP_Comment_Query::__construct", rest_schema),
+    ("WP_Comment_Query::parse_query", rest_schema),
+    ("WP_Comment_Query::parse_order", rest_schema),
+    ("WP_Comment_Query::__call", rest_schema),
     ("WP_HTTP_Response::__construct", rest_schema),
     ("WP_HTTP_Response::get_data", rest_schema),
     ("WP_HTTP_Response::get_headers", rest_schema),

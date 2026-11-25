@@ -117,6 +117,15 @@ WFACTORY_METHODS = ['__construct', 'register', 'unregister', '_register_widgets'
 WFACTORY_FUNCS = ['WP_Widget_Factory::' + m for m in WFACTORY_METHODS]
 COUNTS.update({name: 48 for name in WFACTORY_FUNCS})
 SOURCES.update({name: WFACTORY for name in WFACTORY_FUNCS})
+WRUNTIME_FUNCS = ['register_widget', 'unregister_widget', 'the_widget', 'dynamic_sidebar']
+COUNTS.update({name: 64 for name in WRUNTIME_FUNCS})
+SOURCES.update({name: WIDGETS for name in WRUNTIME_FUNCS})
+RROUTE_FUNCS = ['register_rest_route', 'rest_handle_options_request', 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication']
+COUNTS.update({name: 64 for name in RROUTE_FUNCS})
+SOURCES.update({name: (SERVER if name.startswith('WP_REST_Server') else REST) for name in RROUTE_FUNCS})
+WCQ_FUNCS = ['WP_Comment_Query::' + m for m in ['__construct', 'parse_query', 'parse_order', '__call']]
+COUNTS.update({name: 48 for name in WCQ_FUNCS})
+SOURCES.update({name: 'wp-includes/class-wp-comment-query.php' for name in WCQ_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1070,6 +1079,127 @@ def wfactory_program(rng, function):
     return {'ops': ops}
 
 
+def wruntime_program(rng, function):
+    ops = []
+    sidebars = []
+    for i in range(rng.choice([1, 2])):
+        sid = rng.choice(['sidebar-1', 'footer', 'sidebar-2', 'Side Bar'])
+        args = [('id', sid), ('name', rng.choice(['Main Sidebar', 'Footer Area', 'Side Bar']))]
+        if rng.random() < .5:
+            args.append(('before_sidebar', rng.choice(['<div id="%1$s" class="%2$s">', '<aside>', ''])))
+            args.append(('after_sidebar', rng.choice(['</div>', '', '</aside>'])))
+        if rng.random() < .4:
+            args.append(('before_widget', rng.choice(['<section id="%1$s" class="%2$s">', '<li>', '<p class="%2$s">'])))
+        if rng.random() < .3:
+            args.append(('class', 'extra'))
+        ops.append(['register_sidebar', arr(args)])
+        sidebars.append(sid)
+    if rng.random() < .8:
+        ops.append(['set_option', hx('widget_wprs_da'), arr([(1, arr([('title', 'A1')])), (2, arr([('title', 'A2')])), ('_multiwidget', 1)])])
+    if rng.random() < .5:
+        ops.append(['set_option', hx('widget_wprs_db'), arr([(3, arr([('title', 'B3')])), ('_multiwidget', 1)])])
+    classes = ['Wprs_Dyn_A', 'Wprs_Dyn_B']
+    for _ in range(rng.choice([1, 2, 2, 3])):
+        ops.append(['register_widget', hx(rng.choice(classes))])
+    if function == 'unregister_widget' or rng.random() < .15:
+        ops.append(['unregister_widget', hx(rng.choice(classes + ['Missing']))])
+    if function in ('register_widget', 'unregister_widget'):
+        ops.append(['keys'])
+    ops.append(['init'])
+    for _ in range(rng.choice([0, 1, 2])):
+        cb = rng.choice(['wprs_dyn_cb', 'wprs_dyn_cb', 'wprs_wcb_a', 'not_a_function'])
+        opts = rng.choice([arr([]), arr([('classname', 'plain')]), arr([('classname', arr([(0, 'c1'), (1, 'c2')]))])])
+        params = rng.choice([[], [arr([('number', 4)])], [arr([('number', 5)]), hx('x')]])
+        ops.append(['preregister', hx(rng.choice(['plain-1', 'other', 'wprs_da-9'])), hx('Plain'), hx(cb), opts] + params)
+    ids = ['wprs_da-1', 'wprs_da-2', 'wprs_db-3', 'plain-1', 'other', 'missing-1', 'wprs_da-9', 'wprs_da-1', 'wprs_db-1']
+    sw = []
+    for sid in sidebars + ['wp_inactive_widgets']:
+        if rng.random() < .85:
+            sw.append((sid, arr([(i, hx(x)) for i, x in enumerate(rng.sample(ids, rng.choice([0, 2, 3, 4, 5])))])))
+    sw.append(('array_version', 3))
+    ops.append(['set_sidebars', arr(sw)])
+    if function == 'the_widget':
+        for _ in range(rng.choice([1, 2])):
+            ops.append(['the_widget', hx(rng.choice(classes + ['Missing'])),
+                        rng.choice([arr([]), arr([('title', 'Inst')]), hx('title=Q'), arr([('title', 5)])]),
+                        rng.choice([arr([]), arr([('before_widget', '<aside class="%s">')]), arr([('before_widget', '<b>')]), hx('after_widget=x')])])
+    else:
+        for _ in range(rng.choice([1, 2])):
+            ops.append(['dynamic_sidebar', rng.choice([hx(sidebars[0])] * 4 + [1, 2, hx('sidebar-1'), hx('Footer Area'), hx('footer'), hx('Main Sidebar'), hx('nope'), hx('Side Bar')])])
+    hooks = {'the_widget': ['the_widget', 'widget_display_callback', 'doing_it_wrong_run'],
+             'dynamic_sidebar': ['dynamic_sidebar_before', 'dynamic_sidebar_after', 'dynamic_sidebar_has_widgets', 'dynamic_sidebar_params', 'dynamic_sidebar'],
+             'register_widget': [], 'unregister_widget': []}[function]
+    hook = rng.choice(hooks) if hooks and rng.random() < .6 else None
+    spec = None
+    if hook:
+        spec = {'pass': True}
+        if hook == 'dynamic_sidebar_has_widgets' and rng.random() < .5:
+            spec = {'ret': rng.choice([True, hx('yes'), 0])}
+        if hook == 'widget_display_callback' and rng.random() < .5:
+            spec = {'ret': rng.choice([False, arr([('title', 'F')])])}
+    return {'ops': ops, 'filter_hook': hook, 'filter': spec}
+
+
+def rroute_program(rng, function):
+    nss = ['my/v1', 'my/v1', '/my/v1/', '', '0', 'x/', 'x']
+    routes = ['/items', 'items/(?P<id>[\\d]+)', '', '/a/(?P<x>[a-z]+)(?:/(?P<y>\\d+))?', '/', 'items/']
+
+    def handler():
+        h = [('methods', hx(rng.choice(['GET', 'POST, PUT', 'OPTIONS', 'GET,DELETE']))), ('callback', hx('cb'))]
+        if rng.random() < .7:
+            h.append(('permission_callback', hx('__return_true')))
+        if rng.random() < .5:
+            h.append(('args', rng.choice([arr([('id', arr([('type', hx('integer')), ('required', True)]))]), arr([(0, arr([('type', 'x')]))]),
+                                          arr([('bad', hx('notarray'))]), arr([])])))
+        return arr(h)
+
+    def route_args():
+        pick = rng.random()
+        if pick < .35:
+            items = handler()['array']
+        elif pick < .7:
+            items = [[0, handler()]] + ([[1, handler()]] if rng.random() < .5 else [])
+        else:
+            items = [[0, handler()], [{'hex': b'schema'.hex()}, hx('wprs_server_schema')]]
+        if rng.random() < .4:
+            items = items + [[{'hex': b'args'.hex()}, rng.choice([arr([('page', arr([('type', 'integer'), ('default', 1)]))]), arr([('z', 5)])])]]
+        return {'array': items}
+    ops = []
+    for _ in range(rng.choice([1, 2, 3, 4])):
+        ops.append(['register_rest_route', hx(rng.choice(nss)), hx(rng.choice(routes)), route_args(), rng.choice([False, False, True])])
+    if function == 'rest_handle_options_request':
+        for _ in range(rng.choice([1, 2])):
+            ops.append(['options', rng.choice([None, None, hx(''), hx('x'), 0]), hx(rng.choice(['OPTIONS', 'OPTIONS', 'GET'])),
+                        hx(rng.choice(['/my/v1/items', '/my/v1/items/5', '/x/a/q', '/x/a/q/7', '/nope', '/my/v1', '/MY/V1/ITEMS', '/0/items']))])
+    elif function == 'wp_is_rest_endpoint':
+        ops.append(['is_rest_endpoint', rng.choice([0, 1, 2])])
+    elif function == 'WP_REST_Server::check_authentication':
+        ops.append(['check_authentication'])
+    ops.append(['get_routes'])
+    hook = {'wp_is_rest_endpoint': 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication': 'rest_authentication_errors'}.get(function)
+    spec = None
+    if hook and rng.random() < .6:
+        spec = filter_spec(rng, [True, False, hx('x'), arr([('code', 'e')]), 0, None]) or {'pass': True}
+    return {'ops': ops, 'init': rng.random() < .7, 'filter_hook': hook if spec else None, 'filter': spec}
+
+
+def wcq_program(rng, function):
+    focus = function.split('::')[1]
+    queries = [arr([]), hx(''), None, hx('number=5&order=ASC'), arr([('post_id', 5), ('status', 'approve')]),
+               arr([('orderby', 'comment_date_gmt'), ('extra', 1), ('order', hx('asc'))]), hx('0'), 0, hx('type=pings&paged=2'),
+               arr([('date_query', arr([('after', '2020-01-01')])), ('count', True)])]
+    orders = [hx('ASC'), hx('asc'), hx('Asc'), hx('DESC'), hx(''), hx('0'), None, 5, arr([]), hx(' asc'), hx('ascending'), True]
+    ops = []
+    if focus in ('parse_query', '__construct'):
+        for _ in range(rng.choice([1, 2, 3])):
+            ops.append(['parse_query', rng.choice(queries)])
+    elif focus == 'parse_order':
+        ops += [['parse_order', rng.choice(orders)] for _ in range(rng.choice([1, 2, 4]))]
+    else:
+        ops += [['__call', hx(rng.choice(['foo', 'get_comments_sql', 'parse_orderby', 'xyz']))] for _ in range(rng.choice([1, 2]))]
+    return {'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1322,6 +1452,12 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in WCQ_FUNCS:
+            item = wcq_program(rng, function)
+        elif function in RROUTE_FUNCS:
+            item = rroute_program(rng, function)
+        elif function in WRUNTIME_FUNCS:
+            item = wruntime_program(rng, function)
         elif function in WFACTORY_FUNCS:
             item = wfactory_program(rng, function)
         elif function in WIDGET_CLASS_FUNCS:
