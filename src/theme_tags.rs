@@ -231,6 +231,17 @@ fn call(
             ctx,
             &arg_str(args, 0, "")
         )?),
+        "force_theme_support" => {
+            // $_wp_theme_features[ $feature ] = true, as add_theme_support() would
+            // set it before wp_loaded.
+            use wprs_theme::ThemeContext;
+            let name = arg_str(args, 0, "");
+            ctx.theme_state()
+                .classic
+                .supports
+                .push((name, wprs_php::Value::Bool(true)));
+            Json::Null
+        }
         "_wp_render_title_tag" => {
             classic::head::render_title_tag(ctx)?;
             Json::Null

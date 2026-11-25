@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 178 |
+| function | 4383 | 179 |
 | hook | 3110 | 0 |
-| method | 7528 | 214 |
+| method | 7528 | 216 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -4181,7 +4181,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_style_is | wp-includes/functions.wp-styles.php | not started |  |
 | function | wp_styles | wp-includes/functions.wp-styles.php | not started |  |
 | function | __checked_selected_helper | wp-includes/general-template.php | verified | src/general_template.rs::__checked_selected_helper; general-template:funcs |
-| function | _wp_render_title_tag | wp-includes/general-template.php | not started |  |
+| function | _wp_render_title_tag | wp-includes/general-template.php | verified | wprs-theme::classic::head::render_title_tag; theme:tags-title-tag-bare |
 | function | add_thickbox | wp-includes/general-template.php | not started |  |
 | function | allowed_tags | wp-includes/general-template.php | verified | src/general_template.rs::allowed_tags; general-template:funcs |
 | function | bloginfo | wp-includes/general-template.php | verified | wprs-theme::classic::general::bloginfo; theme:tags-bloginfo |
@@ -13251,9 +13251,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::get_theme_root_uri | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_theme_root_uri; theme-api:theme |
 | method | WP_Theme::is_allowed | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::is_allowed; theme-api:theme |
 | method | WP_Theme::is_block_theme | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::is_block_theme; theme-api:theme |
-| method | WP_Theme::load_textdomain | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::load_textdomain | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::WpTheme::load_textdomain (en_US site locale); theme-api:theme |
 | method | WP_Theme::markup_header | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::markup_header; theme-api:theme |
-| method | WP_Theme::network_disable_theme | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::network_disable_theme | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::WpTheme::network_enable_theme (single site); theme-api:theme |
 | method | WP_Theme::network_enable_theme | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::WpTheme::network_enable_theme (single site); theme-api:theme |
 | method | WP_Theme::offsetExists | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::offsetExists; theme-api:theme |
 | method | WP_Theme::offsetGet | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::offsetGet; theme-api:theme |

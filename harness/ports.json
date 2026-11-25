@@ -32395,5 +32395,23 @@
     "cases": [
       "general-template:funcs"
     ]
+  },
+  "method:wp-includes/class-wp-theme.php:WP_Theme::network_disable_theme": {
+    "rust": "src/wp_theme.rs::WpTheme::network_enable_theme (single site)",
+    "cases": [
+      "theme-api:theme"
+    ]
+  },
+  "method:wp-includes/class-wp-theme.php:WP_Theme::load_textdomain": {
+    "rust": "src/wp_theme.rs::WpTheme::load_textdomain (en_US site locale)",
+    "cases": [
+      "theme-api:theme"
+    ]
+  },
+  "function:wp-includes/general-template.php:_wp_render_title_tag": {
+    "rust": "wprs-theme::classic::head::render_title_tag",
+    "cases": [
+      "theme:tags-title-tag-bare"
+    ]
   }
 }

@@ -391,6 +391,11 @@ fn theme_op(ctx: &mut Ctx, theme: &mut crate::wp_theme::WpTheme, op: &Json) -> J
             theme.offset_unset();
             Json::Null
         }
+        Some("network_disable_theme") => {
+            WpTheme::network_enable_theme();
+            Json::Null
+        }
+        Some("load_textdomain") => json!(theme.load_textdomain()),
         Some("network_enable_theme") => {
             WpTheme::network_enable_theme();
             Json::Null

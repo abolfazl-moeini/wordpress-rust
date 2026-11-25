@@ -120,6 +120,8 @@ function wprs_theme_object_program(array $program): array {
             case 'cache_delete': $t->cache_delete(); $r = null; break;
             case 'offset_set': $t->offsetSet('Name', 'x'); $r = null; break;
             case 'offset_unset': $t->offsetUnset('Name'); $r = null; break;
+            case 'load_textdomain': $r = $t->load_textdomain(); break;
+            case 'network_disable_theme': WP_Theme::network_disable_theme(['twentytwentyfive']); $r = null; break;
             case 'network_enable_theme': WP_Theme::network_enable_theme(['twentytwentyfive']); $r = null; break;
             default: $r = '__skip__';
         }

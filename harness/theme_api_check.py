@@ -186,7 +186,7 @@ def theme_programs():
             calls.append({'op': 'get_screenshot', 'uri': uri})
         for file in ('', '/', 'style.css', '/templates/index.html', '0', 'a/b'):
             calls.append({'op': 'get_file_path', 'file': file})
-        for name in ('offset_set', 'offset_unset', 'network_enable_theme', 'cache_delete', 'exists', 'errors', 'get_stylesheet',
+        for name in ('offset_set', 'offset_unset', 'network_enable_theme', 'network_disable_theme', 'load_textdomain', 'cache_delete', 'exists', 'errors', 'get_stylesheet',
                      'is_block_theme', 'get_screenshot'):
             calls.append({'op': name, 'uri': 'uri'})
         calls += [{'op': 'get', 'header': 'Name'}, {'op': 'get', 'header': 'Version'}]
