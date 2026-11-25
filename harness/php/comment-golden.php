@@ -599,6 +599,18 @@ foreach ($inputs['cases'] as $case) {
             try { wp_widget_rss_form(wprs_value_in($in['args']), wprs_value_in($in['inputs'])); } finally { $out = ob_get_clean(); }
             return wprs_url_transport($out);
         })(),
+        'register_rest_field' => (static function () use ($in) {
+            $saved = $GLOBALS['wp_rest_additional_fields'] ?? null;
+            $GLOBALS['wp_rest_additional_fields'] = [];
+            try {
+                foreach ($in['ops'] as $op) {
+                    register_rest_field(wprs_value_in($op[0]), wprs_value_in($op[1]), wprs_value_in($op[2]));
+                }
+                return wprs_url_transport($GLOBALS['wp_rest_additional_fields']);
+            } finally {
+                if (null === $saved) { unset($GLOBALS['wp_rest_additional_fields']); } else { $GLOBALS['wp_rest_additional_fields'] = $saved; }
+            }
+        })(),
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),

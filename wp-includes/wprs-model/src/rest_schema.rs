@@ -577,3 +577,37 @@ pub fn rest_get_route_for_term<C: HookContext>(
     let collection = rest_get_route_for_taxonomy_items(ctx, taxonomy);
     rest_item_route(ctx, collection, term_id, "rest_route_for_term")
 }
+
+/// rest-api.php::register_rest_field( $object_type, $attribute, $args ): updates
+/// `$wp_rest_additional_fields`.
+pub fn register_rest_field<C: wprs_formatting::escaping::EscapeContext>(
+    ctx: &mut C,
+    fields: &mut PhpArray,
+    object_type: &Value,
+    attribute: &Value,
+    args: &Value,
+) {
+    let mut defaults = PhpArray::new();
+    for name in ["get_callback", "update_callback", "schema"] {
+        put(&mut defaults, name, Value::Null);
+    }
+    let args = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
+    let types: Vec<Value> = match object_type {
+        Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
+        Value::Null => Vec::new(),
+        other => vec![other.clone()],
+    };
+    let key_of = |v: &Value| match v {
+        Value::Int(n) => Key::Int(*n),
+        other => Key::from_bytes(other.to_string_bytes()),
+    };
+    for object_type in types {
+        let k = key_of(&object_type);
+        let mut group = match fields.get(&k) {
+            Some(Value::Array(g)) => g.clone(),
+            _ => PhpArray::new(),
+        };
+        group.insert(key_of(attribute), Value::Array(args.clone()));
+        fields.insert(k, Value::Array(group));
+    }
+}

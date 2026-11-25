@@ -534,6 +534,21 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 &hex_bytes(field(input, "context")?)?,
             )))
         }
+        "register_rest_field" => {
+            let mut ctx = CommentVecCtx::default();
+            let mut fields = PhpArray::new();
+            for op in field(input, "ops")?.as_array().ok_or("ops")? {
+                let op = op.as_array().ok_or("op")?;
+                wprs_model::rest_schema::register_rest_field(
+                    &mut ctx,
+                    &mut fields,
+                    &value_in(&op[0])?,
+                    &value_in(&op[1])?,
+                    &value_in(&op[2])?,
+                );
+            }
+            Ok(transport(&Value::Array(fields)))
+        }
         _ => Err(format!("unknown rest_schema vector {function}")),
     }
 }

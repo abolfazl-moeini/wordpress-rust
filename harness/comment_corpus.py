@@ -68,16 +68,18 @@ COUNTS.update({name: 48 for name in WIDGET_METHODS})
 WIDGET3_METHODS = ['_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor']
 COUNTS.update({name: 48 for name in WIDGET2_METHODS})
 FILTER_CTX = ['rest_filter_response_by_context']
+ROUTE_METHODS_EXTRA = ['register_rest_field']
 WIDGET4_METHODS = ['wp_convert_widget_settings', 'wp_widget_rss_process', 'wp_widget_rss_form']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
                  'rest_get_route_for_term']
 COUNTS.update({name: 64 for name in ROUTE_METHODS})
 COUNTS.update({name: 96 for name in WIDGET4_METHODS})
+COUNTS.update({'register_rest_field': 64})
 COUNTS.update({'rest_filter_response_by_context': 160})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
 SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS})
-SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX})
+SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX + ROUTE_METHODS_EXTRA})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -679,6 +681,22 @@ def widget4_program(rng, function):
     return {'ops': ops, 'defaults_filter': None, 'ext': True, 'ext2': True}
 
 
+def rest_field_program(rng):
+    ops = []
+    for _ in range(rng.choice([1, 2, 3, 4])):
+        otype = rng.choice([hx('post'), hx('user'), arr([(0, 'post'), (1, 'page')]), hx('comment'), arr([]), 5])
+        args = rng.choice([None, [], [('get_callback', 'absint')], [('schema', [('type', 'string')]), ('update_callback', 'absint')],
+                           [('get_callback', 'a'), ('x', 1)], 'get_callback=b'])
+        if args is None:
+            args = arr([])
+        elif isinstance(args, str):
+            args = hx(args)
+        else:
+            args = nest(args)
+        ops.append([otype, hx(rng.choice(['a', 'b', 'meta', '5', ''])), args])
+    return {'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -923,6 +941,8 @@ def programs(function):
             item = widget2_program(rng, function)
         elif function == 'rest_filter_response_by_context':
             item = filter_context_program(rng)
+        elif function == 'register_rest_field':
+            item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
         elif function in WIDGET3_METHODS:

@@ -32011,5 +32011,11 @@
     "cases": [
       "theme:comment-blocks"
     ]
+  },
+  "function:wp-includes/rest-api.php:register_rest_field": {
+    "rust": "wprs_model::rest_schema::register_rest_field",
+    "cases": [
+      "suite:register_rest_field"
+    ]
   }
 }

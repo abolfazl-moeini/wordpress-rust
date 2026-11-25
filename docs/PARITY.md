@@ -5311,7 +5311,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _rest_array_intersect_key_recursive | wp-includes/rest-api.php | verified | wprs-rest::params::intersect; http:rest-posts-fields |
 | function | create_initial_rest_routes | wp-includes/rest-api.php | not started |  |
 | function | get_rest_url | wp-includes/rest-api.php | verified | wprs-rest::url::rest_url (plain permalinks over HTTP); http:rest-users, http:rest-post, http:rest-posts |
-| function | register_rest_field | wp-includes/rest-api.php | not started |  |
+| function | register_rest_field | wp-includes/rest-api.php | verified | wprs_model::rest_schema::register_rest_field; suite:register_rest_field |
 | function | register_rest_route | wp-includes/rest-api.php | not started |  |
 | function | rest_add_application_passwords_to_index | wp-includes/rest-api.php | not started |  |
 | function | rest_api_default_filters | wp-includes/rest-api.php | not started |  |
