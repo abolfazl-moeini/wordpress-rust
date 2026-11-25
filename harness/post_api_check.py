@@ -689,6 +689,20 @@ def user_calls(rng):
                         call('wp_validate_application_password', inp, au, pw, filters=flt)
             call('app_password_state', uid)
         call('seed_app_passwords', uid, [])  # keep timestamps out of later user dumps
+    # WP_User role and capability writes over generated users (caps are JSON on the Rust side).
+    for uid in (U + 1, U + 2, U + 3, U + 4):
+        for role in ('editor', 'author', 'nope', '', 'administrator', 'subscriber', 'editor'):
+            call('user_caps_op', 'add_role', uid, role, uids=[uid])
+            call('user_caps_op', 'remove_role', uid, role, uids=[uid])
+        for role in ('editor', 'subscriber', 'nope', 'editor'):
+            call('user_caps_op', 'set_role', uid, role, uids=[uid])
+        for cap, grant in (('edit_posts', True), ('delete_posts', False), ('custom_cap', True), ('edit_posts', False), ('10', True)):
+            call('user_caps_op', 'add_cap', uid, cap, grant, uids=[uid])
+        for cap in ('edit_posts', 'custom_cap', 'nope', 'editor', 'subscriber'):
+            call('user_caps_op', 'remove_cap', uid, cap, uids=[uid])
+        call('user_caps_op', 'add_role', uid, 'author', uids=[uid])
+        call('user_caps_op', 'remove_all_caps', uid, uids=[uid])
+        call('user_caps_op', 'add_role', uid, 'contributor', uids=[uid])
     sess_cookie = {h('tokA'): {'expiration': live, 'login': 5}}
     for uid in (U + 1, U + 2, 3):
         call('update_user_meta', uid, 'session_tokens', sess_cookie, uids=[uid])

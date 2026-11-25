@@ -971,7 +971,8 @@
   "method:wp-includes/class-wp-user.php:WP_User::set_role": {
     "rust": "wprs-model::user::set_role (caps read from usermeta)",
     "cases": [
-      "installer:fresh-site"
+      "installer:fresh-site",
+      "post-api:users"
     ]
   },
   "method:wp-includes/class-wp-user.php:WP_User::update_user_level_from_caps": {
@@ -32556,6 +32557,36 @@
     "rust": "wprs-theme::classic::head::wp_body_open",
     "cases": [
       "http:home"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::add_role": {
+    "rust": "wprs_model::user::add_role",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::remove_role": {
+    "rust": "wprs_model::user::remove_role",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::add_cap": {
+    "rust": "wprs_model::user::add_cap",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::remove_cap": {
+    "rust": "wprs_model::user::remove_cap",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::remove_all_caps": {
+    "rust": "wprs_model::user::remove_all_caps",
+    "cases": [
+      "post-api:users"
     ]
   }
 }

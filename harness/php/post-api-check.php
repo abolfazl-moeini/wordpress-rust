@@ -280,6 +280,18 @@ foreach ($input['calls'] as $call) {
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
             'wp_add_trashed_suffix_to_post_name_for_post' => wp_add_trashed_suffix_to_post_name_for_post($a[0]),
             'wp_add_trashed_suffix_to_post_name_for_trashed_posts' => (function () use ($a) { wp_add_trashed_suffix_to_post_name_for_trashed_posts($a[0], $a[1]); return null; })(),
+            'user_caps_op' => (function () use ($a) {
+                $u = new WP_User($a[1]);
+                switch ($a[0]) {
+                    case 'add_role': $u->add_role($a[2]); break;
+                    case 'remove_role': $u->remove_role($a[2]); break;
+                    case 'set_role': $u->set_role($a[2]); break;
+                    case 'add_cap': $u->add_cap($a[2], $a[3] ?? true); break;
+                    case 'remove_cap': $u->remove_cap($a[2]); break;
+                    case 'remove_all_caps': $u->remove_all_caps(); break;
+                }
+                return null;
+            })(),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),

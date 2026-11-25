@@ -721,6 +721,23 @@ fn write_call(
             .map_err(rest)?;
             Value::Null
         }
+        "user_caps_op" => {
+            use wprs_model::user as wu;
+            let which = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let uid = u64::try_from(args.get(1).and_then(Json::as_i64).unwrap_or(0)).unwrap_or(0);
+            let arg = bytes_arg(args, 2, "");
+            let grant = args.get(3).and_then(Json::as_bool).unwrap_or(true);
+            let done = match which.as_str() {
+                "add_role" => wu::add_role(ctx, uid, &arg),
+                "remove_role" => wu::remove_role(ctx, uid, &arg),
+                "set_role" => wu::set_role(ctx, uid, &arg),
+                "add_cap" => wu::add_cap(ctx, uid, &arg, grant),
+                "remove_cap" => wu::remove_cap(ctx, uid, &arg),
+                _ => wu::remove_all_caps(ctx, uid),
+            };
+            done.map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
         "wp_post_isset" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);
