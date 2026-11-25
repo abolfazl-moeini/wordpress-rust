@@ -31065,5 +31065,13 @@
       "suite:wp_check_comment_flood",
       "comment:submission"
     ]
+  },
+  "function:wp-includes/widgets.php:retrieve_widgets": {
+    "rust": "wprs_rest::sidebars::retrieve_widgets (REST sidebars controller path)",
+    "cases": [
+      "editor:administrator:sidebars-list",
+      "editor:administrator:sidebar-update-inactive",
+      "editor:administrator:sidebar-update-unknown-widgets"
+    ]
   }
 }

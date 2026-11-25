@@ -6034,7 +6034,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar |
 | function | register_sidebars | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebars; suite:register_sidebars |
 | function | register_widget | wp-includes/widgets.php | not started |  |
-| function | retrieve_widgets | wp-includes/widgets.php | not started |  |
+| function | retrieve_widgets | wp-includes/widgets.php | verified | wprs_rest::sidebars::retrieve_widgets (REST sidebars controller path); editor:administrator:sidebars-list, editor:administrator:sidebar-update-inactive, editor:administrator:sidebar-update-unknown-widgets |
 | function | the_widget | wp-includes/widgets.php | not started |  |
 | function | unregister_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::unregister_sidebar; suite:unregister_sidebar |
 | function | unregister_widget | wp-includes/widgets.php | not started |  |
