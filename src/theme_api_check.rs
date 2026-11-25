@@ -218,6 +218,9 @@ fn header_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("require_if_theme_supports") => {
             flag(t::require_if_theme_supports(ctx, "x-never-supported"))
         }
+        Some("get_theme_starter_content") => {
+            value(crate::starter_content::get_theme_starter_content(ctx))
+        }
         Some("wp_get_custom_css" | "wp_get_custom_css_post" | "wp_custom_css_cb") => {
             let requested = op["stylesheet"].as_str().unwrap_or("").to_string();
             let active = match t::get_stylesheet(ctx) {

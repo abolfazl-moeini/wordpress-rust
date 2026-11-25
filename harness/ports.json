@@ -31421,5 +31421,11 @@
     "cases": [
       "theme-api:custom-css"
     ]
+  },
+  "function:wp-includes/theme.php:get_theme_starter_content": {
+    "rust": "src/starter_content.rs::get_theme_starter_content",
+    "cases": [
+      "theme-api:header"
+    ]
   }
 }

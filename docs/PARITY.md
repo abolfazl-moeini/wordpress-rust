@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 164 |
+| function | 4383 | 165 |
 | hook | 3110 | 0 |
 | method | 7528 | 214 |
 | rest-route | 257 | 0 |
@@ -5875,7 +5875,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_theme_root | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_root; theme-api:paths |
 | function | get_theme_root_uri | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_root_uri; theme-api:paths |
 | function | get_theme_roots | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_roots; theme-api:paths |
-| function | get_theme_starter_content | wp-includes/theme.php | not started |  |
+| function | get_theme_starter_content | wp-includes/theme.php | verified | src/starter_content.rs::get_theme_starter_content; theme-api:header |
 | function | get_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::get_theme_support; theme-api:supports |
 | function | get_uploaded_header_images | wp-includes/theme.php | verified | src/custom_header.rs (no uploaded header attachments, no random pick)::get_uploaded_header_images; theme-api:header |
 | function | has_custom_header | wp-includes/theme.php | verified | src/custom_header.rs::has_custom_header; theme-api:header |

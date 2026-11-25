@@ -298,8 +298,12 @@ function wprs_theme_header_program(array $program): array {
             case 'add_editor_style': add_editor_style($c['sheet']); $r = null; break;
             case 'remove_editor_styles': $r = remove_editor_styles(); break;
             case 'get_editor_stylesheets': $r = get_editor_stylesheets(); break;
-            case 'the_custom_header_markup': ob_start(); the_custom_header_markup(); $r = ob_get_clean(); break;
+            case 'the_custom_header_markup':
+                // A video header enqueues wp-custom-header, which wprs reports as Unsupported.
+                if (is_header_video_active() && (has_header_video() || is_customize_preview())) { $r = '__skip__'; break; }
+                ob_start(); the_custom_header_markup(); $r = ob_get_clean(); break;
             case 'require_if_theme_supports': $r = require_if_theme_supports('x-never-supported', '/dev/null'); break;
+            case 'get_theme_starter_content': $r = get_theme_starter_content(); break;
             case 'wp_get_custom_css': $r = wp_get_custom_css($c['stylesheet']); break;
             case 'wp_get_custom_css_post': $p = wp_get_custom_css_post($c['stylesheet']); $r = $p ? [$p->ID, $p->post_status] : null; break;
             case 'wp_custom_css_cb': ob_start(); wp_custom_css_cb(); $r = ob_get_clean(); break;

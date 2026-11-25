@@ -303,6 +303,23 @@ def general_programs():
     return [{'ops': ops}]
 
 
+STARTER_CONFIGS = [
+    {},
+    {'options': {'show_on_front': 'page', 'page_on_front': '{{home}}'}, 'theme_mods': {'x': 1}},
+    {'widgets': {'sidebar-1': ['text_business_info', 'search', {'title': 'Mine'}, 'nope', ['bad']],
+                 'sidebar-2': {'archives': {'title': 'Custom archives'}, 'x': {'a': 1}, 'meta': 'ignored-string-key-value',
+                               'text_about': {'text': 'Override'}}}},
+    {'nav_menus': {'primary': {'name': 'Primary', 'items': ['link_home', 'page_about', {'title': 'Own', 'url': '/x'},
+                                                          'link_github', 'bogus', 'page_news']},
+                   'social': {'items': {'link_facebook': {'title': 'FB'}, 'link_yelp': 'link_yelp', 'zzz': {'url': 'u'}}}}},
+    {'posts': {'home': {'post_title': 'Custom home', 'thumbnail': '{{image-x}}', 'junk': 1}, 'about': 'about', 'blog': 'blog',
+               'custom': {'post_type': 'page', 'post_title': 'Mine', 'post_name': 'mine', 'menu_order': 3, 'template': 'x.php', 'post_excerpt': None},
+               'contact': 'contact', 'nonesuch': 'nonesuch', 'homepage-section': {}}},
+    {'attachments': {'image-x': {'post_title': 'X', 'file': 'img/x.jpg'}, 'no-file': {'post_title': 'Y'}, 'zero': {'file': '0'}}},
+    {'widgets': {'s': ['calendar']}, 'nav_menus': {'m': {'items': ['link_twitter', 'link_youtube']}},
+     'posts': ['home', 'about'], 'options': {'a': 'b'}, 'bogus': {'x': 1}},
+]
+
 HEADER_SUPPORTS = [
     [], [('custom-header', [{'default-image': '%s/img/a.jpg', 'width': 100, 'height': 50, 'video': True}])],
     [('custom-header', [{'default-image': 'http://x.test/d.png', 'width': 20, 'header-text': True}])],
@@ -311,6 +328,8 @@ HEADER_SUPPORTS = [
     [('custom-background', [{'default-color': 'f1f1f1', 'default-image': '%s/bg.png', 'default-position-x': 'center', 'default-repeat': 'no-repeat'}])],
     [('custom-background', [])],
     [('custom-logo', [{'header-text': ['site-title', 'a b']}])],
+    *[[('starter-content', [config])] for config in STARTER_CONFIGS],
+    [('starter-content', [])],
     [('custom-logo', [{'header-text': 'solo'}]), ('custom-background', [{'default-color': 'abc', 'default-attachment': 'fixed', 'default-size': 'cover'}])],
 ]
 DEFAULT_HEADERS = [
@@ -347,7 +366,7 @@ def header_programs():
                                'the_header_video_url', 'is_header_video_active', 'get_header_video_settings',
                                'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
                                'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles',
-                               'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets',
+                               'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets', 'get_theme_starter_content', 'get_theme_starter_content',
                                'the_custom_header_markup', 'require_if_theme_supports'])
             op = {'op': kind}
             if kind in ('get_header_image_tag', 'the_header_image_tag'):

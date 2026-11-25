@@ -38,6 +38,7 @@ mod sanitize_option_vectors;
 mod scripts_pure_vectors;
 mod setup_config;
 mod shortcodes_vectors;
+mod starter_content;
 mod strings_vectors;
 mod tag_vectors;
 mod taxonomy_api_vectors;
