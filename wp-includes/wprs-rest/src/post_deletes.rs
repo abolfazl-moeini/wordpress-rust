@@ -129,11 +129,36 @@ pub fn wp_delete_post<C: RestContext>(
         b"oembed_cache" => &OEMBED_CACHE,
         b"user_request" => &USER_REQUEST,
         b"customize_changeset" => &CUSTOMIZE_CHANGESET,
-        _ => return unsupported("wp_delete_post for other post types"),
+        // wp_delete_post() on a menu item: its menu relationship, children
+        // and meta go (see term_writes).
+        b"nav_menu_item" => {
+            crate::term_writes::delete_menu_item_post(ctx, id)?;
+            return Ok(true);
+        }
+        // wp_delete_attachment(): MEDIA_TRASH is off, so it always deletes.
+        b"attachment" => {
+            crate::media_writes::wp_delete_attachment(ctx, id)?;
+            return Ok(true);
+        }
+        // The font types run their own before/after delete callbacks.
+        b"wp_font_family" | b"wp_font_face" => {
+            return unsupported("wp_delete_post for font post types");
+        }
+        // Any other type is deleted outright, like the core types above:
+        // not trashed, its rows removed generically by delete_rows().
+        other => {
+            let name = String::from_utf8(other.to_vec())
+                .map_err(|_| RestError::Unsupported("non-UTF-8 post types".into()))?;
+            let name: &'static str = Box::leak(name.into_boxed_str());
+            &*Box::leak(Box::new(posts::site_type(name, "", &[], false)))
+        }
     };
     let status = field(&post, "post_status");
     let trashable = ty.name == "post" || ty.name == "page";
+    // An auto-draft is only ever force-deleted (wp_delete_auto_drafts).
+    let force_only = status == b"auto-draft" && force;
     if trashable
+        && !force_only
         && !matches!(
             status.as_slice(),
             b"draft" | b"pending" | b"trash" | b"publish" | b"private"
