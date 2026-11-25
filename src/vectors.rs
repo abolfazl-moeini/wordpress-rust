@@ -97,6 +97,24 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_HTML_Tag_Processor::next_token", |_, input| {
         Ok(crate::tag_vectors::replay(input)?)
     }),
+    ("WP_HTML_Processor::next_token", |_, input| {
+        Ok(crate::html_processor_vectors::replay(
+            "WP_HTML_Processor::next_token",
+            input,
+        )?)
+    }),
+    ("WP_HTML_Doctype_Info::from_doctype_token", |_, input| {
+        Ok(crate::html_processor_vectors::replay(
+            "WP_HTML_Doctype_Info::from_doctype_token",
+            input,
+        )?)
+    }),
+    ("WP_HTML_Processor::is_special", |_, input| {
+        Ok(crate::html_processor_vectors::replay(
+            "WP_HTML_Processor::is_special",
+            input,
+        )?)
+    }),
     ("do_blocks", |_, input| {
         Ok(crate::render_vectors::replay(input)?)
     }),
