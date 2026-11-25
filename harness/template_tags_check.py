@@ -104,6 +104,9 @@ SUITES = {
     'theme:tags-logo-post': (LOGO_OPS, False),
     'theme:tags-logo-page': (LOGO_OPS, False),
     'theme:tags-logo-paged': (LOGO_OPS, False),
+    'theme:tags-title-tag-bare': ([
+        _op('force_theme_support', 'title-tag'), _op('_wp_render_title_tag'),
+    ], False),
     'theme:tags-site': ([
         _op('wp_registration_url'), _op('wp_register'), _op('wp_register', '<p>', '</p>', False),
         _op('get_the_generator'), _op('get_the_generator', 'html'), _op('get_the_generator', 'xhtml'),

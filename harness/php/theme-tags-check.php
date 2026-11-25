@@ -44,6 +44,7 @@ foreach ($items as $item) {
     $rows = [];
     foreach ($item['ops'] as $op) {
         $fn = $op['fn'];
+        if ('force_theme_support' === $fn) { $GLOBALS['_wp_theme_features'][$op['args'][0]] = true; $rows[] = ['ret' => null, 'out' => '']; continue; }
         $args_ = $op['args'] ?? [];
         mt_srand(7);
         ob_start();

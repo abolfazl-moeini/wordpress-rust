@@ -1024,55 +1024,6 @@ fn json_value(value: &L10n) -> String {
     }
 }
 
-/// WP_HTML_Tag_Processor::escape_javascript_script_contents.
-fn escape_javascript(source: &str) -> String {
-    let bytes = source.as_bytes();
-    let end = bytes.len();
-    let (mut at, mut was_at) = (0usize, 0usize);
-    let mut escaped: Vec<u8> = Vec::new();
-    let mut changed = false;
-    while at < end {
-        let Some(offset) = bytes[at..].iter().position(|b| *b == b'<') else {
-            break;
-        };
-        let tag_at = at + offset;
-        let mut name_at = tag_at + 1;
-        if name_at < end && bytes[name_at] == b'/' {
-            name_at += 1;
-        }
-        if !bytes
-            .get(name_at..name_at + 6)
-            .is_some_and(|n| n.eq_ignore_ascii_case(b"script"))
-        {
-            at = tag_at + 1;
-            continue;
-        }
-        if !bytes
-            .get(name_at + 6)
-            .is_some_and(|b| b" \t\x0c\r\n/>".contains(b))
-        {
-            at = name_at + 6;
-            continue;
-        }
-        escaped.extend(&bytes[was_at..name_at]);
-        escaped.extend(if bytes[name_at] == b's' {
-            b"\\u0073".as_slice()
-        } else {
-            b"\\u0053".as_slice()
-        });
-        changed = true;
-        was_at = name_at + 1;
-        at = name_at + 7;
-    }
-    if !changed {
-        return source.into();
-    }
-    if was_at < end {
-        escaped.extend(&bytes[was_at..]);
-    }
-    String::from_utf8_lossy(&escaped).into_owned()
-}
-
 fn attributes_value(attributes: &[(String, Value)]) -> Value {
     let mut array = PhpArray::new();
     for (name, value) in attributes {
@@ -1100,16 +1051,6 @@ fn script_tag<C: ScriptsContext>(
         };
         if processor.get_attribute(&name).is_some() {
             continue;
-        }
-        let comparable = name.to_ascii_lowercase();
-        // wp_get_script_tag sets any attribute; the inline tag's type
-        // handling (non-JavaScript content) is only ported for application/json.
-        if (comparable == b"type" || comparable == b"language") && hook != "wp_script_attributes" {
-            let is_json = comparable == b"type"
-                && matches!(value, Value::String(s) if s.eq_ignore_ascii_case(b"application/json"));
-            if !is_json {
-                return unsupported("script type attributes");
-            }
         }
         let value = match value {
             Value::Null | Value::Bool(true) => AttributeValue::Bool(true),
@@ -1140,7 +1081,9 @@ pub fn wp_get_script_tag<C: ScriptsContext>(
     Ok(html)
 }
 
-/// wp_get_inline_script_tag for JavaScript content.
+/// wp_get_inline_script_tag( $data, $attributes ): the text goes in through
+/// WP_HTML_Tag_Processor::set_modifiable_text(), which applies the script
+/// type's escaping (and refuses data it cannot hold).
 pub fn wp_get_inline_script_tag<C: ScriptsContext>(
     ctx: &mut C,
     data: &str,
@@ -1154,16 +1097,56 @@ pub fn wp_get_inline_script_tag<C: ScriptsContext>(
         &[text(&data)],
     );
     let mut processor = script_tag(ctx, attributes, "wp_inline_script_attributes")?;
-    let html = processor.get_updated_html();
-    let Some(body) = html.strip_suffix(b"</script>".as_slice()) else {
-        return unsupported("inline script tag markup");
-    };
-    Ok([
-        body,
-        escape_javascript(&data).as_bytes(),
-        b"</script>\n".as_slice(),
-    ]
-    .concat())
+    if !processor.set_modifiable_text(data.as_bytes()) {
+        return Ok(Vec::new());
+    }
+    let mut html = processor.get_updated_html();
+    html.push(b'\n');
+    Ok(html)
+}
+
+/// wp_get_script_polyfill( $scripts, $tests ): `( test ) || document.write(
+/// '<script src="..."></scr' + 'ipt>' );` for each registered handle.
+pub fn wp_get_script_polyfill<C: ScriptsContext>(
+    ctx: &mut C,
+    scripts: &Dependencies,
+    tests: &[(String, String)],
+) -> Result<String, ScriptError> {
+    let mut polyfill = String::new();
+    for (test, handle) in tests {
+        let Some(registered) = scripts.get(handle) else {
+            continue;
+        };
+        let mut src = registered.src.clone().unwrap_or_default();
+        let absolute = src.starts_with("//")
+            || src.starts_with("http://")
+            || src.starts_with("https://")
+            || (!scripts.content_url.is_empty() && src.starts_with(scripts.content_url.as_str()));
+        if !absolute {
+            src = format!("{}{}", scripts.base_url, src);
+        }
+        // ! empty( $ver ): false, null, '' and '0' are empty.
+        if let Ver::Text(ver) = &registered.ver
+            && !ver.is_empty()
+            && ver != "0"
+        {
+            let args = vec![(b"ver".to_vec(), text(ver))];
+            let with_ver = wprs_formatting::query_arg::add_query_arg(ctx, &args, src.as_bytes())
+                .map_err(|e| ScriptError(e.0.to_string()))?;
+            src = String::from_utf8_lossy(&with_ver).into_owned();
+        }
+        let filtered = apply_filters(ctx, "script_loader_src", text(&src), &[text(handle)]);
+        let escaped = wprs_formatting::url::esc_url(ctx, filtered, Value::Null, text("display"))
+            .map_err(|e| ScriptError(e.to_string()))?;
+        let escaped = string(escaped, "esc_url")?;
+        if escaped.is_empty() {
+            continue;
+        }
+        polyfill.push_str(&format!(
+            "( {test} ) || document.write( '<script src=\"{escaped}\"></scr' + 'ipt>' );"
+        ));
+    }
+    Ok(polyfill)
 }
 
 /// wp_remove_surrounding_empty_script_tags for well-formed input.
@@ -1326,12 +1309,6 @@ mod tests {
             json_string("a/b<c>\"é"),
             "\"a/b\\u003Cc\\u003E\\\"\\u00e9\""
         );
-    }
-
-    #[test]
-    fn script_closers_are_escaped() {
-        assert_eq!(escape_javascript("x</script>y"), "x</\\u0073cript>y");
-        assert_eq!(escape_javascript("<scripts"), "<scripts");
     }
 
     #[test]
