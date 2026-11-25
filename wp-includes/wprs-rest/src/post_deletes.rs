@@ -70,17 +70,8 @@ pub(crate) fn delete<C: RestContext + 'static>(
         return unsupported("REST deletion outside draft/pending/private/publish/trash posts");
     }
     delete_checks_with(ctx, ty, id, &status, true)?;
-    let prefix = ctx.table_prefix();
-    if !force
-        && !ctx
-            .query_column(&format!(
-                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
-            ))?
-            .is_empty()
-    {
-        return unsupported("REST trash of posts with comments");
-    }
     if force {
+        crate::require_unhooked(ctx, "pre_delete_post")?;
         let previous = posts::written_response(ctx, ty, id)?.data;
         reset_settings_for_post(ctx, ty, id, true)?;
         // delete_rows() recounts the terms the post leaves.
@@ -90,8 +81,9 @@ pub(crate) fn delete<C: RestContext + 'static>(
             ("previous", previous),
         ]))));
     }
-    reset_settings_for_post(ctx, ty, id, false)?;
-    trash(ctx, ty, id, &mut post, status)?;
+    if !trash(ctx, ty, id, &mut post, status)? {
+        return unsupported("REST trash short-circuited by pre_trash_post");
+    }
     Ok(Ok(posts::written_response(ctx, ty, id)?))
 }
 
@@ -168,24 +160,23 @@ pub fn wp_delete_post<C: RestContext>(
     }
     let trashing = trashable && !force && status != b"trash";
     delete_checks_with(ctx, ty, id, &status, true)?;
-    let prefix = ctx.table_prefix();
-    if trashing
-        && !ctx
-            .query_column(&format!(
-                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
-            ))?
-            .is_empty()
-    {
-        return unsupported("wp_trash_post of posts with comments");
-    }
     if !trashing {
+        // apply_filters( 'pre_delete_post', null, $post, $force_delete ).
+        let post_value = wprs_query::post_functions::wp_post_value(&post);
+        let check = wprs_hooks::apply_filters(
+            ctx,
+            "pre_delete_post",
+            Value::Null,
+            &[post_value, Value::Bool(force)],
+        );
+        if !matches!(check, Value::Null) {
+            return Ok(check.to_bool());
+        }
         reset_settings_for_post(ctx, ty, id, true)?;
         delete_rows(ctx, id)?;
         return Ok(true);
     }
-    reset_settings_for_post(ctx, ty, id, false)?;
-    trash(ctx, ty, id, &mut post, status)?;
-    Ok(true)
+    trash(ctx, ty, id, &mut post, status)
 }
 
 /// wp_update_post() re-saves the post's `page_template`; PHP resets a template the
@@ -209,15 +200,33 @@ fn page_template_needs_theme<C: RestContext>(
     Ok(())
 }
 
-/// wp_trash_post( $id ) once delete_checks passed, for a draft or pending
-/// post without comments.
+/// wp_trash_post( $id ) once delete_checks passed: `pre_trash_post`, the
+/// `wp_trash_post` action (with its core callback, the front-page settings
+/// reset), the update to the trash, the comments and `trashed_post`.
+/// `Ok(false)` when `pre_trash_post` short-circuits.
 pub(crate) fn trash<C: RestContext>(
     ctx: &mut C,
     ty: &posts::PostType,
     id: i64,
     post: &mut wprs_query::Row,
     status: Vec<u8>,
-) -> Result<(), RestError> {
+) -> Result<bool, RestError> {
+    let post_value = wprs_query::post_functions::wp_post_value(post);
+    let check = wprs_hooks::apply_filters(
+        ctx,
+        "pre_trash_post",
+        Value::Null,
+        &[post_value, Value::String(status.clone())],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(false);
+    }
+    reset_settings_for_post(ctx, ty, id, false)?;
+    wprs_hooks::do_action(
+        ctx,
+        "wp_trash_post",
+        &[Value::Int(id), Value::String(status.clone())],
+    );
     let prefix = ctx.table_prefix();
     if !ctx
         .query_column(&format!(
@@ -242,6 +251,7 @@ pub(crate) fn trash<C: RestContext>(
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"trash", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     let was_publish = status == b"publish";
+    let previous = status.clone();
     add_meta(ctx, id, "_wp_trash_meta_status", status)?;
     add_meta(ctx, id, "_wp_trash_meta_time", now.to_string().into_bytes())?;
     if add_suffix {
@@ -290,7 +300,13 @@ pub(crate) fn trash<C: RestContext>(
         }
     }
     crate::post_updates::save_revision(ctx, id, post)?;
-    Ok(())
+    crate::post_api_writes::wp_trash_post_comments(ctx, id)?;
+    wprs_hooks::do_action(
+        ctx,
+        "trashed_post",
+        &[Value::Int(id), Value::String(previous)],
+    );
+    Ok(true)
 }
 
 /// The checks of [`wp_delete_post_unforced`] without any write, so a
@@ -324,14 +340,6 @@ fn unforced_checks<C: RestContext>(
         let prefix = ctx.table_prefix();
         if !ctx
             .query_column(&format!(
-                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
-            ))?
-            .is_empty()
-        {
-            return unsupported("trashing posts with comments");
-        }
-        if !ctx
-            .query_column(&format!(
                 "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"
             ))?
             .is_empty()
@@ -351,9 +359,10 @@ fn unforced_checks<C: RestContext>(
 pub fn wp_delete_post_unforced<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let (ty, mut post, status) = unforced_checks(ctx, id)?;
     if status == b"trash" {
+        crate::require_unhooked(ctx, "pre_delete_post")?;
         return delete_rows(ctx, id);
     }
-    trash(ctx, ty, id, &mut post, status)
+    trash(ctx, ty, id, &mut post, status).map(|_| ())
 }
 
 /// wp_trash_post( $id ) for admin-ajax.php (`trash-post`, `delete-page`).
@@ -378,18 +387,7 @@ pub fn wp_trash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestE
         return unsupported("wp_trash_post outside draft/pending/auto-draft/publish/private");
     }
     delete_checks_with(ctx, ty, id, &status, true)?;
-    let prefix = ctx.table_prefix();
-    if !ctx
-        .query_column(&format!(
-            "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {id} LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("trashing posts with comments");
-    }
-    reset_settings_for_post(ctx, ty, id, false)?;
-    trash(ctx, ty, id, &mut post, status)?;
-    Ok(true)
+    trash(ctx, ty, id, &mut post, status)
 }
 
 /// wp_untrash_post( $id ) for admin-ajax.php (`untrash-post`).
@@ -407,10 +405,6 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
         _ => return unsupported("wp_untrash_post outside posts and pages"),
     };
     for hook in [
-        "pre_untrash_post",
-        "untrash_post",
-        "wp_untrash_post_status",
-        "untrashed_post",
         "add_trashed_suffix_to_trashed_posts",
         "wp_insert_post_parent",
         "wp_insert_post_data",
@@ -423,14 +417,14 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
         crate::require_unhooked(ctx, hook)?;
     }
     let prefix = ctx.table_prefix();
-    if !ctx
+    // get_post_meta( $post_id, '_wp_trash_meta_status', true ).
+    let previous = ctx
         .query_column(&format!(
-            "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_trash_meta_comments_status' LIMIT 1"
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_trash_meta_status' ORDER BY meta_id ASC LIMIT 1"
         ))?
-        .is_empty()
-    {
-        return unsupported("untrashing posts with trashed comments");
-    }
+        .into_iter()
+        .next()
+        .unwrap_or_default();
     if !ctx
         .query_column(&format!(
             "SELECT meta_id FROM {prefix}postmeta WHERE post_id = {id} AND meta_key IN ('footnotes', '_wp_ignored_hooked_blocks') LIMIT 1"
@@ -440,6 +434,30 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
         return unsupported("untrashing posts with revisioned metadata");
     }
     page_template_needs_theme(ctx, id, "untrashing a post with a page template")?;
+    let post_value = wprs_query::post_functions::wp_post_value(&post);
+    let check = wprs_hooks::apply_filters(
+        ctx,
+        "pre_untrash_post",
+        Value::Null,
+        &[post_value, Value::String(previous.clone())],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(check.to_bool());
+    }
+    wprs_hooks::do_action(
+        ctx,
+        "untrash_post",
+        &[Value::Int(id), Value::String(previous.clone())],
+    );
+    let new_status = wprs_hooks::apply_filters(
+        ctx,
+        "wp_untrash_post_status",
+        Value::String(b"draft".to_vec()),
+        &[Value::Int(id), Value::String(previous.clone())],
+    );
+    if !matches!(&new_status, Value::String(s) if s == b"draft") {
+        return unsupported("wp_untrash_post_status other than draft");
+    }
     let desired = ctx
         .query_column(&format!(
             "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_desired_post_slug' ORDER BY meta_id ASC LIMIT 1"
@@ -482,6 +500,12 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
         }
     }
     crate::post_updates::save_revision(ctx, id, &post)?;
+    crate::post_api_writes::wp_untrash_post_comments(ctx, id)?;
+    wprs_hooks::do_action(
+        ctx,
+        "untrashed_post",
+        &[Value::Int(id), Value::String(previous)],
+    );
     Ok(true)
 }
 
@@ -500,6 +524,7 @@ pub fn wp_delete_post_for_ajax<C: RestContext>(ctx: &mut C, id: i64) -> Result<b
         _ => return unsupported("wp_delete_post outside posts and pages"),
     };
     delete_checks_with(ctx, ty, id, &status, true)?;
+    crate::require_unhooked(ctx, "pre_delete_post")?;
     reset_settings_for_post(ctx, ty, id, true)?;
     delete_rows(ctx, id)?;
     Ok(true)
@@ -583,17 +608,8 @@ fn delete_checks_with<C: RestContext>(
         return unsupported("deleting posts with scheduled publish_future_post events");
     }
     for hook in [
-        "pre_trash_post",
-        "wp_trash_post",
-        "trashed_post",
-        "trash_post_comments",
-        "pre_delete_post",
-        "before_delete_post",
         "delete_post_revision",
-        "delete_post",
         "deleted_post_revision",
-        "deleted_post",
-        "after_delete_post",
         "wp_delete_post_revision",
         "delete_postmeta",
         "deleted_postmeta",
@@ -619,8 +635,6 @@ fn delete_checks_with<C: RestContext>(
         crate::require_unhooked(ctx, hook)?;
     }
     for hook in [
-        format!("delete_post_{}", ty.name),
-        format!("deleted_post_{}", ty.name),
         format!("edit_post_{}", ty.name),
         format!("save_post_{}", ty.name),
         format!("trash_{}", ty.name),
@@ -696,6 +710,40 @@ fn reset_settings_for_post<C: RestContext>(
 /// then the post, each with its meta and term relationships.
 pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
     let prefix = ctx.table_prefix();
+    let post_value = posts::get_post(ctx, id)?.map_or(Value::Null, |row| {
+        wprs_query::post_functions::wp_post_value(&row)
+    });
+    let post_type = match &post_value {
+        Value::Object { properties, .. } => properties
+            .get(&wprs_php::Key::from_bytes(b"post_type".to_vec()))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let post_type = String::from_utf8_lossy(&post_type).into_owned();
+    // Each revision goes through wp_delete_post() too, firing these hooks
+    // for the revision first; only the post's own firing is ported.
+    if !ctx
+        .query_column(&format!(
+            "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' LIMIT 1"
+        ))?
+        .is_empty()
+    {
+        for hook in [
+            "pre_delete_post",
+            "before_delete_post",
+            "delete_post",
+            "deleted_post",
+            "after_delete_post",
+            "delete_post_revision",
+            "deleted_post_revision",
+            "clean_post_cache",
+        ] {
+            crate::require_unhooked(ctx, hook)?;
+        }
+    }
+    let both = |id: i64, post: &Value| [Value::Int(id), post.clone()];
+    wprs_hooks::do_action(ctx, "before_delete_post", &both(id, &post_value));
     // Comments go newest first, with comment counting deferred: the recount
     // lands on the post this then deletes.
     let comments = ctx.query_column(&format!(
@@ -779,6 +827,12 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
                 "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
             ))?;
             crate::term_writes::delete_post_menu_items(ctx, id)?;
+            wprs_hooks::do_action(ctx, "delete_post", &both(id, &post_value));
+            wprs_hooks::do_action(
+                ctx,
+                &format!("delete_post_{post_type}"),
+                &both(id, &post_value),
+            );
         }
         ctx.query_column(&format!(
             "DELETE FROM {prefix}postmeta WHERE post_id = {id}"
@@ -787,7 +841,16 @@ pub(crate) fn delete_rows<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), Re
             "DELETE FROM {prefix}term_relationships WHERE object_id = {id}"
         ))?;
         ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
+        if id == post {
+            wprs_hooks::do_action(ctx, "deleted_post", &both(id, &post_value));
+            wprs_hooks::do_action(
+                ctx,
+                &format!("deleted_post_{post_type}"),
+                &both(id, &post_value),
+            );
+        }
     }
+    wprs_hooks::do_action(ctx, "after_delete_post", &both(post, &post_value));
     Ok(())
 }
 
