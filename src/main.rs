@@ -19,6 +19,7 @@ mod cron;
 mod ctx;
 mod custom_header;
 mod deprecated_vectors;
+mod deps_check;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;

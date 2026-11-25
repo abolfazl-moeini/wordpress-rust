@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 12 |
 | cli-command | 415 | 0 |
-| function | 4383 | 180 |
+| function | 4383 | 182 |
 | hook | 3110 | 0 |
-| method | 7528 | 240 |
+| method | 7528 | 282 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -5450,8 +5450,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_success | wp-includes/rss.php | not started |  |
 | function | parse_w3cdtf | wp-includes/rss.php | not started |  |
 | function | wp_rss | wp-includes/rss.php | not started |  |
-| function | _print_scripts | wp-includes/script-loader.php | implemented | wprs-scripts::Dependencies::print_scripts; http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
-| function | _print_styles | wp-includes/script-loader.php | implemented | wprs-scripts::Dependencies::print_styles (no inline style code); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
+| function | _print_scripts | wp-includes/script-loader.php | verified | wprs-scripts::deps::WpDeps::print_concat_scripts (compression off); general-template:deps |
+| function | _print_styles | wp-includes/script-loader.php | verified | wprs-scripts::deps::WpDeps::print_concat_styles (compression off); general-template:deps |
 | function | _wp_footer_scripts | wp-includes/script-loader.php | verified | wprs-theme::classic::head::_wp_footer_scripts hook (print_late_styles, print_footer_scripts); http:home |
 | function | _wp_normalize_relative_css_links | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_normalize_relative_css_links; suite:_wp_normalize_relative_css_links |
 | function | enqueue_block_styles_assets | wp-includes/script-loader.php | not started |  |
@@ -12289,23 +12289,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Date_Query::sanitize_relation | wp-includes/class-wp-date-query.php | implemented | wp-includes/wprs-query/src/date_query.rs::sanitize_relation; query:main |
 | method | WP_Date_Query::validate_column | wp-includes/class-wp-date-query.php | implemented | wp-includes/wprs-query/src/date_query.rs::validate_column; query:main |
 | method | WP_Date_Query::validate_date_values | wp-includes/class-wp-date-query.php | implemented | wp-includes/wprs-query/src/date_query.rs::validate_date_values; query:main |
-| method | WP_Dependencies::add | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::add_data | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::all_deps | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::Dependencies::all_deps; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
-| method | WP_Dependencies::dequeue | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::do_item | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::do_items | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::Dependencies::do_items; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
-| method | WP_Dependencies::enqueue | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::get_data | wp-includes/class-wp-dependencies.php | not started |  |
+| method | WP_Dependencies::add | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (add); general-template:deps |
+| method | WP_Dependencies::add_data | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (add_data); general-template:deps |
+| method | WP_Dependencies::all_deps | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (all_deps); wprs-scripts::Dependencies::all_deps; general-template:deps, http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
+| method | WP_Dependencies::dequeue | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (dequeue); general-template:deps |
+| method | WP_Dependencies::do_item | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (do_item); general-template:deps |
+| method | WP_Dependencies::do_items | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (do_items); wprs-scripts::Dependencies::do_items; general-template:deps, http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
+| method | WP_Dependencies::enqueue | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (enqueue); general-template:deps |
+| method | WP_Dependencies::get_data | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (get_data); general-template:deps |
 | method | WP_Dependencies::get_dependency_warning_message | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::get_etag | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::query | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::recurse_deps | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::remove | wp-includes/class-wp-dependencies.php | not started |  |
-| method | WP_Dependencies::set_group | wp-includes/class-wp-dependencies.php | not started |  |
+| method | WP_Dependencies::get_etag | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (get_etag); general-template:deps |
+| method | WP_Dependencies::query | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (query); general-template:deps |
+| method | WP_Dependencies::recurse_deps | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (recurse_deps); general-template:deps |
+| method | WP_Dependencies::remove | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (remove); general-template:deps |
+| method | WP_Dependencies::set_group | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps (set_group); general-template:deps |
 | method | _WP_Dependency::__construct | wp-includes/class-wp-dependency.php | not started |  |
-| method | _WP_Dependency::add_data | wp-includes/class-wp-dependency.php | not started |  |
-| method | _WP_Dependency::set_translations | wp-includes/class-wp-dependency.php | not started |  |
+| method | _WP_Dependency::add_data | wp-includes/class-wp-dependency.php | verified | wprs-scripts::deps::WpDeps (add_data); general-template:deps |
+| method | _WP_Dependency::set_translations | wp-includes/class-wp-dependency.php | verified | wprs-scripts::deps::WpDeps (set_translations); general-template:deps |
 | method | WP_Duotone::add_editor_settings | wp-includes/class-wp-duotone.php | implemented | wprs-theme::duotone::add_editor_settings; theme:duotone-methods |
 | method | WP_Duotone::colord_clamp | wp-includes/class-wp-duotone.php | implemented | wprs-theme::duotone::colord_clamp; theme:duotone-methods |
 | method | WP_Duotone::colord_clamp_hsla | wp-includes/class-wp-duotone.php | implemented | wprs-theme::duotone::colord_clamp_hsla; theme:duotone-methods |
@@ -12953,34 +12953,34 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Script_Modules::set_translations | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Script_Modules::sort_item_dependencies | wp-includes/class-wp-script-modules.php | not started |  |
 | method | WP_Scripts::__construct | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::add_data | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::add_inline_script | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::all_deps | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::are_all_dependents_in_footer | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::do_footer_items | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::do_head_items | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::do_item | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::Dependencies::do_script (no strategies, fetchpriority or translations files); http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
-| method | WP_Scripts::filter_eligible_strategies | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::add_data | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (add_data); general-template:deps |
+| method | WP_Scripts::add_inline_script | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (add_inline_script); general-template:deps |
+| method | WP_Scripts::all_deps | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (all_deps); general-template:deps |
+| method | WP_Scripts::are_all_dependents_in_footer | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (are_all_dependents_in_footer); general-template:deps |
+| method | WP_Scripts::do_footer_items | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (do_footer_items); general-template:deps |
+| method | WP_Scripts::do_head_items | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (do_head_items); general-template:deps |
+| method | WP_Scripts::do_item | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (do_item); wprs-scripts::Dependencies::do_script (no strategies, fetchpriority or translations files); general-template:deps, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
+| method | WP_Scripts::filter_eligible_strategies | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (filter_eligible_strategies); general-template:deps |
 | method | WP_Scripts::get_dependency_warning_message | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::get_dependents | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::get_eligible_loading_strategy | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::get_highest_fetchpriority_with_dependents | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::get_inline_script_data | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::get_inline_script_tag | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::has_inline_script | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::in_default_dir | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::get_dependents | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (get_dependents); general-template:deps |
+| method | WP_Scripts::get_eligible_loading_strategy | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (get_eligible_loading_strategy); general-template:deps |
+| method | WP_Scripts::get_highest_fetchpriority_with_dependents | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (get_highest_fetchpriority_with_dependents); general-template:deps |
+| method | WP_Scripts::get_inline_script_data | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (get_inline_script_data); general-template:deps |
+| method | WP_Scripts::get_inline_script_tag | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (get_inline_script_tag); general-template:deps |
+| method | WP_Scripts::has_inline_script | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (has_inline_script); general-template:deps |
+| method | WP_Scripts::in_default_dir | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (in_default_dir); general-template:deps |
 | method | WP_Scripts::init | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::is_delayed_strategy | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::is_valid_fetchpriority | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::localize | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::Dependencies::localize; http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
-| method | WP_Scripts::print_extra_script | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::Dependencies::extra_script; http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
+| method | WP_Scripts::is_delayed_strategy | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (is_delayed_strategy); general-template:deps |
+| method | WP_Scripts::is_valid_fetchpriority | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (is_valid_fetchpriority); general-template:deps |
+| method | WP_Scripts::localize | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (localize); wprs-scripts::Dependencies::localize; general-template:deps, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
+| method | WP_Scripts::print_extra_script | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (print_extra_script); wprs-scripts::Dependencies::extra_script; general-template:deps, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | method | WP_Scripts::print_inline_script | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::print_scripts | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::print_scripts | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (print_scripts); general-template:deps |
 | method | WP_Scripts::print_scripts_l10n | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::print_translations | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::reset | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::set_group | wp-includes/class-wp-scripts.php | not started |  |
-| method | WP_Scripts::set_translations | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::print_translations | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (print_translations) (en_US: no translation file, false); general-template:deps |
+| method | WP_Scripts::reset | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (reset); general-template:deps |
+| method | WP_Scripts::set_group | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (set_group); general-template:deps |
+| method | WP_Scripts::set_translations | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (set_translations); general-template:deps |
 | method | WP_Session_Tokens::__construct | wp-includes/class-wp-session-tokens.php | not started |  |
 | method | WP_Session_Tokens::create | wp-includes/class-wp-session-tokens.php | implemented | wp-includes/wprs-auth/src/sessions.rs::create; suite:auth, admin:core-writes |
 | method | WP_Session_Tokens::destroy | wp-includes/class-wp-session-tokens.php | not started |  |
@@ -13026,16 +13026,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Speculation_Rules::is_valid_source | wp-includes/class-wp-speculation-rules.php | not started |  |
 | method | WP_Speculation_Rules::jsonSerialize | wp-includes/class-wp-speculation-rules.php | not started |  |
 | method | WP_Styles::__construct | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::_css_href | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::add_data | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::add_inline_style | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::all_deps | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::do_footer_items | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::do_item | wp-includes/class-wp-styles.php | implemented | wprs-theme::page::style_tag (no concatenation); http:home, http:category, http:tag, http:author, http:date, http:page-two |
+| method | WP_Styles::_css_href | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (_css_href); general-template:deps |
+| method | WP_Styles::add_data | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (add_data); general-template:deps |
+| method | WP_Styles::add_inline_style | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (add_inline_style); general-template:deps |
+| method | WP_Styles::all_deps | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (all_deps); general-template:deps |
+| method | WP_Styles::do_footer_items | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (do_footer_items); general-template:deps |
+| method | WP_Styles::do_item | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (do_item); wprs-theme::page::style_tag (no concatenation); general-template:deps, http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | method | WP_Styles::get_dependency_warning_message | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::in_default_dir | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::print_inline_style | wp-includes/class-wp-styles.php | not started |  |
-| method | WP_Styles::reset | wp-includes/class-wp-styles.php | not started |  |
+| method | WP_Styles::in_default_dir | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (in_default_dir); general-template:deps |
+| method | WP_Styles::print_inline_style | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (print_inline_style); general-template:deps |
+| method | WP_Styles::reset | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps (reset); general-template:deps |
 | method | WP_Tax_Query::__construct | wp-includes/class-wp-tax-query.php | implemented | wprs-query::tax_query::TaxQuery::new (first-order clauses); query:main |
 | method | WP_Tax_Query::clean_query | wp-includes/class-wp-tax-query.php | implemented | wprs-query::tax_query; query:main |
 | method | WP_Tax_Query::find_compatible_table_alias | wp-includes/class-wp-tax-query.php | not started |  |

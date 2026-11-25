@@ -542,6 +542,7 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("deps") => crate::deps_check::run(ctx, op),
         Some("jit") => {
             let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
             if let Err(e) = result {
@@ -825,7 +826,10 @@ fn restore_options(ctx: &mut Ctx, saved: Vec<(&'static str, Value)>) {
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
-    if input["suite"].as_str() == Some("general-template:funcs") {
+    if matches!(
+        input["suite"].as_str(),
+        Some("general-template:funcs" | "general-template:deps")
+    ) {
         return Json::Array(
             programs
                 .iter()

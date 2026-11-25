@@ -511,6 +511,8 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'general-template:deps',
+                        [{'ops': [p]} for p in __import__('deps_programs').programs()], key='ops')
             + custom_css_suite(native, root, local, binary, config, selected)
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
