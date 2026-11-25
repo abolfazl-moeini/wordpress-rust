@@ -155,6 +155,9 @@ CM_METHODS = ['_sanitize_header_textcolor', '_sanitize_background_setting', '_va
 CM_FUNCS = ['WP_Customize_Manager::' + m for m in CM_METHODS]
 COUNTS.update({name: 32 for name in CM_FUNCS})
 SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in CM_FUNCS})
+RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
+COUNTS.update({name: 48 for name in RSSW_FUNCS})
+SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1331,6 +1334,24 @@ def cm_program(rng, function):
     return {'ops': [ops[focus]() for _ in range(n)]}
 
 
+def rssw_program(rng, function):
+    number = rng.choice([2, 3, hx('__i__'), -1, 7])
+    insts = [arr([]), arr([('title', 'Feed <b>x</b>'), ('url', 'http://example.org/feed'), ('items', 5), ('show_summary', 1)]),
+             arr([('url', 'https://e.test/rss?a=1&b=2'), ('items', 25), ('error', 'Oops <i>bad</i>'), ('show_date', True)]),
+             arr([('title', 'T'), ('items', '3'), ('show_author', 1)]), arr([('url', 'javascript:alert(1)')])]
+    if function.endswith('::form'):
+        return {'op': 'form', 'number': number, 'instance': rng.choice(insts)}
+    new = rng.choice(insts)
+    olds = [arr([]), new, arr([('url', 'http://example.org/feed')])]
+    old = rng.choice(olds)
+    # Only programs whose URL is unchanged: a new URL makes wp_widget_rss_process() fetch the feed.
+    new_url = dict((bytes.fromhex(k['hex']).decode() if isinstance(k, dict) else k, v) for k, v in new['array']).get('url')
+    old_url = dict((bytes.fromhex(k['hex']).decode() if isinstance(k, dict) else k, v) for k, v in old['array']).get('url')
+    if new_url is not None and new_url != old_url:
+        old = new
+    return {'op': 'update', 'number': number, 'new': new, 'old': old}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1583,6 +1604,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in RSSW_FUNCS:
+            item = rssw_program(rng, function)
         elif function in CM_FUNCS:
             item = cm_program(rng, function)
         elif function in CW_FUNCS:

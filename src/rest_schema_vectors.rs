@@ -442,6 +442,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     {
         return crate::core_widgets_vectors::replay(function, input);
     }
+    if matches!(function, "WP_Widget_RSS::form" | "WP_Widget_RSS::update") {
+        return crate::core_widgets_vectors::replay_rss(input);
+    }
     if function.starts_with("WP_Customize_Manager::") {
         return crate::customize_manager_vectors::replay(input);
     }

@@ -36172,5 +36172,17 @@
     "cases": [
       "suite:WP_Customize_Manager::doing_ajax"
     ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::form": {
+    "rust": "wprs_model::core_widgets::rss_widget_form",
+    "cases": [
+      "suite:WP_Widget_RSS::form"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::update": {
+    "rust": "wprs_model::core_widgets::rss_widget_update",
+    "cases": [
+      "suite:WP_Widget_RSS::update"
+    ]
   }
 }

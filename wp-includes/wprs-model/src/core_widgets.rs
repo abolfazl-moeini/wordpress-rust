@@ -240,3 +240,77 @@ pub fn core_widget<C: EscapeContext>(
     }
     Some((widget, hooks))
 }
+
+/// `WP_Widget_RSS::form( $instance )` for widget number `number`: what it echoes.
+pub fn rss_widget_form<C: wprs_formatting::url::UrlContext + EscapeContext>(
+    ctx: &mut C,
+    number: &Value,
+    instance: &Value,
+) -> Option<Vec<u8>> {
+    let empty = match instance {
+        Value::Array(a) => a.iter().next().is_none(),
+        Value::Null | Value::Bool(false) => true,
+        Value::String(s) => s.is_empty() || s == b"0",
+        _ => false,
+    };
+    let mut instance = if empty {
+        let mut d = PhpArray::new();
+        for (k, v) in [
+            ("title", text("")),
+            ("url", text("")),
+            ("items", Value::Int(10)),
+            ("error", Value::Bool(false)),
+            ("show_summary", Value::Int(0)),
+            ("show_author", Value::Int(0)),
+            ("show_date", Value::Int(0)),
+        ] {
+            d.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+        }
+        d
+    } else {
+        match instance {
+            Value::Array(a) => a.clone(),
+            _ => return None,
+        }
+    };
+    instance.insert(Key::from_bytes(b"number".to_vec()), number.clone());
+    Some(crate::widgets_api::wp_widget_rss_form(
+        ctx,
+        &instance,
+        &Value::Null,
+    ))
+}
+
+/// `WP_Widget_RSS::update( $new_instance, $old_instance )`: `None` when the URL changed
+/// and wp_widget_rss_process() would fetch the feed.
+pub fn rss_widget_update<C: wprs_formatting::url::UrlContext>(
+    ctx: &mut C,
+    new_instance: &PhpArray,
+    old_instance: &PhpArray,
+) -> Option<PhpArray> {
+    let set = |a: &PhpArray| {
+        a.get_bytes(b"url")
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned()
+    };
+    let test_url = match (set(new_instance), set(old_instance)) {
+        (Some(_), None) => true,
+        (Some(n), Some(o)) => !strict_identical(&n, &o),
+        (None, _) => false,
+    };
+    if test_url {
+        return None;
+    }
+    Some(crate::widgets_api::wp_widget_rss_process(ctx, new_instance))
+}
+
+fn strict_identical(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::String(x), Value::String(y)) => x == y,
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Null, Value::Null) => true,
+        (Value::Array(x), Value::Array(y)) => x == y,
+        _ => false,
+    }
+}
