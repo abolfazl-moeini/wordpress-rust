@@ -758,7 +758,10 @@ pub(crate) fn pagenum_url<C: ThemeContext>(
 }
 
 /// get_pagenum_link($pagenum) (escaped).
-fn pagenum_link<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
+pub(crate) fn pagenum_link<C: ThemeContext>(
+    ctx: &mut C,
+    pagenum: i64,
+) -> Result<Vec<u8>, ThemeError> {
     let url = pagenum_url(ctx, pagenum)?;
     Ok(content::esc_url(ctx, &url)?)
 }

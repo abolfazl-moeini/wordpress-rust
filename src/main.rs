@@ -19,6 +19,7 @@ mod functions_php_vectors;
 mod hook_vectors;
 mod html_vectors;
 mod install;
+mod link_template;
 mod link_template_check;
 mod login;
 mod login_post;

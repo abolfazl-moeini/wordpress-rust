@@ -797,25 +797,34 @@ pub fn get_search_feed_link<C: FeedContext>(
     ctx: &mut C,
     search: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
+    get_search_feed_link_for(ctx, search, DEFAULT_FEED)
+}
+
+/// get_search_feed_link( $search_query, $feed ) for a non-empty `feed`.
+pub fn get_search_feed_link_for<C: FeedContext>(
+    ctx: &mut C,
+    search: &[u8],
+    feed: &str,
+) -> Result<Vec<u8>, FeedError> {
     let rw = rewrite(ctx)?;
     let link = get_search_link(ctx, search)?;
     let link = if rw.search_permastruct().is_none() {
         wprs_formatting::query_arg::add_query_arg(
             ctx,
-            &[(b"feed".to_vec(), text(DEFAULT_FEED.as_bytes()))],
+            &[(b"feed".to_vec(), text(feed.as_bytes()))],
             &link,
         )
         .map_err(|error| FeedError::Unsupported(error.to_string()))?
     } else {
         let mut l = trailingslashit(link);
-        l.extend_from_slice(format!("feed/{DEFAULT_FEED}/").as_bytes());
+        l.extend_from_slice(format!("feed/{feed}/").as_bytes());
         l
     };
     filter(
         ctx,
         "search_feed_link",
         link,
-        &[text(DEFAULT_FEED.as_bytes()), text(b"posts")],
+        &[text(feed.as_bytes()), text(b"posts")],
     )
 }
 
@@ -963,5 +972,343 @@ pub fn rest_url<C: FeedContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, Feed
         "rest_url",
         url,
         &[text(path.as_bytes()), Value::Null, text(b"rest")],
+    )
+}
+
+/// get_search_comments_feed_link( $search_query, $feed ) for a non-empty `feed`.
+pub fn get_search_comments_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    search: &[u8],
+    feed: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let rw = rewrite(ctx)?;
+    let link = get_search_feed_link_for(ctx, search, feed)?;
+    let (key, value) = if rw.search_permastruct().is_none() {
+        (
+            b"feed".to_vec(),
+            text(format!("comments-{feed}").as_bytes()),
+        )
+    } else {
+        (b"withcomments".to_vec(), Value::Int(1))
+    };
+    let link = wprs_formatting::query_arg::add_query_arg(ctx, &[(key, value)], &link)
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    filter(
+        ctx,
+        "search_feed_link",
+        link,
+        &[text(feed.as_bytes()), text(b"comments")],
+    )
+}
+
+/// get_category_feed_link( $cat, $feed ): false for a missing term.
+pub fn get_category_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    cat: i64,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    match term_row(ctx, cat, "category")? {
+        Some(term) => get_term_feed_link(ctx, &term).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// get_tag_feed_link( $tag, $feed ): false for a missing term.
+pub fn get_tag_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    tag: i64,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    match term_row(ctx, tag, "post_tag")? {
+        Some(term) => get_term_feed_link(ctx, &term).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// get_post_type_archive_link( $post_type ). The registry holds only the
+/// built-in types, of which only `post` has an archive.
+pub fn get_post_type_archive_link<C: FeedContext>(
+    ctx: &mut C,
+    post_type: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let Some(object) = wprs_model::registry::post_type(post_type.as_bytes()) else {
+        return Ok(None);
+    };
+    if post_type == "post" {
+        let page_for_posts = option_bytes(ctx, "page_for_posts")?;
+        let link = if option_bytes(ctx, "show_on_front")? == b"page"
+            && Value::String(page_for_posts.clone()).to_bool()
+        {
+            match post_row(ctx, int_of(&page_for_posts))? {
+                Some(post) => get_permalink(ctx, &post)?,
+                None => return unsupported("post type archive of a missing posts page"),
+            }
+        } else {
+            home(ctx, b"")?
+        };
+        return filter(
+            ctx,
+            "post_type_archive_link",
+            link,
+            &[text(post_type.as_bytes())],
+        )
+        .map(Some);
+    }
+    if !object.has_archive {
+        return Ok(None);
+    }
+    unsupported("archives of custom post types")
+}
+
+/// get_post_type_archive_feed_link( $post_type, $feed ) for a non-empty `feed`.
+pub fn get_post_type_archive_feed_link<C: FeedContext>(
+    ctx: &mut C,
+    post_type: &str,
+    feed: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let Some(link) = get_post_type_archive_link(ctx, post_type)? else {
+        return Ok(None);
+    };
+    // Built-in types register no rewrite array, so the query-string form applies.
+    let link = wprs_formatting::query_arg::add_query_arg(
+        ctx,
+        &[(b"feed".to_vec(), text(feed.as_bytes()))],
+        &link,
+    )
+    .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    filter(
+        ctx,
+        "post_type_archive_feed_link",
+        link,
+        &[text(feed.as_bytes())],
+    )
+    .map(Some)
+}
+
+/// get_preview_post_link( $post ) without query arguments or a preview link.
+pub fn get_preview_post_link<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+) -> Result<Vec<u8>, FeedError> {
+    let mut link = Vec::new();
+    let viewable = wprs_model::registry::post_type(&s(post, "post_type"))
+        .is_some_and(wprs_model::registry::is_post_type_viewable);
+    if viewable {
+        let permalink = get_permalink(ctx, post)?;
+        let scheme_free = wprs_formatting::protocols::trim(&permalink);
+        let base = match scheme_free.windows(3).position(|w| w == b"://") {
+            // set_url_scheme( $url ) on a plain-HTTP request.
+            Some(end) => [b"http".as_slice(), &scheme_free[end..]].concat(),
+            None => scheme_free.to_vec(),
+        };
+        link = wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"preview".to_vec(), text(b"true"))],
+            &base,
+        )
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    }
+    filter(
+        ctx,
+        "preview_post_link",
+        link,
+        &[crate::content::post_value(post)],
+    )
+}
+
+fn admin(ctx: &mut impl FeedContext, path: &str) -> Result<Vec<u8>, FeedError> {
+    crate::links::admin_url(ctx, path.as_bytes())
+}
+
+fn current_user<C: FeedContext>(ctx: &C) -> i64 {
+    wprs_query::QueryContext::current_user_id(ctx) as i64
+}
+
+/// get_dashboard_url( $user_id, $path ) on a single site.
+pub fn get_dashboard_url<C: FeedContext>(
+    ctx: &mut C,
+    user_id: i64,
+    path: &str,
+) -> Result<Vec<u8>, FeedError> {
+    let user_id = if user_id != 0 {
+        user_id
+    } else {
+        current_user(ctx)
+    };
+    let url = admin(ctx, path)?;
+    filter(
+        ctx,
+        "user_dashboard_url",
+        url,
+        &[Value::Int(user_id), text(path.as_bytes()), text(b"admin")],
+    )
+}
+
+/// get_edit_profile_url( $user_id ) outside the network and user admins.
+pub fn get_edit_profile_url<C: FeedContext>(
+    ctx: &mut C,
+    user_id: i64,
+) -> Result<Vec<u8>, FeedError> {
+    let user_id = if user_id != 0 {
+        user_id
+    } else {
+        current_user(ctx)
+    };
+    let url = get_dashboard_url(ctx, user_id, "profile.php")?;
+    filter(
+        ctx,
+        "edit_profile_url",
+        url,
+        &[Value::Int(user_id), text(b"admin")],
+    )
+}
+
+/// get_edit_user_link( $user_id ): the empty string when not permitted.
+pub fn get_edit_user_link<C: FeedContext>(ctx: &mut C, user_id: i64) -> Result<Vec<u8>, FeedError> {
+    let user_id = if user_id != 0 {
+        user_id
+    } else {
+        current_user(ctx)
+    };
+    if user_id == 0 || !ctx.query_can("edit_user", &[Value::Int(user_id)])? {
+        return Ok(Vec::new());
+    }
+    let exists = wprs_query::cache::get_user_field(ctx, user_id, "ID")
+        .map_err(|_| FeedError::Database)?
+        .is_some();
+    if !exists {
+        return Ok(Vec::new());
+    }
+    let link = if current_user(ctx) == user_id {
+        get_edit_profile_url(ctx, user_id)?
+    } else {
+        let base = admin(ctx, "user-edit.php")?;
+        wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"user_id".to_vec(), Value::Int(user_id))],
+            &base,
+        )
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?
+    };
+    filter(ctx, "get_edit_user_link", link, &[Value::Int(user_id)])
+}
+
+/// get_edit_comment_link( $comment_id, $context ): null when not permitted.
+pub fn get_edit_comment_link<C: FeedContext>(
+    ctx: &mut C,
+    comment_id: i64,
+    context: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let Some(comment) =
+        wprs_query::cache::get_comment(ctx, comment_id).map_err(|_| FeedError::Database)?
+    else {
+        return Ok(None);
+    };
+    let id = int_of(&s(&comment, "comment_ID"));
+    if !ctx.query_can("edit_comment", &[Value::Int(id)])? {
+        return Ok(None);
+    }
+    let action = if context == "display" {
+        "comment.php?action=editcomment&amp;c="
+    } else {
+        "comment.php?action=editcomment&c="
+    };
+    let mut location = admin(ctx, action)?;
+    location.extend_from_slice(id.to_string().as_bytes());
+    filter(
+        ctx,
+        "get_edit_comment_link",
+        location,
+        &[Value::Int(id), text(context.as_bytes())],
+    )
+    .map(Some)
+}
+
+/// get_edit_term_link( $term, $taxonomy ) for a term ID; null when the
+/// term is missing or the user cannot edit it. Core taxonomies with an
+/// admin UI are category, post_tag, link_category and wp_pattern_category.
+pub fn get_edit_term_link<C: FeedContext>(
+    ctx: &mut C,
+    term_id: i64,
+    taxonomy: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    let Some(term) = term_row(ctx, term_id, taxonomy)? else {
+        return Ok(None);
+    };
+    let tax_name = String::from_utf8_lossy(&s(&term, "taxonomy")).into_owned();
+    let term_id = int_of(&s(&term, "term_id"));
+    let Some(tax) = wprs_model::registry::taxonomy(tax_name.as_bytes()) else {
+        return Ok(None);
+    };
+    if !ctx.query_can("edit_term", &[Value::Int(term_id)])? {
+        return Ok(None);
+    }
+    let location = if matches!(
+        tax.name,
+        "category" | "post_tag" | "link_category" | "wp_pattern_category"
+    ) {
+        let mut args = vec![
+            (b"taxonomy".to_vec(), text(tax.name.as_bytes())),
+            (b"tag_ID".to_vec(), Value::Int(term_id)),
+        ];
+        if let Some(post_type) = tax.object_type.first() {
+            args.push((b"post_type".to_vec(), text(post_type.as_bytes())));
+        }
+        let base = admin(ctx, "term.php")?;
+        wprs_formatting::query_arg::add_query_arg(ctx, &args, &base)
+            .map_err(|error| FeedError::Unsupported(error.to_string()))?
+    } else {
+        Vec::new()
+    };
+    filter(
+        ctx,
+        "get_edit_term_link",
+        location,
+        &[Value::Int(term_id), text(taxonomy.as_bytes()), text(b"")],
+    )
+    .map(Some)
+}
+
+/// get_edit_tag_link( $tag, $taxonomy ).
+pub fn get_edit_tag_link<C: FeedContext>(
+    ctx: &mut C,
+    term_id: i64,
+    taxonomy: &str,
+) -> Result<Option<Vec<u8>>, FeedError> {
+    match get_edit_term_link(ctx, term_id, taxonomy)? {
+        Some(link) => filter(ctx, "get_edit_tag_link", link, &[]).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// get_post_permalink( $post ) for the built-in post types, none of which
+/// registers an extra permastruct.
+pub fn get_post_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let force_plain = force_plain(ctx, post)?;
+    let post_type = s(post, "post_type");
+    // An unregistered type reads null properties: not hierarchical, no query var.
+    let object = wprs_model::registry::post_type(&post_type);
+    let slug = if object.is_some_and(|o| o.hierarchical) {
+        get_page_uri(ctx, post)?
+    } else {
+        s(post, "post_name")
+    };
+    let args: Vec<(Vec<u8>, Value)> = match object.and_then(|o| o.query_var) {
+        Some(var) if !force_plain => vec![(var.as_bytes().to_vec(), Value::String(slug))],
+        _ => vec![
+            (b"post_type".to_vec(), Value::String(post_type)),
+            (b"p".to_vec(), Value::Int(post_id(post))),
+        ],
+    };
+    let query = wprs_formatting::query_arg::add_query_arg(ctx, &args, b"")
+        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    let link = home(ctx, &query)?;
+    filter(
+        ctx,
+        "post_type_link",
+        link,
+        &[
+            crate::content::post_value(post),
+            Value::Bool(false),
+            Value::Bool(false),
+        ],
     )
 }

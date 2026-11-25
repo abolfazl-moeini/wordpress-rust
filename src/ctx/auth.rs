@@ -17,6 +17,12 @@ impl wprs_auth::cookie::AuthContext for Ctx {
         use wprs_options::transients::TransientContext;
         self.unix_time().unwrap_or(0)
     }
+    fn stored_secret(&mut self, name: &str) -> Option<Vec<u8>> {
+        match wprs_options::get(self, name, None) {
+            Ok(wprs_php::Value::String(secret)) if !secret.is_empty() => Some(secret),
+            _ => None,
+        }
+    }
 }
 
 impl wprs_auth::capabilities::CapabilityContext for Ctx {

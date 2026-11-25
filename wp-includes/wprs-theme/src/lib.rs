@@ -5,6 +5,7 @@
 extern crate self as wprs_theme;
 
 mod accordion;
+pub mod adjacent_posts;
 pub mod admin_bar;
 pub mod archives;
 mod assets;
@@ -40,6 +41,7 @@ mod latest_posts;
 pub mod layout;
 mod legacy_widget;
 pub mod lightbox;
+pub mod link_echo;
 mod loginout;
 mod media_text;
 mod navigation;
@@ -54,6 +56,7 @@ mod post_author;
 mod post_featured_image;
 pub(crate) mod post_navigation;
 mod post_time_to_read;
+pub mod posts_links;
 pub(crate) mod query_loop;
 mod read_more;
 mod redirect;
