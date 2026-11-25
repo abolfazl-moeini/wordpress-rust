@@ -660,13 +660,13 @@ fn is_empty_key(arr: &PhpArray, key: &str) -> bool {
     arr.get_bytes(key.as_bytes()).is_none_or(|v| !v.to_bool())
 }
 
-/// `wp-includes/post.php::_get_custom_object_labels( $data_object, $nohier_vs_hier_defaults )`.
-pub fn _get_custom_object_labels(
+/// The first half of `_get_custom_object_labels`: the labels array it writes back
+/// to `$data_object->labels` (name, singular_name, name_admin_bar, menu_name,
+/// all_items and archives derived from each other).
+pub fn normalize_object_labels(
     name: &[u8],
     label: Option<&Value>,
-    hierarchical: bool,
     labels_in: &PhpArray,
-    nohier_vs_hier_defaults: &PhpArray,
 ) -> PhpArray {
     let mut obj_labels = labels_in.clone();
 
@@ -721,7 +721,18 @@ pub fn _get_custom_object_labels(
     {
         put(&mut obj_labels, "archives", ai);
     }
+    obj_labels
+}
 
+/// `wp-includes/post.php::_get_custom_object_labels( $data_object, $nohier_vs_hier_defaults )`.
+pub fn _get_custom_object_labels(
+    name: &[u8],
+    label: Option<&Value>,
+    hierarchical: bool,
+    labels_in: &PhpArray,
+    nohier_vs_hier_defaults: &PhpArray,
+) -> PhpArray {
+    let obj_labels = normalize_object_labels(name, label, labels_in);
     let mut defaults = PhpArray::new();
     let idx = if hierarchical {
         Key::Int(1)

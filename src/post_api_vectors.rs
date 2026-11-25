@@ -1,5 +1,8 @@
 //! Differential vector replay for `wp-includes/post.php` core API helpers.
 
+mod fields;
+mod types;
+
 use crate::url_vectors::transport;
 use serde_json::{Value as Json, json};
 use std::{collections::HashMap, sync::Arc};
@@ -25,7 +28,7 @@ use wprs_model::{
 };
 use wprs_php::{Key, PhpArray, Value};
 
-fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
+pub(super) fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
     if !s.len().is_multiple_of(2) {
         return Err("odd hex length".into());
     }
@@ -530,6 +533,86 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "group": hex_out(&captured_group),
                 "prev": transport(&captured_prev),
             }))
+        }
+        "sanitize_post_field"
+        | "sanitize_post"
+        | "get_post_field"
+        | "get_post_status"
+        | "get_post_type"
+        | "get_post_mime_type"
+        | "wp_get_post_parent_id"
+        | "get_attached_file"
+        | "wp_get_attachment_caption"
+        | "wp_get_attachment_metadata"
+        | "wp_attachment_is"
+        | "get_post_custom_keys"
+        | "get_post_custom_values"
+        | "get_enclosed"
+        | "get_pung"
+        | "get_page_uri"
+        | "get_post_ancestors"
+        | "get_to_ping"
+        | "update_post_cache"
+        | "wp_get_attachment_url"
+        | "wp_get_original_image_url"
+        | "clean_attachment_cache"
+        | "is_post_publicly_viewable"
+        | "wp_transition_post_status" => fields::replay(function, input),
+        "update_postmeta_cache" => {
+            let mut ctx = PostVecCtx::new_with_default_hooks();
+            for p in input
+                .get("primed")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let id = p.get("id").and_then(Json::as_i64).ok_or("missing id")?;
+                let mut values = PhpArray::new();
+                values.insert(Key::Int(0), Value::String(hex_bytes(&p["value"])?));
+                let mut meta = PhpArray::new();
+                meta.insert(Key::from_bytes(hex_bytes(&p["key"])?), Value::Array(values));
+                let _ = ctx
+                    .cache
+                    .set(&Value::Int(id), Value::Array(meta), b"post_meta", 0);
+            }
+            let ids = value_in(input.get("ids").unwrap_or(&Json::Null))?;
+            let res = wprs_model::post_cache::update_postmeta_cache(&mut ctx, &ids);
+            let mut after = Vec::new();
+            for id in input
+                .get("touched")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Json::as_i64)
+            {
+                let got = match ctx.cache.get(&Value::Int(id), b"post_meta", false) {
+                    Ok(l) if l.found => l.value,
+                    _ => Value::Bool(false),
+                };
+                after.push(json!([id, transport(&got)]));
+            }
+            Ok(json!({ "result": transport(&res), "after": after }))
+        }
+        "wp_create_initial_post_meta" => {
+            let mut ctx = PostVecCtx::new_with_default_hooks();
+            if input.get("pre").and_then(Json::as_bool).unwrap_or(false) {
+                let mut old = PhpArray::new();
+                old.insert(
+                    Key::from_bytes(b"type".to_vec()),
+                    Value::String(b"integer".to_vec()),
+                );
+                old.insert(
+                    Key::from_bytes(b"description".to_vec()),
+                    Value::String(b"old".to_vec()),
+                );
+                register_post_meta(&mut ctx, "wp_block", "wp_pattern_sync_status", &old);
+            }
+            wprs_model::post_cache::wp_create_initial_post_meta(&mut ctx);
+            let keys = wprs_model::meta_api::get_registered_meta_keys(&mut ctx, "post", "wp_block");
+            Ok(transport(&Value::Array(keys)))
+        }
+        "get_post_type_labels" | "get_post_type_capabilities" | "_post_type_meta_capabilities" => {
+            types::replay(function, input)
         }
         _ => Err(format!("unknown post_api vector {function}")),
     }
