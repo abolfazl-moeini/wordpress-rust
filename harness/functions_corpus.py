@@ -138,6 +138,10 @@ COUNTS = {
     'update_term_cache': 32, 'wp_lazyload_term_meta': 32,
     'create_initial_taxonomies': 2, 'get_term': 128, 'wp_get_term_taxonomy_parent_id': 48, 'is_term_publicly_viewable': 48,
     'get_object_term_cache': 48, 'clean_object_term_cache': 48,
+    # wp-includes/post.php field readers and sanitizers
+    'sanitize_post_field': 128, 'sanitize_post': 64, 'get_post_field': 64,
+    'get_post_status': 128, 'get_post_type': 48, 'get_post_mime_type': 48,
+    'wp_get_post_parent_id': 48,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -194,6 +198,8 @@ POST = {
     '_truncate_post_slug', 'get_page_children', 'get_page_hierarchy',
     '_page_traverse_name', 'wp_resolve_post_date', 'wp_cache_set_posts_last_changed',
     '_get_custom_object_labels',
+    'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status',
+    'get_post_type', 'get_post_mime_type', 'wp_get_post_parent_id',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -421,6 +427,126 @@ def path(rng, nul=True):
     if rng.random() < .15:
         text = rng.choice(WRAPPERS).encode() + b'://' + text
     return text
+
+
+def hx(text):
+    return {'hex': text.encode().hex()}
+
+
+def tarr(pairs):
+    return {'array': [[hx(k), v] for k, v in pairs]}
+
+
+POST_FIELDS = ['ID', 'post_parent', 'menu_order', 'post_content', 'post_title', 'post_excerpt', 'post_password',
+               'post_status', 'post_name', 'post_date', 'post_author', 'comment_status', 'guid', 'post_type',
+               'post_mime_type', 'ancestors', 'filter', 'custom_field', 'to_ping', 'post_modified_gmt']
+POST_CONTEXTS = ['raw', 'edit', 'db', 'display', 'attribute', 'js', 'EDIT', 'other', '', 'display']
+POST_TEXT = ['Hello World', '<b>Bold & "quoted"</b>', "It's a 'test' <script>alert(1)</script>", 'plain-slug',
+             'line1\r\nline2', '', 'caf\u00e9 & cr\u00e8me', '0', '&amp; already &lt;escaped&gt;', 'a\\b\'c', '\u4e2d\u6587']
+POST_NUMBERS = [-5, 0, 1, 42, 9100001, hx('17'), hx('-3'), hx('abc'), hx('12abc'), hx(' 7'), None, True, 3.0]
+
+
+def post_trace(rng, field):
+    nop = field.replace('post_', '')
+    names = ['edit_' + field, nop + '_edit_pre', 'edit_post_' + field, 'pre_' + field, nop + '_save_pre',
+             'pre_post_' + field, field + '_pre', field, 'post_' + field, 'format_to_edit', 'esc_textarea',
+             'attribute_escape', 'js_escape']
+    if rng.random() < .5:
+        return []
+    return [n.encode().hex() for n in rng.sample(names, rng.randint(1, 4))]
+
+
+def post_field_value(rng, field):
+    if field in ('ID', 'post_parent', 'menu_order', 'post_author'):
+        return rng.choice(POST_NUMBERS)
+    if field == 'ancestors':
+        return rng.choice([
+            tarr([]), {'array': [[0, 3], [1, hx('7')], [2, -4]]}, {'array': [[0, hx('abc')], [5, 2.9]]},
+            5, hx('12'), None, hx('x')])
+    return hx(rng.choice(POST_TEXT))
+
+
+def post_row(rng, pid, **over):
+    row = [('ID', pid if rng.random() < .8 else hx(str(pid))),
+           ('post_author', hx(str(rng.choice([0, 1, 2])))),
+           ('post_title', hx(rng.choice(POST_TEXT))),
+           ('post_content', hx(rng.choice(POST_TEXT))),
+           ('post_status', hx(rng.choice(['publish', 'draft', 'private', 'trash', 'inherit', 'auto-draft', 'pending', 'future']))),
+           ('post_name', hx(rng.choice(['a-post', 'x', 'caf-latte']))),
+           ('post_parent', rng.choice([0, hx('0')])),
+           ('post_type', hx(rng.choice(['post', 'page', 'attachment', 'revision']))),
+           ('post_mime_type', hx(rng.choice(['', 'image/jpeg', 'application/pdf']))),
+           ('menu_order', rng.choice([0, 3, hx('2')]))]
+    row = [(k, over[k]) if k in over else (k, v) for k, v in row]
+    return tarr(row)
+
+
+def post_set(rng):
+    """Primed posts (ID 9100001..) and the IDs a reader may point at."""
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 4)))
+    for pid in ids:
+        kind = rng.choice(['plain', 'att_orphan', 'att_child', 'att_self', 'att_missing_parent', 'att_status'])
+        over = {}
+        if kind != 'plain':
+            over['post_type'] = hx('attachment')
+            over['post_status'] = hx('inherit')
+        if kind == 'att_child' and pid > ids[0]:
+            # Parents always have a lower ID: a parent cycle recurses forever in PHP too.
+            over['post_parent'] = rng.choice([i for i in ids if i < pid])
+        elif kind == 'att_self':
+            over['post_parent'] = pid
+        elif kind == 'att_missing_parent':
+            over['post_parent'] = 9200001
+        elif kind == 'att_status':
+            over['post_status'] = hx(rng.choice(['private', 'trash', 'draft', 'auto-draft', 'publish']))
+        posts.append({'id': pid, 'row': post_row(rng, pid, **over),
+                      'trash_status': rng.choice([None, 'draft'.encode().hex(), '', 'private'.encode().hex()])})
+    return posts, ids
+
+
+def post_object(rng, ids, mixed=True):
+    """A post object argument: class, filter and ID vary."""
+    cls = rng.choice(['WP_Post', 'stdClass']) if mixed else 'WP_Post'
+    props = [('post_status', hx(rng.choice(['publish', 'draft', 'inherit']))),
+             ('post_type', hx(rng.choice(['post', 'page', 'attachment']))),
+             ('post_mime_type', hx('image/png')),
+             ('post_parent', rng.choice([0, 9100001, hx('9100001'), 9200001, hx('0')]))]
+    if rng.random() < .85:
+        props.insert(0, ('ID', rng.choice(ids + [9300001, hx('9300001')])))
+    flt = rng.choice([None, 'raw', 'display', 'sample', 'edit', ''])
+    if flt is not None:
+        props.append(('filter', hx(flt)))
+    return {'obj': {'class': cls, 'props': tarr(props)}}
+
+
+def post_arg(rng, ids):
+    pick = rng.random()
+    if pick < .45:
+        return rng.choice(ids)
+    if pick < .55:
+        return rng.choice([9200001, 9100001 + 90, 0, -1])
+    if pick < .65:
+        return hx(rng.choice([str(rng.choice(ids)), ' ' + str(ids[0]), str(ids[0]) + ' ', '1e3', 'abc', '', '0', '9200002', '0x1A']))
+    if pick < .75:
+        return rng.choice([None, False, True, tarr([]), {'array': [[0, 1]]}, 9100001.5])
+    return post_object(rng, ids)
+
+
+def post_read_item(rng, function):
+    posts, ids = post_set(rng)
+    item = {'posts': posts, 'arg': post_arg(rng, ids),
+            'global': post_object(rng, ids) if rng.random() < .3 else None}
+    if function == 'get_post_field':
+        field = rng.choice(['post_title', 'post_content', 'post_status', 'ID', 'post_parent', 'post_type', 'menu_order',
+                            'post_name', 'missing_field', 'filter', 'post_mime_type'])
+        item['field'] = field.encode().hex()
+        item['context'] = rng.choice(POST_CONTEXTS).encode().hex()
+        item['rich'] = rng.random() < .5
+        item['trace'] = post_trace(rng, field)
+    elif function == 'get_post_status' and rng.random() < .3:
+        item['trace'] = [b'get_post_status'.hex()]
+    return item
 
 
 def programs(function):
@@ -2496,6 +2622,34 @@ def programs(function):
         elif function == 'wp_cache_set_posts_last_changed':
             prev = rng.choice([None, '0.10000000 1600000000', '0.50000000 1700000000'])
             item = {'prev': prev.encode().hex() if prev is not None else None}
+        elif function == 'sanitize_post_field':
+            field = rng.choice(POST_FIELDS)
+            item = {'field': field.encode().hex(), 'value': post_field_value(rng, field),
+                    'post_id': rng.choice([0, 1, 42, 9100001, hx('5')]),
+                    'context': rng.choice(POST_CONTEXTS).encode().hex(),
+                    'rich': rng.random() < .5, 'trace': post_trace(rng, field)}
+        elif function == 'sanitize_post':
+            fields = rng.sample(POST_FIELDS, rng.randint(2, 7))
+            as_object = rng.random() < .6
+            cls = rng.choice(['stdClass', 'WP_Post'])
+            known = ['ID', 'post_parent', 'menu_order', 'post_content', 'post_title', 'post_excerpt', 'post_password',
+                     'post_status', 'post_name', 'post_date', 'post_author', 'comment_status', 'guid', 'post_type',
+                     'post_mime_type', 'to_ping', 'post_modified_gmt', 'filter']
+            if as_object and cls == 'WP_Post':
+                fields = [f for f in fields if f in known]
+            ctx = rng.choice(POST_CONTEXTS)
+            pairs = [(f, post_field_value(rng, f)) for f in fields]
+            if rng.random() < .3:
+                pairs = [(k, hx(ctx) if k == 'filter' else v) for k, v in pairs] or pairs
+            if rng.random() < .25:
+                pairs = [(k, v) for k, v in pairs if k != 'ID']
+            if as_object and cls == 'WP_Post':
+                pairs = [(k, v) for k, v in pairs if k != 'filter' or isinstance(v, dict)]
+            item = {'post': tarr(pairs), 'as_object': as_object, 'class': cls, 'context': ctx.encode().hex(),
+                    'rich': rng.random() < .5, 'trace': post_trace(rng, rng.choice(fields or ['post_title']))}
+        elif function in ('get_post_field', 'get_post_status', 'get_post_type', 'get_post_mime_type',
+                          'wp_get_post_parent_id'):
+            item = post_read_item(rng, function)
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},

@@ -296,6 +296,35 @@ function wprs_value_in($v) {
     foreach ($v['array'] as [$key, $item]) { $array[wprs_value_in($key)] = wprs_value_in($item); }
     return $array;
 }
+// post.php read helpers: hook tracing and synthetic posts primed into the object cache,
+// so get_post() resolves them without touching the database.
+function wprs_post_trace(array $names): void {
+    foreach ($names as $hex) {
+        $name = hex2bin($hex);
+        add_filter($name, static function ($v, ...$rest) use ($name) {
+            return (string) $v . '[' . $name . ':' . implode(':', array_map(static fn($x) => is_object($x) ? 'obj' : (string) $x, $rest)) . ']';
+        }, 10, 3);
+    }
+}
+function wprs_post_arg($spec) {
+    if (is_array($spec) && isset($spec['obj'])) {
+        $props = wprs_value_in($spec['obj']['props']);
+        return 'WP_Post' === $spec['obj']['class'] ? new WP_Post((object) $props) : (object) $props;
+    }
+    return wprs_value_in($spec);
+}
+function wprs_post_prime(array $posts): array {
+    $ids = [];
+    foreach ($posts as $p) {
+        $id = (int) $p['id'];
+        wp_cache_set($id, (object) wprs_value_in($p['row']), 'posts');
+        if (null !== $p['trash_status']) {
+            wp_cache_set($id, ['_wp_trash_meta_status' => [hex2bin($p['trash_status'])]], 'post_meta');
+        }
+        $ids[] = $id;
+    }
+    return $ids;
+}
 if ($function === 'wp_list_pluck' || $function === 'wp_filter_object_list' || $function === 'size_format') {
     // A row without the field reads null with an "Undefined array key" warning, and size_format()
     // divides a leading-numeric string with an "A non-numeric value" warning; keep them out of the output.
@@ -3523,6 +3552,44 @@ foreach ($inputs['cases'] as $case) {
                 else { wp_cache_set('last_changed', $saved_prev, 'posts'); }
             }
         })(),
+        'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
+        'get_post_mime_type', 'wp_get_post_parent_id' => (static function () use ($in, $function) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            $had_rich = array_key_exists('wp_rich_edit', $GLOBALS);
+            $saved_rich = $GLOBALS['wp_rich_edit'] ?? null;
+            $had_post = array_key_exists('post', $GLOBALS);
+            $saved_post = $GLOBALS['post'] ?? null;
+            $ids = [];
+            try {
+                $GLOBALS['wp_rich_edit'] = (bool) ($in['rich'] ?? false);
+                wprs_post_trace($in['trace'] ?? []);
+                $ids = wprs_post_prime($in['posts'] ?? []);
+                $GLOBALS['post'] = array_key_exists('global', $in) && null !== $in['global'] ? wprs_post_arg($in['global']) : null;
+                switch ($function) {
+                    case 'sanitize_post_field':
+                        $res = sanitize_post_field(hex2bin($in['field']), wprs_value_in($in['value']), wprs_value_in($in['post_id']), hex2bin($in['context']));
+                        break;
+                    case 'sanitize_post':
+                        $post = wprs_value_in($in['post']);
+                        if (!empty($in['as_object'])) { $post = 'WP_Post' === ($in['class'] ?? 'stdClass') ? new WP_Post((object) $post) : (object) $post; }
+                        $res = sanitize_post($post, hex2bin($in['context']));
+                        $res = is_object($res) ? (array) $res : $res;
+                        break;
+                    case 'get_post_field':
+                        $res = get_post_field(hex2bin($in['field']), wprs_post_arg($in['arg']), hex2bin($in['context']));
+                        break;
+                    default:
+                        $res = $function(wprs_post_arg($in['arg']));
+                }
+                return wprs_url_transport($res);
+            } finally {
+                foreach ($ids as $id) { wp_cache_delete($id, 'posts'); wp_cache_delete($id, 'post_meta'); }
+                $GLOBALS['wp_filter'] = $saved_filters;
+                if ($had_rich) { $GLOBALS['wp_rich_edit'] = $saved_rich; } else { unset($GLOBALS['wp_rich_edit']); }
+                if ($had_post) { $GLOBALS['post'] = $saved_post; } else { unset($GLOBALS['post']); }
+            }
+        })(),
         'taxonomy_exists' => taxonomy_exists(wprs_value_in($in['taxonomy'])),
         'is_taxonomy_hierarchical' => is_taxonomy_hierarchical(wprs_value_in($in['taxonomy'])),
         'is_taxonomy_viewable' => (static function () use ($in) {
@@ -4070,6 +4137,8 @@ $post_fns = [
     '_truncate_post_slug', 'get_page_children', 'get_page_hierarchy',
     '_page_traverse_name', 'wp_resolve_post_date', 'wp_cache_set_posts_last_changed',
     '_get_custom_object_labels',
+    'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
+    'get_post_mime_type', 'wp_get_post_parent_id',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

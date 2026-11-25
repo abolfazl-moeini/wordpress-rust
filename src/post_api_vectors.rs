@@ -1,5 +1,7 @@
 //! Differential vector replay for `wp-includes/post.php` core API helpers.
 
+mod fields;
+
 use crate::url_vectors::transport;
 use serde_json::{Value as Json, json};
 use std::{collections::HashMap, sync::Arc};
@@ -531,6 +533,13 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "prev": transport(&captured_prev),
             }))
         }
+        "sanitize_post_field"
+        | "sanitize_post"
+        | "get_post_field"
+        | "get_post_status"
+        | "get_post_type"
+        | "get_post_mime_type"
+        | "wp_get_post_parent_id" => fields::replay(function, input),
         _ => Err(format!("unknown post_api vector {function}")),
     }
 }
